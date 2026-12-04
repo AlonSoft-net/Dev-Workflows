@@ -69,6 +69,10 @@ function Get-Anchor {
     $anchorCache[$Path]
 }
 
+$versionPath = Join-Path $root 'VERSION'
+$changelogPath = Join-Path $root 'CHANGELOG.md'
+$version = if (Test-Path -LiteralPath $versionPath) { (Get-Content -LiteralPath $versionPath -Raw).Trim() } else { $null }
+
 # The repository's documents, past git's own folder and the ignored .sandbox, whose files aren't the repository's.
 $documents = @(Get-ChildItem -LiteralPath $root -Filter '*.md' -File -Recurse |
         Where-Object { [System.IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '^\.(git|sandbox)[\\/]' } |
@@ -86,16 +90,34 @@ foreach ($document in $documents) {
             $target = $match.Groups[1].Value
             $linkCount++
 
-            if ($target -match '^(https?|mailto):') {
+            # A link into this repository at the release being made is checked as a relative one is, and the
+            # instructions, which are read where they're installed, link into it at that release alone.
+            $own = [regex]::Match($target, '^https://github\.com/AlonSoft-net/Dev-Workflows/blob/(?<ref>[^/#]+)/(?<path>[^#]*)(?:#(?<fragment>.*))?$', 'IgnoreCase')
+
+            if ($own.Success) {
+                if ($own.Groups['ref'].Value -cne "v$version") {
+                    if ($name.StartsWith('instructions/')) {
+                        $problems.Add("$name links to $target, and the instructions link into Dev Workflows at their release's tag, v$version")
+                    }
+
+                    continue
+                }
+
+                $path = $own.Groups['path'].Value
+                $fragment = $own.Groups['fragment'].Value
+                $resolved = [System.IO.Path]::GetFullPath((Join-Path $root ([uri]::UnescapeDataString($path))))
+            }
+            elseif ($target -match '^(https?|mailto):') {
                 continue
             }
-
-            $path, $fragment = $target -split '#', 2
-            $resolved = if ($path) {
-                [System.IO.Path]::GetFullPath((Join-Path $document.DirectoryName ([uri]::UnescapeDataString($path))))
-            }
             else {
-                $document.FullName
+                $path, $fragment = $target -split '#', 2
+                $resolved = if ($path) {
+                    [System.IO.Path]::GetFullPath((Join-Path $document.DirectoryName ([uri]::UnescapeDataString($path))))
+                }
+                else {
+                    $document.FullName
+                }
             }
 
             if (-not (Test-Path -LiteralPath $resolved)) {
@@ -108,9 +130,6 @@ foreach ($document in $documents) {
     }
 }
 
-$versionPath = Join-Path $root 'VERSION'
-$changelogPath = Join-Path $root 'CHANGELOG.md'
-$version = if (Test-Path -LiteralPath $versionPath) { (Get-Content -LiteralPath $versionPath -Raw).Trim() } else { $null }
 
 if (-not $version) {
     $problems.Add('VERSION is missing or empty')
