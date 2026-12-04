@@ -1,6 +1,7 @@
 # Branches
 
-A project has three permanent branches, and every other branch is a fix branch or a feature branch.
+A project has three permanent branches, and every other branch is a fix branch, a feature branch or an integration
+branch.
 
 | Branch | What it holds |
 | --- | --- |
@@ -17,10 +18,14 @@ A project has three permanent branches, and every other branch is a fix branch o
 
 ## Landing work
 
-- A change lands on `dev`, directly or by a pull request from a branch of its own, branched from `dev` and named
-  for what it delivers:
+- A change lands on `dev` as soon as it's finished and its [affected set](verification.md#the-affected-set) passes,
+  never held back for a larger round.
+- It lands directly or by a pull request from a branch of its own, branched from `dev` and named for what it
+  delivers:
   - `fix/<name>` for a correction of behavior that's wrong, which is what a `fix` commit carries;
   - `feature/<name>` for every other change.
+- Several agents' work lands through an integration branch, `integration/<name>`, which `dev` fast-forwards to once
+  its integration run passes, as [Agents](agents.md#landing-several-agents-work) sets out.
 - A pull request into `dev` lands by fast-forward: its branch is rebased onto `dev`, and `dev` advances to its head
   commit, `git push origin <branch>:dev`, which marks the pull request merged.
 - Every commit on a permanent branch carries a verified signature. A rebase signs the commits it rewrites with the

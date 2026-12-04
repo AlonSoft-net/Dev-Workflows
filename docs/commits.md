@@ -8,6 +8,16 @@
   makes false elsewhere: the documentation and the status it affects, and a version's declaration with the
   changelog or history entry it opens.
 
+## Making a commit
+
+- **As the change is finished.** Each change is committed once its checks pass, and lands as
+  [Branches](branches.md#landing-work) sets out, never accumulated into a large round and split into commits
+  afterwards.
+- **By pathspec,** `git commit -- <paths>`, naming the change's own files, never the whole index, since another
+  session working in the same tree may have staged changes of its own.
+- **On a branch of its own for each agent,** where several agents work at once, as
+  [Agents](agents.md#landing-several-agents-work) sets out.
+
 ## The message
 
 A message follows [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/),

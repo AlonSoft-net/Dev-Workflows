@@ -20,7 +20,7 @@ tooling that checks it agree.
 
 ```mermaid
 flowchart TD
-    work["feature/* or fix/*"] -->|"fast gate · fast-forward"| dev["dev"]
+    work["feature/*, fix/* or integration/*"] -->|"its checks pass · fast-forward"| dev["dev"]
     dev -->|"select tip · fast-forward"| candidate["candidate"]
     candidate -->|"full gate passes · promotion PR · fast-forward"| main["main"]
     main --> tag["Signed release tag"]
@@ -33,9 +33,9 @@ retries the same tag.
 | Document | What it sets out |
 | --- | --- |
 | [Versions](docs/versions.md) | What carries a version, the stages a version passes through and what each promises, and how a version advances |
-| [Branches](docs/branches.md) | The three branches, how work reaches them, and how a candidate is stabilized |
+| [Branches](docs/branches.md) | The three permanent branches, how each change reaches `dev` as soon as it's finished, and how a candidate is stabilized |
 | [Releases](docs/releases.md) | How a candidate becomes a release: promotion, the tag, the checks before each step, publication and the release record |
-| [Commits](docs/commits.md) | What a commit holds and how its message is written |
+| [Commits](docs/commits.md) | What a commit holds, how it's made, and how its message is written |
 | [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, what a run depends on beyond the code, and how CI is watched |
 | [Packages](docs/packages.md) | What a package holds, how it declares its dependencies and metadata, how it's verified and how consumers receive it, on npm and on NuGet |
 | [Agents](docs/agents.md) | How several agents work on a project at once: the shared work done once, each agent's part, the machine's budget, and how their work lands |

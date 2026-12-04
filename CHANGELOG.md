@@ -34,6 +34,10 @@ is cut, and reads *Unreleased* until then.
 - [Reporting](docs/reporting.md) sets out how a session keeps the maintainer informed: a failure reported at once,
   progress shown without narration, an approved list carried out to its end, a question asked once with a
   recommendation, a blocker solved, a claim verified, and a report when a task ends.
+- Each change is [committed](docs/commits.md#making-a-commit) by pathspec and [lands](docs/branches.md#landing-work)
+  on `dev` as soon as it's finished and its affected set passes, and several agents' work lands through an
+  integration branch, `integration/<name>`. A project following an earlier release lands each change as it's
+  finished, in place of a round of changes split into commits afterwards.
 
 ## `1.0.0-preview.5`
 
