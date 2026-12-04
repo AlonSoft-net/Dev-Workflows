@@ -100,9 +100,9 @@ The install command copies a release's instructions from a checkout of its tag, 
 [Dev Workflows home](#the-dev-workflows-home), as `~/.dev-workflows/<tag>`:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-preview.6 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.6
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/Install-Instructions.ps1 -WhatIf
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/Install-Instructions.ps1
+git clone --quiet --depth 1 --branch v1.0.0-preview.7 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.7
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.7/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.7/commands/Install-Instructions.ps1
 ```
 
 - **One release's instructions serve the machine:** the newest release any of its projects follows, compatible
@@ -126,7 +126,7 @@ commands a session runs while it works. A project's scripts and its sessions imp
 the project follows:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-preview.6/actions/DevWorkflows.psm1
+Import-Module ~/.dev-workflows/v1.0.0-preview.7/actions/DevWorkflows.psm1
 ```
 
 | Command | What it does |
@@ -168,7 +168,7 @@ packages, as GitHub Actions. A project's workflows call them by the full commit 
 follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.6
+- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.7
 ```
 
 | Action | Where a project calls it | What it does |
@@ -244,17 +244,20 @@ It reads with a GitHub App, which the maintainer sets up once:
 
 1. **Create the App,** owned by AlonSoft-net, with no webhook and these repository permissions: Actions, read;
    Issues, read and write; Metadata, read.
-2. **Install it** in each organization the watched repositories sit under, FormaUI and AlonSoft-net, on those
-   repositories alone.
-3. **Give this repository its settings:** the App's client ID as the variable `WATCHER_CLIENT_ID`, a private key of
-   the App as the secret `WATCHER_PRIVATE_KEY`, and the watch list as the secret `WATCHED_REPOSITORIES`, one repository
-   a line as `owner/name`, each followed by its scheduled workflows as `file=period`, as `ci.yml=6h`. The list is a
-   secret so that a private repository's name never shows in the public log.
-4. **An owner beyond these two** takes a step of its own in the workflow, minting its token as the others do.
+2. **Install it** in each organization or account the watched repositories sit under, on those repositories alone.
+3. **Give this repository its settings:**
+   - the App's client ID as the variable `WATCHER_CLIENT_ID`, and a private key of the App as the secret
+     `WATCHER_PRIVATE_KEY`;
+   - the owners the watched repositories sit under, where the App is installed, as the variable `WATCHED_OWNERS`, a
+     JSON list such as `["first-org", "second-org"]`;
+   - the watch list as the secret `WATCHED_REPOSITORIES`, one repository a line as `owner/name`, each followed by its
+     scheduled workflows as `file=period`, as `ci.yml=6h`. The list is a secret so that a private repository's name
+     never shows in the public log.
 
-The watcher runs once `WATCHER_CLIENT_ID` is set, and does nothing before. A repository it can't read fails its run,
-named by nothing, so a watcher that stopped shows as its own failed run, and a session's reading at its start is the
-backstop past it.
+Each owner takes a job of its own, which mints a token from the App's installation there and watches that owner's
+repositories in the list. The watcher runs once `WATCHER_CLIENT_ID` and `WATCHED_OWNERS` are set, and does nothing
+before. A repository it can't read fails its owner's job, named by nothing, so a watcher that stopped shows as its own
+failed run, and a session's reading at its start is the backstop past it.
 
 ## Dev Workflows' releases
 

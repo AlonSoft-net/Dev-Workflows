@@ -5,7 +5,7 @@ description: How to split a piece of work among agents and land it together, and
 
 # Orchestrating
 
-[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.6/docs/agents.md) sets out the rules: the
+[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.7/docs/agents.md) sets out the rules: the
 shared work done once, each agent's part, the machine's budget, worktree slots, and how several agents' work lands.
 This skill says how to carry them out with the tooling.
 

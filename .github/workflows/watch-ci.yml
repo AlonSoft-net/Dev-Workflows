@@ -16,36 +16,30 @@ concurrency:
   group: watch-ci
   cancel-in-progress: false
 
-# Each action is pinned to the commit of the release named in its comment.
+# Each action is pinned to the commit of the release named in its comment. Each owner the variable WATCHED_OWNERS lists,
+# as a JSON list, takes a job of its own, with a token from the App's installation there.
 jobs:
   watch:
     name: Watch
-    if: vars.WATCHER_CLIENT_ID != ''
+    if: vars.WATCHER_CLIENT_ID != '' && vars.WATCHED_OWNERS != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: ${{ fromJSON(vars.WATCHED_OWNERS || '[""]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # A token for each owner the watched repositories sit under, from the App's installation there.
-      - name: Read FormaUI's runs
-        id: formaui
+      - name: Read the owner's runs
+        id: token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.WATCHER_CLIENT_ID }}
           private-key: ${{ secrets.WATCHER_PRIVATE_KEY }}
-          owner: FormaUI
-          permission-actions: read
-          permission-issues: write
-
-      - name: Read AlonSoft-net's runs
-        id: alonsoft-net
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.WATCHER_CLIENT_ID }}
-          private-key: ${{ secrets.WATCHER_PRIVATE_KEY }}
-          owner: AlonSoft-net
+          owner: ${{ matrix.owner }}
           permission-actions: read
           permission-issues: write
 
@@ -53,6 +47,6 @@ jobs:
         shell: pwsh
         env:
           WATCHED_REPOSITORIES: ${{ secrets.WATCHED_REPOSITORIES }}
-          WATCH_TOKEN_FORMAUI: ${{ steps.formaui.outputs.token }}
-          WATCH_TOKEN_ALONSOFT_NET: ${{ steps.alonsoft-net.outputs.token }}
-        run: ./watcher/Watch-Runs.ps1
+          WATCH_OWNER: ${{ matrix.owner }}
+          WATCH_TOKEN: ${{ steps.token.outputs.token }}
+        run: ./watcher/Watch-Runs.ps1 -Owner $env:WATCH_OWNER

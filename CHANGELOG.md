@@ -3,6 +3,14 @@
 Each release of Dev Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
 is cut, and reads *Unreleased* until then.
 
+## `1.0.0-preview.7`
+
+*Unreleased*
+
+- The [CI watcher](README.md#the-ci-watcher) watches the owners the variable `WATCHED_OWNERS` lists, as a JSON list,
+  each in a job of its own with one token from the App's installation there. Its setup adds `WATCHED_OWNERS`, and the
+  watcher does nothing until it's set.
+
 ## `1.0.0-preview.6`
 
 *December 4, 2026*

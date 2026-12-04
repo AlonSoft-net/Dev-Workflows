@@ -39,15 +39,15 @@ function New-Run {
 
 $cases = [ordered]@{
     'a watch list is read, and a line it can''t read is refused by its number alone' = {
-        $entries = @(Read-WatchList -Text "# watched`n`nFormaUI/Forma`nAlonSoft-net/Hidden.App ci.yml=6h nightly.yaml=1d")
+        $entries = @(Read-WatchList -Text "# watched`n`nsample-org/Sample.App`nother-org/Hidden.App ci.yml=6h nightly.yaml=1d")
 
         if ($entries.Count -ne 2) { "$($entries.Count) entries were read" }
-        if ($entries[1].Owner -cne 'AlonSoft-net' -or $entries[1].Name -cne 'Hidden.App') { 'an entry''s owner and name weren''t read' }
+        if ($entries[1].Owner -cne 'other-org' -or $entries[1].Name -cne 'Hidden.App') { 'an entry''s owner and name weren''t read' }
         if ($entries[1].Schedules.Count -ne 2 -or $entries[1].Schedules[0].Period -ne [timespan]::FromHours(6) -or $entries[1].Schedules[1].Period -ne [timespan]::FromDays(1)) {
             'an entry''s schedules weren''t read'
         }
 
-        foreach ($text in 'Hidden.App', 'AlonSoft-net/Hidden.App ci.yml', 'AlonSoft-net/Hidden.App ci.yml=0h') {
+        foreach ($text in 'Hidden.App', 'other-org/Hidden.App ci.yml', 'other-org/Hidden.App ci.yml=0h') {
             try {
                 $null = Read-WatchList -Text $text
                 "'$text' was read"
@@ -58,10 +58,6 @@ $cases = [ordered]@{
         }
     }
 
-    'an owner''s token is read from its own variable' = {
-        if ((Get-OwnerTokenName -Owner 'AlonSoft-net') -cne 'WATCH_TOKEN_ALONSOFT_NET') { 'the variable for AlonSoft-net was misnamed' }
-        if ((Get-OwnerTokenName -Owner 'FormaUI') -cne 'WATCH_TOKEN_FORMAUI') { 'the variable for FormaUI was misnamed' }
-    }
 
     'the latest finished run of each workflow on each branch is reported where it failed or never started' = {
         $runs = @(
@@ -108,7 +104,7 @@ $cases = [ordered]@{
         if (@(Get-ReportedKey -Text @()).Count -ne 0) { 'no texts held a key' }
     }
 
-    'the watcher reports in the watched repository, and its log names no repository' = {
+    'the watcher reports in its owner''s watched repositories alone, with its token, and its log names no repository' = {
         $global:WatcherCalls = [System.Collections.Generic.List[object]]::new()
         $global:WatcherRuns = @(New-Run -Id 3 -Path '.github/workflows/ci.yml' -Branch 'main' -Conclusion 'failure' -HoursAgo 2)
         $global:WatcherScheduled = @(New-Run -Id 9 -Path '.github/workflows/ci.yml' -Branch 'main' -Conclusion 'success' -HoursAgo 20)
@@ -118,7 +114,7 @@ $cases = [ordered]@{
             $global:LASTEXITCODE = 0
             $method = $args[2]
             $path = $args[3]
-            $global:WatcherCalls.Add([pscustomobject]@{ Method = $method; Path = $path; Body = (@($input) -join '') })
+            $global:WatcherCalls.Add([pscustomobject]@{ Method = $method; Path = $path; Token = $env:GH_TOKEN; Body = (@($input) -join '') })
 
             switch -Regex ($path) {
                 '/actions/runs$' { @{ workflow_runs = $global:WatcherRuns } | ConvertTo-Json -Depth 5 -Compress }
@@ -128,12 +124,12 @@ $cases = [ordered]@{
             }
         }
 
-        $saved = @{ WATCHED_REPOSITORIES = $env:WATCHED_REPOSITORIES; WATCH_TOKEN_ALONSOFT_NET = $env:WATCH_TOKEN_ALONSOFT_NET; GH_TOKEN = $env:GH_TOKEN }
-        $env:WATCHED_REPOSITORIES = 'AlonSoft-net/Hidden.App ci.yml=6h'
-        $env:WATCH_TOKEN_ALONSOFT_NET = 'a-token'
+        $saved = @{ WATCHED_REPOSITORIES = $env:WATCHED_REPOSITORIES; WATCH_TOKEN = $env:WATCH_TOKEN; GH_TOKEN = $env:GH_TOKEN }
+        $env:WATCHED_REPOSITORIES = "sample-org/Hidden.App ci.yml=6h`nother-org/Elsewhere.App ci.yml=6h"
+        $env:WATCH_TOKEN = 'a-token'
 
         try {
-            $log = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') *>&1 | ForEach-Object { "$_" })
+            $log = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' *>&1 | ForEach-Object { "$_" })
         }
         finally {
             foreach ($name in $saved.Keys) {
@@ -143,13 +139,48 @@ $cases = [ordered]@{
             Remove-Item -Path Function:\gh
         }
 
-        $named = @($log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') })
-        $opened = @($global:WatcherCalls | Where-Object { $_.Method -eq 'POST' -and $_.Path -eq 'repos/AlonSoft-net/Hidden.App/issues' })
+        $named = @($log | Where-Object { $_ -match 'Hidden|Elsewhere' -and -not $_.StartsWith('::add-mask::') })
+        $masked = @($log | Where-Object { $_ -ceq '::add-mask::other-org/Elsewhere.App' })
+        $opened = @($global:WatcherCalls | Where-Object { $_.Method -eq 'POST' -and $_.Path -eq 'repos/sample-org/Hidden.App/issues' })
+        $elsewhere = @($global:WatcherCalls | Where-Object { $_.Path -match 'other-org' })
+        $tokens = @($global:WatcherCalls | ForEach-Object Token | Sort-Object -Unique)
 
-        if ($named.Count -gt 0) { "the log named the repository: $($named -join ' | ')" }
+        if ($named.Count -gt 0) { "the log named a repository: $($named -join ' | ')" }
+        if ($masked.Count -ne 1) { 'another owner''s repository wasn''t masked' }
+        if ($elsewhere.Count -gt 0) { "the watcher read another owner's repository: $($elsewhere.Path -join ', ')" }
+        if (($tokens -join ',') -cne 'a-token') { "the watcher called GitHub with the tokens '$($tokens -join ',')'" }
         if ($opened.Count -ne 1) { "$($opened.Count) issues were opened in the watched repository" }
         elseif ($opened[0].Body -notmatch 'ci-watch: run:3' -or $opened[0].Body -notmatch 'ci-watch: overdue:ci\.yml:9') { 'the issue didn''t report the failed run and the overdue schedule' }
         if (-not ($log -match '^Watched 1 repository: 2 new findings, reported in 1 repository\.$')) { "the summary wasn't the counts: $($log -join ' | ')" }
+    }
+
+    'the watcher without a token reads nothing, and its refusal names no repository' = {
+        $global:WatcherCalls = [System.Collections.Generic.List[object]]::new()
+
+        function global:gh {
+            $global:LASTEXITCODE = 0
+            $global:WatcherCalls.Add($args[3])
+            '{}'
+        }
+
+        $saved = @{ WATCHED_REPOSITORIES = $env:WATCHED_REPOSITORIES; WATCH_TOKEN = $env:WATCH_TOKEN; GH_TOKEN = $env:GH_TOKEN }
+        $env:WATCHED_REPOSITORIES = 'sample-org/Hidden.App ci.yml=6h'
+        $env:WATCH_TOKEN = $null
+
+        try {
+            $refusal = try { $null = & (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' 6>$null; $null } catch { $_.Exception.Message }
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+
+            Remove-Item -Path Function:\gh
+        }
+
+        if (-not $refusal) { 'the watcher ran without a token' }
+        elseif ($refusal -match 'Hidden') { "the refusal named the repository: $refusal" }
+        if ($global:WatcherCalls.Count -gt 0) { "the watcher called GitHub $($global:WatcherCalls.Count) times without a token" }
     }
 }
 

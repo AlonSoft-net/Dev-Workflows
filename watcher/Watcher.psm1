@@ -47,13 +47,6 @@ function Read-WatchList {
     }
 }
 
-# The environment variable that holds the token for an owner's repositories: WATCH_TOKEN_ and the owner, upper-cased,
-# every character but a letter or a digit as an underscore.
-function Get-OwnerTokenName {
-    param([Parameter(Mandatory)] [string] $Owner)
-
-    'WATCH_TOKEN_' + ($Owner.ToUpperInvariant() -replace '[^A-Z0-9]', '_')
-}
 
 # The runs that need a look: of each workflow on each branch, the latest run that finished, where it failed, timed out
 # or never started. A later run of the same workflow on the same branch that passed answers an earlier failure, and a
@@ -187,5 +180,5 @@ function Invoke-WatchApi {
     }
 }
 
-Export-ModuleMember -Function Read-WatchList, Get-OwnerTokenName, Find-FailedRun, Test-ScheduleOverdue, New-RunFinding,
+Export-ModuleMember -Function Read-WatchList, Find-FailedRun, Test-ScheduleOverdue, New-RunFinding,
     New-OverdueFinding, Format-WatchReport, Get-ReportedKey, Format-WatchSummary, Invoke-WatchApi

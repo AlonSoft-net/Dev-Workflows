@@ -5,7 +5,7 @@ description: How to verify a change so a failure means a bug or a change and not
 
 # Verifying
 
-[Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.6/docs/verification.md) sets out the
+[Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.7/docs/verification.md) sets out the
 rules: determinism, the four tiers and their budgets, platforms, resources, the machine, the browser walk and watching
 CI. This skill says how to keep them. The project's own documentation names its gates and the commands that run them.
 
