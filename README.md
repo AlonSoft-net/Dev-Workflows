@@ -36,7 +36,7 @@ retries the same tag.
 | [Branches](docs/branches.md) | The three branches, how work reaches them, and how a candidate is stabilized |
 | [Releases](docs/releases.md) | How a candidate becomes a release: promotion, the tag, the checks before each step, publication and the release record |
 | [Commits](docs/commits.md) | What a commit holds and how its message is written |
-| [Verification](docs/verification.md) | How a change is checked as it's made and before it lands, and how the checks stay fast without being weakened |
+| [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, what a run depends on beyond the code, and how CI is watched |
 | [Packages](docs/packages.md) | What a package holds, how it declares its dependencies and metadata, how it's verified and how consumers receive it, on npm and on NuGet |
 
 ## Projects
@@ -70,6 +70,8 @@ Each project states, in its own documentation:
 - its public contract, which the stages' promises cover;
 - the declaration of each of its versions;
 - its fast gate and its full gate, and the workflow that runs the full gate on a candidate;
+- how it computes a change's affected set, the platforms it runs on and how each one's tier is run, and what its runs
+  take;
 - its packages: each one's id, the files it holds, the targets it supports, its feeds, the packages of its own it
   depends on, and the commands that verify it;
 - the workflow that publishes a release, or for an application, how a release is deployed;

@@ -13,10 +13,13 @@ is cut, and reads *Unreleased* until then.
   moves by pointing its `CLAUDE.md` at `https://github.com/AlonSoft-net/Dev-Workflows/blob/<tag>/README.md`, and
   each `uses:` in its workflows at `AlonSoft-net/Dev-Workflows/actions/<action>@<full commit SHA>`, in place of
   `FormaUI/Versioning`.
-- [Verification](docs/verification.md) sets out how a change is checked: the narrowest check first and one
-  configuration while it's made, the fast gate on each commit and the wider checks once on the final state, and
-  the rules that keep the checks fast without weakening them. A project following an earlier release runs its full
-  gate nightly on `dev` and has its gates record each step's time.
+- [Verification](docs/verification.md) sets out how a change is checked: determinism, so a check fails only for a
+  bug or a change; four tiers with budgets, the inner loop, the affected set, the integration run and the full gate
+  in CI; the platforms a project runs on as tiers; budgets for what a run takes; the machine checked before a gate;
+  a walk in a visible browser of what a change set touched; CI read by each session and by a scheduled watcher; and
+  the rules that keep the checks fast without weakening them. A project following an earlier release computes a
+  change's affected set, runs its full gate nightly on `dev` and files each of its failures as an issue, has its
+  gates record each step's time, and states its platforms' tiers and its runs' budgets.
 
 ## `1.0.0-preview.5`
 

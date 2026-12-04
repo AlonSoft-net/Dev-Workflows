@@ -1,23 +1,85 @@
 # Verification
 
 A change is checked as it's made, by the narrowest check that can show it wrong, and checked whole before it lands.
-The checks cost what they must and no more: none repeats work another has done, and none is weakened to save time.
+A check fails only for a bug or a change, and costs what it must and no more: none repeats work another has done,
+and none is weakened to save time.
+
+- [Determinism](#determinism): what makes a failure mean a bug, and how a failure is reproduced and fixed
+- [The gates](#the-gates) and [the tiers](#the-tiers): what runs, when, and within what budget
+- [Platforms](#platforms), [resources](#resources) and [the machine](#the-machine-before-a-gate): what a run depends
+  on beyond the code
+- [The browser walk](#the-browser-walk): what a change to a page adds to its checks
+- [Watching CI](#watching-ci) and [the nightly run](#the-nightly-run): how a failure that no session ran into is
+  found
+- [Keeping the checks fast](#keeping-the-checks-fast)
+
+## Determinism
+
+A check fails only for a bug or a change. A check that fails for anything else, the machine's load, its clock, its
+language or what an earlier run left behind, is itself a bug, and is fixed like one.
+
+- **Order, not time.** A test waits on the completion it controls, an event, a signal or a state it reads, never
+  on the clock.
+- **A race is forced, never sampled.** A test of a race holds one side until the other has run, so every run takes
+  the interleaving it tests, rather than repeating in the hope of meeting it.
+- **A deadline only guards a stall.** It ends a run that stopped making progress, set well past the slowest run that
+  finishes, and never decides whether something was fast enough.
+- **A failure says what was lost:** what was expected, what was found, and where, so it can be read without running
+  it again.
+- **A test leaves nothing behind.** The files, processes, containers, databases and connections it creates end with
+  it, whether it passes or fails.
+- **A test pins what it reads from the machine:** the culture, the time zone, the clock, line endings and paths, so
+  it runs the same on every machine and platform.
+- **A flaky check is a bug,** in the test or in the code, never noise. A retry or a widened timeout hides the
+  failure rather than removing it.
+
+### A failure
+
+- **A failure is reproduced before it's fixed,** in a small probe that shows it: the one test, a loop or a timed
+  run, on a quiet machine. It's never studied by rerunning a whole suite on a loaded machine, where each run says
+  something different.
+- **A fix is proven by the failure it removes:** the probe fails before the fix and passes after it. A fix for a
+  failure under load is proven by repeating the test while something else loads the machine.
+- **A change to a check proves the check still fails where it must:** the failure it exists to catch is planted,
+  and the check is seen to catch it.
 
 ## The gates
 
+A project has two gates, and states each in its own documentation with what it runs.
+
 - **The fast gate** builds what the unit and component suites need once, runs them on that build, and runs the
   project's other quick checks, such as its script tests. It returns in minutes, so it runs on every push and pull
-  request [Branches](branches.md#landing-work) names.
+  request [Branches](branches.md#landing-work) names, and every commit passes it, as
+  [Commits](commits.md#what-a-commit-holds) asks.
 - **The full gate** runs every check the project has: packaging, integration, and every browser, runtime and
-  platform the machine can host, naming each one it can't. It runs on every push to `candidate`, nightly on `dev`,
-  and locally where a change reaches what everything else rests on: the build, the hosts, or code every component
-  shares.
-- **A project states both gates** in its own documentation, and what each one runs.
+  platform the machine can host, naming each one it can't.
 
-## While a change is made
+## The tiers
 
-- **The narrowest check first.** A change is checked first by the tests of the code it changes, run alone on the
+A change is checked in four tiers, each with a budget.
+
+| Tier | When | Budget | What runs |
+| --- | --- | --- | --- |
+| [The inner loop](#the-inner-loop) | While a change is made | Seconds | The checks of what changed, filtered, against hosts already running |
+| [The affected set](#the-affected-set) | Each change, before it lands on `dev` | Minutes | The checks of what the change reaches, computed rather than guessed, on a snapshot while work goes on |
+| [The integration run](#the-integration-run) | When several agents' work is merged, and only then | Once per merge | Everything, on a quiet machine, before `dev` moves |
+| [The full gate in CI](#the-full-gate-in-ci) | On `dev` where it moved, and nightly; at a phase's end; on each candidate | CI's, sharded across runners | Everything, on every platform |
+
+A session working alone lands each change on `dev` once its affected set passes. The integration run belongs only to
+merging several agents' work.
+
+A tier that outgrows its budget is sped up, the longest step first, as [keeping the checks
+fast](#keeping-the-checks-fast) sets out, and never by leaving a check out.
+
+### The inner loop
+
+While a change is made, it's checked in seconds, by the narrowest check that can show it wrong.
+
+- **The narrowest check first.** A change is checked first by the tests of the code it changes, run alone, on the
   build already on disk. A suite that shows it wrong is run again alone, never the gate around it.
+- **Warm hosts.** A check that needs a running host, a server, a browser or a database, runs against one kept running
+  between runs, restarted when what it runs has changed, so a run's time goes to its checks rather than to starting
+  what they need.
 - **One configuration while iterating.** A check that runs in several runtimes, browsers or platforms runs in one
   while the change is made, and in all of them once the change is otherwise done.
 - **A new test helper is proved on one case** before a suite runs on it, since a helper's mistake fails every case
@@ -26,28 +88,89 @@ The checks cost what they must and no more: none repeats work another has done, 
   what those checks need, and publishes into the output the last run left, unless a selected check counts what that
   output holds. An unfiltered run builds everything afresh.
 
-## Before a change lands
+### The affected set
 
-- **Each commit passes the fast gate,** as [Commits](commits.md#what-a-commit-holds) asks. A change split into
-  commits runs its wider checks once, on its final state: the browser checks for what it touches, the format
-  check, and the full gate where its reach calls for it.
-- **A change to a check proves the check still fails where it must:** the failure it exists to catch is planted,
-  and the check is seen to catch it.
+Before a change lands on `dev`, the checks of everything it reaches pass, in minutes.
+
+- **What a change reaches is computed, never guessed:** the parts it changed and everything that depends on them,
+  shared foundations included. Where what it reaches can't be determined reliably, the set widens until it can be
+  trusted. A change to what everything rests on, the build, the hosts or code every part shares, reaches everything,
+  and its affected set is the full gate.
+- **It runs on a snapshot,** a worktree or an export of the commit with its own build output, never on the tree
+  being edited, so the next change is made while it runs.
+- **Its checks run in stages, the cheapest first, and stop at the first failure.** The failure is fixed, the fix
+  passes that stage, and the stages go on from there.
+- **A change split into commits runs its wider checks once, on its final state:** the browser checks for what it
+  touches, the format check, and the full gate where its reach calls for it. Each commit passes the fast gate on its
+  own.
+
+### The integration run
+
+When several agents' work is merged, everything runs once, on the branch that merges it, on a quiet machine: no
+other heavy run shares it. `dev` moves to that branch only once the run passes. A session working alone has no
+integration run.
+
+### The full gate in CI
+
+The full gate runs everything, on every platform, in CI, sharded across runners so it takes as long as its longest
+shard:
+
+- on `dev`, where it moved since the last run, and nightly, as [the nightly run](#the-nightly-run) sets out;
+- at the end of a phase of work;
+- on each candidate's exact commit, as [Branches](branches.md#stabilizing-a-candidate) sets out.
+
+## Platforms
+
+The platforms a project runs on are tiers too. A project developed on one platform and run on another has a tier
+for the other that the developer runs locally, as a project developed on Windows and deployed on Linux runs its
+checks in a Linux container. A failure that only one platform shows is then found in minutes, rather than by CI.
+
+A project states the platforms it runs on, and how each one's tier is run.
+
+## Resources
+
+A run's resources are budgeted, since CI's runner is smaller than a developer's machine.
+
+- **A project states what its runs take:** the disk, the memory and the connections of each, and a run is checked
+  against that budget, so a run that outgrows CI's runner fails on the developer's machine first.
+- **A test releases what it takes as it ends,** not when its suite does, so what a run holds at once is what its
+  running tests need.
+
+## The machine, before a gate
+
+The machine is checked before a gate runs: its clock, its free disk, and the containers and processes earlier runs
+left behind. A fault found there is cleared, or reported, before the gate runs, so it's never hunted as a bug.
+
+## The browser walk
+
+A change to what a browser runs is walked in a visible browser once per change set, the changes pushed together,
+before it's pushed: the pages it touched, slowly enough for the maintainer to follow. The walk finds what the checks
+miss.
+
+## Watching CI
+
+A CI run that fails, or never starts, is found at once, whether or not a session is working.
+
+- **Each session reads its project's latest runs** as it starts and after each push, and reports a run that failed
+  or didn't start at once.
+- **Between sessions, a scheduled watcher in Dev Workflows** reads every project's latest runs through GitHub's API,
+  and opens an issue for a run that failed or didn't start.
+- **The sessions' reading is the backstop outside Actions:** a watcher that stopped, as one does when its account's
+  Actions are blocked, is found at the next session.
+
+## The nightly run
+
+The nightly run is the full gate on `dev`. It files each failure as an issue, and a failure that comes back on a
+later night joins the issue already open for it. An issue is closed only with the failure's cause, its fix and the
+evidence: the probe that failed before the fix and passes after it.
 
 ## Keeping the checks fast
 
+- **No check is weakened to save time.** Coverage is never traded for speed; only work done twice, or work no
+  selected check reads, is left out.
 - **No step repeats another's work.** The tests run on the build the gate has just made, and a check holding what
   the build already enforces is cut to what it adds, as a formatting check left to the text no compiler reports.
 - **Independent work runs side by side.** Tests stand in classes named for their subjects, which run in parallel,
   and the independent cases of a check run together; a test that needs the machine to itself says so.
 - **Every step records its time,** and a change to the gate is measured step by step before and after it. What to
   speed up is read from those records, the longest step first.
-
-## Keeping the checks true
-
-- **No check is weakened to save time.** Coverage is never traded for speed; only work done twice, or work no
-  selected check reads, is left out.
-- **A test that fails under load is a bug,** in the test or in the code, never noise. A test waits on the
-  completion it controls, never on the clock, and a fix is proved by repeating the test while something else loads
-  the machine. A retry or a widened timeout hides the failure rather than removing it.
-- **A failure is reproduced before it's fixed,** in the narrowest run that shows it.
