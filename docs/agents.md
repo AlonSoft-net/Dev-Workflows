@@ -4,6 +4,15 @@ How several agents work on a project at once, and how every session shares the m
 working on a project, started by the maintainer or by another session. A session that splits a piece of work among
 agents it starts is their orchestrator.
 
+## The rules and the instructions
+
+A session follows two releases of Dev Workflows, which can differ, each for its own part:
+
+- **A project's rules are its pinned documents:** those of the Dev Workflows release the project's `CLAUDE.md` names,
+  at that release's tag.
+- **How a session works is the installed instructions:** those of the newest release any project on the machine
+  follows, installed at the user level, as [the instructions](../README.md#the-instructions) set out.
+
 ## The shared work happens once
 
 The orchestrator does once what each agent would otherwise repeat, before it starts them:

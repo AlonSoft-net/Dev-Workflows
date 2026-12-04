@@ -1,9 +1,11 @@
 # Working rules
 
-These rules hold for every session in every project. They come from a release of
+These rules govern how a session works, in every project. They come from a release of
 [Dev Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.6/README.md), whose documents, linked
-below, state each rule in full. A project's own `CLAUDE.md` names the release it follows and adds what's particular to
-the project, and it wins where it's more specific.
+below, state each rule in full. A project's own `CLAUDE.md` names the release it follows, whose documents, at that
+release's tag, govern the project's rules, as
+[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.6/docs/agents.md#the-rules-and-the-instructions)
+sets out. It adds what's particular to the project, and wins where it's more specific.
 
 ## Skills
 

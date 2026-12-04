@@ -62,7 +62,9 @@ is cut, and reads *Unreleased* until then.
   sets out: its clock against a server's, Docker's clock, the free disk, and the processes and containers the
   project names that earlier runs left.
 - The [instructions](README.md#the-instructions) every session reads: the working rules, and the shared skills for
-  documenting, verifying, orchestrating agents and requesting a change of another project.
+  documenting, verifying, orchestrating agents and requesting a change of another project. They govern how a
+  session works, and the documents of the release a project follows govern its rules, as
+  [Agents](docs/agents.md#the-rules-and-the-instructions) sets out.
 - `commands/Install-Instructions.ps1` installs a release's instructions at the user level, from a checkout in the
   machine's [Dev Workflows home](README.md#the-dev-workflows-home), `~/.dev-workflows/`, and records the release in
   `dev-workflows.json` beside them. It keeps a file the user changed unless `-Force`, and refuses a release older
