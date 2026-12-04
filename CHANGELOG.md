@@ -27,6 +27,10 @@ is cut, and reads *Unreleased* until then.
 - [Records](docs/records.md) sets out the records that outlive a session, decisions with why and what was turned
   down among them, the document types, and the one standard they're written to. A project following an earlier
   release commits each record to its repository and states where it keeps each one.
+- [Requests](docs/requests.md) sets out how a consumer files a numbered request with a producer, tests a candidate
+  that answers it or breaks what it uses before the candidate is promoted, and takes each release exactly pinned,
+  restored locked, in a commit of its own. A release's changelog entry lists the requests it answers. A project
+  following an earlier release pins and restores the other projects' releases it takes that way.
 
 ## `1.0.0-preview.5`
 

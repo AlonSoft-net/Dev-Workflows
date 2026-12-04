@@ -40,6 +40,7 @@ retries the same tag.
 | [Packages](docs/packages.md) | What a package holds, how it declares its dependencies and metadata, how it's verified and how consumers receive it, on npm and on NuGet |
 | [Agents](docs/agents.md) | How several agents work on a project at once: the shared work done once, each agent's part, the machine's budget, and how their work lands |
 | [Records](docs/records.md) | What a project keeps that outlives a session, the documents it writes, and the standard they're written to |
+| [Requests](docs/requests.md) | How a project asks another for a change, how the change is tested before it's published, and how the release that carries it is taken |
 
 ## Projects
 

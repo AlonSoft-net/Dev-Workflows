@@ -63,8 +63,9 @@ Publication runs only once every check holds, and builds from the tagged commit.
 
 - **The changelog,** `CHANGELOG.md` at the project's root, holds one entry per release, newest first. An entry is
   headed by its version and dated on its release, reading *Unreleased* until then. It names the contract versions
-  the release implements and lists every change a consumer can notice, and a change that breaks what the release
-  before it allowed says how to migrate.
+  the release implements, lists every change a consumer can notice and the [requests](requests.md) the release
+  answers, by the project's own numbers, and a change that breaks what the release before it allowed says how to
+  migrate.
 - **A contract's history** holds one entry per contract version, with what the version changed in the contract,
   what it breaks and how to migrate. A changelog entry names the contract version and links to its history entry,
   leaving the contract's changes to the history.

@@ -1,0 +1,49 @@
+# Requests
+
+How one project asks another for a change, how the change is tested before it's published, and how the asking
+project takes the release that carries it. The project that asks is the consumer, and the project that makes the
+change is the producer.
+
+## Filing a request
+
+- **A consumer files a numbered request** with the producer, saying what it needs and what it does meanwhile.
+- **Each side keeps the request in a [record](records.md#what-outlives-a-session) of its own.** The consumer keeps
+  it under its own number, with the producer's number for it once the producer has one. The producer keeps it under
+  a number of its own, with what's needed and the release that answers it.
+- **The producer never names a private consumer in anything public:** its record, its changelog and its commits say
+  what a request needs, never who asked for it.
+- **The producer answers with the release that carries the change,** and tells the consumer once that release is
+  published.
+
+## Pre-testing a candidate
+
+A candidate that answers a consumer's open request, or breaks what a consumer uses, is tested by that consumer
+before it's published.
+
+1. Once the candidate's full gate passes, the producer packs it to a local feed, a folder on the machine.
+2. Each such consumer runs its [fast gate](verification.md#the-gates) against the packed candidate, and walks the
+   screens the change touches.
+3. Each answers before the producer promotes the candidate, since a fix found after the release's tag is the next
+   version.
+
+A failure a consumer finds is fixed on the producer's `dev`, and the corrected candidate is packed and tested again.
+
+The consumer takes the candidate for that run alone: its pinned version overridden and the local feed added as a
+source, neither committed. It restores the candidate into a package cache of its own for the run, since the
+candidate carries the version its release will publish, and a cached copy of it would stand in for the published
+one afterwards.
+
+## Release notes
+
+A release's notes are its changelog entry, which lists the requests the release answers and says how to migrate
+from each change that breaks what the release before it allowed, as [the release record](releases.md#the-release-record)
+sets out. A consumer's move to the release follows from its notes.
+
+## Taking a release
+
+- **A consumer pins exactly and restores locked.** It depends on each release of another project at one exact
+  version, restored from a lock file, so a lock out of step with what's declared fails the restore. A release
+  reaches a consumer only by a commit that names it.
+- **Each release is taken in a commit of its own,** between pieces of work, never inside a feature, with its own
+  checks, so a regression points at the release or at the change, never both.
+- **That commit closes the consumer's records** of the requests the release answers, naming the release.

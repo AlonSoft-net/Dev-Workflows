@@ -12,7 +12,7 @@ ends.
 | Record | What it holds |
 | --- | --- |
 | Decisions | Each decision: what was decided, why, and what was turned down |
-| Requests | Each request the project filed with another project, or answered for one |
+| [Requests](requests.md) | Each request the project filed with another project, or answered for one |
 | The roadmap | The work still to do, in the order it's done |
 | The features status | Where the project stands: each feature with its state, the work that remains, and the decisions open for the maintainer |
 | [The changelog](releases.md#the-release-record) | What each release changed |
