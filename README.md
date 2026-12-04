@@ -91,12 +91,75 @@ Each project states, in its own documentation:
 
 ## The instructions
 
-The working rules and the shared skills every session reads, installed at the user level from a release.
+The working rules and the shared skills every session reads, in every project. They're installed at the user level,
+as `~/.claude/CLAUDE.md` and `~/.claude/skills/`, so a session reads them whichever project it works on.
+
+| Instruction | What it holds |
+| --- | --- |
+| [Working rules](instructions/CLAUDE.md) | How a session reports, works, uses git and its permissions, commits, verifies, writes and works beside other agents, and where the tooling is |
+| [`dev-workflows-documenting`](instructions/skills/dev-workflows-documenting/SKILL.md) | How to write prose that does its one job, for its reader: documents, records, READMEs, the changelog, doc comments and instructions |
+| [`dev-workflows-verifying`](instructions/skills/dev-workflows-verifying/SKILL.md) | How to choose and run a change's checks, write tests that fail only for a bug, isolate a failure and prove a fix |
+| [`dev-workflows-orchestrating`](instructions/skills/dev-workflows-orchestrating/SKILL.md) | How to split work among agents, brief them, share the machine and land their work through an integration branch |
+| [`dev-workflows-requesting`](instructions/skills/dev-workflows-requesting/SKILL.md) | How to ask another project for a change, answer one, pre-test a candidate and take a release |
+
+The rules themselves are the documents above, which the instructions link to at their release's tag rather than
+restate.
+
+### Installing them
+
+The install command copies a release's instructions from a checkout of its tag. A machine keeps its checkouts in
+`~/.dev-workflows/<tag>`:
+
+```powershell
+git clone --quiet --depth 1 --branch v1.0.0-preview.6 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.6
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/Install-Instructions.ps1
+```
+
+- **One release's instructions serve the machine:** the newest release any of its projects follows. A release's
+  instructions stay compatible with the projects following an earlier release of the same major version, and the
+  command refuses to install a release older than the one installed, unless `-Force`.
+- **`dev-workflows.json`, beside them,** names the release installed, the checkout it came from, which is where a
+  session imports the tooling from, and the digest of each file installed.
+- **A file the user changed is kept,** and the command says so: `-Force` replaces it and keeps the user's copy beside
+  it. A skill the command didn't install is left alone, and one an earlier release installed and this release
+  doesn't ship is removed, unless the user changed it.
+- **`-Path`** installs them in another folder, and **`-WhatIf`** describes the install without making it.
 
 ## The tooling
 
 The PowerShell module, the GitHub Actions and the commands a release ships. The actions are [the checks](#the-checks)
-below, and the commands include [the release command](#the-release-command).
+below, and the commands are [the release command](#the-release-command) and
+[the install command](#installing-them).
+
+The module, [`actions/DevWorkflows.psm1`](actions/DevWorkflows.psm1), holds the functions the checks share and the
+commands a session runs while it works. A project's scripts and its sessions import it from a checkout of the release
+the project follows:
+
+```powershell
+Import-Module ~/.dev-workflows/v1.0.0-preview.6/actions/DevWorkflows.psm1
+```
+
+| Command | What it does |
+| --- | --- |
+| `Start-VisibleRun` | Runs a long command in a window of its own, titled with what it is, showing its output as it comes. The output is kept in a log, and the exit code is written beside it, as the log's path with `.exit` added, when the window closes |
+| `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends |
+| `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
+| `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
+| `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
+| `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the commit the integration run passed on, once the branch is at that commit and holds `dev`, and removes the branch |
+
+- **The machine's run slots** are two lock files in `~/.dev-workflows/slots`, which every project on the machine
+  shares. A run holds its slot's file open, and the system frees it however the run ends.
+- **A run in a window imports the module,** so the two compose, and a heavy run shows its wait for a slot in its
+  window:
+
+  ```powershell
+  $failed = Write-CheckResult -Title 'The machine' -Result (Test-Machine -Process 'MyApp.Host' -Container 'myapp-test-*')
+  Start-VisibleRun -Title 'Gate on 4d36708e' -Command 'Invoke-HeavyRun { ./build.ps1 }' -Log .sandbox/logs/gate.log
+  ```
+
+- **Each command's help** gives its parameters and an example: `Get-Help Start-VisibleRun -Full`.
 
 ## The checks
 
