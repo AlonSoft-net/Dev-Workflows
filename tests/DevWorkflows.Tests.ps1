@@ -51,6 +51,51 @@ function Start-PowerShell {
     [System.Diagnostics.Process]::Start($info)
 }
 
+# Runs git in a repository the cases made, and fails the case where git fails.
+function Invoke-TestGit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
+
+    $output = & git -C $Path @Arguments 2>&1
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "git $($Arguments -join ' ') failed: $($output -join "`n")"
+    }
+
+    (($output | ForEach-Object { "$_" }) -join "`n").Trim()
+}
+
+# Makes a commit of one new file in a repository, and returns its id.
+function New-TestCommit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Name)
+
+    [System.IO.File]::WriteAllText((Join-Path $Path "$Name.txt"), $Name)
+    $null = Invoke-TestGit -Path $Path -Arguments 'add', '--', "$Name.txt"
+    $null = Invoke-TestGit -Path $Path -Arguments 'commit', '--quiet', '-m', $Name
+    Invoke-TestGit -Path $Path -Arguments 'rev-parse', 'HEAD'
+}
+
+# A remote with dev at a first commit, and a clone of it.
+function New-TestRepository {
+    param([Parameter(Mandatory)] [string] $Name)
+
+    $directory = Join-Path $scratch $Name
+    $remote = Join-Path $directory 'remote.git'
+    $clone = Join-Path $directory 'clone'
+    $null = New-Item -ItemType Directory -Path $remote, $clone
+    $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=dev'
+    $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=dev'
+    $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+    $first = New-TestCommit -Path $clone -Name 'first'
+    $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+
+    [pscustomobject]@{ Directory = $directory; Remote = $remote; Clone = $clone; First = $first }
+}
+
+# The cases' git reads a configuration of their own, rather than the machine's.
+$gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
+$env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
+$env:GIT_CONFIG_NOSYSTEM = '1'
+[System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n")
 $cases = [ordered]@{
     'a version the version rules allow passes, and any other fails' = {
         foreach ($version in '1.0.0', '1.0.0-preview.1', '1.0.0-rc.10', '10.20.30', '2.0.0-preview.12') {
@@ -369,6 +414,54 @@ jobs:
         if ($freed.Held) { 'slot 1 stayed held after its holder ended' }
         if ($taken -ne $PID) { "the next run didn't take slot 1: its holder read as $taken" }
     }
+
+    'an integration branch starts at dev''s tip, takes agents'' work, and lands the commit its run passed on' = {
+        $repository = New-TestRepository -Name 'integration'
+        $started = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
+
+        if ($started.Branch -cne 'integration/work' -or $started.Commit -cne $repository.First) { "the branch started as $($started | ConvertTo-Json -Compress)" }
+
+        $again = try { $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone } catch { $_.Exception.Message }
+        if (-not $again) { 'a second integration branch of the same name was started' }
+
+        $agent = Join-Path $repository.Directory 'agent'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '-b', 'feature/item', $agent, 'integration/work'
+        $item = New-TestCommit -Path $agent -Name 'item'
+        $null = Invoke-TestGit -Path $agent -Arguments 'push', '--quiet', '.', 'HEAD:integration/work'
+
+        $stale = try { $null = Complete-IntegrationBranch -Name 'work' -Commit $repository.First -Path $repository.Clone } catch { $_.Exception.Message }
+        $devAfterStale = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+
+        if (-not $stale) { return 'a commit the branch had moved past landed' }
+        if ($devAfterStale -cne $repository.First) { "dev moved to $devAfterStale on a refused landing" }
+
+        $landed = Complete-IntegrationBranch -Name 'work' -Commit $item -Path $repository.Clone
+        $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+        $branches = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'integration/*'
+
+        if ($dev -cne $item -or $landed.Commit -cne $item -or $landed.Previous -cne $repository.First) { "dev is at $dev after landing $item, which was reported as $($landed | ConvertTo-Json -Compress)" }
+        if ($branches) { "the integration branch stayed: $branches" }
+    }
+
+    'an integration branch doesn''t land once dev has moved past where it started' = {
+        $repository = New-TestRepository -Name 'integration-moved'
+        $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'integration/work'
+        $item = New-TestCommit -Path $repository.Clone -Name 'item'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach', 'dev'
+
+        $other = Join-Path $repository.Directory 'other'
+        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
+        $moved = New-TestCommit -Path $other -Name 'moved'
+        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
+
+        $refused = try { $null = Complete-IntegrationBranch -Name 'work' -Commit $item -Path $repository.Clone } catch { $_.Exception.Message }
+        $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+
+        if (-not $refused) { 'the branch landed over a dev that had moved' }
+        elseif ($refused -notmatch 'rebase the branch onto dev') { "the refusal read: $refused" }
+        if ($dev -cne $moved) { "dev is at $dev rather than where it moved, $moved" }
+    }
 }
 
 try {
@@ -386,5 +479,6 @@ try {
     }
 }
 finally {
+    foreach ($name in $gitEnvironment.Keys) { Set-Item -Path "env:$name" -Value $gitEnvironment[$name] }
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }

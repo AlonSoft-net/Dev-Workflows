@@ -838,7 +838,161 @@ function Invoke-HeavyRun {
     }
 }
 
+# Runs git in a repository: what it wrote, and its exit code.
+function Invoke-GitCommand {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
+
+    $output = & git -C $Path @Arguments 2>&1
+    [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n").Trim() }
+}
+
+# Fetches a remote's dev, and returns the commit it's at.
+function Get-RemoteDev {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Remote)
+
+    $fetched = Invoke-GitCommand -Path $Path -Arguments 'fetch', '--quiet', $Remote, "+refs/heads/dev:refs/remotes/$Remote/dev"
+
+    if ($fetched.Code -ne 0) {
+        throw "Fetching dev from $Remote failed: $($fetched.Text)"
+    }
+
+    (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', "refs/remotes/$Remote/dev").Text
+}
+
+function Start-IntegrationBranch {
+    <#
+    .SYNOPSIS
+    Starts an integration branch, integration/<name>, through which several agents' work lands on dev together.
+
+    .DESCRIPTION
+    Fetches dev from the remote and makes integration/<name> at its tip, in the repository the agents' worktrees
+    share. Each agent works on a branch of its own from it; once its items pass their checks, it rebases its branch
+    onto the integration branch's tip and fast-forwards the integration branch to its head:
+
+        git rebase integration/<name>
+        git push . HEAD:integration/<name>
+
+    A push to the repository itself moves the branch only by fast-forward, so an agent that finds the branch moved
+    rebases again. Once every agent's work is in, the integration run checks the branch's tip, and
+    Complete-IntegrationBranch moves dev to the commit that run passed on.
+
+    .PARAMETER Name
+    What the integration merges, which names its branch.
+
+    .PARAMETER Path
+    The repository, or any worktree of it.
+
+    .PARAMETER Remote
+    The remote dev is fetched from.
+
+    .EXAMPLE
+    Start-IntegrationBranch -Name preview-28
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')] [string] $Name,
+        [string] $Path = (Get-Location).Path,
+        [string] $Remote = 'origin'
+    )
+
+    $branch = "integration/$Name"
+    $existing = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', "refs/heads/$branch"
+
+    if ($existing.Code -eq 0) {
+        throw "$branch already exists, at $($existing.Text)."
+    }
+
+    $dev = Get-RemoteDev -Path $Path -Remote $Remote
+
+    if ($PSCmdlet.ShouldProcess($Path, "Start $branch at dev's tip, $dev")) {
+        $made = Invoke-GitCommand -Path $Path -Arguments 'branch', '--no-track', $branch, $dev
+
+        if ($made.Code -ne 0) {
+            throw "Making $branch failed: $($made.Text)"
+        }
+    }
+
+    [pscustomobject]@{ Branch = $branch; Commit = $dev }
+}
+
+function Complete-IntegrationBranch {
+    <#
+    .SYNOPSIS
+    Lands an integration branch: moves dev to the commit its integration run passed on, and removes the branch.
+
+    .DESCRIPTION
+    Holds the landing to what the integration run proved: the integration branch is at the commit the run passed on,
+    and that commit is a fast-forward of the remote's dev. It then pushes the commit to the remote's dev, which moves
+    by fast-forward alone, and removes the integration branch. Nothing moves where a condition fails: a branch that
+    moved past the run is run again, and a dev that moved since is rebased onto, and the run repeats.
+
+    The local dev isn't moved; a clone with it checked out fast-forwards it with git merge --ff-only.
+
+    .PARAMETER Name
+    What the integration merges, which names its branch.
+
+    .PARAMETER Commit
+    The commit the integration run passed on.
+
+    .PARAMETER Path
+    The repository, or any worktree of it.
+
+    .PARAMETER Remote
+    The remote whose dev moves.
+
+    .EXAMPLE
+    Complete-IntegrationBranch -Name preview-28 -Commit 4d36708e
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')] [string] $Name,
+        [Parameter(Mandatory)] [string] $Commit,
+        [string] $Path = (Get-Location).Path,
+        [string] $Remote = 'origin'
+    )
+
+    $branch = "integration/$Name"
+    $tip = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', "refs/heads/$branch^{commit}"
+
+    if ($tip.Code -ne 0) {
+        throw "$branch doesn't exist."
+    }
+
+    $passed = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', "$Commit^{commit}"
+
+    if ($passed.Code -ne 0) {
+        throw "$Commit isn't a commit of the repository."
+    }
+
+    if ($tip.Text -cne $passed.Text) {
+        throw "$branch is at $($tip.Text), and the integration run passed on $($passed.Text); the run checks the branch's tip."
+    }
+
+    $dev = Get-RemoteDev -Path $Path -Remote $Remote
+
+    if ((Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $dev, $passed.Text).Code -ne 0) {
+        throw "dev is at $dev, which $branch doesn't hold; rebase the branch onto dev and run the integration run again."
+    }
+
+    if ($PSCmdlet.ShouldProcess($Remote, "Fast-forward dev from $dev to $($passed.Text), and remove $branch")) {
+        $pushed = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "$($passed.Text):refs/heads/dev"
+
+        if ($pushed.Code -ne 0) {
+            throw "Pushing dev failed, so it stays at ${dev}: $($pushed.Text)"
+        }
+
+        $removed = Invoke-GitCommand -Path $Path -Arguments 'branch', '--delete', '--force', $branch
+
+        if ($removed.Code -ne 0) {
+            Write-Warning "dev is at $($passed.Text), and $branch stays: $($removed.Text)"
+        }
+    }
+
+    [pscustomobject]@{ Branch = $branch; Commit = $passed.Text; Previous = $dev }
+}
+
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
-    New-CheckResult, Write-CheckResult, Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun
+    New-CheckResult, Write-CheckResult, Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch,
+    Complete-IntegrationBranch

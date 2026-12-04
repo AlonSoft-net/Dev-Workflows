@@ -55,6 +55,9 @@ is cut, and reads *Unreleased* until then.
   output as it comes, keeps it in a log, writes the exit code beside the log and closes when the command ends.
 - `Invoke-HeavyRun` runs a heavy run once one of the machine's run slots is free, and `Get-RunSlot` lists what
   holds them. Every project on the machine shares two slots, in `~/.dev-workflows/slots`.
+- `Start-IntegrationBranch` starts an integration branch, `integration/<name>`, at `dev`'s tip, and
+  `Complete-IntegrationBranch` fast-forwards `dev` to the commit its integration run passed on, as
+  [Agents](docs/agents.md#landing-several-agents-work) sets out.
 
 ## `1.0.0-preview.5`
 
