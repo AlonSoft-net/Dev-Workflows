@@ -69,8 +69,9 @@ function Get-Anchor {
     $anchorCache[$Path]
 }
 
+# The repository's documents, past git's own folder and the ignored .sandbox, whose files aren't the repository's.
 $documents = @(Get-ChildItem -LiteralPath $root -Filter '*.md' -File -Recurse |
-        Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } |
+        Where-Object { [System.IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '^\.(git|sandbox)[\\/]' } |
         Sort-Object FullName)
 $linkCount = 0
 
