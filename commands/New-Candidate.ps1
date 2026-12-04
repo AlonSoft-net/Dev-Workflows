@@ -1,0 +1,201 @@
+#!/usr/bin/env pwsh
+#Requires -Version 7
+
+<#
+.SYNOPSIS
+Makes dev's tip a project's release candidate: dates its changelog entry, moves candidate to it, and opens the
+promotion pull request once the candidate's full gate has passed.
+
+.DESCRIPTION
+The maintainer runs it once they've decided to release dev's tip, in a clone of the project on dev with nothing
+uncommitted, from a checkout of a released Dev Workflows tag. A session runs it only when the maintainer started the
+release, since moving candidate and opening the promotion are theirs to start, as Permissions sets out; once started,
+the release runs to its end without asking at each step. It reads the project's files as text and runs none of its
+code.
+
+The version's declaration is the project's own edit, made on dev before this runs, and the changelog's newest entry
+names the version. Then, from where dev, candidate and the promotion stand:
+
+- An entry reading Unreleased is dated, in a signed commit on dev of the changelog alone.
+- candidate fast-forwards to dev's tip, pushed with dev in one atomic push, and the project's full gate runs on it.
+- Once the full gate has passed on candidate, the promotion pull request from candidate into main is opened, where none
+  is open.
+
+The full gate takes its time, so the command stops once candidate has moved and says so; run again once the gate has
+passed, it opens the promotion. New-Release.ps1 then releases the candidate once the promotion check has passed.
+
+.PARAMETER Repository
+The project's repository, as owner/name.
+
+.PARAMETER Version
+The version being released, whose changelog entry is dated.
+
+.PARAMETER Path
+The clone of the project, on dev, the commit is made and pushed from.
+
+.PARAMETER Date
+The release's date, the entry's date; today where none is given.
+
+.PARAMETER ReleaseWorkflow
+The file name of the project's release workflow, which names the full-gate workflow and the changelog.
+
+.EXAMPLE
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/New-Candidate.ps1 -Repository FormaUI/Forma -Version 1.0.0-preview.5 -Path ~/Projects/formaui-net
+#>
+
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+    [Parameter(Mandatory)] [string] $Version,
+    [string] $Path = (Get-Location).Path,
+    [datetime] $Date = (Get-Date),
+    [string] $ReleaseWorkflow = 'release.yml'
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
+
+# Runs git in the clone and returns what it wrote and its code.
+function Invoke-Git {
+    param([Parameter(Mandatory)] [string[]] $Arguments)
+
+    Invoke-GitCommand -Path $Path -Arguments $Arguments
+}
+
+# A file as git holds it at dev's tip, or nothing where it holds none.
+function Read-DevFile {
+    param([Parameter(Mandatory)] [string] $RelativePath)
+
+    # git writes the file as it holds it, UTF-8, which the console's own code page would misread.
+    $encoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
+    try {
+        $text = & git -C $Path show "refs/heads/dev:$($RelativePath -replace '\\', '/')" 2>$null
+        $code = $LASTEXITCODE
+    }
+    finally {
+        [Console]::OutputEncoding = $encoding
+    }
+
+    if ($code -eq 0) {
+        (($text | ForEach-Object { "$_" }) -join "`n") + "`n"
+    }
+}
+
+if (-not (Test-VersionRule -Version $Version)) {
+    throw "$Version isn't a version by the version rules."
+}
+
+$origin = Invoke-Git @('remote', 'get-url', 'origin')
+
+if ($origin.Code -ne 0 -or $origin.Text -notmatch "github\.com[:/]$([regex]::Escape($Repository))(\.git)?$") {
+    throw "$Path isn't a clone of $Repository; its origin is '$($origin.Text)'."
+}
+
+if ((Invoke-Git @('symbolic-ref', '--short', 'HEAD')).Text -cne 'dev') {
+    throw "$Path isn't on dev, where the candidate is made."
+}
+
+if ((Invoke-Git @('status', '--porcelain')).Text) {
+    throw "$Path holds uncommitted changes, which the candidate would leave out."
+}
+
+$fetched = Invoke-Git @('fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/dev:refs/remotes/origin/dev', '+refs/heads/candidate:refs/remotes/origin/candidate')
+
+if ($fetched.Code -ne 0) {
+    throw "Fetching dev and candidate failed: $($fetched.Text)"
+}
+
+$dev = (Invoke-Git @('rev-parse', 'refs/heads/dev')).Text
+
+if ($dev -cne (Invoke-Git @('rev-parse', 'refs/remotes/origin/dev')).Text) {
+    throw "The clone's dev isn't origin's, so the candidate would differ from what dev holds; pull or push it first."
+}
+
+$candidate = (Invoke-Git @('rev-parse', 'refs/remotes/origin/candidate')).Text
+$candidateIsBehind = (Invoke-Git @('merge-base', '--is-ancestor', $candidate, $dev)).Code -eq 0
+$workflow = Read-DevFile -RelativePath ".github/workflows/$ReleaseWorkflow"
+$sandbox = Join-Path $PSScriptRoot '..' '.sandbox'
+$workflowPath = Join-Path $sandbox "candidate-$([guid]::NewGuid().ToString('N')).yml"
+$null = New-Item -ItemType Directory -Force -Path $sandbox -WhatIf:$false
+
+try {
+    $inputs = if ($workflow) {
+        [System.IO.File]::WriteAllText($workflowPath, $workflow)
+        Get-ReleaseCheckInput -Path $workflowPath
+    }
+}
+finally {
+    Remove-Item -LiteralPath $workflowPath -Force -ErrorAction SilentlyContinue -WhatIf:$false
+}
+
+if ($null -eq $inputs -or -not $inputs.Contains('gate-workflow')) {
+    throw "$ReleaseWorkflow at dev calls no release check with a gate-workflow, so the release's rules can't be read."
+}
+
+$gateWorkflow = $inputs['gate-workflow']
+$changelog = if ($inputs.Contains('changelog') -and $inputs['changelog']) { $inputs['changelog'] } else { 'CHANGELOG.md' }
+$changelogPath = Join-Path $Path $changelog
+$newest = @(Get-ChangelogVersion -Path $changelogPath) | Select-Object -First 1
+$entry = Get-ChangelogEntry -Path $changelogPath -Version $Version
+$gatePassed = $candidate -ceq $dev -and [bool](Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $dev)
+$owner = ($Repository -split '/')[0]
+$pullIsOpen = [bool](@(Invoke-GitHubApi -Path "repos/$Repository/pulls?state=open&base=main&head=$($owner):candidate&per_page=10") | Select-Object -First 1)
+$step = Get-CandidateStep -Dev $dev -Candidate $candidate -CandidateIsBehind $candidateIsBehind -IsNewestEntry ($newest -ceq $Version) `
+    -IsDated $entry.Dated -GatePassed $gatePassed -PullIsOpen $pullIsOpen
+
+if ($step.Problem) {
+    throw "$($step.Problem): $changelog's newest entry is $newest, candidate is at $candidate and dev at $dev."
+}
+
+if ($step.Steps -contains 'Date') {
+    $text = [System.IO.File]::ReadAllText($changelogPath)
+    $datedText = Set-ChangelogDate -Text $text -Version $Version -Date $Date
+
+    if ($PSCmdlet.ShouldProcess($changelog, "Date the entry for $Version and commit it on dev")) {
+        [System.IO.File]::WriteAllText($changelogPath, $datedText, [System.Text.UTF8Encoding]::new($false))
+        $committed = Invoke-Git @('commit', '--quiet', '-S', '-m', "chore: release $Version", '--', $changelog)
+
+        if ($committed.Code -ne 0) {
+            throw "Committing the dated entry failed, and nothing was pushed: $($committed.Text)"
+        }
+
+        $dev = (Invoke-Git @('rev-parse', 'refs/heads/dev')).Text
+    }
+}
+
+if ($step.Steps -contains 'Move') {
+    if ($PSCmdlet.ShouldProcess($Repository, "Push dev and candidate at $dev in one atomic push")) {
+        $pushed = Invoke-Git @('push', '--atomic', 'origin', "$($dev):refs/heads/dev", "$($dev):refs/heads/candidate")
+
+        if ($pushed.Code -ne 0) {
+            throw "The atomic push failed, so neither dev nor candidate moved: $($pushed.Text)"
+        }
+
+        Write-Host "candidate is at $dev, and $gateWorkflow runs on it: https://github.com/$Repository/actions/workflows/$gateWorkflow"
+    }
+}
+
+if ($step.WaitsForGate) {
+    Write-Host "Run this again once $gateWorkflow has passed on candidate at $dev, and it opens the promotion."
+    return
+}
+
+if ($step.Steps -contains 'Open') {
+    if ($PSCmdlet.ShouldProcess($Repository, "Open the promotion pull request from candidate into main for $Version")) {
+        $opened = & gh pr create --repo $Repository --base main --head candidate --title "Release $Version" `
+            --body "Promotes candidate at $dev to main as $Version, once the promotion check passes." 2>&1
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Opening the promotion pull request failed: $(($opened | ForEach-Object { "$_" }) -join ' ')"
+        }
+
+        Write-Host "The promotion is open: $(($opened | ForEach-Object { "$_" }) -join ' '). Release it with New-Release.ps1 once its check passes."
+    }
+
+    return
+}
+
+Write-Host "The promotion of $Version is open with candidate at $dev. Release it with New-Release.ps1 once its check passes."

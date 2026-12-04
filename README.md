@@ -198,6 +198,24 @@ follows, with the version in a comment beside it:
 - **The checks read** with `contents: read`, `actions: read` and `pull-requests: read`, and `release-packages` writes
   the release with `contents: write`.
 
+## The candidate command
+
+[`commands/New-Candidate.ps1`](commands/New-Candidate.ps1) makes `dev`'s tip a project's release candidate once the
+maintainer has decided to release it, and the version's declaration names it:
+
+```powershell
+pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository FormaUI/Forma -Version 1.0.0-preview.5 -Path <clone>
+```
+
+- **It dates the version's changelog entry** where it reads *Unreleased*, in a signed commit on `dev` of the changelog
+  alone.
+- **It moves `candidate` to `dev`'s tip,** pushed with `dev` in one atomic push, and stops there while the full gate runs
+  on it.
+- **Run again once the full gate has passed,** it opens the promotion pull request from `candidate` into `main`, which
+  [the release command](#the-release-command) then releases.
+- **A session runs it only when the maintainer started the release,** since moving `candidate` and opening the
+  promotion are theirs to start, as [Permissions](docs/permissions.md) sets out.
+
 ## The release command
 
 [`commands/New-Release.ps1`](commands/New-Release.ps1) releases a project's candidate once the maintainer has decided to

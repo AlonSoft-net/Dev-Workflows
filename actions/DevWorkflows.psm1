@@ -558,6 +558,84 @@ function Get-ReleaseStep {
     $state
 }
 
+# A changelog's text with a version's entry dated: the first line under its heading reading Unreleased takes the date
+# in its place, anything after it on the line kept. An entry dated already leaves the text as it was; an entry missing,
+# or one neither dated nor reading Unreleased, is refused.
+function Set-ChangelogDate {
+    param([Parameter(Mandatory)] [string] $Text, [Parameter(Mandatory)] [string] $Version, [Parameter(Mandatory)] [datetime] $Date)
+
+    $newline = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $lines = $Text -split '\r?\n'
+    $heading = [array]::FindIndex($lines, [Predicate[string]] { param($line) $line.TrimEnd() -ceq "## ``$Version``" })
+
+    if ($heading -lt 0) {
+        throw "The changelog has no entry for $Version."
+    }
+
+    $index = $heading + 1
+
+    while ($index -lt $lines.Count -and -not $lines[$index].Trim()) {
+        $index++
+    }
+
+    $line = if ($index -lt $lines.Count) { $lines[$index] } else { '' }
+
+    if ($line -cmatch "^\*($months) [1-9]\d?, \d{4}(\*| ·)") {
+        return $Text
+    }
+
+    if ($line -cnotmatch '^\*Unreleased(\*| ·)') {
+        throw "The entry for $Version reads neither a date nor Unreleased: $line"
+    }
+
+    $lines[$index] = '*' + $Date.ToString('MMMM d, yyyy', [cultureinfo]::InvariantCulture) + $line.Substring('*Unreleased'.Length)
+    $lines -join $newline
+}
+
+# What making a candidate of dev still needs, from where dev, candidate and the promotion stand: the steps left, in
+# order, whether it waits on the candidate's full gate, or the reason it can't go on. Dating the changelog makes a new
+# commit, so candidate moves after it and its full gate runs again before the promotion opens.
+function Get-CandidateStep {
+    param(
+        [Parameter(Mandatory)] [string] $Dev,
+        [Parameter(Mandatory)] [string] $Candidate,
+        [Parameter(Mandatory)] [bool] $CandidateIsBehind,
+        [Parameter(Mandatory)] [bool] $IsNewestEntry,
+        [Parameter(Mandatory)] [bool] $IsDated,
+        [Parameter(Mandatory)] [bool] $GatePassed,
+        [Parameter(Mandatory)] [bool] $PullIsOpen
+    )
+
+    $state = [pscustomobject]@{ Steps = @(); WaitsForGate = $false; Problem = $null }
+
+    if (-not $IsNewestEntry) {
+        $state.Problem = "The changelog's newest entry isn't the version being released"
+        return $state
+    }
+
+    if ($Candidate -cne $Dev -and -not $CandidateIsBehind) {
+        $state.Problem = "candidate is at $Candidate, which isn't behind dev, so it can't fast-forward to it"
+        return $state
+    }
+
+    if (-not $IsDated) {
+        $state.Steps = @('Date', 'Move')
+        $state.WaitsForGate = $true
+    }
+    elseif ($Candidate -cne $Dev) {
+        $state.Steps = @('Move')
+        $state.WaitsForGate = $true
+    }
+    elseif (-not $GatePassed) {
+        $state.WaitsForGate = $true
+    }
+    elseif (-not $PullIsOpen) {
+        $state.Steps = @('Open')
+    }
+
+    $state
+}
+
 # One check's result: whether it holds, and what it found.
 function New-CheckResult {
     param([Parameter(Mandatory)] [string] $Check, [Parameter(Mandatory)] [bool] $Holds, [Parameter(Mandatory)] [string] $Detail)
@@ -1172,5 +1250,5 @@ function Test-Machine {
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
-    Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun,
-    Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine
+    Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun,
+    Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine

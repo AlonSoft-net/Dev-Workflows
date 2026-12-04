@@ -304,6 +304,52 @@ jobs:
         }
     }
 
+    'a changelog entry reading Unreleased is dated, keeping its line''s rest, and a dated one is left' = {
+        $date = [datetime]::new(2026, 12, 4)
+        $text = "# Changelog`n`n## ``1.0.0-preview.2```n`n*Unreleased · language ``1.0.0``*`n`n- A change.`n`n## ``1.0.0-preview.1```n`n*Unreleased*`n"
+        $dated = Set-ChangelogDate -Text $text -Version '1.0.0-preview.2' -Date $date
+        $again = Set-ChangelogDate -Text $dated -Version '1.0.0-preview.2' -Date ([datetime]::new(2027, 1, 1))
+        $windows = Set-ChangelogDate -Text ($text -replace "`n", "`r`n") -Version '1.0.0-preview.2' -Date $date
+
+        if ($dated -notmatch '(?m)^\*December 4, 2026 · language `1\.0\.0`\*$') { 'the entry wasn''t dated with its line''s rest kept' }
+        if ($dated -notmatch '(?m)^\*Unreleased\*$') { 'another entry was dated' }
+        if ($again -cne $dated) { 'a dated entry was dated again' }
+        if ($windows -notmatch "December 4, 2026" -or $windows -match "[^`r]`n") { 'a changelog with Windows line endings lost them' }
+
+        foreach ($refused in @(
+                @{ Text = $text; Version = '2.0.0' }
+                @{ Text = "## ``1.0.0```n`n- A change without a date line.`n"; Version = '1.0.0' }
+            )) {
+            try {
+                $null = Set-ChangelogDate -Text $refused.Text -Version $refused.Version -Date $date
+                "the entry for $($refused.Version) was dated where it should be refused"
+            }
+            catch { }
+        }
+    }
+
+    'a candidate''s steps follow from where dev, candidate and the promotion stand' = {
+        $dev = 'd' * 40
+        $candidate = 'c' * 40
+        $states = @(
+            @{ Name = 'an undated entry'; Candidate = $candidate; Behind = $true; Newest = $true; Dated = $false; Gate = $false; Pull = $false; Steps = 'Date,Move'; Waits = $true; Problem = $false }
+            @{ Name = 'a dated entry, candidate behind'; Candidate = $candidate; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = 'Move'; Waits = $true; Problem = $false }
+            @{ Name = 'candidate at dev, its gate running'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = ''; Waits = $true; Problem = $false }
+            @{ Name = 'candidate passed, no promotion yet'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $true; Pull = $false; Steps = 'Open'; Waits = $false; Problem = $false }
+            @{ Name = 'the promotion open'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $true; Pull = $true; Steps = ''; Waits = $false; Problem = $false }
+            @{ Name = 'another version newest'; Candidate = $candidate; Behind = $true; Newest = $false; Dated = $false; Gate = $false; Pull = $false; Steps = ''; Waits = $false; Problem = $true }
+            @{ Name = 'candidate ahead of dev'; Candidate = $candidate; Behind = $false; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = ''; Waits = $false; Problem = $true }
+        )
+
+        foreach ($state in $states) {
+            $step = Get-CandidateStep -Dev $dev -Candidate $state.Candidate -CandidateIsBehind $state.Behind -IsNewestEntry $state.Newest -IsDated $state.Dated -GatePassed $state.Gate -PullIsOpen $state.Pull
+
+            if (($step.Steps -join ',') -cne $state.Steps) { "$($state.Name) took the steps '$($step.Steps -join ',')'" }
+            if ($step.WaitsForGate -ne $state.Waits) { "$($state.Name) $(if ($state.Waits) { 'didn''t wait' } else { 'waited' }) for the gate" }
+            if ([bool]$step.Problem -ne $state.Problem) { "$($state.Name) $(if ($state.Problem) { 'went on' } else { "stopped: $($step.Problem)" })" }
+        }
+    }
+
     'a digests file names every package, and a changed, missing or unlisted one is found' = {
         $directory = Join-Path $scratch 'digests'
         $null = New-Item -ItemType Directory -Path $directory

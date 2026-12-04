@@ -46,6 +46,9 @@ is cut, and reads *Unreleased* until then.
   the server, and each rung watched. A [release](docs/releases.md#deployment) of an application ends in its
   deployment, and its record says which release each rung runs. An application following an earlier release states
   its rungs and records what each one runs.
+- [`commands/New-Candidate.ps1`](README.md#the-candidate-command) makes `dev`'s tip a release candidate: it dates the
+  version's changelog entry in a commit on `dev`, moves `candidate` to it with `dev` in one atomic push, and once the
+  full gate has passed there, opens the promotion pull request.
 - `commands/New-Release.ps1` takes an application's deployment command with `-Deploy`, and names it for the tag once
   the release has landed, without running it.
 - `commands/New-Release.ps1` writes the candidate's files it reads to the checkout's `.sandbox`, where it wrote them
