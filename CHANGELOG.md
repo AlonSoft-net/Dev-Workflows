@@ -61,6 +61,8 @@ is cut, and reads *Unreleased* until then.
 - `Test-Machine` checks the machine before a gate, as [Verification](docs/verification.md#the-machine-before-a-gate)
   sets out: its clock against a server's, Docker's clock, the free disk, and the processes and containers the
   project names that earlier runs left.
+- The [instructions](README.md#the-instructions) every session reads: the working rules, and the shared skills for
+  documenting, verifying, orchestrating agents and requesting a change of another project.
 
 ## `1.0.0-preview.5`
 

@@ -1,0 +1,173 @@
+---
+name: dev-workflows-documenting
+description: How to write prose that does its one job, for its reader. Each kind of prose says one thing (a doc comment what a thing is, a design the design, an implementation plan the steps and what landed, the features status where the project stands, the changelog what each release changed, a README what its project is and how to use it, an instruction the rule), organized around the reader's questions, in the form each part needs, in manageable sentences, self-contained, without history it doesn't serve, and reviewed before it's finished. Use when writing, restructuring or reviewing any document, record, README, changelog entry, instruction, doc comment or remarks block, and when deciding whether a code change touches any prose at all.
+---
+
+# Documenting
+
+Every piece of prose has one job, and the job decides what goes in it. The document types a project keeps, and the one
+standard they're written to, are set out in
+[Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.6/docs/records.md#the-documents); this
+skill says how to write them.
+
+| Prose | Says | Never says |
+| --- | --- | --- |
+| A doc comment, a summary or an inline comment | What the thing is or does | How it does it, why it was chosen, what came before, what it doesn't do, what may happen, how it's to be used |
+| A remarks block | How a non-trivial thing works | Why it was designed that way, what was tried |
+| A specification | A language, format or protocol: its syntax, semantics, validity rules and guarantees, with examples that make the contract precise | Implementation architecture, delivery, usage walkthroughs |
+| A design | The design | The state of the code, what has been built, what changed since |
+| An implementation plan | The steps, their gates, what landed and where it departed from the design, what's open | The design itself, restated |
+| A catalog | What exists, one line each | Parameters, approach, technical design, anything not started |
+| A roadmap | What's still to build, in order, one line each | Technical design, anything already built |
+| The features status | Where the project stands: each feature's state, the work that remains, the open decisions | The design, the steps of a plan under way |
+| The changelog | What each release changed for a consumer, newest first, and how to migrate from what it breaks | Work not yet landed, how a change was made, a fix nothing relied on |
+| A README | What its project is, what it's useful for, and how to use it | Who consumes it, how it works inside, what may happen |
+| An instruction, a skill or a project's working rules | How to work | The project's structure and names, the change that prompted the rule |
+
+## Write for the reader
+
+Make a document easy to understand, scan and return to, and keep its technical precision. A technically accurate
+explanation still needs revising when its structure makes the answer hard to find.
+
+### Organize around the reader's questions
+
+- Name the intended reader and the questions the document answers, and arrange the sections in the order the reader
+  needs them, under headings that make each answer easy to find.
+- Open each section with its answer or its governing rule, then the explanation, examples and exceptions.
+- Introduce a concept before relying on it, and define a term where the reader first needs it.
+- Keep the normal procedure together, and give advanced or uncommon cases sections of their own.
+- Keep a prerequisite, a limitation or a warning beside the step or rule it affects.
+- Never order a document by when its author discovered, discussed or built its subject.
+
+### Choose the form
+
+- Paragraphs to explain an idea or develop an argument.
+- Bullets for parallel rules, alternatives or independent facts.
+- Numbered steps where the order matters.
+- Tables for mappings or comparisons with consistent attributes, with long explanations beside the table rather than in
+  its cells.
+- Code blocks for code, commands, configuration and syntax.
+- Diagrams where a relationship, a dependency or an order of events is clearer drawn.
+- Examples where a rule becomes clearer through a concrete input, action or result.
+
+Don't turn a dense paragraph into an equally dense bullet or table cell. An item that needs several explanations gets a
+subsection, and related sentences stay together as a paragraph.
+
+### Write manageable sentences
+
+- One main point to a paragraph, the subject and the action stated directly, in familiar words.
+- Name a thing again where a pronoun would leave the reader guessing.
+- Separate a rule from its rationale, example and exception where combining them would make the reader untangle
+  clauses, and turn a long inline enumeration into a list.
+- Review a sentence past about 35 words and a paragraph past about 100: an editing signal, not a limit.
+- Say a negative plainly with its verb, "it can't be cast", "it isn't a reserved word", never "it is cast to no type".
+- Say what a thing is. A clause ruling out what it isn't teaches the reader nothing and sends them looking for why it
+  was worth denying.
+
+### Keep it self-contained
+
+- Explain in the document what its reader needs to understand it or complete the task; a link gives depth, never an
+  essential step.
+- Repeat a fact from elsewhere where it makes the explanation clearer, and keep every copy consistent: duplication is
+  acceptable, a contradiction is a defect.
+- A document that ships outside its repository, such as a package's README or an installed instruction, links
+  absolutely, at the release it ships with.
+
+### Keep history where it belongs
+
+- Describe the current behavior, the contract or the intended design, as the document's purpose calls for.
+- State a rationale where it explains a constraint, a tradeoff or a decision the reader faces, directly, without
+  recounting how it came about.
+- Keep progress and history in the documents that track them: the implementation plan, the changelog, a decision's
+  record.
+
+### Edit without losing meaning
+
+- Keep every requirement, qualification, default, exception and guarantee when restructuring: never weaken "must" to
+  "should" or drop a condition to shorten a sentence.
+- Keep identifiers, commands, examples and anchors unless changing them is the task.
+- Correct a statement the change made false, and reorganize a crowded section rather than appending to it.
+- Read the surrounding sections after an edit, so the document stays coherent.
+
+### Review before finishing
+
+Read the result as someone arriving without the conversation:
+
+- Is the document's purpose clear at once, and can each answer be found from its headings?
+- Does each paragraph or item have one clear purpose, and are rules, defaults, examples and exceptions distinct?
+- Would a list, a table, an example or a diagram make a dense passage clearer?
+- Can the intended reader follow the main procedure with what's given?
+- Did restructuring keep the meaning and the qualifications, and does repeated information still agree?
+- Do the links, anchors, code fences, tables and examples still work?
+
+Fix what fails before presenting the result.
+
+## Doc comments and comments
+
+- **Say what the thing is or does,** in the member's own name and at the full breadth of its type: a parameter named
+  `items` typed as a list of menu entries is "the entries the menu renders", never "the buttons".
+- **Say what a thing can do where the code allows either,** never the general case for an optional one.
+- **Document every public type and member** with a one-line summary, and let an override inherit its base's
+  documentation, as `<inheritdoc />` does in C#, rather than restating it.
+- **Write an inline comment only where the code can't express an important constraint,** and keep it to one line.
+- **Put a non-trivial mechanism in a remarks block** under the summary, where a reader couldn't recover it from the
+  code: a traversal order that decides which of two matches wins, a value held so racing callers share one load. It
+  describes the mechanism, never the reasoning that chose it.
+- **Never** write how a thing works in its summary, its history, the alternatives turned down, its callers, what it
+  might do or doesn't do, a clause about conditions or defaults, or progress markers such as "for now", "later" or
+  "TODO". Delete a comment that carries nothing rather than rewording it.
+- **Re-read the prose around what you change** and fix what the change made false.
+
+## READMEs
+
+A README answers what its reader opened it to find, in this order: what the project is, what it's useful for, and how
+to use it, with a representative example and a complete path to first use. An internal project's README says how the
+rest of the code uses it. Cut every sentence that doesn't serve that reader: who consumes the project, what may or may
+not happen, internals the reader didn't come for.
+
+## Designs, plans and specifications
+
+- **A design states the design as it's meant to be:** the concepts, their names, how they relate, and the rules a
+  change to the area keeps, with a code sketch only where the shape itself is the design. It changes when the design
+  changes, never because code that follows it landed.
+- **An implementation plan stands beside a design while the area is built:** the steps and their gates, what landed
+  at each, where it departed from the design and why, and what's open. A finished step is marked done on its own
+  item, never in a separate progress section. The plan refers to the design rather than restating it.
+- **A plan retires** once every step has landed, its reasoning moved into the design first, or once nobody is
+  building its remaining steps, which move to the features status.
+- **A specification states what an implementation must guarantee,** in a document of its own beside the design that
+  implements it, each linking to the other.
+- **Neither carries what belongs in the code:** signatures, member lists, file names, test names, counts or commit
+  references.
+
+## Catalogs, roadmaps, the features status and the changelog
+
+- **A catalog and a roadmap** keep each entry to its name and one line of what it is, refer to an entry by name, never
+  by number or position, and move an entry from the roadmap to the catalog when it's built.
+- **The features status changes in the change that changes what it records:** a feature landing or changing state, a
+  step landing, a decision opened or taken, work deferred or taken up. Every open decision carries a proposal, and a
+  decision taken moves into the document it changes.
+- **The changelog's newest entry gains a line in the commit that makes the change,** for each change a consumer can
+  notice, naming each feature by the document that states it and saying how to migrate from a change that breaks what
+  the release before it allowed. It lists the requests the release answers.
+- **Neither records** a fix, a refactoring or a document that changes nothing a consumer relies on.
+
+## Instructions
+
+An instruction, a skill or a project's working rules, says how to work, so it stays true when the project around it
+changes.
+
+- State a practice or a decision rule, with an example only where the rule is unclear without one: generic but
+  meaningful, from the project's own code or well-known real-world code, phrased to stay true when names change. A
+  record of a past incident isn't an example.
+- Refer to a document by its role, "the project's verification design", never by a path that assumes how
+  repositories sit side by side.
+- Leave out project structure, names and directory layouts, and state the principle another project would have
+  taught rather than pointing at that project.
+
+## Whether a change touches prose
+
+- **Fix the prose a change made false** in the same change: a summary, a comment, a README sentence, the changelog,
+  the features status.
+- **Change an instruction only when a rule changes,** a design only when the design changes, and a plan when a step
+  lands or departs from the design. Landing code that follows a design is neither a rule change nor a design change.
