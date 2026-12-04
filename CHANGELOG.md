@@ -1,12 +1,18 @@
 # Changelog
 
-Each release of Versioning, newest first. An entry is dated when its release is cut, and reads *Unreleased* until
-then.
+Each release of Dev Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
+is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.6`
 
 *Unreleased*
 
+- Versioning is now [Dev Workflows](README.md), at `AlonSoft-net/Dev-Workflows`: how every project works, libraries
+  and applications alike. A release carries the rules, the instructions every session reads and the tooling, and a
+  project [adopts](README.md#adopting-a-release) all three from one release. A project following an earlier release
+  moves by pointing its `CLAUDE.md` at `https://github.com/AlonSoft-net/Dev-Workflows/blob/<tag>/README.md`, and
+  each `uses:` in its workflows at `AlonSoft-net/Dev-Workflows/actions/<action>@<full commit SHA>`, in place of
+  `FormaUI/Versioning`.
 - [Verification](docs/verification.md) sets out how a change is checked: the narrowest check first and one
   configuration while it's made, the fast gate on each commit and the wider checks once on the final state, and
   the rules that keep the checks fast without weakening them. A project following an earlier release runs its full

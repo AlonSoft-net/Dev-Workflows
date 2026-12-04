@@ -1,7 +1,22 @@
-# FormaUI Versioning
+# Dev Workflows
 
-How every FormaUI project versions, branches, commits, releases and packages its work. Each project follows one
-release of these rules, and states in its own documentation only what is particular to it.
+How every project works: how it versions, branches and releases its work, how it verifies a change, how agents work
+on it, what it records, how it asks another project for a change, how its sessions report to the maintainer, and what
+a session does on its own. It covers libraries and applications alike. Each project follows one release of Dev
+Workflows, and states in its own documentation only what's particular to it.
+
+## What a release carries
+
+| Part | What it is | How a project takes it |
+| --- | --- | --- |
+| [The rules](#the-rules) | The documents below | Its `CLAUDE.md` names the release it follows, and states only what's particular to the project |
+| [The instructions](#the-instructions) | The working rules and the shared skills every session reads | Installed at the user level, in `~/.claude/CLAUDE.md` and `~/.claude/skills/`, from the release, by a command of the tooling |
+| [The tooling](#the-tooling) | A PowerShell module, GitHub Actions and commands | Its workflows call the actions by the release's commit, and its scripts import the module from the release |
+
+A project takes all three from one release, so the rules it follows, the instructions its sessions read and the
+tooling that checks it agree.
+
+## The rules
 
 ```mermaid
 flowchart TD
@@ -9,7 +24,7 @@ flowchart TD
     dev -->|"select tip · fast-forward"| candidate["candidate"]
     candidate -->|"full gate passes · promotion PR · fast-forward"| main["main"]
     main --> tag["Signed release tag"]
-    tag -->|"release checks pass"| publish["Publish packages"]
+    tag -->|"release checks pass"| publish["Publish packages, or deploy"]
 ```
 
 Candidate fixes land on `dev` first, then advance `candidate` and run the full gate again. Failed publication
@@ -32,39 +47,52 @@ retries the same tag.
 | Locali | [FormaUI/Locali](https://github.com/FormaUI/Locali) | Its tool's package |
 | Nexo | [FormaUI/Nexo](https://github.com/FormaUI/Nexo) | Its packages, and the Nexo language |
 | DOMQL | [FormaUI/DOMQL](https://github.com/FormaUI/DOMQL) | Its packages, and the DOMQL specification |
+| Épica | A private repository of [AlonSoft-net](https://github.com/AlonSoft-net) | Its application's releases, each deployed |
+
+## Adopting a release
+
+A project adopts one release of Dev Workflows at a time:
+
+1. Its `CLAUDE.md` names the release and links to these documents at the release's tag, as
+   `https://github.com/AlonSoft-net/Dev-Workflows/blob/<tag>/README.md`, and keeps only what's particular to the
+   project.
+2. The release's [instructions](#the-instructions) are installed at the user level.
+3. Its workflows call the release's [actions](#the-checks) by the release's full commit SHA, with the version in a
+   comment beside it, and its scripts use the release's [tooling](#the-tooling).
+
+Moving to a later release is a change of its own in each project.
 
 ## What a project states itself
 
 Each project states, in its own documentation:
 
+- the Dev Workflows release it follows, in its `CLAUDE.md`;
 - its public contract, which the stages' promises cover;
 - the declaration of each of its versions;
 - its fast gate and its full gate, and the workflow that runs the full gate on a candidate;
 - its packages: each one's id, the files it holds, the targets it supports, its feeds, the packages of its own it
   depends on, and the commands that verify it;
-- the workflow that publishes a release;
+- the workflow that publishes a release, or for an application, how a release is deployed;
 - its changelog, and the history of each contract it defines.
 
-## Versioning's releases
+## The instructions
 
-Versioning follows its own rules, and states here what they leave to a project:
+The working rules and the shared skills every session reads, installed at the user level from a release.
 
-- **Its public contract** is these rules: what a project following a release does, and what the checks hold it to.
-  A change that leaves a project following the release before it out of compliance, or makes a check refuse what it
-  accepted, breaks the contract; a rule a project may take up is an addition; a rewording that changes no
-  obligation is a fix.
-- **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
-- **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves and that `VERSION`
-  and the changelog's newest entry agree, and runs the cases of the functions the checks share. It's both its fast
-  and its full gate, and `ci.yml` runs it.
-- **It publishes no package,** so a release is its tag alone. Its `promotion.yml` and `release.yml` run the checks
-  from the commit they check.
+## The tooling
+
+The PowerShell module, the GitHub Actions and the commands a release ships. The actions are [the checks](#the-checks)
+below, and the commands include [the release command](#the-release-command).
 
 ## The checks
 
-Versioning ships the promotion check, the release check, and the steps that attach and publish a release's packages,
-as GitHub Actions. A project's workflows call them by the full commit SHA of the Versioning release it follows, with the version
-in a comment beside it.
+Dev Workflows ships the promotion check, the release check, and the steps that attach and publish a release's
+packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev Workflows release it
+follows, with the version in a comment beside it:
+
+```yaml
+- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.6
+```
 
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
@@ -92,8 +120,8 @@ verifies the signature, then pushes `main` and the tag in one atomic push, so bo
 pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository FormaUI/Forma -Version 1.0.0-preview.4 -Path <clone>
 ```
 
-- **It runs from a checkout of a released Versioning tag,** outside the project's clone, so what's being released can't
-  change what the command does. It reads the candidate as text and runs none of its code.
+- **It runs from a checkout of a released Dev Workflows tag,** outside the project's clone, so what's being released
+  can't change what the command does. It reads the candidate as text and runs none of its code.
 - **It reads the release check's settings** from the project's release workflow at the candidate's commit, so a
   project states them once.
 - **It resumes a release that stopped partway:** a signed tag the clone holds for the candidate is pushed as it is,
@@ -101,9 +129,17 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository FormaUI/Fo
 - **A standing permission can name it alone,** for an agent that releases at the maintainer's word: what the
   permission allows is what the command checks, not any push to `main`.
 
-## Following a release
+## Dev Workflows' releases
 
-A project follows one release of Versioning. It links to these documents at that release's tag, as
-`https://github.com/FormaUI/Versioning/blob/<tag>/docs/versions.md`, and refers to anything else of Versioning's
-it uses, a workflow among them, by that release's full commit SHA, with the version in a comment beside it.
-Moving to a later release is a change of its own in each project.
+Dev Workflows follows its own rules, and states here what they leave to a project:
+
+- **Its public contract** is these rules: what a project following a release does, and what the checks hold it to.
+  A change that leaves a project following the release before it out of compliance, or makes a check refuse what it
+  accepted, breaks the contract; a rule a project may take up is an addition; a rewording that changes no
+  obligation is a fix.
+- **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
+- **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves and that `VERSION`
+  and the changelog's newest entry agree, and runs the cases of the functions the checks share. It's both its fast
+  and its full gate, and `ci.yml` runs it.
+- **It publishes no package,** so a release is its tag alone. Its `promotion.yml` and `release.yml` run the checks
+  from the commit they check.
