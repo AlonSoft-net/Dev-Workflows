@@ -39,6 +39,7 @@ retries the same tag.
 | [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, what a run depends on beyond the code, and how CI is watched |
 | [Packages](docs/packages.md) | What a package holds, how it declares its dependencies and metadata, how it's verified and how consumers receive it, on npm and on NuGet |
 | [Agents](docs/agents.md) | How several agents work on a project at once: the shared work done once, each agent's part, the machine's budget, and how their work lands |
+| [Records](docs/records.md) | What a project keeps that outlives a session, the documents it writes, and the standard they're written to |
 
 ## Projects
 
@@ -76,7 +77,8 @@ Each project states, in its own documentation:
 - its packages: each one's id, the files it holds, the targets it supports, its feeds, the packages of its own it
   depends on, and the commands that verify it;
 - the workflow that publishes a release, or for an application, how a release is deployed;
-- its changelog, and the history of each contract it defines.
+- its changelog, and the history of each contract it defines;
+- where it keeps its other records: its decisions, its requests, its roadmap and its features status.
 
 ## The instructions
 

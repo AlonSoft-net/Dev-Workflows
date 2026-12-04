@@ -24,6 +24,9 @@ is cut, and reads *Unreleased* until then.
   agent doing only its part, at most two heavy runs on the machine at once through the slot command, worktree slots,
   and an integration branch through which their work reaches `dev`. A project following an earlier release takes
   its heavy runs through the slot command.
+- [Records](docs/records.md) sets out the records that outlive a session, decisions with why and what was turned
+  down among them, the document types, and the one standard they're written to. A project following an earlier
+  release commits each record to its repository and states where it keeps each one.
 
 ## `1.0.0-preview.5`
 
