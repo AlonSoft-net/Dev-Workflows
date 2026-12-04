@@ -216,6 +216,8 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository FormaUI/Fo
   and `main` already at the candidate isn't pushed again.
 - **A standing permission can name it alone,** for an agent that releases at the maintainer's word: what the
   permission allows is what the command checks, not any push to `main`.
+- **An application's release ends in its deployment:** given the project's deployment command with `-Deploy`, `{tag}`
+  standing for the tag, it names that command for the tag once the release has landed, and never runs it.
 
 ## The CI watcher
 

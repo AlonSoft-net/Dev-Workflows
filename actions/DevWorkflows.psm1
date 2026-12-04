@@ -1172,5 +1172,5 @@ function Test-Machine {
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
-    New-CheckResult, Write-CheckResult, Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch,
-    Complete-IntegrationBranch, Test-Machine
+    Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun,
+    Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine

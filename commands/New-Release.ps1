@@ -26,6 +26,10 @@ main and the tag in one atomic push, so both land or neither does. A release tha
 the clone already holds for the commit is pushed as it is, and main already at the commit isn't pushed again. A
 release whose tag is pushed, with main at its commit, is reported done.
 
+An application's release ends in its deployment: given the project's deployment command, the command names it for the
+tag once main and the tag have landed, and never runs it, since deploying is a step of its own at the maintainer's
+word.
+
 .PARAMETER Repository
 The project's repository, as owner/name, whose name the tag's message carries.
 
@@ -41,8 +45,14 @@ The file name of the project's release workflow, which calls the release check.
 .PARAMETER PromotionWorkflow
 The file name of the project's promotion workflow, which runs the promotion check on the pull request.
 
+.PARAMETER Deploy
+For an application, its deployment command, {tag} standing for the release's tag, named once the release has landed.
+
 .EXAMPLE
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/New-Release.ps1 -Repository FormaUI/Forma -Version 1.0.0-preview.4 -Path ~/Projects/formaui-net
+
+.EXAMPLE
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/New-Release.ps1 -Repository Owner/App -Version 1.0.0-preview.1 -Path ~/Projects/app -Deploy './scripts/Deploy.ps1 -Release {tag}'
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -51,7 +61,8 @@ param(
     [Parameter(Mandatory)] [string] $Version,
     [string] $Path = (Get-Location).Path,
     [string] $ReleaseWorkflow = 'release.yml',
-    [string] $PromotionWorkflow = 'promotion.yml'
+    [string] $PromotionWorkflow = 'promotion.yml',
+    [string] $Deploy
 )
 
 Set-StrictMode -Version Latest
@@ -62,8 +73,14 @@ Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Forc
 function Invoke-Git {
     param([Parameter(Mandatory)] [string[]] $Arguments)
 
-    $output = & git -C $Path @Arguments 2>&1
-    [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n").Trim() }
+    Invoke-GitCommand -Path $Path -Arguments $Arguments
+}
+
+# Names the application's deployment of the tag, where a deployment command is given.
+function Write-DeployStep {
+    if ($Deploy) {
+        Write-Host "Deploy $tag at the maintainer's word: $($Deploy.Replace('{tag}', $tag))"
+    }
 }
 
 if (-not (Test-VersionRule -Version $Version)) {
@@ -110,6 +127,7 @@ if ($step.Problem) {
 
 if ($step.Steps.Count -eq 0) {
     Write-Host "$tag is released: main and the tag mark $candidate."
+    Write-DeployStep
     return
 }
 
@@ -263,4 +281,5 @@ if ($PSCmdlet.ShouldProcess($Repository, "Push $($refs -join ' and ') in one ato
     }
 
     Write-Host "$tag is pushed, with main at $candidate; the release workflow runs at https://github.com/$Repository/actions"
+    Write-DeployStep
 }

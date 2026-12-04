@@ -65,8 +65,10 @@ Publication runs only once every check holds, and builds from the tagged commit.
 An application's release ends in deployment rather than publication.
 
 - **The release check holds its tag** as it holds a library's, with no packages to hold.
-- **Deploying it is a step of its own,** once `main` and the tag have landed, taken at the maintainer's word for the
-  testing site and production, as [Permissions](permissions.md) sets out.
+- **The release command hands the tag to the project's deployment:** once `main` and the tag have landed, it names the
+  project's deployment command for the tag, and never runs it.
+- **Deploying it is a step of its own,** taken at the maintainer's word for the testing site and production, as
+  [Permissions](permissions.md) sets out.
 - **The release climbs the project's environments** one rung at a time, rehearsed on the stand-in first, as
   [Environments](environments.md#deployment) sets out.
 
