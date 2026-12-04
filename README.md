@@ -116,9 +116,9 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/Install-Instruc
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/Install-Instructions.ps1
 ```
 
-- **One release's instructions serve the machine:** the newest release any of its projects follows. A release's
-  instructions stay compatible with the projects following an earlier release of the same major version, and the
-  command refuses to install a release older than the one installed, unless `-Force`.
+- **One release's instructions serve the machine:** the newest release any of its projects follows, compatible
+  with the projects following an earlier release as [Dev Workflows' releases](#dev-workflows-releases) sets out.
+  The command refuses to install a release older than the one installed, unless `-Force`.
 - **`dev-workflows.json`, beside them,** names the release installed, the checkout it came from, which is where a
   session imports the tooling from, and the digest of each file installed.
 - **A file the user changed is kept,** and the command says so: `-Force` replaces it and keeps the user's copy beside
@@ -255,6 +255,11 @@ Dev Workflows follows its own rules, and states here what they leave to a projec
   A change that leaves a project following the release before it out of compliance, or makes a check refuse what it
   accepted, breaks the contract; a rule a project may take up is an addition; a rewording that changes no
   obligation is a fix.
+- **Its compatibility** follows its version's [stage](docs/versions.md#stages), its instructions included. From
+  `1.0.0` on, a release stays compatible with the projects following an earlier release of the same major version,
+  so a machine installs the instructions of the newest release any of its projects follows. Until `1.0.0`, a preview
+  can change what the one before it set, so a machine installs the newest preview's instructions, and each project
+  takes that preview promptly, in a change of its own.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves and that `VERSION`
   and the changelog's newest entry agree, and runs the cases of the module's functions and of the CI watcher. A link

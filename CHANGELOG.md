@@ -67,6 +67,9 @@ is cut, and reads *Unreleased* until then.
   machine's [Dev Workflows home](README.md#the-dev-workflows-home), `~/.dev-workflows/`, and records the release in
   `dev-workflows.json` beside them. It keeps a file the user changed unless `-Force`, and refuses a release older
   than the one installed.
+- A machine installs the instructions of the newest release any of its projects follows. Until `1.0.0`, from which
+  a release stays compatible within its major version, a project takes each preview promptly, in a change of its
+  own, as [Dev Workflows' releases](README.md#dev-workflows-releases) sets out.
 
 ## `1.0.0-preview.5`
 
