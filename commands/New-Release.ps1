@@ -142,8 +142,9 @@ else {
 
 $results.Add((New-CheckResult -Check 'Promotion' -Holds ([bool]$promoted) -Detail $promotionDetail))
 
-# The candidate's files the release reads, each as git holds it at the commit, written to a folder of their own.
-$tree = Join-Path ([System.IO.Path]::GetTempPath()) "versioning-release-$([guid]::NewGuid().ToString('N'))"
+# The candidate's files the release reads, each as git holds it at the commit, written to a folder of their own in the
+# checkout's ignored .sandbox.
+$tree = Join-Path $PSScriptRoot '..' '.sandbox' "release-$([guid]::NewGuid().ToString('N'))"
 
 function Save-CandidateFile {
     param([Parameter(Mandatory)] [string] $RelativePath)
