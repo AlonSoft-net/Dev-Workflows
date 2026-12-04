@@ -53,6 +53,8 @@ is cut, and reads *Unreleased* until then.
   script that imports the module imports it by its new name; its functions are unchanged.
 - `Start-VisibleRun` runs a long command in a window of its own, titled with what it is. The window shows the
   output as it comes, keeps it in a log, writes the exit code beside the log and closes when the command ends.
+- `Invoke-HeavyRun` runs a heavy run once one of the machine's run slots is free, and `Get-RunSlot` lists what
+  holds them. Every project on the machine shares two slots, in `~/.dev-workflows/slots`.
 
 ## `1.0.0-preview.5`
 

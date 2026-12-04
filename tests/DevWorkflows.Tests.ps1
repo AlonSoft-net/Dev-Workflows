@@ -20,6 +20,36 @@ Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Forc
 $root = Split-Path -Parent $PSScriptRoot
 $scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Force -Path $scratch
+$module = Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1'
+$pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+
+# Waits for a state the case reads, and fails once it hasn't come in a minute, naming what didn't happen; the minute
+# guards against a stall alone.
+function Wait-State {
+    param([Parameter(Mandatory)] [scriptblock] $Condition, [Parameter(Mandatory)] [string] $What)
+
+    $deadline = [datetime]::UtcNow.AddMinutes(1)
+
+    while (-not (& $Condition)) {
+        if ([datetime]::UtcNow -gt $deadline) {
+            throw "$What didn't happen in a minute."
+        }
+
+        Start-Sleep -Milliseconds 50
+    }
+}
+
+# Starts a PowerShell of its own, without a window, running a command.
+function Start-PowerShell {
+    param([Parameter(Mandatory)] [string] $Command)
+
+    $info = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+    foreach ($argument in '-NoProfile', '-NonInteractive', '-Command', $Command) { $info.ArgumentList.Add($argument) }
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    [System.Diagnostics.Process]::Start($info)
+}
 
 $cases = [ordered]@{
     'a version the version rules allow passes, and any other fails' = {
@@ -270,6 +300,74 @@ jobs:
         if (-not $passingText.Contains("in $scratch with DevWorkflows")) { "the passing run didn't run in its directory with the module: $passingText" }
         if ($passingText -cmatch 'earlier run') { 'the passing run''s log kept what an earlier run left' }
         if ($passingText -cnotmatch '== A passing run: passed after') { "the passing run's log didn't close with its result: $passingText" }
+    }
+
+    'a heavy run holds a run slot while it runs, naming its holder, and frees it when it ends' = {
+        $slots = Join-Path $scratch 'slots'
+        $during = @(Invoke-HeavyRun -Directory $slots { Get-RunSlot -Directory $slots } 6>$null)
+        $after = @(Get-RunSlot -Directory $slots)
+
+        if ($during.Count -ne 2) { "$($during.Count) slots were listed" }
+        elseif (-not $during[0].Held -or $during[0].ProcessId -ne $PID -or $during[0].Directory -cne (Get-Location).Path) { "slot 1 read as $($during[0] | ConvertTo-Json -Compress) while the run held it" }
+        elseif ($during[1].Held) { 'slot 2 was held as well' }
+        if (@($after | Where-Object Held).Count -ne 0) { 'a slot stayed held after the run' }
+    }
+
+    'a heavy run waits while every run slot is held, and takes the first one freed' = {
+        $slots = Join-Path $scratch 'busy-slots'
+        $null = New-Item -ItemType Directory -Path $slots
+        $locks = foreach ($number in 1, 2) {
+            [System.IO.FileStream]::new((Join-Path $slots "slot-$number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        }
+
+        $job = Start-ThreadJob -ArgumentList $module, $slots -ScriptBlock {
+            param($Module, $Slots)
+            Import-Module $Module
+            Invoke-HeavyRun -Directory $Slots { 'it ran' }
+        }
+
+        try {
+            $isWaiting = { @($job.Information | Where-Object { "$_" -like 'Every run slot is held*' }).Count -gt 0 }
+            Wait-State -What 'The run saying it waits, or ending' -Condition { (& $isWaiting) -or $job.State -in 'Completed', 'Failed', 'Stopped' }
+
+            if (@($job.Output).Count -gt 0 -or -not (& $isWaiting)) {
+                return 'the run went on while both slots were held'
+            }
+
+            $locks[1].Dispose()
+            $null = Wait-Job -Job $job -Timeout 60
+            $output = @(Receive-Job -Job $job -Keep 6>$null)
+
+            if (($output -join ',') -cne 'it ran') { "the run gave '$($output -join ',')' once slot 2 was freed" }
+            if (-not ($job.Information | Where-Object { "$_" -ceq 'Holding run slot 2.' })) { 'the run didn''t take slot 2, the one freed' }
+        }
+        finally {
+            $locks | ForEach-Object { $_.Dispose() }
+            Remove-Job -Job $job -Force
+        }
+    }
+
+    'a run slot whose holder ended without freeing it is free' = {
+        $slots = Join-Path $scratch 'abandoned-slots'
+        $ready = Join-Path $scratch 'abandoned-ready'
+        $holder = Start-PowerShell "Import-Module '$module'; Invoke-HeavyRun -Directory '$slots' { Set-Content -LiteralPath '$ready' -Value 'held'; Start-Sleep -Seconds 600 }"
+
+        try {
+            Wait-State -What 'The holder taking its slot' -Condition { Test-Path -LiteralPath $ready }
+            $held = @(Get-RunSlot -Directory $slots)[0]
+
+            if (-not $held.Held -or $held.ProcessId -ne $holder.Id) { "slot 1 read as $($held | ConvertTo-Json -Compress) while its holder ran" }
+        }
+        finally {
+            $holder.Kill()
+            $holder.WaitForExit()
+        }
+
+        $freed = @(Get-RunSlot -Directory $slots)[0]
+        $taken = Invoke-HeavyRun -Directory $slots { @(Get-RunSlot -Directory $slots)[0].ProcessId } 6>$null
+
+        if ($freed.Held) { 'slot 1 stayed held after its holder ended' }
+        if ($taken -ne $PID) { "the next run didn't take slot 1: its holder read as $taken" }
     }
 }
 

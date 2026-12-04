@@ -693,7 +693,152 @@ Move-Item -LiteralPath $exitPartLiteral -Destination $(ConvertTo-QuotedLiteral $
     [pscustomobject]@{ Log = $logPath; ExitPath = $exitPath; ProcessId = $process.Id }
 }
 
+# Takes the first free run slot: its number, the lock held open on it and the file naming its holder, or nothing while
+# every slot is held.
+function Enter-RunSlot {
+    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [int] $Count)
+
+    for ($number = 1; $number -le $Count; $number++) {
+        $lockPath = Join-Path $Directory "slot-$number.lock"
+
+        try {
+            $lock = [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        }
+        catch [System.IO.IOException] {
+            continue
+        }
+
+        $holderPath = Join-Path $Directory "slot-$number.json"
+        $holder = [ordered]@{ ProcessId = $PID; Directory = (Get-Location).Path; Started = [datetime]::UtcNow.ToString('o') }
+        [System.IO.File]::WriteAllText($holderPath, ($holder | ConvertTo-Json -Compress))
+
+        return [pscustomobject]@{ Number = $number; Lock = $lock; HolderPath = $holderPath }
+    }
+}
+
+# Frees a run slot taken with Enter-RunSlot.
+function Exit-RunSlot {
+    param([Parameter(Mandatory)] [object] $Slot)
+
+    Remove-Item -LiteralPath $Slot.HolderPath -Force -ErrorAction SilentlyContinue
+    $Slot.Lock.Dispose()
+}
+
+function Get-RunSlot {
+    <#
+    .SYNOPSIS
+    Lists the machine's run slots: whether each is held, and by which process, from which directory, since when.
+
+    .PARAMETER Count
+    The machine's number of run slots.
+
+    .PARAMETER Directory
+    The folder the machine's run slots are in.
+
+    .EXAMPLE
+    Get-RunSlot
+    #>
+    [CmdletBinding()]
+    param(
+        [ValidateRange(1, 64)] [int] $Count = 2,
+        [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
+    )
+
+    for ($number = 1; $number -le $Count; $number++) {
+        $lockPath = Join-Path $Directory "slot-$number.lock"
+        $isHeld = $false
+
+        if (Test-Path -LiteralPath $lockPath) {
+            try {
+                [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None).Dispose()
+            }
+            catch [System.IO.IOException] {
+                $isHeld = $true
+            }
+        }
+
+        # A slot's holder file is read only while its lock is held, since a holder that ended without freeing it
+        # leaves the file behind.
+        $holder = $null
+
+        if ($isHeld) {
+            try {
+                $holder = [System.IO.File]::ReadAllText((Join-Path $Directory "slot-$number.json")) | ConvertFrom-Json
+            }
+            catch {
+                $holder = $null
+            }
+        }
+
+        [pscustomobject]@{
+            Slot      = $number
+            Held      = $isHeld
+            ProcessId = if ($holder) { $holder.ProcessId } else { $null }
+            Directory = if ($holder) { $holder.Directory } else { $null }
+            Started   = if ($holder) { $holder.Started } else { $null }
+        }
+    }
+}
+
+function Invoke-HeavyRun {
+    <#
+    .SYNOPSIS
+    Runs a heavy run once one of the machine's run slots is free, holding the slot until the run ends.
+
+    .DESCRIPTION
+    A heavy run is one that loads the machine: a gate, a whole test project, a browser suite, or anything that starts
+    database servers, browsers or an emulator. Every project on the machine takes its slots in one folder, so no more
+    heavy runs go at once than the machine has slots. A slot is a lock file the run holds open, which the system frees
+    however the run ends. While every slot is held, the run waits, and says once what holds them.
+
+    The run's output is the command's, and $LASTEXITCODE is left as the command left it.
+
+    .PARAMETER Command
+    The run.
+
+    .PARAMETER Count
+    The machine's number of run slots.
+
+    .PARAMETER Directory
+    The folder the machine's run slots are in.
+
+    .EXAMPLE
+    Invoke-HeavyRun { ./build.ps1 }
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, Position = 0)] [scriptblock] $Command,
+        [ValidateRange(1, 64)] [int] $Count = 2,
+        [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
+    )
+
+    $null = New-Item -ItemType Directory -Force -Path $Directory
+    $slot = Enter-RunSlot -Directory $Directory -Count $Count
+
+    if (-not $slot) {
+        $holders = foreach ($held in Get-RunSlot -Count $Count -Directory $Directory | Where-Object Held) {
+            if ($held.ProcessId) { "slot $($held.Slot) by process $($held.ProcessId) in $($held.Directory)" } else { "slot $($held.Slot)" }
+        }
+
+        Write-Host "Every run slot is held, so this run waits for one: $($holders -join '; ')."
+    }
+
+    while (-not $slot) {
+        Start-Sleep -Seconds 1
+        $slot = Enter-RunSlot -Directory $Directory -Count $Count
+    }
+
+    Write-Host "Holding run slot $($slot.Number)."
+
+    try {
+        & $Command
+    }
+    finally {
+        Exit-RunSlot -Slot $slot
+    }
+}
+
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
-    New-CheckResult, Write-CheckResult, Start-VisibleRun
+    New-CheckResult, Write-CheckResult, Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun
