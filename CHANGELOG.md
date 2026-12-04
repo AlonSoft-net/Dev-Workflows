@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.6`
 
-*Unreleased*
+*December 4, 2026*
 
 - Versioning is now [Dev Workflows](README.md), at `AlonSoft-net/Dev-Workflows`: how every project works, libraries
   and applications alike. A release carries the rules, the instructions every session reads and the tooling, and a
