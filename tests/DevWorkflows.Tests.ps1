@@ -18,8 +18,8 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
 
 $root = Split-Path -Parent $PSScriptRoot
-$scratch = Join-Path ([System.IO.Path]::GetTempPath()) "versioning-tests-$([guid]::NewGuid().ToString('N'))"
-$null = New-Item -ItemType Directory -Path $scratch
+$scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString('N'))"
+$null = New-Item -ItemType Directory -Force -Path $scratch
 
 $cases = [ordered]@{
     'a version the version rules allow passes, and any other fails' = {
