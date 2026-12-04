@@ -22,7 +22,10 @@ $scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString(
 $null = New-Item -ItemType Directory -Force -Path $scratch
 $module = Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1'
 $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
-
+$installer = Join-Path $root 'commands' 'Install-Instructions.ps1'
+$release = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+$shippedInstructions = @(Get-ChildItem -LiteralPath (Join-Path $root 'instructions') -File -Recurse | Sort-Object -Property FullName |
+        ForEach-Object { [System.IO.Path]::GetRelativePath((Join-Path $root 'instructions'), $_.FullName).Replace('\', '/') })
 # Waits for a state the case reads, and fails once it hasn't come in a minute, naming what didn't happen; the minute
 # guards against a stall alone.
 function Wait-State {
@@ -574,6 +577,106 @@ jobs:
         if ($clear -notlike 'Docker:True:*Containers:True:*') { "no containers left read as: $clear" }
         if ($behind -notlike "Docker:False:Docker's clock is 36*s behind the machine's*") { "Docker's clock an hour behind read as: $behind" }
         if ($down -notlike "Docker:False:Docker's engine doesn't answer*" -or $down -like '*Containers*') { "Docker not answering read as: $down" }
+    }
+
+    'the instructions install with a record of their release, and a described install changes nothing' = {
+        $target = Join-Path $scratch 'instructions-fresh'
+        # A described install writes what it would do to the host, so it runs in a PowerShell of its own.
+        $described = (& $pwsh -NoProfile -NonInteractive -File $installer -Path $target -WhatIf 2>&1) -join "`n"
+
+        if ($LASTEXITCODE -ne 0) { "the described install failed: $described" }
+        if (Test-Path -LiteralPath $target) { 'a described install wrote to its target' }
+
+        foreach ($file in $shippedInstructions) {
+            if (-not $described.Contains("Add it with $release's $file")) { "the described install didn't describe adding $file" }
+        }
+
+        $outcomes = @(& $installer -Path $target 6>$null)
+        $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
+
+        if (($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',' -cne (($shippedInstructions | ForEach-Object { "${_}:Added" }) -join ',')) { "the install read as $(($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',')" }
+        if ($marker['release'] -cne $release -or $marker['checkout'] -cne $root.Replace('\', '/')) { "the marker read as release $($marker['release']), checkout $($marker['checkout'])" }
+
+        foreach ($file in $shippedInstructions) {
+            $installedFile = Join-Path $target $file
+
+            if (-not (Test-Path -LiteralPath $installedFile)) { "$file wasn't installed" }
+            elseif ((Get-FileHash -LiteralPath $installedFile).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root 'instructions' $file)).Hash) { "$file was installed with other content" }
+            elseif ($marker['files'][$file] -cne (Get-FileHash -LiteralPath $installedFile -Algorithm SHA256).Hash.ToLowerInvariant()) { "$file's digest wasn't recorded" }
+        }
+    }
+
+    'an install updates what an earlier release installed, keeps what the user changed, and replaces it only with -Force' = {
+        $target = Join-Path $scratch 'instructions-again'
+        $null = & $installer -Path $target 6>$null
+        $rules = Join-Path $target 'CLAUDE.md'
+        $skill = $shippedInstructions | Where-Object { $_ -like 'skills/*' } | Select-Object -First 1
+        $skillPath = Join-Path $target $skill
+        $markerPath = Join-Path $target 'dev-workflows.json'
+
+        # The user's own line in the working rules, and a skill as an earlier release installed it.
+        [System.IO.File]::AppendAllText($rules, "`nThe user's own rule.`n")
+        [System.IO.File]::WriteAllText($skillPath, 'As an earlier release shipped it.')
+        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+        $marker['release'] = '1.0.0-preview.1'
+        $marker['files'][$skill] = (Get-FileHash -LiteralPath $skillPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
+
+        $again = @(& $installer -Path $target 6>$null 3>$null)
+        $actionOf = { param($Outcomes, $File) ($Outcomes | Where-Object File -ceq $File).Action }
+
+        if ((& $actionOf $again 'CLAUDE.md') -cne 'Kept') { "the changed working rules were $(& $actionOf $again 'CLAUDE.md')" }
+        elseif (-not (Get-Content -LiteralPath $rules -Raw).Contains("The user's own rule.")) { 'the changed working rules lost the user''s line' }
+        if ((& $actionOf $again $skill) -cne 'Updated') { "the earlier release's skill was $(& $actionOf $again $skill)" }
+        elseif ((Get-FileHash -LiteralPath $skillPath).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root 'instructions' $skill)).Hash) { 'the earlier release''s skill wasn''t replaced' }
+
+        $forced = @(& $installer -Path $target -Force 6>$null 3>$null)
+        $copies = @(Get-ChildItem -LiteralPath $target -Filter 'CLAUDE.md.*.bak')
+
+        if ((& $actionOf $forced 'CLAUDE.md') -cne 'Replaced') { "-Force left the changed working rules $(& $actionOf $forced 'CLAUDE.md')" }
+        elseif ($copies.Count -ne 1 -or -not (Get-Content -LiteralPath $copies[0].FullName -Raw).Contains("The user's own rule.")) { 'the user''s copy of the working rules wasn''t kept beside them' }
+        elseif ((Get-FileHash -LiteralPath $rules).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root 'instructions' 'CLAUDE.md')).Hash) { '-Force didn''t install the release''s working rules' }
+    }
+
+    'an install removes what an earlier release shipped and this one doesn''t, unless the user changed it' = {
+        $target = Join-Path $scratch 'instructions-retired'
+        $null = & $installer -Path $target 6>$null
+        $markerPath = Join-Path $target 'dev-workflows.json'
+        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        foreach ($name in 'retired', 'retired-changed') {
+            $file = Join-Path $target 'skills' $name 'SKILL.md'
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file)
+            [System.IO.File]::WriteAllText($file, "The $name skill.")
+            $marker['files']["skills/$name/SKILL.md"] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+
+        [System.IO.File]::AppendAllText((Join-Path $target 'skills' 'retired-changed' 'SKILL.md'), ' Changed by the user.')
+        [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
+        $outcomes = @(& $installer -Path $target 6>$null 3>$null)
+        $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        if (($outcomes | Where-Object File -ceq 'skills/retired/SKILL.md').Action -cne 'Removed') { 'the retired skill wasn''t removed' }
+        elseif (Test-Path -LiteralPath (Join-Path $target 'skills' 'retired')) { 'the retired skill''s folder stayed' }
+        if (($outcomes | Where-Object File -ceq 'skills/retired-changed/SKILL.md').Action -cne 'Kept') { 'the retired skill the user changed wasn''t kept' }
+        elseif (-not (Test-Path -LiteralPath (Join-Path $target 'skills' 'retired-changed' 'SKILL.md'))) { 'the retired skill the user changed was removed' }
+        if ($after['files'].Contains('skills/retired/SKILL.md') -or $after['files'].Contains('skills/retired-changed/SKILL.md')) { 'a retired skill stayed recorded as installed' }
+    }
+
+    'an install refuses a release older than the one installed, unless -Force' = {
+        $target = Join-Path $scratch 'instructions-newer'
+        $null = New-Item -ItemType Directory -Path $target
+        [System.IO.File]::WriteAllText((Join-Path $target 'dev-workflows.json'), '{ "release": "99.0.0", "checkout": "", "files": {} }')
+
+        $refused = try { $null = & $installer -Path $target 6>$null } catch { $_.Exception.Message }
+
+        if (-not $refused) { 'an older release was installed over a newer one' }
+        elseif (Test-Path -LiteralPath (Join-Path $target 'CLAUDE.md')) { 'the refused install wrote the working rules' }
+
+        $null = & $installer -Path $target -Force 6>$null
+        $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
+
+        if ($marker['release'] -cne $release) { "-Force left the marker at $($marker['release'])" }
     }
 }
 
