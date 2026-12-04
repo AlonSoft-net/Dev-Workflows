@@ -34,7 +34,7 @@ The project's name, which titles the GitHub release with the version.
 The changelog's path in the repository, which the GitHub release links to at the tag.
 
 .EXAMPLE
-./Save-ReleasePackage.ps1 -Repository FormaUI/Forma -Tag v1.0.0-preview.1 -GateRunId 123 -PackagesArtifact packages -Directory release -Name Forma
+./Save-ReleasePackage.ps1 -Repository <owner>/<repository> -Tag v1.0.0-preview.1 -GateRunId 123 -PackagesArtifact packages -Directory release -Name <Project>
 #>
 
 [CmdletBinding()]

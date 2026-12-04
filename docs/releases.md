@@ -25,7 +25,7 @@ The promotion check holds the pull request to:
 
 - A release's tag is named `v` and the package version, as `v1.0.0-preview.1`, and marks the commit `main` was
   promoted to.
-- It's annotated, with the project's name and the version as its message, as `Forma 1.0.0-preview.1`, and signed by
+- It's annotated, with the project's name and the version as its message, as `<Project> 1.0.0-preview.1`, and signed by
   the maintainer, with a key their GitHub account holds and under an email it has verified, so GitHub verifies the
   signature.
 - Only the maintainer creates a release tag, and a pushed tag is never moved or deleted.

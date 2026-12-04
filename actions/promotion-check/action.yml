@@ -1,5 +1,5 @@
 name: Promotion check
-description: Holds a pull request from candidate into main to the promotion check of the FormaUI release rules.
+description: Holds a pull request from candidate into main to the promotion check of Dev Workflows' release rules.
 
 inputs:
   gate-workflow:

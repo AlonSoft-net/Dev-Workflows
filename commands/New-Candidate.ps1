@@ -40,7 +40,7 @@ The release's date, the entry's date; today where none is given.
 The file name of the project's release workflow, which names the full-gate workflow and the changelog.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/New-Candidate.ps1 -Repository FormaUI/Forma -Version 1.0.0-preview.5 -Path ~/Projects/formaui-net
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 #>
 
 [CmdletBinding(SupportsShouldProcess)]

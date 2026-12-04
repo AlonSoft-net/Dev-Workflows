@@ -1,5 +1,5 @@
 name: Release check
-description: Holds a release tag to the release check of the FormaUI release rules, before anything is published.
+description: Holds a release tag to the release check of Dev Workflows' release rules, before anything is published.
 
 inputs:
   gate-workflow:

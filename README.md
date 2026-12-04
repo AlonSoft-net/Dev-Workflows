@@ -193,7 +193,7 @@ follows, with the version in a comment beside it:
 maintainer has decided to release it, and the version's declaration names it:
 
 ```powershell
-pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository FormaUI/Forma -Version 1.0.0-preview.5 -Path <clone>
+pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 ```
 
 - **It dates the version's changelog entry** where it reads *Unreleased*, in a signed commit on `dev` of the changelog
@@ -212,7 +212,7 @@ release it. It holds the release to the rules before anything is pushed, signs t
 verifies the signature, then pushes `main` and the tag in one atomic push, so both land or neither does:
 
 ```powershell
-pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository FormaUI/Forma -Version 1.0.0-preview.4 -Path <clone>
+pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 ```
 
 - **It runs from a checkout of a released Dev Workflows tag,** outside the project's clone, so what's being released
