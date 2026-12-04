@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.7`
 
-*Unreleased*
+*December 4, 2026*
 
 - The [CI watcher](README.md#the-ci-watcher) watches the owners the variable `WATCHED_OWNERS` lists, as a JSON list,
   each in a job of its own with one token from the App's installation there. Its setup adds `WATCHED_OWNERS`, and the
