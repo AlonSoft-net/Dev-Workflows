@@ -991,8 +991,186 @@ function Complete-IntegrationBranch {
     [pscustomobject]@{ Branch = $branch; Commit = $passed.Text; Previous = $dev }
 }
 
+# A number of seconds as the checks write it, with one decimal, whatever the machine's culture.
+function Format-Second {
+    param([Parameter(Mandatory)] [double] $Seconds)
+
+    [Math]::Abs($Seconds).ToString('0.0', [cultureinfo]::InvariantCulture)
+}
+
+function Test-Machine {
+    <#
+    .SYNOPSIS
+    Checks the machine before a gate: its clock, its free disk, and the processes and containers earlier runs left.
+
+    .DESCRIPTION
+    Returns one result for each check, which Write-CheckResult writes, so a fault of the machine is found before the
+    gate rather than hunted as a bug in it:
+
+    - Clock: the machine's clock against a server's, read from the Date its HTTP answer carries.
+    - Docker: with -Docker or -Container, that Docker's engine answers, and its clock against the machine's.
+    - Disk: the space free on the volume the path is on.
+    - Processes: with -Process, that no process of those names runs.
+    - Containers: with -Container, that no Docker container of those names exists, running or stopped.
+
+    A clock reading allows for how long the reading took, and a server's Date for the second it's rounded to, so a
+    clock fails only where it's certainly further off than the skew allowed.
+
+    .PARAMETER Process
+    The names of the processes the project's runs start, which a gate needs gone; wildcards match.
+
+    .PARAMETER Container
+    The names of the Docker containers the project's runs make; wildcards match.
+
+    .PARAMETER Docker
+    Checks Docker's engine and its clock, for a project whose runs use Docker.
+
+    .PARAMETER Path
+    A path on the volume the gate writes to.
+
+    .PARAMETER MinimumFreeSpace
+    The free space, in bytes, the gate needs on that volume.
+
+    .PARAMETER MaximumClockSkew
+    How far apart, in seconds, a clock may be from the machine's.
+
+    .PARAMETER ClockReference
+    The server the machine's clock is read against; empty leaves the machine's clock unchecked.
+
+    .EXAMPLE
+    Write-CheckResult -Title 'The machine' -Result (Test-Machine -Process 'MyApp.Host' -Container 'myapp-test-*')
+    #>
+    [CmdletBinding()]
+    param(
+        [string[]] $Process = @(),
+        [string[]] $Container = @(),
+        [switch] $Docker,
+        [string] $Path = (Get-Location).Path,
+        [long] $MinimumFreeSpace = 10GB,
+        [double] $MaximumClockSkew = 1,
+        [AllowEmptyString()] [string] $ClockReference = 'https://www.google.com'
+    )
+
+    if ($ClockReference) {
+        $server = ([uri] $ClockReference).Host
+        $lowest = [double]::MinValue
+        $highest = [double]::MinValue
+        $problem = $null
+
+        # Each reading bounds how far the server's clock is from the machine's, allowing for the time the reading took
+        # and the second the server's Date is rounded down to. A cache's Date only lags the server's clock, so the
+        # bounds are the highest any reading gives.
+        foreach ($reading in 1..3) {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $before = [DateTimeOffset]::UtcNow
+
+            try {
+                $response = Invoke-WebRequest -Uri $ClockReference -Method Head -SkipHttpErrorCheck -TimeoutSec 30 -ErrorAction Stop
+            }
+            catch {
+                $problem = "$server's time couldn't be read: $($_.Exception.Message)"
+                break
+            }
+
+            $half = $watch.Elapsed.TotalSeconds / 2
+            $date = @($response.Headers['Date'])[0]
+
+            if (-not $date) {
+                $problem = "$server answered without a Date"
+                break
+            }
+
+            $offset = ([DateTimeOffset]::ParseExact($date, 'r', [cultureinfo]::InvariantCulture) - $before.AddSeconds($half)).TotalSeconds
+            $lowest = [Math]::Max($lowest, $offset - $half)
+            $highest = [Math]::Max($highest, $offset + 1 + $half)
+        }
+
+        if ($problem) {
+            New-CheckResult -Check 'Clock' -Holds $false -Detail $problem
+        }
+        elseif ($lowest -gt $MaximumClockSkew) {
+            New-CheckResult -Check 'Clock' -Holds $false -Detail "The machine's clock is at least $(Format-Second $lowest) s behind $server's"
+        }
+        elseif ($highest -lt -$MaximumClockSkew) {
+            New-CheckResult -Check 'Clock' -Holds $false -Detail "The machine's clock is at least $(Format-Second $highest) s ahead of $server's"
+        }
+        else {
+            New-CheckResult -Check 'Clock' -Holds $true -Detail "The machine's clock is within $(Format-Second $MaximumClockSkew) s of $server's"
+        }
+    }
+
+    $dockerAnswers = $false
+
+    if ($Docker -or $Container) {
+        if (-not (Get-Command -Name docker -ErrorAction SilentlyContinue)) {
+            New-CheckResult -Check 'Docker' -Holds $false -Detail "Docker isn't installed"
+        }
+        else {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $before = [DateTimeOffset]::UtcNow
+            $output = & docker info --format '{{.SystemTime}}' 2>&1
+            $code = $LASTEXITCODE
+            $half = $watch.Elapsed.TotalSeconds / 2
+            $text = (($output | ForEach-Object { "$_" }) -join "`n").Trim()
+            $time = [DateTimeOffset]::MinValue
+            $isTime = $code -eq 0 -and [DateTimeOffset]::TryParse($text, [cultureinfo]::InvariantCulture,
+                [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref] $time)
+
+            if (-not $isTime) {
+                New-CheckResult -Check 'Docker' -Holds $false -Detail "Docker's engine doesn't answer: $text"
+            }
+            else {
+                $dockerAnswers = $true
+                $offset = ($time - $before.AddSeconds($half)).TotalSeconds
+
+                if ([Math]::Abs($offset) - $half -gt $MaximumClockSkew) {
+                    $direction = if ($offset -gt 0) { 'ahead of' } else { 'behind' }
+                    New-CheckResult -Check 'Docker' -Holds $false -Detail "Docker's clock is $(Format-Second $offset) s $direction the machine's"
+                }
+                else {
+                    New-CheckResult -Check 'Docker' -Holds $true -Detail "Docker's engine answers, its clock within $(Format-Second $MaximumClockSkew) s of the machine's"
+                }
+            }
+        }
+    }
+
+    $fullPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    $volume = [System.IO.DriveInfo]::GetDrives() | Where-Object { $fullPath.StartsWith($_.RootDirectory.FullName, $comparison) -and $_.IsReady } |
+        Sort-Object -Property { $_.RootDirectory.FullName.Length } -Descending | Select-Object -First 1
+
+    if (-not $volume) {
+        New-CheckResult -Check 'Disk' -Holds $false -Detail "The volume $fullPath is on couldn't be read"
+    }
+    else {
+        $free = ($volume.AvailableFreeSpace / 1GB).ToString('0.0', [cultureinfo]::InvariantCulture)
+        $needed = ($MinimumFreeSpace / 1GB).ToString('0.0', [cultureinfo]::InvariantCulture)
+        New-CheckResult -Check 'Disk' -Holds ($volume.AvailableFreeSpace -ge $MinimumFreeSpace) -Detail "$free GB free on $($volume.RootDirectory.FullName), of the $needed GB a gate needs"
+    }
+
+    if ($Process) {
+        $running = @(Get-Process -Name $Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID } | Sort-Object -Property Id)
+        $detail = if ($running) { "Running: $(($running | ForEach-Object { "$($_.ProcessName) ($($_.Id))" }) -join ', ')" } else { "None of $($Process -join ', ') runs" }
+        New-CheckResult -Check 'Processes' -Holds ($running.Count -eq 0) -Detail $detail
+    }
+
+    if ($Container -and $dockerAnswers) {
+        $output = & docker ps --all --format '{{.Names}}' 2>&1
+        $names = @($output | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+
+        if ($LASTEXITCODE -ne 0) {
+            New-CheckResult -Check 'Containers' -Holds $false -Detail "Docker's containers couldn't be listed: $($names -join ' ')"
+        }
+        else {
+            $left = @($names | Where-Object { $name = $_; @($Container | Where-Object { $name -like $_ }).Count -gt 0 } | Sort-Object)
+            $detail = if ($left) { "Left: $($left -join ', ')" } else { "None of $($Container -join ', ') exists" }
+            New-CheckResult -Check 'Containers' -Holds ($left.Count -eq 0) -Detail $detail
+        }
+    }
+}
+
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
     New-CheckResult, Write-CheckResult, Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch,
-    Complete-IntegrationBranch
+    Complete-IntegrationBranch, Test-Machine

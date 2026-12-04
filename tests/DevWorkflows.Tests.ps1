@@ -462,6 +462,119 @@ jobs:
         elseif ($refused -notmatch 'rebase the branch onto dev') { "the refusal read: $refused" }
         if ($dev -cne $moved) { "dev is at $dev rather than where it moved, $moved" }
     }
+
+    'the machine check finds a process left running and a volume short of space, and passes a clear machine' = {
+        $left = Start-PowerShell 'Start-Sleep -Seconds 600'
+
+        try {
+            $busy = @(Test-Machine -ClockReference '' -Process 'pwsh' -MinimumFreeSpace ([long]::MaxValue) -Path $scratch)
+            $clear = @(Test-Machine -ClockReference '' -Process "dev-workflows-absent-$($left.Id)" -MinimumFreeSpace 1 -Path $scratch)
+        }
+        finally {
+            $left.Kill()
+            $left.WaitForExit()
+        }
+
+        $busyChecks = ($busy | ForEach-Object { "$($_.Check):$($_.Holds)" }) -join ','
+        $clearChecks = ($clear | ForEach-Object { "$($_.Check):$($_.Holds)" }) -join ','
+
+        if ($busyChecks -cne 'Disk:False,Processes:False') { "the busy machine's checks read $busyChecks" }
+        elseif (-not $busy[1].Detail.Contains("pwsh ($($left.Id))")) { "the process left running wasn't named: $($busy[1].Detail)" }
+        if ($clearChecks -cne 'Disk:True,Processes:True') { "the clear machine's checks read $clearChecks" }
+    }
+
+    'the machine check reads the machine''s clock against a server''s Date, allowing for its second' = {
+        $servers = foreach ($skew in 0, 3600, -3600) {
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+            $listener.Start()
+            $job = Start-ThreadJob -ArgumentList $listener, $skew -ScriptBlock {
+                param($Listener, $Skew)
+
+                # The server answers until its listener stops, which ends the wait for the next client.
+                while ($true) {
+                    try {
+                        $client = $Listener.AcceptTcpClient()
+                    }
+                    catch {
+                        break
+                    }
+
+                    try {
+                        $stream = $client.GetStream()
+                        $reader = [System.IO.StreamReader]::new($stream)
+                        while ($reader.ReadLine()) { }
+                        $date = [DateTimeOffset]::UtcNow.AddSeconds($Skew).ToString('r', [cultureinfo]::InvariantCulture)
+                        $answer = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nDate: $date`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
+                        $stream.Write($answer, 0, $answer.Length)
+                    }
+                    finally {
+                        $client.Dispose()
+                    }
+                }
+            }
+
+            [pscustomobject]@{ Skew = $skew; Listener = $listener; Job = $job; Address = "http://127.0.0.1:$($listener.LocalEndpoint.Port)/" }
+        }
+
+        try {
+            foreach ($server in $servers) {
+                $clock = @(Test-Machine -ClockReference $server.Address -MinimumFreeSpace 1 -Path $scratch) | Where-Object Check -ceq 'Clock'
+                $expected = switch ($server.Skew) { 0 { 'within' } 3600 { 'behind' } -3600 { 'ahead of' } }
+
+                if (-not $clock) { "a server $($server.Skew) s off gave no clock result" }
+                elseif ($clock.Holds -ne ($server.Skew -eq 0) -or -not $clock.Detail.Contains($expected)) { "a server $($server.Skew) s off read as: $($clock.Detail)" }
+            }
+        }
+        finally {
+            foreach ($server in $servers) {
+                $server.Listener.Stop()
+                $null = Wait-Job -Job $server.Job -Timeout 60
+                Remove-Job -Job $server.Job -Force
+            }
+        }
+    }
+
+    'the machine check reads Docker''s clock and the containers earlier runs left' = {
+        $global:DevWorkflowsDocker = @{ Answers = $true; Skew = 0; Names = @('app-test-1', 'app-other') }
+
+        # Docker, as the cases make it answer.
+        function global:docker {
+            $global:LASTEXITCODE = 0
+
+            if (-not $global:DevWorkflowsDocker.Answers) {
+                $global:LASTEXITCODE = 1
+                return 'Cannot connect to the Docker daemon.'
+            }
+
+            if ($args[0] -ceq 'info') {
+                [DateTimeOffset]::UtcNow.AddSeconds($global:DevWorkflowsDocker.Skew).ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff", [cultureinfo]::InvariantCulture) + '89Z'
+            }
+            elseif ($args[0] -ceq 'ps') {
+                $global:DevWorkflowsDocker.Names
+            }
+        }
+
+        $read = { (@(Test-Machine -ClockReference '' -Container 'app-test-*' -MinimumFreeSpace 1 -Path $scratch) | Where-Object Check -cne 'Disk' | ForEach-Object { "$($_.Check):$($_.Holds):$($_.Detail)" }) -join ' | ' }
+
+        try {
+            $left = & $read
+            $global:DevWorkflowsDocker.Names = @('app-other')
+            $clear = & $read
+            $global:DevWorkflowsDocker.Skew = -3600
+            $behind = & $read
+            $global:DevWorkflowsDocker.Answers = $false
+            $down = & $read
+        }
+        finally {
+            Remove-Item -LiteralPath 'function:global:docker'
+            Remove-Variable -Name DevWorkflowsDocker -Scope Global
+        }
+
+        if ($left -notlike 'Docker:True:*Containers:False:Left: app-test-1') { "containers left read as: $left" }
+        if ($clear -notlike 'Docker:True:*Containers:True:*') { "no containers left read as: $clear" }
+        if ($behind -notlike "Docker:False:Docker's clock is 36*s behind the machine's*") { "Docker's clock an hour behind read as: $behind" }
+        if ($down -notlike "Docker:False:Docker's engine doesn't answer*" -or $down -like '*Containers*') { "Docker not answering read as: $down" }
+    }
 }
 
 try {

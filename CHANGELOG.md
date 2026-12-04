@@ -58,6 +58,9 @@ is cut, and reads *Unreleased* until then.
 - `Start-IntegrationBranch` starts an integration branch, `integration/<name>`, at `dev`'s tip, and
   `Complete-IntegrationBranch` fast-forwards `dev` to the commit its integration run passed on, as
   [Agents](docs/agents.md#landing-several-agents-work) sets out.
+- `Test-Machine` checks the machine before a gate, as [Verification](docs/verification.md#the-machine-before-a-gate)
+  sets out: its clock against a server's, Docker's clock, the free disk, and the processes and containers the
+  project names that earlier runs left.
 
 ## `1.0.0-preview.5`
 
