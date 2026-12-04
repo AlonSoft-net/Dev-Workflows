@@ -18,6 +18,8 @@ tooling that checks it agree.
 
 ## The rules
 
+The rules are the documents below. A change reaches a release this way:
+
 ```mermaid
 flowchart TD
     work["feature/*, fix/* or integration/*"] -->|"its checks pass · fast-forward"| dev["dev"]
@@ -45,6 +47,8 @@ retries the same tag.
 | [Permissions](docs/permissions.md) | What a session does on its own, what waits for the maintainer's word, and who grants a permission |
 
 ## Projects
+
+The projects that follow Dev Workflows:
 
 | Project | Repository | Its versions |
 | --- | --- | --- |

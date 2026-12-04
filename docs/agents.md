@@ -13,9 +13,9 @@ The orchestrator does once what each agent would otherwise repeat, before it sta
   its work caused from one that was there before it;
 - **the audit,** the items the work fixes, divided among the agents.
 
-What every agent of the work needs beyond the instructions every session reads, the baseline, the audit and the
-rules particular to the work, is written once, in a file in the project's `.sandbox` that every brief points to,
-never retyped into a brief. A brief gives the agent its items, what's already ruled out, and that file.
+What every agent needs beyond the instructions every session reads is written once, in a file in the project's
+`.sandbox`: the baseline, the audit, and the rules particular to the work. Every brief points to that file rather
+than retyping it, and gives the agent its items and what's already ruled out.
 
 ## An agent does only its part
 

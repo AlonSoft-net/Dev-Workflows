@@ -36,8 +36,9 @@ one afterwards.
 ## Release notes
 
 A release's notes are its changelog entry, which lists the requests the release answers and says how to migrate
-from each change that breaks what the release before it allowed, as [the release record](releases.md#the-release-record)
-sets out. A consumer's move to the release follows from its notes.
+from each change that breaks what the release before it allowed, as
+[the release record](releases.md#the-release-record) sets out. A consumer's move to the release follows from its
+notes.
 
 ## Taking a release
 

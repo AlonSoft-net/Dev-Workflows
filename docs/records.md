@@ -7,22 +7,16 @@ written to.
 
 Every record is in the project's repository, committed. A conversation, a session's memory and the `.sandbox` end
 with the session that held them, so what a session decided, agreed or was asked is written into a record before it
-ends.
+ends. A project keeps its decisions, its requests, its roadmap and its features status, the last two among
+[the documents](#the-documents) below, and states where it keeps each one.
 
-| Record | What it holds |
-| --- | --- |
-| Decisions | Each decision: what was decided, why, and what was turned down |
-| [Requests](requests.md) | Each request the project filed with another project, or answered for one |
-| The roadmap | The work still to do, in the order it's done |
-| The features status | Where the project stands: each feature with its state, the work that remains, and the decisions open for the maintainer |
-| [The changelog](releases.md#the-release-record) | What each release changed |
-
-- **A decision is recorded with why, and with what was turned down,** so a later session neither reopens it nor
-  reverses it unaware. A change that would reverse a recorded decision is raised with the maintainer first.
+- **A decision is recorded with what was decided, why, and what was turned down,** so a later session neither
+  reopens it nor reverses it unaware. A change that would reverse a recorded decision is raised with the maintainer
+  first.
 - **An open decision carries a proposal,** and once the maintainer takes it, it's recorded where the project keeps
   its decisions, or in the document it changes.
+- **A request** filed with another project, or answered for one, is recorded as [Requests](requests.md) sets out.
 - **Work agreed in a conversation is written into the roadmap or the features status** in the same session.
-- **A project states where it keeps each record.**
 
 ## The documents
 

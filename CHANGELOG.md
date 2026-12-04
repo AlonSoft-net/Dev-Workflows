@@ -13,13 +13,11 @@ is cut, and reads *Unreleased* until then.
   moves by pointing its `CLAUDE.md` at `https://github.com/AlonSoft-net/Dev-Workflows/blob/<tag>/README.md`, and
   each `uses:` in its workflows at `AlonSoft-net/Dev-Workflows/actions/<action>@<full commit SHA>`, in place of
   `FormaUI/Versioning`.
-- [Verification](docs/verification.md) sets out how a change is checked: determinism, so a check fails only for a
-  bug or a change; four tiers with budgets, the inner loop, the affected set, the integration run and the full gate
-  in CI; the platforms a project runs on as tiers; budgets for what a run takes; the machine checked before a gate;
-  a walk in a visible browser of what a change set touched; CI read by each session and by a scheduled watcher; and
-  the rules that keep the checks fast without weakening them. A project following an earlier release computes a
-  change's affected set, runs its full gate nightly on `dev` and files each of its failures as an issue, has its
-  gates record each step's time, and states its platforms' tiers and its runs' budgets.
+- [Verification](docs/verification.md) sets out how a change is checked: determinism, four tiers with budgets from
+  the inner loop to the full gate in CI, the platforms and resources a run depends on, the machine checked before a
+  gate, the browser walk, CI watched between sessions, and the nightly run's issues. A project following an earlier
+  release computes a change's affected set, runs its full gate nightly on `dev` and files each of its failures as an
+  issue, has its gates record each step's time, and states its platforms' tiers and its runs' budgets.
 - [Agents](docs/agents.md) sets out how several agents work on a project at once: the shared work done once, each
   agent doing only its part, at most two heavy runs on the machine at once through the slot command, worktree slots,
   and an integration branch through which their work reaches `dev`. A project following an earlier release takes
@@ -39,8 +37,8 @@ is cut, and reads *Unreleased* until then.
   integration branch, `integration/<name>`. A project following an earlier release lands each change as it's
   finished, in place of a round of changes split into commits afterwards.
 - [Permissions](docs/permissions.md) sets out what a session does on its own, committing an approved task's changes
-  once their checks pass and pushing `dev` once its gate has passed among them, and what waits for the maintainer's
-  word.
+  once their checks pass and pushing `dev` once its checks have passed among them, and what waits for the
+  maintainer's word.
 
 ## `1.0.0-preview.5`
 

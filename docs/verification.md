@@ -68,8 +68,8 @@ A change is checked in four tiers, each with a budget.
 A session working alone lands each change on `dev` once its affected set passes. The integration run belongs only to
 [merging several agents' work](agents.md#landing-several-agents-work).
 
-A tier that outgrows its budget is sped up, the longest step first, as [keeping the checks
-fast](#keeping-the-checks-fast) sets out, and never by leaving a check out.
+A tier that outgrows its budget is sped up, the longest step first, as
+[keeping the checks fast](#keeping-the-checks-fast) sets out, and never by leaving a check out.
 
 ### The inner loop
 
@@ -101,8 +101,8 @@ Before a change lands on `dev`, the checks of everything it reaches pass, in min
 - **Its checks run in stages, the cheapest first, and stop at the first failure.** The failure is fixed, the fix
   passes that stage, and the stages go on from there.
 - **A change split into commits runs its wider checks once, on its final state:** the browser checks for what it
-  touches, the format check, and the full gate where its reach calls for it. Each commit passes the fast gate on its
-  own.
+  touches, the format check, and the full gate where its reach calls for it, while each of its commits passes the
+  [fast gate](#the-gates).
 
 ### The integration run
 
@@ -141,8 +141,8 @@ A run's resources are budgeted, since CI's runner is smaller than a developer's 
 ## The machine, before a gate
 
 The machine is checked before a gate runs: its clock, its free disk, and the containers and processes earlier runs
-left behind. A fault found there is cleared, where the session [may](permissions.md) clear it, or reported, before
-the gate runs, so it's never hunted as a bug.
+left behind. A fault found there is cleared where [Permissions](permissions.md) lets the session clear it, and
+reported otherwise, before the gate runs, so it's never hunted as a bug.
 
 ## The browser walk
 

@@ -7,9 +7,10 @@ project.
 
 A session, on its own:
 
-- commits the changes of a task the maintainer approved, once their checks pass, as [committing](#committing) sets
-  out;
-- pushes `dev` once its [gate](verification.md#the-tiers) has passed;
+- stages and commits the changes of a task the maintainer approved, once their checks pass, by pathspec and with no
+  attribution trailer, as [Commits](commits.md#making-a-commit) sets out;
+- pushes `dev` once the change's [affected set](verification.md#the-affected-set) has passed, or the
+  [integration run](verification.md#the-integration-run) where several agents' work is merged;
 - keeps everything temporary in the project's ignored `.sandbox`;
 - fixes what its own work broke;
 - reads another project's files.
@@ -27,11 +28,6 @@ A session asks the maintainer first, and acts only on their word, to:
 - restart a server it didn't stop, stop another project's processes, or change another project's files;
 - remove a resource it didn't create: a container, a volume, a file, a branch or a worktree;
 - publish or send anything outside: an artifact, a post, or a message to an external service.
-
-## Committing
-
-A session stages and commits an approved task's changes on its own once their checks pass, by pathspec and with no
-attribution trailer, as [Commits](commits.md#making-a-commit) sets out, in every project.
 
 ## Who grants a permission
 
