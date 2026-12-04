@@ -49,10 +49,10 @@ The file name of the project's promotion workflow, which runs the promotion chec
 For an application, its deployment command, {tag} standing for the release's tag, named once the release has landed.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.7/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.8/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.7/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone> -Deploy './scripts/Deploy.ps1 -Release {tag}'
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.8/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone> -Deploy './scripts/Deploy.ps1 -Release {tag}'
 #>
 
 [CmdletBinding(SupportsShouldProcess)]

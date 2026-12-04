@@ -52,6 +52,23 @@ slots in `~/.dev-workflows/slots`, in the machine's [Dev Workflows home](../READ
 every session of every project counts the same two. A run that finds both taken waits for one to free. A run of a
 few filtered checks against warm hosts takes no slot.
 
+### Shared API limits
+
+Every session and agent on the machine calls outside services under the same accounts, so they share each service's
+rate limits: GitHub's API allows one account 5,000 requests an hour, whichever session makes them. One session that
+polls greedily starves the rest, and a poller the limit cuts off reads as a failed run.
+
+- **Poll at the pace the state changes:** a CI run, a deployment or a queue is read every one to three minutes, chosen
+  by how fast it moves and how soon the answer matters, never every few seconds. `gh run watch` takes
+  `--interval 60` or more, since its default is three seconds.
+- **Spread the pollers:** where several sessions or agents poll at once, each takes a different interval, one every
+  minute, another every minute and a half, another every three, rather than all at the same pace.
+- **One watcher for one thing:** a session doesn't start a second watcher on a run another already watches, and a
+  brief tells each agent which state it may poll and how often.
+- **A refusal for the limit is not a result:** a run read as failed because the API refused the read is still
+  running. The limit's reset is read from its own endpoint, `gh api rate_limit` for GitHub, which costs nothing, and
+  the reading resumes after it.
+
 ## Worktree slots
 
 An agent works in a long-lived worktree slot: one of a set of worktrees the project keeps between pieces of work,

@@ -100,9 +100,9 @@ The install command copies a release's instructions from a checkout of its tag, 
 [Dev Workflows home](#the-dev-workflows-home), as `~/.dev-workflows/<tag>`:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-preview.7 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.7
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.7/commands/Install-Instructions.ps1 -WhatIf
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.7/commands/Install-Instructions.ps1
+git clone --quiet --depth 1 --branch v1.0.0-preview.8 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.8
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.8/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.8/commands/Install-Instructions.ps1
 ```
 
 - **One release's instructions serve the machine:** the newest release any of its projects follows, compatible
@@ -126,7 +126,7 @@ commands a session runs while it works. A project's scripts and its sessions imp
 the project follows:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-preview.7/actions/DevWorkflows.psm1
+Import-Module ~/.dev-workflows/v1.0.0-preview.8/actions/DevWorkflows.psm1
 ```
 
 | Command | What it does |
@@ -168,7 +168,7 @@ packages, as GitHub Actions. A project's workflows call them by the full commit 
 follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.7
+- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.8
 ```
 
 | Action | Where a project calls it | What it does |

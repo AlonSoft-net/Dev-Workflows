@@ -3,6 +3,15 @@
 Each release of Dev Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
 is cut, and reads *Unreleased* until then.
 
+## `1.0.0-preview.8`
+
+*Unreleased*
+
+- [Agents](docs/agents.md#shared-api-limits) sets out how every session and agent on a machine shares an outside
+  service's rate limits: each polls remote state every one to three minutes at an interval of its own, one watcher
+  watches one thing, and a refusal for the limit is no result. A session following an earlier release polls that way,
+  `gh run watch` only with `--interval 60` or more.
+
 ## `1.0.0-preview.7`
 
 *December 4, 2026*
