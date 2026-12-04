@@ -46,6 +46,9 @@ is cut, and reads *Unreleased* until then.
   the server, and each rung watched. A [release](docs/releases.md#deployment) of an application ends in its
   deployment, and its record says which release each rung runs. An application following an earlier release states
   its rungs and records what each one runs.
+- The [CI watcher](README.md#the-ci-watcher) reads every watched project's runs each hour, and reports in an issue in
+  the project's own repository a run that failed, timed out or never started, and a scheduled workflow that's
+  overdue. A project is watched once the maintainer adds it to the watch list.
 
 ## `1.0.0-preview.5`
 

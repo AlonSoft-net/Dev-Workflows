@@ -7,8 +7,8 @@ Runs Versioning's gate.
 
 .DESCRIPTION
 Checks that every link and anchor the repository's documents give resolves, that VERSION declares a version by the
-version rules, the one the changelog's newest entry names, and runs the cases of the functions the checks share. Every
-problem is listed, and any problem fails the gate.
+version rules, the one the changelog's newest entry names, and runs the cases of the functions the checks share and of
+the CI watcher. Every problem is listed, and any problem fails the gate.
 
 .EXAMPLE
 ./build.ps1
@@ -133,6 +133,12 @@ Write-Host "Checked $($documents.Count) documents and the $linkCount links they 
 Write-Host 'The cases of the functions the checks share:'
 
 foreach ($problem in @(& (Join-Path $root 'tests' 'Versioning.Tests.ps1'))) {
+    $problems.Add($problem)
+}
+
+Write-Host 'The cases of the CI watcher:'
+
+foreach ($problem in @(& (Join-Path $root 'tests' 'Watcher.Tests.ps1'))) {
     $problems.Add($problem)
 }
 

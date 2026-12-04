@@ -156,8 +156,9 @@ A CI run that fails, or never starts, is found at once, whether or not a session
 
 - **Each session reads its project's latest runs** as it starts and after each push, and
   [reports](reporting.md#a-failure-is-reported-at-once) a run that failed or didn't start at once.
-- **Between sessions, a scheduled watcher in Dev Workflows** reads every project's latest runs through GitHub's API,
-  and opens an issue for a run that failed or didn't start.
+- **Between sessions, a [scheduled watcher](../README.md#the-ci-watcher) in Dev Workflows** reads every project's
+  latest runs through GitHub's API, and reports in an issue in the project's own repository a run that failed or
+  didn't start, and a scheduled workflow that's overdue.
 - **The sessions' reading is the backstop outside Actions:** a watcher that stopped, as one does when its account's
   Actions are blocked, is found at the next session.
 

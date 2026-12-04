@@ -143,6 +143,36 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository FormaUI/Fo
 - **A standing permission can name it alone,** for an agent that releases at the maintainer's word: what the
   permission allows is what the command checks, not any push to `main`.
 
+## The CI watcher
+
+[`watch-ci.yml`](.github/workflows/watch-ci.yml) is the scheduled watcher [Watching CI](docs/verification.md#watching-ci)
+sets out. Every hour it reads each watched project's CI runs of the last day through GitHub's API, and reports what needs
+a look in an issue labeled `ci-watch` in the project's own repository:
+
+- the latest run of each workflow on each branch, where it failed, timed out or never started;
+- a scheduled workflow whose latest scheduled run started more than twice its period ago, or that never ran on its
+  schedule.
+
+A finding is reported once: in the open `ci-watch` issue as a comment, or in a new issue where none is open. The
+watcher's log is public, as this repository is, so it masks every watched repository's name before it prints anything,
+and prints counts alone; what it found goes only into the watched repository's issue.
+
+It reads with a GitHub App, which the maintainer sets up once:
+
+1. **Create the App,** owned by AlonSoft-net, with no webhook and these repository permissions: Actions, read;
+   Issues, read and write; Metadata, read.
+2. **Install it** in each organization the watched repositories sit under, FormaUI and AlonSoft-net, on those
+   repositories alone.
+3. **Give this repository its settings:** the App's client ID as the variable `WATCHER_CLIENT_ID`, a private key of
+   the App as the secret `WATCHER_PRIVATE_KEY`, and the watch list as the secret `WATCHED_REPOSITORIES`, one repository
+   a line as `owner/name`, each followed by its scheduled workflows as `file=period`, as `ci.yml=6h`. The list is a
+   secret so that a private repository's name never shows in the public log.
+4. **An owner beyond these two** takes a step of its own in the workflow, minting its token as the others do.
+
+The watcher runs once `WATCHER_CLIENT_ID` is set, and does nothing before. A repository it can't read fails its run,
+named by nothing, so a watcher that stopped shows as its own failed run, and a session's reading at its start is the
+backstop past it.
+
 ## Dev Workflows' releases
 
 Dev Workflows follows its own rules, and states here what they leave to a project:

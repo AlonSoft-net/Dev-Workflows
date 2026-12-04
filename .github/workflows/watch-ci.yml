@@ -1,0 +1,58 @@
+name: Watch CI
+
+# Every hour, reads every watched project's latest CI runs and reports in the project's own repository a run that failed
+# or never started, and a scheduled workflow that's overdue. It runs once its GitHub App is set up, as the README's
+# "The CI watcher" sets out; its log, public as the repository is, shows counts alone.
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run still reading lets the next one wait, so a finding is never reported twice at once.
+concurrency:
+  group: watch-ci
+  cancel-in-progress: false
+
+# Each action is pinned to the commit of the release named in its comment.
+jobs:
+  watch:
+    name: Watch
+    if: vars.WATCHER_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A token for each owner the watched repositories sit under, from the App's installation there.
+      - name: Read FormaUI's runs
+        id: formaui
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.WATCHER_CLIENT_ID }}
+          private-key: ${{ secrets.WATCHER_PRIVATE_KEY }}
+          owner: FormaUI
+          permission-actions: read
+          permission-issues: write
+
+      - name: Read AlonSoft-net's runs
+        id: alonsoft-net
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.WATCHER_CLIENT_ID }}
+          private-key: ${{ secrets.WATCHER_PRIVATE_KEY }}
+          owner: AlonSoft-net
+          permission-actions: read
+          permission-issues: write
+
+      - name: Watch the runs
+        shell: pwsh
+        env:
+          WATCHED_REPOSITORIES: ${{ secrets.WATCHED_REPOSITORIES }}
+          WATCH_TOKEN_FORMAUI: ${{ steps.formaui.outputs.token }}
+          WATCH_TOKEN_ALONSOFT_NET: ${{ steps.alonsoft-net.outputs.token }}
+        run: ./watcher/Watch-Runs.ps1
