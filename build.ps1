@@ -132,7 +132,7 @@ elseif ($version -and $newest -notmatch "^## ``$([regex]::Escape($version))``\s*
 Write-Host "Checked $($documents.Count) documents and the $linkCount links they give, and VERSION, $version."
 Write-Host 'The cases of the functions the checks share:'
 
-foreach ($problem in @(& (Join-Path $root 'tests' 'Versioning.Tests.ps1'))) {
+foreach ($problem in @(& (Join-Path $root 'tests' 'DevWorkflows.Tests.ps1'))) {
     $problems.Add($problem)
 }
 

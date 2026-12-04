@@ -41,7 +41,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'Versioning.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' 'DevWorkflows.psm1') -Force
 
 $problems = @(Test-DigestFile -Directory $Directory)
 

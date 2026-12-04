@@ -33,7 +33,7 @@ The changelog's path in the repository.
 The name of the artifact the full-gate run keeps the packages it built in; empty for a project that publishes none.
 
 .EXAMPLE
-./Test-Release.ps1 -Repository FormaUI/Versioning -Tag v1.0.0-preview.1 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'
+./Test-Release.ps1 -Repository AlonSoft-net/Dev-Workflows -Tag v1.0.0-preview.1 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'
 #>
 
 [CmdletBinding()]
@@ -48,7 +48,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'Versioning.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' 'DevWorkflows.psm1') -Force
 
 $results = [System.Collections.Generic.List[object]]::new()
 $tagVersion = if ($Tag -cmatch '^v(.+)$') { $Matches[1] } else { '' }

@@ -15,7 +15,7 @@ param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'Versioning.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
 
 $root = Split-Path -Parent $PSScriptRoot
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) "versioning-tests-$([guid]::NewGuid().ToString('N'))"
@@ -162,7 +162,7 @@ jobs:
 
       - name: Hold the tag to the release check
         id: check
-        uses: FormaUI/Versioning/actions/release-check@0123456789abcdef0123456789abcdef01234567 # v1.0.0-preview.4
+        uses: AlonSoft-net/Dev-Workflows/actions/release-check@0123456789abcdef0123456789abcdef01234567 # v1.0.0-preview.4
         with:
           gate-workflow: full.yml
           # The packages the gate kept.

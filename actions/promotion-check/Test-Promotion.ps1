@@ -31,7 +31,7 @@ The name of the artifact the full-gate run keeps the packages it built in; empty
 The pull request event's payload.
 
 .EXAMPLE
-./Test-Promotion.ps1 -Repository FormaUI/Versioning -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'
+./Test-Promotion.ps1 -Repository AlonSoft-net/Dev-Workflows -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'
 #>
 
 [CmdletBinding()]
@@ -46,7 +46,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'Versioning.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' 'DevWorkflows.psm1') -Force
 
 $pullRequest = (Get-Content -LiteralPath $EventPath -Raw | ConvertFrom-Json).pull_request
 $head = $pullRequest.head.sha

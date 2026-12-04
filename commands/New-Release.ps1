@@ -7,7 +7,7 @@ Releases a project's candidate: promotes it to main and pushes its signed releas
 
 .DESCRIPTION
 The maintainer runs it once they've decided to release, in a clone of the project, from a checkout of a released
-Versioning tag outside that clone, so what's being released can't change what the command does. It reads nothing from
+Dev Workflows tag outside that clone, so what's being released can't change what the command does. It reads nothing from
 the candidate but text, and runs none of its code.
 
 Before anything is pushed, it holds the release to every rule:
@@ -42,7 +42,7 @@ The file name of the project's release workflow, which calls the release check.
 The file name of the project's promotion workflow, which runs the promotion check on the pull request.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.versioning/v1.0.0-preview.5/commands/New-Release.ps1 -Repository FormaUI/Forma -Version 1.0.0-preview.4 -Path ~/Projects/formaui-net
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.6/commands/New-Release.ps1 -Repository FormaUI/Forma -Version 1.0.0-preview.4 -Path ~/Projects/formaui-net
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -56,7 +56,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'Versioning.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
 
 # Runs git in the clone and returns what it wrote and its code.
 function Invoke-Git {
