@@ -142,12 +142,12 @@ $cases = [ordered]@{
         ) -join "`n"
         [System.IO.File]::WriteAllText($path, $text)
 
-        $nexo = Get-ChangelogEntry -Path $path -Version '1.0.0-preview.3'
+        $suffixed = Get-ChangelogEntry -Path $path -Version '1.0.0-preview.3'
         $unreleased = Get-ChangelogEntry -Path $path -Version '1.0.0-preview.2'
         $dated = Get-ChangelogEntry -Path $path -Version '1.0.0-preview.1'
         $missing = Get-ChangelogEntry -Path $path -Version '1.0.0-rc.1'
 
-        if (-not ($nexo.Found -and $nexo.Dated)) { 'an entry dated before the versions it names wasn''t dated' }
+        if (-not ($suffixed.Found -and $suffixed.Dated)) { 'an entry dated before the versions it names wasn''t dated' }
         if (-not $unreleased.Found -or $unreleased.Dated) { 'an unreleased entry was dated' }
         if (-not ($dated.Found -and $dated.Dated)) { 'a dated entry wasn''t dated' }
         if ($missing.Found) { 'a version the changelog lacks was found' }
@@ -205,14 +205,14 @@ $cases = [ordered]@{
     'packages publish after the packages of the release they depend on, and a cycle is refused' = {
         $package = { param($Ecosystem, $Id, [string[]] $Dependencies) [pscustomobject]@{ Ecosystem = $Ecosystem; Id = $Id; Dependencies = @($Dependencies) } }
         $order = @(Get-PublicationOrder -Package @(
-                (& $package NuGet 'Forma.Blazor' 'forma.framework.culture', 'Forma.Framework', 'Microsoft.JSInterop'),
-                (& $package NuGet 'Forma.Framework.Culture' 'Forma.Framework'),
-                (& $package NuGet 'Forma.Framework' @()),
-                (& $package npm '@sample/dom' '@sample/nexo'),
-                (& $package npm '@sample/nexo' @())
+                (& $package NuGet 'Sample.Ui' 'sample.core.culture', 'Sample.Core', 'Microsoft.JSInterop'),
+                (& $package NuGet 'Sample.Core.Culture' 'Sample.Core'),
+                (& $package NuGet 'Sample.Core' @()),
+                (& $package npm '@sample/ui' '@sample/core'),
+                (& $package npm '@sample/core' @())
             ) | ForEach-Object { $_.Id })
 
-        foreach ($pair in @('Forma.Framework', 'Forma.Framework.Culture'), @('Forma.Framework.Culture', 'Forma.Blazor'), @('@sample/nexo', '@sample/dom')) {
+        foreach ($pair in @('Sample.Core', 'Sample.Core.Culture'), @('Sample.Core.Culture', 'Sample.Ui'), @('@sample/core', '@sample/ui')) {
             if ([array]::IndexOf($order, $pair[0]) -gt [array]::IndexOf($order, $pair[1])) { "$($pair[1]) published before $($pair[0]), which it depends on: $($order -join ', ')" }
         }
 
