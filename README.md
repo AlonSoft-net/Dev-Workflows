@@ -107,8 +107,8 @@ restate.
 
 ### Installing them
 
-The install command copies a release's instructions from a checkout of its tag. A machine keeps its checkouts in
-`~/.dev-workflows/<tag>`:
+The install command copies a release's instructions from a checkout of its tag, which a machine keeps in its
+[Dev Workflows home](#the-dev-workflows-home), as `~/.dev-workflows/<tag>`:
 
 ```powershell
 git clone --quiet --depth 1 --branch v1.0.0-preview.6 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.6
@@ -149,8 +149,9 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.6/actions/DevWorkflows.psm1
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the commit the integration run passed on, once the branch is at that commit and holds `dev`, and removes the branch |
 
-- **The machine's run slots** are two lock files in `~/.dev-workflows/slots`, which every project on the machine
-  shares. A run holds its slot's file open, and the system frees it however the run ends.
+- **The machine's run slots** are two lock files in `~/.dev-workflows/slots`, in the machine's
+  [Dev Workflows home](#the-dev-workflows-home), which every project on the machine shares. A run holds its slot's
+  file open, and the system frees it however the run ends.
 - **A run in a window imports the module,** so the two compose, and a heavy run shows its wait for a slot in its
   window:
 
@@ -160,6 +161,16 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.6/actions/DevWorkflows.psm1
   ```
 
 - **Each command's help** gives its parameters and an example: `Get-Help Start-VisibleRun -Full`.
+
+### The Dev Workflows home
+
+A machine keeps what Dev Workflows needs beside its projects in one folder under the user's profile,
+`~/.dev-workflows/`, its Dev Workflows home:
+
+- **a checkout of each release its projects follow,** as `~/.dev-workflows/<tag>`, which the install command, the
+  release command and the projects' scripts run from;
+- **the machine's run slots,** in `~/.dev-workflows/slots`, which every session of every project on the machine
+  counts, as [Agents](docs/agents.md#the-machines-budget) sets out.
 
 ## The checks
 

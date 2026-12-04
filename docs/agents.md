@@ -39,8 +39,9 @@ At most two heavy runs share the machine at once, across every project on it. A 
 - anything that starts database servers, browsers or an emulator.
 
 A heavy run takes a slot through the [tooling's](../README.md#the-tooling) slot command, which holds the machine's
-slots in one folder under the user's profile, so every session of every project counts the same two. A run that
-finds both taken waits for one to free. A run of a few filtered checks against warm hosts takes no slot.
+slots in `~/.dev-workflows/slots`, in the machine's [Dev Workflows home](../README.md#the-dev-workflows-home), so
+every session of every project counts the same two. A run that finds both taken waits for one to free. A run of a
+few filtered checks against warm hosts takes no slot.
 
 ## Worktree slots
 

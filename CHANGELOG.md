@@ -63,8 +63,9 @@ is cut, and reads *Unreleased* until then.
   project names that earlier runs left.
 - The [instructions](README.md#the-instructions) every session reads: the working rules, and the shared skills for
   documenting, verifying, orchestrating agents and requesting a change of another project.
-- `commands/Install-Instructions.ps1` installs a release's instructions at the user level, and records the release
-  in `dev-workflows.json` beside them. It keeps a file the user changed unless `-Force`, and refuses a release older
+- `commands/Install-Instructions.ps1` installs a release's instructions at the user level, from a checkout in the
+  machine's [Dev Workflows home](README.md#the-dev-workflows-home), `~/.dev-workflows/`, and records the release in
+  `dev-workflows.json` beside them. It keeps a file the user changed unless `-Force`, and refuses a release older
   than the one installed.
 
 ## `1.0.0-preview.5`
