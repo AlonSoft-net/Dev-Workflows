@@ -20,6 +20,10 @@ is cut, and reads *Unreleased* until then.
   the rules that keep the checks fast without weakening them. A project following an earlier release computes a
   change's affected set, runs its full gate nightly on `dev` and files each of its failures as an issue, has its
   gates record each step's time, and states its platforms' tiers and its runs' budgets.
+- [Agents](docs/agents.md) sets out how several agents work on a project at once: the shared work done once, each
+  agent doing only its part, at most two heavy runs on the machine at once through the slot command, worktree slots,
+  and an integration branch through which their work reaches `dev`. A project following an earlier release takes
+  its heavy runs through the slot command.
 
 ## `1.0.0-preview.5`
 

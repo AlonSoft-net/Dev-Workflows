@@ -38,6 +38,7 @@ retries the same tag.
 | [Commits](docs/commits.md) | What a commit holds and how its message is written |
 | [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, what a run depends on beyond the code, and how CI is watched |
 | [Packages](docs/packages.md) | What a package holds, how it declares its dependencies and metadata, how it's verified and how consumers receive it, on npm and on NuGet |
+| [Agents](docs/agents.md) | How several agents work on a project at once: the shared work done once, each agent's part, the machine's budget, and how their work lands |
 
 ## Projects
 

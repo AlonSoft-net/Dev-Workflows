@@ -66,7 +66,7 @@ A change is checked in four tiers, each with a budget.
 | [The full gate in CI](#the-full-gate-in-ci) | On `dev` where it moved, and nightly; at a phase's end; on each candidate | CI's, sharded across runners | Everything, on every platform |
 
 A session working alone lands each change on `dev` once its affected set passes. The integration run belongs only to
-merging several agents' work.
+[merging several agents' work](agents.md#landing-several-agents-work).
 
 A tier that outgrows its budget is sped up, the longest step first, as [keeping the checks
 fast](#keeping-the-checks-fast) sets out, and never by leaving a check out.
@@ -106,9 +106,9 @@ Before a change lands on `dev`, the checks of everything it reaches pass, in min
 
 ### The integration run
 
-When several agents' work is merged, everything runs once, on the branch that merges it, on a quiet machine: no
-other heavy run shares it. `dev` moves to that branch only once the run passes. A session working alone has no
-integration run.
+When several agents' work is merged, everything runs once, on the integration branch that merges it, on a quiet
+machine: no other [heavy run](agents.md#the-machines-budget) shares it. `dev` moves to that branch only once the run
+passes, as [Agents](agents.md#landing-several-agents-work) sets out. A session working alone has no integration run.
 
 ### The full gate in CI
 
@@ -135,6 +135,8 @@ A run's resources are budgeted, since CI's runner is smaller than a developer's 
   against that budget, so a run that outgrows CI's runner fails on the developer's machine first.
 - **A test releases what it takes as it ends,** not when its suite does, so what a run holds at once is what its
   running tests need.
+- **The machine's heavy runs are capped,** two at once across every project, as
+  [Agents](agents.md#the-machines-budget) sets out.
 
 ## The machine, before a gate
 
