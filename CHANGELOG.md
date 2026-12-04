@@ -31,6 +31,9 @@ is cut, and reads *Unreleased* until then.
   that answers it or breaks what it uses before the candidate is promoted, and takes each release exactly pinned,
   restored locked, in a commit of its own. A release's changelog entry lists the requests it answers. A project
   following an earlier release pins and restores the other projects' releases it takes that way.
+- [Reporting](docs/reporting.md) sets out how a session keeps the maintainer informed: a failure reported at once,
+  progress shown without narration, an approved list carried out to its end, a question asked once with a
+  recommendation, a blocker solved, a claim verified, and a report when a task ends.
 
 ## `1.0.0-preview.5`
 
