@@ -38,6 +38,9 @@ is cut, and reads *Unreleased* until then.
   on `dev` as soon as it's finished and its affected set passes, and several agents' work lands through an
   integration branch, `integration/<name>`. A project following an earlier release lands each change as it's
   finished, in place of a round of changes split into commits afterwards.
+- [Permissions](docs/permissions.md) sets out what a session does on its own, committing an approved task's changes
+  once their checks pass and pushing `dev` once its gate has passed among them, and what waits for the maintainer's
+  word.
 
 ## `1.0.0-preview.5`
 

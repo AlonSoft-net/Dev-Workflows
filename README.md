@@ -42,6 +42,7 @@ retries the same tag.
 | [Records](docs/records.md) | What a project keeps that outlives a session, the documents it writes, and the standard they're written to |
 | [Requests](docs/requests.md) | How a project asks another for a change, how the change is tested before it's published, and how the release that carries it is taken |
 | [Reporting](docs/reporting.md) | How a session keeps the maintainer informed: failures at once, progress without narration, when it asks, and its report when a task ends |
+| [Permissions](docs/permissions.md) | What a session does on its own, what waits for the maintainer's word, and who grants a permission |
 
 ## Projects
 

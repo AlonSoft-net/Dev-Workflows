@@ -29,7 +29,8 @@ project's CI runs as [Verification](verification.md#watching-ci) sets out.
 
 A blocker is solved, not listed. The session installs the tool it lacks in the project's `.sandbox`, runs the check
 in the environment of the platform it needs, or messages the project that owns the problem, at once. It stops only
-where the solution needs a permission it doesn't have, and then asks for that alone.
+where the solution needs a [permission](permissions.md#after-asking-the-maintainer) it doesn't have, and then asks
+for that alone.
 
 ## Claims
 

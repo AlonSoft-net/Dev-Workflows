@@ -141,7 +141,8 @@ A run's resources are budgeted, since CI's runner is smaller than a developer's 
 ## The machine, before a gate
 
 The machine is checked before a gate runs: its clock, its free disk, and the containers and processes earlier runs
-left behind. A fault found there is cleared, or reported, before the gate runs, so it's never hunted as a bug.
+left behind. A fault found there is cleared, where the session [may](permissions.md) clear it, or reported, before
+the gate runs, so it's never hunted as a bug.
 
 ## The browser walk
 
