@@ -1,9 +1,9 @@
 # Dev Workflows
 
-How every project works: how it versions, branches and releases its work, how it verifies a change, how agents work
-on it, what it records, how it asks another project for a change, how its sessions report to the maintainer, and what
-a session does on its own. It covers libraries and applications alike. Each project follows one release of Dev
-Workflows, and states in its own documentation only what's particular to it.
+How a project that follows Dev Workflows works: how it versions, branches and releases its work, how it verifies a
+change, how agents work on it, what it records, how it asks another project for a change, how its sessions report to
+the maintainer, and what a session does on its own. It covers libraries and applications alike. A project follows one
+release of Dev Workflows at a time, and states in its own documentation only what's particular to it.
 
 ## What a release carries
 
@@ -47,17 +47,6 @@ retries the same tag.
 | [Reporting](docs/reporting.md) | How a session keeps the maintainer informed: failures at once, progress without narration, when it asks, and its report when a task ends |
 | [Permissions](docs/permissions.md) | What a session does on its own, what waits for the maintainer's word, and who grants a permission |
 
-## Projects
-
-The projects that follow Dev Workflows:
-
-| Project | Repository | Its versions |
-| --- | --- | --- |
-| Forma | [FormaUI/Forma](https://github.com/FormaUI/Forma) | Its packages |
-| Locali | [FormaUI/Locali](https://github.com/FormaUI/Locali) | Its tool's package |
-| Nexo | [FormaUI/Nexo](https://github.com/FormaUI/Nexo) | Its packages, and the Nexo language |
-| DOMQL | [FormaUI/DOMQL](https://github.com/FormaUI/DOMQL) | Its packages, and the DOMQL specification |
-| Épica | A private repository of [AlonSoft-net](https://github.com/AlonSoft-net) | Its application's releases, each deployed |
 
 ## Adopting a release
 
