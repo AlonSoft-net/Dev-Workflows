@@ -36,7 +36,8 @@ retries the same tag.
 | --- | --- |
 | [Versions](docs/versions.md) | What carries a version, the stages a version passes through and what each promises, and how a version advances |
 | [Branches](docs/branches.md) | The three permanent branches, how each change reaches `dev` as soon as it's finished, and how a candidate is stabilized |
-| [Releases](docs/releases.md) | How a candidate becomes a release: promotion, the tag, the checks before each step, publication and the release record |
+| [Releases](docs/releases.md) | How a candidate becomes a release: promotion, the tag, the checks before each step, publication or deployment, and the release record |
+| [Environments](docs/environments.md) | For an application: the environments its releases climb, how a release is deployed, and its secrets, migrations, flags, lagging clients and watching |
 | [Commits](docs/commits.md) | What a commit holds, how it's made, and how its message is written |
 | [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, what a run depends on beyond the code, and how CI is watched |
 | [Packages](docs/packages.md) | What a package holds, how it declares its dependencies and metadata, how it's verified and how consumers receive it, on npm and on NuGet |
@@ -83,7 +84,8 @@ Each project states, in its own documentation:
   take;
 - its packages: each one's id, the files it holds, the targets it supports, its feeds, the packages of its own it
   depends on, and the commands that verify it;
-- the workflow that publishes a release, or for an application, how a release is deployed;
+- the workflow that publishes a release, or for an application, its [environments](docs/environments.md#what-a-project-states)
+  and how a release is deployed;
 - its changelog, and the history of each contract it defines;
 - where it keeps its other records: its decisions, its requests, its roadmap and its features status.
 

@@ -39,6 +39,13 @@ is cut, and reads *Unreleased* until then.
 - [Permissions](docs/permissions.md) sets out what a session does on its own, committing an approved task's changes
   once their checks pass and pushing `dev` once its checks have passed among them, and what waits for the
   maintainer's word.
+- [Environments](docs/environments.md) sets out, for an application, the ladder of environments its releases climb
+  from the developer's machine through a stand-in and a testing site to production, how a release is deployed from
+  its signed tag and rehearsed on the stand-in first, and what keeps each rung safe: secrets no session reads,
+  forward-only migrations with a backup before each and a drilled restore, flags in the product, clients that lag
+  the server, and each rung watched. A [release](docs/releases.md#deployment) of an application ends in its
+  deployment, and its record says which release each rung runs. An application following an earlier release states
+  its rungs and records what each one runs.
 
 ## `1.0.0-preview.5`
 

@@ -1,8 +1,9 @@
 # Releases
 
-A release is a candidate that passed its full gate, promoted to `main` and tagged there. Publication is the step
-after it: the project's release workflow publishes the tagged commit's packages to the project's feeds. The two are
-separate, so a commit stays released when its publication fails, and publication runs again for the same tag.
+A release is a candidate that passed its full gate, promoted to `main` and tagged there. What follows the tag is the
+project's own step: a library's release workflow [publishes](#publication) the tagged commit's packages to its feeds,
+and an application [deploys](#deployment) the tagged commit. Each is separate from the release, so a commit stays
+released when its publication or its deployment fails, and either runs again for the same tag.
 
 ## Promotion
 
@@ -59,6 +60,16 @@ Publication runs only once every check holds, and builds from the tagged commit.
   never deleted: one consumers should leave is deprecated or unlisted, and the next release replaces it.
 - A project that publishes no package is released by its tag alone.
 
+## Deployment
+
+An application's release ends in deployment rather than publication.
+
+- **The release check holds its tag** as it holds a library's, with no packages to hold.
+- **Deploying it is a step of its own,** once `main` and the tag have landed, taken at the maintainer's word for the
+  testing site and production, as [Permissions](permissions.md) sets out.
+- **The release climbs the project's environments** one rung at a time, rehearsed on the stand-in first, as
+  [Environments](environments.md#deployment) sets out.
+
 ## The release record
 
 - **The changelog,** `CHANGELOG.md` at the project's root, holds one entry per release, newest first. An entry is
@@ -69,4 +80,6 @@ Publication runs only once every check holds, and builds from the tagged commit.
 - **A contract's history** holds one entry per contract version, with what the version changed in the contract,
   what it breaks and how to migrate. A changelog entry names the contract version and links to its history entry,
   leaving the contract's changes to the history.
+- **An application's deployments** are recorded: for each rung of its [environments](environments.md#the-ladder), the
+  release it runs and when it was deployed.
 - **A record kept before a project's first release** stays as that period's archive, and the changelog links to it.
