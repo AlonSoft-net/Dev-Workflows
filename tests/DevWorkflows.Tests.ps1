@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Runs the cases of the functions the checks share.
+Runs the cases of the module's functions.
 
 .DESCRIPTION
 Each case runs the functions for real against values or files made for it, and names what it found wrong. The script
@@ -245,12 +245,41 @@ jobs:
         if (-not ($found -ccontains 'b.tgz is missing')) { 'a missing package wasn''t found' }
         if (-not ($found -ccontains "c.nupkg isn't in SHA256SUMS")) { 'an unlisted package wasn''t found' }
     }
+
+    'a visible run keeps its output in the log and its exit code beside it, in place of what a run before it left' = {
+        $directory = Join-Path $scratch 'visible'
+        $failingLog = Join-Path $directory 'failing.log'
+        $passingLog = Join-Path $directory 'passing.log'
+        $null = New-Item -ItemType Directory -Path $directory
+        [System.IO.File]::WriteAllText($passingLog, 'left by an earlier run')
+        [System.IO.File]::WriteAllText("$passingLog.exit", '7')
+
+        $failing = Start-VisibleRun -Hidden -Title 'A failing run' -Command "Write-Output 'from the failing run'; exit 3" -Log $failingLog -WorkingDirectory $scratch
+        $passing = Start-VisibleRun -Hidden -Title 'A passing run' -Command 'Write-Output "in $((Get-Location).Path) with $((Get-Command Start-VisibleRun).Source)"' -Log $passingLog -WorkingDirectory $scratch
+        Wait-Process -Id $failing.ProcessId, $passing.ProcessId -Timeout 120
+
+        $failingCode = Get-Content -LiteralPath $failing.ExitPath -Raw
+        $failingText = Get-Content -LiteralPath $failingLog -Raw
+        $passingCode = Get-Content -LiteralPath $passing.ExitPath -Raw
+        $passingText = Get-Content -LiteralPath $passingLog -Raw
+
+        if ($failingCode -cne '3') { "the failing run's exit code read as '$failingCode'" }
+        if ($failingText -cnotmatch 'from the failing run') { "the failing run's log didn't hold its output: $failingText" }
+        if ($failingText -cnotmatch '== A failing run: failed \(3\) after \d\d:\d\d:\d\d') { "the failing run's log didn't close with its result: $failingText" }
+        if ($passingCode -cne '0') { "the passing run's exit code read as '$passingCode'" }
+        if (-not $passingText.Contains("in $scratch with DevWorkflows")) { "the passing run didn't run in its directory with the module: $passingText" }
+        if ($passingText -cmatch 'earlier run') { 'the passing run''s log kept what an earlier run left' }
+        if ($passingText -cnotmatch '== A passing run: passed after') { "the passing run's log didn't close with its result: $passingText" }
+    }
 }
 
 try {
     foreach ($name in $cases.Keys) {
-        $problems = @(& $cases[$name])
-        Write-Host ('  {0} {1}' -f $(if ($problems.Count -eq 0) { 'ok  ' } else { 'FAIL' }), $name)
+        # A case that throws reports what it threw, and the cases after it still run.
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        $problems = @(try { & $cases[$name] } catch { "it threw: $($_.Exception.Message)" })
+        $seconds = $watch.Elapsed.TotalSeconds.ToString('0.0', [cultureinfo]::InvariantCulture)
+        Write-Host ('  {0} {1} ({2} s)' -f $(if ($problems.Count -eq 0) { 'ok  ' } else { 'FAIL' }), $name, $seconds)
 
         foreach ($problem in $problems) {
             Write-Host "        $problem"

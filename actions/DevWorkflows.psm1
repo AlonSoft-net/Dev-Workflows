@@ -1,6 +1,9 @@
-# The functions the promotion check, the release check and the release's packages share.
+# The functions the checks, the release's packages and the release command share, and the commands a session runs
+# while it works.
 
 Set-StrictMode -Version Latest
+
+$moduleFile = $PSCommandPath
 
 $semanticVersionPattern = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)' +
     '(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?' +
@@ -584,7 +587,113 @@ function Write-CheckResult {
     @($Result | Where-Object { -not $_.Holds }).Count
 }
 
+# Text quoted as a PowerShell string literal.
+function ConvertTo-QuotedLiteral {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    "'" + ($Text -replace "'", "''") + "'"
+}
+
+function Start-VisibleRun {
+    <#
+    .SYNOPSIS
+    Runs a long command in a window of its own, titled with what it is, so its progress shows as it happens.
+
+    .DESCRIPTION
+    Opens a PowerShell window that runs the command in the working directory, shows its output live and keeps a copy
+    of it in the log. When the command ends, the window adds a closing line to the log, writes the command's exit code
+    to the log's path with .exit added, and closes. The caller waits for the exit file rather than for the window.
+
+    The command runs in a PowerShell of its own with this module imported, so it can hold one of the machine's run
+    slots through Invoke-HeavyRun. Starting a run removes the log and the exit file an earlier run left. On a platform
+    without console windows, and with -Hidden, the run goes on in the background, its output in the log alone.
+
+    .PARAMETER Title
+    What the run is, shown as the window's title and in the log's closing line.
+
+    .PARAMETER Command
+    The PowerShell command to run.
+
+    .PARAMETER Log
+    The file the run's output is kept in.
+
+    .PARAMETER WorkingDirectory
+    The directory the command runs in.
+
+    .PARAMETER Hidden
+    Runs the command without a window.
+
+    .EXAMPLE
+    Start-VisibleRun -Title 'Gate on 4d36708e' -Command 'Invoke-HeavyRun { ./build.ps1 }' -Log .sandbox/logs/gate.log
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [string] $Title,
+        [Parameter(Mandatory)] [string] $Command,
+        [Parameter(Mandatory)] [string] $Log,
+        [string] $WorkingDirectory = (Get-Location).Path,
+        [switch] $Hidden
+    )
+
+    $logPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Log)
+    $exitPath = "$logPath.exit"
+    $directory = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($WorkingDirectory)
+
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+        throw "The working directory $directory doesn't exist."
+    }
+
+    if (-not $PSCmdlet.ShouldProcess($directory, "Run '$Command' in a window titled '$Title', its output kept in $logPath")) {
+        return
+    }
+
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath)
+    Remove-Item -LiteralPath $logPath, $exitPath -Force -ErrorAction SilentlyContinue
+
+    # The command runs in a PowerShell of its own, so an exit or a terminating error in it ends that PowerShell alone
+    # and gives the run its exit code.
+    $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+    $inner = "Import-Module $(ConvertTo-QuotedLiteral $moduleFile)`n$Command"
+    $innerEncoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($inner))
+    $logLiteral = ConvertTo-QuotedLiteral $logPath
+    $titleLiteral = ConvertTo-QuotedLiteral $Title
+    $exitPartLiteral = ConvertTo-QuotedLiteral "$exitPath.part"
+
+    $script = @"
+try { `$Host.UI.RawUI.WindowTitle = $titleLiteral } catch { }
+Set-Location -LiteralPath $(ConvertTo-QuotedLiteral $directory)
+`$started = [datetime]::UtcNow
+`$global:LASTEXITCODE = 0
+
+try {
+    & $(ConvertTo-QuotedLiteral $pwsh) -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $innerEncoded *>&1 | Tee-Object -FilePath $logLiteral
+    `$code = `$LASTEXITCODE
+}
+catch {
+    `$_ | Out-String | Tee-Object -FilePath $logLiteral -Append
+    `$code = 1
+}
+
+`$outcome = if (`$code -eq 0) { 'passed' } else { "failed (`$code)" }
+'== {0}: {1} after {2:hh\:mm\:ss}' -f $titleLiteral, `$outcome, ([datetime]::UtcNow - `$started) | Tee-Object -FilePath $logLiteral -Append
+[System.IO.File]::WriteAllText($exitPartLiteral, "`$code")
+Move-Item -LiteralPath $exitPartLiteral -Destination $(ConvertTo-QuotedLiteral $exitPath) -Force
+"@
+
+    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script))
+    $arguments = '-NoProfile', '-EncodedCommand', $encoded
+
+    $process = if ($IsWindows) {
+        Start-Process -FilePath $pwsh -ArgumentList $arguments -WindowStyle $(if ($Hidden) { 'Hidden' } else { 'Normal' }) -PassThru
+    }
+    else {
+        Start-Process -FilePath $pwsh -ArgumentList $arguments -RedirectStandardOutput '/dev/null' -PassThru
+    }
+
+    [pscustomobject]@{ Log = $logPath; ExitPath = $exitPath; ProcessId = $process.Id }
+}
+
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
-    New-CheckResult, Write-CheckResult
+    New-CheckResult, Write-CheckResult, Start-VisibleRun

@@ -51,6 +51,8 @@ is cut, and reads *Unreleased* until then.
   overdue. A project is watched once the maintainer adds it to the watch list.
 - The module the actions and commands share is `actions/DevWorkflows.psm1`, which was `actions/Versioning.psm1`. A
   script that imports the module imports it by its new name; its functions are unchanged.
+- `Start-VisibleRun` runs a long command in a window of its own, titled with what it is. The window shows the
+  output as it comes, keeps it in a log, writes the exit code beside the log and closes when the command ends.
 
 ## `1.0.0-preview.5`
 
