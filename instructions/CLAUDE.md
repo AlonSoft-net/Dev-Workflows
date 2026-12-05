@@ -41,6 +41,10 @@ full.
   out. Never hold a large round of changes to split into commits afterwards.
 - **Fix the root cause,** everywhere it reaches, in one pass. A symptom one place shows is a cause to trace through
   every place it can reach, and a gap you can name and fix is work, never a report item.
+- **Keep a change minimal and on its scope:** what the task and the cause it fixes reach, and nothing beside them.
+- **Don't retrofit a new convention** onto existing code unless asked; it applies to what's written from then on.
+- **Follow the rule an authoritative file sets,** the project's instructions, its design documents or its editor
+  settings, rather than inventing one where a file already defines it.
 - **Solve a blocker** rather than list it: install the tool you lack in the project's `.sandbox`, run the check where
   the platform it needs is, or message the project that owns the problem. Stop only for a permission you lack, and ask
   for that alone.
@@ -108,6 +112,14 @@ Plain, short sentences in US English, one point to a paragraph. Say what a thing
 what holds now, rather than how it came about. State the rule that decides each case rather than a list of today's
 cases. [The writing standard](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.9/docs/records.md#the-writing-standard)
 sets this out in full, and `dev-workflows-documenting` says how.
+
+## Naming
+
+- **Name a field, a local or a parameter for its role,** spelled out, never abbreviated: `retriesRemaining`, not
+  `rr` or `cnt`. A single letter is for a loop counter or a formula.
+- **An asynchronous method's name ends in `Async`** where the language's convention says so, as .NET's does. A
+  language or a library with a convention of its own keeps it, and its project states it.
+- **A concept keeps one name** across code, documents and tests, and a rename takes every use, so no name drifts.
 
 ## Parallel work
 

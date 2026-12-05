@@ -15,6 +15,9 @@ is cut, and reads *Unreleased* until then.
 - Answers request 2: the module's `Test-DocumentLink` checks that every Markdown document's relative links and
   anchors resolve, and its links into the repository at a release, and
   [`actions/documents`](README.md#the-checks) runs it in CI.
+- The [working rules](instructions/CLAUDE.md) keep a change minimal and on its scope, retrofit no new convention
+  unasked, follow the rule an authoritative file sets, and name a thing for its role, spelled out, with `Async`
+  where the language's convention asks for it and one name for one concept everywhere.
 - Answers request 1: [`actions/reach`](README.md#the-checks) takes the commit and the ref a run checks, as its
   `commit` and `ref` inputs, the run's own by default, and records a commit other than the run's own, so a
   scheduled run checking `dev` counts `dev`'s change from the commit its last passing run checked.
