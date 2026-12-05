@@ -11,10 +11,10 @@ permissions:
   actions: read
   pull-requests: read
 
-# A newer run for the tag supersedes the one in progress.
+# A newer run for the tag waits for the one in progress, since a release is never stopped partway.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # Each action is pinned to the commit of the release named in its comment.
 jobs:

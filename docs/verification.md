@@ -223,6 +223,10 @@ Each workflow has a concurrency group for each ref, as `${{ github.workflow }}-$
 run in progress when a newer one starts. Counting a change from the commit the workflow last passed on makes it safe:
 the newer run checks what the cancelled one would have.
 
+A release or a publication is the exception: its run waits its turn, with `cancel-in-progress: false`, and is never
+cancelled. A run stopped partway through pushing packages to a registry, or to a tag's release, can leave the registry
+holding part of a release while consumers restore it.
+
 A scheduled run that checks a branch other than its ref has a group of its own, as
 `${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}`. Its ref is the default
 branch's whatever it checks, so in the ref's group a run dispatched there would cancel the nightly run's check of
