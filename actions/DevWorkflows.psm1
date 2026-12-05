@@ -688,6 +688,15 @@ function Read-ReachPart {
     $parts
 }
 
+# Whether a branch matches a pattern as GitHub's branch filters read one: * stands for any characters but /, ** for
+# any characters, / among them, and every other character for itself.
+function Test-BranchPattern {
+    param([Parameter(Mandatory)] [string] $Branch, [Parameter(Mandatory)] [string] $Pattern)
+
+    $expression = [regex]::Escape($Pattern) -replace '\\\*\\\*', '.*' -replace '\\\*', '[^/]*'
+    $Branch -cmatch "^$expression$"
+}
+
 # The commit a change is counted from: the newest commit a workflow's run passed on that the commit being checked holds.
 # A run checked the commit -CheckedCommit gives for it, its own head commit unless the run named another, as a
 # scheduled run checking a branch other than the default does. A pull request's run checked a merge of the pull
@@ -1746,5 +1755,5 @@ Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubAp
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
     Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun,
     Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine, Read-ReachPart,
-    Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset,
-    Test-DocumentLink, Get-DailyVersion, Test-DailyPackage, Test-LineVersion
+    Test-BranchPattern, Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary,
+    Compare-Ruleset, Test-DocumentLink, Get-DailyVersion, Test-DailyPackage, Test-LineVersion

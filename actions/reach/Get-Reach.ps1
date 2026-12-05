@@ -10,7 +10,7 @@ A change is counted from the newest commit the workflow passed on that the commi
 failed or a cancelled run never finished still runs on the next. It reaches a part where a file it adds, changes or
 removes matches one of the part's patterns. A run reaches every part where the workflow never passed on a commit the
 repository holds, where the change changes the workflow's own file, where a person dispatched it, and on a push of a
-tag or of a branch -FullBranches names. A scheduled run on a commit the workflow passed on reaches none.
+tag or of a branch -FullBranches matches. A scheduled run on a commit the workflow passed on reaches none.
 
 A run checks its own commit unless it names another, as a scheduled run does that checks a branch other than the
 default, whose workflow it runs. Such a run writes the commit it checks to a file the action keeps as the run's reach
@@ -25,7 +25,8 @@ that commit, as a checkout with fetch-depth 0 holds it.
 The workflow's parts, one a line as name: pattern pattern, as Read-ReachPart reads them.
 
 .PARAMETER FullBranches
-The branches whose pushes reach every part.
+The branches whose pushes reach every part, as patterns GitHub's branch filters read: * within a name's segment,
+** across them.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -52,7 +53,7 @@ The commit the run itself is for, the one GitHub gives it.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Parts,
-    [string[]] $FullBranches = @('candidate'),
+    [string[]] $FullBranches = @('candidate', 'integration/**', 'release/**'),
     [string] $Repository = $env:GITHUB_REPOSITORY,
     [string] $Workflow = (($env:GITHUB_WORKFLOW_REF -replace '@.*$', '') -replace '^.*/', ''),
     [string] $EventName = $env:GITHUB_EVENT_NAME,
@@ -67,6 +68,7 @@ Import-Module (Join-Path $PSScriptRoot '..' 'DevWorkflows.psm1') -Force
 
 $partSet = Read-ReachPart -Text $Parts
 $branch = if ($Ref -like 'refs/heads/*') { $Ref.Substring('refs/heads/'.Length) } else { '' }
+$fullBranch = $branch -and @($FullBranches | Where-Object { Test-BranchPattern -Branch $branch -Pattern $_ }).Count -gt 0
 
 $everything = if ($EventName -ceq 'workflow_dispatch') {
     'a person dispatched the run'
@@ -74,7 +76,7 @@ $everything = if ($EventName -ceq 'workflow_dispatch') {
 elseif ($Ref -like 'refs/tags/*') {
     'the run is for a tag'
 }
-elseif ($EventName -ceq 'push' -and $branch -and $FullBranches -ccontains $branch) {
+elseif ($EventName -ceq 'push' -and $fullBranch) {
     "the run is for a push to $branch"
 }
 

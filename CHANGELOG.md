@@ -14,6 +14,8 @@ is cut, and reads *Unreleased* until then.
   `release/X.Y`, where a push runs CI's full gate. A project following an earlier release takes up the monthly and
   the long-term kinds at its `1.0.0`, can publish daily builds sooner, and adds `release/**` to the branches whose
   push runs its CI.
+- [`actions/reach`](README.md#the-checks) reads its `full-branches` as patterns, as GitHub's branch filters do, and
+  by default a push to `candidate`, to an integration branch or to a long-term line's branch reaches every part.
 - [`actions/daily-build`](README.md#the-checks) packs the release in development as a daily build from the nightly
   run that passed, and publishes it to the owner's GitHub feed alone, refusing a package at any other version.
 - `commands/New-Release.ps1` and the release check release a long-term line's patch from its branch, its tag alone

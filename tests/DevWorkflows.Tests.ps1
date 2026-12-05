@@ -901,6 +901,24 @@ jobs:
         if ($marker['release'] -cne $release) { "-Force left the marker at $($marker['release'])" }
     }
 
+    'a branch matches a pattern as GitHub''s branch filters do, * within a name''s segment and ** across them' = {
+        $cases = @(
+            @{ Branch = 'candidate'; Pattern = 'candidate'; Matches = $true }
+            @{ Branch = 'candidates'; Pattern = 'candidate'; Matches = $false }
+            @{ Branch = 'integration/work'; Pattern = 'integration/**'; Matches = $true }
+            @{ Branch = 'integration/team/work'; Pattern = 'integration/**'; Matches = $true }
+            @{ Branch = 'integration'; Pattern = 'integration/**'; Matches = $false }
+            @{ Branch = 'integrations/work'; Pattern = 'integration/**'; Matches = $false }
+            @{ Branch = 'feature/integration/work'; Pattern = 'integration/**'; Matches = $false }
+            @{ Branch = 'release/1.4'; Pattern = 'release/*'; Matches = $true }
+            @{ Branch = 'release/1.4/fix'; Pattern = 'release/*'; Matches = $false }
+        )
+
+        foreach ($case in $cases) {
+            if ((Test-BranchPattern -Branch $case.Branch -Pattern $case.Pattern) -ne $case.Matches) { "$($case.Branch) $(if ($case.Matches) { 'didn''t match' } else { 'matched' }) $($case.Pattern)" }
+        }
+    }
+
     'a workflow''s parts are read one a line, and a line that isn''t a part is refused' = {
         $parts = Read-ReachPart -Text "# the parts`n`ndocuments: docs/* *.md`ncode:src/*  tests/*"
 
@@ -984,6 +1002,9 @@ jobs:
         foreach ($case in @(
                 @{ Name = 'a dispatched run'; Event = 'workflow_dispatch'; Ref = 'refs/heads/dev'; Runs = $global:ReachRuns; All = $true }
                 @{ Name = 'a push to candidate'; Event = 'push'; Ref = 'refs/heads/candidate'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push of an integration branch'; Event = 'push'; Ref = 'refs/heads/integration/work'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push to a long-term line''s branch'; Event = 'push'; Ref = 'refs/heads/release/1.4'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push to a feature branch on the commit the workflow passed on'; Event = 'push'; Ref = 'refs/heads/feature/integration/work'; Runs = $global:ReachRuns; All = $false }
                 @{ Name = 'a push to a branch the workflow never passed on'; Event = 'push'; Ref = 'refs/heads/dev'; Runs = @(); All = $true }
                 @{ Name = 'a scheduled run on the commit it passed on'; Event = 'schedule'; Ref = 'refs/heads/dev'; Runs = $global:ReachRuns; All = $false }
             )) {

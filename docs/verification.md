@@ -186,8 +186,8 @@ formatting, and a project with documents has such a check.
   it's reached, and a last job gives the workflow's one status: every job the change reaches passed.
 - **A change is counted from the newest commit the workflow passed on** that the commit being checked holds, never
   from the push before it. A check that a failed or a cancelled run didn't finish then runs on the next run.
-- **Some runs reach every job:** the integration run, a push to `candidate`, a run a person dispatches, and a change
-  to the workflow itself.
+- **Some runs reach every job:** the integration run, a push to `candidate` or to a long-term line's branch, a run a
+  person dispatches, and a change to the workflow itself.
 - **Dev Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
   job its answer.
 

@@ -6,8 +6,8 @@ inputs:
     description: The workflow's parts, one a line as name followed by a colon and its patterns, each pattern a path as PowerShell's -clike takes it, where * crosses folders.
     required: true
   full-branches:
-    description: The branches whose pushes reach every part, separated by spaces.
-    default: candidate
+    description: The branches whose pushes reach every part, separated by spaces, as patterns GitHub's branch filters read, * within a name's segment and ** across them.
+    default: candidate integration/** release/**
   commit:
     description: The commit the run checks, its own unless it names another, as a scheduled run that checks a branch other than the default does.
     default: ${{ github.sha }}
