@@ -24,7 +24,8 @@ The orchestrator does once what each agent would otherwise repeat, before it sta
 
 What every agent needs beyond the instructions every session reads is written once, in a file in the project's
 `.sandbox`: the baseline, the audit, and the rules particular to the work. Every brief points to that file rather
-than retyping it, and gives the agent its items and what's already ruled out.
+than retyping it, and gives the agent its items, what's already ruled out, and a time budget, such as 30 minutes for
+a typical fix.
 
 ## An agent does only its part
 
@@ -33,7 +34,9 @@ than retyping it, and gives the agent its items and what's already ruled out.
   items, never the whole gate.
 - **It proves each fix by a forced failure,** the failure seen before the fix and gone after it, as
   [Verification](verification.md#a-failure) sets out.
-
+- **A fix runs in minutes,** through the loop [Verification](verification.md#a-fix-runs-in-minutes) sets out: a
+  branch for the one fix, the smallest probe that shows the bug, the fix proven by it, and the checks the change
+  reaches. A fix that goes over its budget is reported with why, never answered by widening the run.
 - **A failure outside its items goes to the orchestrator,** with the probe that shows it, and is investigated apart,
   by another agent in a worktree of its own. It holds the agent's work only where it invalidates the agent's own
   checks.

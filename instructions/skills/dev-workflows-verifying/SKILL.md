@@ -29,6 +29,22 @@ CI. This skill says how to keep them. The project's own documentation names its 
   [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.9/docs/verification.md#what-ci-runs-and-when)
   sets out.
 
+## A fix in minutes
+
+A fix takes minutes and keeps the same standard, as
+[A fix runs in minutes](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.9/docs/verification.md#a-fix-runs-in-minutes)
+sets out: the probe proves the fix, and the broad repetition around it is what's cut.
+
+1. Branch for the one fix.
+2. Write the smallest program that shows the bug, in whatever context reproduces it: a probe page, a script, a small
+   console app. Each run takes seconds.
+3. Fix it, and see the probe fail before the fix and pass after it.
+4. Run only the tests and checks the change reaches, worked out rather than guessed: one runtime while iterating, the
+   others it reaches once.
+5. Leave the broad run to CI, once for the batch of fixes, sharded.
+6. Keep to the brief's time budget. Over it, report why; never widen the run instead.
+7. Reproduce a failure CI finds in a local probe within minutes, rather than running CI again to see it.
+
 ## Running a check
 
 - **Run the affected set on a snapshot** of the commit, never on the tree you're editing: a gate worktree kept in

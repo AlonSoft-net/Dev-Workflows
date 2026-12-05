@@ -34,7 +34,8 @@ A brief is the agent's only context, so it's complete and short:
 - what's already ruled out, and what the agent is not to touch;
 - the rules file's path, never its rules retyped;
 - the worktree slot and the branch it works on, and the integration branch it lands on;
-
+- a time budget, such as 30 minutes for a typical fix, which the agent reports going over, with why, rather than
+  widening its run;
 - the report it hands back.
 
 Write the brief for a peer: the problem and the files to read, never the conclusion you expect it to confirm.
@@ -113,7 +114,8 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 ## As an agent
 
 - Do your items and nothing else, and run only the checks they touch.
-
+- Take each fix through the loop that runs it in minutes: a branch for the one fix, the smallest probe that shows the
+  bug, the fix proven by it, and the checks the change reaches, within your brief's time budget.
 - Prove each fix by the failure it removes.
 - Commit each item by pathspec on your own branch once its checks pass.
 - Report a defect outside your items with its evidence, and leave it.

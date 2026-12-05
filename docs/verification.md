@@ -6,7 +6,7 @@ and none is weakened to save time.
 
 - [Determinism](#determinism): what makes a failure mean a bug, and how a failure is reproduced and fixed
 - [The gates](#the-gates) and [the tiers](#the-tiers): what runs, when, and within what budget
-
+- [A fix runs in minutes](#a-fix-runs-in-minutes): the loop a fix takes, from its probe to the batch's broad run
 - [What CI runs, and when](#what-ci-runs-and-when): each workflow's jobs, its schedule, its concurrency and its
   minutes
 - [Platforms](#platforms), [resources](#resources) and [the machine](#the-machine-before-a-gate): what a run depends
@@ -128,6 +128,29 @@ shard:
 - on `dev`, where it moved since the last run, and nightly, as [the nightly run](#the-nightly-run) sets out;
 - at the end of a phase of work;
 - on each candidate's exact commit, as [Branches](branches.md#stabilizing-a-candidate) sets out.
+
+## A fix runs in minutes
+
+A fix takes minutes, held to the same standard. In the words that set the rule:
+
+> The process is meant to be much faster while keeping the same standard.
+
+What proves a fix is the probe that shows the bug, failing before the fix and passing after it. What's cut is the
+broad repetition around it.
+
+1. **A branch for the one fix.**
+2. **The smallest program that shows the bug,** run in whatever context reproduces it: a probe page, a script or a
+   small console app, seconds a run.
+3. **The fix, proven by that probe:** it fails before the fix and passes after it.
+4. **Only the tests and checks the change reaches:** its [affected set](#the-affected-set), worked out rather than
+   guessed, in one runtime while iterating and in the others it reaches once.
+5. **One broad run for a batch of fixes,** in CI, sharded, and never one for each fix.
+6. **A time budget in each brief,** such as 30 minutes for a typical fix. A fix that goes over it is reported with
+   why, and never answered by widening the run.
+7. **A failure CI finds is reproduced in a local probe within minutes,** never rediscovered by another full run.
+
+The loop changes how fast a fix moves, never what proves it: a fix is proven by the failure it removes, and a flaky
+check is still a bug, as [Determinism](#determinism) sets out.
 
 ## What CI runs, and when
 

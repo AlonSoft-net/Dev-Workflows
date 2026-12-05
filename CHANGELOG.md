@@ -23,7 +23,9 @@ is cut, and reads *Unreleased* until then.
   `Complete-IntegrationBranch` reads that run from CI, taking `-Workflow` in place of `-Commit`. A project following
   an earlier release pushes its integration branch for the integration run rather than running it on the machine,
   and lands it with `-Workflow`.
-
+- [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes): a branch for the one fix, the smallest probe
+  that shows the bug, the fix proven by it, only the checks the change reaches, one broad run in CI for a batch of
+  fixes, a time budget in each brief, and a failure CI finds reproduced in a local probe.
 - Answers request 1: [`actions/reach`](README.md#the-checks) takes the commit and the ref a run checks, as its
   `commit` and `ref` inputs, the run's own by default, and records a commit other than the run's own, so a
   scheduled run checking `dev` counts `dev`'s change from the commit its last passing run checked.
