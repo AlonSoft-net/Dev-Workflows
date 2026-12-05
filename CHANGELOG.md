@@ -15,6 +15,13 @@ is cut, and reads *Unreleased* until then.
   watch list, as `minutes=3000`, and once a day reports a month whose minutes so far passed it.
 - [`actions/reach`](actions/reach/action.yml) works out which of a workflow's parts a change reaches, counting from
   the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it.
+- [What CI runs, and when](docs/verification.md#what-ci-runs-and-when) sets out what a project's CI runs: each job
+  where a change reaches it, a schedule only where its branch moved, repetition only by hand, a newer run cancelling
+  the one it supersedes, a dispatched run's reason, and a private project's Linux runners and monthly budget of
+  minutes. A project following an earlier release moves each workflow's path filter into its jobs, through
+  `actions/reach`, with a last job giving the workflow's one status; gives each workflow a concurrency group for each
+  ref that cancels the run in progress, and each dispatch a required reason; drops repetition from its schedules; and,
+  where it's private, states its budget in the CI watcher's watch list.
 
 ## `1.0.0-preview.7`
 

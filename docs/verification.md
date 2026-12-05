@@ -6,6 +6,8 @@ and none is weakened to save time.
 
 - [Determinism](#determinism): what makes a failure mean a bug, and how a failure is reproduced and fixed
 - [The gates](#the-gates) and [the tiers](#the-tiers): what runs, when, and within what budget
+- [What CI runs, and when](#what-ci-runs-and-when): each workflow's jobs, its schedule, its concurrency and its
+  minutes
 - [Platforms](#platforms), [resources](#resources) and [the machine](#the-machine-before-a-gate): what a run depends
   on beyond the code
 - [The browser walk](#the-browser-walk): what a change to a page adds to its checks
@@ -119,6 +121,62 @@ shard:
 - at the end of a phase of work;
 - on each candidate's exact commit, as [Branches](branches.md#stabilizing-a-candidate) sets out.
 
+## What CI runs, and when
+
+CI runs what a change reaches, once, and nothing more: its minutes are paid for, its queue delays every other run, and
+a run of checks nothing changed under proves nothing new.
+
+### Each job runs where a change reaches it
+
+A workflow runs what a change reaches. Each job has a path filter, and runs only where the change reaches the paths
+it checks. A change to documents alone runs only the documents' check, its links, anchors and formatting, and nothing
+else; a project with documents has such a check.
+
+- **The filter is the job's, never the workflow's.** A workflow a path filter skips reports no status, so a check a
+  ruleset requires waits for it forever, and the promotion check finds no gate run on the candidate. A job its
+  condition skips counts as passed instead. So the workflow runs on every push, a first job works out what the
+  change reaches, each job runs where it's reached, and a last job gives the workflow's one status: every job the
+  change reaches passed.
+- **A change is counted from the newest commit the workflow passed on** that the commit being checked holds, never
+  from the push before it. A check that a failed or a cancelled run didn't finish then runs on the next run.
+- **Some changes reach every job:** a change to the workflow itself, a push to `candidate`, whose full gate runs
+  everything, and a run a person dispatches.
+- **Dev Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
+  job its answer.
+
+### A schedule runs where its branch moved
+
+A scheduled run runs only where its branch moved since the workflow last passed on it, its jobs filtered the same
+way, so a night without a change costs nothing.
+
+A check whose answer changes without a commit runs on its schedule regardless, since its subject changes outside the
+repository: a scan of the dependencies for advisories, or a canary against an upstream preview. It runs as a job of
+its own, light, never as a reason to run the whole gate.
+
+### Repetition is by hand
+
+A check is repeated only to hunt a flaky one, and only by hand: a run dispatched with the repetition asked for. The
+nightly run runs each check once. A flaky check is a bug, and one failure finds it, so repeating every check every
+night spends minutes and finds nothing more.
+
+### A newer run cancels the one it supersedes
+
+Each workflow has a concurrency group for each ref, as `${{ github.workflow }}-${{ github.ref }}`, which cancels the
+run in progress when a newer one starts. Counting a change from the commit the workflow last passed on makes it safe:
+the newer run checks what the cancelled one would have.
+
+### A dispatched run states its reason
+
+A run dispatched by hand states why, in a required input of the dispatch that names the run, so the list of runs
+says why each one ran.
+
+### A private project's minutes
+
+- **A private project runs on Linux runners,** unless the platform is what's checked, since GitHub bills a Windows
+  minute as two of Linux's and a macOS minute as ten.
+- **It states a monthly budget of minutes** where the [CI watcher](../README.md#the-ci-watcher) reads it, its line of
+  the watch list, and the watcher reports a month past it, so an overrun is found in days rather than on the bill.
+
 ## Platforms
 
 The platforms a project runs on are tiers too. A project developed on one platform and run on another has a tier
@@ -164,9 +222,10 @@ A CI run that fails, or never starts, is found at once, whether or not a session
 
 ## The nightly run
 
-The nightly run is the full gate on `dev`. It files each failure as an issue, and a failure that comes back on a
-later night joins the issue already open for it. An issue is closed only with the failure's cause, its fix and the
-evidence: the probe that failed before the fix and passes after it.
+The nightly run is the full gate on `dev`, each check once, where `dev` moved since it last passed, as
+[a schedule](#a-schedule-runs-where-its-branch-moved) runs. It files each failure as an issue, and a failure that
+comes back on a later night joins the issue already open for it. An issue is closed only with the failure's cause,
+its fix and the evidence: the probe that failed before the fix and passes after it.
 
 ## Keeping the checks fast
 

@@ -173,7 +173,7 @@ follows, with the version in a comment beside it:
 
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
-| [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it |
+| [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only [where the change reaches it](docs/verification.md#each-job-runs-where-a-change-reaches-it) |
 | [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |
@@ -237,7 +237,7 @@ a look in an issue labeled `ci-watch` in the project's own repository:
 - a scheduled workflow whose latest scheduled run started more than twice its period ago, or that never ran on its
   schedule;
 - once a day, in its run of the hour after midnight UTC, a month whose CI minutes so far passed the project's
-  [budget](docs/verification.md), each job's time rounded up to the minute, a Windows minute
+  [budget](docs/verification.md#a-private-projects-minutes), each job's time rounded up to the minute, a Windows minute
   counted as two and a macOS minute as ten, as GitHub's standard runners are billed.
 
 A finding is reported once: in the open `ci-watch` issue as a comment, or in a new issue where none is open. The

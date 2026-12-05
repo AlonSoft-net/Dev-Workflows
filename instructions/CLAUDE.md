@@ -95,6 +95,9 @@ full.
   `Invoke-HeavyRun`, so no more than two share the machine across every project.
 - **Prove a fix by the failure it removes,** and isolate a failure in a small probe rather than rerunning a suite on a
   loaded machine.
+- **CI runs what a change reaches, once,** as
+  [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.8/docs/verification.md#what-ci-runs-and-when)
+  sets out.
 
 [Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.8/docs/verification.md) sets this out
 in full, and `dev-workflows-verifying` says how.

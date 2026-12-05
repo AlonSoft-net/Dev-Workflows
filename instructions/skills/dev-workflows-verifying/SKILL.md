@@ -25,6 +25,9 @@ CI. This skill says how to keep them. The project's own documentation names its 
   whose own code is unchanged still reads what may have moved beneath it.
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.
 - **Leave the full gate to CI,** to a phase's end and to a candidate, and to reproducing a CI failure.
+- **Write a workflow to run what a change reaches, once,** as
+  [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.8/docs/verification.md#what-ci-runs-and-when)
+  sets out.
 
 ## Running a check
 
