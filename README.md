@@ -235,7 +235,10 @@ a look in an issue labeled `ci-watch` in the project's own repository:
 
 - the latest run of each workflow on each branch, where it failed, timed out or never started;
 - a scheduled workflow whose latest scheduled run started more than twice its period ago, or that never ran on its
-  schedule.
+  schedule;
+- once a day, in its run of the hour after midnight UTC, a month whose CI minutes so far passed the project's
+  [budget](docs/verification.md), each job's time rounded up to the minute, a Windows minute
+  counted as two and a macOS minute as ten, as GitHub's standard runners are billed.
 
 A finding is reported once: in the open `ci-watch` issue as a comment, or in a new issue where none is open. The
 watcher's log is public, as this repository is, so it masks every watched repository's name before it prints anything,
@@ -252,13 +255,14 @@ It reads with a GitHub App, which the maintainer sets up once:
    - the owners the watched repositories sit under, where the App is installed, as the variable `WATCHED_OWNERS`, a
      JSON list such as `["first-org", "second-org"]`;
    - the watch list as the secret `WATCHED_REPOSITORIES`, one repository a line as `owner/name`, each followed by its
-     scheduled workflows as `file=period`, as `ci.yml=6h`. The list is a secret so that a private repository's name
-     never shows in the public log.
+     scheduled workflows as `file=period`, as `ci.yml=6h`, and by its monthly budget of CI minutes, as
+     `minutes=3000`. The list is a secret so that a private repository's name never shows in the public log.
 
 Each owner takes a job of its own, which mints a token from the App's installation there and watches that owner's
 repositories in the list. The watcher runs once `WATCHER_CLIENT_ID` and `WATCHED_OWNERS` are set, and does nothing
 before. A repository it can't read fails its owner's job, named by nothing, so a watcher that stopped shows as its own
-failed run, and a session's reading at its start is the backstop past it.
+failed run, and a session's reading at its start is the backstop past it. A run dispatched by hand can count the
+month's minutes against each budget at once.
 
 ## Dev Workflows' releases
 

@@ -1,12 +1,19 @@
 name: Watch CI
 
 # Every hour, reads every watched project's latest CI runs and reports in the project's own repository a run that failed
-# or never started, and a scheduled workflow that's overdue. It runs once its GitHub App is set up, as the README's
-# "The CI watcher" sets out; its log, public as the repository is, shows counts alone.
+# or never started, and a scheduled workflow that's overdue, and once a day a month of CI past its minutes budget. Its
+# answer changes without a commit here, so it runs on its schedule whether or not the repository moved. It runs once
+# its GitHub App is set up, as the README's "The CI watcher" sets out; its log, public as the repository is, shows
+# counts alone.
 on:
   schedule:
     - cron: '41 * * * *'
   workflow_dispatch:
+    inputs:
+      budgets:
+        description: Count the month's CI minutes against each budget now
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,7 +30,7 @@ jobs:
     name: Watch
     if: vars.WATCHER_CLIENT_ID != '' && vars.WATCHED_OWNERS != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -49,4 +56,5 @@ jobs:
           WATCHED_REPOSITORIES: ${{ secrets.WATCHED_REPOSITORIES }}
           WATCH_OWNER: ${{ matrix.owner }}
           WATCH_TOKEN: ${{ steps.token.outputs.token }}
-        run: ./watcher/Watch-Runs.ps1 -Owner $env:WATCH_OWNER
+          CHECK_BUDGETS: ${{ inputs.budgets }}
+        run: ./watcher/Watch-Runs.ps1 -Owner $env:WATCH_OWNER -CheckBudgets:($env:CHECK_BUDGETS -eq 'true')

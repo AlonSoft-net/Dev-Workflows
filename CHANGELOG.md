@@ -11,6 +11,8 @@ is cut, and reads *Unreleased* until then.
   service's rate limits: each polls remote state every one to three minutes at an interval of its own, one watcher
   watches one thing, and a refusal for the limit is no result. A session following an earlier release polls that way,
   `gh run watch` only with `--interval 60` or more.
+- The [CI watcher](README.md#the-ci-watcher) reads a project's monthly budget of CI minutes from its line of the
+  watch list, as `minutes=3000`, and once a day reports a month whose minutes so far passed it.
 - [`actions/reach`](actions/reach/action.yml) works out which of a workflow's parts a change reaches, counting from
   the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it.
 

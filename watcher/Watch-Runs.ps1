@@ -10,8 +10,9 @@ repository.
 The watcher reads the owner's repositories among those WATCHED_REPOSITORIES lists, one a line, as Read-WatchList sets
 out, with the token WATCH_TOKEN holds for that owner's repositories. For each one it finds, among the runs of the
 window given, the latest run of each workflow on each branch that failed, timed out or never started, and each
-scheduled workflow overdue by twice its period. What it hasn't reported yet goes into the open issue labeled ci-watch in
-that repository, or a new one.
+scheduled workflow overdue by twice its period. Once a day, in its run of the hour after midnight UTC, it also counts
+the CI minutes of the month so far of each repository the list gives a budget, and finds a month past it. What it
+hasn't reported yet goes into the open issue labeled ci-watch in that repository, or a new one.
 
 Its log is public, so it masks the name of every repository the list holds before it prints anything, and prints counts
 alone: what it found goes only into the watched repository's issue. A repository it can't read fails the run, named by
@@ -23,6 +24,12 @@ The owner whose repositories it reads, as the watch list names it.
 .PARAMETER WindowHours
 How far back it reads each repository's runs, and its own issues' changes.
 
+.PARAMETER CheckBudgets
+Counts the month's CI minutes against each budget whatever the hour.
+
+.PARAMETER Now
+The time the watcher reads its windows and the month from.
+
 .EXAMPLE
 ./watcher/Watch-Runs.ps1 -Owner sample-org
 #>
@@ -30,7 +37,9 @@ How far back it reads each repository's runs, and its own issues' changes.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+$')] [string] $Owner,
-    [ValidateRange(1, 168)] [int] $WindowHours = 24
+    [ValidateRange(1, 168)] [int] $WindowHours = 24,
+    [switch] $CheckBudgets,
+    [datetimeoffset] $Now = [datetimeoffset]::UtcNow
 )
 
 Set-StrictMode -Version Latest
@@ -52,9 +61,41 @@ if (-not $env:WATCH_TOKEN) {
 $env:GH_TOKEN = $env:WATCH_TOKEN
 $entries = @($listed | Where-Object { $_.Owner -ieq $Owner })
 
-$now = [datetimeoffset]::UtcNow
+$now = $Now.ToUniversalTime()
 $runsSince = $now.AddHours(-$WindowHours).ToString('yyyy-MM-ddTHH:mm:ssZ')
 $issuesSince = $now.AddHours(-$WindowHours - 1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+$month = [datetimeoffset]::new($now.Year, $now.Month, 1, 0, 0, 0, [timespan]::Zero)
+$checkingBudgets = $CheckBudgets -or $now.Hour -eq 0
+
+# The CI minutes a repository's runs created in the month so far count, read a day at a time, since GitHub lists at
+# most a thousand runs for one search.
+function Get-MonthMinute {
+    param([Parameter(Mandatory)] [string] $Repository)
+
+    $minutes = 0
+
+    for ($day = $month; $day -le $now; $day = $day.AddDays(1)) {
+        $page = 1
+
+        do {
+            $runs = @((Invoke-WatchApi -Path "repos/$Repository/actions/runs" -Query @{ per_page = 100; page = $page; created = $day.ToString('yyyy-MM-dd') }).workflow_runs)
+
+            foreach ($run in $runs) {
+                $jobPage = 1
+
+                do {
+                    $jobs = @((Invoke-WatchApi -Path "repos/$Repository/actions/runs/$($run.id)/jobs" -Query @{ filter = 'all'; per_page = 100; page = $jobPage }).jobs)
+                    $minutes += Get-BillableMinute -Job $jobs
+                    $jobPage++
+                } while ($jobs.Count -eq 100)
+            }
+
+            $page++
+        } while ($runs.Count -eq 100)
+    }
+
+    $minutes
+}
 $findingCount = 0
 $issueCount = 0
 $unreadCount = 0
@@ -76,11 +117,21 @@ foreach ($entry in $entries) {
             }
         }
 
+        if ($checkingBudgets -and $entry.MinutesBudget) {
+            $minutes = Get-MonthMinute -Repository $repository
+
+            if ($minutes -gt $entry.MinutesBudget) {
+                $findings += New-BudgetFinding -Month $month -Minutes $minutes -Budget $entry.MinutesBudget
+            }
+        }
+
         if ($findings.Count -eq 0) {
             continue
         }
 
-        $issues = @(Invoke-WatchApi -Path "repos/$repository/issues" -Query @{ labels = $label; state = 'all'; since = $issuesSince; per_page = 50 })
+        # A month's budget is reported once, so its issues are read back to the month's start.
+        $since = if (@($findings | Where-Object { $_.Key -like 'budget:*' }).Count -gt 0) { $month.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { $issuesSince }
+        $issues = @(Invoke-WatchApi -Path "repos/$repository/issues" -Query @{ labels = $label; state = 'all'; since = $since; per_page = 50 })
         $texts = @(foreach ($issue in $issues) {
                 [string] $issue.body
                 @(Invoke-WatchApi -Path "repos/$repository/issues/$($issue.number)/comments" -Query @{ per_page = 100 }) | ForEach-Object { [string] $_.body }

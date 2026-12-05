@@ -7,8 +7,9 @@ $failedConclusions = 'failure', 'startup_failure', 'timed_out'
 $keyPattern = '<!-- ci-watch: (\S+) -->'
 
 # The repositories the watcher reads, one a line as owner/name, each followed by its scheduled workflows as file=period,
-# the period in minutes, hours or days, as ci.yml=6h; a blank line or one starting # is skipped. A line it can't read
-# is refused by its number alone, so the refusal never names a repository.
+# the period in minutes, hours or days, as ci.yml=6h, and by its monthly budget of CI minutes, as minutes=3000; a blank
+# line or one starting # is skipped. A line it can't read is refused by its number alone, so the refusal never names a
+# repository.
 function Read-WatchList {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
 
@@ -28,9 +29,19 @@ function Read-WatchList {
 
         $owner = $Matches[1]
         $name = $Matches[2]
+        $budget = $null
         $schedules = foreach ($word in $words | Select-Object -Skip 1) {
+            if ($word -match '^minutes=([1-9]\d*)$') {
+                if ($null -ne $budget) {
+                    throw "Line $number of the watch list gives two budgets."
+                }
+
+                $budget = [int] $Matches[1]
+                continue
+            }
+
             if ($word -notmatch '^([\w.-]+\.ya?ml)=([1-9]\d*)([mhd])$') {
-                throw "Line $number of the watch list names a schedule that isn't file=period, as ci.yml=6h."
+                throw "Line $number of the watch list names a schedule that isn't file=period, as ci.yml=6h, or a budget that isn't minutes=count."
             }
 
             $count = [int] $Matches[2]
@@ -43,7 +54,7 @@ function Read-WatchList {
             [pscustomobject]@{ Workflow = $Matches[1]; Period = $period }
         }
 
-        [pscustomobject]@{ Repository = $words[0]; Owner = $owner; Name = $name; Schedules = @($schedules) }
+        [pscustomobject]@{ Repository = $words[0]; Owner = $owner; Name = $name; Schedules = @($schedules); MinutesBudget = $budget }
     }
 }
 
@@ -104,6 +115,40 @@ function New-OverdueFinding {
     [pscustomobject]@{
         Key  = "overdue:$($Workflow):$($LatestRun.id)"
         Text = "- ``$Workflow`` runs every $([math]::Round($Period.TotalHours, 2)) hours, and its [latest scheduled run]($($LatestRun.html_url)) started $at UTC."
+    }
+}
+
+# The CI minutes a run's jobs count against a budget: each job's time, rounded up to the minute, at the rate of the
+# runner it ran on, a Linux minute as one, a Windows minute as two and a macOS minute as ten, as GitHub's standard
+# runners are billed. A self-hosted runner's job counts nothing, and so does a job that never ran.
+function Get-BillableMinute {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Job)
+
+    $minutes = 0
+
+    foreach ($item in $Job) {
+        if (-not $item.started_at -or -not $item.completed_at) {
+            continue
+        }
+
+        $labels = @($item.labels) -join ' '
+        $rate = if ($labels -match 'self-hosted') { 0 } elseif ($labels -match 'macos') { 10 } elseif ($labels -match 'windows') { 2 } else { 1 }
+        $duration = ([datetimeoffset] $item.completed_at) - ([datetimeoffset] $item.started_at)
+        $minutes += [math]::Ceiling([math]::Max(0.0, $duration.TotalMinutes)) * $rate
+    }
+
+    $minutes
+}
+
+# A month whose CI minutes passed the repository's budget, as the issue tells it, keyed by the month so it's reported
+# once.
+function New-BudgetFinding {
+    param([Parameter(Mandatory)] [datetimeoffset] $Month, [Parameter(Mandatory)] [int] $Minutes, [Parameter(Mandatory)] [int] $Budget)
+
+    $name = $Month.UtcDateTime.ToString('MMMM yyyy', [cultureinfo]::InvariantCulture)
+    [pscustomobject]@{
+        Key  = "budget:$($Month.UtcDateTime.ToString('yyyy-MM', [cultureinfo]::InvariantCulture))"
+        Text = "- CI used $Minutes minutes in $name, past its budget of $Budget, a Windows minute counted as two and a macOS minute as ten."
     }
 }
 
@@ -181,4 +226,5 @@ function Invoke-WatchApi {
 }
 
 Export-ModuleMember -Function Read-WatchList, Find-FailedRun, Test-ScheduleOverdue, New-RunFinding,
-    New-OverdueFinding, Format-WatchReport, Get-ReportedKey, Format-WatchSummary, Invoke-WatchApi
+    New-OverdueFinding, Get-BillableMinute, New-BudgetFinding, Format-WatchReport, Get-ReportedKey, Format-WatchSummary,
+    Invoke-WatchApi

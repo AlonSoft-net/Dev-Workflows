@@ -39,15 +39,16 @@ function New-Run {
 
 $cases = [ordered]@{
     'a watch list is read, and a line it can''t read is refused by its number alone' = {
-        $entries = @(Read-WatchList -Text "# watched`n`nsample-org/Sample.App`nother-org/Hidden.App ci.yml=6h nightly.yaml=1d")
+        $entries = @(Read-WatchList -Text "# watched`n`nsample-org/Sample.App`nother-org/Hidden.App ci.yml=6h minutes=3000 nightly.yaml=1d")
 
         if ($entries.Count -ne 2) { "$($entries.Count) entries were read" }
         if ($entries[1].Owner -cne 'other-org' -or $entries[1].Name -cne 'Hidden.App') { 'an entry''s owner and name weren''t read' }
+        if ($entries[1].MinutesBudget -ne 3000 -or $null -ne $entries[0].MinutesBudget) { 'an entry''s budget wasn''t read' }
         if ($entries[1].Schedules.Count -ne 2 -or $entries[1].Schedules[0].Period -ne [timespan]::FromHours(6) -or $entries[1].Schedules[1].Period -ne [timespan]::FromDays(1)) {
             'an entry''s schedules weren''t read'
         }
 
-        foreach ($text in 'Hidden.App', 'other-org/Hidden.App ci.yml', 'other-org/Hidden.App ci.yml=0h') {
+        foreach ($text in 'Hidden.App', 'other-org/Hidden.App ci.yml', 'other-org/Hidden.App ci.yml=0h', 'other-org/Hidden.App minutes=0', 'other-org/Hidden.App minutes=5 minutes=6') {
             try {
                 $null = Read-WatchList -Text $text
                 "'$text' was read"
@@ -90,6 +91,72 @@ $cases = [ordered]@{
         $lapsed = New-OverdueFinding -Workflow 'ci.yml' -Period $period -LatestRun (New-Run -Id 9 -Path 'ci.yml' -Branch 'main' -Conclusion 'success' -HoursAgo 20)
 
         if ($never.Key -cne 'overdue:ci.yml:none' -or $lapsed.Key -cne 'overdue:ci.yml:9') { 'an overdue workflow''s keys were wrong' }
+    }
+
+    'a run''s jobs count their minutes rounded up, at their runner''s rate' = {
+        $job = { param($Seconds, [string[]] $Labels) [pscustomobject]@{ started_at = $now.ToString('o'); completed_at = $now.AddSeconds($Seconds).ToString('o'); labels = $Labels } }
+        $cases = @(
+            @{ Name = 'a Linux job of 30 seconds'; Jobs = @(& $job 30 'ubuntu-24.04'); Minutes = 1 }
+            @{ Name = 'a Windows job of 61 seconds'; Jobs = @(& $job 61 'windows-2025'); Minutes = 4 }
+            @{ Name = 'a macOS job of 59 seconds'; Jobs = @(& $job 59 'macos-15'); Minutes = 10 }
+            @{ Name = 'a self-hosted job'; Jobs = @(& $job 600 'self-hosted', 'linux'); Minutes = 0 }
+            @{ Name = 'a job that never ran'; Jobs = @([pscustomobject]@{ started_at = $null; completed_at = $null; labels = @('ubuntu-24.04') }); Minutes = 0 }
+            @{ Name = 'every job together'; Jobs = @((& $job 30 'ubuntu-24.04'), (& $job 61 'windows-2025'), (& $job 59 'macos-15')); Minutes = 15 }
+        )
+
+        foreach ($case in $cases) {
+            $minutes = Get-BillableMinute -Job $case.Jobs
+            if ($minutes -ne $case.Minutes) { "$($case.Name) counted $minutes minutes, where $($case.Minutes) were due" }
+        }
+    }
+
+    'the watcher counts the month''s CI minutes against a budget, and reports a month past it once' = {
+        $global:WatcherCalls = [System.Collections.Generic.List[object]]::new()
+        $global:WatcherToday = $now.ToString('yyyy-MM-dd')
+
+        # The gh command, answering a repository whose one run today took a macOS job of a minute and a half.
+        function global:gh {
+            $global:LASTEXITCODE = 0
+            $method = $args[2]
+            $path = $args[3]
+            $created = @($args | Where-Object { "$_" -like 'created=*' } | ForEach-Object { "$_".Substring(8) }) | Select-Object -First 1
+            $global:WatcherCalls.Add([pscustomobject]@{ Method = $method; Path = $path; Arguments = @($args | ForEach-Object { "$_" }); Body = (@($input) -join '') })
+
+            switch -Regex ($path) {
+                '/actions/runs/7/jobs$' {
+                    $started = [datetimeoffset]::UtcNow.AddMinutes(-2)
+                    @{ jobs = @(@{ started_at = $started.ToString('o'); completed_at = $started.AddSeconds(90).ToString('o'); labels = @('macos-15') }) } | ConvertTo-Json -Depth 5 -Compress
+                }
+                '/actions/runs$' { if ($created -ceq $global:WatcherToday) { '{"workflow_runs":[{"id":7}]}' } else { '{"workflow_runs":[]}' } }
+                '/actions/workflows/.+/runs$' { '{"workflow_runs":[]}' }
+                '/issues$' { if ($method -eq 'GET') { '[]' } else { '{"number":1}' } }
+                default { '{}' }
+            }
+        }
+
+        $saved = @{ WATCHED_REPOSITORIES = $env:WATCHED_REPOSITORIES; WATCH_TOKEN = $env:WATCH_TOKEN; GH_TOKEN = $env:GH_TOKEN }
+        $env:WATCHED_REPOSITORIES = 'sample-org/Hidden.App minutes=15'
+        $env:WATCH_TOKEN = 'a-token'
+
+        try {
+            $log = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' -CheckBudgets -Now $now *>&1 | ForEach-Object { "$_" })
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+
+            Remove-Item -Path Function:\gh
+        }
+
+        $month = $now.ToString('yyyy-MM')
+        $opened = @($global:WatcherCalls | Where-Object { $_.Method -eq 'POST' -and $_.Path -eq 'repos/sample-org/Hidden.App/issues' })
+        $read = @($global:WatcherCalls | Where-Object { $_.Method -eq 'GET' -and $_.Path -eq 'repos/sample-org/Hidden.App/issues' })
+
+        if ($opened.Count -ne 1) { "$($opened.Count) issues were opened, where a month past its budget was due: $($log -join ' | ')" }
+        elseif ($opened[0].Body -notmatch "ci-watch: budget:$month" -or $opened[0].Body -notmatch 'used 20 minutes') { "the issue didn't report 20 minutes past the budget: $($opened[0].Body)" }
+        if ($read.Count -ne 1 -or -not ($read[0].Arguments -ccontains "since=$month-01T00:00:00Z")) { 'the issues weren''t read back to the month''s start' }
+        if (@($log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the log named the repository' }
     }
 
     'a finding reported already is found in the report''s text' = {
