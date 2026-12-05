@@ -24,8 +24,9 @@ CI. This skill says how to keep them. The project's own documentation names its 
 - **Count an earlier pass only where it ran on the same inputs:** the same built artifacts and configuration. A check
   whose own code is unchanged still reads what may have moved beneath it.
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.
-- **Leave the full gate to CI,** to a phase's end and to a candidate, and to reproducing a CI failure.
-- **Write a workflow to run what a change reaches, once,** as
+- **Leave the full gate to CI's occasions:** the integration run, a candidate, the nightly run where `dev` moved, and
+  a dispatch, as at a phase's end. A push to `dev` runs nothing in CI, so its affected set runs before the push.
+- **Write a workflow that runs on CI's four occasions alone,** as
   [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.9/docs/verification.md#what-ci-runs-and-when)
   sets out.
 

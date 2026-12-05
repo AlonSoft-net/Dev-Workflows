@@ -1,13 +1,15 @@
 name: CI
 run-name: ${{ inputs.reason }}
 
-# The gate's parts a change reaches, on every push but main's, which promotion fast-forwards to a commit that passed on
-# candidate, and on every pull request, on a clean Linux machine of a fixed release. A push to candidate, and a run a
-# person dispatches with its reason, run every part.
+# The gate on the occasions CI runs: a push of an integration branch or of candidate, the nightly schedule where dev
+# moved since the gate last passed on it, a dispatch with its reason, and an outside contributor's pull request. A
+# push to dev or to a fix or feature branch runs nothing here, since its gate ran before the push.
 on:
   push:
-    branches-ignore: [main]
+    branches: [candidate, 'integration/**']
   pull_request:
+  schedule:
+    - cron: '23 2 * * *'
   workflow_dispatch:
     inputs:
       reason:
@@ -19,41 +21,54 @@ permissions:
   contents: read
   actions: read
 
-# A newer run on a ref supersedes the one in progress. The next run counts its change from the newest commit the
-# workflow passed on, so what a cancelled run would have checked is checked there.
+# A newer run on a ref supersedes the one in progress.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # Each action is pinned to the commit of the release named in its comment.
 jobs:
-  reach:
-    name: Reach
+  # What the run checks, and whether it runs: everything, except a scheduled run where dev hasn't moved since the gate
+  # last passed on it. A pull request from the repository's own branches runs nothing, their gate having run before
+  # their push.
+  plan:
+    name: Plan
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     outputs:
-      parts: ${{ steps.reach.outputs.parts }}
+      commit: ${{ steps.commit.outputs.commit }}
+      runs: ${{ github.event_name != 'schedule' || (steps.reach.outputs.parts && fromJSON(steps.reach.outputs.parts).gate) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-          filter: blob:none
+          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
+          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
+          filter: ${{ github.event_name == 'schedule' && 'blob:none' || '' }}
 
-      - name: Work out what the change reaches
+      - name: Read the commit the run checks
+        id: commit
+        shell: pwsh
+        run: Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "commit=$(git rev-parse HEAD)"
+
+      # The schedule runs main's workflow, so it names the dev commit it checks, and counts from the last one it passed.
+      - name: Work out whether dev moved
         id: reach
+        if: github.event_name == 'schedule'
         uses: ./actions/reach
         with:
-          parts: |
-            documents: *
-            module: actions/* commands/* instructions/* rulesets/* tests/DevWorkflows.Tests.ps1 build.ps1 VERSION
-            watcher: watcher/* tests/Watcher.Tests.ps1 build.ps1
+          parts: 'gate: *'
+          commit: ${{ steps.commit.outputs.commit }}
+          ref: refs/heads/dev
 
   documents:
     name: Documents
-    needs: reach
-    if: fromJSON(needs.reach.outputs.parts).documents
+    needs: plan
+    if: needs.plan.outputs.runs == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
 
       - name: Check the documents
         shell: pwsh
@@ -61,11 +76,13 @@ jobs:
 
   module:
     name: Module
-    needs: reach
-    if: fromJSON(needs.reach.outputs.parts).module
+    needs: plan
+    if: needs.plan.outputs.runs == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
 
       - name: Run the module's cases
         shell: pwsh
@@ -73,25 +90,27 @@ jobs:
 
   watcher:
     name: Watcher
-    needs: reach
-    if: fromJSON(needs.reach.outputs.parts).watcher
+    needs: plan
+    if: needs.plan.outputs.runs == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
 
       - name: Run the watcher's cases
         shell: pwsh
         run: ./build.ps1 -Part Watcher
 
   # The gate's one status. A job its condition skips counts as passed where a check is required, so the gate passes
-  # only where every part the change reaches passed.
+  # only where every job that ran passed. It runs only where the plan did, so a run that checks nothing costs nothing.
   gate:
     name: Gate
-    needs: [reach, documents, module, watcher]
-    if: ${{ !cancelled() }}
+    needs: [plan, documents, module, watcher]
+    if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
     runs-on: ubuntu-24.04
     steps:
-      - name: Hold the run to its parts' results
+      - name: Hold the run to its jobs' results
         shell: pwsh
         env:
           RESULTS: ${{ toJSON(needs) }}

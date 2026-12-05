@@ -30,8 +30,9 @@ branch.
   commit, `git push origin <branch>:dev`, which marks the pull request merged.
 - Every commit on a permanent branch carries a verified signature. A rebase signs the commits it rewrites with the
   key of whoever rebases them.
-- A push to `dev`, to a fix branch or to a feature branch, and a pull request into `dev`, runs the project's fast
-  gate, or its full gate where the project has one gate.
+- A push to `dev`, to a fix branch or to a feature branch runs nothing in CI: the change's affected set ran before the
+  push. A pull request from an outside contributor runs the fast gate in CI, as
+  [Verification](verification.md#ci-runs-on-four-occasions) sets out.
 - `candidate` and `main` only ever fast-forward. Neither takes a commit of its own, a merge commit, a force push or
   a deletion.
 - The rules that keep a permanent branch's history, its signatures, its linear history and the bans on force pushes

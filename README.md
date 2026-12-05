@@ -174,7 +174,7 @@ follows, with the version in a comment beside it:
 
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
-| [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only [where the change reaches it](docs/verification.md#each-job-runs-where-a-change-reaches-it). A run that checks another commit than its own, as a scheduled run checking `dev` does, names it and its ref as the `commit` and `ref` inputs, and the action records it for a later run to [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved) |
+| [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it). A run that checks another commit than its own, as a scheduled run checking `dev` does, names it and its ref as the `commit` and `ref` inputs, and the action records it for a later run to [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved) |
 | [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out | Checks that every Markdown document's relative links and anchors resolve, and each link into the repository at the release given; a document in a folder it names as pinned links at that release alone |
 | [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
@@ -260,6 +260,8 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
   `-WhatIf` describes that. It never deletes a ruleset, and leaves an organization's rulesets to the organization's
   settings.
 - **The admins** are the organization's, or the repository's own where a user owns it.
+- **Gate on `dev` is met** through the admins' bypass for a direct push, since CI doesn't run on a push to `dev`, and
+  by the pull-request run of an outside contribution.
 - **Applying it changes a repository's settings,** which waits for the maintainer's word, as
   [Permissions](docs/permissions.md#after-asking-the-maintainer) sets out.
 

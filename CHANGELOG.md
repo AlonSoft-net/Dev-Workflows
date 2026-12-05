@@ -26,6 +26,12 @@ is cut, and reads *Unreleased* until then.
 - [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes): a branch for the one fix, the smallest probe
   that shows the bug, the fix proven by it, only the checks the change reaches, one broad run in CI for a batch of
   fixes, a time budget in each brief, and a failure CI finds reproduced in a local probe.
+- CI runs on [four occasions](docs/verification.md#ci-runs-on-four-occasions) alone, each running everything: the
+  integration run, a push to `candidate`, the nightly run where `dev` moved, and a dispatch with its reason. A push
+  to `dev` or to a fix or feature branch runs nothing in CI, its gate having run before the push, and an outside
+  contributor's pull request runs the fast gate. A project that took `1.0.0-preview.8`'s every-push CI triggers it on
+  a push to `candidate` and to `integration/**`, on its schedule, on a dispatch and on an outside contributor's pull
+  request, in place of every push, and meets Gate on `dev` through the admins' bypass.
 - Answers request 1: [`actions/reach`](README.md#the-checks) takes the commit and the ref a run checks, as its
   `commit` and `ref` inputs, the run's own by default, and records a commit other than the run's own, so a
   scheduled run checking `dev` counts `dev`'s change from the commit its last passing run checked.

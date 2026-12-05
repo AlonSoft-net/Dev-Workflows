@@ -51,9 +51,9 @@ language or what an earlier run left behind, is itself a bug, and is fixed like 
 A project has two gates, and states each in its own documentation with what it runs.
 
 - **The fast gate** builds what the unit and component suites need once, runs them on that build, and runs the
-  project's other quick checks, such as its script tests. It returns in minutes, so it runs on every push and pull
-  request [Branches](branches.md#landing-work) names, and every commit passes it, as
-  [Commits](commits.md#what-a-commit-holds) asks.
+  project's other quick checks, such as its script tests. It returns in minutes, so it runs before every push, where
+  a change reaches everything, and every commit passes it, as [Commits](commits.md#what-a-commit-holds) asks. CI runs
+  it on an outside contributor's pull request alone, as [What CI runs, and when](#what-ci-runs-and-when) sets out.
 - **The full gate** runs every check the project has: packaging, integration, and every browser, runtime and
   platform the machine can host, naming each one it can't.
 
@@ -66,7 +66,7 @@ A change is checked in four tiers, each with a budget.
 | [The inner loop](#the-inner-loop) | While a change is made | Seconds | The checks of what changed, filtered, against hosts already running |
 | [The affected set](#the-affected-set) | Each change, before it lands on `dev` | Minutes | The checks of what the change reaches, computed rather than guessed, on a snapshot while work goes on |
 | [The integration run](#the-integration-run) | When every agent's branch is on the integration branch, and only then | Once per merge, CI's, sharded | Everything, built, tested and checked at once, before `dev` moves |
-| [The full gate in CI](#the-full-gate-in-ci) | On `dev` where it moved, and nightly; at a phase's end; on each candidate | CI's, sharded across runners | Everything, on every platform |
+| [The full gate in CI](#the-full-gate-in-ci) | On CI's [four occasions](#ci-runs-on-four-occasions): the integration branch, each candidate, the nightly run where `dev` moved, and a dispatch | CI's, sharded across runners | Everything, on every platform |
 
 A session working alone lands each change on `dev` once its affected set passes. The integration run belongs only to
 [merging several agents' work](agents.md#landing-several-agents-work).
@@ -125,9 +125,10 @@ A session working alone has no integration run.
 The full gate runs everything, on every platform, in CI, sharded across runners so it takes as long as its longest
 shard:
 
-- on `dev`, where it moved since the last run, and nightly, as [the nightly run](#the-nightly-run) sets out;
-- at the end of a phase of work;
-- on each candidate's exact commit, as [Branches](branches.md#stabilizing-a-candidate) sets out.
+- on the integration branch, as [the integration run](#the-integration-run);
+- on each candidate's exact commit, as [Branches](branches.md#stabilizing-a-candidate) sets out;
+- nightly on `dev`, where it moved since it last passed, as [the nightly run](#the-nightly-run) sets out;
+- on a dispatch, with its reason, as at the end of a phase of work.
 
 ## A fix runs in minutes
 
@@ -154,24 +155,39 @@ check is still a bug, as [Determinism](#determinism) sets out.
 
 ## What CI runs, and when
 
-CI runs what a change reaches, once, and nothing more: its minutes are paid for, its queue delays every other run, and
-a run of checks nothing changed under proves nothing new.
+CI runs on four occasions, and nothing else starts it: on a private repository even a small job costs minutes on
+every push, and the gate a change ran before its push is that change's check.
 
-### Each job runs where a change reaches it
+### CI runs on four occasions
 
-A workflow runs what a change reaches. Each job has a path filter, and runs only where the change reaches the paths
-it checks. A change to documents alone runs only the documents' check, its links, anchors and formatting, and nothing
-else; a project with documents has such a check.
+| Occasion | What runs |
+| --- | --- |
+| The integration branch, `integration/<name>`, once its agents' work is on it | Everything, sharded: [the integration run](#the-integration-run), after which `dev` moves |
+| A push to `candidate` | Everything, which a release requires on the candidate's exact commit |
+| The schedule, where `dev` moved since the workflow last passed on it | Everything: [the nightly run](#the-nightly-run) |
+| A dispatch by hand | What it's dispatched for, with [its reason](#a-dispatched-run-states-its-reason) |
+
+- **A push to `dev` or to a fix or feature branch runs nothing in CI.** The change's
+  [affected set](#the-affected-set), run before the push, is its check.
+- **A pull request from an outside contributor into a public repository runs the fast gate,** since nobody ran its
+  gate before it. A pull request from the project's own branches runs nothing.
+- **A quiet CI is still watched:** the [CI watcher](#watching-ci) reports a scheduled workflow that's overdue, so a
+  schedule that stopped is found.
+
+### Within a run, each job runs where its change reaches it
+
+The occasion decides whether a run starts; within it, a job can be left out where nothing it checks changed since the
+workflow last passed. A change to documents alone then runs only the documents' check, its links, anchors and
+formatting, and a project with documents has such a check.
 
 - **The filter is the job's, never the workflow's.** A workflow a path filter skips reports no status, so a check a
   ruleset requires waits for it forever, and the promotion check finds no gate run on the candidate. A job its
-  condition skips counts as passed instead. So the workflow runs on every push, a first job works out what the
-  change reaches, each job runs where it's reached, and a last job gives the workflow's one status: every job the
-  change reaches passed.
+  condition skips counts as passed instead. So a first job works out what the change reaches, each job runs where
+  it's reached, and a last job gives the workflow's one status: every job the change reaches passed.
 - **A change is counted from the newest commit the workflow passed on** that the commit being checked holds, never
   from the push before it. A check that a failed or a cancelled run didn't finish then runs on the next run.
-- **Some changes reach every job:** a change to the workflow itself, a push to `candidate`, whose full gate runs
-  everything, and a run a person dispatches.
+- **Some runs reach every job:** the integration run, a push to `candidate`, a run a person dispatches, and a change
+  to the workflow itself.
 - **Dev Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
   job its answer.
 
