@@ -201,6 +201,10 @@ that checks another branch, as a nightly run checks `dev`, gives `actions/reach`
 action records that commit with the run, so the next run counts from the commit the last passing run checked rather
 than from the commit GitHub gave it.
 
+A scheduled run's checks are reported on the commit GitHub gave it, too, so a nightly run that failed on `dev` shows
+a failed check on `main`'s tip, the commit last released. The mark blocks nothing, since no ruleset requires a
+scheduled run's checks, and the issue [the nightly run](#the-nightly-run) files names the commit of `dev` that failed.
+
 A check whose answer changes without a commit runs on its schedule regardless, since its subject changes outside the
 repository: a scan of the dependencies for advisories, or a canary against an upstream preview. It runs as a job of
 its own, light, never as a reason to run the whole gate.
