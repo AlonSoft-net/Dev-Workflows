@@ -18,6 +18,7 @@ names the version. Then, from where dev, candidate and the promotion stand:
 
 - An entry reading Unreleased is dated, in a signed commit on dev of the changelog alone.
 - candidate fast-forwards to dev's tip, pushed with dev in one atomic push, and the project's full gate runs on it.
+  Where the remote has no candidate yet, as before a project's first release, the push creates it there.
 - Once the full gate has passed on candidate, the promotion pull request from candidate into main is opened, where none
   is open.
 
@@ -102,10 +103,19 @@ if ((Invoke-Git @('status', '--porcelain')).Text) {
     throw "$Path holds uncommitted changes, which the candidate would leave out."
 }
 
-$fetched = Invoke-Git @('fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/dev:refs/remotes/origin/dev', '+refs/heads/candidate:refs/remotes/origin/candidate')
+# A project's first candidate creates candidate, so the remote is asked whether it has one before it's fetched.
+$listed = Invoke-Git @('ls-remote', '--heads', 'origin', 'refs/heads/candidate')
+
+if ($listed.Code -ne 0) {
+    throw "Asking origin for its candidate failed: $($listed.Text)"
+}
+
+$hasCandidate = [bool]$listed.Text
+$refspecs = @('+refs/heads/dev:refs/remotes/origin/dev') + @(if ($hasCandidate) { '+refs/heads/candidate:refs/remotes/origin/candidate' })
+$fetched = Invoke-Git (@('fetch', '--quiet', '--no-tags', 'origin') + $refspecs)
 
 if ($fetched.Code -ne 0) {
-    throw "Fetching dev and candidate failed: $($fetched.Text)"
+    throw "Fetching $(if ($hasCandidate) { 'dev and candidate' } else { 'dev' }) failed: $($fetched.Text)"
 }
 
 $dev = (Invoke-Git @('rev-parse', 'refs/heads/dev')).Text
@@ -114,8 +124,9 @@ if ($dev -cne (Invoke-Git @('rev-parse', 'refs/remotes/origin/dev')).Text) {
     throw "The clone's dev isn't origin's, so the candidate would differ from what dev holds; pull or push it first."
 }
 
-$candidate = (Invoke-Git @('rev-parse', 'refs/remotes/origin/candidate')).Text
-$candidateIsBehind = (Invoke-Git @('merge-base', '--is-ancestor', $candidate, $dev)).Code -eq 0
+# Without a candidate, the first one is created at dev's tip, as an existing one moves there.
+$candidate = if ($hasCandidate) { (Invoke-Git @('rev-parse', 'refs/remotes/origin/candidate')).Text } else { '' }
+$candidateIsBehind = -not $hasCandidate -or (Invoke-Git @('merge-base', '--is-ancestor', $candidate, $dev)).Code -eq 0
 $workflow = Read-DevFile -RelativePath ".github/workflows/$ReleaseWorkflow"
 $sandbox = Join-Path $PSScriptRoot '..' '.sandbox'
 $workflowPath = Join-Path $sandbox "candidate-$([guid]::NewGuid().ToString('N')).yml"
@@ -147,7 +158,7 @@ $step = Get-CandidateStep -Dev $dev -Candidate $candidate -CandidateIsBehind $ca
     -IsDated $entry.Dated -GatePassed $gatePassed -PullIsOpen $pullIsOpen
 
 if ($step.Problem) {
-    throw "$($step.Problem): $changelog's newest entry is $newest, candidate is at $candidate and dev at $dev."
+    throw "$($step.Problem): $changelog's newest entry is $newest, $(if ($hasCandidate) { "candidate is at $candidate" } else { 'origin has no candidate yet' }) and dev at $dev."
 }
 
 if ($step.Steps -contains 'Date') {

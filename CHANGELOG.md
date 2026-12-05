@@ -20,6 +20,8 @@ is cut, and reads *Unreleased* until then.
   run that passed, its version numbered by the run, and publishes it to the owner's GitHub feed alone, refusing a
   package at any other version. It reports a package the feed already held as skipped, and a run that published
   nothing new as such.
+- The [candidate command](README.md#the-candidate-command) makes a project's first candidate, creating `candidate` at
+  `dev`'s tip where the remote has none yet, where it stopped before.
 - `commands/New-Release.ps1` and the release check release a long-term line's patch from its branch, its tag alone
   pushed, as [Releases](docs/releases.md#long-term-patches) sets out.
 - The [rulesets](README.md#the-rulesets-command) cover each long-term line's `release/X.Y` beside `dev`, `candidate`

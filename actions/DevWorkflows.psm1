@@ -620,11 +620,12 @@ function Set-ChangelogDate {
 
 # What making a candidate of dev still needs, from where dev, candidate and the promotion stand: the steps left, in
 # order, whether it waits on the candidate's full gate, or the reason it can't go on. Dating the changelog makes a new
-# commit, so candidate moves after it and its full gate runs again before the promotion opens.
+# commit, so candidate moves after it and its full gate runs again before the promotion opens. A candidate that's empty
+# is one the remote doesn't have yet, which the first candidate creates as it moves an existing one.
 function Get-CandidateStep {
     param(
         [Parameter(Mandatory)] [string] $Dev,
-        [Parameter(Mandatory)] [string] $Candidate,
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Candidate,
         [Parameter(Mandatory)] [bool] $CandidateIsBehind,
         [Parameter(Mandatory)] [bool] $IsNewestEntry,
         [Parameter(Mandatory)] [bool] $IsDated,

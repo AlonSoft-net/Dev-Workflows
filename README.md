@@ -205,7 +205,7 @@ pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository <owner>/
 - **It dates the version's changelog entry** where it reads *Unreleased*, in a signed commit on `dev` of the changelog
   alone.
 - **It moves `candidate` to `dev`'s tip,** pushed with `dev` in one atomic push, and stops there while the full gate runs
-  on it.
+  on it. Where the remote has no `candidate` yet, as before a project's first release, that push creates it.
 - **Run again once the full gate has passed,** it opens the promotion pull request from `candidate` into `main`, which
   [the release command](#the-release-command) then releases.
 - **A session runs it only when the maintainer started the release,** since moving `candidate` and opening the

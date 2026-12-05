@@ -538,6 +538,8 @@ jobs:
         $states = @(
             @{ Name = 'an undated entry'; Candidate = $candidate; Behind = $true; Newest = $true; Dated = $false; Gate = $false; Pull = $false; Steps = 'Date,Move'; Waits = $true; Problem = $false }
             @{ Name = 'a dated entry, candidate behind'; Candidate = $candidate; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = 'Move'; Waits = $true; Problem = $false }
+            @{ Name = 'an undated entry, no candidate yet'; Candidate = ''; Behind = $true; Newest = $true; Dated = $false; Gate = $false; Pull = $false; Steps = 'Date,Move'; Waits = $true; Problem = $false }
+            @{ Name = 'a dated entry, no candidate yet'; Candidate = ''; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = 'Move'; Waits = $true; Problem = $false }
             @{ Name = 'candidate at dev, its gate running'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = ''; Waits = $true; Problem = $false }
             @{ Name = 'candidate passed, no promotion yet'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $true; Pull = $false; Steps = 'Open'; Waits = $false; Problem = $false }
             @{ Name = 'the promotion open'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $true; Pull = $true; Steps = ''; Waits = $false; Problem = $false }
@@ -1243,6 +1245,90 @@ function global:gh {
         if ($described -match 'refs/heads/main') { 'the release of a long-term patch moved main' }
         if ($refusedCode -eq 0 -or $refused -notmatch "doesn't follow 1\.4\.1") { "a patch its line had released already wasn't refused: $refused" }
     }
+    'a first candidate creates candidate at dev''s tip where the remote has none, opens the promotion once its gate passed, and a later one moves it' = {
+        # A remote whose address names github.com, as the candidate command's clone check reads it, with main and dev and
+        # no candidate.
+        $directory = Join-Path $scratch 'first-candidate' 'github.com' 'sample-org'
+        $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
+        $clone = Join-Path $scratch 'first-candidate' 'clone'
+        $null = New-Item -ItemType Directory -Force -Path $remote, $clone
+        $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0-preview.1```n`n*Unreleased*`n`n- A change.`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'first'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', 'dev:main'
+
+        # GitHub, as a PowerShell of its own reads it: no promotion open, the full gate passed on candidate at the commit
+        # CANDIDATE_PASSED names, and a promotion opened as asked, each call recorded in CANDIDATE_CALLS.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    [System.IO.File]::AppendAllText($env:CANDIDATE_CALLS, "$($args -join ' ')`n")
+    $path = "$($args[1])"
+    if ($args[0] -ceq 'pr' -and $args[1] -ceq 'create') { 'https://github.com/sample-org/sample/pull/1'; return }
+    if ($path -like '*/pulls?*') { '[]'; return }
+    if ($env:CANDIDATE_PASSED -and $path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:CANDIDATE_PASSED + '"}]}'; return }
+    '{"workflow_runs":[]}'
+}
+'@
+        $command = Join-Path $root 'commands' 'New-Candidate.ps1'
+        $saved = @{ CANDIDATE_CALLS = $env:CANDIDATE_CALLS; CANDIDATE_PASSED = $env:CANDIDATE_PASSED }
+        $env:CANDIDATE_CALLS = Join-Path $scratch 'first-candidate' 'calls.log'
+        $env:CANDIDATE_PASSED = ''
+        [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
+        $candidate = { param([string] $Version, [string] $Switches) (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version $Version -Path '$clone' -Date 2026-12-05 $Switches; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        $remoteCandidate = { (& git -C $remote rev-parse --verify --quiet refs/heads/candidate) -join '' }
+
+        try {
+            $described = & $candidate '1.0.0-preview.1' '-WhatIf'
+            $describedCode = $LASTEXITCODE
+
+            if ($describedCode -ne 0) { "a described first candidate failed: $described" }
+            elseif ($described -notmatch 'What if: .*Date the entry for 1\.0\.0-preview\.1' -or $described -notmatch 'What if: .*Push dev and candidate at [0-9a-f]{40} in one atomic push') { "a described first candidate didn't describe dating the entry and creating candidate: $described" }
+            if (& $remoteCandidate) { 'a described first candidate created candidate' }
+
+            # The entry dated as the command dates it, in a commit of the case's own, which the command would sign.
+            [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0-preview.1```n`n*December 5, 2026*`n`n- A change.`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.0.0-preview.1', '--', 'CHANGELOG.md'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+            $dev = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+
+            $moved = & $candidate '1.0.0-preview.1' ''
+            $movedCode = $LASTEXITCODE
+
+            if ($movedCode -ne 0) { "a first candidate failed: $moved" }
+            elseif ((& $remoteCandidate) -cne $dev) { "a first candidate left the remote's candidate at '$(& $remoteCandidate)', where dev is at ${dev}: $moved" }
+            elseif ($moved -notmatch "candidate is at $dev" -or $moved -notmatch 'Run this again once ci\.yml has passed on candidate') { "a first candidate didn't say it waits for the gate: $moved" }
+
+            $env:CANDIDATE_PASSED = $dev
+            $opened = & $candidate '1.0.0-preview.1' ''
+            $openedCode = $LASTEXITCODE
+            $calls = Get-Content -LiteralPath $env:CANDIDATE_CALLS
+
+            if ($openedCode -ne 0 -or $opened -notmatch 'The promotion is open: https://github\.com/sample-org/sample/pull/1') { "the first candidate's promotion wasn't opened once its gate passed: $opened" }
+            if (-not ($calls -match '^pr create --repo sample-org/sample --base main --head candidate --title Release 1\.0\.0-preview\.1')) { "the promotion wasn't opened from candidate into main: $($calls -join ' | ')" }
+
+            # The next release finds candidate on the remote, and moves it.
+            [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0-preview.2```n`n*December 6, 2026*`n`n- Another change.`n`n## ``1.0.0-preview.1```n`n*December 5, 2026*`n`n- A change.`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.0.0-preview.2', '--', 'CHANGELOG.md'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+            $next = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $env:CANDIDATE_PASSED = ''
+            $later = & $candidate '1.0.0-preview.2' ''
+
+            if ($LASTEXITCODE -ne 0 -or (& $remoteCandidate) -cne $next) { "a later candidate didn't move candidate from $dev to ${next}: $later" }
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+    }
+
     'every document''s links and anchors resolve, a broken one is named, and a pinned document links at its release alone' = {
         $directory = Join-Path $scratch 'documents'
         $fence = '`' * 3
