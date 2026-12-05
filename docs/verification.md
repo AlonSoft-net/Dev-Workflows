@@ -281,9 +281,10 @@ A CI run that fails, or never starts, is found at once, whether or not a session
 
 The nightly run is the full gate on `dev`, each check once, where `dev` moved since it last passed, as
 [a schedule](#a-schedule-runs-where-its-branch-moved) runs. Where it passes, it publishes the project's
-[daily build](versions.md#daily), where the project makes them. It files each failure as an issue, and a failure that
-comes back on a later night joins the issue already open for it. An issue is closed only with the failure's cause,
-its fix and the evidence: the probe that failed before the fix and passes after it.
+[daily build](versions.md#daily), where the project makes them. It files each job that failed as an issue labeled
+`nightly`, and a failure that comes back on a later night joins the issue already open for it, as Dev Workflows'
+[`actions/nightly-issues`](../README.md#the-checks) does. An issue is closed only with the failure's cause, its fix
+and the evidence: the probe that failed before the fix and passes after it.
 
 ## Keeping the checks fast
 

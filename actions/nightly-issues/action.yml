@@ -1,0 +1,37 @@
+name: Nightly issues
+description: Files each job the nightly run failed as an issue labeled nightly, or adds the night to the issue open for it. The nightly workflow calls it in a last job, where a job failed.
+
+inputs:
+  results:
+    description: The run's jobs and their results, as JSON, as toJSON(needs) gives them.
+    required: true
+  commit:
+    description: The commit the run checked; empty where the run failed before it read one.
+    default: ''
+  branch:
+    description: The branch the run checked.
+    default: dev
+  label:
+    description: The label each issue carries, by which the open ones are found.
+    default: nightly
+  token:
+    description: A token that writes the repository's issues, as issues write gives the workflow's token.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: File each failure, or add it to its open issue
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        NIGHTLY_RESULTS: ${{ inputs.results }}
+        NIGHTLY_COMMIT: ${{ inputs.commit }}
+        NIGHTLY_BRANCH: ${{ inputs.branch }}
+        NIGHTLY_LABEL: ${{ inputs.label }}
+        NIGHTLY_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Submit-NightlyIssue.ps1') -Results $env:NIGHTLY_RESULTS
+        -Commit $env:NIGHTLY_COMMIT -Branch $env:NIGHTLY_BRANCH -Label $env:NIGHTLY_LABEL -Run $env:NIGHTLY_RUN

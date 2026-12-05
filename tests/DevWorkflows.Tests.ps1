@@ -243,6 +243,37 @@ function Invoke-SetRuleset {
     $calls = @(Get-Content -LiteralPath (Join-Path $directory 'calls.log') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
     [pscustomobject]@{ Log = $log; Code = $code; Calls = $calls }
 }
+
+# Runs the nightly-issues action's script for a run's jobs and their results, with gh answering the repository's
+# labels and its open issues from those given, and failing the call that starts with -Failing, and returns each call
+# gh took.
+function Invoke-NightlyIssue {
+    param([Parameter(Mandatory)] [string] $Results, [hashtable[]] $Open = @(), [string[]] $Labels = @(), [string] $Failing = '')
+
+    $global:NightlyCalls = [System.Collections.Generic.List[string]]::new()
+    $global:NightlyAnswers = @{ Open = $Open; Labels = $Labels; Failing = $Failing }
+    $savedCode = $global:LASTEXITCODE
+
+    function global:gh {
+        $call = ($args | ForEach-Object { "$_" }) -join ' '
+        $global:NightlyCalls.Add($call)
+        $global:LASTEXITCODE = 0
+
+        if ($global:NightlyAnswers.Failing -and $call.StartsWith($global:NightlyAnswers.Failing)) { $global:LASTEXITCODE = 1; return 'gh: HTTP 403' }
+        if ($call.StartsWith('label list')) { return ConvertTo-Json -InputObject @($global:NightlyAnswers.Labels | ForEach-Object { @{ name = $_ } }) -Compress }
+        if ($call.StartsWith('issue list')) { return ConvertTo-Json -InputObject @($global:NightlyAnswers.Open) -Compress }
+    }
+
+    try {
+        $null = & (Join-Path $root 'actions' 'nightly-issues' 'Submit-NightlyIssue.ps1') -Results $Results -Commit '0123abc' -Run 'https://github.com/sample-org/sample/actions/runs/7' 6>$null
+    }
+    finally {
+        Remove-Item -Path Function:\gh
+        $global:LASTEXITCODE = $savedCode
+    }
+
+    $global:NightlyCalls
+}
 # The cases' git reads a configuration of their own, rather than the machine's.
 $gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
@@ -1235,6 +1266,28 @@ function global:gh {
         foreach ($problem in $result.Problems) {
             if ($expected -cnotcontains $problem) { "a link that resolves was named: $problem" }
         }
+    }
+
+    'the nightly run files each job that failed as an issue labeled nightly, or adds the night to the one open for it' = {
+        $results = '{"plan":{"result":"success"},"documents":{"result":"failure"},"module":{"result":"skipped"},"watcher":{"result":"failure"}}'
+        $calls = @(Invoke-NightlyIssue -Results $results -Open @(@{ number = 4; title = 'The nightly run fails in watcher' }; @{ number = 5; title = 'The nightly run fails in module' }))
+        $written = @($calls | Where-Object { $_ -notmatch '^(label|issue) list' })
+        $run = 'https://github.com/sample-org/sample/actions/runs/7'
+
+        if ($written.Count -ne 3) { "the run wrote $($written.Count) times: $($written -join ' | ')" }
+        if (-not ($written -match '^label create nightly ')) { "the label nightly wasn't created where the repository lacked it: $($written -join ' | ')" }
+        if (-not ($written -clike "issue create --title The nightly run fails in documents --body The nightly run failed in documents on dev's commit 0123abc, in $run. --label nightly")) { "documents' failure wasn't filed as an issue labeled nightly: $($written -join ' | ')" }
+        if (-not ($written -clike "issue comment 4 --body The nightly run failed in watcher on dev's commit 0123abc, in $run.")) { "watcher's failure wasn't added to the issue open for it: $($written -join ' | ')" }
+        if ($written -match 'module|plan') { "a job that didn't fail was filed: $($written -join ' | ')" }
+        if (-not ($calls -match '^issue list .*--label nightly')) { "the open issues weren't read by their label: $($calls -join ' | ')" }
+    }
+
+    'a nightly run without a failure files nothing, and one that can''t file a failure fails, naming it' = {
+        $quiet = @(Invoke-NightlyIssue -Results '{"plan":{"result":"success"},"documents":{"result":"skipped"}}')
+        if ($quiet.Count -gt 0) { "a run without a failure called gh: $($quiet -join ' | ')" }
+
+        $refused = try { $null = Invoke-NightlyIssue -Results '{"documents":{"result":"failure"}}' -Labels 'nightly' -Failing 'issue create'; 'nothing' } catch { $_.Exception.Message }
+        if ($refused -cne 'Opening an issue for the failure of documents failed: gh: HTTP 403') { "a failure to open the issue gave: $refused" }
     }
 
     'the ruleset definitions require the project''s own checks, and a repository under a user is bypassed by its admins' = {

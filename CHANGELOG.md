@@ -32,6 +32,9 @@ is cut, and reads *Unreleased* until then.
   its ref, as the nightly run checks `dev`, has a concurrency group of its own, so a run dispatched on the default
   branch never cancels it. A project's CI workflow takes the group
   `${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}`.
+- [`actions/nightly-issues`](README.md#the-checks) files each job the nightly run failed as an issue labeled
+  `nightly`, or adds the night to the issue open for it, as [the nightly run](docs/verification.md#the-nightly-run)
+  does.
 
 ## `1.0.0-preview.9`
 
