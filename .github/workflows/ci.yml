@@ -22,9 +22,10 @@ permissions:
   contents: read
   actions: read
 
-# A newer run on a ref supersedes the one in progress.
+# A newer run on a ref supersedes the one in progress. The nightly run checks dev from main's workflow, so it has a group
+# of its own, and only the next night's supersedes it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
   cancel-in-progress: true
 
 # Each action is pinned to the commit of the release named in its comment.

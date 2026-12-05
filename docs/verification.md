@@ -217,6 +217,11 @@ Each workflow has a concurrency group for each ref, as `${{ github.workflow }}-$
 run in progress when a newer one starts. Counting a change from the commit the workflow last passed on makes it safe:
 the newer run checks what the cancelled one would have.
 
+A scheduled run that checks a branch other than its ref has a group of its own, as
+`${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}`. Its ref is the default
+branch's whatever it checks, so in the ref's group a run dispatched there would cancel the nightly run's check of
+`dev`. Only the next scheduled run supersedes it.
+
 ### A dispatched run states its reason
 
 A run dispatched by hand states why, in a required input of the dispatch that names the run, so the list of runs

@@ -28,6 +28,10 @@ is cut, and reads *Unreleased* until then.
   branch its `branches` input names, `main` by default, as the commit checked holds it, and at a tag or a commit as
   the repository's history holds it. A project whose documents link into it at a tag or a commit checks the
   repository out with its history, `fetch-depth: 0`, for the documents' job.
+- [A scheduled run](docs/verification.md#a-newer-run-cancels-the-one-it-supersedes) that checks a branch other than
+  its ref, as the nightly run checks `dev`, has a concurrency group of its own, so a run dispatched on the default
+  branch never cancels it. A project's CI workflow takes the group
+  `${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}`.
 
 ## `1.0.0-preview.9`
 
