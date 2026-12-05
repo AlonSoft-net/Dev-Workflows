@@ -72,8 +72,7 @@ if ($nugetPackages.Count -gt 0 -and $NuGetSource) {
                 throw "Pushing $($package.Id) $($package.Version) to $NuGetSource failed: $($output -join "`n")"
             }
 
-            # A feed answers a version it holds with a conflict, which skipping duplicates turns into a warning.
-            if (($output -join "`n") -match '(?i)\bconflict\b|already exists') {
+            if (Test-DuplicatePush -Output @($output | ForEach-Object { "$_" })) {
                 Write-Host "$NuGetSource already holds $($package.Id) $($package.Version)"
             }
             else {
