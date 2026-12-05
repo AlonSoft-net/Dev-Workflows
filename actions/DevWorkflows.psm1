@@ -636,6 +636,88 @@ function Get-CandidateStep {
     $state
 }
 
+# The parts of a workflow a change can reach, read from one part a line as name: pattern pattern, each pattern a path
+# as -clike takes it, where * crosses folders. A blank line, or one starting #, is skipped.
+function Read-ReachPart {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    $parts = [ordered]@{}
+    $number = 0
+
+    foreach ($line in $Text -split '\r?\n') {
+        $number++
+        $trimmed = $line.Trim()
+
+        if (-not $trimmed -or $trimmed.StartsWith('#')) {
+            continue
+        }
+
+        if ($trimmed -notmatch '^(?<name>[A-Za-z][\w-]*)\s*:\s*(?<patterns>\S.*)$') {
+            throw "Line $number of the parts isn't a name and its patterns, as tests: src/* tests/*."
+        }
+
+        if ($parts.Contains($Matches['name'])) {
+            throw "Line $number names the part $($Matches['name']) a second time."
+        }
+
+        $parts[$Matches['name']] = @($Matches['patterns'] -split '\s+')
+    }
+
+    if ($parts.Count -eq 0) {
+        throw 'The parts name no part.'
+    }
+
+    $parts
+}
+
+# The commit a change is counted from: the newest commit a workflow's run passed on that the commit being checked holds.
+# A pull request's run checked a merge of the pull request rather than the commit it names, so it's passed over.
+# Nothing where the repository holds no such commit.
+function Find-ReachBase {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [string] $Commit,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Runs
+    )
+
+    $passed = $Runs | Where-Object { $_.conclusion -eq 'success' -and $_.event -ne 'pull_request' } |
+        Sort-Object -Property { [datetimeoffset] $_.created_at } -Descending
+
+    foreach ($run in $passed) {
+        $null = & git -C $Path merge-base --is-ancestor $run.head_sha $Commit 2>&1
+
+        if ($LASTEXITCODE -eq 0) {
+            return $run.head_sha
+        }
+    }
+}
+
+# The files a change between two commits adds, changes or removes, a renamed file under both its names.
+function Get-ChangedFile {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Base, [Parameter(Mandatory)] [string] $Commit)
+
+    $output = & git -C $Path diff --name-only --no-renames $Base $Commit 2>&1
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Listing the files changed since $Base failed: $($output -join "`n")"
+    }
+
+    $output | ForEach-Object { "$_" } | Where-Object { $_ }
+}
+
+# Whether a change reaches each part: whether a file it changed matches one of the part's patterns.
+function Get-ReachedPart {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Parts, [AllowEmptyCollection()] [string[]] $File = @())
+
+    $reached = [ordered]@{}
+
+    foreach ($name in $Parts.Keys) {
+        $reached[$name] = @($File | Where-Object { $changed = $_; @($Parts[$name] | Where-Object { $changed -clike $_ }).Count -gt 0 }).Count -gt 0
+    }
+
+    $reached
+}
+
 # One check's result: whether it holds, and what it found.
 function New-CheckResult {
     param([Parameter(Mandatory)] [string] $Check, [Parameter(Mandatory)] [bool] $Holds, [Parameter(Mandatory)] [string] $Detail)
@@ -1251,4 +1333,5 @@ Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubAp
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
     Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun,
-    Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine
+    Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine, Read-ReachPart,
+    Find-ReachBase, Get-ChangedFile, Get-ReachedPart

@@ -1,0 +1,36 @@
+name: Reach
+description: Works out which of a workflow's parts a change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it.
+
+inputs:
+  parts:
+    description: The workflow's parts, one a line as name followed by a colon and its patterns, each pattern a path as PowerShell's -clike takes it, where * crosses folders.
+    required: true
+  full-branches:
+    description: The branches whose pushes reach every part, separated by spaces.
+    default: candidate
+  token:
+    description: A token that reads the workflow's runs.
+    default: ${{ github.token }}
+
+outputs:
+  parts:
+    description: Each part's name, and whether the change reaches it, as a JSON object.
+    value: ${{ steps.reach.outputs.parts }}
+  base:
+    description: The commit the change is counted from; empty where the change reaches every part.
+    value: ${{ steps.reach.outputs.base }}
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Work out what the change reaches
+      id: reach
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REACH_PARTS: ${{ inputs.parts }}
+        REACH_FULL_BRANCHES: ${{ inputs.full-branches }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Get-Reach.ps1') -Parts $env:REACH_PARTS
+        -FullBranches @($env:REACH_FULL_BRANCHES -split '\s+' | Where-Object { $_ })

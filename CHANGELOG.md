@@ -11,6 +11,8 @@ is cut, and reads *Unreleased* until then.
   service's rate limits: each polls remote state every one to three minutes at an interval of its own, one watcher
   watches one thing, and a refusal for the limit is no result. A session following an earlier release polls that way,
   `gh run watch` only with `--interval 60` or more.
+- [`actions/reach`](actions/reach/action.yml) works out which of a workflow's parts a change reaches, counting from
+  the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it.
 
 ## `1.0.0-preview.7`
 

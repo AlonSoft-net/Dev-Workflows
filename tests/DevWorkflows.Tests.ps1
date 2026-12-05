@@ -94,6 +94,43 @@ function New-TestRepository {
     [pscustomobject]@{ Directory = $directory; Remote = $remote; Clone = $clone; First = $first }
 }
 
+# Runs the reach action's script in a clone for an event, with gh answering the workflow's runs from $global:ReachRuns,
+# and returns the commit it counted from and the parts it reached.
+function Invoke-Reach {
+    param([string] $Clone, [string] $EventName, [string] $Ref, [string] $Commit)
+
+    function global:gh {
+        $global:LASTEXITCODE = 0
+        @{ workflow_runs = @($global:ReachRuns) } | ConvertTo-Json -Depth 5 -Compress
+    }
+
+    $outputPath = Join-Path $scratch "reach-$([guid]::NewGuid().ToString('N'))"
+    $saved = @{ GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY }
+    $env:GITHUB_OUTPUT = $outputPath
+    $env:GITHUB_STEP_SUMMARY = $null
+    Push-Location -LiteralPath $Clone
+
+    try {
+        $null = & (Join-Path $root 'actions' 'reach' 'Get-Reach.ps1') -Parts "documents: docs/* *.md`ncode: src/*`nbuild: build/*" -Repository 'sample-org/Sample' -Workflow 'ci.yml' -EventName $EventName -Ref $Ref -Commit $Commit 6>$null
+    }
+    finally {
+        Pop-Location
+        Remove-Item -Path Function:\gh
+
+        foreach ($name in $saved.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+        }
+    }
+
+    $values = @{}
+
+    foreach ($line in [System.IO.File]::ReadAllLines($outputPath)) {
+        $key, $value = $line -split '=', 2
+        $values[$key] = $value
+    }
+
+    [pscustomobject]@{ Base = $values['base']; Parts = ($values['parts'] | ConvertFrom-Json -AsHashtable) }
+}
 # The cases' git reads a configuration of their own, rather than the machine's.
 $gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
@@ -723,6 +760,83 @@ jobs:
         $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
 
         if ($marker['release'] -cne $release) { "-Force left the marker at $($marker['release'])" }
+    }
+
+    'a workflow''s parts are read one a line, and a line that isn''t a part is refused' = {
+        $parts = Read-ReachPart -Text "# the parts`n`ndocuments: docs/* *.md`ncode:src/*  tests/*"
+
+        if (($parts.Keys -join ',') -cne 'documents,code') { "the parts read as $($parts.Keys -join ',')" }
+        elseif (($parts['code'] -join ',') -cne 'src/*,tests/*') { "a part's patterns read as $($parts['code'] -join ',')" }
+
+        foreach ($text in 'documents', "code: src/*`ncode: tests/*", '# no part', ': src/*') {
+            $refused = try { $null = Read-ReachPart -Text $text } catch { $_.Exception.Message }
+            if (-not $refused) { "'$text' was read as parts" }
+        }
+
+        $reached = Get-ReachedPart -Parts $parts -File 'src/deep/folder/file.cs', 'README.md'
+        $missed = Get-ReachedPart -Parts $parts -File 'SRC/file.cs', 'build/out.txt'
+
+        if (-not $reached['code'] -or -not $reached['documents']) { 'a pattern''s * didn''t cross folders' }
+        if ($missed['code'] -or $missed['documents']) { 'a file reached a part its patterns don''t match, as their case differs' }
+    }
+
+    'a change reaches the parts its files match, counted from the newest commit the workflow passed on that it holds' = {
+        $repository = New-TestRepository -Name 'reach'
+        $clone = $repository.Clone
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src')
+        $passed = New-TestCommit -Path $clone -Name 'docs/old'
+        $failed = New-TestCommit -Path $clone -Name 'src/code'
+        $latest = New-TestCommit -Path $clone -Name 'docs/new'
+        $at = { param($Minutes) [datetimeoffset]::new(2026, 12, 5, 12, 0, 0, [timespan]::Zero).AddMinutes($Minutes).ToString('o') }
+        $run = { param($Commit, $Conclusion, $Event, $Minutes) [pscustomobject]@{ head_sha = $Commit; conclusion = $Conclusion; event = $Event; created_at = (& $at $Minutes) } }
+
+        # A run the repository holds no commit of, a pull request's run on the latest commit, and a failed run, newer
+        # than the commit the workflow last passed on.
+        $global:ReachRuns = @(
+            (& $run ('f' * 40) 'success' 'push' 40)
+            (& $run $latest 'success' 'pull_request' 30)
+            (& $run $failed 'failure' 'push' 20)
+            (& $run $passed 'success' 'push' 10)
+        )
+        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $latest
+
+        if ($answer.Base -cne $passed) { "the change was counted from $($answer.Base), where $passed was the newest commit passed on" }
+        if (($answer.Parts.Keys | ForEach-Object { "${_}:$($answer.Parts[$_])" }) -join ',' -cne 'documents:True,code:True,build:False') { "the parts reached read as $($answer.Parts | ConvertTo-Json -Compress)" }
+
+        $global:ReachRuns = @((& $run $failed 'success' 'push' 20), (& $run $passed 'success' 'push' 10))
+        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $latest
+
+        if ($answer.Base -cne $failed -or $answer.Parts['code'] -or -not $answer.Parts['documents']) { "a change of documents alone read as $($answer.Parts | ConvertTo-Json -Compress), from $($answer.Base)" }
+    }
+
+    'a run reaches every part where dispatched, on a full branch, with no commit passed on, or with its workflow changed; a schedule on one reaches none' = {
+        $repository = New-TestRepository -Name 'reach-all'
+        $clone = $repository.Clone
+        $passed = $repository.First
+        $global:ReachRuns = @([pscustomobject]@{ head_sha = $passed; conclusion = 'success'; event = 'push'; created_at = '2026-12-05T12:00:00Z' })
+
+        foreach ($case in @(
+                @{ Name = 'a dispatched run'; Event = 'workflow_dispatch'; Ref = 'refs/heads/dev'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push to candidate'; Event = 'push'; Ref = 'refs/heads/candidate'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push to a branch the workflow never passed on'; Event = 'push'; Ref = 'refs/heads/dev'; Runs = @(); All = $true }
+                @{ Name = 'a scheduled run on the commit it passed on'; Event = 'schedule'; Ref = 'refs/heads/dev'; Runs = $global:ReachRuns; All = $false }
+            )) {
+            $global:ReachRuns = $case.Runs
+            $answer = Invoke-Reach -Clone $clone -EventName $case.Event -Ref $case.Ref -Commit $passed
+            $values = @($answer.Parts.Values | Sort-Object -Unique)
+
+            if ($values.Count -ne 1 -or $values[0] -ne $case.All) { "$($case.Name) reached $($answer.Parts | ConvertTo-Json -Compress)" }
+            if ($case.All -and $answer.Base) { "$($case.Name) was counted from $($answer.Base)" }
+        }
+
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'ci.yml'), 'name: CI')
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/ci.yml'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'workflow'
+        $workflowChange = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $workflowChange
+
+        if (@($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0 -or $answer.Base) { "a change to the workflow's own file reached $($answer.Parts | ConvertTo-Json -Compress)" }
     }
 }
 
