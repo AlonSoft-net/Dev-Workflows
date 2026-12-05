@@ -161,6 +161,7 @@ function Invoke-SetRuleset {
     $directory = Join-Path $scratch "rulesets-$([guid]::NewGuid().ToString('N'))"
     $null = New-Item -ItemType Directory -Path $directory
     $saved = @{ RULESET_RESPONSES = $env:RULESET_RESPONSES; RULESET_CALLS = $env:RULESET_CALLS }
+    $savedCode = $global:LASTEXITCODE
     $env:RULESET_RESPONSES = Join-Path $directory 'responses.json'
     $env:RULESET_CALLS = Join-Path $directory 'calls.log'
     [System.IO.File]::WriteAllText($env:RULESET_RESPONSES, ($Responses | ConvertTo-Json -Depth 5))
@@ -186,6 +187,8 @@ function Invoke-SetRuleset {
         foreach ($name in $saved.Keys) {
             [Environment]::SetEnvironmentVariable($name, $saved[$name])
         }
+
+        $global:LASTEXITCODE = $savedCode
     }
 
     $calls = @(Get-Content -LiteralPath (Join-Path $directory 'calls.log') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })

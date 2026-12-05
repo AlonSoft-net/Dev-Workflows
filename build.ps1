@@ -191,3 +191,6 @@ if ($problems.Count -gt 0) {
 }
 
 Write-Host 'The gate passed.'
+
+# The gate's own result, whatever exit code a case's commands left behind.
+exit 0
