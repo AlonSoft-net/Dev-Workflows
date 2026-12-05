@@ -43,7 +43,7 @@ its full gate passed on: a daily build from the nightly run's, and a monthly or 
 
 | Kind | Version | Published to | Supported |
 | --- | --- | --- | --- |
-| [Daily](#daily) | The release in development's, as `1.3.0-daily.20261205` | The project's GitHub feed alone | Never |
+| [Daily](#daily) | The release in development's, as `1.3.0-daily.20261205.17` | The project's GitHub feed alone | Never |
 | [Monthly](#monthly) | The release's, by the [stages](#stages) | The public registries | Until the next month's release |
 | [Long-term](#long-term) | One monthly release a year, then its patches | The public registries | Two years |
 
@@ -54,10 +54,12 @@ when the maintainer decides. It can publish daily builds sooner, since a daily b
 
 A daily build is a pre-release made from the nightly run, where `dev` moved since it last passed and the run passed.
 
-- **Its version is the release in development's, without its pre-release identifier, followed by `-daily.` and the
-  run's UTC date,** as `1.3.0-daily.20261205` while `1.3.0-preview.2` is declared. Pre-release identifiers of letters
-  sort alphabetically, and every pre-release sorts below its release, so `daily` sorts below `preview` and `rc`, in
-  Semantic Versioning, npm and NuGet alike, NuGet comparing them without regard to case. A daily build of `1.3.0`
+- **Its version is the release in development's, without its pre-release identifier, followed by `-daily.`, the
+  run's UTC date and the run's number,** as `1.3.0-daily.20261205.17` while `1.3.0-preview.2` is declared. Pre-release
+  identifiers of letters sort alphabetically, and every pre-release sorts below its release, so `daily` sorts below
+  `preview` and `rc`, in Semantic Versioning, npm and NuGet alike, NuGet comparing them without regard to case.
+  Identifiers of digits compare as numbers, so a second build of the same day gets a version of its own, sorting
+  above the first, as `.10` sorts above `.9`. A daily build of `1.3.0`
   stays below every pre-release and release of `1.3.0`, so a consumer that pins a version never takes one by accident.
 - **It's published to the project's GitHub feed alone,** never to nuget.org or npm's public registry, and on npm under
   the dist-tag `daily`, never `latest`.

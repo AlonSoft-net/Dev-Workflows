@@ -1,5 +1,5 @@
 name: Daily build
-description: Packs the release in development as a daily build, X.Y.Z-daily.YYYYMMDD, and publishes it to the repository owner's GitHub feed alone. A nightly workflow calls it once its run passed where dev moved.
+description: Packs the release in development as a daily build, X.Y.Z-daily.YYYYMMDD.N with N the run's number, publishes it to the repository owner's GitHub feed alone, and reports a package the feed already held as skipped. A nightly workflow calls it once its run passed where dev moved.
 
 inputs:
   version-command:
@@ -36,7 +36,9 @@ runs:
         PACK_COMMAND: ${{ inputs.pack-command }}
         DAILY_NUGET: ${{ inputs.nuget }}
         DAILY_NPM: ${{ inputs.npm }}
+        DAILY_NUMBER: ${{ github.run_number }}
       run: >-
         & (Join-Path $env:GITHUB_ACTION_PATH 'Publish-DailyBuild.ps1') -Owner $env:GITHUB_REPOSITORY_OWNER
         -VersionCommand $env:VERSION_COMMAND -PackCommand $env:PACK_COMMAND -Token $env:DAILY_TOKEN
         -NuGet ($env:DAILY_NUGET -eq 'true') -Npm ($env:DAILY_NPM -eq 'true')
+        -Number $env:DAILY_NUMBER

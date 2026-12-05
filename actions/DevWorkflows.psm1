@@ -322,6 +322,14 @@ function Get-PublicationOrder {
     }
 }
 
+# Whether a push's output says the feed already held the version, as a feed answers a version it holds with a conflict:
+# a warning where the push skips duplicates, an error where it doesn't.
+function Test-DuplicatePush {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Output)
+
+    ($Output -join "`n") -match '(?i)\bconflict\b|already exists|cannot publish over|EPUBLISHCONFLICT'
+}
+
 # Whether an ecosystem's public registry holds a version of a package.
 function Test-FeedVersion {
     param(
@@ -1145,16 +1153,21 @@ function Test-HistoryLink {
 }
 
 # The version of a daily build of the release in development: its version without a pre-release identifier, followed
-# by -daily. and the build's UTC date, as 1.3.0-daily.20261205. It sorts below every pre-release and release of that
-# version, in Semantic Versioning, npm and NuGet alike, since daily precedes preview and rc.
+# by -daily., the build's UTC date and the run's number, as 1.3.0-daily.20261205.17. Numeric identifiers compare as
+# numbers, so a later run of the same day sorts above an earlier one, and the build sorts below every pre-release and
+# release of that version, in Semantic Versioning, npm and NuGet alike, since daily precedes preview and rc.
 function Get-DailyVersion {
-    param([Parameter(Mandatory)] [string] $Version, [Parameter(Mandatory)] [datetimeoffset] $Date)
+    param(
+        [Parameter(Mandatory)] [string] $Version,
+        [Parameter(Mandatory)] [datetimeoffset] $Date,
+        [Parameter(Mandatory)] [ValidateRange(1, [int]::MaxValue)] [int] $Number
+    )
 
     if (-not (Test-VersionRule -Version $Version)) {
         throw "$Version isn't a version by the version rules, so a daily build can't follow it."
     }
 
-    "$($Version -replace '-.*$', '')-daily.$($Date.UtcDateTime.ToString('yyyyMMdd', [cultureinfo]::InvariantCulture))"
+    "$($Version -replace '-.*$', '')-daily.$($Date.UtcDateTime.ToString('yyyyMMdd', [cultureinfo]::InvariantCulture)).$Number"
 }
 
 # The problems with a daily build's packages: each that doesn't carry the daily version, which a daily build never
@@ -1834,8 +1847,8 @@ function Test-Machine {
 
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
-    Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
-    Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun,
-    Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine, Read-ReachPart,
-    Test-BranchPattern, Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary,
-    Compare-Ruleset, Test-DocumentLink, Get-DailyVersion, Test-DailyPackage, Test-LineVersion
+    Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput,
+    Get-ReleaseStep, Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult,
+    Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine,
+    Read-ReachPart, Test-BranchPattern, Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition,
+    Format-RulesetSummary, Compare-Ruleset, Test-DocumentLink, Get-DailyVersion, Test-DailyPackage, Test-LineVersion

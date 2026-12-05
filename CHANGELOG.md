@@ -8,7 +8,7 @@ is cut, and reads *Unreleased* until then.
 *Unreleased*
 
 - [Kinds of release](docs/versions.md#kinds-of-release): a daily build of the release in development,
-  `X.Y.Z-daily.YYYYMMDD`, published to the project's GitHub feed alone and never supported; the monthly release on
+  `X.Y.Z-daily.YYYYMMDD.N`, published to the project's GitHub feed alone and never supported; the monthly release on
   the public registries, supported until the next month's; and once a year a long-term release, whose line takes
   backported fixes of security issues and of bugs that break a consumer for two years, on a branch of its own,
   `release/X.Y`, where a push runs CI's full gate. A project following an earlier release takes up the monthly and
@@ -17,7 +17,9 @@ is cut, and reads *Unreleased* until then.
 - [`actions/reach`](README.md#the-checks) reads its `full-branches` as patterns, as GitHub's branch filters do, and
   by default a push to `candidate`, to an integration branch or to a long-term line's branch reaches every part.
 - [`actions/daily-build`](README.md#the-checks) packs the release in development as a daily build from the nightly
-  run that passed, and publishes it to the owner's GitHub feed alone, refusing a package at any other version.
+  run that passed, its version numbered by the run, and publishes it to the owner's GitHub feed alone, refusing a
+  package at any other version. It reports a package the feed already held as skipped, and a run that published
+  nothing new as such.
 - `commands/New-Release.ps1` and the release check release a long-term line's patch from its branch, its tag alone
   pushed, as [Releases](docs/releases.md#long-term-patches) sets out.
 - The [rulesets](README.md#the-rulesets-command) cover each long-term line's `release/X.Y` beside `dev`, `candidate`

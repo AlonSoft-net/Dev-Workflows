@@ -83,6 +83,30 @@ function New-TestNuGetPackage {
 
     $path
 }
+# Writes an npm package holding only its package.json, of a name and a version, and returns its path, named as npm pack
+# names it.
+function New-TestNpmPackage {
+    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Id, [Parameter(Mandatory)] [string] $Version)
+
+    $null = New-Item -ItemType Directory -Force -Path $Directory
+    $path = Join-Path $Directory "$($Id.TrimStart('@').Replace('/', '-'))-$Version.tgz"
+    $tarball = [System.IO.File]::Create($path)
+    $gzip = [System.IO.Compression.GZipStream]::new($tarball, [System.IO.Compression.CompressionMode]::Compress)
+    $tar = [System.Formats.Tar.TarWriter]::new($gzip)
+
+    try {
+        $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, 'package/package.json')
+        $entry.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes("{ `"name`": `"$Id`", `"version`": `"$Version`" }"))
+        $tar.WriteEntry($entry)
+    }
+    finally {
+        $tar.Dispose()
+        $gzip.Dispose()
+        $tarball.Dispose()
+    }
+
+    $path
+}
 # Runs git in a repository the cases made, and fails the case where git fails.
 function Invoke-TestGit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
@@ -1057,46 +1081,46 @@ jobs:
         if (@($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0 -or $answer.Base) { "a change to the workflow's own file reached $($answer.Parts | ConvertTo-Json -Compress)" }
     }
 
-    'a daily build''s version follows the release in development, below its every pre-release and release' = {
+    'a daily build''s version follows the release in development and the run, below its every pre-release and release' = {
         $date = [datetimeoffset]::new(2026, 12, 5, 23, 30, 0, [timespan]::FromHours(-3))
 
         foreach ($declared in '1.3.0', '1.3.0-preview.2', '1.3.0-rc.1') {
-            $daily = Get-DailyVersion -Version $declared -Date $date
-            if ($daily -cne '1.3.0-daily.20261206') { "$declared's daily build read as $daily, where the UTC date is the 6th" }
+            $daily = Get-DailyVersion -Version $declared -Date $date -Number 17
+            if ($daily -cne '1.3.0-daily.20261206.17') { "$declared's daily build read as $daily, where the UTC date is the 6th and the run the 17th" }
         }
 
-        $ascending = '1.2.9', '1.3.0-daily.20261205', '1.3.0-daily.20261206', '1.3.0-preview.1', '1.3.0-rc.1', '1.3.0'
+        $ascending = '1.2.9', '1.3.0-daily.20261205.9', '1.3.0-daily.20261205.10', '1.3.0-daily.20261206.1', '1.3.0-preview.1', '1.3.0-rc.1', '1.3.0'
 
         for ($index = 0; $index -lt $ascending.Count - 1; $index++) {
             if ((Compare-Version -Left $ascending[$index] -Right $ascending[$index + 1]) -ne -1) { "$($ascending[$index]) didn't sort below $($ascending[$index + 1])" }
         }
 
-        $refused = try { $null = Get-DailyVersion -Version '1.3' -Date $date } catch { $_.Exception.Message }
+        $refused = try { $null = Get-DailyVersion -Version '1.3' -Date $date -Number 17 } catch { $_.Exception.Message }
         if (-not $refused) { 'a daily build followed a version the version rules refuse' }
 
         $directory = Join-Path $scratch 'daily-packages'
-        $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Core' -Version '1.3.0-daily.20261206'
+        $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Core' -Version '1.3.0-daily.20261206.17'
 
-        if (@(Test-DailyPackage -Directory $directory -Version '1.3.0-daily.20261206').Count -gt 0) { 'a package at the daily version was refused' }
+        if (@(Test-DailyPackage -Directory $directory -Version '1.3.0-daily.20261206.17').Count -gt 0) { 'a package at the daily version was refused' }
 
         $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Ui' -Version '1.3.0'
-        $problems = @(Test-DailyPackage -Directory $directory -Version '1.3.0-daily.20261206')
+        $problems = @(Test-DailyPackage -Directory $directory -Version '1.3.0-daily.20261206.17')
 
-        if (($problems -join '; ') -cne 'Sample.Ui is 1.3.0, not the daily version 1.3.0-daily.20261206') { "a package at a release's version read as: $($problems -join '; ')" }
+        if (($problems -join '; ') -cne 'Sample.Ui is 1.3.0, not the daily version 1.3.0-daily.20261206.17') { "a package at a release's version read as: $($problems -join '; ')" }
     }
 
     'a daily build publishes its own version alone, to the owner''s GitHub feed' = {
         $directory = Join-Path $scratch 'daily-build'
-        $daily = New-TestNuGetPackage -Directory (Join-Path $directory 'daily') -Id 'Sample.Core' -Version '1.3.0-daily.20261205'
+        $daily = New-TestNuGetPackage -Directory (Join-Path $directory 'daily') -Id 'Sample.Core' -Version '1.3.0-daily.20261205.17'
         $release = New-TestNuGetPackage -Directory (Join-Path $directory 'release') -Id 'Sample.Core' -Version '1.3.0'
         $script = Join-Path $root 'actions' 'daily-build' 'Publish-DailyBuild.ps1'
         $savedTemp = $env:RUNNER_TEMP
         $env:RUNNER_TEMP = $directory
 
         try {
-            $published = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$daily'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            $published = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$daily'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
             $publishedCode = $LASTEXITCODE
-            $refused = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$release'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            $refused = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$release'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
             $refusedCode = $LASTEXITCODE
         }
         finally {
@@ -1104,9 +1128,55 @@ jobs:
         }
 
         if ($publishedCode -ne 0) { "the daily build failed: $published" }
-        elseif ($published -notmatch 'Push Sample\.Core 1\.3\.0-daily\.20261205.*https://nuget\.pkg\.github\.com/sample-org/index\.json') { "the daily build didn't describe pushing its package to the owner's feed: $published" }
+        elseif ($published -notmatch 'Push Sample\.Core 1\.3\.0-daily\.20261205\.17.*https://nuget\.pkg\.github\.com/sample-org/index\.json') { "the daily build didn't describe pushing its package to the owner's feed: $published" }
         if ($published -match 'nuget\.org|registry\.npmjs\.org') { 'the daily build named a public registry' }
-        if ($refusedCode -eq 0 -or $refused -notmatch 'Refused: The daily build 1\.3\.0-daily\.20261205 publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
+        if ($refusedCode -eq 0 -or $refused -notmatch 'Refused: The daily build 1\.3\.0-daily\.20261205\.17 publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
+    }
+
+    'a daily build reports a package the feed already held as skipped, and a run that published nothing new says so' = {
+        $directory = Join-Path $scratch 'daily-held'
+        $packed = Join-Path $directory 'packed'
+        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Core' -Version '1.3.0-daily.20261205.17'
+        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Ui' -Version '1.3.0-daily.20261205.17'
+        $null = New-TestNpmPackage -Directory $packed -Id '@sample/web' -Version '1.3.0-daily.20261205.17'
+        $script = Join-Path $root 'actions' 'daily-build' 'Publish-DailyBuild.ps1'
+
+        # The feeds, as a PowerShell of its own reads them: each package DAILY_HELD names is held already, and a push of
+        # it answers as each feed answers a version it holds.
+        $feeds = @'
+function global:dotnet {
+    $global:LASTEXITCODE = 0
+    if ($env:DAILY_HELD -split ',' -ccontains [System.IO.Path]::GetFileName($args[2])) { 'warn : Response status code does not indicate success: 409 (Conflict).' } else { 'Your package was pushed.' }
+}
+function global:npm {
+    $global:LASTEXITCODE = 0
+    if ($env:DAILY_HELD -split ',' -ccontains [System.IO.Path]::GetFileName($args[1])) { $global:LASTEXITCODE = 1; 'npm error 409 Conflict - PUT https://npm.pkg.github.com/@sample%2fweb - Cannot publish over existing version' } else { '+ @sample/web@1.3.0-daily.20261205.17' }
+}
+'@ + "`n& '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -Path ''$packed/*'' -Destination `$env:DAILY_PACKAGES' -Token none -Npm:`$true -Date 2026-12-05T12:00:00Z -Number 17; exit `$LASTEXITCODE"
+        $saved = @{ RUNNER_TEMP = $env:RUNNER_TEMP; DAILY_HELD = $env:DAILY_HELD }
+        $env:RUNNER_TEMP = $directory
+
+        try {
+            $env:DAILY_HELD = 'Sample.Core.1.3.0-daily.20261205.17.nupkg'
+            $some = (& $pwsh -NoProfile -NonInteractive -Command $feeds 2>&1) -join "`n"
+            $someCode = $LASTEXITCODE
+            $env:DAILY_HELD = 'Sample.Core.1.3.0-daily.20261205.17.nupkg,Sample.Ui.1.3.0-daily.20261205.17.nupkg,sample-web-1.3.0-daily.20261205.17.tgz'
+            $none = (& $pwsh -NoProfile -NonInteractive -Command $feeds 2>&1) -join "`n"
+            $noneCode = $LASTEXITCODE
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+
+        if ($someCode -ne 0) { "a build the feed held part of failed: $some" }
+        if ($some -notmatch 'Skipped Sample\.Core 1\.3\.0-daily\.20261205\.17: https://nuget\.pkg\.github\.com/sample-org/index\.json already holds it' -or $some -match 'Pushed Sample\.Core') { "a package the feed held wasn't reported as skipped: $some" }
+        if ($some -notmatch 'Pushed Sample\.Ui 1\.3\.0-daily\.20261205\.17' -or $some -notmatch 'Published @sample/web 1\.3\.0-daily\.20261205\.17') { "a package the feed lacked wasn't reported as published: $some" }
+        if ($some -notmatch 'The daily build 1\.3\.0-daily\.20261205\.17 published 2 new packages, and skipped 1 the feeds already held') { "the build didn't say what it published: $some" }
+        if ($noneCode -ne 0) { "a build the feed held whole failed: $none" }
+        if ($none -match 'Pushed |Published @' -or $none -notmatch 'Skipped @sample/web 1\.3\.0-daily\.20261205\.17: https://npm\.pkg\.github\.com already holds it') { "a build the feed held whole reported a package as published: $none" }
+        if ($none -notmatch 'The daily build 1\.3\.0-daily\.20261205\.17 published nothing new: the feeds already held all 3 of its packages') { "a build that published nothing new didn't say so: $none" }
     }
 
     'a long-term line''s patch follows every release of its line, and nothing else does' = {
