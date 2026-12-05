@@ -1042,9 +1042,9 @@ jobs:
         $env:RUNNER_TEMP = $directory
 
         try {
-            $published = (& $pwsh -NoProfile -NonInteractive -Command "& '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$daily'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -WhatIf" 2>&1) -join "`n"
+            $published = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$daily'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
             $publishedCode = $LASTEXITCODE
-            $refused = (& $pwsh -NoProfile -NonInteractive -Command "& '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$release'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -WhatIf" 2>&1) -join "`n"
+            $refused = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$release'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
             $refusedCode = $LASTEXITCODE
         }
         finally {
@@ -1054,7 +1054,7 @@ jobs:
         if ($publishedCode -ne 0) { "the daily build failed: $published" }
         elseif ($published -notmatch 'Push Sample\.Core 1\.3\.0-daily\.20261205.*https://nuget\.pkg\.github\.com/sample-org/index\.json') { "the daily build didn't describe pushing its package to the owner's feed: $published" }
         if ($published -match 'nuget\.org|registry\.npmjs\.org') { 'the daily build named a public registry' }
-        if ($refusedCode -eq 0 -or $refused -notmatch 'publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
+        if ($refusedCode -eq 0 -or $refused -notmatch 'Refused: The daily build 1\.3\.0-daily\.20261205 publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
     }
 
     'a long-term line''s patch follows every release of its line, and nothing else does' = {
