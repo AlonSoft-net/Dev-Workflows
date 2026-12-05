@@ -949,6 +949,45 @@ jobs:
         if (@($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0 -or $answer.Base) { "a change to the workflow's own file reached $($answer.Parts | ConvertTo-Json -Compress)" }
     }
 
+    'every document''s links and anchors resolve, a broken one is named, and a pinned document links at its release alone' = {
+        $directory = Join-Path $scratch 'documents'
+        $fence = '`' * 3
+
+        foreach ($folder in 'docs', 'instructions', (Join-Path 'node_modules' 'package')) {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), "# Guide`n`n## Using it`n`n## Using it`n`n<a id=`"kept`"></a>`n")
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
+                    '[a](guide.md#using-it) [b](guide.md#using-it-1) [c](guide.md#kept) [d](docs) [e](https://example.com/x)'
+                    '[f](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#using-it) [g](https://github.com/sample-org/sample/blob/v0.9.0/missing.md)'
+                    'An example, `[x](nothing.md)`, is text.'
+                    $fence, '[y](nothing.md)', $fence
+                    '[broken](missing.md) [anchor](guide.md#no-such) [release](https://github.com/sample-org/sample/blob/v1.0.0/missing.md)'
+                ) -join "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $directory 'instructions' 'rules.md'), '[older](https://github.com/sample-org/sample/blob/v0.9.0/guide.md) [held](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#kept)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'node_modules' 'package' 'notes.md'), '[elsewhere](nothing.md)')
+
+        $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample' -Release 'v1.0.0' -PinnedPath 'instructions'
+        $expected = @(
+            'README.md links to missing.md, and missing.md doesn''t exist'
+            'README.md links to guide.md#no-such, and its document doesn''t have a heading or id #no-such'
+            'README.md links to https://github.com/sample-org/sample/blob/v1.0.0/missing.md, and missing.md doesn''t exist'
+            'instructions/rules.md links to https://github.com/sample-org/sample/blob/v0.9.0/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
+        )
+
+        if ($result.Documents -ne 3) { "$($result.Documents) documents were checked, where node_modules' is left out of three" }
+        if ($result.Links -ne 12) { "$($result.Links) links were counted, where twelve outside code are given" }
+
+        foreach ($problem in $expected) {
+            if ($result.Problems -cnotcontains $problem) { "the problem wasn't named: $problem" }
+        }
+
+        foreach ($problem in $result.Problems) {
+            if ($expected -cnotcontains $problem) { "a link that resolves was named: $problem" }
+        }
+    }
+
     'the ruleset definitions require the project''s own checks, and a repository under a user is bypassed by its admins' = {
         $organization = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion')
         $user = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion' -OwnerType User)

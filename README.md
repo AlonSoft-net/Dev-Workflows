@@ -134,6 +134,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.9/actions/DevWorkflows.psm1
 | `Start-VisibleRun` | Runs a long command in a window of its own, titled with what it is, showing its output as it comes. The output is kept in a log, and the exit code is written beside it, as the log's path with `.exit` added, when the window closes |
 | `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends |
 | `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
+| `Test-DocumentLink` | Checks every Markdown document under a root: each relative link names a file that exists, each anchor a heading or an id its document holds, and each link into the repository at a release resolves, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the commit the integration run passed on, once the branch is at that commit and holds `dev`, and removes the branch |
@@ -163,8 +164,8 @@ A machine keeps what Dev Workflows needs beside its projects in one folder under
 
 ## The checks
 
-Dev Workflows ships the step that works out what a change reaches, the promotion check, the release check, and the
-steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev Workflows release it
+Dev Workflows ships the step that works out what a change reaches, the documents' check, the promotion check, the
+release check, and the steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev Workflows release it
 follows, with the version in a comment beside it:
 
 ```yaml
@@ -174,6 +175,7 @@ follows, with the version in a comment beside it:
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
 | [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only [where the change reaches it](docs/verification.md#each-job-runs-where-a-change-reaches-it). A run that checks another commit than its own, as a scheduled run checking `dev` does, names it and its ref as the `commit` and `ref` inputs, and the action records it for a later run to [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved) |
+| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out | Checks that every Markdown document's relative links and anchors resolve, and each link into the repository at the release given; a document in a folder it names as pinned links at that release alone |
 | [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |

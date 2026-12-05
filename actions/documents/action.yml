@@ -1,0 +1,29 @@
+name: Documents
+description: Checks that every Markdown document's relative links and anchors resolve, and each link into the repository at the release its documents are pinned to.
+
+inputs:
+  release:
+    description: The tag a link into the repository is checked at, as a relative link is, such as v1.0.0-preview.9; empty checks none.
+    default: ''
+  pinned:
+    description: The folders, separated by spaces, whose documents link into the repository at that release alone, as documents read where they're installed do.
+    default: ''
+  exclude:
+    description: The folders, separated by spaces, whose documents aren't checked, at any depth.
+    default: .git .sandbox node_modules
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Check the documents' links
+      shell: pwsh
+      env:
+        DOCUMENTS_RELEASE: ${{ inputs.release }}
+        DOCUMENTS_PINNED: ${{ inputs.pinned }}
+        DOCUMENTS_EXCLUDE: ${{ inputs.exclude }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Test-Document.ps1') -Root $env:GITHUB_WORKSPACE
+        -Repository $env:GITHUB_REPOSITORY -Release $env:DOCUMENTS_RELEASE
+        -PinnedPath @($env:DOCUMENTS_PINNED -split '\s+' | Where-Object { $_ })
+        -Exclude @($env:DOCUMENTS_EXCLUDE -split '\s+' | Where-Object { $_ })

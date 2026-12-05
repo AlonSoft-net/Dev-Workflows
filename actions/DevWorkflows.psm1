@@ -897,6 +897,161 @@ function Compare-Ruleset {
         "it's bypassed by $(if ($haveActors) { $haveActors -join ', ' } else { 'nobody' }) rather than $(if ($wantActors) { $wantActors -join ', ' } else { 'nobody' })"
     }
 }
+# The lines of a Markdown document outside its fenced code blocks, which hold neither headings nor links.
+function Get-ProseLine {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $fenced = $false
+
+    foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+        if ($line -match '^\s*(```|~~~)') {
+            $fenced = -not $fenced
+        }
+        elseif (-not $fenced) {
+            $line
+        }
+    }
+}
+
+# The anchors GitHub gives a Markdown document: each heading's slug, numbered from the second time it repeats, and
+# each explicit id.
+function Get-MarkdownAnchor {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $anchors = [System.Collections.Generic.HashSet[string]]::new()
+    $repeats = @{}
+
+    foreach ($line in Get-ProseLine -Path $Path) {
+        if ($line -match '^#{1,6}\s+(.+?)\s*#*\s*$') {
+            $text = $Matches[1] -replace '\[([^\]]*)\]\([^)]*\)', '$1'
+            $slug = ($text.ToLowerInvariant() -replace '[^\p{L}\p{Mn}\p{Nd}\p{Pc} -]', '') -replace ' ', '-'
+            $count = if ($repeats.ContainsKey($slug)) { $repeats[$slug] } else { 0 }
+            $repeats[$slug] = $count + 1
+            $null = $anchors.Add($(if ($count -eq 0) { $slug } else { "$slug-$count" }))
+        }
+
+        foreach ($match in [regex]::Matches($line, '<a\s+(?:id|name)="([^"]+)"')) {
+            $null = $anchors.Add($match.Groups[1].Value)
+        }
+    }
+
+    , $anchors
+}
+
+function Test-DocumentLink {
+    <#
+    .SYNOPSIS
+    Checks that every Markdown document's links and anchors resolve: the documents found, the links they give, and
+    each problem.
+
+    .DESCRIPTION
+    Reads each Markdown document under the root, past the folders excluded, outside its fenced code blocks and its
+    inline code, and checks each link it gives:
+
+    - A relative link names a file or a folder that exists, and an anchor in it names a heading or an id its
+      document holds, as GitHub gives them.
+    - A link into the repository at the release given, as https://github.com/<repository>/blob/<release>/<path>, is
+      checked as a relative link is. A document in a pinned folder, one read where it's installed rather than in the
+      repository, links into the repository at that release alone.
+    - Any other address is left alone.
+
+    .PARAMETER Root
+    The repository's root.
+
+    .PARAMETER Repository
+    The repository, as owner/name, whose links at the release are checked.
+
+    .PARAMETER Release
+    The tag a link into the repository is checked at, such as v1.0.0-preview.1; empty checks none.
+
+    .PARAMETER PinnedPath
+    The folders, relative to the root, whose documents link into the repository at the release alone.
+
+    .PARAMETER Exclude
+    The folders whose documents aren't checked, at any depth.
+
+    .EXAMPLE
+    (Test-DocumentLink -Root . -Repository <owner>/<repository> -Release v1.0.0-preview.1 -PinnedPath instructions).Problems
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $Root,
+        [string] $Repository = '',
+        [string] $Release = '',
+        [string[]] $PinnedPath = @(),
+        [string[]] $Exclude = @('.git', '.sandbox', 'node_modules')
+    )
+
+    $rootPath = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Root))
+    $problems = [System.Collections.Generic.List[string]]::new()
+    $anchorCache = @{}
+    $linkCount = 0
+    $pinned = @($PinnedPath | ForEach-Object { $_.Replace('\', '/').TrimEnd('/') + '/' })
+    $ownPattern = if ($Repository) { '^https://github\.com/' + [regex]::Escape($Repository) + '/blob/(?<ref>[^/#]+)/(?<path>[^#]*)(?:#(?<fragment>.*))?$' }
+
+    $documents = @(Get-ChildItem -LiteralPath $rootPath -Filter '*.md' -File -Recurse | Where-Object {
+            $folders = @([System.IO.Path]::GetRelativePath($rootPath, $_.FullName) -split '[\\/]' | Select-Object -SkipLast 1)
+            @($folders | Where-Object { $Exclude -contains $_ }).Count -eq 0
+        } | Sort-Object -Property FullName)
+
+    foreach ($document in $documents) {
+        $name = [System.IO.Path]::GetRelativePath($rootPath, $document.FullName).Replace('\', '/')
+        $isPinned = @($pinned | Where-Object { $name.StartsWith($_) }).Count -gt 0
+
+        foreach ($line in Get-ProseLine -Path $document.FullName) {
+            # A link written inside inline code is text, as an example address is.
+            $prose = $line -replace '`[^`]*`', ''
+
+            foreach ($match in [regex]::Matches($prose, '\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')) {
+                $target = $match.Groups[1].Value
+                $linkCount++
+                $own = if ($ownPattern) { [regex]::Match($target, $ownPattern, 'IgnoreCase') }
+
+                if ($own -and $own.Success) {
+                    if (-not $Release -or $own.Groups['ref'].Value -cne $Release) {
+                        if ($isPinned) {
+                            $problems.Add("$name links to $target, and a pinned document links into $Repository at its release, $Release, alone")
+                        }
+
+                        continue
+                    }
+
+                    $path = $own.Groups['path'].Value
+                    $fragment = $own.Groups['fragment'].Value
+                    $resolved = [System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($path))))
+                }
+                elseif ($target -match '^[a-z][a-z0-9+.-]*:') {
+                    continue
+                }
+                else {
+                    $path, $fragment = $target -split '#', 2
+                    $resolved = if ($path) {
+                        [System.IO.Path]::GetFullPath((Join-Path $document.DirectoryName ([uri]::UnescapeDataString($path))))
+                    }
+                    else {
+                        $document.FullName
+                    }
+                }
+
+                if (-not (Test-Path -LiteralPath $resolved)) {
+                    $problems.Add("$name links to $target, and $path doesn't exist")
+                }
+                elseif ($fragment -and $resolved.EndsWith('.md')) {
+                    if (-not $anchorCache.ContainsKey($resolved)) {
+                        $anchorCache[$resolved] = Get-MarkdownAnchor -Path $resolved
+                    }
+
+                    if (-not $anchorCache[$resolved].Contains($fragment)) {
+                        $problems.Add("$name links to $target, and its document doesn't have a heading or id #$fragment")
+                    }
+                }
+            }
+        }
+    }
+
+    [pscustomobject]@{ Documents = $documents.Count; Links = $linkCount; Problems = @($problems) }
+}
+
 # One check's result: whether it holds, and what it found.
 function New-CheckResult {
     param([Parameter(Mandatory)] [string] $Check, [Parameter(Mandatory)] [bool] $Holds, [Parameter(Mandatory)] [string] $Detail)
@@ -1513,4 +1668,5 @@ Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubAp
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
     Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun,
     Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine, Read-ReachPart,
-    Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset
+    Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset,
+    Test-DocumentLink
