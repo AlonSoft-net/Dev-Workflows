@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.10`
 
-*Unreleased*
+*December 5, 2026*
 
 - [Kinds of release](docs/versions.md#kinds-of-release): a daily build of the release in development,
   `X.Y.Z-daily.YYYYMMDD.N`, published to the project's GitHub feed alone and never supported; the monthly release on
