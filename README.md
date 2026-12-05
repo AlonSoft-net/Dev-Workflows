@@ -137,7 +137,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.9/actions/DevWorkflows.psm1
 | `Test-DocumentLink` | Checks every Markdown document under a root: each relative link names a file that exists, each anchor a heading or an id its document holds, and each link into the repository at a release resolves, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
-| `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the commit the integration run passed on, once the branch is at that commit and holds `dev`, and removes the branch |
+| `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, once the project's full workflow passed on it, as read from CI, and the branch holds `dev`, and removes the branch |
 
 - **The machine's run slots** are two lock files in `~/.dev-workflows/slots`, in the machine's
   [Dev Workflows home](#the-dev-workflows-home), which every project on the machine shares. A run holds its slot's

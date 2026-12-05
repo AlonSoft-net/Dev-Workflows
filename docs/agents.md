@@ -33,6 +33,7 @@ than retyping it, and gives the agent its items and what's already ruled out.
   items, never the whole gate.
 - **It proves each fix by a forced failure,** the failure seen before the fix and gone after it, as
   [Verification](verification.md#a-failure) sets out.
+
 - **A failure outside its items goes to the orchestrator,** with the probe that shows it, and is investigated apart,
   by another agent in a worktree of its own. It holds the agent's work only where it invalidates the agent's own
   checks.
@@ -84,10 +85,11 @@ branches from `dev` and names for the work it merges.
 2. Once its items are done and their checks pass, the agent rebases its branch onto the integration branch's tip,
    resolves its own conflicts, runs its checks again where the rebase changed what they read, and fast-forwards the
    integration branch to its head, before it reports.
-3. Once every agent's work is in, the [integration run](verification.md#the-integration-run) runs everything once
-   on the integration branch, on a quiet machine.
-4. `dev` fast-forwards to the integration branch only once the integration run passes. Where `dev` moved meanwhile,
-   the integration branch is rebased onto it and the run repeats.
+3. Once every agent's branch is on it, the integration branch is pushed, and the
+   [integration run](verification.md#the-integration-run) builds, tests and checks everything at once: the project's
+   full workflow on the branch, in CI, sharded.
+4. `dev` fast-forwards to the commit that run passed on, the branch's tip, only once it passes. Where `dev` moved
+   meanwhile, the integration branch is rebased onto it and pushed again, and the run repeats.
 
-A failure in the integration run is isolated in a [probe](verification.md#a-failure), never studied by running the
-whole suite again, and goes to the agent whose work it reaches.
+A failure in the integration run goes back to the agent whose change it reaches, reproduced in a
+[probe](verification.md#a-failure), and is never studied by running the run again.

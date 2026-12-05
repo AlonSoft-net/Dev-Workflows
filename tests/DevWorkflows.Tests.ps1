@@ -54,6 +54,16 @@ function Start-PowerShell {
     [System.Diagnostics.Process]::Start($info)
 }
 
+# Defines the gh command the integration cases read CI through: the full workflow passed on a push of each commit
+# $global:IntegrationPassed lists, in a run numbered 7.
+$useIntegrationGh = {
+    function global:gh {
+        $global:LASTEXITCODE = 0
+        $commit = if ("$($args[1])" -match 'head_sha=([0-9a-f]+)') { $Matches[1] } else { '' }
+        $runs = @(if ($global:IntegrationPassed -ccontains $commit) { @{ id = 7; head_sha = $commit; conclusion = 'success' } })
+        @{ workflow_runs = $runs } | ConvertTo-Json -Depth 5 -Compress
+    }
+}
 # Runs git in a repository the cases made, and fails the case where git fails.
 function Invoke-TestGit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
@@ -584,7 +594,7 @@ jobs:
         if ($taken -ne $PID) { "the next run didn't take slot 1: its holder read as $taken" }
     }
 
-    'an integration branch starts at dev''s tip, takes agents'' work, and lands the commit its run passed on' = {
+    'an integration branch starts at dev''s tip, takes agents'' work, and lands where CI''s full workflow passed on its pushed tip' = {
         $repository = New-TestRepository -Name 'integration'
         $started = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
 
@@ -597,41 +607,68 @@ jobs:
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '-b', 'feature/item', $agent, 'integration/work'
         $item = New-TestCommit -Path $agent -Name 'item'
         $null = Invoke-TestGit -Path $agent -Arguments 'push', '--quiet', '.', 'HEAD:integration/work'
+        $land = { try { $null = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone; $null } catch { $_.Exception.Message } }
 
-        $stale = try { $null = Complete-IntegrationBranch -Name 'work' -Commit $repository.First -Path $repository.Clone } catch { $_.Exception.Message }
-        $devAfterStale = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+        try {
+            . $useIntegrationGh
+            $global:IntegrationPassed = @($item)
+            $unpushed = & $land
 
-        if (-not $stale) { return 'a commit the branch had moved past landed' }
-        if ($devAfterStale -cne $repository.First) { "dev moved to $devAfterStale on a refused landing" }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
+            $global:IntegrationPassed = @($repository.First)
+            $unpassed = & $land
 
-        $landed = Complete-IntegrationBranch -Name 'work' -Commit $item -Path $repository.Clone
+            $global:IntegrationPassed = @($item)
+            $landed = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone
+        }
+        finally {
+            $global:IntegrationPassed = @()
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+        }
+
         $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
         $branches = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'integration/*'
+        $remoteBranches = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--list', 'integration/*'
 
-        if ($dev -cne $item -or $landed.Commit -cne $item -or $landed.Previous -cne $repository.First) { "dev is at $dev after landing $item, which was reported as $($landed | ConvertTo-Json -Compress)" }
-        if ($branches) { "the integration branch stayed: $branches" }
+        if ($unpushed -notmatch "isn't pushed") { "a branch CI never saw landed, or was refused as: $unpushed" }
+        if ($unpassed -notmatch "full.yml hasn't passed") { "a tip the full workflow didn't pass on landed, or was refused as: $unpassed" }
+        if ($dev -cne $item -or $landed.Commit -cne $item -or $landed.Previous -cne $repository.First -or $landed.Run -ne 7) { "dev is at $dev after landing $item, which was reported as $($landed | ConvertTo-Json -Compress)" }
+        if ($branches -or $remoteBranches) { "the integration branch stayed: $branches $remoteBranches" }
     }
 
-    'an integration branch doesn''t land once dev has moved past where it started' = {
+    'an integration branch doesn''t land where its pushed tip isn''t its own, or once dev has moved past where it started' = {
         $repository = New-TestRepository -Name 'integration-moved'
         $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'integration/work'
         $item = New-TestCommit -Path $repository.Clone -Name 'item'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
+        $later = New-TestCommit -Path $repository.Clone -Name 'later'
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach', 'dev'
+        $land = { try { $null = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone; $null } catch { $_.Exception.Message } }
 
-        $other = Join-Path $repository.Directory 'other'
-        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
-        $moved = New-TestCommit -Path $other -Name 'moved'
-        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
+        try {
+            . $useIntegrationGh
+            $global:IntegrationPassed = @($item, $later)
+            $behind = & $land
 
-        $refused = try { $null = Complete-IntegrationBranch -Name 'work' -Commit $item -Path $repository.Clone } catch { $_.Exception.Message }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
+            $other = Join-Path $repository.Directory 'other'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
+            $moved = New-TestCommit -Path $other -Name 'moved'
+            $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
+            $refused = & $land
+        }
+        finally {
+            $global:IntegrationPassed = @()
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+        }
+
         $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
 
-        if (-not $refused) { 'the branch landed over a dev that had moved' }
-        elseif ($refused -notmatch 'rebase the branch onto dev') { "the refusal read: $refused" }
+        if ($behind -notmatch 'and the local one at') { "a local branch past its pushed tip landed, or was refused as: $behind" }
+        if ($refused -notmatch 'rebase the branch onto dev') { "a branch over a dev that had moved landed, or was refused as: $refused" }
         if ($dev -cne $moved) { "dev is at $dev rather than where it moved, $moved" }
     }
-
     'the machine check finds a process left running and a volume short of space, and passes a clear machine' = {
         $left = Start-PowerShell 'Start-Sleep -Seconds 600'
 

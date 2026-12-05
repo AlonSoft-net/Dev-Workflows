@@ -6,6 +6,7 @@ and none is weakened to save time.
 
 - [Determinism](#determinism): what makes a failure mean a bug, and how a failure is reproduced and fixed
 - [The gates](#the-gates) and [the tiers](#the-tiers): what runs, when, and within what budget
+
 - [What CI runs, and when](#what-ci-runs-and-when): each workflow's jobs, its schedule, its concurrency and its
   minutes
 - [Platforms](#platforms), [resources](#resources) and [the machine](#the-machine-before-a-gate): what a run depends
@@ -64,7 +65,7 @@ A change is checked in four tiers, each with a budget.
 | --- | --- | --- | --- |
 | [The inner loop](#the-inner-loop) | While a change is made | Seconds | The checks of what changed, filtered, against hosts already running |
 | [The affected set](#the-affected-set) | Each change, before it lands on `dev` | Minutes | The checks of what the change reaches, computed rather than guessed, on a snapshot while work goes on |
-| [The integration run](#the-integration-run) | When several agents' work is merged, and only then | Once per merge | Everything, on a quiet machine, before `dev` moves |
+| [The integration run](#the-integration-run) | When every agent's branch is on the integration branch, and only then | Once per merge, CI's, sharded | Everything, built, tested and checked at once, before `dev` moves |
 | [The full gate in CI](#the-full-gate-in-ci) | On `dev` where it moved, and nightly; at a phase's end; on each candidate | CI's, sharded across runners | Everything, on every platform |
 
 A session working alone lands each change on `dev` once its affected set passes. The integration run belongs only to
@@ -108,9 +109,16 @@ Before a change lands on `dev`, the checks of everything it reaches pass, in min
 
 ### The integration run
 
-When several agents' work is merged, everything runs once, on the integration branch that merges it, on a quiet
-machine: no other [heavy run](agents.md#the-machines-budget) shares it. `dev` moves to that branch only once the run
-passes, as [Agents](agents.md#landing-several-agents-work) sets out. A session working alone has no integration run.
+Once every agent's branch is on the integration branch, everything is built, tested and checked at once, in one run.
+
+- **Where it runs:** the integration branch is pushed, and the project's full workflow runs on it in CI, sharded
+  across runners. A broad run on the machine would hold the machine every agent needs.
+- **When `dev` moves:** only once that run passes on the branch's tip, by fast-forward to that commit, as
+  [Agents](agents.md#landing-several-agents-work) sets out.
+- **When it fails:** the failure goes back to the agent whose change it reaches, reproduced in a
+  [probe](#a-failure), and is never studied by running the run again.
+
+A session working alone has no integration run.
 
 ### The full gate in CI
 

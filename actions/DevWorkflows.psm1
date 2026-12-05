@@ -186,10 +186,11 @@ function Find-GateRun {
     param(
         [Parameter(Mandatory)] [string] $Repository,
         [Parameter(Mandatory)] [string] $Workflow,
-        [Parameter(Mandatory)] [string] $Commit
+        [Parameter(Mandatory)] [string] $Commit,
+        [string] $Branch = 'candidate'
     )
 
-    $runs = Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?branch=candidate&event=push&status=success&head_sha=$Commit&per_page=100"
+    $runs = Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?branch=$([uri]::EscapeDataString($Branch))&event=push&status=success&head_sha=$Commit&per_page=100"
     $runs.workflow_runs | Where-Object { $_.head_sha -ceq $Commit } | Sort-Object -Property id -Descending | Select-Object -First 1
 }
 
@@ -1367,8 +1368,8 @@ function Start-IntegrationBranch {
         git push . HEAD:integration/<name>
 
     A push to the repository itself moves the branch only by fast-forward, so an agent that finds the branch moved
-    rebases again. Once every agent's work is in, the integration run checks the branch's tip, and
-    Complete-IntegrationBranch moves dev to the commit that run passed on.
+    rebases again. Once every agent's branch is on it, the branch is pushed, the project's full workflow runs on it in
+    CI, and Complete-IntegrationBranch moves dev to the commit that run passed on.
 
     .PARAMETER Name
     What the integration merges, which names its branch.
@@ -1412,21 +1413,27 @@ function Start-IntegrationBranch {
 function Complete-IntegrationBranch {
     <#
     .SYNOPSIS
-    Lands an integration branch: moves dev to the commit its integration run passed on, and removes the branch.
+    Lands an integration branch: moves dev to the commit the project's full workflow passed on there, as CI records
+    it, and removes the branch.
 
     .DESCRIPTION
-    Holds the landing to what the integration run proved: the integration branch is at the commit the run passed on,
-    and that commit is a fast-forward of the remote's dev. It then pushes the commit to the remote's dev, which moves
-    by fast-forward alone, and removes the integration branch. Nothing moves where a condition fails: a branch that
-    moved past the run is run again, and a dev that moved since is rebased onto, and the run repeats.
+    Holds the landing to what the integration run proved, read from CI: the integration branch is pushed, the
+    remote's branch is at the local branch's tip, the project's full workflow passed on a push of the branch at that
+    commit, and that commit is a fast-forward of the remote's dev. It then pushes the commit to the remote's dev, which
+    moves by fast-forward alone, and removes the integration branch, on the remote and locally. Nothing moves where a
+    condition fails: a branch not pushed, or moved since it was, is pushed and run again, and a dev that moved since is
+    rebased onto, and the run repeats.
 
     The local dev isn't moved; a clone with it checked out fast-forwards it with git merge --ff-only.
 
     .PARAMETER Name
     What the integration merges, which names its branch.
 
-    .PARAMETER Commit
-    The commit the integration run passed on.
+    .PARAMETER Workflow
+    The file name of the project's full workflow, which runs on a push of the integration branch, such as full.yml.
+
+    .PARAMETER Repository
+    The repository on GitHub, as owner/name: the remote's by default.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1435,12 +1442,13 @@ function Complete-IntegrationBranch {
     The remote whose dev moves.
 
     .EXAMPLE
-    Complete-IntegrationBranch -Name preview-28 -Commit 4d36708e
+    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory)] [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')] [string] $Name,
-        [Parameter(Mandatory)] [string] $Commit,
+        [Parameter(Mandatory)] [string] $Workflow,
+        [string] $Repository = '',
         [string] $Path = (Get-Location).Path,
         [string] $Remote = 'origin'
     )
@@ -1452,39 +1460,58 @@ function Complete-IntegrationBranch {
         throw "$branch doesn't exist."
     }
 
-    $passed = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', "$Commit^{commit}"
+    $fetched = Invoke-GitCommand -Path $Path -Arguments 'fetch', '--quiet', $Remote, "+refs/heads/${branch}:refs/remotes/$Remote/$branch"
 
-    if ($passed.Code -ne 0) {
-        throw "$Commit isn't a commit of the repository."
+    if ($fetched.Code -ne 0) {
+        throw "$branch isn't pushed to $Remote; push it, and the integration run runs on it."
     }
 
-    if ($tip.Text -cne $passed.Text) {
-        throw "$branch is at $($tip.Text), and the integration run passed on $($passed.Text); the run checks the branch's tip."
+    $pushed = (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', "refs/remotes/$Remote/$branch").Text
+
+    if ($pushed -cne $tip.Text) {
+        throw "$Remote's $branch is at $pushed, and the local one at $($tip.Text); push it, and the integration run runs on its tip."
+    }
+
+    if (-not $Repository) {
+        $url = (Invoke-GitCommand -Path $Path -Arguments 'remote', 'get-url', $Remote).Text
+
+        if ($url -notmatch 'github\.com[:/](?<repository>[^/]+/[^/]+?)(\.git)?$') {
+            throw "$Remote's address, $url, isn't a GitHub repository's; give -Repository."
+        }
+
+        $Repository = $Matches['repository']
+    }
+
+    $run = Find-GateRun -Repository $Repository -Workflow $Workflow -Commit $tip.Text -Branch $branch
+
+    if (-not $run) {
+        throw "$Workflow hasn't passed on a push of $branch at $($tip.Text); the integration run is that workflow on the branch's tip."
     }
 
     $dev = Get-RemoteDev -Path $Path -Remote $Remote
 
-    if ((Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $dev, $passed.Text).Code -ne 0) {
-        throw "dev is at $dev, which $branch doesn't hold; rebase the branch onto dev and run the integration run again."
+    if ((Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $dev, $tip.Text).Code -ne 0) {
+        throw "dev is at $dev, which $branch doesn't hold; rebase the branch onto dev, push it, and the integration run repeats."
     }
 
-    if ($PSCmdlet.ShouldProcess($Remote, "Fast-forward dev from $dev to $($passed.Text), and remove $branch")) {
-        $pushed = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "$($passed.Text):refs/heads/dev"
+    if ($PSCmdlet.ShouldProcess($Remote, "Fast-forward dev from $dev to $($tip.Text), which run $($run.id) of $Workflow passed on, and remove $branch")) {
+        $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "$($tip.Text):refs/heads/dev"
 
-        if ($pushed.Code -ne 0) {
-            throw "Pushing dev failed, so it stays at ${dev}: $($pushed.Text)"
+        if ($moved.Code -ne 0) {
+            throw "Pushing dev failed, so it stays at ${dev}: $($moved.Text)"
         }
 
-        $removed = Invoke-GitCommand -Path $Path -Arguments 'branch', '--delete', '--force', $branch
+        foreach ($removal in @(@('push', '--quiet', $Remote, '--delete', $branch), @('branch', '--delete', '--force', $branch))) {
+            $removed = Invoke-GitCommand -Path $Path -Arguments $removal
 
-        if ($removed.Code -ne 0) {
-            Write-Warning "dev is at $($passed.Text), and $branch stays: $($removed.Text)"
+            if ($removed.Code -ne 0) {
+                Write-Warning "dev is at $($tip.Text), and $branch stays: $($removed.Text)"
+            }
         }
     }
 
-    [pscustomobject]@{ Branch = $branch; Commit = $passed.Text; Previous = $dev }
+    [pscustomobject]@{ Branch = $branch; Commit = $tip.Text; Previous = $dev; Run = $run.id }
 }
-
 # A number of seconds as the checks write it, with one decimal, whatever the machine's culture.
 function Format-Second {
     param([Parameter(Mandatory)] [double] $Seconds)

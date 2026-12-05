@@ -34,6 +34,7 @@ A brief is the agent's only context, so it's complete and short:
 - what's already ruled out, and what the agent is not to touch;
 - the rules file's path, never its rules retyped;
 - the worktree slot and the branch it works on, and the integration branch it lands on;
+
 - the report it hands back.
 
 Write the brief for a peer: the problem and the files to read, never the conclusion you expect it to confirm.
@@ -82,15 +83,22 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 
    A push to the repository itself moves the branch only by fast-forward, so an agent that finds it moved rebases
    again. The integration branch is never checked out, so every agent can move it.
-3. **Run the integration run once,** when every agent's work is in: the full gate, in the gate slot at the branch's
-   tip, alone on the machine, through a run slot, in a window of its own.
-4. **Land it** on the commit the run passed on, which fast-forwards the remote's `dev` and removes the branch:
+3. **Push the integration branch** once every agent's branch is on it. The integration run builds, tests and checks
+   everything at once: the project's full workflow on the branch, in CI, sharded. Nothing broad runs on the machine.
 
    ```powershell
-   Complete-IntegrationBranch -Name preview-28 -Commit <the commit the run passed on>
+   git push origin integration/preview-28
    ```
 
-   Where `dev` moved meanwhile, it refuses: rebase the integration branch onto `dev` and run the integration run again.
+4. **Land it** once that run passes. The command reads the passing run of the full workflow on the branch's tip from
+   CI, fast-forwards the remote's `dev` to that commit, and removes the branch:
+
+   ```powershell
+   Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
+   ```
+
+   It refuses where the run hasn't passed on the tip, where the pushed branch isn't the local one, or where `dev`
+   moved meanwhile: rebase the integration branch onto `dev`, push it again, and the run repeats.
 
 ## When something fails
 
@@ -99,11 +107,13 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 - **A failure in an agent's items is that agent's,** proven fixed by a forced failure.
 - **A failure outside them goes to the orchestrator,** with its probe, and is investigated by another agent in a slot
   of its own.
-- **A failure in the integration run goes to the agent whose work it reaches.**
+- **A failure in the integration run goes back to the agent whose change it reaches,** reproduced in a probe, and is
+  never studied by running the run again.
 
 ## As an agent
 
 - Do your items and nothing else, and run only the checks they touch.
+
 - Prove each fix by the failure it removes.
 - Commit each item by pathspec on your own branch once its checks pass.
 - Report a defect outside your items with its evidence, and leave it.
