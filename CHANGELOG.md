@@ -22,6 +22,8 @@ is cut, and reads *Unreleased* until then.
   pushed, as [Releases](docs/releases.md#long-term-patches) sets out.
 - The [rulesets](README.md#the-rulesets-command) cover each long-term line's `release/X.Y` beside `dev`, `candidate`
   and `main`. A project that applied `1.0.0-preview.9`'s rulesets applies them again.
+- [`actions/documents`](README.md#the-checks) checks the documents in folders whose names start with a dot, such as
+  `.github`, on Linux too, where it left them out.
 
 ## `1.0.0-preview.9`
 

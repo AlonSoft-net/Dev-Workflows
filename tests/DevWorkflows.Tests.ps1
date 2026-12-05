@@ -1181,6 +1181,25 @@ function global:gh {
         }
     }
 
+    'a document under a folder whose name starts with a dot is checked on every platform, and .git''s is left out' = {
+        $directory = Join-Path $scratch 'dot-folders'
+
+        foreach ($folder in (Join-Path '.claude' 'skills' 'sample'), (Join-Path '.github' 'docs'), '.git') {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '# Sample')
+        [System.IO.File]::WriteAllText((Join-Path $directory '.claude' 'skills' 'sample' 'SKILL.md'), '[broken](missing.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory '.github' 'docs' 'notes.md'), '[readme](../../README.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory '.git' 'notes.md'), '[elsewhere](nothing.md)')
+
+        $result = Test-DocumentLink -Root $directory
+        $expected = '.claude/skills/sample/SKILL.md links to missing.md, and missing.md doesn''t exist'
+
+        if ($result.Documents -ne 3) { "$($result.Documents) documents were checked, where three are given outside .git" }
+        if ((@($result.Problems) -join ' | ') -cne $expected) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
     'the ruleset definitions require the project''s own checks, and a repository under a user is bypassed by its admins' = {
         $organization = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion')
         $user = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion' -OwnerType User)

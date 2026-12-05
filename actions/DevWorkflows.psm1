@@ -955,8 +955,8 @@ function Test-DocumentLink {
     each problem.
 
     .DESCRIPTION
-    Reads each Markdown document under the root, past the folders excluded, outside its fenced code blocks and its
-    inline code, and checks each link it gives:
+    Reads each Markdown document under the root, past the folders excluded, in folders whose names start with a dot
+    too, outside its fenced code blocks and its inline code, and checks each link it gives:
 
     - A relative link names a file or a folder that exists, and an anchor in it names a heading or an id its
       document holds, as GitHub gives them.
@@ -999,10 +999,24 @@ function Test-DocumentLink {
     $pinned = @($PinnedPath | ForEach-Object { $_.Replace('\', '/').TrimEnd('/') + '/' })
     $ownPattern = if ($Repository) { '^https://github\.com/' + [regex]::Escape($Repository) + '/blob/(?<ref>[^/#]+)/(?<path>[^#]*)(?:#(?<fragment>.*))?$' }
 
-    $documents = @(Get-ChildItem -LiteralPath $rootPath -Filter '*.md' -File -Recurse | Where-Object {
-            $folders = @([System.IO.Path]::GetRelativePath($rootPath, $_.FullName) -split '[\\/]' | Select-Object -SkipLast 1)
-            @($folders | Where-Object { $Exclude -contains $_ }).Count -eq 0
-        } | Sort-Object -Property FullName)
+    # Each folder is listed with -Force, since PowerShell hides a name starting with a dot on Linux without it, and an
+    # excluded folder is never entered.
+    $folders = [System.Collections.Generic.Stack[string]]::new()
+    $folders.Push($rootPath)
+    $found = while ($folders.Count -gt 0) {
+        foreach ($entry in Get-ChildItem -LiteralPath $folders.Pop() -Force) {
+            if ($entry.PSIsContainer) {
+                if ($Exclude -notcontains $entry.Name -and -not $entry.LinkType) {
+                    $folders.Push($entry.FullName)
+                }
+            }
+            elseif ($entry.Extension -eq '.md') {
+                $entry
+            }
+        }
+    }
+
+    $documents = @($found | Sort-Object -Property FullName)
 
     foreach ($document in $documents) {
         $name = [System.IO.Path]::GetRelativePath($rootPath, $document.FullName).Replace('\', '/')
