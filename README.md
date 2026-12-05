@@ -225,7 +225,9 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<r
   project states them once.
 - **It resumes a release that stopped partway:** a signed tag the clone holds for the candidate is pushed as it is,
   and `main` already at the candidate isn't pushed again.
-
+- **It releases a long-term line's patch from the line's branch,** `release/X.Y`, where the repository has one: it
+  holds the patch to its line and to the full gate on the branch's tip, and pushes the tag alone, as
+  [Releases](docs/releases.md#long-term-patches) sets out.
 - **A standing permission can name it alone,** for an agent that releases at the maintainer's word: what the
   permission allows is what the command checks, not any push to `main`.
 - **An application's release ends in its deployment:** given the project's deployment command with `-Deploy`, `{tag}`

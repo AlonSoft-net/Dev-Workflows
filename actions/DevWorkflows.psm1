@@ -1084,6 +1084,26 @@ function Test-DailyPackage {
     }
 }
 
+# Why a version can't be a patch of its long-term line, release/X.Y, given the versions released: it's a stable
+# patch, X.Y.Z with Z above zero, higher than every release of its line. Nothing where it can be.
+function Test-LineVersion {
+    param([Parameter(Mandatory)] [string] $Version, [AllowEmptyCollection()] [string[]] $Released = @())
+
+    if ($Version -notmatch '^(?<line>(0|[1-9]\d*)\.(0|[1-9]\d*))\.(?<patch>[1-9]\d*)$') {
+        return "$Version isn't a patch of a long-term line, which is X.Y.Z with Z above zero and no pre-release"
+    }
+
+    $line = $Matches['line']
+    $newest = Get-HighestVersion -Version @($Released | Where-Object { $_ -match "^$([regex]::Escape($line))\.\d+$" })
+
+    if (-not $newest) {
+        "No release of $line has been made, so $Version has no line to follow"
+    }
+    elseif ((Compare-Version -Left $Version -Right $newest) -le 0) {
+        "$Version doesn't follow $newest, the newest release of $line"
+    }
+}
+
 # One check's result: whether it holds, and what it found.
 function New-CheckResult {
     param([Parameter(Mandatory)] [string] $Check, [Parameter(Mandatory)] [bool] $Holds, [Parameter(Mandatory)] [string] $Detail)
@@ -1727,4 +1747,4 @@ Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubAp
     Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun,
     Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine, Read-ReachPart,
     Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset,
-    Test-DocumentLink, Get-DailyVersion, Test-DailyPackage
+    Test-DocumentLink, Get-DailyVersion, Test-DailyPackage, Test-LineVersion

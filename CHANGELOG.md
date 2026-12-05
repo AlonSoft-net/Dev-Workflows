@@ -16,7 +16,8 @@ is cut, and reads *Unreleased* until then.
   push runs its CI.
 - [`actions/daily-build`](README.md#the-checks) packs the release in development as a daily build from the nightly
   run that passed, and publishes it to the owner's GitHub feed alone, refusing a package at any other version.
-
+- `commands/New-Release.ps1` and the release check release a long-term line's patch from its branch, its tag alone
+  pushed, as [Releases](docs/releases.md#long-term-patches) sets out.
 - The [rulesets](README.md#the-rulesets-command) cover each long-term line's `release/X.Y` beside `dev`, `candidate`
   and `main`. A project that applied `1.0.0-preview.9`'s rulesets applies them again.
 

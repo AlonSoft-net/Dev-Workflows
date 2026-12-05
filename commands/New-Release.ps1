@@ -21,6 +21,10 @@ Before anything is pushed, it holds the release to every rule:
   version the commit declares.
 - The full-gate run still holds the packages, for a project that publishes them.
 
+A patch of a long-term line, X.Y.Z where the repository has the line's branch, release/X.Y, is released from that
+branch's tip rather than promoted: its full-gate workflow passed on that commit on a push to the branch, its version
+follows every release of its line, and only the tag is pushed, main staying where it is.
+
 It then signs the tag in the clone and verifies its signature, so a signature that fails pushes nothing, and pushes
 main and the tag in one atomic push, so both land or neither does. A release that stopped partway resumes: a signed tag
 the clone already holds for the commit is pushed as it is, and main already at the commit isn't pushed again. A
@@ -49,10 +53,10 @@ The file name of the project's promotion workflow, which runs the promotion chec
 For an application, its deployment command, {tag} standing for the release's tag, named once the release has landed.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.9/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.10/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.9/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone> -Deploy './scripts/Deploy.ps1 -Release {tag}'
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.10/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone> -Deploy './scripts/Deploy.ps1 -Release {tag}'
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -101,9 +105,22 @@ if ($fetched.Code -ne 0) {
     throw "Fetching main and candidate failed: $($fetched.Text)"
 }
 
-$candidate = (Invoke-Git @('rev-parse', 'refs/remotes/origin/candidate')).Text
-$main = (Invoke-Git @('rev-parse', 'refs/remotes/origin/main')).Text
-$mainIsBehind = (Invoke-Git @('merge-base', '--is-ancestor', $main, $candidate)).Code -eq 0
+# A patch of a long-term line is released from the line's branch, where the repository has one.
+$lineBranch = if ($Version -match '^(?<line>(0|[1-9]\d*)\.(0|[1-9]\d*))\.[1-9]\d*$') { "release/$($Matches['line'])" } else { '' }
+$isLine = $lineBranch -and (Invoke-Git @('fetch', '--quiet', '--no-tags', 'origin', "+refs/heads/${lineBranch}:refs/remotes/origin/$lineBranch")).Code -eq 0
+
+if ($isLine) {
+    $candidate = (Invoke-Git @('rev-parse', "refs/remotes/origin/$lineBranch")).Text
+    $main = $candidate
+    $mainIsBehind = $true
+}
+else {
+    $candidate = (Invoke-Git @('rev-parse', 'refs/remotes/origin/candidate')).Text
+    $main = (Invoke-Git @('rev-parse', 'refs/remotes/origin/main')).Text
+    $mainIsBehind = (Invoke-Git @('merge-base', '--is-ancestor', $main, $candidate)).Code -eq 0
+}
+
+$released = if ($isLine) { "the tag marks $candidate, $lineBranch's tip" } else { "main and the tag mark $candidate" }
 
 # The commit the pushed tag marks, peeled where it's annotated.
 $pushedTag = ''
@@ -126,15 +143,21 @@ if ($step.Problem) {
 }
 
 if ($step.Steps.Count -eq 0) {
-    Write-Host "$tag is released: main and the tag mark $candidate."
+    Write-Host "$tag is released: $released."
     Write-DeployStep
     return
 }
 
 $results = [System.Collections.Generic.List[object]]::new()
 
-# The promotion: open with its check passed while main is behind, merged once main is at the candidate.
-if ($main -cne $candidate) {
+# A long-term line's patch follows every release of its line; anything else is promoted: open with its check passed
+# while main is behind, merged once main is at the candidate.
+if ($isLine) {
+    $lineProblem = Test-LineVersion -Version $Version -Released @(Get-ReleaseVersion -Repository $Repository)
+    $lineDetail = if ($lineProblem) { $lineProblem } else { "$Version follows every release of its line, released from $lineBranch's tip, $candidate" }
+    $results.Add((New-CheckResult -Check 'Line' -Holds (-not $lineProblem) -Detail $lineDetail))
+}
+elseif ($main -cne $candidate) {
     $pull = @(Invoke-GitHubApi -Path "repos/$Repository/pulls?state=open&base=main&head=$($owner):candidate&per_page=10") |
         Where-Object { $_.head.sha -ceq $candidate } | Select-Object -First 1
     $runs = (Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$PromotionWorkflow/runs?event=pull_request&head_sha=$candidate&per_page=100").workflow_runs
@@ -158,7 +181,9 @@ else {
     $promotionDetail = if ($promoted) { "Pull request #$($pull.number) promoted $candidate" } else { "No merged promotion pull request has $candidate at its head" }
 }
 
-$results.Add((New-CheckResult -Check 'Promotion' -Holds ([bool]$promoted) -Detail $promotionDetail))
+if (-not $isLine) {
+    $results.Add((New-CheckResult -Check 'Promotion' -Holds ([bool]$promoted) -Detail $promotionDetail))
+}
 
 # The candidate's files the release reads, each as git holds it at the commit, written to a folder of their own in the
 # checkout's ignored .sandbox.
@@ -205,8 +230,9 @@ try {
     $changelog = if ($inputs.Contains('changelog') -and $inputs['changelog']) { $inputs['changelog'] } else { 'CHANGELOG.md' }
     $packagesArtifact = if ($inputs.Contains('packages-artifact')) { $inputs['packages-artifact'] } else { '' }
 
-    $run = Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $candidate
-    $gateDetail = if ($run) { "$gateWorkflow passed on $candidate, in run $($run.id)" } else { "$gateWorkflow hasn't passed on a push to candidate for $candidate" }
+    $gateBranch = if ($isLine) { $lineBranch } else { 'candidate' }
+    $run = Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $candidate -Branch $gateBranch
+    $gateDetail = if ($run) { "$gateWorkflow passed on $candidate, in run $($run.id)" } else { "$gateWorkflow hasn't passed on a push to $gateBranch for $candidate" }
     $results.Add((New-CheckResult -Check 'Gate' -Holds ([bool]$run) -Detail $gateDetail))
 
     $changelogPath = Save-CandidateFile -RelativePath $changelog
@@ -280,6 +306,6 @@ if ($PSCmdlet.ShouldProcess($Repository, "Push $($refs -join ' and ') in one ato
         throw "The atomic push failed, so neither main nor the tag moved: $($pushed.Text)"
     }
 
-    Write-Host "$tag is pushed, with main at $candidate; the release workflow runs at https://github.com/$Repository/actions"
+    Write-Host "$tag is pushed, and $released; the release workflow runs at https://github.com/$Repository/actions"
     Write-DeployStep
 }

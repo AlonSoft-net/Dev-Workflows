@@ -8,8 +8,10 @@ Holds a release tag to the release check.
 .DESCRIPTION
 Checks the tag the workflow runs for, with the repository checked out at its commit: the tag is named v and a version
 by the version rules, it's annotated, and GitHub verifies its signature; its commit is the head commit of a merged
-promotion pull request, and main's history holds it; the project's full-gate workflow passed on that commit on a push
-to candidate; the tag's version is the one the commit declares; the changelog holds the version's entry, dated; and
+promotion pull request, and main's history holds it, or, for a patch of a long-term line, the line's branch,
+release/X.Y, holds it and the version follows every release of its line; the project's full-gate workflow passed on
+that commit on a push to candidate, or to the line's branch; the tag's version is the one the commit declares; the
+changelog holds the version's entry, dated; and
 the release's packages are held by the full-gate run or attached to the tag's GitHub release. The release's version
 and the full-gate run are written to the step's outputs. Every result is written to the log and the job's summary,
 and any check that fails fails the step.
@@ -84,25 +86,50 @@ if ((git rev-parse HEAD).Trim() -cne $commit) {
 
 $null = git fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' 2>&1
 $null = git merge-base --is-ancestor $commit refs/remotes/origin/main 2>&1
+$onMain = $LASTEXITCODE -eq 0
 
-if ($LASTEXITCODE -ne 0) {
-    $commitProblems.Add("main's history doesn't hold $commit")
+# A patch of a long-term line is released from the line's branch, release/X.Y, rather than promoted to main.
+$lineBranch = if (-not $onMain -and $tagVersion -match '^(?<line>(0|[1-9]\d*)\.(0|[1-9]\d*))\.[1-9]\d*$') { "release/$($Matches['line'])" } else { '' }
+$onLine = $false
+
+if ($lineBranch) {
+    $null = git fetch --quiet --no-tags origin "+refs/heads/${lineBranch}:refs/remotes/origin/$lineBranch" 2>&1
+    $null = git merge-base --is-ancestor $commit "refs/remotes/origin/$lineBranch" 2>&1
+    $onLine = $LASTEXITCODE -eq 0
 }
 
-$promotion = @(Invoke-GitHubApi -Path "repos/$Repository/commits/$commit/pulls") | Where-Object {
-    $_.merged_at -and $_.base.ref -ceq 'main' -and $_.head.ref -ceq 'candidate' -and $_.head.sha -ceq $commit -and
-        $_.head.repo -and $_.head.repo.full_name -ceq $Repository
-} | Select-Object -First 1
+if ($onLine) {
+    $released = @(Get-ReleaseVersion -Repository $Repository | Where-Object { $_ -cne $tagVersion })
+    $lineProblem = Test-LineVersion -Version $tagVersion -Released $released
 
-if (-not $promotion) {
-    $commitProblems.Add("$commit isn't the head commit of a merged promotion pull request")
+    if ($lineProblem) {
+        $commitProblems.Add($lineProblem)
+    }
+
+    $commitDetail = if ($commitProblems.Count -gt 0) { $commitProblems -join '; ' } else { "$commit, on $lineBranch, a patch that follows every release of its line" }
+}
+else {
+    if (-not $onMain) {
+        $commitProblems.Add("main's history doesn't hold $commit")
+    }
+
+    $promotion = @(Invoke-GitHubApi -Path "repos/$Repository/commits/$commit/pulls") | Where-Object {
+        $_.merged_at -and $_.base.ref -ceq 'main' -and $_.head.ref -ceq 'candidate' -and $_.head.sha -ceq $commit -and
+            $_.head.repo -and $_.head.repo.full_name -ceq $Repository
+    } | Select-Object -First 1
+
+    if (-not $promotion) {
+        $commitProblems.Add("$commit isn't the head commit of a merged promotion pull request")
+    }
+
+    $commitDetail = if ($commitProblems.Count -gt 0) { $commitProblems -join '; ' } else { "$commit, promoted by pull request #$($promotion.number)" }
 }
 
-$commitDetail = if ($commitProblems.Count -gt 0) { $commitProblems -join '; ' } else { "$commit, promoted by pull request #$($promotion.number)" }
 $results.Add((New-CheckResult -Check 'Commit' -Holds ($commitProblems.Count -eq 0) -Detail $commitDetail))
 
-$run = Find-GateRun -Repository $Repository -Workflow $GateWorkflow -Commit $commit
-$gateDetail = if ($run) { "$GateWorkflow passed on $commit, in run $($run.id)" } else { "$GateWorkflow hasn't passed on a push to candidate for $commit" }
+$gateBranch = if ($onLine) { $lineBranch } else { 'candidate' }
+$run = Find-GateRun -Repository $Repository -Workflow $GateWorkflow -Commit $commit -Branch $gateBranch
+$gateDetail = if ($run) { "$GateWorkflow passed on $commit, in run $($run.id)" } else { "$GateWorkflow hasn't passed on a push to $gateBranch for $commit" }
 $results.Add((New-CheckResult -Check 'Gate' -Holds ([bool]$run) -Detail $gateDetail))
 
 $declared = (& ([scriptblock]::Create($VersionCommand)) | Out-String).Trim()

@@ -1057,6 +1057,70 @@ jobs:
         if ($refusedCode -eq 0 -or $refused -notmatch 'publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
     }
 
+    'a long-term line''s patch follows every release of its line, and nothing else does' = {
+        $released = '1.4.0', '1.4.1', '1.5.0', '1.6.0-preview.1'
+
+        if (Test-LineVersion -Version '1.4.2' -Released $released) { "1.4.2 didn't follow 1.4.1: $(Test-LineVersion -Version '1.4.2' -Released $released)" }
+
+        foreach ($version in '1.4.1', '1.4.0', '1.4.2-rc.1', '1.7.1') {
+            if (-not (Test-LineVersion -Version $version -Released $released)) { "$version was taken as a patch of its line" }
+        }
+    }
+
+    'a long-term line''s patch is released from its branch, its tag alone pushed, once its gate passed there' = {
+        # A remote whose address names github.com, as the release command's clone check reads it.
+        $directory = Join-Path $scratch 'line' 'github.com' 'sample-org'
+        $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
+        $clone = Join-Path $scratch 'line' 'clone'
+        $null = New-Item -ItemType Directory -Force -Path $remote, $clone
+        $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+        $release = New-TestCommit -Path $clone -Name 'release'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'main', 'main:candidate', 'main:dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'release/1.4'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.4.1```n`n*December 5, 2026*`n`n- A fix.`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'backport'
+        $tip = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'release/1.4'
+
+        # GitHub, as a PowerShell of its own reads it: the releases LINE_TAGS lists, and the full gate passed on a push
+        # of release/1.4 at its tip.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $path = "$($args[1])"
+    if ($path -like '*/git/matching-refs/tags') { $env:LINE_TAGS -split ',' | ForEach-Object { "refs/tags/v$_" }; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=release%2F1.4*' -and $path -like "*head_sha=$env:LINE_TIP*") { '{"workflow_runs":[{"id":11,"head_sha":"' + $env:LINE_TIP + '"}]}'; return }
+    '{"workflow_runs":[]}'
+}
+'@
+        $command = Join-Path $root 'commands' 'New-Release.ps1'
+        $saved = @{ LINE_TAGS = $env:LINE_TAGS; LINE_TIP = $env:LINE_TIP }
+        $env:LINE_TIP = $tip
+        $release = { param($Tags) $env:LINE_TAGS = $Tags; (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version 1.4.1 -Path '$clone' -WhatIf; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+
+        try {
+            $described = & $release '1.4.0,1.5.0'
+            $describedCode = $LASTEXITCODE
+            $refused = & $release '1.4.0,1.4.1,1.5.0'
+            $refusedCode = $LASTEXITCODE
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+
+        if ($describedCode -ne 0) { "the patch's release failed: $described" }
+        elseif ($described -notmatch 'holds\s+Line' -or $described -notmatch 'holds\s+Gate') { "the patch wasn't held to its line and its gate: $described" }
+        elseif ($described -notmatch "What if: .*Push refs/tags/v1\.4\.1 in one atomic push") { "the release didn't describe pushing the tag: $described" }
+        if ($described -match 'refs/heads/main') { 'the release of a long-term patch moved main' }
+        if ($refusedCode -eq 0 -or $refused -notmatch "doesn't follow 1\.4\.1") { "a patch its line had released already wasn't refused: $refused" }
+    }
     'every document''s links and anchors resolve, a broken one is named, and a pinned document links at its release alone' = {
         $directory = Join-Path $scratch 'documents'
         $fence = '`' * 3
