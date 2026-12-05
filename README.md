@@ -277,7 +277,8 @@ Dev Workflows follows its own rules, and states here what they leave to a projec
 - **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves and that `VERSION`
   and the changelog's newest entry agree, and runs the cases of the module's functions and of the CI watcher. A link
   into Dev Workflows at the release being made is checked as a relative one is, and the instructions link into Dev
-  Workflows at that release alone, since they're read where they're installed. It's both its fast and its full gate,
-  and `ci.yml` runs it.
+  Workflows at that release alone, since they're read where they're installed. It's both its fast and its full gate.
+  Its parts, the documents, the module's cases and the watcher's, run alone with `-Part`, and `ci.yml` runs each
+  where a change reaches it, and every part on `candidate`.
 - **It publishes no package,** so a release is its tag alone. Its `promotion.yml` and `release.yml` run the checks
   from the commit they check.

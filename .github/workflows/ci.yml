@@ -1,28 +1,109 @@
 name: CI
+run-name: ${{ inputs.reason }}
 
-# The gate on every push but main's, which promotion fast-forwards to a commit that passed on candidate, and on every
-# pull request, on a clean Linux machine of a fixed release.
+# The gate's parts a change reaches, on every push but main's, which promotion fast-forwards to a commit that passed on
+# candidate, and on every pull request, on a clean Linux machine of a fixed release. A push to candidate, and a run a
+# person dispatches with its reason, run every part.
 on:
   push:
     branches-ignore: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: Why the run is dispatched, which names the run
+        required: true
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
-# A newer push to a pull request supersedes the older run; every commit on a branch keeps its own result.
+# A newer run on a ref supersedes the one in progress. The next run counts its change from the newest commit the
+# workflow passed on, so what a cancelled run would have checked is checked there.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # Each action is pinned to the commit of the release named in its comment.
 jobs:
-  gate:
-    name: Gate
+  reach:
+    name: Reach
+    runs-on: ubuntu-24.04
+    outputs:
+      parts: ${{ steps.reach.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Work out what the change reaches
+        id: reach
+        uses: ./actions/reach
+        with:
+          parts: |
+            documents: *
+            module: actions/* commands/* instructions/* tests/DevWorkflows.Tests.ps1 build.ps1 VERSION
+            watcher: watcher/* tests/Watcher.Tests.ps1 build.ps1
+
+  documents:
+    name: Documents
+    needs: reach
+    if: fromJSON(needs.reach.outputs.parts).documents
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Run the gate
+      - name: Check the documents
         shell: pwsh
-        run: ./build.ps1
+        run: ./build.ps1 -Part Documents
+
+  module:
+    name: Module
+    needs: reach
+    if: fromJSON(needs.reach.outputs.parts).module
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run the module's cases
+        shell: pwsh
+        run: ./build.ps1 -Part Module
+
+  watcher:
+    name: Watcher
+    needs: reach
+    if: fromJSON(needs.reach.outputs.parts).watcher
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run the watcher's cases
+        shell: pwsh
+        run: ./build.ps1 -Part Watcher
+
+  # The gate's one status. A job its condition skips counts as passed where a check is required, so the gate passes
+  # only where every part the change reaches passed.
+  gate:
+    name: Gate
+    needs: [reach, documents, module, watcher]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Hold the run to its parts' results
+        shell: pwsh
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          $results = $env:RESULTS | ConvertFrom-Json -AsHashtable
+
+          foreach ($job in $results.Keys | Sort-Object) {
+              Write-Host ('  {0,-9} {1}' -f $results[$job].result, $job)
+          }
+
+          $failed = @($results.Keys | Where-Object { $results[$_].result -notin 'success', 'skipped' } | Sort-Object)
+
+          if ($failed.Count -gt 0) {
+              throw "The gate failed: $($failed -join ', ') didn't pass."
+          }
