@@ -131,6 +131,66 @@ function Invoke-Reach {
 
     [pscustomobject]@{ Base = $values['base']; Parts = ($values['parts'] | ConvertFrom-Json -AsHashtable) }
 }
+# The gh command for the rulesets' cases, as text a PowerShell of its own can define too: it answers each call from
+# the responses in the file RULESET_RESPONSES names, keyed by method and path, records each call in the file
+# RULESET_CALLS names, and answers a write it holds no response for with a new ruleset.
+$rulesetGh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $method = 'GET'
+
+    for ($index = 2; $index -lt $args.Count; $index++) {
+        if ($args[$index] -ceq '-X') { $method = $args[$index + 1] }
+    }
+
+    $key = "$method $($args[1])"
+    # Written past PowerShell's cmdlets, which a described run would describe rather than run.
+    [System.IO.File]::AppendAllText($env:RULESET_CALLS, (@{ Call = $key; Body = (@($input) -join '') } | ConvertTo-Json -Compress -Depth 20) + "`n")
+    $responses = Get-Content -LiteralPath $env:RULESET_RESPONSES -Raw | ConvertFrom-Json -AsHashtable
+
+    if ($responses.Contains($key)) { $responses[$key] }
+    elseif ($method -ne 'GET') { '{"id":900}' }
+    else { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)' }
+}
+'@
+
+# Runs the rulesets command against the responses given, and returns its log, its exit code and the calls it made.
+function Invoke-SetRuleset {
+    param([hashtable] $Responses, [hashtable] $Parameters, [switch] $Separately)
+
+    $directory = Join-Path $scratch "rulesets-$([guid]::NewGuid().ToString('N'))"
+    $null = New-Item -ItemType Directory -Path $directory
+    $saved = @{ RULESET_RESPONSES = $env:RULESET_RESPONSES; RULESET_CALLS = $env:RULESET_CALLS }
+    $env:RULESET_RESPONSES = Join-Path $directory 'responses.json'
+    $env:RULESET_CALLS = Join-Path $directory 'calls.log'
+    [System.IO.File]::WriteAllText($env:RULESET_RESPONSES, ($Responses | ConvertTo-Json -Depth 5))
+    [System.IO.File]::WriteAllText($env:RULESET_CALLS, '')
+    $command = Join-Path $root 'commands' 'Set-Rulesets.ps1'
+
+    try {
+        if ($Separately) {
+            # A described run writes what it would do to the host, so it runs in a PowerShell of its own.
+            $quoted = ($Parameters.Keys | ForEach-Object { if ($Parameters[$_] -is [bool]) { "-$_" } else { "-$_ '" + ($Parameters[$_] -replace "'", "''") + "'" } }) -join ' '
+            $log = @(& $pwsh -NoProfile -NonInteractive -Command "$rulesetGh`n& '$command' $quoted; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+        }
+        else {
+            Invoke-Expression $rulesetGh
+            $global:LASTEXITCODE = 0
+            $log = @(& $command @Parameters 6>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            Remove-Item -Path Function:\gh
+        }
+    }
+    finally {
+        foreach ($name in $saved.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+        }
+    }
+
+    $calls = @(Get-Content -LiteralPath (Join-Path $directory 'calls.log') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+    [pscustomobject]@{ Log = $log; Code = $code; Calls = $calls }
+}
 # The cases' git reads a configuration of their own, rather than the machine's.
 $gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
@@ -837,6 +897,90 @@ jobs:
         $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $workflowChange
 
         if (@($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0 -or $answer.Base) { "a change to the workflow's own file reached $($answer.Parts | ConvertTo-Json -Compress)" }
+    }
+
+    'the ruleset definitions require the project''s own checks, and a repository under a user is bypassed by its admins' = {
+        $organization = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion')
+        $user = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion' -OwnerType User)
+        $checkOf = { param($Definitions, $Name) ($Definitions | Where-Object { $_['name'] -ceq $Name })['rules'][0]['parameters']['required_status_checks'][0]['context'] }
+        $bypassOf = { param($Definitions) @($Definitions | ForEach-Object { $_['bypass_actors'] } | ForEach-Object { "$($_['actor_type']):$($_['actor_id'])" } | Sort-Object -Unique) -join ',' }
+
+        if ((@($organization | ForEach-Object { $_['name'] }) -join ',') -cne 'Branch history,Gate,Promotion,Pull requests,Release tag creation,Release tags') { "the definitions read as $(@($organization | ForEach-Object { $_['name'] }) -join ', ')" }
+        if ((& $checkOf $organization 'Gate') -cne 'CI / gate' -or (& $checkOf $organization 'Promotion') -cne 'promotion') { 'a definition didn''t require the project''s own check' }
+        if ((& $bypassOf $organization) -cne 'OrganizationAdmin:') { "an organization's repository is bypassed by $(& $bypassOf $organization)" }
+        if ((& $bypassOf $user) -cne 'RepositoryRole:5') { "a user's repository is bypassed by $(& $bypassOf $user)" }
+    }
+
+    'a ruleset as its definition states it holds, past what GitHub adds, and each difference is named' = {
+        $definition = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion') | Where-Object { $_['name'] -ceq 'Pull requests' }
+        $held = $definition | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $held['id'] = 7
+        $held['rules'][0]['parameters']['require_extra_approval_for_unattributed_changes'] = $true
+        $held['bypass_actors'][0]['actor_id'] = 1
+
+        $holds = @(Compare-Ruleset -Definition $definition -Actual ($held | ConvertTo-Json -Depth 20 | ConvertFrom-Json))
+        if ($holds.Count -gt 0) { "a ruleset as defined differed: $($holds -join '; ')" }
+
+        $held['conditions']['ref_name']['include'] = @('refs/heads/main')
+        $held['rules'][0]['parameters']['allowed_merge_methods'] = @('merge', 'rebase')
+        $held['rules'] += @{ type = 'creation' }
+        $held['bypass_actors'] = @()
+        $differences = @(Compare-Ruleset -Definition $definition -Actual ($held | ConvertTo-Json -Depth 20 | ConvertFrom-Json))
+
+        foreach ($expected in 'applies to refs/heads/main rather than refs/heads/dev, refs/heads/main', 'allowed_merge_methods is merge, rebase rather than rebase', 'holds the rule creation', 'bypassed by nobody rather than OrganizationAdmin::always') {
+            if (-not ($differences | Where-Object { $_.Contains($expected) })) { "the difference '$expected' wasn't named: $($differences -join '; ')" }
+        }
+
+        if ($differences.Count -ne 4) { "$($differences.Count) differences were named: $($differences -join '; ')" }
+    }
+
+    'a repository''s rulesets are compared without a change, and -Apply creates and updates them but never deletes one' = {
+        $definitions = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion')
+        $definitionOf = { param($Name) $definitions | Where-Object { $_['name'] -ceq $Name } }
+        $asHeld = { param($Name, $Id) $ruleset = (& $definitionOf $Name) | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable; $ruleset['id'] = $Id; $ruleset }
+        $history = & $asHeld 'Branch history' 2
+        $history['conditions']['ref_name']['include'] = @('refs/heads/dev', 'refs/heads/main')
+        $repository = 'repos/sample-org/sample'
+        $responses = @{
+            "GET $repository" = '{"owner":{"type":"Organization"}}'
+            "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(
+                    @{ id = 1; name = 'Gate'; source_type = 'Repository'; source = 'sample-org/sample' }
+                    @{ id = 2; name = 'Branch history'; source_type = 'Repository'; source = 'sample-org/sample' }
+                    @{ id = 3; name = 'Custom'; source_type = 'Repository'; source = 'sample-org/sample' }
+                    @{ id = 4; name = 'Release tags'; source_type = 'Organization'; source = 'sample-org' }
+                ) | ConvertTo-Json -Depth 5 -AsArray)
+            "GET $repository/rulesets/1" = (& $asHeld 'Gate' 1) | ConvertTo-Json -Depth 20
+            "GET $repository/rulesets/2" = $history | ConvertTo-Json -Depth 20
+            "GET $repository/rulesets/4?includes_parents=true" = (& $asHeld 'Release tags' 4) | ConvertTo-Json -Depth 20
+        }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'CI / gate'; PromotionCheck = 'promotion' }
+
+        $compared = Invoke-SetRuleset -Responses $responses -Parameters $parameters
+        $written = @($compared.Calls | Where-Object { $_.Call -notlike 'GET *' })
+        $text = $compared.Log -join "`n"
+
+        if ($compared.Code -ne 1) { "a comparison with differences exited $($compared.Code)" }
+        if ($written.Count -gt 0) { "a comparison wrote: $($written.Call -join ', ')" }
+        foreach ($expected in 'Gate       Holds', "Release tags Holds, as sample-org's ruleset", 'Branch history Differs, as it applies to refs/heads/dev, refs/heads/main rather than refs/heads/candidate, refs/heads/dev, refs/heads/main', 'Promotion  Missing; -Apply creates it', 'Custom     Kept') {
+            if (-not $text.Contains($expected)) { "the comparison didn't say '$expected': $text" }
+        }
+
+        $applied = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true })
+        $created = @($applied.Calls | Where-Object { $_.Call -ceq "POST $repository/rulesets" } | ForEach-Object { ($_.Body | ConvertFrom-Json).name } | Sort-Object)
+        $updated = @($applied.Calls | Where-Object { $_.Call -like 'PUT *' } | ForEach-Object { $_.Call })
+        $promotion = $applied.Calls | Where-Object { $_.Call -ceq "POST $repository/rulesets" -and ($_.Body | ConvertFrom-Json).name -ceq 'Promotion' } | Select-Object -First 1
+
+        if ($applied.Code -ne 0) { "-Apply exited $($applied.Code): $($applied.Log -join ' | ')" }
+        if (($created -join ',') -cne 'Promotion,Pull requests,Release tag creation') { "-Apply created $($created -join ', ')" }
+        elseif (($promotion.Body | ConvertFrom-Json).rules[0].parameters.required_status_checks[0].context -cne 'promotion') { 'the Promotion ruleset was created without the project''s check' }
+        if (($updated -join ',') -cne "PUT $repository/rulesets/2") { "-Apply updated $($updated -join ', ')" }
+        if (@($applied.Calls | Where-Object { $_.Call -notlike 'GET *' -and ($_.Call -like 'DELETE *' -or $_.Call -match '/rulesets/(3|4)(\?|$)') }).Count -gt 0) { '-Apply touched a ruleset it doesn''t define, or the organization''s' }
+
+        $described = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true; WhatIf = $true }) -Separately
+        $describedWrites = @($described.Calls | Where-Object { $_.Call -notlike 'GET *' })
+
+        if ($describedWrites.Count -gt 0) { "a described -Apply wrote: $($describedWrites.Call -join ', ')" }
+        if (-not ($described.Log -match 'What if: .*Create Promotion')) { "a described -Apply didn't describe creating Promotion: $($described.Log -join ' | ')" }
     }
 }
 

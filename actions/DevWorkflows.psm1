@@ -84,11 +84,28 @@ function Compare-Version {
     [math]::Sign($first.PreRelease.Count - $second.PreRelease.Count)
 }
 
-# A GitHub API response, or nothing for a resource GitHub doesn't hold where that's allowed.
+# A GitHub API response, or nothing for a resource GitHub doesn't hold where that's allowed. A body is sent as JSON.
 function Invoke-GitHubApi {
-    param([Parameter(Mandatory)] [string] $Path, [switch] $AllowNotFound)
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [ValidateSet('GET', 'POST', 'PUT', 'PATCH')] [string] $Method = 'GET',
+        [object] $Body,
+        [switch] $AllowNotFound
+    )
 
-    $output = gh api $Path 2>&1
+    $arguments = @('api', $Path)
+
+    if ($Method -ne 'GET') {
+        $arguments += '-X', $Method
+    }
+
+    $output = if ($null -ne $Body) {
+        $Body | ConvertTo-Json -Depth 20 -Compress | gh @arguments --input - 2>&1
+    }
+    else {
+        gh @arguments 2>&1
+    }
+
     $text = ($output | ForEach-Object { "$_" }) -join "`n"
 
     if ($LASTEXITCODE -ne 0) {
@@ -96,7 +113,7 @@ function Invoke-GitHubApi {
             return $null
         }
 
-        throw "gh api $Path failed: $text"
+        throw "gh api $Method $Path failed: $text"
     }
 
     ($output | Where-Object { $_ -is [string] }) -join "`n" | ConvertFrom-Json
@@ -718,6 +735,148 @@ function Get-ReachedPart {
     $reached
 }
 
+# The rulesets Dev Workflows defines, read from rulesets/, with the project's own names for its gate's and its
+# promotion's status checks in place of {gate} and {promotion}. A repository under a user, where an organization's
+# admins can't be named, is bypassed by its own admins instead.
+function Get-RulesetDefinition {
+    param(
+        [Parameter(Mandatory)] [string] $GateCheck,
+        [Parameter(Mandatory)] [string] $PromotionCheck,
+        [ValidateSet('Organization', 'User')] [string] $OwnerType = 'Organization',
+        [string] $Directory = (Join-Path (Split-Path -Parent (Split-Path -Parent $moduleFile)) 'rulesets')
+    )
+
+    $checks = @{ '{gate}' = $GateCheck; '{promotion}' = $PromotionCheck }
+
+    foreach ($file in Get-ChildItem -LiteralPath $Directory -Filter '*.json' -File | Sort-Object -Property Name) {
+        $definition = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
+
+        foreach ($rule in @($definition['rules'])) {
+            if ($rule.Contains('parameters') -and $rule['parameters'].Contains('required_status_checks')) {
+                foreach ($check in @($rule['parameters']['required_status_checks'])) {
+                    if (-not $checks.ContainsKey($check['context'])) {
+                        throw "$($file.Name) requires the check $($check['context']), which isn't {gate} or {promotion}."
+                    }
+
+                    $check['context'] = $checks[$check['context']]
+                }
+            }
+        }
+
+        if ($OwnerType -eq 'User') {
+            foreach ($actor in @($definition['bypass_actors'])) {
+                if ($actor['actor_type'] -ceq 'OrganizationAdmin') {
+                    $actor['actor_type'] = 'RepositoryRole'
+                    $actor['actor_id'] = 5
+                }
+            }
+        }
+
+        $definition
+    }
+}
+
+# A ruleset's refs, rules and bypass in a line, as a report names them.
+function Format-RulesetSummary {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Ruleset)
+
+    $rules = foreach ($rule in @($Ruleset['rules'])) {
+        $checks = if ($rule.Contains('parameters') -and $rule['parameters'].Contains('required_status_checks')) {
+            ' ' + ((@($rule['parameters']['required_status_checks']) | ForEach-Object { $_['context'] }) -join ', ')
+        }
+
+        "$($rule['type'])$checks"
+    }
+
+    $bypass = @($Ruleset['bypass_actors'] | ForEach-Object { $_['actor_type'] + $(if ($null -ne $_['actor_id'] -and $_['actor_type'] -cne 'OrganizationAdmin') { " $($_['actor_id'])" }) })
+    "$($Ruleset['target']) $($Ruleset['conditions']['ref_name']['include'] -join ', '): $($rules -join '; '); bypassed by $(if ($bypass) { $bypass -join ', ' } else { 'nobody' })"
+}
+
+# The differences between a ruleset as GitHub holds it and its definition, one line each: its target, enforcement,
+# refs, rules and bypass. A rule's parameters are compared as far as the definition states them, so a parameter
+# GitHub adds later isn't a difference, and an organization's admins match whatever id GitHub gives them.
+function Compare-Ruleset {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Definition, [Parameter(Mandatory)] [object] $Actual)
+
+    $held = $Actual | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+    $show = { param($Value) if ($Value -is [string]) { $Value } else { ConvertTo-Json -InputObject $Value -Depth 10 -Compress } }
+
+    foreach ($field in 'target', 'enforcement') {
+        if ("$($held[$field])" -cne "$($Definition[$field])") {
+            "its $field is $($held[$field]) rather than $($Definition[$field])"
+        }
+    }
+
+    foreach ($side in 'include', 'exclude') {
+        $want = @($Definition['conditions']['ref_name'][$side] | Sort-Object)
+        $have = @(if ($held['conditions'] -and $held['conditions']['ref_name']) { $held['conditions']['ref_name'][$side] | Sort-Object })
+
+        if (($have -join ',') -cne ($want -join ',')) {
+            "it $(if ($side -eq 'include') { 'applies to' } else { 'leaves out' }) $(if ($have) { $have -join ', ' } else { 'nothing' }) rather than $(if ($want) { $want -join ', ' } else { 'nothing' })"
+        }
+    }
+
+    $heldRules = @{}
+
+    foreach ($rule in @($held['rules'])) {
+        $heldRules[$rule['type']] = $rule
+    }
+
+    foreach ($rule in @($Definition['rules'])) {
+        $type = $rule['type']
+
+        if (-not $heldRules.ContainsKey($type)) {
+            "it lacks the rule $type"
+            continue
+        }
+
+        if (-not $rule.Contains('parameters')) {
+            continue
+        }
+
+        $parameters = $heldRules[$type]['parameters']
+
+        foreach ($name in $rule['parameters'].Keys) {
+            # Assigned directly, so a list of one stays a list.
+            $want = $rule['parameters'][$name]
+            $have = $null
+
+            if ($parameters -and $parameters.Contains($name)) {
+                $have = $parameters[$name]
+            }
+
+            # A list compares as a set, and a list of status checks by their names.
+            $wantText, $haveText = foreach ($value in $want, $have) {
+                if ($value -is [System.Collections.IList]) {
+                    (@($value | ForEach-Object { if ($_ -is [System.Collections.IDictionary]) { $_['context'] } else { "$_" } }) | Sort-Object) -join ', '
+                }
+                else {
+                    & $show $value
+                }
+            }
+
+            if ($haveText -cne $wantText) {
+                "its rule ${type}'s $name is $(if ($null -eq $have) { 'unset' } else { $haveText }) rather than $wantText"
+            }
+        }
+    }
+
+    $definedTypes = @($Definition['rules'] | ForEach-Object { $_['type'] })
+
+    foreach ($type in $heldRules.Keys | Sort-Object) {
+        if ($definedTypes -cnotcontains $type) {
+            "it holds the rule $type, which the definition doesn't"
+        }
+    }
+
+    $actorOf = { param($Actor) "$($Actor['actor_type']):$(if ($Actor['actor_type'] -ceq 'OrganizationAdmin') { '' } else { $Actor['actor_id'] }):$($Actor['bypass_mode'])" }
+    $wantActors = @($Definition['bypass_actors'] | ForEach-Object { & $actorOf $_ } | Sort-Object)
+    $haveActors = @($held['bypass_actors'] | Where-Object { $_ } | ForEach-Object { & $actorOf $_ } | Sort-Object)
+
+    if (($haveActors -join ',') -cne ($wantActors -join ',')) {
+        "it's bypassed by $(if ($haveActors) { $haveActors -join ', ' } else { 'nobody' }) rather than $(if ($wantActors) { $wantActors -join ', ' } else { 'nobody' })"
+    }
+}
 # One check's result: whether it holds, and what it found.
 function New-CheckResult {
     param([Parameter(Mandatory)] [string] $Check, [Parameter(Mandatory)] [bool] $Holds, [Parameter(Mandatory)] [string] $Detail)
@@ -1334,4 +1493,4 @@ Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubAp
     Get-PublicationOrder, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput, Get-ReleaseStep,
     Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun,
     Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine, Read-ReachPart,
-    Find-ReachBase, Get-ChangedFile, Get-ReachedPart
+    Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset

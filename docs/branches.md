@@ -37,6 +37,9 @@ branch.
 - The rules that keep a permanent branch's history, its signatures, its linear history and the bans on force pushes
   and deletion, bind everyone. The maintainer may push past only the rule that work reaches `dev` and `main`
   through a pull request.
+- These rules are the repository's rulesets, which Dev Workflows defines, and its
+  [rulesets command](../README.md#the-rulesets-command) checks and applies, so a project's settings follow the release
+  it follows rather than a copy made by hand.
 
 ## Stabilizing a candidate
 

@@ -15,6 +15,10 @@ is cut, and reads *Unreleased* until then.
   watch list, as `minutes=3000`, and once a day reports a month whose minutes so far passed it.
 - [`actions/reach`](actions/reach/action.yml) works out which of a workflow's parts a change reaches, counting from
   the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it.
+- [`commands/Set-Rulesets.ps1`](README.md#the-rulesets-command) holds a repository's rulesets to the definitions in
+  `rulesets/`, with the project's own check names, and with `-Apply` creates or updates them, never deleting one. A
+  project following an earlier release checks its rulesets with it, and takes them from the release it follows rather
+  than a copy made by hand.
 - [What CI runs, and when](docs/verification.md#what-ci-runs-and-when) sets out what a project's CI runs: each job
   where a change reaches it, a schedule only where its branch moved, repetition only by hand, a newer run cancelling
   the one it supersedes, a dispatched run's reason, and a private project's Linux runners and monthly budget of

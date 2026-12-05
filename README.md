@@ -118,8 +118,8 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.8/commands/Install-Instruc
 ## The tooling
 
 The PowerShell module, the GitHub Actions and the commands a release ships. The actions are [the checks](#the-checks)
-below, and the commands are [the release command](#the-release-command) and
-[the install command](#installing-them).
+below, and the commands are [the candidate command](#the-candidate-command), [the release command](#the-release-command),
+[the rulesets command](#the-rulesets-command) and [the install command](#installing-them).
 
 The module, [`actions/DevWorkflows.psm1`](actions/DevWorkflows.psm1), holds the functions the checks share and the
 commands a session runs while it works. A project's scripts and its sessions import it from a checkout of the release
@@ -226,6 +226,37 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<r
   permission allows is what the command checks, not any push to `main`.
 - **An application's release ends in its deployment:** given the project's deployment command with `-Deploy`, `{tag}`
   standing for the tag, it names that command for the tag once the release has landed, and never runs it.
+
+## The rulesets command
+
+[`commands/Set-Rulesets.ps1`](commands/Set-Rulesets.ps1) holds a repository's rulesets to the definitions in
+[`rulesets/`](rulesets), which state the rules [Branches](docs/branches.md#landing-work) sets out, and with `-Apply`
+makes them so:
+
+```powershell
+pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
+```
+
+| Ruleset | What it holds |
+| --- | --- |
+| Branch history | `dev`, `candidate` and `main` take signed commits and a linear history, and are never deleted or force-pushed, by anyone |
+| Pull requests | `dev` and `main` change through a pull request, landed by rebase, which the admins may push past |
+| Gate | `main` and `dev` take a commit once the gate's status check passed on it, which the admins may push past |
+| Promotion | `main` takes a commit once the promotion check's status passed on it, which the admins may push past |
+| Release tag creation | The admins alone create a release tag, `v*` |
+| Release tags | A release tag never moves and is never deleted, by anyone |
+
+- **The check names are the project's own,** as its workflows report them, given as `-GateCheck` and
+  `-PromotionCheck`.
+- **It compares first.** Each ruleset holds, is missing or differs, each difference named, and a ruleset the
+  repository's organization applies counts where it holds. It fails while a difference remains, so it checks a
+  repository's settings as well as setting them.
+- **With `-Apply`** it creates each ruleset that's missing and updates each of the repository's own that differs, and
+  `-WhatIf` describes that. It never deletes a ruleset, and leaves an organization's rulesets to the organization's
+  settings.
+- **The admins** are the organization's, or the repository's own where a user owns it.
+- **Applying it changes a repository's settings,** which waits for the maintainer's word, as
+  [Permissions](docs/permissions.md#after-asking-the-maintainer) sets out.
 
 ## The CI watcher
 

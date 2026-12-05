@@ -44,7 +44,7 @@ jobs:
         with:
           parts: |
             documents: *
-            module: actions/* commands/* instructions/* tests/DevWorkflows.Tests.ps1 build.ps1 VERSION
+            module: actions/* commands/* instructions/* rulesets/* tests/DevWorkflows.Tests.ps1 build.ps1 VERSION
             watcher: watcher/* tests/Watcher.Tests.ps1 build.ps1
 
   documents:

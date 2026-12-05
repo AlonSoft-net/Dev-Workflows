@@ -1,0 +1,25 @@
+{
+    "name": "Release tag creation",
+    "target": "tag",
+    "enforcement": "active",
+    "conditions": {
+        "ref_name": {
+            "include": [
+                "refs/tags/v*"
+            ],
+            "exclude": []
+        }
+    },
+    "rules": [
+        {
+            "type": "creation"
+        }
+    ],
+    "bypass_actors": [
+        {
+            "actor_id": null,
+            "actor_type": "OrganizationAdmin",
+            "bypass_mode": "always"
+        }
+    ]
+}

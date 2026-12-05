@@ -1,0 +1,30 @@
+{
+    "name": "Branch history",
+    "target": "branch",
+    "enforcement": "active",
+    "conditions": {
+        "ref_name": {
+            "include": [
+                "refs/heads/dev",
+                "refs/heads/candidate",
+                "refs/heads/main"
+            ],
+            "exclude": []
+        }
+    },
+    "rules": [
+        {
+            "type": "required_signatures"
+        },
+        {
+            "type": "required_linear_history"
+        },
+        {
+            "type": "deletion"
+        },
+        {
+            "type": "non_fast_forward"
+        }
+    ],
+    "bypass_actors": []
+}
