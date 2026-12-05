@@ -1,5 +1,5 @@
 name: Reach
-description: Works out which of a workflow's parts a change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it.
+description: Works out which of a workflow's parts a change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it. A run that checks a commit other than its own records it, for a later run to count from.
 
 inputs:
   parts:
@@ -8,6 +8,12 @@ inputs:
   full-branches:
     description: The branches whose pushes reach every part, separated by spaces.
     default: candidate
+  commit:
+    description: The commit the run checks, its own unless it names another, as a scheduled run that checks a branch other than the default does.
+    default: ${{ github.sha }}
+  ref:
+    description: The ref the run checks, its own unless it names another.
+    default: ${{ github.ref }}
   token:
     description: A token that reads the workflow's runs.
     default: ${{ github.token }}
@@ -31,6 +37,19 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         REACH_PARTS: ${{ inputs.parts }}
         REACH_FULL_BRANCHES: ${{ inputs.full-branches }}
+        REACH_COMMIT: ${{ inputs.commit }}
+        REACH_REF: ${{ inputs.ref }}
       run: >-
         & (Join-Path $env:GITHUB_ACTION_PATH 'Get-Reach.ps1') -Parts $env:REACH_PARTS
         -FullBranches @($env:REACH_FULL_BRANCHES -split '\s+' | Where-Object { $_ })
+        -Commit $env:REACH_COMMIT -Ref $env:REACH_REF
+
+    # A run that checks a commit other than its own keeps it, so a later run counts from the commit it checked.
+    - name: Record the commit the run checks
+      if: steps.reach.outputs.record != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: reach
+        path: ${{ steps.reach.outputs.record }}
+        overwrite: true
+        if-no-files-found: error

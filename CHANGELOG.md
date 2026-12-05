@@ -12,6 +12,9 @@ is cut, and reads *Unreleased* until then.
   command reads a ruleset naming the default branch as the branch it names in that repository, and holds a
   repository's default branch to `main`, saying how to change it. A project that applied `1.0.0-preview.8`'s
   rulesets applies them again.
+- Answers request 1: [`actions/reach`](README.md#the-checks) takes the commit and the ref a run checks, as its
+  `commit` and `ref` inputs, the run's own by default, and records a commit other than the run's own, so a
+  scheduled run checking `dev` counts `dev`'s change from the commit its last passing run checked.
 
 ## `1.0.0-preview.8`
 

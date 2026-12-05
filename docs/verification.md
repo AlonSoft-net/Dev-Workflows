@@ -149,6 +149,11 @@ else; a project with documents has such a check.
 A scheduled run runs only where its branch moved since the workflow last passed on it, its jobs filtered the same
 way, so a night without a change costs nothing.
 
+A scheduled run runs the default branch's workflow, so the commit GitHub gives it is the default branch's tip. One
+that checks another branch, as a nightly run checks `dev`, gives `actions/reach` the commit and the ref it checks. The
+action records that commit with the run, so the next run counts from the commit the last passing run checked rather
+than from the commit GitHub gave it.
+
 A check whose answer changes without a commit runs on its schedule regardless, since its subject changes outside the
 repository: a scan of the dependencies for advisories, or a canary against an upstream preview. It runs as a job of
 its own, light, never as a reason to run the whole gate.

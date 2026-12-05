@@ -688,23 +688,31 @@ function Read-ReachPart {
 }
 
 # The commit a change is counted from: the newest commit a workflow's run passed on that the commit being checked holds.
-# A pull request's run checked a merge of the pull request rather than the commit it names, so it's passed over.
-# Nothing where the repository holds no such commit.
+# A run checked the commit -CheckedCommit gives for it, its own head commit unless the run named another, as a
+# scheduled run checking a branch other than the default does. A pull request's run checked a merge of the pull
+# request rather than the commit it names, so it's passed over. Nothing where the repository holds no such commit.
 function Find-ReachBase {
     param(
         [Parameter(Mandatory)] [string] $Path,
         [Parameter(Mandatory)] [string] $Commit,
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Runs
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Runs,
+        [scriptblock] $CheckedCommit = { param($Run) $Run.head_sha }
     )
 
     $passed = $Runs | Where-Object { $_.conclusion -eq 'success' -and $_.event -ne 'pull_request' } |
         Sort-Object -Property { [datetimeoffset] $_.created_at } -Descending
 
     foreach ($run in $passed) {
-        $null = & git -C $Path merge-base --is-ancestor $run.head_sha $Commit 2>&1
+        $checked = & $CheckedCommit $run
+
+        if (-not $checked) {
+            continue
+        }
+
+        $null = & git -C $Path merge-base --is-ancestor $checked $Commit 2>&1
 
         if ($LASTEXITCODE -eq 0) {
-            return $run.head_sha
+            return $checked
         }
     }
 }

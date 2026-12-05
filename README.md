@@ -173,7 +173,7 @@ follows, with the version in a comment beside it:
 
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
-| [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only [where the change reaches it](docs/verification.md#each-job-runs-where-a-change-reaches-it) |
+| [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only [where the change reaches it](docs/verification.md#each-job-runs-where-a-change-reaches-it). A run that checks another commit than its own, as a scheduled run checking `dev` does, names it and its ref as the `commit` and `ref` inputs, and the action records it for a later run to [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved) |
 | [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |
@@ -312,6 +312,7 @@ Dev Workflows follows its own rules, and states here what they leave to a projec
   can change what the one before it set, so a machine installs the newest preview's instructions, and each project
   takes that preview promptly, in a change of its own.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
+- **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves and that `VERSION`
   and the changelog's newest entry agree, and runs the cases of the module's functions and of the CI watcher. A link
   into Dev Workflows at the release being made is checked as a relative one is, and the instructions link into Dev
