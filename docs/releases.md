@@ -32,6 +32,9 @@ newest release, and the line's patch is older than it. It's released from its li
 - **The release command tags the tip** and pushes the tag alone, and the [release check](#the-release-check) holds
   the tag to the line's branch in place of the promotion.
 
+No project has cut a long-term line yet, since none is at `1.0.0`, so this path is proven by the cases of the release
+command and the release check alone until the first line is cut.
+
 ## Daily builds
 
 A [daily build](versions.md#daily) is published by the project's nightly workflow, through Dev Workflows'
