@@ -99,6 +99,10 @@ full.
   `Invoke-HeavyRun`, so no more than two share the machine across every project.
 - **Prove a fix by the failure it removes,** and isolate a failure in a small probe rather than rerunning a suite on a
   loaded machine.
+- **Measure a change made for speed or memory** in paired runs against the commit before it, and keep it only where
+  it helps, as
+  [Measuring a change made for speed or memory](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.10/docs/verification.md#measuring-a-change-made-for-speed-or-memory)
+  sets out.
 - **CI runs on four occasions alone:** the integration run, a push to `candidate` or to a long-term line's branch,
   the nightly run where `dev` moved, and a dispatch, as
   [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.10/docs/verification.md#what-ci-runs-and-when)
@@ -114,8 +118,17 @@ what holds now, rather than how it came about. State the rule that decides each 
 cases. [The writing standard](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.10/docs/records.md#the-writing-standard)
 sets this out in full, and `dev-workflows-documenting` says how.
 
+## Code
+
+- **Report a failure where it starts,** naming where it is and what was wrong. Never swallow an error, an exception
+  or a rejected promise, and never let a caller go on with a default that hides one.
+- **A cache states when what it holds is valid and when it's released,** and stays only where a measurement shows
+  what it saves.
+
 ## Naming
 
+- **Name an operation by the verb its behavior has,** so its name tells a caller what it does: one that only reads
+  never takes a verb that changes something, and one that changes something names the change.
 - **Name a field, a local or a parameter for its role,** spelled out, never abbreviated: `retriesRemaining`, not
   `rr` or `cnt`. A single letter is for a loop counter or a formula.
 - **An asynchronous method's name ends in `Async`** where the language's convention says so, as .NET's does. A

@@ -35,6 +35,9 @@ Each document says what its title promises.
 - **An area that needs a design has two documents while it's built:** its design and, beside it, its implementation
   plan. A design outlives its plan: once every step has landed, or nobody is building the steps that remain, the plan
   is retired, its reasoning moved into the design and what remains into the features status.
+- **A gap between a design and the code is recorded in the features status until it closes,** or in the
+  implementation plan while one stands, so the design goes on stating the design and a reader finds where the code
+  falls short of it.
 - **A document changes in the commit that makes it false,** as [Commits](commits.md#what-a-commit-holds) asks.
 
 ## The writing standard

@@ -147,6 +147,8 @@ not happen, internals the reader didn't come for.
 - **The features status changes in the change that changes what it records:** a feature landing or changing state, a
   step landing, a decision opened or taken, work deferred or taken up. Every open decision carries a proposal, and a
   decision taken moves into the document it changes.
+- **A gap between a design and the code is recorded in the features status until it closes,** or in the implementation
+  plan while one stands. The design goes on stating the design, never the code's shortfall.
 - **The changelog's newest entry gains a line in the commit that makes the change,** for each change a consumer can
   notice, naming each feature by the document that states it and saying how to migrate from a change that breaks what
   the release before it allowed. It lists the requests the release answers.

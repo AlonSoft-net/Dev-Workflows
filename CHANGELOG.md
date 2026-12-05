@@ -35,6 +35,11 @@ is cut, and reads *Unreleased* until then.
 - [`actions/nightly-issues`](README.md#the-checks) files each job the nightly run failed as an issue labeled
   `nightly`, or adds the night to the issue open for it, as [the nightly run](docs/verification.md#the-nightly-run)
   does.
+- The [working rules](instructions/CLAUDE.md) report a failure where it starts and never swallow one, state when a
+  cache's contents are valid and when they're released, name an operation by the verb its behavior has, and measure a
+  change made for speed or memory in paired runs, keeping it only where it helps.
+  [Records](docs/records.md#the-documents) keeps a gap between a design and the code in the features status until it
+  closes.
 
 ## `1.0.0-preview.9`
 

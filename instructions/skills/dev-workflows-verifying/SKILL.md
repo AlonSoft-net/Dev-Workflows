@@ -1,6 +1,6 @@
 ---
 name: dev-workflows-verifying
-description: How to verify a change so a failure means a bug or a change and nothing else. Choosing what a change runs (the inner loop, its affected set, the integration run, the full gate) and in what order; running it on a snapshot, in a visible window, through a run slot, on a machine checked first; writing tests that wait on signals rather than the clock, force a race, pin what they read from the machine and leave nothing behind; isolating a failure in a small probe; and proving a fix, or a check, by the failure it removes. Use when building, testing, writing or changing a test or a build script, running a gate, checking a change in a browser, or hunting a failure.
+description: How to verify a change so a failure means a bug or a change and nothing else. Choosing what a change runs (the inner loop, its affected set, the integration run, the full gate) and in what order; running it on a snapshot, in a visible window, through a run slot, on a machine checked first; writing tests that wait on signals rather than the clock, force a race, pin what they read from the machine and leave nothing behind; isolating a failure in a small probe; proving a fix, or a check, by the failure it removes; and measuring a change made for speed or memory in paired runs. Use when building, testing, writing or changing a test or a build script, running a gate, checking a change in a browser, hunting a failure, or measuring a change made for speed or memory.
 ---
 
 # Verifying
@@ -45,6 +45,20 @@ sets out: the probe proves the fix, and the broad repetition around it is what's
 5. Leave the broad run to CI, once for the batch of fixes, sharded.
 6. Keep to the brief's time budget. Over it, report why; never widen the run instead.
 7. Reproduce a failure CI finds in a local probe within minutes, rather than running CI again to see it.
+
+## Measuring speed or memory
+
+A change made for speed or memory is kept only where paired runs show it helps, as
+[Measuring a change made for speed or memory](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.10/docs/verification.md#measuring-a-change-made-for-speed-or-memory)
+sets out.
+
+1. Choose what's measured, the time, the allocations or the peak memory, and the inputs, the same for both runs.
+2. Build the commit before the change and the change, each in a worktree of its own.
+3. Check the machine, take a run slot, and run the two in turn, one after the other, so a load that comes and goes
+   falls on both.
+4. Repeat until the difference stands clear of the spread between runs of the same commit, or until it plainly
+   doesn't.
+5. Keep the change where it helps, and revert it where it doesn't.
 
 ## Running a check
 

@@ -15,6 +15,8 @@ and none is weakened to save time.
 - [Watching CI](#watching-ci) and [the nightly run](#the-nightly-run): how a failure that no session ran into is
   found
 - [Keeping the checks fast](#keeping-the-checks-fast)
+- [Measuring a change made for speed or memory](#measuring-a-change-made-for-speed-or-memory): paired runs against the
+  commit before it
 
 ## Determinism
 
@@ -300,3 +302,10 @@ and the evidence: the probe that failed before the fix and passes after it.
   and the independent cases of a check run together; a test that needs the machine to itself says so.
 - **Every step records its time,** and a change to the gate is measured step by step before and after it. What to
   speed up is read from those records, the longest step first.
+
+## Measuring a change made for speed or memory
+
+A change made for speed or memory is measured in paired runs against the commit before it: the two run in turn on
+the same machine and the same inputs, the machine checked first and each run holding a run slot, often enough that the
+difference stands clear of the runs' spread. The change is kept only where the runs show it helps; one that doesn't is
+reverted, however sound it looks.
