@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.8`
 
-*Unreleased*
+*December 5, 2026*
 
 - [Agents](docs/agents.md#shared-api-limits) sets out how every session and agent on a machine shares an outside
   service's rate limits: each polls remote state every one to three minutes at an interval of its own, one watcher
