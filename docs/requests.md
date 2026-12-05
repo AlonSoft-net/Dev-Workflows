@@ -28,6 +28,9 @@ before it's published.
 
 A failure a consumer finds is fixed on the producer's `dev`, and the corrected candidate is packed and tested again.
 
+Where the producer publishes [daily builds](versions.md#daily), its nightly run builds the candidate's commit, and the
+consumer takes that daily build from the producer's GitHub feed in place of a feed packed by hand.
+
 The consumer takes the candidate for that run alone: its pinned version overridden and the local feed added as a
 source, neither committed. It restores the candidate into a package cache of its own for the run, since the
 candidate carries the version its release will publish, and a cached copy of it would stand in for the published

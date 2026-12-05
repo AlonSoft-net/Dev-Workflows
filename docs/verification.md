@@ -163,7 +163,7 @@ every push, and the gate a change ran before its push is that change's check.
 | Occasion | What runs |
 | --- | --- |
 | The integration branch, `integration/<name>`, once its agents' work is on it | Everything, sharded: [the integration run](#the-integration-run), after which `dev` moves |
-| A push to `candidate` | Everything, which a release requires on the candidate's exact commit |
+| A push to `candidate`, or to a [long-term line's branch](branches.md#long-term-lines) | Everything, which a release requires on the exact commit it releases |
 | The schedule, where `dev` moved since the workflow last passed on it | Everything: [the nightly run](#the-nightly-run) |
 | A dispatch by hand | What it's dispatched for, with [its reason](#a-dispatched-run-states-its-reason) |
 
@@ -275,7 +275,8 @@ A CI run that fails, or never starts, is found at once, whether or not a session
 ## The nightly run
 
 The nightly run is the full gate on `dev`, each check once, where `dev` moved since it last passed, as
-[a schedule](#a-schedule-runs-where-its-branch-moved) runs. It files each failure as an issue, and a failure that
+[a schedule](#a-schedule-runs-where-its-branch-moved) runs. Where it passes, it publishes the project's
+[daily build](versions.md#daily), where the project makes them. It files each failure as an issue, and a failure that
 comes back on a later night joins the issue already open for it. An issue is closed only with the failure's cause,
 its fix and the evidence: the probe that failed before the fix and passes after it.
 

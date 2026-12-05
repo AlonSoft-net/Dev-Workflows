@@ -1,6 +1,7 @@
 # Releases
 
-A release is a candidate that passed its full gate, promoted to `main` and tagged there. What follows the tag is the
+A release is a candidate that passed its full gate, promoted to `main` and tagged there, or a long-term line's patch,
+tagged at its line's branch. What follows the tag is the
 project's own step: a library's release workflow [publishes](#publication) the tagged commit's packages to its feeds,
 and an application [deploys](#deployment) the tagged commit. Each is separate from the release, so a commit stays
 released when its publication or its deployment fails, and either runs again for the same tag.
@@ -21,10 +22,27 @@ The promotion check holds the pull request to:
 | Packages | The full-gate run still holds the packages it built, for the release to publish |
 | Changelog | The changelog at the head commit holds the version's entry, dated |
 
+## Long-term patches
+
+A patch of a [long-term line](versions.md#long-term), `X.Y.Z` with `Z` above zero, isn't promoted: `main` holds the
+newest release, and the line's patch is older than it. It's released from its line's branch, `release/X.Y`, instead.
+
+- **Its candidate is the branch's tip,** which the full gate passed on, on a push to the branch.
+- **Its version follows every release of its line,** and its changelog entry at that commit is dated.
+- **The release command tags the tip** and pushes the tag alone, and the [release check](#the-release-check) holds
+  the tag to the line's branch in place of the promotion.
+
+## Daily builds
+
+A [daily build](versions.md#daily) is published by the project's nightly workflow, through Dev Workflows'
+`actions/daily-build`, once the nightly run passed where `dev` moved. It's packed from the commit the run checked, at
+its daily version, published to the project's GitHub feed alone, and never tagged or promoted. The action refuses to
+publish a package at any other version, so a daily build never publishes a release's.
+
 ## The tag
 
 - A release's tag is named `v` and the package version, as `v1.0.0-preview.1`, and marks the commit `main` was
-  promoted to.
+  promoted to, or a long-term line's patch on its branch.
 - It's annotated, with the project's name and the version as its message, as `<Project> 1.0.0-preview.1`, and signed by
   the maintainer, with a key their GitHub account holds and under an email it has verified, so GitHub verifies the
   signature.
@@ -37,8 +55,8 @@ The release check runs on the tag's push, before anything is published, and hold
 | Check | Holds when |
 | --- | --- |
 | Tag | Its name is `v` and a version by the [version rules](versions.md), it's annotated, and GitHub verifies its signature |
-| Commit | Its commit is the head commit of a merged promotion pull request, and `main`'s history holds it |
-| Gate | The project's full-gate workflow passed on that exact SHA, in a run on a push to `candidate`, in this repository |
+| Commit | Its commit is the head commit of a merged promotion pull request, and `main`'s history holds it; for a long-term line's patch, its line's branch holds it, and its version follows every release of its line |
+| Gate | The project's full-gate workflow passed on that exact SHA, in a run on a push to `candidate`, or to a long-term line's branch for its patch, in this repository |
 | Version | The tag's version equals the package version's declaration at the tagged commit |
 | Packages | The full-gate run holds the packages it built, or an earlier run of the release attached them to the tag's GitHub release |
 | Changelog | The changelog at the tagged commit holds the version's entry, dated |

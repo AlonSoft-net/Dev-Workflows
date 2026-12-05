@@ -100,9 +100,9 @@ The install command copies a release's instructions from a checkout of its tag, 
 [Dev Workflows home](#the-dev-workflows-home), as `~/.dev-workflows/<tag>`:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-preview.9 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.9
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.9/commands/Install-Instructions.ps1 -WhatIf
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.9/commands/Install-Instructions.ps1
+git clone --quiet --depth 1 --branch v1.0.0-preview.10 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.10
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.10/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.10/commands/Install-Instructions.ps1
 ```
 
 - **One release's instructions serve the machine:** the newest release any of its projects follows, compatible
@@ -126,7 +126,7 @@ commands a session runs while it works. A project's scripts and its sessions imp
 the project follows:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-preview.9/actions/DevWorkflows.psm1
+Import-Module ~/.dev-workflows/v1.0.0-preview.10/actions/DevWorkflows.psm1
 ```
 
 | Command | What it does |
@@ -169,13 +169,14 @@ release check, and the steps that attach and publish a release's packages, as Gi
 follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.9
+- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.10
 ```
 
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
 | [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it). A run that checks another commit than its own, as a scheduled run checking `dev` does, names it and its ref as the `commit` and `ref` inputs, and the action records it for a later run to [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved) |
 | [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out | Checks that every Markdown document's relative links and anchors resolve, and each link into the repository at the release given; a document in a folder it names as pinned links at that release alone |
+
 | [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |
@@ -224,6 +225,7 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<r
   project states them once.
 - **It resumes a release that stopped partway:** a signed tag the clone holds for the candidate is pushed as it is,
   and `main` already at the candidate isn't pushed again.
+
 - **A standing permission can name it alone,** for an agent that releases at the maintainer's word: what the
   permission allows is what the command checks, not any push to `main`.
 - **An application's release ends in its deployment:** given the project's deployment command with `-Deploy`, `{tag}`
@@ -241,9 +243,9 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 
 | Ruleset | What it holds |
 | --- | --- |
-| Branch history | `dev`, `candidate` and `main` take signed commits and a linear history, and are never deleted or force-pushed, by anyone |
-| Pull requests | `dev` and `main` change through a pull request, landed by rebase, which the admins may push past |
-| Gate | `main` and `dev` take a commit once the gate's status check passed on it, which the admins may push past |
+| Branch history | `dev`, `candidate`, `main` and each long-term line's `release/X.Y` take signed commits and a linear history, and are never deleted or force-pushed, by anyone |
+| Pull requests | `dev`, `main` and each `release/X.Y` change through a pull request, landed by rebase, which the admins may push past |
+| Gate | `main`, `dev` and each `release/X.Y` take a commit once the gate's status check passed on it, which the admins may push past |
 | Promotion | `main` takes a commit once the promotion check's status passed on it, which the admins may push past |
 | Release tag creation | The admins alone create a release tag, `v*` |
 | Release tags | A release tag never moves and is never deleted, by anyone |

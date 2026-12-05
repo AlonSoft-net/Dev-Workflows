@@ -1,12 +1,13 @@
 name: CI
 run-name: ${{ inputs.reason }}
 
-# The gate on the occasions CI runs: a push of an integration branch or of candidate, the nightly schedule where dev
-# moved since the gate last passed on it, a dispatch with its reason, and an outside contributor's pull request. A
-# push to dev or to a fix or feature branch runs nothing here, since its gate ran before the push.
+# The gate on the occasions CI runs: a push of an integration branch, of candidate or of a long-term line's branch,
+# the nightly schedule where dev moved since the gate last passed on it, a dispatch with its reason, and an outside
+# contributor's pull request. A push to dev or to a fix or feature branch runs nothing here, since its gate ran before
+# the push.
 on:
   push:
-    branches: [candidate, 'integration/**']
+    branches: [candidate, 'integration/**', 'release/**']
   pull_request:
   schedule:
     - cron: '23 2 * * *'

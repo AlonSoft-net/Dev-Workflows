@@ -1,7 +1,7 @@
 # Branches
 
-A project has three permanent branches, and every other branch is a fix branch, a feature branch or an integration
-branch.
+A project has three permanent branches, a branch for each [long-term line](#long-term-lines) it supports, and every
+other branch is a fix branch, a feature branch or an integration branch.
 
 | Branch | What it holds |
 | --- | --- |
@@ -41,6 +41,21 @@ branch.
 - These rules are the repository's rulesets, which Dev Workflows defines, and its
   [rulesets command](../README.md#the-rulesets-command) checks and applies, so a project's settings follow the release
   it follows rather than a copy made by hand.
+
+## Long-term lines
+
+A [long-term line](versions.md#long-term), `X.Y`, has a branch of its own, `release/X.Y`, which starts at its
+release's tag and holds the line's patches.
+
+- **A fix reaches it after it lands on `dev`,** where it qualifies: a fix branch from `release/X.Y` takes the fix's
+  commit by cherry-pick, passes its affected set, and lands on `release/X.Y` by fast-forward, as a change lands on
+  `dev`. A fix reaches every supported line the same way, one at a time.
+- **A push to `release/X.Y` runs the full gate in CI,** as a push to `candidate` does, so a patch is released on a
+  commit the full gate passed on.
+- **Its patch is released from its tip,** tagged there by the release command, while `main` stays at the newest
+  release, as [Releases](releases.md#long-term-patches) sets out.
+- **It keeps the permanent branches' rules:** signed commits, a linear history, fast-forwards alone, and neither a
+  force push nor a deletion. Once its support ends it stays, unchanged.
 
 ## Stabilizing a candidate
 

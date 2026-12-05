@@ -35,6 +35,56 @@ contract.
 - **A compatible fix** brings the implementation to what the contract states. A change to what the contract states
   is a change to the contract, whatever it corrects.
 
+## Kinds of release
+
+A project releases in three kinds, each with what it promises and where it's published. Every one comes from a commit
+its full gate passed on: a daily build from the nightly run's, and a monthly or a long-term release through the same
+[promotion and release checks](releases.md).
+
+| Kind | Version | Published to | Supported |
+| --- | --- | --- | --- |
+| [Daily](#daily) | The release in development's, as `1.3.0-daily.20261205` | The project's GitHub feed alone | Never |
+| [Monthly](#monthly) | The release's, by the [stages](#stages) | The public registries | Until the next month's release |
+| [Long-term](#long-term) | One monthly release a year, then its patches | The public registries | Two years |
+
+A project takes up the monthly and the long-term kinds at its `1.0.0`; until then its releases are previews, made
+when the maintainer decides. It can publish daily builds sooner, since a daily build promises nothing.
+
+### Daily
+
+A daily build is a pre-release made from the nightly run, where `dev` moved since it last passed and the run passed.
+
+- **Its version is the release in development's, without its pre-release identifier, followed by `-daily.` and the
+  run's UTC date,** as `1.3.0-daily.20261205` while `1.3.0-preview.2` is declared. Pre-release identifiers of letters
+  sort alphabetically, and every pre-release sorts below its release, so `daily` sorts below `preview` and `rc`, in
+  Semantic Versioning, npm and NuGet alike, NuGet comparing them without regard to case. A daily build of `1.3.0`
+  stays below every pre-release and release of `1.3.0`, so a consumer that pins a version never takes one by accident.
+- **It's published to the project's GitHub feed alone,** never to nuget.org or npm's public registry, and on npm under
+  the dist-tag `daily`, never `latest`.
+- **It's never supported:** nothing is fixed in a daily build, and the next one replaces it.
+- **A consumer pre-testing a candidate** can take the candidate's daily build in place of a feed packed by hand, as
+  [Requests](requests.md#pre-testing-a-candidate) sets out.
+
+### Monthly
+
+A monthly release is the regular release, published to the public registries on a monthly schedule: the
+[release flow](releases.md) on a calendar, its version advanced by the [stages](#stages) and the rules for
+[advancing a version](#advancing-a-version).
+
+- **It's supported until the next month's release.** A fix goes into the next release, and is never backported to
+  a monthly release.
+
+### Long-term
+
+Once a year, one monthly release is named long-term. Its line, `X.Y`, takes a branch of its own, `release/X.Y`, from
+its release's tag, and is supported for two years, so each line overlaps the next by a year.
+
+- **A fix qualifies for a long-term line** where it fixes a security issue or a bug that breaks a consumer. A feature
+  never does.
+- **A fix lands on `dev` first,** then is backported to each supported line, through the same gates, as
+  [Branches](branches.md#long-term-lines) sets out, and released from the line's branch as a patch, `X.Y.Z+1`.
+- **A line's patch follows every release of its line,** and is never a pre-release.
+
 ## The public contract
 
 A project states its public contract in its own documentation, and the stages' promises cover what it states:

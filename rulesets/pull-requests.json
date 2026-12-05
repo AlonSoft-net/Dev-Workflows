@@ -6,6 +6,7 @@
         "ref_name": {
             "include": [
                 "refs/heads/dev",
+                "refs/heads/release/*",
                 "refs/heads/main"
             ],
             "exclude": []

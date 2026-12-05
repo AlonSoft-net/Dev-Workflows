@@ -3,6 +3,21 @@
 Each release of Dev Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
 is cut, and reads *Unreleased* until then.
 
+## `1.0.0-preview.10`
+
+*Unreleased*
+
+- [Kinds of release](docs/versions.md#kinds-of-release): a daily build of the release in development,
+  `X.Y.Z-daily.YYYYMMDD`, published to the project's GitHub feed alone and never supported; the monthly release on
+  the public registries, supported until the next month's; and once a year a long-term release, whose line takes
+  backported fixes of security issues and of bugs that break a consumer for two years, on a branch of its own,
+  `release/X.Y`, where a push runs CI's full gate. A project following an earlier release takes up the monthly and
+  the long-term kinds at its `1.0.0`, can publish daily builds sooner, and adds `release/**` to the branches whose
+  push runs its CI.
+
+- The [rulesets](README.md#the-rulesets-command) cover each long-term line's `release/X.Y` beside `dev`, `candidate`
+  and `main`. A project that applied `1.0.0-preview.9`'s rulesets applies them again.
+
 ## `1.0.0-preview.9`
 
 *December 5, 2026*

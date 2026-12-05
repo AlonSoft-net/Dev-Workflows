@@ -1041,7 +1041,7 @@ jobs:
         $leaning = @($organization | Where-Object { @($_['conditions']['ref_name']['include']) -match '^~' })
 
         if ($leaning.Count -gt 0) { "a definition leans on a repository's setting: $(@($leaning | ForEach-Object { $_['name'] }) -join ', ')" }
-        if ((& $refsOf 'Gate') -cne 'refs/heads/dev,refs/heads/main') { "the Gate ruleset covers $(& $refsOf 'Gate')" }
+        if ((& $refsOf 'Gate') -cne 'refs/heads/dev,refs/heads/main,refs/heads/release/*') { "the Gate ruleset covers $(& $refsOf 'Gate')" }
         if ((& $refsOf 'Promotion') -cne 'refs/heads/main') { "the Promotion ruleset covers $(& $refsOf 'Promotion')" }
     }
 
@@ -1085,7 +1085,7 @@ jobs:
         $text = $compared.Log -join "`n"
 
         if ($compared.Code -ne 1) { "a repository whose default is dev exited $($compared.Code)" }
-        foreach ($expected in 'Default branch Differs: dev rather than main', 'gh repo edit sample-org/sample --default-branch main', 'Gate       Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here), refs/heads/dev rather than refs/heads/dev, refs/heads/main', 'Promotion  Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here) rather than refs/heads/main') {
+        foreach ($expected in 'Default branch Differs: dev rather than main', 'gh repo edit sample-org/sample --default-branch main', 'Gate       Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here), refs/heads/dev rather than refs/heads/dev, refs/heads/main, refs/heads/release/*', 'Promotion  Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here) rather than refs/heads/main') {
             if (-not $text.Contains($expected)) { "the comparison didn't say '$expected': $text" }
         }
 
@@ -1093,7 +1093,7 @@ jobs:
         $updated = @($applied.Calls | Where-Object { $_.Call -like 'PUT *' })
         $covers = @($updated | ForEach-Object { $body = $_.Body | ConvertFrom-Json; "$($body.name): $(@($body.conditions.ref_name.include | Sort-Object) -join ',')" } | Sort-Object)
 
-        if (($covers -join '; ') -cne 'Gate: refs/heads/dev,refs/heads/main; Promotion: refs/heads/main') { "-Apply updated the rulesets to cover $($covers -join '; ')" }
+        if (($covers -join '; ') -cne 'Gate: refs/heads/dev,refs/heads/main,refs/heads/release/*; Promotion: refs/heads/main') { "-Apply updated the rulesets to cover $($covers -join '; ')" }
         if (@($applied.Calls | Where-Object { $_.Call -like 'PATCH *' }).Count -gt 0) { '-Apply changed the repository''s default branch' }
         if ($applied.Code -ne 1) { "-Apply exited $($applied.Code) with the default branch still dev" }
     }
@@ -1114,7 +1114,7 @@ jobs:
         $held['bypass_actors'] = @()
         $differences = @(Compare-Ruleset -Definition $definition -Actual ($held | ConvertTo-Json -Depth 20 | ConvertFrom-Json))
 
-        foreach ($expected in 'applies to refs/heads/main rather than refs/heads/dev, refs/heads/main', 'allowed_merge_methods is merge, rebase rather than rebase', 'holds the rule creation', 'bypassed by nobody rather than OrganizationAdmin::always') {
+        foreach ($expected in 'applies to refs/heads/main rather than refs/heads/dev, refs/heads/main, refs/heads/release/*', 'allowed_merge_methods is merge, rebase rather than rebase', 'holds the rule creation', 'bypassed by nobody rather than OrganizationAdmin::always') {
             if (-not ($differences | Where-Object { $_.Contains($expected) })) { "the difference '$expected' wasn't named: $($differences -join '; ')" }
         }
 
@@ -1148,7 +1148,7 @@ jobs:
 
         if ($compared.Code -ne 1) { "a comparison with differences exited $($compared.Code)" }
         if ($written.Count -gt 0) { "a comparison wrote: $($written.Call -join ', ')" }
-        foreach ($expected in 'Gate       Holds', "Release tags Holds, as sample-org's ruleset", 'Branch history Differs, as it applies to refs/heads/dev, refs/heads/main rather than refs/heads/candidate, refs/heads/dev, refs/heads/main', 'Promotion  Missing; -Apply creates it', 'Custom     Kept') {
+        foreach ($expected in 'Gate       Holds', "Release tags Holds, as sample-org's ruleset", 'Branch history Differs, as it applies to refs/heads/dev, refs/heads/main rather than refs/heads/candidate, refs/heads/dev, refs/heads/main, refs/heads/release/*', 'Promotion  Missing; -Apply creates it', 'Custom     Kept') {
             if (-not $text.Contains($expected)) { "the comparison didn't say '$expected': $text" }
         }
 
