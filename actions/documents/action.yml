@@ -1,10 +1,13 @@
 name: Documents
-description: Checks that every Markdown document's relative links and anchors resolve, and each link into the repository at the release its documents are pinned to.
+description: Checks that every Markdown document's relative links and anchors resolve, in folders whose names start with a dot too, and each link into the repository, at the release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it, which a checkout with fetch-depth 0 gives.
 
 inputs:
   release:
-    description: The tag a link into the repository is checked at, as a relative link is, such as v1.0.0-preview.9; empty checks none.
+    description: The tag a link into the repository is checked at, as a relative link is, such as v1.0.0-preview.9, and the one a pinned document links at; empty names none.
     default: ''
+  branches:
+    description: The branches, separated by spaces, a link into the repository is checked at as a relative link is, since the documents reach them with the commit checked.
+    default: main
   pinned:
     description: The folders, separated by spaces, whose documents link into the repository at that release alone, as documents read where they're installed do.
     default: ''
@@ -20,10 +23,12 @@ runs:
       shell: pwsh
       env:
         DOCUMENTS_RELEASE: ${{ inputs.release }}
+        DOCUMENTS_BRANCHES: ${{ inputs.branches }}
         DOCUMENTS_PINNED: ${{ inputs.pinned }}
         DOCUMENTS_EXCLUDE: ${{ inputs.exclude }}
       run: >-
         & (Join-Path $env:GITHUB_ACTION_PATH 'Test-Document.ps1') -Root $env:GITHUB_WORKSPACE
         -Repository $env:GITHUB_REPOSITORY -Release $env:DOCUMENTS_RELEASE
+        -Branch @($env:DOCUMENTS_BRANCHES -split '\s+' | Where-Object { $_ })
         -PinnedPath @($env:DOCUMENTS_PINNED -split '\s+' | Where-Object { $_ })
         -Exclude @($env:DOCUMENTS_EXCLUDE -split '\s+' | Where-Object { $_ })

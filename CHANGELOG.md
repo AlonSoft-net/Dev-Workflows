@@ -24,6 +24,10 @@ is cut, and reads *Unreleased* until then.
   and `main`. A project that applied `1.0.0-preview.9`'s rulesets applies them again.
 - [`actions/documents`](README.md#the-checks) checks the documents in folders whose names start with a dot, such as
   `.github`, on Linux too, where it left them out.
+- [`actions/documents`](README.md#the-checks) checks every link into the repository: at the release given, or at a
+  branch its `branches` input names, `main` by default, as the commit checked holds it, and at a tag or a commit as
+  the repository's history holds it. A project whose documents link into it at a tag or a commit checks the
+  repository out with its history, `fetch-depth: 0`, for the documents' job.
 
 ## `1.0.0-preview.9`
 

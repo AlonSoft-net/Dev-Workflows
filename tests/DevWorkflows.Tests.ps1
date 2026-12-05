@@ -1153,7 +1153,7 @@ function global:gh {
         [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), "# Guide`n`n## Using it`n`n## Using it`n`n<a id=`"kept`"></a>`n")
         [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
                     '[a](guide.md#using-it) [b](guide.md#using-it-1) [c](guide.md#kept) [d](docs) [e](https://example.com/x)'
-                    '[f](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#using-it) [g](https://github.com/sample-org/sample/blob/v0.9.0/missing.md)'
+                    '[f](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#using-it) [g](https://github.com/sample-org/sample/blob/main/guide.md#kept)'
                     'An example, `[x](nothing.md)`, is text.'
                     $fence, '[y](nothing.md)', $fence
                     '[broken](missing.md) [anchor](guide.md#no-such) [release](https://github.com/sample-org/sample/blob/v1.0.0/missing.md)'
@@ -1198,6 +1198,43 @@ function global:gh {
 
         if ($result.Documents -ne 3) { "$($result.Documents) documents were checked, where three are given outside .git" }
         if ((@($result.Problems) -join ' | ') -cne $expected) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
+    'a link into the repository at a branch is checked as this commit holds it, and at a tag or a commit as its history holds it' = {
+        $clone = (New-TestRepository -Name 'document-history').Clone
+        [System.IO.File]::WriteAllText((Join-Path $clone 'old.md'), "# Old`n`n## Kept`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'old.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'old'
+        $old = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $null = Invoke-TestGit -Path $clone -Arguments 'tag', 'v0.9.0'
+        $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', 'old.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'removed'
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs')
+        [System.IO.File]::WriteAllText((Join-Path $clone 'docs' 'guide.md'), "# Guide`n`n## Using it`n")
+        $address = 'https://github.com/sample-org/sample'
+        [System.IO.File]::WriteAllText((Join-Path $clone 'README.md'), (@(
+                    "[a]($address/blob/main/docs/guide.md#using-it) [b]($address/tree/main/docs) [c]($address/blob/v0.9.0/old.md#kept) [d]($address/blob/$old/old.md)"
+                    "[e]($address/blob/main/old.md) [f]($address/blob/main/docs/guide.md#no-such) [g]($address/tree/main/missing)"
+                    "[h]($address/blob/v0.9.0/docs/guide.md) [i]($address/blob/v0.9.0/old.md#gone) [j]($address/blob/v0.8.0/old.md)"
+                ) -join "`n"))
+
+        $result = Test-DocumentLink -Root $clone -Repository 'sample-org/sample'
+        $expected = @(
+            "README.md links to $address/blob/main/old.md, and old.md doesn't exist"
+            "README.md links to $address/blob/main/docs/guide.md#no-such, and its document doesn't have a heading or id #no-such"
+            "README.md links to $address/tree/main/missing, and missing doesn't exist"
+            "README.md links to $address/blob/v0.9.0/docs/guide.md, and docs/guide.md doesn't exist at v0.9.0"
+            "README.md links to $address/blob/v0.9.0/old.md#gone, and its document at v0.9.0 doesn't have a heading or id #gone"
+            "README.md links to $address/blob/v0.8.0/old.md, and the repository's history doesn't hold v0.8.0"
+        )
+
+        foreach ($problem in $expected) {
+            if ($result.Problems -cnotcontains $problem) { "the problem wasn't named: $problem" }
+        }
+
+        foreach ($problem in $result.Problems) {
+            if ($expected -cnotcontains $problem) { "a link that resolves was named: $problem" }
+        }
     }
 
     'the ruleset definitions require the project''s own checks, and a repository under a user is bypassed by its admins' = {
