@@ -1,4 +1,5 @@
 name: Watch CI
+run-name: ${{ inputs.reason }}
 
 # Every hour, reads every watched project's latest CI runs and reports in the project's own repository a run that failed
 # or never started, and a scheduled workflow that's overdue, and once a day a month of CI past its minutes budget. Its
@@ -10,6 +11,10 @@ on:
     - cron: '41 * * * *'
   workflow_dispatch:
     inputs:
+      reason:
+        description: Why the run is dispatched, which names the run
+        required: true
+        type: string
       budgets:
         description: Count the month's CI minutes against each budget now
         type: boolean
@@ -18,10 +23,11 @@ on:
 permissions:
   contents: read
 
-# A run still reading lets the next one wait, so a finding is never reported twice at once.
+# A newer run supersedes the one in progress. A finding is keyed in the issue that reports it, so the next run reports
+# what a cancelled one didn't, and finds what it did.
 concurrency:
-  group: watch-ci
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # Each action is pinned to the commit of the release named in its comment. Each owner the variable WATCHED_OWNERS lists,
 # as a JSON list, takes a job of its own, with a token from the App's installation there.

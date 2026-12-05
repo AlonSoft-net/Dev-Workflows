@@ -261,8 +261,8 @@ It reads with a GitHub App, which the maintainer sets up once:
 Each owner takes a job of its own, which mints a token from the App's installation there and watches that owner's
 repositories in the list. The watcher runs once `WATCHER_CLIENT_ID` and `WATCHED_OWNERS` are set, and does nothing
 before. A repository it can't read fails its owner's job, named by nothing, so a watcher that stopped shows as its own
-failed run, and a session's reading at its start is the backstop past it. A run dispatched by hand can count the
-month's minutes against each budget at once.
+failed run, and a session's reading at its start is the backstop past it. A run dispatched by hand states its reason,
+and can count the month's minutes against each budget at once.
 
 ## Dev Workflows' releases
 
