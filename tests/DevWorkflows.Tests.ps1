@@ -912,6 +912,67 @@ jobs:
         if ((& $checkOf $organization 'Gate') -cne 'CI / gate' -or (& $checkOf $organization 'Promotion') -cne 'promotion') { 'a definition didn''t require the project''s own check' }
         if ((& $bypassOf $organization) -cne 'OrganizationAdmin:') { "an organization's repository is bypassed by $(& $bypassOf $organization)" }
         if ((& $bypassOf $user) -cne 'RepositoryRole:5') { "a user's repository is bypassed by $(& $bypassOf $user)" }
+
+        # A definition names its branches, so it means the same branches whatever a repository's default is.
+        $refsOf = { param($Name) @(($organization | Where-Object { $_['name'] -ceq $Name })['conditions']['ref_name']['include'] | Sort-Object) -join ',' }
+        $leaning = @($organization | Where-Object { @($_['conditions']['ref_name']['include']) -match '^~' })
+
+        if ($leaning.Count -gt 0) { "a definition leans on a repository's setting: $(@($leaning | ForEach-Object { $_['name'] }) -join ', ')" }
+        if ((& $refsOf 'Gate') -cne 'refs/heads/dev,refs/heads/main') { "the Gate ruleset covers $(& $refsOf 'Gate')" }
+        if ((& $refsOf 'Promotion') -cne 'refs/heads/main') { "the Promotion ruleset covers $(& $refsOf 'Promotion')" }
+    }
+
+    'a ruleset naming the default branch holds only where the default is the branch its definition names' = {
+        $definition = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion') | Where-Object { $_['name'] -ceq 'Promotion' }
+        $held = $definition | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $held['conditions']['ref_name']['include'] = @('~DEFAULT_BRANCH')
+        $actual = $held | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+
+        $onMain = @(Compare-Ruleset -Definition $definition -Actual $actual -DefaultBranch 'main')
+        $onDev = @(Compare-Ruleset -Definition $definition -Actual $actual -DefaultBranch 'dev')
+
+        if ($onMain.Count -gt 0) { "~DEFAULT_BRANCH differed where the default is main: $($onMain -join '; ')" }
+        if (($onDev -join '; ') -cne 'it applies to ~DEFAULT_BRANCH (refs/heads/dev here) rather than refs/heads/main') { "~DEFAULT_BRANCH where the default is dev read as: $($onDev -join '; ')" }
+    }
+
+    'a repository whose default isn''t main differs, and -Apply names the branches its rulesets cover but leaves the default to its settings' = {
+        $definitions = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion')
+        $repository = 'repos/sample-org/sample'
+
+        # The Gate and Promotion rulesets as they were first defined, on the default branch, in a repository whose
+        # default is dev.
+        $copied = foreach ($name in 'Gate', 'Promotion') {
+            $ruleset = ($definitions | Where-Object { $_['name'] -ceq $name }) | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+            $ruleset['conditions']['ref_name']['include'] = @(@('~DEFAULT_BRANCH') + @(if ($name -ceq 'Gate') { 'refs/heads/dev' }))
+            $ruleset
+        }
+
+        $responses = @{
+            "GET $repository" = '{"owner":{"type":"Organization"},"default_branch":"dev"}'
+            "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(
+                    @{ id = 1; name = 'Gate'; source_type = 'Repository'; source = 'sample-org/sample' }
+                    @{ id = 2; name = 'Promotion'; source_type = 'Repository'; source = 'sample-org/sample' }
+                ) | ConvertTo-Json -Depth 5 -AsArray)
+            "GET $repository/rulesets/1" = $copied[0] | ConvertTo-Json -Depth 20
+            "GET $repository/rulesets/2" = $copied[1] | ConvertTo-Json -Depth 20
+        }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate'; PromotionCheck = 'Promotion' }
+
+        $compared = Invoke-SetRuleset -Responses $responses -Parameters $parameters
+        $text = $compared.Log -join "`n"
+
+        if ($compared.Code -ne 1) { "a repository whose default is dev exited $($compared.Code)" }
+        foreach ($expected in 'Default branch Differs: dev rather than main', 'gh repo edit sample-org/sample --default-branch main', 'Gate       Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here), refs/heads/dev rather than refs/heads/dev, refs/heads/main', 'Promotion  Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here) rather than refs/heads/main') {
+            if (-not $text.Contains($expected)) { "the comparison didn't say '$expected': $text" }
+        }
+
+        $applied = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true })
+        $updated = @($applied.Calls | Where-Object { $_.Call -like 'PUT *' })
+        $covers = @($updated | ForEach-Object { $body = $_.Body | ConvertFrom-Json; "$($body.name): $(@($body.conditions.ref_name.include | Sort-Object) -join ',')" } | Sort-Object)
+
+        if (($covers -join '; ') -cne 'Gate: refs/heads/dev,refs/heads/main; Promotion: refs/heads/main') { "-Apply updated the rulesets to cover $($covers -join '; ')" }
+        if (@($applied.Calls | Where-Object { $_.Call -like 'PATCH *' }).Count -gt 0) { '-Apply changed the repository''s default branch' }
+        if ($applied.Code -ne 1) { "-Apply exited $($applied.Code) with the default branch still dev" }
     }
 
     'a ruleset as its definition states it holds, past what GitHub adds, and each difference is named' = {
@@ -945,7 +1006,7 @@ jobs:
         $history['conditions']['ref_name']['include'] = @('refs/heads/dev', 'refs/heads/main')
         $repository = 'repos/sample-org/sample'
         $responses = @{
-            "GET $repository" = '{"owner":{"type":"Organization"}}'
+            "GET $repository" = '{"owner":{"type":"Organization"},"default_branch":"main"}'
             "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(
                     @{ id = 1; name = 'Gate'; source_type = 'Repository'; source = 'sample-org/sample' }
                     @{ id = 2; name = 'Branch history'; source_type = 'Repository'; source = 'sample-org/sample' }

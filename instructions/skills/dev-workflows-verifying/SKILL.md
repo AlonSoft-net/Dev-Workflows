@@ -5,7 +5,7 @@ description: How to verify a change so a failure means a bug or a change and not
 
 # Verifying
 
-[Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.8/docs/verification.md) sets out the
+[Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.9/docs/verification.md) sets out the
 rules: determinism, the four tiers and their budgets, platforms, resources, the machine, the browser walk and watching
 CI. This skill says how to keep them. The project's own documentation names its gates and the commands that run them.
 
@@ -26,7 +26,7 @@ CI. This skill says how to keep them. The project's own documentation names its 
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.
 - **Leave the full gate to CI,** to a phase's end and to a candidate, and to reproducing a CI failure.
 - **Write a workflow to run what a change reaches, once,** as
-  [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.8/docs/verification.md#what-ci-runs-and-when)
+  [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.9/docs/verification.md#what-ci-runs-and-when)
   sets out.
 
 ## Running a check

@@ -100,9 +100,9 @@ The install command copies a release's instructions from a checkout of its tag, 
 [Dev Workflows home](#the-dev-workflows-home), as `~/.dev-workflows/<tag>`:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-preview.8 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.8
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.8/commands/Install-Instructions.ps1 -WhatIf
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.8/commands/Install-Instructions.ps1
+git clone --quiet --depth 1 --branch v1.0.0-preview.9 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.9
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.9/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.9/commands/Install-Instructions.ps1
 ```
 
 - **One release's instructions serve the machine:** the newest release any of its projects follows, compatible
@@ -126,7 +126,7 @@ commands a session runs while it works. A project's scripts and its sessions imp
 the project follows:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-preview.8/actions/DevWorkflows.psm1
+Import-Module ~/.dev-workflows/v1.0.0-preview.9/actions/DevWorkflows.psm1
 ```
 
 | Command | What it does |
@@ -168,7 +168,7 @@ steps that attach and publish a release's packages, as GitHub Actions. A project
 follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.8
+- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.9
 ```
 
 | Action | Where a project calls it | What it does |
@@ -249,8 +249,11 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 - **The check names are the project's own,** as its workflows report them, given as `-GateCheck` and
   `-PromotionCheck`.
 - **It compares first.** Each ruleset holds, is missing or differs, each difference named, and a ruleset the
-  repository's organization applies counts where it holds. It fails while a difference remains, so it checks a
-  repository's settings as well as setting them.
+  repository's organization applies counts where it holds. A ruleset naming `~DEFAULT_BRANCH` is read as the
+  repository's default branch. It fails while a difference remains, so it checks a repository's settings as well as
+  setting them.
+- **It holds the default branch to `main`,** as [Branches](docs/branches.md) sets it, and says how to change one that
+  isn't. `-Apply` leaves it, since it's a setting of its own.
 - **With `-Apply`** it creates each ruleset that's missing and updates each of the repository's own that differs, and
   `-WhatIf` describes that. It never deletes a ruleset, and leaves an organization's rulesets to the organization's
   settings.

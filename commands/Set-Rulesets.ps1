@@ -3,12 +3,14 @@
 
 <#
 .SYNOPSIS
-Holds a repository's rulesets to Dev Workflows' definitions, and with -Apply makes them so.
+Holds a repository's default branch and rulesets to Dev Workflows' definitions, and with -Apply makes the rulesets so.
 
 .DESCRIPTION
-Reads the rulesets that apply to the repository, its own and those its organization applies to it, and compares each
-ruleset the definitions in rulesets/ hold with the one of the same name. Each one's result is written, and so is
-what -Apply makes of it:
+Holds the repository's default branch to main, as the branches rules set it, and says how to change it where it
+differs; -Apply leaves it, since it's a setting of its own. It then reads the rulesets that apply to the repository,
+its own and those its organization applies to it, and compares each ruleset the definitions in rulesets/ hold with
+the one of the same name, reading ~DEFAULT_BRANCH in a ruleset as the repository's default branch. Each one's result
+is written, and so is what -Apply makes of it:
 
 - It holds: the repository's ruleset, or its organization's, is as the definition states.
 - It's missing: -Apply creates it.
@@ -31,10 +33,10 @@ The name of the status check the project's promotion check reports, which the Pr
 Creates each ruleset that's missing, and updates each of the repository's own that differs.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.8/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.9/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.8/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion -Apply -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.9/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion -Apply -WhatIf
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -49,11 +51,20 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
 
-$ownerType = (Invoke-GitHubApi -Path "repos/$Repository").owner.type
-$definitions = @(Get-RulesetDefinition -GateCheck $GateCheck -PromotionCheck $PromotionCheck -OwnerType $ownerType)
+$details = Invoke-GitHubApi -Path "repos/$Repository"
+$defaultBranch = $details.default_branch
+$definitions = @(Get-RulesetDefinition -GateCheck $GateCheck -PromotionCheck $PromotionCheck -OwnerType $details.owner.type)
 $listed = @(Invoke-GitHubApi -Path "repos/$Repository/rulesets?includes_parents=true&per_page=100")
 $results = [System.Collections.Generic.List[object]]::new()
 $remaining = 0
+
+if ($defaultBranch -ceq 'main') {
+    $results.Add((New-CheckResult -Check 'Default branch' -Holds $true -Detail 'Holds: main'))
+}
+else {
+    $remaining++
+    $results.Add((New-CheckResult -Check 'Default branch' -Holds $false -Detail "Differs: $defaultBranch rather than main. -Apply leaves it; it's changed in the repository's settings, or by gh repo edit $Repository --default-branch main"))
+}
 
 foreach ($definition in $definitions) {
     $name = $definition['name']
@@ -61,7 +72,7 @@ foreach ($definition in $definitions) {
     $inherited = $listed | Where-Object { $_.source_type -cne 'Repository' -and $_.name -ceq $name } | Select-Object -First 1
 
     if ($own) {
-        $differences = @(Compare-Ruleset -Definition $definition -Actual (Invoke-GitHubApi -Path "repos/$Repository/rulesets/$($own.id)"))
+        $differences = @(Compare-Ruleset -Definition $definition -Actual (Invoke-GitHubApi -Path "repos/$Repository/rulesets/$($own.id)") -DefaultBranch $defaultBranch)
 
         if ($differences.Count -eq 0) {
             $results.Add((New-CheckResult -Check $name -Holds $true -Detail 'Holds'))
@@ -76,7 +87,7 @@ foreach ($definition in $definitions) {
         }
     }
     elseif ($inherited) {
-        $differences = @(Compare-Ruleset -Definition $definition -Actual (Invoke-GitHubApi -Path "repos/$Repository/rulesets/$($inherited.id)?includes_parents=true"))
+        $differences = @(Compare-Ruleset -Definition $definition -Actual (Invoke-GitHubApi -Path "repos/$Repository/rulesets/$($inherited.id)?includes_parents=true") -DefaultBranch $defaultBranch)
 
         if ($differences.Count -eq 0) {
             $results.Add((New-CheckResult -Check $name -Holds $true -Detail "Holds, as $($inherited.source)'s ruleset"))
@@ -105,6 +116,6 @@ foreach ($ruleset in $listed | Where-Object { $_.source_type -ceq 'Repository' -
 $null = Write-CheckResult -Title "$Repository's rulesets" -Result $results.ToArray()
 
 if ($remaining -gt 0) {
-    Write-Host "$remaining $(if ($remaining -eq 1) { 'ruleset differs' } else { 'rulesets differ' }) from the definitions."
+    Write-Host "$remaining $(if ($remaining -eq 1) { 'setting differs' } else { 'settings differ' }) from the definitions."
     exit 1
 }

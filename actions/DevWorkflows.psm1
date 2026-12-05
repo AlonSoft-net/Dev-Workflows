@@ -793,10 +793,16 @@ function Format-RulesetSummary {
 }
 
 # The differences between a ruleset as GitHub holds it and its definition, one line each: its target, enforcement,
-# refs, rules and bypass. A rule's parameters are compared as far as the definition states them, so a parameter
-# GitHub adds later isn't a difference, and an organization's admins match whatever id GitHub gives them.
+# refs, rules and bypass. ~DEFAULT_BRANCH is read as the repository's default branch, so a ruleset naming it holds
+# only where that's the branch the definition names. A rule's parameters are compared as far as the definition states
+# them, so a parameter GitHub adds later isn't a difference, and an organization's admins match whatever id GitHub
+# gives them.
 function Compare-Ruleset {
-    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Definition, [Parameter(Mandatory)] [object] $Actual)
+    param(
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Definition,
+        [Parameter(Mandatory)] [object] $Actual,
+        [string] $DefaultBranch = ''
+    )
 
     $held = $Actual | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
     $show = { param($Value) if ($Value -is [string]) { $Value } else { ConvertTo-Json -InputObject $Value -Depth 10 -Compress } }
@@ -807,12 +813,18 @@ function Compare-Ruleset {
         }
     }
 
+    $resolve = { param($Ref) if ($Ref -ceq '~DEFAULT_BRANCH' -and $DefaultBranch) { "refs/heads/$DefaultBranch" } else { $Ref } }
+    $name = { param($Ref) if ($Ref -ceq '~DEFAULT_BRANCH' -and $DefaultBranch) { "~DEFAULT_BRANCH (refs/heads/$DefaultBranch here)" } else { $Ref } }
+
     foreach ($side in 'include', 'exclude') {
-        $want = @($Definition['conditions']['ref_name'][$side] | Sort-Object)
-        $have = @(if ($held['conditions'] -and $held['conditions']['ref_name']) { $held['conditions']['ref_name'][$side] | Sort-Object })
+        $wanted = @($Definition['conditions']['ref_name'][$side])
+        $heldRefs = @(if ($held['conditions'] -and $held['conditions']['ref_name']) { $held['conditions']['ref_name'][$side] })
+        $want = @($wanted | ForEach-Object { & $resolve $_ } | Sort-Object -Unique)
+        $have = @($heldRefs | ForEach-Object { & $resolve $_ } | Sort-Object -Unique)
 
         if (($have -join ',') -cne ($want -join ',')) {
-            "it $(if ($side -eq 'include') { 'applies to' } else { 'leaves out' }) $(if ($have) { $have -join ', ' } else { 'nothing' }) rather than $(if ($want) { $want -join ', ' } else { 'nothing' })"
+            $haveText = @($heldRefs | ForEach-Object { & $name $_ }) -join ', '
+            "it $(if ($side -eq 'include') { 'applies to' } else { 'leaves out' }) $(if ($haveText) { $haveText } else { 'nothing' }) rather than $(if ($want) { $want -join ', ' } else { 'nothing' })"
         }
     }
 
