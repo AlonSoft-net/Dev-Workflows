@@ -1,0 +1,42 @@
+name: Daily build
+description: Packs the release in development as a daily build, X.Y.Z-daily.YYYYMMDD, and publishes it to the repository owner's GitHub feed alone. A nightly workflow calls it once its run passed where dev moved.
+
+inputs:
+  version-command:
+    description: PowerShell that prints the package version the checked-out commit declares.
+    required: true
+  pack-command:
+    description: PowerShell that packs the checked-out commit at the version $env:DAILY_VERSION holds, into the folder $env:DAILY_PACKAGES names.
+    required: true
+  nuget:
+    description: Whether the NuGet packages are pushed to the owner's GitHub NuGet feed.
+    default: 'true'
+  npm:
+    description: Whether the npm packages are published to GitHub's npm registry, under the dist-tag daily.
+    default: 'false'
+  token:
+    description: A token that writes the owner's packages, as packages write gives the workflow's token.
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: The daily build's version.
+    value: ${{ steps.daily.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Pack and publish the daily build
+      id: daily
+      shell: pwsh
+      env:
+        DAILY_TOKEN: ${{ inputs.token }}
+        VERSION_COMMAND: ${{ inputs.version-command }}
+        PACK_COMMAND: ${{ inputs.pack-command }}
+        DAILY_NUGET: ${{ inputs.nuget }}
+        DAILY_NPM: ${{ inputs.npm }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Publish-DailyBuild.ps1') -Owner $env:GITHUB_REPOSITORY_OWNER
+        -VersionCommand $env:VERSION_COMMAND -PackCommand $env:PACK_COMMAND -Token $env:DAILY_TOKEN
+        -NuGet ($env:DAILY_NUGET -eq 'true') -Npm ($env:DAILY_NPM -eq 'true')

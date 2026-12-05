@@ -1053,6 +1053,37 @@ function Test-DocumentLink {
     [pscustomobject]@{ Documents = $documents.Count; Links = $linkCount; Problems = @($problems) }
 }
 
+# The version of a daily build of the release in development: its version without a pre-release identifier, followed
+# by -daily. and the build's UTC date, as 1.3.0-daily.20261205. It sorts below every pre-release and release of that
+# version, in Semantic Versioning, npm and NuGet alike, since daily precedes preview and rc.
+function Get-DailyVersion {
+    param([Parameter(Mandatory)] [string] $Version, [Parameter(Mandatory)] [datetimeoffset] $Date)
+
+    if (-not (Test-VersionRule -Version $Version)) {
+        throw "$Version isn't a version by the version rules, so a daily build can't follow it."
+    }
+
+    "$($Version -replace '-.*$', '')-daily.$($Date.UtcDateTime.ToString('yyyyMMdd', [cultureinfo]::InvariantCulture))"
+}
+
+# The problems with a daily build's packages: each that doesn't carry the daily version, which a daily build never
+# publishes.
+function Test-DailyPackage {
+    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Version)
+
+    $packages = @(Get-PackageInventory -Directory $Directory)
+
+    if ($packages.Count -eq 0) {
+        "$Directory holds no package"
+    }
+
+    foreach ($package in $packages) {
+        if ($package.Version -cne $Version) {
+            "$($package.Id) is $($package.Version), not the daily version $Version"
+        }
+    }
+}
+
 # One check's result: whether it holds, and what it found.
 function New-CheckResult {
     param([Parameter(Mandatory)] [string] $Check, [Parameter(Mandatory)] [bool] $Holds, [Parameter(Mandatory)] [string] $Detail)
@@ -1696,4 +1727,4 @@ Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubAp
     Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult, Start-VisibleRun,
     Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine, Read-ReachPart,
     Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset,
-    Test-DocumentLink
+    Test-DocumentLink, Get-DailyVersion, Test-DailyPackage

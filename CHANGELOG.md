@@ -14,6 +14,8 @@ is cut, and reads *Unreleased* until then.
   `release/X.Y`, where a push runs CI's full gate. A project following an earlier release takes up the monthly and
   the long-term kinds at its `1.0.0`, can publish daily builds sooner, and adds `release/**` to the branches whose
   push runs its CI.
+- [`actions/daily-build`](README.md#the-checks) packs the release in development as a daily build from the nightly
+  run that passed, and publishes it to the owner's GitHub feed alone, refusing a package at any other version.
 
 - The [rulesets](README.md#the-rulesets-command) cover each long-term line's `release/X.Y` beside `dev`, `candidate`
   and `main`. A project that applied `1.0.0-preview.9`'s rulesets applies them again.

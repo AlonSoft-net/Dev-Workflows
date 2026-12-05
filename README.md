@@ -164,8 +164,8 @@ A machine keeps what Dev Workflows needs beside its projects in one folder under
 
 ## The checks
 
-Dev Workflows ships the step that works out what a change reaches, the documents' check, the promotion check, the
-release check, and the steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev Workflows release it
+Dev Workflows ships the step that works out what a change reaches, the documents' check, the daily build, the
+promotion check, the release check, and the steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev Workflows release it
 follows, with the version in a comment beside it:
 
 ```yaml
@@ -176,7 +176,7 @@ follows, with the version in a comment beside it:
 | --- | --- | --- |
 | [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it). A run that checks another commit than its own, as a scheduled run checking `dev` does, names it and its ref as the `commit` and `ref` inputs, and the action records it for a later run to [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved) |
 | [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out | Checks that every Markdown document's relative links and anchors resolve, and each link into the repository at the release given; a document in a folder it names as pinned links at that release alone |
-
+| [`actions/daily-build`](actions/daily-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [daily build](docs/versions.md#daily), `X.Y.Z-daily.YYYYMMDD`, with the project's own pack command, refuses a package at any other version, and publishes the build to the owner's GitHub feed alone |
 | [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |
