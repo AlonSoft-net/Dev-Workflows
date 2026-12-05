@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.9`
 
-*Unreleased*
+*December 5, 2026*
 
 - The [rulesets](README.md#the-rulesets-command) name the branches they cover: Gate requires the gate's status on
   `main` and `dev`, and Promotion the promotion check's on `main`, where they named the default branch. The rulesets
