@@ -3,6 +3,16 @@
 Each release of Dev Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
 is cut, and reads *Unreleased* until then.
 
+## `1.0.0-preview.11`
+
+*Unreleased*
+
+- [Resource efficiency](docs/agents.md#resource-efficiency): a session works directly by default, starts an agent only
+  for a clear, material benefit, runs at most two at once unless the maintainer approves more, matches its effort to
+  the task's complexity and risk, reads what the task needs, verifies related changes in one cycle, and never polls a
+  running process continuously. The installed instructions and the orchestration skill carry the rules, so a project
+  takes them by installing this release's instructions.
+
 ## `1.0.0-preview.10`
 
 *December 5, 2026*

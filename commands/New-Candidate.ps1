@@ -41,7 +41,7 @@ The release's date, the entry's date; today where none is given.
 The file name of the project's release workflow, which names the full-gate workflow and the changelog.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.10/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.11/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 #>
 
 [CmdletBinding(SupportsShouldProcess)]

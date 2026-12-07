@@ -5,7 +5,7 @@ description: How to split a piece of work among agents and land it together, and
 
 # Orchestrating
 
-[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.10/docs/agents.md) sets out the rules: the
+[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.11/docs/agents.md) sets out the rules: the
 shared work done once, each agent's part, the machine's budget, worktree slots, and how several agents' work lands.
 This skill says how to carry them out with the tooling.
 
@@ -23,8 +23,11 @@ This skill says how to carry them out with the tooling.
      or `main`, stay in its worktree, stop every process it starts and none it didn't;
    - the report: each item with its commits and the forced failure before and after it, the runs, the items found
      already fixed, what was left and why, and any defect outside its items with its evidence.
-3. **Start no more agents than the machine carries:** two heavy runs at once across every project, so agents beyond
-   that wait for a slot rather than speeding anything up. The integration run goes alone.
+3. **Start an agent only where it brings a clear, material benefit,** and no more than two at once, the machine's two
+   run slots, unless the maintainer approves more: agents beyond that wait for a slot rather than speeding anything
+   up, and each reads its context afresh. Brief each at the effort its task's risk warrants, as
+   [Resource efficiency](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.11/docs/agents.md#resource-efficiency)
+   sets out. The integration run goes alone.
 
 ## A brief
 

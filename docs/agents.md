@@ -13,6 +13,37 @@ A session follows two releases of Dev Workflows, which can differ, each for its 
 - **How a session works is the installed instructions:** those of the newest release any project on the machine
   follows, installed at the user level, as [the instructions](../README.md#the-instructions) set out.
 
+## Resource efficiency
+
+A session weighs development time, the credit its model calls consume, and quality together. Parallel agents are a
+tool for independent work, never the default, since each one reads its context afresh and every run it adds queues
+for the [machine's two run slots](#the-machines-budget).
+
+- **A session works directly by default.** It starts an agent only where the agent brings a clear, material benefit,
+  such as a large feature independent of the rest of the work, or a review that must not be anchored on the session's
+  own reading.
+- **At most two agents run at once,** matching the machine's two run slots, unless the maintainer approves more.
+- **The effort matches the task's complexity and risk:**
+
+  | Task | Default approach |
+  | --- | --- |
+  | A typo, a name, a style | Direct, low effort |
+  | A small bug fix | Direct, medium effort |
+  | A feature | Direct, medium or high effort |
+  | Architecture, security | High effort |
+  | Large independent features | Up to two agents in parallel |
+  | A complex independent review | A dedicated reviewer, where justified |
+
+- **A session reads what the task needs:** the documents and code it touches, and every rule the project makes
+  mandatory, never a whole document set to be safe.
+- **Related changes share a verification cycle** where the project's rules allow it: one
+  [affected set](verification.md#the-affected-set) for the changes that land together, and never a build, a test run
+  or an investigation repeated whose inputs haven't changed.
+- **A session never polls a running process continuously.** It waits on the run's notice or its exit file, and polls
+  remote state at the intervals [Shared API limits](#shared-api-limits) sets.
+- **No work is added unasked:** a scope wider than the task is proposed to the maintainer first.
+- **Efficiency never lowers a requirement:** every quality, security and verification rule holds as before.
+
 ## The shared work happens once
 
 The orchestrator does once what each agent would otherwise repeat, before it starts them:

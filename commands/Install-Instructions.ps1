@@ -30,7 +30,7 @@ Replaces the files a user changed, keeping each one's copy beside it, and instal
 installed.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.10/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.11/commands/Install-Instructions.ps1 -WhatIf
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
