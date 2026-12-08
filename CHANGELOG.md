@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.11`
 
-*Unreleased*
+*December 8, 2026*
 
 - [Resource efficiency](docs/agents.md#resource-efficiency): a session works directly by default, starts an agent only
   for a clear, material benefit, runs at most two at once unless the maintainer approves more, matches its effort to
