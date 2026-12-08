@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.12`
 
-*Unreleased*
+*December 8, 2026*
 
 - Answers request 4: [`Start-VisibleRun`](README.md#the-tooling) writes the command's own exit code to its exit file:
   the one it exits with, otherwise the code of the last native command or script it ran where that isn't 0, inside
