@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.13`
 
-*Unreleased*
+*December 8, 2026*
 
 - The [CI watcher](README.md#the-ci-watcher) reports a scheduled workflow as overdue once its latest scheduled run
   started more than its period and a day ago, rather than twice its period, so a schedule GitHub fires hours late
