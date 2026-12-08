@@ -7,6 +7,17 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- The [CI watcher](README.md#the-ci-watcher) reports a scheduled workflow as overdue once its latest scheduled run
+  started more than its period and a day ago, rather than twice its period, so a schedule GitHub fires hours late
+  isn't reported as stopped.
+- The CI watcher counts the month's CI minutes against each budget in its first run of each UTC day, the first since
+  its latest run that passed on an earlier day, rather than only in its run of the hour after midnight UTC, which
+  GitHub can skip.
+- The README's CI watcher and [Watching CI](docs/verification.md#watching-ci) state that the watcher reads as often as
+  GitHub fires its hourly schedule, at times hours late or not at all, with each session's own reading as the
+  backstop, and [a schedule's](docs/verification.md#a-schedule-runs-where-its-branch-moved) period rule states that a
+  shorter period warns earlier only as far as GitHub fires it on time.
+
 ## `1.0.0-preview.12`
 
 *December 8, 2026*

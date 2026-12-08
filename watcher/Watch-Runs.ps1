@@ -10,9 +10,10 @@ repository.
 The watcher reads the owner's repositories among those WATCHED_REPOSITORIES lists, one a line, as Read-WatchList sets
 out, with the token WATCH_TOKEN holds for that owner's repositories. For each one it finds, among the runs of the
 window given, the latest run of each workflow on each branch that failed, timed out or never started, and each
-scheduled workflow overdue by twice its period. Once a day, in its run of the hour after midnight UTC, it also counts
-the CI minutes of the month so far of each repository the list gives a budget, and finds a month past it. What it
-hasn't reported yet goes into the open issue labeled ci-watch in that repository, or a new one.
+scheduled workflow whose latest scheduled run started more than its period and a day ago. In its first run of each UTC
+day, as PreviousRunAt tells it, it also counts the CI minutes of the month so far of each repository the list gives a
+budget, and finds a month past it. What it hasn't reported yet goes into the open issue labeled ci-watch in that
+repository, or a new one.
 
 Its log is public, so it masks the name of every repository the list holds before it prints anything, and prints counts
 alone: what it found goes only into the watched repository's issue. A repository it can't read fails the run, named by
@@ -24,8 +25,13 @@ The owner whose repositories it reads, as the watch list names it.
 .PARAMETER WindowHours
 How far back it reads each repository's runs, and its own issues' changes.
 
+.PARAMETER PreviousRunAt
+When the watcher's latest run that passed started, empty where none has. Given, the watcher counts the month's CI
+minutes against each budget where its run is the first of its UTC day: the previous run started on an earlier day, or
+none has passed.
+
 .PARAMETER CheckBudgets
-Counts the month's CI minutes against each budget whatever the hour.
+Counts the month's CI minutes against each budget whichever run of the day it is.
 
 .PARAMETER Now
 The time the watcher reads its windows and the month from.
@@ -38,6 +44,7 @@ The time the watcher reads its windows and the month from.
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+$')] [string] $Owner,
     [ValidateRange(1, 168)] [int] $WindowHours = 24,
+    [AllowEmptyString()] [string] $PreviousRunAt,
     [switch] $CheckBudgets,
     [datetimeoffset] $Now = [datetimeoffset]::UtcNow
 )
@@ -65,7 +72,7 @@ $now = $Now.ToUniversalTime()
 $runsSince = $now.AddHours(-$WindowHours).ToString('yyyy-MM-ddTHH:mm:ssZ')
 $issuesSince = $now.AddHours(-$WindowHours - 1).ToString('yyyy-MM-ddTHH:mm:ssZ')
 $month = [datetimeoffset]::new($now.Year, $now.Month, 1, 0, 0, 0, [timespan]::Zero)
-$checkingBudgets = $CheckBudgets -or $now.Hour -eq 0
+$checkingBudgets = $CheckBudgets -or ($PSBoundParameters.ContainsKey('PreviousRunAt') -and (Test-FirstRunOfDay -PreviousRunAt $PreviousRunAt -Now $now))
 
 # The CI minutes a repository's runs created in the month so far count, read a day at a time, since GitHub lists at
 # most a thousand runs for one search.

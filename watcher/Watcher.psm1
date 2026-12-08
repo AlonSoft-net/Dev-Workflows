@@ -72,8 +72,8 @@ function Find-FailedRun {
         Where-Object { $_.conclusion -in $failedConclusions }
 }
 
-# Whether a scheduled workflow is overdue: its latest scheduled run started more than twice its period ago, or it has
-# never run on its schedule.
+# Whether a scheduled workflow is overdue: its latest scheduled run started more than its period and a day ago, or it
+# has never run on its schedule.
 function Test-ScheduleOverdue {
     param(
         [Parameter(Mandatory)] [timespan] $Period,
@@ -81,7 +81,28 @@ function Test-ScheduleOverdue {
         [Parameter(Mandatory)] [datetimeoffset] $Now
     )
 
-    $null -eq $LatestStartedAt -or ([datetimeoffset] $LatestStartedAt) -lt $Now.Subtract([timespan]::FromTicks($Period.Ticks * 2))
+    $null -eq $LatestStartedAt -or ([datetimeoffset] $LatestStartedAt) -lt $Now.Subtract($Period).AddDays(-1)
+}
+
+# Whether the watcher's run at Now is the first of its UTC day: the watcher's previous run that passed started on an
+# earlier day, or none has passed, which an empty PreviousRunAt gives.
+function Test-FirstRunOfDay {
+    param(
+        [AllowEmptyString()] [string] $PreviousRunAt,
+        [Parameter(Mandatory)] [datetimeoffset] $Now
+    )
+
+    if (-not $PreviousRunAt) {
+        return $true
+    }
+
+    $previous = [datetimeoffset]::MinValue
+
+    if (-not [datetimeoffset]::TryParse($PreviousRunAt, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref] $previous)) {
+        throw "The watcher's previous run started at '$PreviousRunAt', which isn't a time it can read."
+    }
+
+    $previous.UtcDateTime.Date -lt $Now.UtcDateTime.Date
 }
 
 # A run that needs a look, as the issue tells it, keyed by the run so it's reported once.
@@ -225,6 +246,6 @@ function Invoke-WatchApi {
     }
 }
 
-Export-ModuleMember -Function Read-WatchList, Find-FailedRun, Test-ScheduleOverdue, New-RunFinding,
+Export-ModuleMember -Function Read-WatchList, Find-FailedRun, Test-ScheduleOverdue, Test-FirstRunOfDay, New-RunFinding,
     New-OverdueFinding, Get-BillableMinute, New-BudgetFinding, Format-WatchReport, Get-ReportedKey, Format-WatchSummary,
     Invoke-WatchApi

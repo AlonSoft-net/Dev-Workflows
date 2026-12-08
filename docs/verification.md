@@ -205,8 +205,9 @@ job that finds it.
 
 - **Each project sets its period,** nightly by default, in its workflow's schedule and in its line of the
   [CI watcher's](../README.md#the-ci-watcher) watch list. A shorter period, such as six hours, suits a project where
-  an earlier warning is worth the minutes. Each scheduled run bills at least a minute, even where its branch didn't
-  move: about 30 minutes a month nightly, and about 120 every six hours.
+  an earlier warning is worth the minutes. It warns earlier only as far as GitHub fires the schedule on time, which
+  its load decides: a scheduled run can start hours late, or not at all. Each scheduled run bills at least a minute,
+  even where its branch didn't move: about 30 minutes a month nightly, and about 120 every six hours.
 - **A commit is checked once.** A scheduled run skips a commit an earlier scheduled run failed on, as it skips one the
   workflow passed on, so a failing commit runs once rather than on every schedule until the branch moves.
 - **A run without a verdict gives its commit one retry.** Such a run was cancelled, or failed in the infrastructure:
@@ -318,15 +319,17 @@ miss.
 
 ## Watching CI
 
-A CI run that fails, or never starts, is found at once, whether or not a session is working.
+A CI run that fails, or never starts, is found whether or not a session is working: at once by a session, and within
+hours between sessions.
 
 - **Each session reads its project's latest runs** as it starts and after each push, and
   [reports](reporting.md#a-failure-is-reported-at-once) a run that failed or didn't start at once.
 - **Between sessions, a [scheduled watcher](../README.md#the-ci-watcher) in Dev Workflows** reads every project's
   latest runs through GitHub's API, and reports in an issue in the project's own repository a run that failed or
-  didn't start, and a scheduled workflow that's overdue.
-- **The sessions' reading is the backstop outside Actions:** a watcher that stopped, as one does when its account's
-  Actions are blocked, is found at the next session.
+  didn't start, and a scheduled workflow that's overdue. It reads as often as GitHub fires its hourly schedule, which
+  GitHub's load decides: at times hours late, or not at all.
+- **The sessions' reading is the backstop outside Actions:** the next session reads what a late watcher hasn't read
+  yet, and finds a watcher that stopped, as one does when its account's Actions are blocked.
 
 ## The nightly run
 

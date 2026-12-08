@@ -274,15 +274,20 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 ## The CI watcher
 
 [`watch-ci.yml`](.github/workflows/watch-ci.yml) is the scheduled watcher [Watching CI](docs/verification.md#watching-ci)
-sets out. Every hour it reads each watched project's CI runs of the last day through GitHub's API, and reports what needs
-a look in an issue labeled `ci-watch` in the project's own repository:
+sets out. On an hourly schedule, it reads each watched project's CI runs of the last day through GitHub's API, and
+reports what needs a look in an issue labeled `ci-watch` in the project's own repository:
 
 - the latest run of each workflow on each branch, where it failed, timed out or never started;
-- a scheduled workflow whose latest scheduled run started more than twice its period ago, or that never ran on its
+- a scheduled workflow whose latest scheduled run started more than its period and a day ago, or that never ran on its
   schedule;
-- once a day, in its run of the hour after midnight UTC, a month whose CI minutes so far passed the project's
+- in its first run of each UTC day, a month whose CI minutes so far passed the project's
   [budget](docs/verification.md#a-private-projects-minutes), each job's time rounded up to the minute, a Windows minute
-  counted as two and a macOS minute as ten, as GitHub's standard runners are billed.
+  counted as two and a macOS minute as ten, as GitHub's standard runners are billed. A run is the first of its day where
+  the watcher's latest run that passed started on an earlier day.
+
+GitHub fires a schedule as its load allows, at times hours late or not at all, so the watcher reads hourly at best, and
+the day it allows past a period keeps a late schedule from counting as a stopped one. Each session's own reading of CI
+as it starts is the backstop.
 
 A finding is reported once: in the open `ci-watch` issue as a comment, or in a new issue where none is open. The
 watcher's log is public, as this repository is, so it masks every watched repository's name before it prints anything,

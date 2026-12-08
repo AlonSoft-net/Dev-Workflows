@@ -80,17 +80,34 @@ $cases = [ordered]@{
         if ($neverStarted.Key -cne 'run:5' -or $neverStarted.Text -notmatch 'never started') { 'a run that never started wasn''t told so' }
     }
 
-    'a scheduled workflow is overdue past twice its period, or with no scheduled run' = {
+    'a scheduled workflow is overdue past its period and a day, or with no scheduled run' = {
         $period = [timespan]::FromHours(6)
 
-        if (Test-ScheduleOverdue -Period $period -LatestStartedAt $now.AddHours(-11) -Now $now) { 'a run within twice its period was overdue' }
-        if (-not (Test-ScheduleOverdue -Period $period -LatestStartedAt $now.AddHours(-13) -Now $now)) { 'a run past twice its period wasn''t overdue' }
+        if (Test-ScheduleOverdue -Period $period -LatestStartedAt $now.AddHours(-29) -Now $now) { 'a run within its period and a day was overdue' }
+        if (-not (Test-ScheduleOverdue -Period $period -LatestStartedAt $now.AddHours(-31) -Now $now)) { 'a run past its period and a day wasn''t overdue' }
         if (-not (Test-ScheduleOverdue -Period $period -LatestStartedAt $null -Now $now)) { 'a workflow with no scheduled run wasn''t overdue' }
 
         $never = New-OverdueFinding -Workflow 'ci.yml' -Period $period -LatestRun $null
         $lapsed = New-OverdueFinding -Workflow 'ci.yml' -Period $period -LatestRun (New-Run -Id 9 -Path 'ci.yml' -Branch 'main' -Conclusion 'success' -HoursAgo 20)
 
         if ($never.Key -cne 'overdue:ci.yml:none' -or $lapsed.Key -cne 'overdue:ci.yml:9') { 'an overdue workflow''s keys were wrong' }
+    }
+
+    'a run is the first of its UTC day where the watcher''s previous run that passed started on an earlier day, or none has' = {
+        $midnight = [datetimeoffset]::new(2026, 12, 4, 0, 0, 0, [timespan]::Zero)
+
+        if (-not (Test-FirstRunOfDay -PreviousRunAt $midnight.AddMinutes(-1).ToString('o') -Now $now)) { 'a run after one of the day before wasn''t the first of its day' }
+        if (Test-FirstRunOfDay -PreviousRunAt $midnight.AddMinutes(1).ToString('o') -Now $now) { 'a run after one of the same day was the first of its day' }
+        if (-not (Test-FirstRunOfDay -PreviousRunAt '' -Now $now)) { 'a run with no previous run that passed wasn''t the first of its day' }
+        if (-not (Test-FirstRunOfDay -PreviousRunAt '2026-12-04T01:00:00+02:00' -Now $now)) { 'a previous run''s time wasn''t read in UTC' }
+
+        try {
+            $null = Test-FirstRunOfDay -PreviousRunAt 'yesterday' -Now $now
+            'a previous run''s time it couldn''t read was taken'
+        }
+        catch {
+            if ($_.Exception.Message -notmatch 'yesterday') { "the refusal didn't name the time it couldn't read: $($_.Exception.Message)" }
+        }
     }
 
     'a run''s jobs count their minutes rounded up, at their runner''s rate' = {
@@ -110,7 +127,7 @@ $cases = [ordered]@{
         }
     }
 
-    'the watcher counts the month''s CI minutes against a budget, and reports a month past it once' = {
+    'the watcher counts the month''s CI minutes against a budget in the first run of the day or when asked, and reports a month past it once' = {
         $global:WatcherCalls = [System.Collections.Generic.List[object]]::new()
         $global:WatcherToday = $now.ToString('yyyy-MM-dd')
 
@@ -137,9 +154,21 @@ $cases = [ordered]@{
         $saved = @{ WATCHED_REPOSITORIES = $env:WATCHED_REPOSITORIES; WATCH_TOKEN = $env:WATCH_TOKEN; GH_TOKEN = $env:GH_TOKEN }
         $env:WATCHED_REPOSITORIES = 'sample-org/Hidden.App minutes=15'
         $env:WATCH_TOKEN = 'a-token'
+        $earlierToday = $now.AddHours(-1).ToString('o')
+
+        # The watcher's run with the arguments given, and the number of runs whose jobs it read to count their minutes.
+        $runWatcher = {
+            param([hashtable] $Arguments)
+
+            $global:WatcherCalls.Clear()
+            $output = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' -Now $now @Arguments *>&1 | ForEach-Object { "$_" })
+            [pscustomobject]@{ Log = $output; Counted = @($global:WatcherCalls | Where-Object { $_.Path -like '*/jobs' }).Count }
+        }
 
         try {
-            $log = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' -CheckBudgets -Now $now *>&1 | ForEach-Object { "$_" })
+            $later = & $runWatcher @{ PreviousRunAt = $earlierToday }
+            $asked = & $runWatcher @{ PreviousRunAt = $earlierToday; CheckBudgets = $true }
+            $log = (& $runWatcher @{ PreviousRunAt = $now.AddDays(-1).ToString('o') }).Log
         }
         finally {
             foreach ($name in $saved.Keys) {
@@ -148,6 +177,9 @@ $cases = [ordered]@{
 
             Remove-Item -Path Function:\gh
         }
+
+        if ($later.Counted -ne 0) { "a later run of the day counted the month's minutes: $($later.Log -join ' | ')" }
+        if ($asked.Counted -eq 0) { "a run asked to count the month's minutes didn't: $($asked.Log -join ' | ')" }
 
         $month = $now.ToString('yyyy-MM')
         $opened = @($global:WatcherCalls | Where-Object { $_.Method -eq 'POST' -and $_.Path -eq 'repos/sample-org/Hidden.App/issues' })

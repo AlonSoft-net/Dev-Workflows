@@ -1,11 +1,12 @@
 name: Watch CI
 run-name: ${{ inputs.reason }}
 
-# Every hour, reads every watched project's latest CI runs and reports in the project's own repository a run that failed
-# or never started, and a scheduled workflow that's overdue, and once a day a month of CI past its minutes budget. Its
-# answer changes without a commit here, so it runs on its schedule whether or not the repository moved. It runs once
-# its GitHub App is set up, as the README's "The CI watcher" sets out; its log, public as the repository is, shows
-# counts alone.
+# As often as GitHub fires its hourly schedule, reads every watched project's latest CI runs and reports in the
+# project's own repository a run that failed or never started, and a scheduled workflow that's overdue, and in its first
+# run of each UTC day a month of CI past its minutes budget. GitHub fires a schedule as its load allows, at times hours
+# late or not at all, so each session's own reading of CI as it starts is the backstop. Its answer changes without a
+# commit here, so it runs on its schedule whether or not the repository moved. It runs once its GitHub App is set up,
+# as the README's "The CI watcher" sets out; its log, public as the repository is, shows counts alone.
 on:
   schedule:
     - cron: '41 * * * *'
@@ -21,6 +22,7 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: read
 
 # A newer run supersedes the one in progress. A finding is keyed in the issue that reports it, so the next run reports
@@ -56,11 +58,22 @@ jobs:
           permission-actions: read
           permission-issues: write
 
+      # When the watcher's latest run that passed started, empty where none has, which tells the watcher whether its run
+      # is the first of its UTC day.
+      - name: Read the watcher's previous run
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/watch-ci.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at // ""')
+          echo "started-at=$started" >> "$GITHUB_OUTPUT"
+
       - name: Watch the runs
         shell: pwsh
         env:
           WATCHED_REPOSITORIES: ${{ secrets.WATCHED_REPOSITORIES }}
           WATCH_OWNER: ${{ matrix.owner }}
           WATCH_TOKEN: ${{ steps.token.outputs.token }}
+          PREVIOUS_RUN_AT: ${{ steps.previous.outputs.started-at }}
           CHECK_BUDGETS: ${{ inputs.budgets }}
-        run: ./watcher/Watch-Runs.ps1 -Owner $env:WATCH_OWNER -CheckBudgets:($env:CHECK_BUDGETS -eq 'true')
+        run: ./watcher/Watch-Runs.ps1 -Owner $env:WATCH_OWNER -PreviousRunAt $env:PREVIOUS_RUN_AT -CheckBudgets:($env:CHECK_BUDGETS -eq 'true')
