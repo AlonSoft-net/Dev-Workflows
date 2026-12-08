@@ -29,6 +29,11 @@ CI. This skill says how to keep them. The project's own documentation names its 
 - **Write a workflow that runs on CI's four occasions alone,** as
   [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.11/docs/verification.md#what-ci-runs-and-when)
   sets out.
+- **Dispatch CI for a failure only once you've reproduced it on the machine,** and dispatch again only for an
+  intermittent failure, measuring how often it fails, or for a failure in the infrastructure.
+- **Cut a workflow's minutes from their measure:** read its billable minutes for each run, job and trigger, make a run
+  cheaper through caching and less repeated setup before making it check less, and never weaken a check only to save
+  minutes.
 
 ## A fix in minutes
 

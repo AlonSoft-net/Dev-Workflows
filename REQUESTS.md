@@ -5,7 +5,7 @@ under Dev Workflows' number, with what was needed and the release that answers i
 
 ## 3. CI runs what's new, at the cost a project sets
 
-*Asked by three projects, and open*
+*Asked by three projects, and answered in `1.0.0-preview.11`*
 
 - **Needed:**
   - A scheduled run skips a commit it already checked, whether that run passed or failed, while a newer commit still
@@ -22,7 +22,10 @@ under Dev Workflows' number, with what was needed and the release that answers i
       the ceiling stops CI.
 - **Answer:** `actions/reach` skips, in a scheduled run, a commit an earlier scheduled run failed on, and gives a run
   that was cancelled or failed in the infrastructure one retry, as
-  [a schedule](docs/verification.md#a-schedule-runs-where-its-branch-moved) runs.
+  [a schedule](docs/verification.md#a-schedule-runs-where-its-branch-moved) runs. What CI runs, and when, states the
+  schedule's period and the check with an outside input there,
+  [a dispatch's reproduction and its repetition](docs/verification.md#repetition-is-by-hand), and
+  [the minutes and the money](docs/verification.md#a-private-projects-minutes).
 
 ## 2. The documents' check is shared tooling
 

@@ -18,6 +18,13 @@ is cut, and reads *Unreleased* until then.
   newest one the workflow passed on, as [a schedule](docs/verification.md#a-schedule-runs-where-its-branch-moved)
   runs, and a run that skips a commit records it as skipped, so no run counts from it. A project takes it by moving
   its pin of the action, with nothing else to change.
+- Answers request 3: [What CI runs, and when](docs/verification.md#what-ci-runs-and-when) states that each project
+  sets its schedule's period, nightly by default, and that a check whose input changes outside the repository keeps
+  a schedule of its own. A failure is reproduced on the machine before CI is dispatched for it, and a run is
+  dispatched again only for an intermittent failure or one in the infrastructure. A private project measures a run's
+  billable minutes before cutting it, and makes it cheaper before it checks less. The organization's Actions budget,
+  whose ceiling stops usage, holds the money, and a release waits where that ceiling stops CI. The verifying skill
+  carries the dispatch and the minutes rules.
 
 ## `1.0.0-preview.10`
 

@@ -129,7 +129,8 @@ shard:
 
 - on the integration branch, as [the integration run](#the-integration-run);
 - on each candidate's exact commit, as [Branches](branches.md#stabilizing-a-candidate) sets out;
-- nightly on `dev`, where it moved since it last passed, as [the nightly run](#the-nightly-run) sets out;
+- on `dev` on the project's schedule, nightly by default, where it moved to a commit not yet checked, as
+  [the nightly run](#the-nightly-run) sets out;
 - on a dispatch, with its reason, as at the end of a phase of work.
 
 ## A fix runs in minutes
@@ -166,13 +167,15 @@ every push, and the gate a change ran before its push is that change's check.
 | --- | --- |
 | The integration branch, `integration/<name>`, once its agents' work is on it | Everything, sharded: [the integration run](#the-integration-run), after which `dev` moves |
 | A push to `candidate`, or to a [long-term line's branch](branches.md#long-term-lines) | Everything, which a release requires on the exact commit it releases |
-| The schedule, where `dev` moved since the workflow last passed on it | Everything: [the nightly run](#the-nightly-run) |
+| The schedule, nightly unless the project sets another period, where `dev` moved to a commit not yet checked | Everything: [the nightly run](#the-nightly-run) |
 | A dispatch by hand | What it's dispatched for, with [its reason](#a-dispatched-run-states-its-reason) |
 
 - **A push to `dev` or to a fix or feature branch runs nothing in CI.** The change's
   [affected set](#the-affected-set), run before the push, is its check.
 - **A pull request from an outside contributor into a public repository runs the fast gate,** since nobody ran its
   gate before it. A pull request from the project's own branches runs nothing.
+- **A check whose input changes outside the repository keeps a schedule of its own,** whatever the commit, as
+  [a schedule](#a-schedule-runs-where-its-branch-moved) sets out.
 - **A quiet CI is still watched:** the [CI watcher](#watching-ci) reports a scheduled workflow that's overdue, so a
   schedule that stopped is found.
 
@@ -197,8 +200,13 @@ formatting, and a project with documents has such a check.
 ### A schedule runs where its branch moved
 
 A scheduled run runs only where its branch moved to a commit not yet checked: one the workflow never passed on, and
-that no earlier scheduled run failed on. Its jobs are filtered the same way, so a night without a change costs nothing.
+that no earlier scheduled run failed on. Its jobs are filtered the same way, so a run without a change costs only the
+job that finds it.
 
+- **Each project sets its period,** nightly by default, in its workflow's schedule and in its line of the
+  [CI watcher's](../README.md#the-ci-watcher) watch list. A shorter period, such as six hours, suits a project where
+  an earlier warning is worth the minutes. Each scheduled run bills at least a minute, even where its branch didn't
+  move: about 30 minutes a month nightly, and about 120 every six hours.
 - **A commit is checked once.** A scheduled run skips a commit an earlier scheduled run failed on, as it skips one the
   workflow passed on, so a failing commit runs once rather than on every schedule until the branch moves.
 - **A run without a verdict gives its commit one retry.** Such a run was cancelled, or failed in the infrastructure:
@@ -219,15 +227,20 @@ A scheduled run's checks are reported on the commit GitHub gave it, too, so a ni
 a failed check on `main`'s tip, the commit last released. The mark blocks nothing, since no ruleset requires a
 scheduled run's checks, and the issue [the nightly run](#the-nightly-run) files names the commit of `dev` that failed.
 
-A check whose answer changes without a commit runs on its schedule regardless, since its subject changes outside the
-repository: a scan of the dependencies for advisories, or a canary against an upstream preview. It runs as a job of
-its own, light, never as a reason to run the whole gate.
+A check whose input changes outside the repository keeps a schedule of its own, whatever the commit, since its answer
+changes without one: a nightly scan of the dependencies for advisories, or a weekly canary against the newest SDK. It
+runs as a job of its own, light, never as a reason to run the whole gate.
 
 ### Repetition is by hand
 
-A check is repeated only to hunt a flaky one, and only by hand: a run dispatched with the repetition asked for. The
-nightly run runs each check once. A flaky check is a bug, and one failure finds it, so repeating every check every
+The nightly run runs each check once. A flaky check is a bug, and one failure finds it, so repeating every check every
 night spends minutes and finds nothing more.
+
+A run is dispatched again only for one of two failures:
+
+- **an intermittent failure,** through a dispatch input that repeats the failing check and measures how often it
+  fails;
+- **a failure in the infrastructure,** such as a runner lost partway through a run.
 
 ### A newer run cancels the one it supersedes
 
@@ -249,12 +262,27 @@ branch's whatever it checks, so in the ref's group a run dispatched there would 
 A run dispatched by hand states why, in a required input of the dispatch that names the run, so the list of runs
 says why each one ran.
 
+A failure is reproduced on the machine before CI is dispatched for it, in a [probe](#a-failure): the probe shows its
+cause in seconds, where a dispatch spends a whole run to show the failure again.
+
 ### A private project's minutes
+
+A private repository's runs on GitHub's hosted runners are billed by the minute. Each job's time is rounded up to the
+minute on its own, so a run of parallel jobs bills more than its wall-clock time: four jobs of 20 seconds each bill
+four minutes.
 
 - **A private project runs on Linux runners,** unless the platform is what's checked, since GitHub bills a Windows
   minute as two of Linux's and a macOS minute as ten.
-- **It states a monthly budget of minutes** where the [CI watcher](../README.md#the-ci-watcher) reads it, its line of
-  the watch list, and the watcher reports a month past it, so an overrun is found in days rather than on the bill.
+- **A run's cost is measured before anything is cut:** its billable minutes for each run, each job and each trigger.
+  A run is made cheaper before it's made to check less, through caching and fewer jobs repeating the same setup. No
+  check is weakened only to save minutes.
+- **The organization holds the money,** through a GitHub Actions budget whose ceiling stops usage, and GitHub's
+  alerts. The ceiling, the alerts and each repository's budget of minutes are the whole of the spending control.
+- **Each repository states a monthly budget of minutes** where the [CI watcher](../README.md#the-ci-watcher) reads
+  it, its line of the watch list, and the watcher reports a month past it, so an overrun is found in days rather than
+  on the bill.
+- **A release waits where the ceiling stops CI,** since it needs its full run on the exact commit it releases, and
+  nothing stands in for that run.
 
 ## Platforms
 
@@ -301,8 +329,8 @@ A CI run that fails, or never starts, is found at once, whether or not a session
 
 ## The nightly run
 
-The nightly run is the full gate on `dev`, each check once, where `dev` moved since it last passed, as
-[a schedule](#a-schedule-runs-where-its-branch-moved) runs. Where it passes, it publishes the project's
+The nightly run is the full gate on `dev`, each check once, on the project's schedule, nightly by default, where `dev`
+moved to a commit not yet checked, as [a schedule](#a-schedule-runs-where-its-branch-moved) runs. Where it passes, it publishes the project's
 [daily build](versions.md#daily), where the project makes them. It files each job that failed as an issue labeled
 `nightly`, and a failure that comes back on a later night joins the issue already open for it, as Dev Workflows'
 [`actions/nightly-issues`](../README.md#the-checks) does. An issue is closed only with the failure's cause, its fix
