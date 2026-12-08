@@ -1080,12 +1080,12 @@ jobs:
 
         $cases = @(
             @{ Name = 'a commit a run failed on'; Commit = $failed; Runs = @(& $run 20 'failure'); Records = @{ '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $true }
-            @{ Name = 'a commit a run skipped'; Commit = $failed; Runs = @((& $run 30 'success'), (& $run 20 'failure')); Records = @{ '30' = "$failed`nskipped"; '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $true }
+            @{ Name = 'a commit a run skipped'; Commit = $failed; Runs = @((& $run 30 'success'), (& $run 20 'failure')); Records = @{ '30' = "$failed`nskipped`n$passed"; '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $true }
             @{ Name = 'a commit two runs left without a verdict'; Commit = $failed; Runs = @((& $run 30 'cancelled'), (& $run 20 'failure')); Records = @{ '30' = $failed; '20' = $failed }; Jobs = @{ '20' = $runnerLost }; Skips = $true }
             @{ Name = 'a commit a run was cancelled on'; Commit = $failed; Runs = @(& $run 20 'cancelled'); Records = @{ '20' = $failed }; Jobs = @{}; Skips = $false }
             @{ Name = 'a commit a run lost its runner on'; Commit = $failed; Runs = @(& $run 20 'failure'); Records = @{ '20' = $failed }; Jobs = @{ '20' = $runnerLost }; Skips = $false }
             @{ Name = 'a commit a run failed to set up on'; Commit = $failed; Runs = @(& $run 20 'failure'); Records = @{ '20' = $failed }; Jobs = @{ '20' = $setupFailed }; Skips = $false }
-            @{ Name = 'a newer commit than one a run failed on and the next skipped'; Commit = $latest; Runs = @((& $run 30 'success'), (& $run 20 'failure')); Records = @{ '30' = "$failed`nskipped"; '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $false }
+            @{ Name = 'a newer commit past a run that skipped without recording a commit passed on'; Commit = $latest; Runs = @((& $run 30 'success'), (& $run 20 'failure')); Records = @{ '30' = "$failed`nskipped"; '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $false }
         )
 
         try {
@@ -1099,7 +1099,7 @@ jobs:
 
                 if ($case.Skips) {
                     if ($reached -cne 'documents:False,code:False,build:False' -or $answer.Base) { "$($case.Name) reached $reached, counted from $($answer.Base), where it's checked already" }
-                    if ($recorded -cne "$($case.Commit),skipped") { "$($case.Name) was recorded as $recorded, where the run skipped it" }
+                    if ($recorded -cne "$($case.Commit),skipped,$passed") { "$($case.Name) was recorded as $recorded, where the run skipped it" }
                 }
                 else {
                     $expected = if ($case.Commit -ceq $latest) { 'documents:True,code:True,build:False' } else { 'documents:False,code:True,build:False' }
@@ -1118,6 +1118,16 @@ jobs:
 
             if ($answer.Base -cne $passed -or @($answer.Parts.Values | Where-Object { $_ }).Count -gt 0) { "a commit a run passed on reached $($answer.Parts | ConvertTo-Json -Compress), counted from $($answer.Base)" }
             if ($recorded -cne $passed) { "a commit a run passed on was recorded as $recorded, where the run checked it" }
+
+            # Runs that skipped the failed commit stand where the last passing run fell out of the runs read, so only
+            # their records give the commit passed on.
+            $global:ReachRuns = @((& $run 50 'success'), (& $run 40 'success'), (& $run 30 'success'), (& $run 20 'failure'))
+            $global:ReachRecords = @{ '50' = "$failed`nskipped`n$passed"; '40' = "$failed`nskipped`n$passed"; '30' = "$failed`nskipped`n$passed"; '20' = $failed }
+            $global:ReachJobs = @{ '20' = $checkFailed }
+            $answer = Invoke-Reach -Clone $clone -EventName 'schedule' -Ref 'refs/heads/dev' -Commit $latest -RunCommit $release
+            $reached = ($answer.Parts.Keys | ForEach-Object { "${_}:$($answer.Parts[$_])" }) -join ','
+
+            if ($answer.Base -cne $passed -or $reached -cne 'documents:True,code:True,build:False') { "a newer commit past runs that skipped reached $reached, counted from $($answer.Base), where they recorded $passed as passed on" }
         }
         finally {
             $global:ReachRecords = @{}

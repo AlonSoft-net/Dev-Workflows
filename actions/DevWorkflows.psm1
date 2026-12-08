@@ -708,9 +708,9 @@ function Test-BranchPattern {
 
 # The commit a change is counted from: the newest commit a workflow's run passed on that the commit being checked holds.
 # A run checked the commit -CheckedCommit gives for it, its own head commit unless the run named another, as a
-# scheduled run checking a branch other than the default does, and a run it gives no commit for, as one that skipped
-# its commit, is passed over. A pull request's run checked a merge of the pull request rather than the commit it names,
-# so it's passed over too. Nothing where the repository holds no such commit.
+# scheduled run checking a branch other than the default does, or the commit a run that skipped its own recorded as
+# passed. A run it gives no commit for is passed over. A pull request's run checked a merge of the pull request rather
+# than the commit it names, so it's passed over too. Nothing where the repository holds no such commit.
 function Find-ReachBase {
     param(
         [Parameter(Mandatory)] [string] $Path,

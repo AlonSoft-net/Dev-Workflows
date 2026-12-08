@@ -214,7 +214,8 @@ job that finds it.
   first step. A second such run on the commit settles it.
 - **A newer commit counts from the last that passed.** Once the branch moves past a failed commit, the next run
   counts from the newest commit the workflow passed on, so the new commit runs again what failed. A run that skips a
-  commit records it as skipped, so no run counts from it.
+  commit records it as skipped, with that newest commit passed on, so a later run counts from the commit that passed
+  and never from the one skipped.
 - **[`actions/reach`](../README.md#the-checks) decides it,** so it holds for every project that calls the action,
   public ones included.
 

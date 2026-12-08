@@ -18,9 +18,10 @@ failed in the infrastructure where Test-InfrastructureFailure finds it so in the
 
 A run checks its own commit unless it names another, as a scheduled run does that checks a branch other than the
 default, whose workflow it runs. Such a run, and one that skips its commit as checked already, writes the commit to a
-file the action keeps as the run's reach artifact: the commit on its first line, and skipped on a second where the run
-skipped it. A later run reads from that artifact the commit an earlier run checked, where the run has one, and never
-counts from a commit a run skipped.
+file the action keeps as the run's reach artifact: the commit on its first line, and where the run skipped it,
+skipped on a second and the newest commit the workflow passed on that it holds on a third, where there is one. A later
+run reads from that artifact the commit an earlier run checked, where the run has one, and counts from the commit a
+skipping run recorded as passed, never from the commit it skipped.
 
 The answer is written to the step's outputs, parts as a JSON object of each part's name and whether the change reaches
 it, base as the commit counted from, and record as the file holding the commit checked, where the run records it; and
@@ -88,32 +89,34 @@ elseif ($EventName -ceq 'push' -and $fullBranch) {
 
 $base = $null
 $skipped = $null
+$passed = $null
 
-# The commit an earlier run checked, the one its reach artifact records or its own, and whether it skipped that commit.
+# The commit an earlier run checked, the one its reach artifact records or its own; whether it skipped that commit; and
+# where it did, the newest commit the workflow passed on that it held, where there was one.
 $readRecord = {
     param($Run)
 
     $directory = Join-Path $temporary "reach-run-$($Run.id)"
     $null = & gh run download $Run.id --repo $Repository --name reach --dir $directory 2>&1
     $file = Join-Path $directory 'reach-commit.txt'
-    $lines = @(if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $file)) { Get-Content -LiteralPath $file | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
+    $lines = @(if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $file)) { Get-Content -LiteralPath $file | ForEach-Object { $_.Trim() } })
 
-    if ($lines.Count -gt 0) {
-        [pscustomobject]@{ Commit = $lines[0]; Skipped = $lines -ccontains 'skipped' }
+    if ($lines.Count -gt 0 -and $lines[0]) {
+        $skippedRecord = $lines.Count -gt 1 -and $lines[1] -ceq 'skipped'
+        [pscustomobject]@{ Commit = $lines[0]; Skipped = $skippedRecord; Passed = $(if ($skippedRecord -and $lines.Count -gt 2 -and $lines[2]) { $lines[2] }) }
     }
     else {
-        [pscustomobject]@{ Commit = $Run.head_sha; Skipped = $false }
+        [pscustomobject]@{ Commit = $Run.head_sha; Skipped = $false; Passed = $null }
     }
 }
 
+# The commit a later run can count from: the one an earlier passing run checked, or the one it recorded as passed where
+# it skipped its own.
 $checkedCommit = {
     param($Run)
 
     $record = & $readRecord $Run
-
-    if (-not $record.Skipped) {
-        $record.Commit
-    }
+    $(if ($record.Skipped) { $record.Passed } else { $record.Commit })
 }
 
 $infrastructureFailure = {
@@ -130,11 +133,16 @@ if (-not $everything -and $EventName -ceq 'schedule') {
     $skipped = Find-EarlierCheck -Commit $Commit -Runs $scheduled -Record $readRecord -InfrastructureFailure $infrastructureFailure
 }
 
-if (-not $everything -and -not $skipped) {
+# A run that skips its commit still finds the commit it would count from, and records it for a later run.
+if (-not $everything) {
     $runs = @((Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?status=success&per_page=50").workflow_runs)
     $base = Find-ReachBase -Path (Get-Location).Path -Commit $Commit -Runs $runs -CheckedCommit $checkedCommit
 
-    if (-not $base) {
+    if ($skipped) {
+        $passed = $base
+        $base = $null
+    }
+    elseif (-not $base) {
         $everything = "$Workflow never passed on a commit $Commit holds"
     }
     else {
@@ -174,13 +182,13 @@ foreach ($name in $reached.Keys) {
     Write-Host ('  {0,-8} {1}' -f $(if ($reached[$name]) { 'runs' } else { 'skipped' }), $name)
 }
 
-# A run that checks a commit other than its own records it, for a later run to count from, and a run that skips its
-# commit records it as skipped, so a later scheduled run skips it too and no run counts from it.
+# A run that checks a commit other than its own records it, for a later run to count from. A run that skips its commit
+# records it as skipped, so a later scheduled run skips it too, with the commit a later run counts from in its place.
 $record = ''
 
 if ($Commit -cne $RunCommit -or $skipped) {
     $record = Join-Path $temporary 'reach-commit.txt'
-    [System.IO.File]::WriteAllText($record, $(if ($skipped) { "$Commit`nskipped" } else { $Commit }))
+    [System.IO.File]::WriteAllText($record, $(if ($skipped) { "$Commit`nskipped`n$passed" } else { $Commit }))
 }
 
 if ($env:GITHUB_OUTPUT) {

@@ -16,8 +16,8 @@ is cut, and reads *Unreleased* until then.
   run failed on, so a failing commit runs once rather than on every schedule until `dev` moves. A run that was
   cancelled, or that failed in the infrastructure, gives its commit one retry. A newer commit still counts from the
   newest one the workflow passed on, as [a schedule](docs/verification.md#a-schedule-runs-where-its-branch-moved)
-  runs, and a run that skips a commit records it as skipped, so no run counts from it. A project takes it by moving
-  its pin of the action, with nothing else to change.
+  runs. A run that skips a commit records it as skipped, with the newest commit the workflow passed on for a later run
+  to count from. A project takes it by moving its pin of the action, with nothing else to change.
 - Answers request 3: [What CI runs, and when](docs/verification.md#what-ci-runs-and-when) states that each project
   sets its schedule's period, nightly by default, and that a check whose input changes outside the repository keeps
   a schedule of its own. A failure is reproduced on the machine before CI is dispatched for it, and a run is
