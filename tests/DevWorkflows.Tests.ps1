@@ -608,6 +608,34 @@ jobs:
         if ($passingText -cnotmatch '== A passing run: passed after') { "the passing run's log didn't close with its result: $passingText" }
     }
 
+    'a visible run''s exit code is its command''s own: a native command''s, inside a heavy run too, or a terminating error''s' = {
+        $directory = Join-Path $scratch 'visible-codes'
+        $slots = Join-Path $directory 'slots'
+        $null = New-Item -ItemType Directory -Path $directory
+        $pwshLiteral = "'" + ($pwsh -replace "'", "''") + "'"
+        $native = "& $pwshLiteral -NoProfile -NonInteractive -Command 'exit 3'"
+        $cases = [ordered]@{
+            'a native command last'                   = @{ Command = $native; Code = '3' }
+            'a native command in a heavy run'         = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }"; Code = '3' }
+            'a heavy run that exits with its code'    = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }; exit `$LASTEXITCODE"; Code = '3' }
+            'a terminating error'                     = @{ Command = "throw 'stopped'"; Code = '1' }
+            'a failing statement after a native pass' = @{ Command = "& $pwshLiteral -NoProfile -NonInteractive -Command 'exit 0'; Write-Error 'failed'"; Code = '1' }
+        }
+
+        $number = 0
+        $runs = foreach ($name in $cases.Keys) {
+            $number++
+            [pscustomobject]@{ Name = $name; Run = (Start-VisibleRun -Hidden -Title $name -Command $cases[$name].Command -Log (Join-Path $directory "$number.log") -WorkingDirectory $directory) }
+        }
+
+        Wait-Process -Id ($runs | ForEach-Object { $_.Run.ProcessId }) -Timeout 120
+
+        foreach ($run in $runs) {
+            $code = Get-Content -LiteralPath $run.Run.ExitPath -Raw
+            if ($code -cne $cases[$run.Name].Code) { "$($run.Name) wrote '$code', where its command's code is $($cases[$run.Name].Code)" }
+        }
+    }
+
     'a heavy run holds a run slot while it runs, naming its holder, and frees it when it ends' = {
         $slots = Join-Path $scratch 'slots'
         $during = @(Invoke-HeavyRun -Directory $slots { Get-RunSlot -Directory $slots } 6>$null)

@@ -1311,6 +1311,10 @@ function Start-VisibleRun {
     of it in the log. When the command ends, the window adds a closing line to the log, writes the command's exit code
     to the log's path with .exit added, and closes. The caller waits for the exit file rather than for the window.
 
+    The command's exit code is the one it exits with; otherwise $LASTEXITCODE as the command left it, the code of the
+    last native command or script it ran, where that isn't 0; otherwise 1 where its last statement failed or a
+    terminating error stopped it, and 0 where it succeeded.
+
     The command runs in a PowerShell of its own with this module imported, so it can hold one of the machine's run
     slots through Invoke-HeavyRun. Starting a run removes the log and the exit file an earlier run left. On a platform
     without console windows, and with -Hidden, the run goes on in the background, its output in the log alone.
@@ -1358,9 +1362,16 @@ function Start-VisibleRun {
     Remove-Item -LiteralPath $logPath, $exitPath -Force -ErrorAction SilentlyContinue
 
     # The command runs in a PowerShell of its own, so an exit or a terminating error in it ends that PowerShell alone
-    # and gives the run its exit code.
+    # and gives the run its exit code. Otherwise that PowerShell exits with the command's $LASTEXITCODE, or with 1 where
+    # its last statement failed.
     $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
-    $inner = "Import-Module $(ConvertTo-QuotedLiteral $moduleFile)`n$Command"
+    $inner = @"
+Import-Module $(ConvertTo-QuotedLiteral $moduleFile)
+`$global:LASTEXITCODE = 0
+$Command
+`$commandSucceeded = `$?
+exit `$(if (`$global:LASTEXITCODE) { `$global:LASTEXITCODE } elseif (`$commandSucceeded) { 0 } else { 1 })
+"@
     $innerEncoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($inner))
     $logLiteral = ConvertTo-QuotedLiteral $logPath
     $titleLiteral = ConvertTo-QuotedLiteral $Title

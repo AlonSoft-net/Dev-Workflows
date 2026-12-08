@@ -131,7 +131,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.12/actions/DevWorkflows.psm1
 
 | Command | What it does |
 | --- | --- |
-| `Start-VisibleRun` | Runs a long command in a window of its own, titled with what it is, showing its output as it comes. The output is kept in a log, and the exit code is written beside it, as the log's path with `.exit` added, when the window closes |
+| `Start-VisibleRun` | Runs a long command in a window of its own, titled with what it is, showing its output as it comes. The output is kept in a log, and the command's own exit code is written beside it, as the log's path with `.exit` added, when the window closes: the one it exits with, a native command's or a script's where that isn't 0, inside `Invoke-HeavyRun` too, or 1 where its last statement failed |
 | `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends |
 | `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
 | `Test-DocumentLink` | Checks every Markdown document under a root, in folders whose names start with a dot too: each relative link names a file that exists, each anchor a heading or an id its document holds, and each link into the repository resolves, at a release or a branch as the commit checked holds it and at a tag or a commit as the repository's history holds it, as [`actions/documents`](actions/documents/action.yml) runs it in CI |

@@ -7,6 +7,11 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Answers request 4: [`Start-VisibleRun`](README.md#the-tooling) writes the command's own exit code to its exit file:
+  the one it exits with, otherwise the code of the last native command or script it ran where that isn't 0, inside
+  `Invoke-HeavyRun` too, and otherwise 1 where its last statement failed. A failed build or test held in a run slot
+  read as passed before. A command that ended with `; exit $LASTEXITCODE` to get its code can keep it or drop it.
+
 ## `1.0.0-preview.11`
 
 *December 8, 2026*

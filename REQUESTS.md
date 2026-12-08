@@ -3,6 +3,18 @@
 The requests other projects filed with Dev Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev Workflows' number, with what was needed and the release that answers it.
 
+## 4. `Start-VisibleRun` records the command's own exit code
+
+*Answered in `1.0.0-preview.12`*
+
+- **Needed:** `Start-VisibleRun` wrote to its exit file the exit code of the PowerShell that ran the command, which
+  reported only whether the command's last statement succeeded. A command whose real exit code was 3 wrote 1 where a
+  native command ran last, and 0 inside `Invoke-HeavyRun`, so a failed build or test held in a run slot read as
+  passed.
+- **Answer:** the exit file holds the command's own exit code: the one it exits with, otherwise the code of the last
+  native command or script it ran where that isn't 0, inside `Invoke-HeavyRun` too, and otherwise 1 where its last
+  statement failed or a terminating error stopped it.
+
 ## 3. CI runs what's new, at the cost a project sets
 
 *Asked by three projects, and answered in `1.0.0-preview.11`*
