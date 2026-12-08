@@ -1,5 +1,5 @@
 name: Reach
-description: Works out which of a workflow's parts a change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it. A run that checks a commit other than its own records it, for a later run to count from.
+description: Works out which of a workflow's parts a change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it. A scheduled run skips a commit earlier scheduled runs checked without passing on it, giving one retry to a run that ended without a verdict. A run that checks a commit other than its own records it, for a later run to count from, and a run that skips its commit records it as skipped.
 
 inputs:
   parts:
@@ -23,7 +23,7 @@ outputs:
     description: Each part's name, and whether the change reaches it, as a JSON object.
     value: ${{ steps.reach.outputs.parts }}
   base:
-    description: The commit the change is counted from; empty where the change reaches every part.
+    description: The commit the change is counted from; empty where the change reaches every part, or where a scheduled run skips its commit as checked already.
     value: ${{ steps.reach.outputs.base }}
 
 runs:
@@ -44,7 +44,8 @@ runs:
         -FullBranches @($env:REACH_FULL_BRANCHES -split '\s+' | Where-Object { $_ })
         -Commit $env:REACH_COMMIT -Ref $env:REACH_REF
 
-    # A run that checks a commit other than its own keeps it, so a later run counts from the commit it checked.
+    # A run that checks a commit other than its own keeps it, so a later run counts from the commit it checked, and a run
+    # that skips its commit keeps it as skipped.
     - name: Record the commit the run checks
       if: steps.reach.outputs.record != ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

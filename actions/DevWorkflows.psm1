@@ -708,8 +708,9 @@ function Test-BranchPattern {
 
 # The commit a change is counted from: the newest commit a workflow's run passed on that the commit being checked holds.
 # A run checked the commit -CheckedCommit gives for it, its own head commit unless the run named another, as a
-# scheduled run checking a branch other than the default does. A pull request's run checked a merge of the pull
-# request rather than the commit it names, so it's passed over. Nothing where the repository holds no such commit.
+# scheduled run checking a branch other than the default does, and a run it gives no commit for, as one that skipped
+# its commit, is passed over. A pull request's run checked a merge of the pull request rather than the commit it names,
+# so it's passed over too. Nothing where the repository holds no such commit.
 function Find-ReachBase {
     param(
         [Parameter(Mandatory)] [string] $Path,
@@ -734,6 +735,61 @@ function Find-ReachBase {
             return $checked
         }
     }
+}
+
+# Why a scheduled run skips a commit earlier scheduled runs checked without passing on it, or nothing where it checks
+# the commit. The workflow's completed scheduled runs are read newest first, back to the first that checked another
+# commit or passed on this one. A run that failed on the commit settles it, and so does one that skipped it. A run that
+# ended without a verdict, cancelled or failed in the infrastructure as -InfrastructureFailure tells, gives the commit one
+# retry, so a second such run settles it too. -Record gives the commit a run checked, and whether it skipped it.
+function Find-EarlierCheck {
+    param(
+        [Parameter(Mandatory)] [string] $Commit,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Runs,
+        [scriptblock] $Record = { param($Run) [pscustomobject]@{ Commit = $Run.head_sha; Skipped = $false } },
+        [scriptblock] $InfrastructureFailure = { param($Run) $false }
+    )
+
+    $scheduled = $Runs | Where-Object { $_.event -ceq 'schedule' -and $_.conclusion } |
+        Sort-Object -Property { [datetimeoffset] $_.created_at } -Descending
+    $withoutVerdict = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($run in $scheduled) {
+        $checked = & $Record $run
+
+        if (-not $checked -or $checked.Commit -cne $Commit) {
+            return
+        }
+
+        if ($checked.Skipped) {
+            return "run $($run.id) skipped it"
+        }
+
+        if ($run.conclusion -ceq 'success') {
+            return
+        }
+
+        if ($run.conclusion -ceq 'failure' -and -not (& $InfrastructureFailure $run)) {
+            return "run $($run.id) failed on it"
+        }
+
+        $withoutVerdict.Add("$($run.id)")
+
+        if ($withoutVerdict.Count -ge 2) {
+            return "runs $($withoutVerdict[1]) and $($withoutVerdict[0]) ended without a verdict on it, the second as its retry"
+        }
+    }
+}
+
+# Whether a run failed in the infrastructure: a job of it failed without a step of its own failing, as where its runner
+# was lost, or where GitHub's Set up job failed before its first step.
+function Test-InfrastructureFailure {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Jobs)
+
+    @($Jobs | Where-Object {
+            $_.conclusion -ceq 'failure' -and
+            @($_.steps | Where-Object { $_.conclusion -ceq 'failure' -and $_.name -cne 'Set up job' }).Count -eq 0
+        }).Count -gt 0
 }
 
 # The files a change between two commits adds, changes or removes, a renamed file under both its names.
@@ -1851,5 +1907,5 @@ Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubAp
     Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput,
     Get-ReleaseStep, Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult,
     Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine,
-    Read-ReachPart, Test-BranchPattern, Find-ReachBase, Get-ChangedFile, Get-ReachedPart, Get-RulesetDefinition,
-    Format-RulesetSummary, Compare-Ruleset, Test-DocumentLink, Get-DailyVersion, Test-DailyPackage, Test-LineVersion
+    Read-ReachPart, Test-BranchPattern, Find-ReachBase, Find-EarlierCheck, Test-InfrastructureFailure, Get-ChangedFile,
+    Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset, Test-DocumentLink, Get-DailyVersion, Test-DailyPackage, Test-LineVersion

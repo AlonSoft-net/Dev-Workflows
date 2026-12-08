@@ -12,6 +12,12 @@ is cut, and reads *Unreleased* until then.
   the task's complexity and risk, reads what the task needs, verifies related changes in one cycle, and never polls a
   running process continuously. The installed instructions and the orchestration skill carry the rules, so a project
   takes them by installing this release's instructions.
+- Answers request 3: [`actions/reach`](README.md#the-checks) skips, in a scheduled run, a commit an earlier scheduled
+  run failed on, so a failing commit runs once rather than on every schedule until `dev` moves. A run that was
+  cancelled, or that failed in the infrastructure, gives its commit one retry. A newer commit still counts from the
+  newest one the workflow passed on, as [a schedule](docs/verification.md#a-schedule-runs-where-its-branch-moved)
+  runs, and a run that skips a commit records it as skipped, so no run counts from it. A project takes it by moving
+  its pin of the action, with nothing else to change.
 
 ## `1.0.0-preview.10`
 

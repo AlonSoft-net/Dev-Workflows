@@ -12,14 +12,20 @@ removes matches one of the part's patterns. A run reaches every part where the w
 repository holds, where the change changes the workflow's own file, where a person dispatched it, and on a push of a
 tag or of a branch -FullBranches matches. A scheduled run on a commit the workflow passed on reaches none.
 
+A scheduled run also reaches none on a commit earlier scheduled runs checked without passing on it, as
+Find-EarlierCheck tells: one failed on it, or two ended without a verdict, the second as the first's retry. A run
+failed in the infrastructure where Test-InfrastructureFailure finds it so in the run's jobs.
+
 A run checks its own commit unless it names another, as a scheduled run does that checks a branch other than the
-default, whose workflow it runs. Such a run writes the commit it checks to a file the action keeps as the run's reach
-artifact, and a later run reads the commit an earlier passing run checked from that artifact, where the run has one.
+default, whose workflow it runs. Such a run, and one that skips its commit as checked already, writes the commit to a
+file the action keeps as the run's reach artifact: the commit on its first line, and skipped on a second where the run
+skipped it. A later run reads from that artifact the commit an earlier run checked, where the run has one, and never
+counts from a commit a run skipped.
 
 The answer is written to the step's outputs, parts as a JSON object of each part's name and whether the change reaches
-it, base as the commit counted from, and record as the file holding the commit checked, where it isn't the run's own;
-and to the job's summary. The repository is the one checked out in the working directory, with the history back to
-that commit, as a checkout with fetch-depth 0 holds it.
+it, base as the commit counted from, and record as the file holding the commit checked, where the run records it; and
+to the job's summary. The repository is the one checked out in the working directory, with the history back to that
+commit, as a checkout with fetch-depth 0 holds it.
 
 .PARAMETER Parts
 The workflow's parts, one a line as name: pattern pattern, as Read-ReachPart reads them.
@@ -81,27 +87,50 @@ elseif ($EventName -ceq 'push' -and $fullBranch) {
 }
 
 $base = $null
+$skipped = $null
 
-# The commit an earlier run checked: the one its reach artifact records, or its own.
-$checkedCommit = {
+# The commit an earlier run checked, the one its reach artifact records or its own, and whether it skipped that commit.
+$readRecord = {
     param($Run)
 
     $directory = Join-Path $temporary "reach-run-$($Run.id)"
     $null = & gh run download $Run.id --repo $Repository --name reach --dir $directory 2>&1
     $file = Join-Path $directory 'reach-commit.txt'
+    $lines = @(if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $file)) { Get-Content -LiteralPath $file | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
 
-    if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $file)) {
-        (Get-Content -LiteralPath $file -Raw).Trim()
+    if ($lines.Count -gt 0) {
+        [pscustomobject]@{ Commit = $lines[0]; Skipped = $lines -ccontains 'skipped' }
     }
     else {
-        $Run.head_sha
+        [pscustomobject]@{ Commit = $Run.head_sha; Skipped = $false }
     }
+}
+
+$checkedCommit = {
+    param($Run)
+
+    $record = & $readRecord $Run
+
+    if (-not $record.Skipped) {
+        $record.Commit
+    }
+}
+
+$infrastructureFailure = {
+    param($Run)
+
+    Test-InfrastructureFailure -Jobs @((Invoke-GitHubApi -Path "repos/$Repository/actions/runs/$($Run.id)/jobs?per_page=100").jobs)
 }
 
 $temporary = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path (Get-Location).Path '.sandbox' 'tmp' }) "reach-$([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Force -Path $temporary
 
-if (-not $everything) {
+if (-not $everything -and $EventName -ceq 'schedule') {
+    $scheduled = @((Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?event=schedule&status=completed&per_page=20").workflow_runs)
+    $skipped = Find-EarlierCheck -Commit $Commit -Runs $scheduled -Record $readRecord -InfrastructureFailure $infrastructureFailure
+}
+
+if (-not $everything -and -not $skipped) {
     $runs = @((Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?status=success&per_page=50").workflow_runs)
     $base = Find-ReachBase -Path (Get-Location).Path -Commit $Commit -Runs $runs -CheckedCommit $checkedCommit
 
@@ -120,16 +149,24 @@ if (-not $everything) {
 
 $reached = [ordered]@{}
 
-if ($everything) {
+if ($everything -or $skipped) {
     foreach ($name in $partSet.Keys) {
-        $reached[$name] = $true
+        $reached[$name] = [bool] $everything
     }
 }
 else {
     $reached = Get-ReachedPart -Parts $partSet -File $changed
 }
 
-$counted = if ($everything) { "Every part, as $everything." } else { "What changed since $base, the newest commit $Workflow passed on that $Commit holds." }
+$counted = if ($everything) {
+    "Every part, as $everything."
+}
+elseif ($skipped) {
+    "No part, as scheduled runs checked $Commit already: $skipped."
+}
+else {
+    "What changed since $base, the newest commit $Workflow passed on that $Commit holds."
+}
 $rows = foreach ($name in $reached.Keys) { "| $name | $(if ($reached[$name]) { 'Runs' } else { 'Skipped' }) |" }
 Write-Host $counted
 
@@ -137,12 +174,13 @@ foreach ($name in $reached.Keys) {
     Write-Host ('  {0,-8} {1}' -f $(if ($reached[$name]) { 'runs' } else { 'skipped' }), $name)
 }
 
-# A run that checks a commit other than its own records it, for a later run to count from.
+# A run that checks a commit other than its own records it, for a later run to count from, and a run that skips its
+# commit records it as skipped, so a later scheduled run skips it too and no run counts from it.
 $record = ''
 
-if ($Commit -cne $RunCommit) {
+if ($Commit -cne $RunCommit -or $skipped) {
     $record = Join-Path $temporary 'reach-commit.txt'
-    [System.IO.File]::WriteAllText($record, $Commit)
+    [System.IO.File]::WriteAllText($record, $(if ($skipped) { "$Commit`nskipped" } else { $Commit }))
 }
 
 if ($env:GITHUB_OUTPUT) {

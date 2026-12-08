@@ -3,6 +3,27 @@
 The requests other projects filed with Dev Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev Workflows' number, with what was needed and the release that answers it.
 
+## 3. CI runs what's new, at the cost a project sets
+
+*Asked by three projects, and open*
+
+- **Needed:**
+  - A scheduled run skips a commit it already checked, whether that run passed or failed, while a newer commit still
+    counts from the last that passed. The nightly run counted from the last commit it passed on, so a failing commit
+    ran again every night until `dev` moved. A cancelled run, or one that failed in the infrastructure, may be
+    retried once.
+  - [What CI runs, and when](docs/verification.md#what-ci-runs-and-when) states these rules:
+    - a check whose input changes outside the repository keeps a schedule of its own;
+    - each project sets its schedule's period, nightly by default;
+    - a failure is reproduced on the machine before CI is dispatched for it, and a dispatch is repeated only for an
+      intermittent failure or an infrastructure failure;
+    - a run's billable minutes are measured before it's cut, and a run is made cheaper before it checks less;
+    - the organization's Actions budget, with a ceiling that stops usage, holds the money, and a release waits where
+      the ceiling stops CI.
+- **Answer:** `actions/reach` skips, in a scheduled run, a commit an earlier scheduled run failed on, and gives a run
+  that was cancelled or failed in the infrastructure one retry, as
+  [a schedule](docs/verification.md#a-schedule-runs-where-its-branch-moved) runs.
+
 ## 2. The documents' check is shared tooling
 
 *Answered in `1.0.0-preview.9`*

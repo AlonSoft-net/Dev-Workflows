@@ -187,7 +187,8 @@ formatting, and a project with documents has such a check.
   condition skips counts as passed instead. So a first job works out what the change reaches, each job runs where
   it's reached, and a last job gives the workflow's one status: every job the change reaches passed.
 - **A change is counted from the newest commit the workflow passed on** that the commit being checked holds, never
-  from the push before it. A check that a failed or a cancelled run didn't finish then runs on the next run.
+  from the push before it. A check that a failed or a cancelled run didn't finish then runs again when the next commit
+  is checked.
 - **Some runs reach every job:** the integration run, a push to `candidate` or to a long-term line's branch, a run a
   person dispatches, and a change to the workflow itself.
 - **Dev Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
@@ -195,8 +196,19 @@ formatting, and a project with documents has such a check.
 
 ### A schedule runs where its branch moved
 
-A scheduled run runs only where its branch moved since the workflow last passed on it, its jobs filtered the same
-way, so a night without a change costs nothing.
+A scheduled run runs only where its branch moved to a commit not yet checked: one the workflow never passed on, and
+that no earlier scheduled run failed on. Its jobs are filtered the same way, so a night without a change costs nothing.
+
+- **A commit is checked once.** A scheduled run skips a commit an earlier scheduled run failed on, as it skips one the
+  workflow passed on, so a failing commit runs once rather than on every schedule until the branch moves.
+- **A run without a verdict gives its commit one retry.** Such a run was cancelled, or failed in the infrastructure:
+  a job of it failed without a step of its own failing, as when its runner was lost or its setup failed before its
+  first step. A second such run on the commit settles it.
+- **A newer commit counts from the last that passed.** Once the branch moves past a failed commit, the next run
+  counts from the newest commit the workflow passed on, so the new commit runs again what failed. A run that skips a
+  commit records it as skipped, so no run counts from it.
+- **[`actions/reach`](../README.md#the-checks) decides it,** so it holds for every project that calls the action,
+  public ones included.
 
 A scheduled run runs the default branch's workflow, so the commit GitHub gives it is the default branch's tip. One
 that checks another branch, as a nightly run checks `dev`, gives `actions/reach` the commit and the ref it checks. The
