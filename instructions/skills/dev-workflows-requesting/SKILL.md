@@ -29,10 +29,10 @@ working around it in silence.
    the maintainer plans to answer it in, and the release that answers it once one does. The producer's records,
    changelog and commits say what a request needs, never which consumer asked, where that consumer is private.
 2. **Ask the known consumers the change reaches** how each uses what it touches, before designing it: its layout,
-   its configuration, the cases it runs. The known consumers are each project you can read whose own repository
-   declares that it takes the producer's releases, as a `CLAUDE.md` naming the Dev Workflows release it follows or a
-   package reference naming the producer's package does, and each project with an open request. Send the question to
-   each one's session, and design for every answer.
+   its configuration, the cases it runs. The known consumers are each project on the maintainer's machine whose own
+   instructions, such as its `CLAUDE.md`, name the producer's release it follows, and each project with an open
+   request; a package reference alone declares nothing. Send the question to each one's session, and design for every
+   answer.
 3. **Build it** as any change: its design where it needs one, its checks, its changelog line.
 4. **Leave it on `dev` for the release's batch,** where others take the project. The maintainer plans the release
    and decides when its candidate is cut: once the work planned for it has landed, or sooner where a consumer is
