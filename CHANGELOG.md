@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.14`
 
-*Unreleased*
+*December 9, 2026*
 
 - Answers request 5: the [SDK taker](README.md#the-sdk-taker) takes each new patch of the .NET SDK a project pins into
   the project's `dev`, once a day. It makes the commit `build: take the .NET SDK <version>` on
