@@ -17,6 +17,14 @@ is cut, and reads *Unreleased* until then.
   taker](README.md#the-sdk-taker) removes only its own branches of that form. A project's own branch whose name starts
   with `integration/sdk-`, such as `integration/sdk-taker`, was restored as the taker's until now, and one made from the
   taker's commit was removed.
+- Answers request 10: [`actions/sdk-locks`](actions/sdk-locks/action.yml) holds a project's lock files, on every branch
+  but the SDK taker's, to what a restore that evaluates every package afresh writes with the pinned SDK. Where one
+  moves, it fails the run, naming the moved files, and keeps them as the artifact `sdk-locks`. A locked restore accepts
+  the lines a version change leaves behind, such as a project reference naming the project's old version, so a commit
+  that changes a version the lock files record restores with `--force-evaluate` and carries them, as the [SDK
+  taker](README.md#the-sdk-taker)'s requirements say. The taker's first commit failed for such lines until now. A
+  project whose lock files are out of step today restores with `--force-evaluate` and commits them, in a commit of its
+  own, before it takes this release.
 
 ## `1.0.0-preview.17`
 

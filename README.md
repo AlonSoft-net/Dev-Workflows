@@ -179,7 +179,7 @@ follows, with the version in a comment beside it:
 | [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links and anchors resolve, in folders whose names start with a dot too, and each link into the repository: at the release given or at a branch it names, `main` by default, as the commit checked holds it, and at a tag or a commit as the repository's history holds it. A document in a folder it names as pinned links at that release alone |
 | [`actions/daily-build`](actions/daily-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [daily build](docs/versions.md#daily), `X.Y.Z-daily.YYYYMMDD.N` with `N` the run's number, with the project's own pack command, refuses a package at any other version, and publishes the build to the owner's GitHub feed alone, reporting a package the feed already held as skipped and a run that published nothing new as such |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it, naming the commit of `dev` that failed and the run, as [the nightly run](docs/verification.md#the-nightly-run) does |
-| [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, of a project that keeps lock files and takes its SDK patches through the [SDK taker](#the-sdk-taker), once the SDK is installed and before the locked restore | On the taker's branch `integration/sdk-<version>`, where the version is a released SDK's such as `11.0.101`, restores each project or solution it's given as `restore`, the checkout's root by default, out of locked mode and evaluating every package afresh. Each restore runs in the folder of what it restores, so the `global.json` nearest above that folder chooses the SDK. The checkout is the workspace's root, or the folder it's given as `path`, as `actions/checkout` takes it, where the workflow checks the repository out below the root. Where that moves a lock file the repository tracks, it keeps the moved lock files as the artifact `sdk-locks`, at their paths, and fails the run, so the taker makes its commit again with them. On any other branch it does nothing |
+| [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, of a project that keeps lock files and takes its SDK patches through the [SDK taker](#the-sdk-taker), once the SDK is installed and before the locked restore | Restores each project or solution it's given as `restore`, the checkout's root by default, out of locked mode and evaluating every package afresh. Each restore runs in the folder of what it restores, so the `global.json` nearest above that folder chooses the SDK: on the taker's branch `integration/sdk-<version>`, where the version is a released SDK's such as `11.0.101`, the patch the branch takes, and on any other branch the pin the job installs. The checkout is the workspace's root, or the folder it's given as `path`, as `actions/checkout` takes it, where the workflow checks the repository out below the root. Where the restore moves a lock file the repository tracks, it keeps the moved lock files as the artifact `sdk-locks`, at their paths, and fails the run, naming them: on the taker's branch, so the taker makes its commit again with them, and on any other, since the project's lock files are out of step with the pin |
 | [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |
@@ -368,19 +368,25 @@ A project takes its patches this way once:
 - **its full workflow runs on a push to `integration/**`,** as the integration run does;
 - **where it keeps lock files,** its full workflow runs `actions/sdk-locks` in one job, once the SDK is installed and
   before the project restores in locked mode, since a patch can move a lock: the web SDK's assets package follows the
-  runtime patch the SDK carries. On a machine with a newer patch of the band than the pin, where `rollForward` lets
-  it build, a restore out of locked mode moves those lock files too, and the project keeps that change out of its commits, since the taker's commit
-  carries it;
+  runtime patch the SDK carries;
+- **its lock files are as a restore that evaluates every package afresh writes them with the pinned SDK,** which
+  `actions/sdk-locks` holds on every branch but the taker's, so the taker's commit carries only what the patch moves. A
+  locked restore accepts a lock file a version change left behind, such as a project-reference line naming the project's
+  old version, so a commit that changes a version the lock files record restores with `dotnet restore --force-evaluate`
+  and carries the lock files it moves. On a machine with a newer patch of the band than the pin, where `rollForward`
+  lets it build, that restore writes the newer patch's lock files, so there the project takes the lock files from the
+  artifact `sdk-locks` of the run that failed, and keeps the newer patch's change out of its commits, since the taker's
+  commit carries it;
 - **the taker's App bypasses each ruleset that asks `dev` for a pull request,** the repository's own and its
   organization's: the [rulesets command](#the-rulesets-command) checks every one with
   `-TakerApp`, and `-Apply` adds the App to the ones it defines. Any other is changed in its owner's settings, where an
   organization's ruleset serves every repository it covers in one change. The App needs no bypass of the gate, since
   the commit it lands passed the gate in its integration run.
 
-A full workflow's job installs the pin as `actions/setup-dotnet`'s `dotnet-version`, read from `global.json`, and
-finds the lock files a patch moves, before its locked restore. The pin is read into a variable of its own, so a pin
-`jq` can't read fails the step: under `bash -e`, a command that fails inside another command's arguments, as in
-`echo "version=$(jq ...)"`, doesn't. On any branch other than the taker's, `actions/sdk-locks` does nothing:
+A full workflow's job installs the pin as `actions/setup-dotnet`'s `dotnet-version`, read from `global.json`, and runs
+`actions/sdk-locks` before its locked restore. The pin is read into a variable of its own, so a pin `jq` can't read
+fails the step: under `bash -e`, a command that fails inside another command's arguments, as in
+`echo "version=$(jq ...)"`, doesn't:
 
 ```yaml
 - name: Read the SDK pin

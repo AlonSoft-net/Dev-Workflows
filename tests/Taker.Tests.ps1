@@ -579,7 +579,7 @@ $cases = [ordered]@{
         if (@(Get-ChildItem -Path (Join-Path $root '.sandbox') -Filter 'take-sdk-*' -ErrorAction SilentlyContinue).Count -gt 0) { 'a refused artifact''s download was left in .sandbox' }
     }
 
-    'on an SDK taker''s branch, each restore runs in its project''s folder, and the lock files it moves are saved at their paths in the repository; on any other branch, one whose name holds no released version included, nothing is restored' = {
+    'each restore runs in its project''s folder, evaluating every package afresh, and the lock files it moves are saved at their paths in the repository, on an SDK taker''s branch and on any other, one whose name holds no released version included, each said apart' = {
         $workspace = Join-Path $root '.sandbox' "taker-tests-$([guid]::NewGuid().ToString('N'))"
         $repository = Join-Path $workspace 'checkout'
         $saved = "$workspace-saved"
@@ -645,20 +645,36 @@ $cases = [ordered]@{
             if (-not ($restoredWeb -and $restoredLib)) { "the restores ran as $($ran -join ' | ')" }
             if (($copies -join ',') -cne '.config/packages.lock.json,src/Web/packages.lock.json') { "the files saved were $($copies -join ', ')" }
             if ((Test-Path -LiteralPath (Join-Path $saved 'src/Web/packages.lock.json')) -and [System.IO.File]::ReadAllText((Join-Path $saved 'src/Web/packages.lock.json')) -cne 'web, moved') { 'a saved lock file isn''t as the restore wrote it' }
-            if (($written -join ',') -cne "moved=2,directory=$saved") { "the step's outputs read $($written -join ', ')" }
+            if (($written -join '|') -cne "moved=2|files=.config/packages.lock.json, src/Web/packages.lock.json|directory=$saved|taker=true") { "the step's outputs read $($written -join ' | ')" }
 
             $global:SdkLockCalls.Clear()
             Remove-Item -LiteralPath $outputs -Force -ErrorAction SilentlyContinue
-            foreach ($other in 'refs/heads/integration/main', 'refs/heads/integration/sdk-taker', 'refs/heads/integration/sdk-11.0.102-trial') {
+            foreach ($other in 'refs/heads/dev', 'refs/heads/integration/sdk-taker', 'refs/heads/integration/sdk-11.0.102-trial') {
+                $null = git -C $repository checkout --quiet -- .
+                $null = git -C $repository clean -fdq
                 $global:SdkLockCalls.Clear()
                 Remove-Item -LiteralPath $outputs -Force -ErrorAction SilentlyContinue
-                $failure = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref $other -Restore '.' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
+                $failure = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref $other -Restore 'src/Web' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
 
                 if ($failure) { "$other's run failed: $failure" }
-                if ($global:SdkLockCalls.Count -ne 0) { "$other, which isn't an SDK taker's branch, was restored" }
+                $ran = @($global:SdkLockCalls)
+                if ($ran.Count -ne 1 -or $ran[0] -notmatch '^src/Web> restore .+checkout.src.Web --force-evaluate -p:RestoreLockedMode=false$') { "$other's restores ran as $($ran -join ' | ')" }
+                $otherCopies = @(if (Test-Path -LiteralPath $saved) { Get-ChildItem -LiteralPath $saved -Recurse -File -Force | ForEach-Object { [System.IO.Path]::GetRelativePath($saved, $_.FullName).Replace('\', '/') } | Sort-Object })
+                if (($otherCopies -join ',') -cne '.config/packages.lock.json,src/Web/packages.lock.json') { "$other's files saved were $($otherCopies -join ', ')" }
                 $otherWritten = @(if (Test-Path -LiteralPath $outputs) { Get-Content -LiteralPath $outputs })
-                if (($otherWritten -join ",") -notlike "moved=0,*") { "$other's outputs read $($otherWritten -join ', ')" }
+                if (($otherWritten -join '|') -cne "moved=2|files=.config/packages.lock.json, src/Web/packages.lock.json|directory=$saved|taker=false") { "$other's outputs read $($otherWritten -join ' | ')" }
             }
+
+            $null = git -C $repository checkout --quiet -- .
+            $null = git -C $repository clean -fdq
+            $global:SdkLockMoves = @{}
+            Remove-Item -LiteralPath $outputs -Force -ErrorAction SilentlyContinue
+            $failure = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref 'refs/heads/dev' -Restore 'src/Web' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
+
+            if ($failure) { "a restore that moved nothing failed: $failure" }
+            if (Test-Path -LiteralPath $saved) { 'a restore that moved nothing saved files' }
+            $stillWritten = @(if (Test-Path -LiteralPath $outputs) { Get-Content -LiteralPath $outputs })
+            if (($stillWritten -join '|') -cne "moved=0|files=|directory=$saved|taker=false") { "a restore that moved nothing wrote outputs $($stillWritten -join ' | ')" }
 
             $global:SdkLockExit = 1
             $refusal = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref 'refs/heads/integration/sdk-11.0.102' -Restore 'src/Web' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }

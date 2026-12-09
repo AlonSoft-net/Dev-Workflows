@@ -1,5 +1,5 @@
 name: SDK locks
-description: On an SDK taker's integration branch, restores the project with the SDK patch the branch takes, and where that moves a lock file, keeps the moved lock files as the artifact sdk-locks, at their paths in the repository, and fails the run, so the taker makes its commit again with them. On any other branch it does nothing.
+description: Restores the project, evaluating every package afresh and out of locked mode, and where that moves a lock file, keeps the moved lock files as the artifact sdk-locks, at their paths in the repository, and fails the run, naming them. On an SDK taker's integration branch the restore runs with the patch the branch takes, so the taker makes its commit again with them. On any other branch it runs with the pinned SDK, so a commit that leaves the lock files out of step with such a restore fails where it's made.
 
 inputs:
   path:
@@ -13,7 +13,7 @@ runs:
   using: composite
   steps:
     # The inputs reach the script through the environment, so none of them is read as script.
-    - name: Restore with the SDK patch
+    - name: Restore, evaluating every package afresh
       id: locks
       shell: pwsh
       env:
@@ -36,12 +36,22 @@ runs:
         retention-days: 7
         if-no-files-found: error
 
-    - name: Stop the run for the SDK taker's next commit
+    - name: Fail the run for the moved lock files
       if: steps.locks.outputs.moved != '0'
       shell: pwsh
       env:
         SDK_LOCKS_MOVED: ${{ steps.locks.outputs.moved }}
+        SDK_LOCKS_FILES: ${{ steps.locks.outputs.files }}
+        SDK_LOCKS_TAKER: ${{ steps.locks.outputs.taker }}
       run: |
-        $kept = "The SDK patch moves $env:SDK_LOCKS_MOVED lock files, kept as the artifact sdk-locks"
-        Write-Host "::error::$kept, so the SDK taker makes its commit again with them."
+        $files = if ($env:SDK_LOCKS_MOVED -eq '1') { '1 lock file' } else { "$env:SDK_LOCKS_MOVED lock files" }
+
+        if ($env:SDK_LOCKS_TAKER -eq 'true') {
+            Write-Host "::error::The SDK patch moves $files, kept as the artifact sdk-locks, so the SDK taker makes its commit again with them: $env:SDK_LOCKS_FILES."
+        }
+        else {
+            $fix = 'Restore with dotnet restore --force-evaluate and commit them, or take them from the artifact sdk-locks.'
+            Write-Host "::error::A restore that evaluates every package afresh with the pinned SDK moves $files, $env:SDK_LOCKS_FILES. $fix"
+        }
+
         exit 1

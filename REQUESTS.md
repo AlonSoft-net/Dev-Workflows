@@ -5,7 +5,7 @@ under Dev Workflows' number, with what was needed and the release that answers i
 
 ## 10. The SDK taker's commit moves only the lock files the patch moves
 
-*Open*
+*Answered in `1.0.0-preview.18`*
 
 - **Needed:** a commit that changes a version a lock file records, such as a project's own version, can leave the
   project-reference lines of its `packages.lock.json` files naming the old version, since a locked restore accepts
@@ -13,6 +13,11 @@ under Dev Workflows' number, with what was needed and the release that answers i
   package afresh and rewrites them. The taker's first commit then fails its integration run for lock files the SDK
   patch didn't move, and the run repeats with them in the commit. The taker's commit carries what the patch moves,
   and its first run passes where the patch moves no lock file.
+- **Answer:** [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores, evaluating every package afresh, on every
+  branch, and on any branch but the taker's, with the pinned SDK, it fails the run where a lock file moves, naming the
+  files and keeping them as the artifact `sdk-locks`. A commit that leaves the lock files out of step fails where it's
+  made, so the taker's commit carries only what the patch moves. The [SDK taker](README.md#the-sdk-taker)'s requirements
+  say how a project keeps its lock files in step.
 
 ## 9. `actions/sdk-locks` restores on the taker's branches alone
 
