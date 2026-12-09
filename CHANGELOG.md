@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.16`
 
-*Unreleased*
+*December 9, 2026*
 
 - Answers request 7 for a workflow that checks the repository out below the workspace's root:
   [`actions/sdk-locks`](actions/sdk-locks/action.yml) takes the repository's checkout as `path`, as `actions/checkout`
