@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.15`
 
-*Unreleased*
+*December 9, 2026*
 
 - Answers request 6: the [SDK taker](README.md#the-sdk-taker) reads every `global.json` on a project's `dev`, at the
   root or in any folder below it, and moves the pin in each that pins a released SDK. Files that pin different
