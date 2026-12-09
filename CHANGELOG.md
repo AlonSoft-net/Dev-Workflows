@@ -14,6 +14,8 @@ is cut, and reads *Unreleased* until then.
 - The [SDK taker](README.md#the-sdk-taker)'s requirements say that a machine with a newer patch of the band than the
   pin moves a project's lock files when it restores out of locked mode, and that the project keeps that change out of
   its commits, since the taker's commit carries it.
+- The SDK taker's App is created installable on any account where a repository it serves sits under another owner,
+  as its [setup](README.md#the-sdk-taker) says.
 - [Releases](docs/releases.md#when-a-release-is-cut) cuts a release for a batch of changes collected on `dev`, once
   the work planned for it has landed, or sooner where a consumer is blocked with no way around the gap.
 - [Requests](docs/requests.md) has the producer ask the consumers a change reaches before building it, and has each

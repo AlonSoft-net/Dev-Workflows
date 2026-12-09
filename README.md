@@ -391,7 +391,8 @@ finds the lock files a patch moves, before its locked restore. The pin is read i
 The taker writes with a GitHub App of its own, which the maintainer sets up once:
 
 1. **Create the App,** owned by AlonSoft-net, with no webhook and these repository permissions: Contents, read and
-   write; Actions, read; Metadata, read.
+   write; Actions, read; Metadata, read. Where a repository it serves sits under another owner, the App is installable
+   on any account, since GitHub lets only its owner install an App that isn't.
 2. **Install it** on each repository that takes its patches through it, and on those alone.
 3. **Give this repository its settings:** the App's client ID as the variable `TAKER_CLIENT_ID`, a private key of the
    App as the secret `TAKER_PRIVATE_KEY`, and the owners those repositories sit under as the variable `TAKER_OWNERS`,
