@@ -6,6 +6,16 @@ project's own step: a library's release workflow [publishes](#publication) the t
 and an application [deploys](#deployment) the tagged commit. Each is separate from the release, so a commit stays
 released when its publication or its deployment fails, and either runs again for the same tag.
 
+## When a release is cut
+
+A release carries a batch of changes. Changes collect on `dev`, and a candidate is cut once the work planned for the
+release has landed, or sooner where a consumer is blocked with no way around the gap. Each release costs every
+consumer that takes it a move, so a fix waits on `dev` for the batch rather than becoming a release of its own.
+
+Before it's promoted, a candidate is tested by each consumer that uses what it changes, as
+[Requests](requests.md#pre-testing-a-candidate) sets out, and the fix for a failure a consumer finds goes into the
+same release.
+
 ## Promotion
 
 Promotion is a pull request from `candidate` into `main`. The promotion check runs on it, and the maintainer,

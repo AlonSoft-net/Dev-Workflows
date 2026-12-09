@@ -11,6 +11,12 @@ is cut, and reads *Unreleased* until then.
   restores, so the `global.json` nearest above that folder chooses the SDK. A checkout below the workspace's root, or
   a pin in a folder below the repository's root, restored with the newest SDK on the runner's path until now. A
   `restore` target that doesn't exist fails before anything is restored.
+- [Releases](docs/releases.md#when-a-release-is-cut) cuts a release for a batch of changes collected on `dev`, once
+  the work planned for it has landed, or sooner where a consumer is blocked with no way around the gap.
+- [Requests](docs/requests.md) has the producer ask the consumers a change reaches before building it, and has each
+  consumer that uses what a candidate changes test it before it's promoted, within a time the producer gives, until a
+  round finds nothing new. A candidate taken by its commit, as a GitHub Action is, is tested at that commit. The
+  `dev-workflows-requesting` skill says how.
 
 ## `1.0.0-preview.16`
 

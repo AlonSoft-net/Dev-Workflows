@@ -12,21 +12,30 @@ change is the producer.
   a number of its own, with what's needed and the release that answers it.
 - **The producer never names a private consumer in anything public:** its record, its changelog and its commits say
   what a request needs, never who asked for it.
+- **The producer asks the consumers a change reaches before building it:** how each uses what the change touches,
+  its layout, its configuration and the cases it runs, so the design covers each of them.
 - **The producer answers with the release that carries the change,** and tells the consumer once that release is
   published.
 
 ## Pre-testing a candidate
 
-A candidate that answers a consumer's open request, or breaks what a consumer uses, is tested by that consumer
-before it's published.
+A candidate is tested before it's published by each consumer that uses what it changes: each whose open request it
+answers, each whose use it breaks, and each other consumer of what it changes.
 
-1. Once the candidate's full gate passes, the producer packs it to a local feed, a folder on the machine.
+1. Once the candidate's full gate passes, the producer packs it to a local feed, a folder on the machine, and gives
+   each such consumer the candidate and a time to answer by.
 2. Each such consumer runs its [fast gate](verification.md#the-gates) against the packed candidate, and walks the
    screens the change touches.
 3. Each answers before the producer promotes the candidate, since a fix found after the release's tag is the next
    version.
 
-A failure a consumer finds is fixed on the producer's `dev`, and the corrected candidate is packed and tested again.
+A failure a consumer finds is fixed on the producer's `dev`, and the consumer tests the corrected candidate again,
+until a round finds nothing new. A consumer that hasn't answered by the time given is named to the maintainer, who
+decides whether the candidate waits for it, and a finding the producer disputes goes to the maintainer with the
+producer's reasoning.
+
+A candidate a consumer takes by its commit, as it takes a GitHub Action, needs no feed: the consumer pins the
+candidate's commit for the run in place of the release's.
 
 Where the producer publishes [daily builds](versions.md#daily), its nightly run builds the candidate's commit, and the
 consumer takes that daily build from the producer's GitHub feed in place of a feed packed by hand.

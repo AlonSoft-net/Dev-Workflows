@@ -36,7 +36,7 @@ retries the same tag.
 | --- | --- |
 | [Versions](docs/versions.md) | What carries a version, the stages a version passes through and what each promises, and how a version advances |
 | [Branches](docs/branches.md) | The three permanent branches, how each change reaches `dev` as soon as it's finished, and how a candidate is stabilized |
-| [Releases](docs/releases.md) | How a candidate becomes a release: promotion, the tag, the checks before each step, publication or deployment, and the release record |
+| [Releases](docs/releases.md) | When a release is cut, and how a candidate becomes one: promotion, the tag, the checks before each step, publication or deployment, and the release record |
 | [Environments](docs/environments.md) | For an application: the environments its releases climb, how a release is deployed, and its secrets, migrations, flags, lagging clients and watching |
 | [Commits](docs/commits.md) | What a commit holds, how it's made, and how its message is written |
 | [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, what a run depends on beyond the code, and how CI is watched |
