@@ -438,6 +438,8 @@ Dev Workflows follows its own rules, and states here what they leave to a projec
   takes that preview promptly, in a change of its own.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
+- **Its designs** are in `docs/`, each as `<area>-design.md`, with its `<area>-implementation-plan.md` beside it
+  while it's built.
 - **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves and that `VERSION`
   and the changelog's newest entry agree, and runs the cases of the module's functions, the CI watcher and the SDK
   taker. A link into Dev Workflows at the release being made is checked as a relative one is, and the instructions
