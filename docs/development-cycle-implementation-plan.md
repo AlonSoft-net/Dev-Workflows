@@ -24,8 +24,9 @@ Ships in `1.0.0-preview.18`, so a project can stay on the release it pins.
 3. Dev Workflows gains its own `CLAUDE.md`, which imports its working tree's project rules.
 4. The install command installs the machine rules at the user level, and a release's project rules and skills into a
    project, from that release's checkout. Given a release from before this one, it installs that release's working
-   rules as the project's rules. It removes the user-level Dev Workflows skills an earlier release installed, keeping
-   a copy the user changed beside it, as `-Force` does.
+   rules as the project's rules, with their tooling section pointed at that release's checkout. It removes the
+   user-level Dev Workflows skills an earlier release installed, keeping a copy the user changed beside it, as
+   `-Force` does.
 5. The README's [Adopting a release](../README.md#adopting-a-release), [The instructions](../README.md#the-instructions),
    [Installing them](../README.md#installing-them) and [Dev Workflows' releases](../README.md#dev-workflows-releases),
    whose compatibility line stops asking each project to take every preview, change to match. So do Agents'
@@ -40,14 +41,14 @@ Ships in `1.0.0-preview.18`, so a project can stay on the release it pins.
 
 ### How earlier pins keep working
 
-A project seeded from `1.0.0-preview.17` reads the rules and skills it read before, from its own repository. Its
-workflows and its action pins stay as they are. Its seeded rules import the tooling through the checkout
-`dev-workflows.json` names, the machine's newest, so that release's module keeps every command those rules call.
+A project seeded from `1.0.0-preview.17` reads the rules and skills it read before, from its own repository, and its
+sessions import the tooling of `1.0.0-preview.17` from that release's checkout. Its workflows and its action pins
+stay as they are. Every release's tooling counts the same two run slots.
 
 ### Done when
 
 - Fresh sessions in a project moved to `1.0.0-preview.18`, and in one left on `1.0.0-preview.17`, each run a Dev
-  Workflows skill, and the copy that runs is its own pin's.
+  Workflows skill and import the tooling, and the skill that runs and the module that loads are its own pin's.
 - A heavy run in each of the two waits on the same two run slots.
 - A Dev Workflows session reads its working tree's rules.
 - A session in a folder that pins no release reads the machine rules and finds no Dev Workflows skill.
@@ -105,15 +106,17 @@ carries this phase.
 
 1. The full gate records, beside the packages it keeps on a push to `candidate`, the commit it checked, the version
    that commit declares, and each package's name and digest.
-2. The candidate command stops once `candidate` has moved, and opens no pull request.
+2. The candidate command stops once `candidate` has moved, and opens no pull request. Moving a candidate that's
+   already cut to `dev`'s new tip shows what landed on `dev` since, and takes the maintainer's explicit selection.
 3. The release command takes the commit the consumers tested and holds the release to the design's
    [checks](development-cycle-design.md#releases), reading data alone. It refuses where `candidate` has moved off that
    commit.
 4. The release check stops requiring a merged promotion pull request.
 5. The Promotion ruleset's definition becomes an update restriction on `main`, which the rulesets command applies in
    place.
-6. [Releases](releases.md#promotion), [Branches](branches.md), the README's flow and its commands change to match, and
-   the changelog says how a project moves: it removes `promotion.yml` and applies the rulesets.
+6. [Releases](releases.md#promotion), the README's flow and its commands change to match, and
+   [Branches](branches.md#stabilizing-a-candidate) drops the pause on `dev` while a candidate is stabilized. The
+   changelog says how a project moves: it removes `promotion.yml` and applies the rulesets.
 7. Nexo takes the release in a commit of its own and releases its next version this way.
 
 ### How earlier pins keep working
@@ -131,13 +134,12 @@ release and applies the new definition.
 - The release command refuses a release once `candidate` no longer points at the commit the consumers tested.
 - GitHub's effective rules for `main` show the update restriction, and a push to `main` by the App in the test
   repository is refused with "Cannot update this protected ref".
-- Where the open decision below lifts the pause, `dev` moves on to a later commit while the candidate is tested, and
-  the candidate's commit is the one released.
+- `dev` moves on to a later commit while the candidate is tested, and the candidate's commit is the one released.
 
-## Open decisions
+## Decisions
 
-- **Whether `dev` pauses while a candidate is stabilized.** [Branches](branches.md#stabilizing-a-candidate) pauses
-  merges into `dev` unrelated to the release until `main` holds it. Releasing a candidate after `dev` has moved on
-  needs `dev` to keep moving. The proposal is to lift the pause: most candidates pass on their first cut, so `dev`
-  rarely waits. A candidate that needs a fix is cut again from `dev`'s tip, carrying what landed meanwhile, and that
-  candidate runs the full gate and the known consumers' tests again.
+- **`dev` keeps moving while a candidate is tested,** from this phase on. Most candidates pass on their first cut, so
+  a pause would hold `dev` for nothing. Until the release command takes the commit the consumers tested, the
+  candidate command run again moves `candidate` to `dev`'s tip, so [Branches](branches.md#stabilizing-a-candidate)
+  keeps its pause until then. Turned down: lifting the pause at once, which a release still made the earlier way
+  couldn't survive.

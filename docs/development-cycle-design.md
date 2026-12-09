@@ -125,6 +125,11 @@ and comments it reads.
 `candidate` once, and the full gate on it records, beside the packages it keeps, the commit it checked, the version
 that commit declares, and each package's name and digest.
 
+`dev` keeps moving while a candidate is tested, since the release command releases the commit the consumers tested
+and nothing later. A candidate that needs a fix is replaced: the candidate command shows what landed on `dev` since
+the candidate's commit, the maintainer selects `dev`'s new tip, and the replacement runs its own full gate and its
+own round of consumers' tests.
+
 The release command takes the version and the commit the known consumers tested. It reads everything below as data,
 running none of the candidate's code, and holds the release to:
 
