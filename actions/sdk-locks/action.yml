@@ -44,13 +44,15 @@ runs:
         SDK_LOCKS_FILES: ${{ steps.locks.outputs.files }}
         SDK_LOCKS_TAKER: ${{ steps.locks.outputs.taker }}
       run: |
-        $files = if ($env:SDK_LOCKS_MOVED -eq '1') { '1 lock file' } else { "$env:SDK_LOCKS_MOVED lock files" }
+        $one = $env:SDK_LOCKS_MOVED -eq '1'
+        $files = if ($one) { '1 lock file' } else { "$env:SDK_LOCKS_MOVED lock files" }
+        $them = if ($one) { 'it' } else { 'them' }
 
         if ($env:SDK_LOCKS_TAKER -eq 'true') {
-            Write-Host "::error::The SDK patch moves $files, kept as the artifact sdk-locks, so the SDK taker makes its commit again with them: $env:SDK_LOCKS_FILES."
+            Write-Host "::error::The SDK patch moves $files, kept as the artifact sdk-locks, so the SDK taker makes its commit again with $them`: $env:SDK_LOCKS_FILES."
         }
         else {
-            $fix = 'Restore with dotnet restore --force-evaluate and commit them, or take them from the artifact sdk-locks.'
+            $fix = "Restore with dotnet restore --force-evaluate and commit $them, or take $them from the artifact sdk-locks."
             Write-Host "::error::A restore that evaluates every package afresh with the pinned SDK moves $files, $env:SDK_LOCKS_FILES. $fix"
         }
 
