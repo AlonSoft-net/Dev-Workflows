@@ -9,23 +9,26 @@ change is the producer.
 - **A consumer files a numbered request** with the producer, saying what it needs and what it does meanwhile.
 - **Each side keeps the request in a [record](records.md#what-outlives-a-session) of its own.** The consumer keeps
   it under its own number, with the producer's number for it once the producer has one. The producer keeps it under
-  a number of its own, with what's needed and the release that answers it.
+  a number of its own, with what's needed, the release the maintainer plans to answer it in, and the release that
+  answers it.
 - **The producer never names a private consumer in anything public:** its record, its changelog and its commits say
   what a request needs, never who asked for it.
-- **The producer asks the consumers a change reaches before building it:** how each uses what the change touches,
-  its layout, its configuration and the cases it runs, so the design covers each of them.
+- **A producer's known consumers are those its record of requests names:** each project whose request it holds,
+  and each the maintainer names for it. Asking before building a change and pre-testing a candidate reach those
+  consumers alone.
+- **The producer asks the known consumers a change reaches before building it:** how each uses what the change
+  touches, its layout, its configuration and the cases it runs, so the design covers each of them.
 - **The producer answers with the release that carries the change,** and tells the consumer once that release is
   published.
 
 ## Pre-testing a candidate
 
-A candidate is tested before it's published by each consumer that uses what it changes: each whose open request it
-answers, each whose use it breaks, and each other consumer of what it changes.
+A candidate is tested before it's published by each known consumer that uses what it changes: each whose open
+request it answers, each whose use it breaks, and each other that uses what it changes.
 
-1. Once the candidate's full gate passes, the producer packs it to a local feed, a folder on the machine, and gives
-   each such consumer the candidate and a time to answer by.
-2. Each such consumer runs its [fast gate](verification.md#the-gates) against the packed candidate, and walks the
-   screens the change touches.
+1. Once the candidate's full gate passes, the producer readies it the way each such consumer takes its releases, and
+   gives each the candidate and a time to answer by.
+2. Each such consumer tests what the candidate changes, the way it takes the producer's releases.
 3. Each answers before the producer promotes the candidate, since a fix found after the release's tag is the next
    version.
 
@@ -34,16 +37,22 @@ until a round finds nothing new. A consumer that hasn't answered by the time giv
 decides whether the candidate waits for it, and a finding the producer disputes goes to the maintainer with the
 producer's reasoning.
 
-A candidate a consumer takes by its commit, as it takes a GitHub Action, needs no feed: the consumer pins the
-candidate's commit for the run in place of the release's.
+A consumer tests a candidate the way it takes the producer's releases, and commits none of it to its own line:
 
-Where the producer publishes [daily builds](versions.md#daily), its nightly run builds the candidate's commit, and the
-consumer takes that daily build from the producer's GitHub feed in place of a feed packed by hand.
-
-The consumer takes the candidate for that run alone: its pinned version overridden and the local feed added as a
-source, neither committed. It restores the candidate into a package cache of its own for the run, since the
-candidate carries the version its release will publish, and a cached copy of it would stand in for the published
-one afterwards.
+- **A package** is packed by the producer into a local feed, a folder on the machine. The consumer runs its
+  [fast gate](verification.md#the-gates) against it and walks the screens the change touches, with its pinned version
+  overridden and the local feed added as a source for that run alone. It restores the candidate into a package cache
+  of its own for the run, since the candidate carries the version its release will publish, and a cached copy of it
+  would stand in for the published one afterwards.
+- **A daily build** stands in for a packed candidate where the producer publishes [daily builds](versions.md#daily):
+  its nightly run builds the candidate's commit, and the consumer takes that build from the producer's GitHub feed.
+- **A GitHub Action or a reusable workflow,** which a consumer takes by its commit, runs only in CI. The consumer pins
+  the candidate's commit in a commit on a branch of its own, runs on that branch the workflows that use what the
+  candidate changes, and removes the branch afterwards, unmerged. The CI run is the test. Where the consumer's own
+  checks hold each pin to a release, their failure on the candidate's pin is expected.
+- **A command or a rule,** which a consumer runs or reads from the producer's checkout, is tested from a checkout of
+  the candidate the producer names. The consumer runs each changed command against its repository in a mode that
+  only reads, and reads each changed rule against how it works.
 
 ## Release notes
 

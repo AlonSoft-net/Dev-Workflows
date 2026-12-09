@@ -29,11 +29,15 @@ is cut, and reads *Unreleased* until then.
   its commits, since the taker's commit carries it.
 - The SDK taker's App is created installable on any account where a repository it serves sits under another owner,
   as its [setup](README.md#the-sdk-taker) says.
-- [Releases](docs/releases.md#when-a-release-is-cut) cuts a release for a batch of changes collected on `dev`, once
-  the work planned for it has landed, or sooner where a consumer is blocked with no way around the gap.
-- [Requests](docs/requests.md) has the producer ask the consumers a change reaches before building it, and has each
-  consumer that uses what a candidate changes test it before it's promoted, within a time the producer gives, until a
-  round finds nothing new. A candidate taken by its commit, as a GitHub Action is, is tested at that commit. The
+- [Releases](docs/releases.md#when-a-release-is-cut) has the maintainer plan each release and decide when its
+  candidate is cut. A project others take releases a batch of changes collected on `dev`, once the work planned for
+  it has landed, or sooner where a consumer is blocked with no way around the gap. A project nobody takes is released
+  when its maintainer decides.
+- [Requests](docs/requests.md) names a producer's known consumers: those whose requests its record holds, and those
+  the maintainer names for it. The producer asks them before building a change, and each that uses what a candidate
+  changes tests it before it's promoted, within a time the producer gives, until a round finds nothing new. Each
+  tests a candidate the way it takes the producer's releases: a package from a local feed, a GitHub Action pinned at
+  the candidate's commit on a branch of its own, and a command or a rule from the candidate's checkout. The
   `dev-workflows-requesting` skill says how.
 
 ## `1.0.0-preview.16`

@@ -8,11 +8,18 @@ released when its publication or its deployment fails, and either runs again for
 
 ## When a release is cut
 
-A release carries a batch of changes. Changes collect on `dev`, and a candidate is cut once the work planned for the
-release has landed, or sooner where a consumer is blocked with no way around the gap. Each release costs every
-consumer that takes it a move, so a fix waits on `dev` for the batch rather than becoming a release of its own.
+The maintainer plans each release and decides when its candidate is cut. The producer's
+[record of requests](requests.md#filing-a-request) marks each request a release is planned to answer.
 
-Before it's promoted, a candidate is tested by each consumer that uses what it changes, as
+A project others take releases a batch of changes. Changes collect on `dev`, and a candidate is cut once the work
+planned for the release has landed, or sooner where a consumer is blocked with no way around the gap. Each release
+costs every consumer that takes it a move, so a fix waits on `dev` for the batch rather than becoming a release of
+its own.
+
+A project nobody takes, such as an application whose release is its deployment, is released when its maintainer
+decides, for a single fix as for a batch.
+
+Before it's promoted, a candidate is tested by each known consumer that uses what it changes, as
 [Requests](requests.md#pre-testing-a-candidate) sets out, and the fix for a failure a consumer finds goes into the
 same release.
 
