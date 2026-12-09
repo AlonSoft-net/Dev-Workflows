@@ -29,6 +29,10 @@ The name of the status check the project's gate reports, which the Gate ruleset 
 .PARAMETER PromotionCheck
 The name of the status check the project's promotion check reports, which the Promotion ruleset requires.
 
+.PARAMETER TakerApp
+The ID of the SDK taker's GitHub App, where the project takes SDK patches through it, which then bypasses each ruleset
+that asks dev for a pull request.
+
 .PARAMETER Apply
 Creates each ruleset that's missing, and updates each of the repository's own that differs.
 
@@ -44,6 +48,7 @@ param(
     [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
     [Parameter(Mandatory)] [string] $GateCheck,
     [Parameter(Mandatory)] [string] $PromotionCheck,
+    [ValidateRange(0, [long]::MaxValue)] [long] $TakerApp = 0,
     [switch] $Apply
 )
 
@@ -53,7 +58,7 @@ Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Forc
 
 $details = Invoke-GitHubApi -Path "repos/$Repository"
 $defaultBranch = $details.default_branch
-$definitions = @(Get-RulesetDefinition -GateCheck $GateCheck -PromotionCheck $PromotionCheck -OwnerType $details.owner.type)
+$definitions = @(Get-RulesetDefinition -GateCheck $GateCheck -PromotionCheck $PromotionCheck -OwnerType $details.owner.type -TakerApp $TakerApp)
 $listed = @(Invoke-GitHubApi -Path "repos/$Repository/rulesets?includes_parents=true&per_page=100")
 $results = [System.Collections.Generic.List[object]]::new()
 $remaining = 0

@@ -51,3 +51,6 @@ notes.
 - **Each release is taken in a commit of its own,** between pieces of work, never inside a feature, with its own
   checks, so a regression points at the release or at the change, never both.
 - **That commit closes the consumer's records** of the requests the release answers, naming the release.
+- **A patch of the .NET SDK a project pins is taken for it,** where it takes its patches through the
+  [SDK taker](../README.md#the-sdk-taker): in a commit of its own, `build: take the .NET SDK <version>`, through an
+  integration run, within a day of the patch, as GitHub fires the taker's schedule.

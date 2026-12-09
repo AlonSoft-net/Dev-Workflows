@@ -1,0 +1,190 @@
+#Requires -Version 7
+
+Set-StrictMode -Version Latest
+
+# The SDK version a global.json's text pins, or nothing where it pins none. A pin that isn't an SDK version is refused.
+function Get-SdkPin {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    $settings = $Text.TrimStart([char] 0xFEFF) | ConvertFrom-Json -AsHashtable
+
+    if ($settings -isnot [System.Collections.IDictionary] -or -not $settings.Contains('sdk') -or
+        $settings['sdk'] -isnot [System.Collections.IDictionary] -or -not $settings['sdk'].Contains('version')) {
+        return $null
+    }
+
+    $version = "$($settings['sdk']['version'])"
+
+    if ($version -notmatch '^\d+\.\d+\.\d{3}(-[0-9A-Za-z.-]+)?$') {
+        throw "global.json pins the SDK '$version', which isn't an SDK version."
+    }
+
+    $version
+}
+
+# The SDK versions a channel's release feed lists: each release's SDKs, as Microsoft's releases.json gives them.
+function Get-FeedSdkVersion {
+    param([Parameter(Mandatory)] [object] $Feed)
+
+    $versions = foreach ($release in @($Feed.releases)) {
+        if ($release.PSObject.Properties['sdk'] -and $release.sdk) {
+            "$($release.sdk.version)"
+        }
+
+        if ($release.PSObject.Properties['sdks']) {
+            foreach ($sdk in @($release.sdks)) {
+                "$($sdk.version)"
+            }
+        }
+    }
+
+    @($versions | Where-Object { $_ } | Sort-Object -Unique)
+}
+
+# The newest released patch of the pinned SDK's feature band among the versions given, where it's newer than the pin,
+# or nothing. A feature band is the hundreds of the patch number, as 11.0.1xx is, and a pin of a preview is left as it
+# is.
+function Select-SdkPatch {
+    param(
+        [Parameter(Mandatory)] [string] $Pinned,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Available
+    )
+
+    if ($Pinned -notmatch '^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d{3})$') {
+        return $null
+    }
+
+    $major = [int] $Matches['major']
+    $minor = [int] $Matches['minor']
+    $newestPatch = [int] $Matches['patch']
+    $band = [math]::Floor($newestPatch / 100)
+    $newest = $null
+
+    foreach ($version in $Available) {
+        if ($version -match '^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d{3})$' -and [int] $Matches['major'] -eq $major -and
+            [int] $Matches['minor'] -eq $minor) {
+            $patch = [int] $Matches['patch']
+
+            if ([math]::Floor($patch / 100) -eq $band -and $patch -gt $newestPatch) {
+                $newest = $version
+                $newestPatch = $patch
+            }
+        }
+    }
+
+    $newest
+}
+
+# A global.json's text with its SDK pin moved to a version, and nothing else changed, so its layout and line endings
+# hold.
+function Set-SdkPin {
+    param(
+        [Parameter(Mandatory)] [string] $Text,
+        [Parameter(Mandatory)] [string] $Version
+    )
+
+    $pinned = Get-SdkPin -Text $Text
+
+    if (-not $pinned) {
+        throw 'global.json pins no SDK.'
+    }
+
+    $pattern = '("version"\s*:\s*")' + [regex]::Escape($pinned) + '(")'
+    $found = [regex]::Matches($Text, $pattern).Count
+
+    if ($found -ne 1) {
+        throw "global.json gives the version $pinned $found times, so the SDK's pin can't be told from the rest."
+    }
+
+    $moved = $Text -replace $pattern, { $_.Groups[1].Value + $Version + $_.Groups[2].Value }
+    $movedPin = Get-SdkPin -Text $moved
+
+    if ($movedPin -cne $Version) {
+        throw "global.json pins $movedPin once the SDK's pin moved, rather than $Version."
+    }
+
+    $moved
+}
+
+# What the taker does next with a repository's integration branch for an SDK patch:
+# - Start: there's no branch, so it makes the commit on dev's tip and creates the branch at it.
+# - Rebuild: its branch doesn't hold dev's tip, so it makes the commit again on dev's tip, and the run repeats.
+# - Wait: the full workflow hasn't finished on the branch's tip.
+# - Land: the full workflow passed there, so dev fast-forwards to it.
+# - Failed: the full workflow didn't pass there.
+# - NeverStarted: the full workflow hasn't run on a commit made more than an hour ago.
+# - NotOwn: the branch's commit isn't the taker's, so it's someone's take by hand.
+function Get-SdkTakeStep {
+    param(
+        [Parameter(Mandatory)] [bool] $BranchExists,
+        [bool] $IsOwnBranch,
+        [bool] $HoldsDev,
+        [AllowNull()] [object] $Run,
+        [AllowNull()] [object] $CommittedAt,
+        [Parameter(Mandatory)] [datetimeoffset] $Now
+    )
+
+    if (-not $BranchExists) {
+        return 'Start'
+    }
+
+    if (-not $IsOwnBranch) {
+        return 'NotOwn'
+    }
+
+    if (-not $HoldsDev) {
+        return 'Rebuild'
+    }
+
+    if ($null -eq $Run) {
+        if ($null -ne $CommittedAt -and ([datetimeoffset] $CommittedAt) -lt $Now.AddHours(-1)) {
+            return 'NeverStarted'
+        }
+
+        return 'Wait'
+    }
+
+    if ($Run.status -cne 'completed') {
+        return 'Wait'
+    }
+
+    if ($Run.conclusion -ceq 'success') {
+        return 'Land'
+    }
+
+    'Failed'
+}
+
+# The taker's counts in a line, which name no repository, since its log is public.
+function Format-TakeSummary {
+    param(
+        [Parameter(Mandatory)] [int] $RepositoryCount,
+        [int] $CommitCount,
+        [int] $LandedCount,
+        [int] $WaitingCount,
+        [int] $FailedCount,
+        [int] $NotOwnCount,
+        [int] $NeverStartedCount,
+        [int] $UnreadCount
+    )
+
+    $parts = @(
+        "$CommitCount $(if ($CommitCount -eq 1) { 'commit' } else { 'commits' }) made"
+        "$LandedCount landed"
+        "$WaitingCount still running"
+        "$FailedCount failed"
+        "$NotOwnCount taken by hand"
+    )
+
+    if ($NeverStartedCount -gt 0) {
+        $parts += "$NeverStartedCount never started"
+    }
+
+    if ($UnreadCount -gt 0) {
+        $parts += "$UnreadCount unread"
+    }
+
+    "Read $RepositoryCount $(if ($RepositoryCount -eq 1) { 'repository' } else { 'repositories' }): $($parts -join ', ')."
+}
+
+Export-ModuleMember -Function Get-SdkPin, Get-FeedSdkVersion, Select-SdkPatch, Set-SdkPin, Get-SdkTakeStep, Format-TakeSummary

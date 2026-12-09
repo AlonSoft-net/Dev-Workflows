@@ -12,6 +12,7 @@ Runs the gate's parts, each problem they find listed, and any problem failing th
   version rules, the one the changelog's newest entry names.
 - Module: the cases of the module's functions.
 - Watcher: the cases of the CI watcher.
+- Taker: the cases of the SDK taker.
 
 .PARAMETER Part
 The parts it runs; every part unless named.
@@ -25,7 +26,7 @@ The parts it runs; every part unless named.
 
 [CmdletBinding()]
 param(
-    [ValidateSet('Documents', 'Module', 'Watcher')] [string[]] $Part = @('Documents', 'Module', 'Watcher')
+    [ValidateSet('Documents', 'Module', 'Watcher', 'Taker')] [string[]] $Part = @('Documents', 'Module', 'Watcher', 'Taker')
 )
 
 Set-StrictMode -Version Latest
@@ -78,6 +79,14 @@ if ($Part -contains 'Watcher') {
     Write-Host 'The cases of the CI watcher:'
 
     foreach ($problem in @(& (Join-Path $root 'tests' 'Watcher.Tests.ps1'))) {
+        $problems.Add($problem)
+    }
+}
+
+if ($Part -contains 'Taker') {
+    Write-Host 'The cases of the SDK taker:'
+
+    foreach ($problem in @(& (Join-Path $root 'tests' 'Taker.Tests.ps1'))) {
         $problems.Add($problem)
     }
 }

@@ -1,0 +1,292 @@
+#!/usr/bin/env pwsh
+#Requires -Version 7
+
+<#
+.SYNOPSIS
+Takes each new patch of the .NET SDK a repository pins into its dev, through an integration run, in each repository of
+an owner that the SDK taker's GitHub App is installed in.
+
+.DESCRIPTION
+For each repository the token GH_TOKEN reaches whose global.json on dev pins a released SDK, the taker reads
+Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned feature band, as
+Select-SdkPatch does. Where it's newer than the pin, the taker takes it through the branch integration/sdk-<version>:
+
+- It makes the commit "build: take the .NET SDK <version>", of global.json alone, on dev's tip through GitHub's API,
+  which signs it, and creates the branch at it. The push runs the project's full workflow there, the one the release
+  workflow's release check names.
+- Once that run passes, it fast-forwards dev to the commit and removes the branch. Where dev moved meanwhile, it makes
+  the commit again on dev's tip, and the run repeats.
+- A run that doesn't pass leaves dev and the branch as they are, for the CI watcher to report.
+- A branch of that name whose commit it didn't make is someone's take by hand, which it leaves alone. It removes its own
+  branches of every other version, which a newer patch or a take by hand superseded.
+
+It waits up to WaitMinutes for the runs it's waiting on, reading them every PollSeconds, and its next run reads a run
+still going at the end. Its log is public, so it masks the name of every repository it reaches before it prints
+anything, and names none in what it prints. A repository it can't read or write fails the run, and so does a branch
+the full workflow never ran on.
+
+.PARAMETER Owner
+The owner whose repositories it takes patches into, which the token reaches.
+
+.PARAMETER AppSlug
+The slug of the taker's GitHub App, whose bot authors the commits the taker makes, so its own branches are told apart.
+
+.PARAMETER WaitMinutes
+How long it waits for the full workflow's runs on the branches it started or found running.
+
+.PARAMETER PollSeconds
+How often it reads those runs while it waits.
+
+.PARAMETER ReleaseWorkflow
+The file name of each project's release workflow, whose release check names the project's full workflow.
+
+.PARAMETER FeedUri
+Microsoft's release feed for a channel, {channel} standing for the channel, as 11.0.
+
+.EXAMPLE
+./taker/Take-Sdk.ps1 -Owner sample-org -AppSlug sample-taker
+#>
+
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+$')] [string] $Owner,
+    [Parameter(Mandatory)] [ValidatePattern('^[\w-]+$')] [string] $AppSlug,
+    [ValidateRange(0, 300)] [int] $WaitMinutes = 90,
+    [ValidateRange(0, 600)] [int] $PollSeconds = 120,
+    [string] $ReleaseWorkflow = 'release.yml',
+    [string] $FeedUri = 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/{channel}/releases.json'
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'Taker.psm1') -Force
+
+if (-not $env:GH_TOKEN) {
+    throw 'GH_TOKEN holds no token for the owner''s repositories.'
+}
+
+$branchPrefix = 'integration/sdk-'
+$bot = "$($AppSlug)[bot]"
+$sandbox = Join-Path $PSScriptRoot '..' '.sandbox'
+
+# The text of a file the contents API gives.
+function ConvertFrom-ContentText {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Content)
+
+    [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($Content -replace '\s', '')))
+}
+
+# Whether the taker made a commit: its App's bot authored it.
+function Test-OwnCommit {
+    param([Parameter(Mandatory)] [object] $Commit)
+
+    $null -ne $Commit.author -and "$($Commit.author.login)" -ceq $bot
+}
+
+# The file name of the project's full workflow, which its release workflow's release check names.
+function Get-FullWorkflow {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $Commit)
+
+    $file = Invoke-GitHubApi -Path "repos/$Repository/contents/.github/workflows/$($ReleaseWorkflow)?ref=$Commit" -AllowNotFound
+
+    if (-not $file) {
+        throw "$ReleaseWorkflow isn't on dev, so the full workflow can't be read."
+    }
+
+    $null = New-Item -ItemType Directory -Force -Path $sandbox
+    $path = Join-Path $sandbox "take-sdk-$([guid]::NewGuid().ToString('N')).yml"
+
+    try {
+        [System.IO.File]::WriteAllText($path, (ConvertFrom-ContentText -Content $file.content))
+        $inputs = Get-ReleaseCheckInput -Path $path
+    }
+    finally {
+        Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    }
+
+    if ($null -eq $inputs -or -not $inputs.Contains('gate-workflow')) {
+        throw "$ReleaseWorkflow calls no release check with a gate-workflow, so the full workflow can't be read."
+    }
+
+    $inputs['gate-workflow']
+}
+
+# The commit taking an SDK version on dev's tip, made through GitHub's API so GitHub signs it.
+function New-TakeCommit {
+    param(
+        [Parameter(Mandatory)] [string] $Repository,
+        [Parameter(Mandatory)] [string] $DevCommit,
+        [Parameter(Mandatory)] [string] $Text,
+        [Parameter(Mandatory)] [string] $Version
+    )
+
+    $moved = Set-SdkPin -Text $Text -Version $Version
+    $base = Invoke-GitHubApi -Path "repos/$Repository/git/commits/$DevCommit"
+    $tree = Invoke-GitHubApi -Path "repos/$Repository/git/trees" -Method POST -Body @{
+        base_tree = $base.tree.sha
+        tree      = @(@{ path = 'global.json'; mode = '100644'; type = 'blob'; content = $moved })
+    }
+    $commit = Invoke-GitHubApi -Path "repos/$Repository/git/commits" -Method POST -Body @{
+        message = "build: take the .NET SDK $Version"
+        tree    = $tree.sha
+        parents = @($DevCommit)
+    }
+
+    if (-not $commit.verification.verified) {
+        $reason = $commit.verification.reason
+        throw "GitHub didn't sign the commit taking the .NET SDK $Version, as $reason, so dev's rulesets would refuse it."
+    }
+
+    $commit.sha
+}
+
+# One pass of a repository's take, from where it stands on GitHub, and what came of it: Nothing, Started, Wait, Landed,
+# Failed, NeverStarted or NotOwn.
+function Invoke-TakePass {
+    param([Parameter(Mandatory)] [string] $Repository)
+
+    $dev = Invoke-GitHubApi -Path "repos/$Repository/git/ref/heads/dev" -AllowNotFound
+
+    if (-not $dev) {
+        return 'Nothing'
+    }
+
+    $devCommit = $dev.object.sha
+    $file = Invoke-GitHubApi -Path "repos/$Repository/contents/global.json?ref=$devCommit" -AllowNotFound
+    $text = if ($file) { ConvertFrom-ContentText -Content $file.content } else { '' }
+    $pinned = if ($text) { Get-SdkPin -Text $text } else { $null }
+    $newest = $null
+
+    if ($pinned -match '^(?<channel>\d+\.\d+)\.\d{3}$') {
+        $feed = Invoke-RestMethod -Uri $FeedUri.Replace('{channel}', $Matches['channel'])
+        $newest = Select-SdkPatch -Pinned $pinned -Available @(Get-FeedSdkVersion -Feed $feed)
+    }
+
+    foreach ($ref in @(Invoke-GitHubApi -Path "repos/$Repository/git/matching-refs/heads/$branchPrefix")) {
+        $version = $ref.ref.Substring("refs/heads/$branchPrefix".Length)
+
+        if ($version -cne $newest -and (Test-OwnCommit -Commit (Invoke-GitHubApi -Path "repos/$Repository/commits/$($ref.object.sha)"))) {
+            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branchPrefix$version" -Method DELETE
+        }
+    }
+
+    if (-not $newest) {
+        return 'Nothing'
+    }
+
+    $branch = "$branchPrefix$newest"
+    $ref = Invoke-GitHubApi -Path "repos/$Repository/git/ref/heads/$branch" -AllowNotFound
+    $tip = if ($ref) { Invoke-GitHubApi -Path "repos/$Repository/commits/$($ref.object.sha)" } else { $null }
+    $isOwn = $null -ne $tip -and (Test-OwnCommit -Commit $tip)
+    $holdsDev = $null -ne $tip -and @($tip.parents).Count -eq 1 -and $tip.parents[0].sha -ceq $devCommit
+    $run = $null
+
+    if ($isOwn -and $holdsDev) {
+        $workflow = Get-FullWorkflow -Repository $Repository -Commit $devCommit
+        $query = "branch=$([uri]::EscapeDataString($branch))&event=push&head_sha=$($tip.sha)&per_page=20"
+        $runs = Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$workflow/runs?$query"
+        $run = @($runs.workflow_runs) | Where-Object { $_.head_sha -ceq $tip.sha } | Sort-Object -Property id -Descending |
+            Select-Object -First 1
+    }
+
+    $committedAt = if ($tip) { $tip.commit.committer.date } else { $null }
+    $step = Get-SdkTakeStep -BranchExists ($null -ne $ref) -IsOwnBranch $isOwn -HoldsDev $holdsDev -Run $run -CommittedAt $committedAt `
+        -Now ([datetimeoffset]::UtcNow)
+
+    switch ($step) {
+        'Start' {
+            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -Text $text -Version $newest
+            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs" -Method POST -Body @{ ref = "refs/heads/$branch"; sha = $commit }
+            return 'Started'
+        }
+        'Rebuild' {
+            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -Text $text -Version $newest
+            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branch" -Method PATCH -Body @{ sha = $commit; force = $true }
+            return 'Started'
+        }
+        'Land' {
+            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/dev" -Method PATCH -Body @{ sha = $tip.sha; force = $false }
+            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branch" -Method DELETE
+            return 'Landed'
+        }
+        default {
+            return $step
+        }
+    }
+}
+
+$repositories = [System.Collections.Generic.List[object]]::new()
+
+for ($page = 1; ; $page++) {
+    $listed = @((Invoke-GitHubApi -Path "installation/repositories?per_page=100&page=$page").repositories)
+
+    foreach ($repository in $listed) {
+        Write-Host "::add-mask::$($repository.full_name)"
+        Write-Host "::add-mask::$($repository.name)"
+
+        if ($repository.owner.login -ieq $Owner) {
+            $repositories.Add($repository)
+        }
+    }
+
+    if ($listed.Count -lt 100) {
+        break
+    }
+}
+
+$counts = @{ Commit = 0; Landed = 0; Failed = 0; NotOwn = 0; NeverStarted = 0; Unread = 0 }
+$deadline = [datetimeoffset]::UtcNow.AddMinutes($WaitMinutes)
+$pending = @($repositories)
+
+while ($true) {
+    $waiting = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($repository in $pending) {
+        try {
+            $outcome = Invoke-TakePass -Repository $repository.full_name
+        }
+        catch {
+            $counts.Unread++
+            $message = $_.Exception.Message.Replace($repository.full_name, '<repository>').Replace($repository.name, '<repository>')
+            Write-Host "A repository's take failed: $message"
+            continue
+        }
+
+        switch ($outcome) {
+            'Started' { $counts.Commit++; $waiting.Add($repository) }
+            'Wait' { $waiting.Add($repository) }
+            'Landed' { $counts.Landed++ }
+            'Failed' { $counts.Failed++ }
+            'NotOwn' { $counts.NotOwn++ }
+            'NeverStarted' { $counts.NeverStarted++ }
+        }
+    }
+
+    $pending = @($waiting)
+
+    if ($pending.Count -eq 0 -or [datetimeoffset]::UtcNow -ge $deadline) {
+        break
+    }
+
+    Start-Sleep -Seconds $PollSeconds
+}
+
+$summary = @{
+    RepositoryCount   = $repositories.Count
+    CommitCount       = $counts.Commit
+    LandedCount       = $counts.Landed
+    WaitingCount      = $pending.Count
+    FailedCount       = $counts.Failed
+    NotOwnCount       = $counts.NotOwn
+    NeverStartedCount = $counts.NeverStarted
+    UnreadCount       = $counts.Unread
+}
+Write-Host (Format-TakeSummary @summary)
+
+if ($counts.Unread -gt 0 -or $counts.NeverStarted -gt 0) {
+    exit 1
+}
+
+# The taker's own result, whatever exit code a refused call left behind.
+exit 0

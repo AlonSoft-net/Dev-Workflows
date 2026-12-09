@@ -26,6 +26,8 @@ other branch is a fix branch, a feature branch or an integration branch.
   - `feature/<name>` for every other change.
 - Several agents' work lands through an integration branch, `integration/<name>`, which `dev` fast-forwards to once
   its integration run passes, as [Agents](agents.md#landing-several-agents-work) sets out.
+- A new patch of the .NET SDK a project pins lands the same way, through `integration/sdk-<version>`, which the
+  [SDK taker](../README.md#the-sdk-taker) makes and lands where the project takes its patches through it.
 - A pull request into `dev` lands by fast-forward: its branch is rebased onto `dev`, and `dev` advances to its head
   commit, `git push origin <branch>:dev`, which marks the pull request merged.
 - Every commit on a permanent branch carries a verified signature. A rebase signs the commits it rewrites with the
@@ -37,7 +39,7 @@ other branch is a fix branch, a feature branch or an integration branch.
   a deletion.
 - The rules that keep a permanent branch's history, its signatures, its linear history and the bans on force pushes
   and deletion, bind everyone. The maintainer may push past only the rule that work reaches `dev` and `main`
-  through a pull request.
+  through a pull request, and so may the SDK taker's App, to land on `dev` a patch its integration run passed.
 - These rules are the repository's rulesets, which Dev Workflows defines, and its
   [rulesets command](../README.md#the-rulesets-command) checks and applies, so a project's settings follow the release
   it follows rather than a copy made by hand.

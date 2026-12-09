@@ -1655,6 +1655,35 @@ function global:gh {
         if ($differences.Count -ne 4) { "$($differences.Count) differences were named: $($differences -join '; ')" }
     }
 
+    'the SDK taker''s App bypasses each ruleset that asks dev for a pull request, where -TakerApp names it' = {
+        $plain = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion')
+        $taking = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion' -TakerApp 4242)
+        $bypassOf = { param($Definitions, $Name) @(($Definitions | Where-Object { $_['name'] -ceq $Name })['bypass_actors'] | ForEach-Object { "$($_['actor_type']):$($_['actor_id']):$($_['bypass_mode'])" } | Sort-Object) -join ',' }
+
+        if ((& $bypassOf $taking 'Pull requests') -cne 'Integration:4242:always,OrganizationAdmin::always') { "the Pull requests ruleset is bypassed by $(& $bypassOf $taking 'Pull requests')" }
+
+        foreach ($name in @($plain | ForEach-Object { $_['name'] } | Where-Object { $_ -cne 'Pull requests' })) {
+            if ((& $bypassOf $taking $name) -cne (& $bypassOf $plain $name)) { "the $name ruleset is bypassed by $(& $bypassOf $taking $name)" }
+        }
+
+        # The organization's Pull requests ruleset, with the App among its bypass actors.
+        $held = ($taking | Where-Object { $_['name'] -ceq 'Pull requests' }) | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $held['id'] = 9
+        $repository = 'repos/sample-org/sample'
+        $responses = @{
+            "GET $repository" = '{"owner":{"type":"Organization"},"default_branch":"main"}'
+            "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(@{ id = 9; name = 'Pull requests'; source_type = 'Organization'; source = 'sample-org' }) | ConvertTo-Json -Depth 5 -AsArray)
+            "GET $repository/rulesets/9?includes_parents=true" = $held | ConvertTo-Json -Depth 20
+        }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate'; PromotionCheck = 'Promotion' }
+
+        $withApp = (Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ TakerApp = 4242 })).Log -join "`n"
+        $withoutApp = (Invoke-SetRuleset -Responses $responses -Parameters $parameters).Log -join "`n"
+
+        if (-not $withApp.Contains("Pull requests Holds, as sample-org's ruleset")) { "the ruleset bypassed by the App named didn't hold: $withApp" }
+        if (-not $withoutApp.Contains('bypassed by Integration:4242:always, OrganizationAdmin::always rather than OrganizationAdmin::always')) { "the App's bypass wasn't named as a difference without -TakerApp: $withoutApp" }
+    }
+
     'a repository''s rulesets are compared without a change, and -Apply creates and updates them but never deletes one' = {
         $definitions = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion')
         $definitionOf = { param($Name) $definitions | Where-Object { $_['name'] -ceq $Name } }

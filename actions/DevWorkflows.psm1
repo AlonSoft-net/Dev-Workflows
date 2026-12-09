@@ -88,7 +88,7 @@ function Compare-Version {
 function Invoke-GitHubApi {
     param(
         [Parameter(Mandatory)] [string] $Path,
-        [ValidateSet('GET', 'POST', 'PUT', 'PATCH')] [string] $Method = 'GET',
+        [ValidateSet('GET', 'POST', 'PUT', 'PATCH', 'DELETE')] [string] $Method = 'GET',
         [object] $Body,
         [switch] $AllowNotFound
     )
@@ -820,12 +820,14 @@ function Get-ReachedPart {
 
 # The rulesets Dev Workflows defines, read from rulesets/, with the project's own names for its gate's and its
 # promotion's status checks in place of {gate} and {promotion}. A repository under a user, where an organization's
-# admins can't be named, is bypassed by its own admins instead.
+# admins can't be named, is bypassed by its own admins instead. Where the project takes SDK patches through the SDK
+# taker, the taker's App, by its ID, also bypasses each ruleset that asks dev for a pull request.
 function Get-RulesetDefinition {
     param(
         [Parameter(Mandatory)] [string] $GateCheck,
         [Parameter(Mandatory)] [string] $PromotionCheck,
         [ValidateSet('Organization', 'User')] [string] $OwnerType = 'Organization',
+        [ValidateRange(0, [long]::MaxValue)] [long] $TakerApp = 0,
         [string] $Directory = (Join-Path (Split-Path -Parent (Split-Path -Parent $moduleFile)) 'rulesets')
     )
 
@@ -853,6 +855,12 @@ function Get-RulesetDefinition {
                     $actor['actor_id'] = 5
                 }
             }
+        }
+
+        $asksForPullRequest = @($definition['rules'] | Where-Object { $_['type'] -ceq 'pull_request' }).Count -gt 0
+
+        if ($TakerApp -gt 0 -and $asksForPullRequest -and @($definition['conditions']['ref_name']['include']) -ccontains 'refs/heads/dev') {
+            $definition['bypass_actors'] = @($definition['bypass_actors']) + [ordered]@{ actor_id = $TakerApp; actor_type = 'Integration'; bypass_mode = 'always' }
         }
 
         $definition

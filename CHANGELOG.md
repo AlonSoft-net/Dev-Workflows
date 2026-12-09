@@ -7,6 +7,15 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Answers request 5: the [SDK taker](README.md#the-sdk-taker) takes each new patch of the .NET SDK a project pins into
+  the project's `dev`, once a day. It makes the commit `build: take the .NET SDK <version>` on
+  `integration/sdk-<version>`, the project's full workflow runs there, and `dev` fast-forwards to it once that run
+  passes, as [Branches](docs/branches.md#landing-work) and [Requests](docs/requests.md#taking-a-release) state. A
+  project takes its patches this way once the taker's App is installed on its repository and bypasses each ruleset that
+  asks `dev` for a pull request.
+- The [rulesets command](README.md#the-rulesets-command) takes the SDK taker's App as `-TakerApp`, which then bypasses
+  Pull requests.
+
 ## `1.0.0-preview.13`
 
 *December 8, 2026*

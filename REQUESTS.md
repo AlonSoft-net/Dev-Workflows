@@ -5,7 +5,7 @@ under Dev Workflows' number, with what was needed and the release that answers i
 
 ## 5. Each new .NET SDK patch reaches `dev` through an integration run
 
-*Open*
+*Answered in `1.0.0-preview.14`*
 
 - **Needed:** a project that pins its .NET SDK exactly in `global.json` stops building on a machine that takes
   Microsoft's updates, since a new patch replaces the one before it within its feature band. Once a day, for each such
@@ -13,6 +13,9 @@ under Dev Workflows' number, with what was needed and the release that answers i
   pinned feature band exists, it commits the bump on an integration branch of its own, lets the project's full
   workflow run there, and fast-forwards `dev` once that run passes. A run that fails leaves `dev` alone and is
   reported as the CI watcher reports a failed run.
+- **Answer:** the [SDK taker](README.md#the-sdk-taker) does this in each repository its GitHub App is installed in. It
+  commits the bump through GitHub's API, which signs it, and lands it with the App's bypass of the rulesets that ask
+  `dev` for a pull request, which the [rulesets command](README.md#the-rulesets-command) checks with `-TakerApp`.
 
 ## 4. `Start-VisibleRun` records the command's own exit code
 

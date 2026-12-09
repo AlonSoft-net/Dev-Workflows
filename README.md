@@ -266,6 +266,8 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
   `-WhatIf` describes that. It never deletes a ruleset, and leaves an organization's rulesets to the organization's
   settings.
 - **The admins** are the organization's, or the repository's own where a user owns it.
+- **The SDK taker's App, given by its ID as `-TakerApp`,** also bypasses Pull requests, where the project takes its
+  SDK patches through the [SDK taker](#the-sdk-taker).
 - **Gate on `dev` is met** through the admins' bypass for a direct push, since CI doesn't run on a push to `dev`, and
   by the pull-request run of an outside contribution.
 - **Applying it changes a repository's settings,** which waits for the maintainer's word, as
@@ -313,6 +315,52 @@ before. A repository it can't read fails its owner's job, named by nothing, so a
 failed run, and a session's reading at its start is the backstop past it. A run dispatched by hand states its reason,
 and can count the month's minutes against each budget at once.
 
+## The SDK taker
+
+[`take-sdk.yml`](.github/workflows/take-sdk.yml) takes each new patch of the .NET SDK a project pins into the project's
+`dev`, through an integration run, so CI builds with the patch a machine taking Microsoft's updates has. It runs once a
+day, as GitHub fires its schedule, in each repository its GitHub App is installed in. Where the repository's
+`global.json` on `dev` pins a released SDK, it reads Microsoft's release feed for the pinned channel, and takes the
+newest patch of the pinned feature band that's newer than the pin: 11.0.101 over 11.0.100, never 11.0.2xx or 12.0.
+
+1. **It makes the commit** `build: take the .NET SDK <version>`, which changes the pin in `global.json` alone, on
+   `dev`'s tip through GitHub's API, which signs it, and creates the branch `integration/sdk-<version>` at it.
+2. **The project's full workflow runs there,** as on any
+   [integration branch](docs/agents.md#landing-several-agents-work): the workflow the release workflow's release check
+   names as its `gate-workflow`.
+3. **Once that run passes, `dev` fast-forwards to the commit,** and the branch is removed, as
+   `Complete-IntegrationBranch` lands an integration branch. Where `dev` moved meanwhile, the commit is made again on
+   `dev`'s tip, and the run repeats.
+
+A run that doesn't pass leaves `dev` and the branch as they are, and the [CI watcher](#the-ci-watcher) reports it in
+the project's repository. A branch of that name whose commit the taker didn't make is a take by hand, which it leaves
+alone, and it removes its own branches of every other version, which a newer patch or a take by hand superseded. It
+waits up to 90 minutes for a run, and its next run reads one still going. A pin of a preview SDK is left as it is,
+since moving from a preview is a take of its own.
+
+A project takes its patches this way once:
+
+- **its `global.json` pins an exact SDK version,** with `rollForward` set to `latestPatch`, so a machine with a newer
+  patch of the band builds while the pin waits;
+- **its full workflow runs on a push to `integration/**`,** as the integration run does;
+- **the taker's App is installed on its repository,** and bypasses each ruleset that asks `dev` for a pull request:
+  the [rulesets command](#the-rulesets-command) checks this with `-TakerApp`. The App needs no bypass of the gate,
+  since the commit it lands passed the gate in its integration run.
+
+The taker writes with a GitHub App of its own, which the maintainer sets up once:
+
+1. **Create the App,** owned by AlonSoft-net, with no webhook and these repository permissions: Contents, read and
+   write; Actions, read; Metadata, read.
+2. **Install it** on each repository that takes its patches through it, and on those alone.
+3. **Give this repository its settings:** the App's client ID as the variable `TAKER_CLIENT_ID`, a private key of the
+   App as the secret `TAKER_PRIVATE_KEY`, and the owners those repositories sit under as the variable `TAKER_OWNERS`,
+   a JSON list such as `["first-org"]`.
+
+Each owner takes a job of its own, with a token from the App's installation there. The taker runs once
+`TAKER_CLIENT_ID` and `TAKER_OWNERS` are set, and does nothing before. Its log is public, as this repository is, so it
+masks every repository's name before it prints anything, and prints counts alone. A repository it can't read or write,
+a commit GitHub didn't sign, and a branch the full workflow never ran on each fail its owner's job.
+
 ## Dev Workflows' releases
 
 Dev Workflows follows its own rules, and states here what they leave to a project:
@@ -329,10 +377,11 @@ Dev Workflows follows its own rules, and states here what they leave to a projec
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves and that `VERSION`
-  and the changelog's newest entry agree, and runs the cases of the module's functions and of the CI watcher. A link
-  into Dev Workflows at the release being made is checked as a relative one is, and the instructions link into Dev
-  Workflows at that release alone, since they're read where they're installed. It's both its fast and its full gate.
-  Its parts, the documents, the module's cases and the watcher's, run alone with `-Part`, and `ci.yml` runs them all
-  on each occasion CI runs, the nightly run only where `dev` moved since they last passed on it.
+  and the changelog's newest entry agree, and runs the cases of the module's functions, the CI watcher and the SDK
+  taker. A link into Dev Workflows at the release being made is checked as a relative one is, and the instructions
+  link into Dev Workflows at that release alone, since they're read where they're installed. It's both its fast and
+  its full gate. Its parts, the documents, the module's cases, the watcher's and the taker's, run alone with `-Part`,
+  and `ci.yml` runs them all on each occasion CI runs, the nightly run only where `dev` moved since they last passed
+  on it.
 - **It publishes no package,** so a release is its tag alone. Its `promotion.yml` and `release.yml` run the checks
   from the commit they check.

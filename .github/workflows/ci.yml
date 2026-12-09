@@ -104,11 +104,25 @@ jobs:
         shell: pwsh
         run: ./build.ps1 -Part Watcher
 
+  taker:
+    name: Taker
+    needs: plan
+    if: needs.plan.outputs.runs == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+
+      - name: Run the taker's cases
+        shell: pwsh
+        run: ./build.ps1 -Part Taker
+
   # The gate's one status. A job its condition skips counts as passed where a check is required, so the gate passes
   # only where every job that ran passed. It runs only where the plan did, so a run that checks nothing costs nothing.
   gate:
     name: Gate
-    needs: [plan, documents, module, watcher]
+    needs: [plan, documents, module, watcher, taker]
     if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
     runs-on: ubuntu-24.04
     steps:
@@ -133,7 +147,7 @@ jobs:
   # with the actions main holds, since the schedule runs main's workflow.
   nightly:
     name: Nightly issues
-    needs: [plan, documents, module, watcher]
+    needs: [plan, documents, module, watcher, taker]
     if: ${{ !cancelled() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-24.04
     permissions:

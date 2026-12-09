@@ -1,0 +1,354 @@
+#!/usr/bin/env pwsh
+#Requires -Version 7
+
+<#
+.SYNOPSIS
+Runs the cases of the SDK taker.
+
+.DESCRIPTION
+Each case runs the taker's functions, or the taker itself against stand-ins for the gh command and Microsoft's release
+feed, and names what it found wrong. The script writes each case's result and returns one line for each problem, so the
+gate can fail on them.
+#>
+
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..' 'taker' 'Taker.psm1') -Force
+
+$root = Split-Path -Parent $PSScriptRoot
+$takerScript = Join-Path $root 'taker' 'Take-Sdk.ps1'
+$now = [datetimeoffset]::new(2026, 12, 9, 12, 0, 0, [timespan]::Zero)
+$bot = 'sample-taker[bot]'
+$pinnedJson = "{`r`n  `"sdk`": {`r`n    `"version`": `"11.0.100`",`r`n    `"rollForward`": `"latestPatch`"`r`n  }`r`n}`r`n"
+$releaseWorkflow = "jobs:`n  release:`n    steps:`n      - uses: AlonSoft-net/Dev-Workflows/actions/release-check@0123456789abcdef0123456789abcdef01234567 # v1.0.0`n        with:`n          gate-workflow: full.yml`n"
+
+# The gh command, answering each call the taker makes as GitHub would for the one repository TakeState holds.
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $state = $global:TakeState
+    $path = "$($args[1])"
+    $method = if ($args.Count -gt 3 -and "$($args[2])" -ceq '-X') { "$($args[3])" } else { 'GET' }
+    $text = @($input) -join ''
+    $body = if ($text) { $text | ConvertFrom-Json -AsHashtable } else { $null }
+    $state.Calls.Add([pscustomobject]@{ Method = $method; Path = $path; Body = $body })
+    $repository = 'repos/sample-org/Hidden.App'
+    $encode = { param($Value) [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Value)) }
+    $notFound = { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)' }
+    $commitOf = {
+        param($Sha)
+        $held = $state.Commits[$Sha]
+        @{ sha = $Sha; author = @{ login = $held.Author }; parents = @($held.Parents | ForEach-Object { @{ sha = $_ } }); commit = @{ committer = @{ date = $held.Date } } } |
+            ConvertTo-Json -Depth 6 -Compress
+    }
+
+    switch -Regex ("$method $path") {
+        '^GET installation/repositories\?per_page=100&page=1$' {
+            return '{"repositories":[{"full_name":"sample-org/Hidden.App","name":"Hidden.App","owner":{"login":"sample-org"}}]}'
+        }
+        '^GET installation/repositories' { return '{"repositories":[]}' }
+        "^GET $repository/git/ref/heads/dev$" { return (@{ object = @{ sha = $state.Dev } } | ConvertTo-Json -Compress) }
+        "^GET $repository/contents/global\.json\?ref=" {
+            if ($null -eq $state.GlobalJson) { return (& $notFound) }
+            return (@{ content = (& $encode $state.GlobalJson) } | ConvertTo-Json -Compress)
+        }
+        "^GET $repository/contents/\.github/workflows/release\.yml\?ref=" { return (@{ content = (& $encode $state.ReleaseWorkflow) } | ConvertTo-Json -Compress) }
+        "^GET $repository/git/matching-refs/heads/integration/sdk-$" {
+            $refs = @($state.Branches.Keys | Where-Object { $_ -like 'integration/sdk-*' } | Sort-Object | ForEach-Object { @{ ref = "refs/heads/$_"; object = @{ sha = $state.Branches[$_] } } })
+            return (ConvertTo-Json -InputObject $refs -Depth 4 -Compress)
+        }
+        "^GET $repository/git/ref/heads/(?<branch>.+)$" {
+            if (-not $state.Branches.Contains($Matches['branch'])) { return (& $notFound) }
+            return (@{ object = @{ sha = $state.Branches[$Matches['branch']] } } | ConvertTo-Json -Compress)
+        }
+        "^GET $repository/commits/(?<sha>.+)$" { return (& $commitOf $Matches['sha']) }
+        "^GET $repository/actions/workflows/full\.yml/runs\?branch=(?<branch>[^&]+)&" {
+            $runState = if ($state.RunStates.Count -gt 1) { $state.RunStates.Dequeue() } else { $state.RunStates.Peek() }
+            $tip = $state.Branches[[uri]::UnescapeDataString($Matches['branch'])]
+            $running = $runState -ceq 'in_progress'
+            $runs = @(if ($runState -cne 'none') {
+                    @{ id = 1; head_sha = $tip; status = $(if ($running) { 'in_progress' } else { 'completed' }); conclusion = $(if ($running) { $null } else { $runState }) }
+                })
+            return (ConvertTo-Json -InputObject @{ workflow_runs = $runs } -Depth 4 -Compress)
+        }
+        "^GET $repository/git/commits/(?<sha>.+)$" { return (@{ sha = $Matches['sha']; tree = @{ sha = "tree-$($Matches['sha'])" } } | ConvertTo-Json -Compress) }
+        "^POST $repository/git/trees$" { return '{"sha":"tree-new"}' }
+        "^POST $repository/git/commits$" {
+            $state.Made++
+            $sha = "take$($state.Made)"
+            $state.Commits[$sha] = @{ Author = $state.Bot; Parents = @($body['parents']); Date = [datetimeoffset]::UtcNow.ToString('o') }
+            return (@{ sha = $sha; verification = @{ verified = $state.Signed; reason = $(if ($state.Signed) { 'valid' } else { 'unsigned' }) } } | ConvertTo-Json -Compress)
+        }
+        "^POST $repository/git/refs$" {
+            $state.Branches[$body['ref'].Substring('refs/heads/'.Length)] = $body['sha']
+            return (@{ ref = $body['ref']; object = @{ sha = $body['sha'] } } | ConvertTo-Json -Compress)
+        }
+        "^PATCH $repository/git/refs/heads/(?<branch>.+)$" {
+            $branch = $Matches['branch']
+
+            if ($branch -ceq 'dev') {
+                if (-not $body['force'] -and @($state.Commits[$body['sha']].Parents) -notcontains $state.Dev) {
+                    $global:LASTEXITCODE = 1
+                    return 'gh: Update is not a fast forward (HTTP 422)'
+                }
+
+                $state.Dev = $body['sha']
+            }
+            else {
+                $state.Branches[$branch] = $body['sha']
+            }
+
+            return '{}'
+        }
+        "^DELETE $repository/git/refs/heads/(?<branch>.+)$" {
+            $state.Branches.Remove($Matches['branch'])
+            return ''
+        }
+        default {
+            $global:LASTEXITCODE = 1
+            return "gh: the stand-in has no answer for $method $path (HTTP 500)"
+        }
+    }
+}
+
+# Microsoft's release feed for a channel, listing the SDK versions TakeFeedVersions holds.
+function global:Invoke-RestMethod {
+    param([string] $Uri)
+
+    $global:TakeFeedAsked.Add($Uri)
+    [pscustomobject]@{ releases = @($global:TakeFeedVersions | ForEach-Object { [pscustomobject]@{ sdk = [pscustomobject]@{ version = $_ }; sdks = @([pscustomobject]@{ version = $_ }) } }) }
+}
+
+# The taker's run against a repository whose state the arguments give, with what it printed, its exit code and the calls
+# it made.
+function Invoke-Taker {
+    param(
+        [AllowNull()] [object] $GlobalJson = $pinnedJson,
+        [hashtable] $Branches = @{},
+        [hashtable] $Commits = @{},
+        [string[]] $RunStates = @('success'),
+        [bool] $Signed = $true,
+        [int] $WaitMinutes = 1,
+        [string[]] $FeedVersions = @('11.0.100', '11.0.101', '11.0.102', '11.0.200', '11.0.103-rc.1.26600.1', '12.0.100')
+    )
+
+    $global:TakeState = @{
+        Dev        = 'dev0'
+        Bot        = $bot
+        ReleaseWorkflow = $releaseWorkflow
+        GlobalJson = $GlobalJson
+        Branches   = $Branches
+        Commits    = $Commits
+        RunStates  = [System.Collections.Generic.Queue[string]]::new([string[]] $RunStates)
+        Signed     = $Signed
+        Made       = 0
+        Calls      = [System.Collections.Generic.List[object]]::new()
+    }
+    $global:TakeFeedVersions = $FeedVersions
+    $global:TakeFeedAsked = [System.Collections.Generic.List[string]]::new()
+    $savedToken = $env:GH_TOKEN
+    $env:GH_TOKEN = 'a-token'
+    $global:LASTEXITCODE = 0
+
+    try {
+        $log = @(& $takerScript -Owner 'sample-org' -AppSlug 'sample-taker' -WaitMinutes $WaitMinutes -PollSeconds 0 *>&1 | ForEach-Object { "$_" })
+        $exitCode = $global:LASTEXITCODE
+    }
+    finally {
+        $env:GH_TOKEN = $savedToken
+    }
+
+    [pscustomobject]@{
+        Log      = $log
+        ExitCode = $exitCode
+        State    = $global:TakeState
+        Writes   = @($global:TakeState.Calls | Where-Object { $_.Method -ne 'GET' })
+        Summary  = @($log | Where-Object { $_ -like 'Read *' }) | Select-Object -Last 1
+    }
+}
+
+$cases = [ordered]@{
+    'a global.json''s SDK pin is read, and one that isn''t an SDK version is refused' = {
+        if ((Get-SdkPin -Text $pinnedJson) -cne '11.0.100') { 'the pin wasn''t read' }
+        if ((Get-SdkPin -Text "$([char] 0xFEFF){ // the SDK`n `"sdk`": { `"version`": `"11.0.100-rc.3.26522.148`" } }") -cne '11.0.100-rc.3.26522.148') { 'a preview pin, with a byte-order mark and a comment, wasn''t read' }
+        if ($null -ne (Get-SdkPin -Text '{ "test": { "runner": "Microsoft.Testing.Platform" } }')) { 'a global.json pinning no SDK gave a pin' }
+        if ($null -ne (Get-SdkPin -Text '')) { 'an empty global.json gave a pin' }
+
+        try {
+            $null = Get-SdkPin -Text '{ "sdk": { "version": "11.0" } }'
+            'a pin that isn''t an SDK version was read'
+        }
+        catch {
+            if ($_.Exception.Message -notmatch '11\.0') { "the refusal didn't name the pin: $($_.Exception.Message)" }
+        }
+    }
+
+    'a feed''s SDKs are read from each release' = {
+        $feed = [pscustomobject]@{ releases = @(
+                [pscustomobject]@{ sdk = [pscustomobject]@{ version = '11.0.101' }; sdks = @([pscustomobject]@{ version = '11.0.101' }, [pscustomobject]@{ version = '11.0.200' }) }
+                [pscustomobject]@{ sdk = [pscustomobject]@{ version = '11.0.100' } }
+            )
+        }
+        $versions = @(Get-FeedSdkVersion -Feed $feed)
+
+        if (($versions -join ',') -cne '11.0.100,11.0.101,11.0.200') { "the feed's SDKs read as $($versions -join ', ')" }
+    }
+
+    'the newest released patch of the pinned feature band is the one taken' = {
+        $available = @('11.0.100', '11.0.101', '11.0.102', '11.0.200', '11.0.103-rc.1.26600.1', '12.0.100', '10.0.105')
+        $pins = @(
+            @{ Pinned = '11.0.100'; Taken = '11.0.102' }
+            @{ Pinned = '11.0.102'; Taken = $null }
+            @{ Pinned = '11.0.205'; Taken = $null }
+            @{ Pinned = '11.0.100-rc.3.26522.148'; Taken = $null }
+        )
+
+        foreach ($case in $pins) {
+            $taken = Select-SdkPatch -Pinned $case.Pinned -Available $available
+            if ($taken -cne $case.Taken) { "a pin of $($case.Pinned) took $(if ($taken) { $taken } else { 'nothing' }), where $(if ($case.Taken) { $case.Taken } else { 'nothing' }) was due" }
+        }
+
+        if ((Select-SdkPatch -Pinned '11.0.204' -Available @('11.0.203', '11.0.206', '11.0.301')) -cne '11.0.206') { 'the second feature band''s patch wasn''t taken' }
+    }
+
+    'the SDK pin moves alone, its layout and line endings kept' = {
+        $moved = Set-SdkPin -Text "$([char] 0xFEFF)$pinnedJson" -Version '11.0.102'
+
+        if ($moved -cne "$([char] 0xFEFF)$($pinnedJson.Replace('11.0.100', '11.0.102'))") { "the pin moved to text of its own: $moved" }
+
+        try {
+            $null = Set-SdkPin -Text '{ "sdk": { "version": "11.0.100" }, "tool": { "version": "11.0.100" } }' -Version '11.0.102'
+            'a pin given twice was moved'
+        }
+        catch {
+            if ($_.Exception.Message -notmatch 'can''t be told') { "the refusal didn't say the pin can't be told apart: $($_.Exception.Message)" }
+        }
+    }
+
+    'a take''s next step follows from its branch and the full workflow''s run there' = {
+        $recent = $now.AddMinutes(-10)
+        $old = $now.AddHours(-2)
+        $steps = @(
+            @{ Step = 'Start'; Arguments = @{ BranchExists = $false } }
+            @{ Step = 'NotOwn'; Arguments = @{ BranchExists = $true; IsOwnBranch = $false; HoldsDev = $true } }
+            @{ Step = 'Rebuild'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $false; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'success' } } }
+            @{ Step = 'Wait'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; CommittedAt = $recent } }
+            @{ Step = 'NeverStarted'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; CommittedAt = $old } }
+            @{ Step = 'Wait'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'in_progress'; conclusion = $null }; CommittedAt = $old } }
+            @{ Step = 'Land'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'success' } } }
+            @{ Step = 'Failed'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'cancelled' } } }
+        )
+
+        foreach ($case in $steps) {
+            $arguments = $case.Arguments
+            $step = Get-SdkTakeStep @arguments -Now $now
+            if ($step -cne $case.Step) { "a branch as $(($arguments.Keys | Sort-Object | ForEach-Object { "$_=$($arguments[$_])" }) -join ', ') gave $step, where $($case.Step) was due" }
+        }
+    }
+
+    'the taker takes a newer patch through its integration branch, lands it once the full workflow passes, and removes the branch it superseded' = {
+        $result = Invoke-Taker -Branches @{ 'integration/sdk-11.0.101' = 'old1' } -Commits @{ 'old1' = @{ Author = $bot; Parents = @('dev-1'); Date = [datetimeoffset]::UtcNow.AddDays(-30).ToString('o') } } `
+            -RunStates 'none', 'in_progress', 'success'
+        $tree = @($result.Writes | Where-Object { $_.Path -like '*/git/trees' }) | Select-Object -First 1
+        $commit = @($result.Writes | Where-Object { $_.Path -like '*/git/commits' }) | Select-Object -First 1
+        $created = @($result.Writes | Where-Object { $_.Method -eq 'POST' -and $_.Path -like '*/git/refs' }) | Select-Object -First 1
+        $landed = @($result.Writes | Where-Object { $_.Method -eq 'PATCH' -and $_.Path -like '*/git/refs/heads/dev' }) | Select-Object -First 1
+        $removed = @($result.Writes | Where-Object { $_.Method -eq 'DELETE' } | ForEach-Object { $_.Path -replace '^.*/git/refs/heads/', '' })
+
+        if ($result.ExitCode -ne 0) { "the taker failed: $($result.Log -join ' | ')" }
+        if (@($global:TakeFeedAsked | Where-Object { $_ -cne 'https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json' }).Count -gt 0) { "the feed was read from $($global:TakeFeedAsked -join ', ')" }
+        if (-not $tree -or $tree.Body['tree'][0]['path'] -cne 'global.json' -or $tree.Body['tree'][0]['content'] -cne $pinnedJson.Replace('11.0.100', '11.0.102') -or $tree.Body['base_tree'] -cne 'tree-dev0') {
+            'the commit''s tree didn''t move global.json''s pin alone, on dev''s tree'
+        }
+        if (-not $commit -or $commit.Body['message'] -cne 'build: take the .NET SDK 11.0.102' -or (@($commit.Body['parents']) -join ',') -cne 'dev0') { 'the commit wasn''t made on dev''s tip with its message' }
+        if (-not $created -or $created.Body['ref'] -cne 'refs/heads/integration/sdk-11.0.102' -or $created.Body['sha'] -cne 'take1') { 'the integration branch wasn''t created at the commit' }
+        if (-not $landed -or $landed.Body['sha'] -cne 'take1' -or $landed.Body['force']) { 'dev wasn''t fast-forwarded to the commit' }
+        if ($result.State.Dev -cne 'take1') { "dev is at $($result.State.Dev)" }
+        if ((($removed | Sort-Object) -join ',') -cne 'integration/sdk-11.0.101,integration/sdk-11.0.102') { "the branches removed were $($removed -join ', ')" }
+        if ($result.Summary -cne 'Read 1 repository: 1 commit made, 1 landed, 0 still running, 0 failed, 0 taken by hand.') { "the summary read: $($result.Summary)" }
+        if (@($result.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the log named the repository' }
+    }
+
+    'the taker makes its commit again on dev''s tip where dev moved, and the run repeats' = {
+        $result = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'stale1' } -Commits @{ 'stale1' = @{ Author = $bot; Parents = @('dev-1'); Date = [datetimeoffset]::UtcNow.ToString('o') } } -RunStates 'none', 'success'
+        $rebuilt = @($result.Writes | Where-Object { $_.Method -eq 'PATCH' -and $_.Path -like '*/git/refs/heads/integration/sdk-11.0.102' }) | Select-Object -First 1
+
+        if ($result.ExitCode -ne 0) { "the taker failed: $($result.Log -join ' | ')" }
+        if (-not $rebuilt -or $rebuilt.Body['sha'] -cne 'take1' -or -not $rebuilt.Body['force']) { 'the branch wasn''t moved to the commit made again' }
+        if ($result.State.Dev -cne 'take1') { "dev is at $($result.State.Dev), where the run on the commit made again passed" }
+    }
+
+    'the taker leaves dev where the full workflow failed, and a branch it didn''t make' = {
+        $failed = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'take0' } -Commits @{ 'take0' = @{ Author = $bot; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.ToString('o') } } -RunStates 'failure'
+        $byHand = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'hand1' } -Commits @{ 'hand1' = @{ Author = 'a-maintainer'; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.ToString('o') } }
+
+        if ($failed.ExitCode -ne 0 -or $failed.Writes.Count -ne 0 -or $failed.Summary -notmatch '1 failed') { "a failed run wasn't left as it was: $($failed.Summary)" }
+        if ($byHand.ExitCode -ne 0 -or $byHand.Writes.Count -ne 0 -or $byHand.Summary -notmatch '1 taken by hand') { "a branch made by hand wasn't left alone: $($byHand.Summary)" }
+    }
+
+    'the taker takes nothing where no newer patch of the band is out, or the pin is a preview or missing' = {
+        foreach ($case in @(
+                @{ Name = 'the newest patch'; GlobalJson = $pinnedJson.Replace('11.0.100', '11.0.102') }
+                @{ Name = 'a preview'; GlobalJson = $pinnedJson.Replace('11.0.100', '11.0.100-rc.3.26522.148') }
+                @{ Name = 'no global.json'; GlobalJson = $null }
+            )) {
+            $result = Invoke-Taker -GlobalJson $case.GlobalJson
+
+            if ($result.ExitCode -ne 0 -or $result.Writes.Count -ne 0) { "a pin of $($case.Name) made $($result.Writes.Count) writes: $($result.Log -join ' | ')" }
+        }
+
+        if (@($global:TakeFeedAsked).Count -ne 0) { 'the feed was read for a repository with no global.json' }
+    }
+
+    'the taker fails, naming no repository, where GitHub doesn''t sign its commit or the full workflow never started' = {
+        $unsigned = Invoke-Taker -Signed $false
+        $neverStarted = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'take0' } -Commits @{ 'take0' = @{ Author = $bot; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.AddHours(-30).ToString('o') } } -RunStates 'none'
+
+        if ($unsigned.ExitCode -eq 0) { 'an unsigned commit didn''t fail the run' }
+        if (@($unsigned.Writes | Where-Object { $_.Path -like '*/git/refs*' }).Count -gt 0) { 'a branch was created at an unsigned commit' }
+        if (-not ($unsigned.Log -match 'didn''t sign')) { "the failure wasn't told: $($unsigned.Log -join ' | ')" }
+        if (@($unsigned.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the failure named the repository' }
+        if ($neverStarted.ExitCode -eq 0 -or $neverStarted.Summary -notmatch '1 never started') { "a branch the full workflow never ran on didn't fail the run: $($neverStarted.Summary)" }
+    }
+
+    'the taker leaves a run still going at the end of its wait to its next run' = {
+        $result = Invoke-Taker -RunStates 'in_progress' -WaitMinutes 0
+
+        if ($result.ExitCode -ne 0 -or $result.Summary -notmatch '1 commit made, 0 landed, 1 still running') { "a run still going wasn't left: $($result.Summary)" }
+        if ($result.State.Dev -cne 'dev0') { 'dev moved before the run passed' }
+    }
+
+    'the taker without a token reads nothing' = {
+        $savedToken = $env:GH_TOKEN
+        $env:GH_TOKEN = ''
+        $global:TakeState = @{ Calls = [System.Collections.Generic.List[object]]::new() }
+
+        try {
+            $refusal = try { $null = & $takerScript -Owner 'sample-org' -AppSlug 'sample-taker' 6>$null; $null } catch { $_.Exception.Message }
+        }
+        finally {
+            $env:GH_TOKEN = $savedToken
+        }
+
+        if (-not $refusal) { 'the taker ran without a token' }
+        if ($global:TakeState.Calls.Count -gt 0) { "the taker called GitHub $($global:TakeState.Calls.Count) times without a token" }
+    }
+}
+
+try {
+    foreach ($name in $cases.Keys) {
+        $problems = @(& $cases[$name])
+        Write-Host ('  {0} {1}' -f $(if ($problems.Count -eq 0) { 'ok  ' } else { 'FAIL' }), $name)
+
+        foreach ($problem in $problems) {
+            Write-Host "        $problem"
+            "$name`: $problem"
+        }
+    }
+}
+finally {
+    Remove-Item -Path Function:\gh, Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
+    Remove-Variable -Name TakeState, TakeFeedVersions, TakeFeedAsked -Scope Global -ErrorAction SilentlyContinue
+}
