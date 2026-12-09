@@ -276,6 +276,21 @@ $cases = [ordered]@{
         }
     }
 
+    'a file naming the SDK''s image at a fixed patch is found, and one whose tag is a build argument or a band isn''t' = {
+        $files = @(
+            [pscustomobject]@{ Path = 'Dockerfile'; Text = "FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build`nFROM mcr.microsoft.com/dotnet/aspnet:11.0.0" }
+            [pscustomobject]@{ Path = 'src/Api/Dockerfile'; Text = "ARG SDK_VERSION`nFROM mcr.microsoft.com/dotnet/sdk:`${SDK_VERSION} AS build" }
+            [pscustomobject]@{ Path = 'compose.yaml'; Text = "services:`n  build:`n    image: mcr.microsoft.com/dotnet/sdk:11.0.100-noble" }
+            [pscustomobject]@{ Path = 'tools/Dockerfile.ci'; Text = 'FROM mcr.microsoft.com/dotnet/sdk:11.0' }
+            [pscustomobject]@{ Path = '.devcontainer/devcontainer.json'; Text = '{ "image": "mcr.microsoft.com/dotnet/nightly/sdk:11.0.100" }' }
+            [pscustomobject]@{ Path = 'runtime/Dockerfile'; Text = 'FROM mcr.microsoft.com/dotnet/aspnet:11.0.1' }
+        )
+        $found = @(Get-SdkImagePin -File $files | ForEach-Object { $_.Path }) -join ','
+
+        if ($found -cne 'Dockerfile,compose.yaml,.devcontainer/devcontainer.json') { "the files naming the SDK's image at a fixed patch read as $found" }
+        if (@(Get-SdkImagePin -File @()).Count -ne 0) { 'no file gave an image pin' }
+    }
+
     'a feed''s SDKs are read from each release' = {
         $feed = [pscustomobject]@{ releases = @(
                 [pscustomobject]@{ sdk = [pscustomobject]@{ version = '11.0.101' }; sdks = @([pscustomobject]@{ version = '11.0.101' }, [pscustomobject]@{ version = '11.0.200' }) }
@@ -390,6 +405,21 @@ $cases = [ordered]@{
         if (-not ($differ.Log -match 'different released SDKs')) { "the failure wasn't told: $($differ.Log -join ' | ')" }
         if (@($differ.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the failure named the repository' }
         if ($truncated.ExitCode -eq 0 -or $truncated.Writes.Count -ne 0) { "a tree GitHub couldn't list whole didn't fail the take: $($truncated.Summary)" }
+    }
+
+    'the taker fails a take a file naming the SDK''s image at a fixed patch would leave behind, and takes one reading the tag from global.json' = {
+        $fixed = Invoke-Taker -OtherFiles @{ 'deploy/Dockerfile' = 'FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build' }
+        $argument = Invoke-Taker -OtherFiles @{
+            'Dockerfile'    = "ARG SDK_VERSION`nFROM mcr.microsoft.com/dotnet/sdk:`${SDK_VERSION} AS build"
+            'docs/build.md' = 'The image builds from mcr.microsoft.com/dotnet/sdk:11.0.100.'
+        }
+
+        if ($fixed.ExitCode -eq 0 -or $fixed.Writes.Count -ne 0 -or $fixed.Summary -notmatch '1 unread') { "a fixed image pin didn't fail the take: $($fixed.Summary)" }
+        if (-not ($fixed.Log -match '1 file names the SDK''s image, mcr\.microsoft\.com/dotnet/sdk, at a fixed patch, which a take of 11\.0\.102')) {
+            "the failure wasn't told: $($fixed.Log -join ' | ')"
+        }
+        if (@($fixed.Log | Where-Object { $_ -match 'Hidden|deploy/' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the failure named the repository or the file' }
+        if ($argument.ExitCode -ne 0 -or $argument.State.Dev -cne 'take1') { "an image reading its tag from global.json held the take: $($argument.Log -join ' | ')" }
     }
 
     'the taker makes its commit again on dev''s tip where dev moved, and the run repeats' = {

@@ -5,13 +5,17 @@ under Dev Workflows' number, with what was needed and the release that answers i
 
 ## 8. The SDK taker leaves no other pin of the SDK behind
 
-*Open*
+*Answered in `1.0.0-preview.17`*
 
 - **Needed:** a project can pin the SDK a second time outside `global.json`, such as a Dockerfile's
   `FROM mcr.microsoft.com/dotnet/sdk:11.0.100`. The taker moves `global.json` alone, and where CI never builds that
   image, its commit passes the integration run and lands. The next image build then fails, since the image's SDK is
   older than the pin and no `rollForward` rolls back. The taker moves every pin of the SDK, or fails the take where one
   would be left behind.
+- **Answer:** the [SDK taker](README.md#the-sdk-taker) fails a repository's take where a Dockerfile, a Containerfile, a
+  compose file or a `devcontainer.json` on `dev` names the SDK's image at a fixed patch. Such a file takes the image's
+  tag as a build argument read from `global.json`, so `global.json` stays the SDK's only pin. The taker leaves the
+  image alone, since a commit moving it would land an image CI may never build.
 
 ## 7. The SDK taker's commit carries the lock files the patch moves
 

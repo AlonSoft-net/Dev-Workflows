@@ -351,6 +351,10 @@ A project takes its patches this way once:
 - **its `global.json` pins an exact SDK version,** at the root or in a folder below it. Its `rollForward` is the
   project's choice: `latestPatch` lets a machine with a newer patch of the band build while the pin waits, and
   `disable` holds every machine to the pin, so each installs the patch a take lands;
+- **its `global.json` is the SDK's only pin:** a Dockerfile, a Containerfile, a compose file or a `devcontainer.json`
+  that builds from the SDK's image, `mcr.microsoft.com/dotnet/sdk`, takes its tag as a build argument read from
+  `global.json`. The taker moves `global.json` alone, so a file that names the image at a fixed patch fails the take:
+  CI may never build that image, and its next build would fail on an SDK older than the pin;
 - **its CI installs exactly the pinned SDK,** into a folder of the run's own, so no SDK on the runner's image stands
   in. `actions/setup-dotnet` given the `global.json` itself, as `global-json-file`, installs the band's newest patch
   where `rollForward` is `latestPatch`, so CI would build with a patch no commit chose, and the taker's run would try

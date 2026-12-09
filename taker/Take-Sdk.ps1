@@ -9,8 +9,10 @@ an owner that the SDK taker's GitHub App is installed in.
 .DESCRIPTION
 For each repository the token GH_TOKEN reaches whose global.json files on dev, at any depth, pin a released SDK, the
 taker reads Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned feature band, as
-Select-SdkPatch does. Files that pin different released versions fail the repository's take. Where the patch is newer
-than the pin, the taker takes it through the branch integration/sdk-<version>:
+Select-SdkPatch does. Files that pin different released versions fail the repository's take, and so does a Dockerfile,
+a Containerfile, a compose file or a devcontainer.json that names the SDK's image, mcr.microsoft.com/dotnet/sdk, at a
+fixed patch, since the take would leave it behind. Where the patch is newer than the pin, the taker takes it through
+the branch integration/sdk-<version>:
 
 - It makes the commit "build: take the .NET SDK <version>", which moves the pin in each of those files and changes
   nothing else, on dev's tip through GitHub's API, which signs it, and creates the branch at it. The push runs the
@@ -142,6 +144,21 @@ function Get-GlobalJsonFile {
     }
 }
 
+# Each file among a tree's entries, at any depth, that can name a container image, a Dockerfile, a Containerfile, a
+# compose file or a devcontainer.json, with its Path and Text.
+function Get-ImageFile {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entry)
+
+    $named = '(^|/)((Dockerfile|Containerfile)[^/]*|[^/]+\.(dockerfile|containerfile)|(docker-)?compose[^/]*\.ya?ml|\.?devcontainer\.json)$'
+
+    foreach ($file in $Entry) {
+        if ($file.type -ceq 'blob' -and $file.path -imatch $named) {
+            $blob = Invoke-GitHubApi -Path "repos/$Repository/git/blobs/$($file.sha)"
+            [pscustomobject]@{ Path = $file.path; Text = ConvertFrom-ContentText -Content $blob.content }
+        }
+    }
+}
+
 # Each lock file the artifact sdk-locks holds, with its Path, Mode and Text. Every file it holds is a packages.lock.json
 # that dev's tree holds at the same path, or the artifact is refused.
 function Get-MovedLock {
@@ -253,6 +270,14 @@ function Invoke-TakePass {
 
     if (-not $newest) {
         return 'Nothing'
+    }
+
+    $imagePins = @(Get-SdkImagePin -File @(Get-ImageFile -Repository $Repository -Entry $entries))
+
+    if ($imagePins.Count -gt 0) {
+        $naming = if ($imagePins.Count -eq 1) { '1 file names' } else { "$($imagePins.Count) files name" }
+        throw ("$naming the SDK's image, mcr.microsoft.com/dotnet/sdk, at a fixed patch, which a take of $newest would leave " +
+            'behind, so the take waits until the image''s tag is read from global.json.')
     }
 
     $branch = "$branchPrefix$newest"

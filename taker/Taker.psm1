@@ -50,6 +50,18 @@ function Get-SdkPinSet {
     [pscustomobject]@{ Pinned = $versions[0]; Files = $pinning }
 }
 
+# Each file, from its Path and Text, that names the .NET SDK's container image at a fixed patch, as a Dockerfile's
+# FROM mcr.microsoft.com/dotnet/sdk:11.0.100 does.
+function Get-SdkImagePin {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $File)
+
+    foreach ($file in $File) {
+        if ($file.Text -match 'mcr\.microsoft\.com/dotnet/(nightly/)?sdk:\d+\.\d+\.\d+') {
+            $file
+        }
+    }
+}
+
 # The SDK versions a channel's release feed lists: each release's SDKs, as Microsoft's releases.json gives them.
 function Get-FeedSdkVersion {
     param([Parameter(Mandatory)] [object] $Feed)
@@ -223,5 +235,5 @@ function Format-TakeSummary {
     "Read $RepositoryCount $(if ($RepositoryCount -eq 1) { 'repository' } else { 'repositories' }): $($parts -join ', ')."
 }
 
-Export-ModuleMember -Function Get-SdkPin, Get-SdkPinSet, Get-FeedSdkVersion, Select-SdkPatch, Set-SdkPin, Get-SdkTakeStep,
-    Format-TakeSummary
+Export-ModuleMember -Function Get-SdkPin, Get-SdkPinSet, Get-SdkImagePin, Get-FeedSdkVersion, Select-SdkPatch, Set-SdkPin,
+    Get-SdkTakeStep, Format-TakeSummary

@@ -7,6 +7,10 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Answers request 8: the [SDK taker](README.md#the-sdk-taker) fails a repository's take where a Dockerfile, a
+  Containerfile, a compose file or a `devcontainer.json` names the SDK's image, `mcr.microsoft.com/dotnet/sdk`, at a
+  fixed patch, since its commit would leave that pin behind. Such a file takes the image's tag as a build argument read
+  from `global.json`.
 - [`actions/sdk-locks`](actions/sdk-locks/action.yml) runs each restore in the folder of the project or solution it
   restores, so the `global.json` nearest above that folder chooses the SDK. A checkout below the workspace's root, or
   a pin in a folder below the repository's root, restored with the newest SDK on the runner's path until now. A
