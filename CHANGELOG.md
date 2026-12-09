@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.17`
 
-*Unreleased*
+*December 9, 2026*
 
 - Answers request 8: the [SDK taker](README.md#the-sdk-taker) fails a repository's take where a Dockerfile, a
   Containerfile, a compose file or a `devcontainer.json` names the SDK's image, `mcr.microsoft.com/dotnet/sdk`, at a
