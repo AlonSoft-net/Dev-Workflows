@@ -190,8 +190,10 @@ function Find-GateRun {
         [string] $Branch = 'candidate'
     )
 
-    $runs = Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?branch=$([uri]::EscapeDataString($Branch))&event=push&status=success&head_sha=$Commit&per_page=100"
-    $runs.workflow_runs | Where-Object { $_.head_sha -ceq $Commit } | Sort-Object -Property id -Descending | Select-Object -First 1
+    # GitHub's list filtered by status lags minutes behind a run's end, so each run's own conclusion is read instead.
+    $runs = Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?branch=$([uri]::EscapeDataString($Branch))&event=push&head_sha=$Commit&per_page=100"
+    $runs.workflow_runs | Where-Object { $_.head_sha -ceq $Commit -and $_.status -ceq 'completed' -and $_.conclusion -ceq 'success' } |
+        Sort-Object -Property id -Descending | Select-Object -First 1
 }
 
 # A run's artifact of a name, while the run still holds it.

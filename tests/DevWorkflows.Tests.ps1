@@ -60,7 +60,7 @@ $useIntegrationGh = {
     function global:gh {
         $global:LASTEXITCODE = 0
         $commit = if ("$($args[1])" -match 'head_sha=([0-9a-f]+)') { $Matches[1] } else { '' }
-        $runs = @(if ($global:IntegrationPassed -ccontains $commit) { @{ id = 7; head_sha = $commit; conclusion = 'success' } })
+        $runs = @(if ($global:IntegrationPassed -ccontains $commit) { @{ id = 7; head_sha = $commit; status = 'completed'; conclusion = 'success' } })
         @{ workflow_runs = $runs } | ConvertTo-Json -Depth 5 -Compress
     }
 }
@@ -536,6 +536,38 @@ jobs:
             }
             catch { }
         }
+    }
+
+    'a gate run counts once the run itself says it completed with success, whatever GitHub''s status filter lists' = {
+        $commit = 'a' * 40
+        $global:GateRunsListed = @()
+        $global:GateRunPaths = [System.Collections.Generic.List[string]]::new()
+        function global:gh {
+            $global:LASTEXITCODE = 0
+            $global:GateRunPaths.Add("$($args[1])")
+            @{ workflow_runs = @($global:GateRunsListed) } | ConvertTo-Json -Depth 5 -Compress
+        }
+
+        try {
+            $global:GateRunsListed = @(
+                @{ id = 4; head_sha = $commit; status = 'in_progress'; conclusion = $null }
+                @{ id = 3; head_sha = $commit; status = 'completed'; conclusion = 'failure' }
+                @{ id = 9; head_sha = 'b' * 40; status = 'completed'; conclusion = 'success' }
+            )
+            $none = Find-GateRun -Repository 'sample-org/sample' -Workflow 'ci.yml' -Commit $commit
+            $global:GateRunsListed += @(@{ id = 5; head_sha = $commit; status = 'completed'; conclusion = 'success' })
+            $found = Find-GateRun -Repository 'sample-org/sample' -Workflow 'ci.yml' -Commit $commit
+        }
+        finally {
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            Remove-Variable -Name GateRunsListed -Scope Global -ErrorAction SilentlyContinue
+        }
+
+        if ($null -ne $none) { "a run that failed, ran still or ran another commit counted, as run $($none.id)" }
+        if (-not $found -or $found.id -ne 5) { 'the run that passed on the commit wasn''t found' }
+        if (@($global:GateRunPaths | Where-Object { $_ -match '[?&]status=' }).Count -gt 0) { "the runs were asked for through GitHub's status filter: $($global:GateRunPaths[0])" }
+        if (@($global:GateRunPaths | Where-Object { $_ -notmatch "branch=candidate&event=push&head_sha=$commit" }).Count -gt 0) { "the runs were asked for as $($global:GateRunPaths[0])" }
+        Remove-Variable -Name GateRunPaths -Scope Global -ErrorAction SilentlyContinue
     }
 
     'a candidate''s steps follow from where dev, candidate and the promotion stand' = {
@@ -1331,7 +1363,7 @@ function global:gh {
     $global:LASTEXITCODE = 0
     $path = "$($args[1])"
     if ($path -like '*/git/matching-refs/tags') { $env:LINE_TAGS -split ',' | ForEach-Object { "refs/tags/v$_" }; return }
-    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=release%2F1.4*' -and $path -like "*head_sha=$env:LINE_TIP*") { '{"workflow_runs":[{"id":11,"head_sha":"' + $env:LINE_TIP + '"}]}'; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=release%2F1.4*' -and $path -like "*head_sha=$env:LINE_TIP*") { '{"workflow_runs":[{"id":11,"head_sha":"' + $env:LINE_TIP + '","status":"completed","conclusion":"success"}]}'; return }
     '{"workflow_runs":[]}'
 }
 '@
@@ -1384,7 +1416,7 @@ function global:gh {
     $path = "$($args[1])"
     if ($args[0] -ceq 'pr' -and $args[1] -ceq 'create') { 'https://github.com/sample-org/sample/pull/1'; return }
     if ($path -like '*/pulls?*') { '[]'; return }
-    if ($env:CANDIDATE_PASSED -and $path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:CANDIDATE_PASSED + '"}]}'; return }
+    if ($env:CANDIDATE_PASSED -and $path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:CANDIDATE_PASSED + '","status":"completed","conclusion":"success"}]}'; return }
     '{"workflow_runs":[]}'
 }
 '@

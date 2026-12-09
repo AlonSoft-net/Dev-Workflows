@@ -21,6 +21,9 @@ is cut, and reads *Unreleased* until then.
 - The [rulesets command](README.md#the-rulesets-command) names an App that an organization's ruleset lets through
   beyond the definitions, such as the SDK taker's, rather than counting it as a difference, since one organization
   ruleset serves repositories that take SDK patches and repositories that don't.
+- The [promotion check](docs/releases.md#promotion), the [release check](docs/releases.md#the-release-check) and the
+  release commands find the full gate's run as soon as it passes, reading each run's own conclusion. GitHub's list of
+  runs filtered by status lags minutes behind a run's end, and failed them in that time.
 - [`actions/sdk-locks`](actions/sdk-locks/action.yml) runs each restore in the folder of the project or solution it
   restores, so the `global.json` nearest above that folder chooses the SDK. A checkout below the workspace's root, or
   a pin in a folder below the repository's root, restored with the newest SDK on the runner's path until now. A
