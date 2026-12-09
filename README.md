@@ -357,7 +357,9 @@ A project takes its patches this way once:
 - **its full workflow runs on a push to `integration/**`,** as the integration run does;
 - **where it keeps lock files,** its full workflow runs `actions/sdk-locks` in one job, once the SDK is installed and
   before the project restores in locked mode, since a patch can move a lock: the web SDK's assets package follows the
-  runtime patch the SDK carries;
+  runtime patch the SDK carries. On a machine with a newer patch of the band than the pin, a restore out of locked
+  mode moves those lock files too, and the project keeps that change out of its commits, since the taker's commit
+  carries it;
 - **the taker's App is installed on its repository,** and bypasses each ruleset that asks `dev` for a pull request:
   the [rulesets command](#the-rulesets-command) checks this with `-TakerApp`. The App needs no bypass of the gate,
   since the commit it lands passed the gate in its integration run.

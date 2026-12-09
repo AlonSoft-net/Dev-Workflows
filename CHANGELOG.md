@@ -11,6 +11,9 @@ is cut, and reads *Unreleased* until then.
   restores, so the `global.json` nearest above that folder chooses the SDK. A checkout below the workspace's root, or
   a pin in a folder below the repository's root, restored with the newest SDK on the runner's path until now. A
   `restore` target that doesn't exist fails before anything is restored.
+- The [SDK taker](README.md#the-sdk-taker)'s requirements say that a machine with a newer patch of the band than the
+  pin moves a project's lock files when it restores out of locked mode, and that the project keeps that change out of
+  its commits, since the taker's commit carries it.
 - [Releases](docs/releases.md#when-a-release-is-cut) cuts a release for a batch of changes collected on `dev`, once
   the work planned for it has landed, or sooner where a consumer is blocked with no way around the gap.
 - [Requests](docs/requests.md) has the producer ask the consumers a change reaches before building it, and has each
