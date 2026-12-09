@@ -3,6 +3,16 @@
 The requests other projects filed with Dev Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev Workflows' number, with what was needed and the release that answers it.
 
+## 8. The SDK taker leaves no other pin of the SDK behind
+
+*Open*
+
+- **Needed:** a project can pin the SDK a second time outside `global.json`, such as a Dockerfile's
+  `FROM mcr.microsoft.com/dotnet/sdk:11.0.100`. The taker moves `global.json` alone, and where CI never builds that
+  image, its commit passes the integration run and lands. The next image build then fails, since the image's SDK is
+  older than the pin and no `rollForward` rolls back. The taker moves every pin of the SDK, or fails the take where one
+  would be left behind.
+
 ## 7. The SDK taker's commit carries the lock files the patch moves
 
 *Answered in `1.0.0-preview.15`, and for a checkout below the workspace's root in `1.0.0-preview.16`*
