@@ -348,8 +348,9 @@ since moving from a preview is a take of its own.
 
 A project takes its patches this way once:
 
-- **its `global.json` pins an exact SDK version,** at the root or in a folder below it, with `rollForward` set to
-  `latestPatch`, so a machine with a newer patch of the band builds while the pin waits;
+- **its `global.json` pins an exact SDK version,** at the root or in a folder below it. Its `rollForward` is the
+  project's choice: `latestPatch` lets a machine with a newer patch of the band build while the pin waits, and
+  `disable` holds every machine to the pin, so each installs the patch a take lands;
 - **its CI installs exactly the pinned SDK,** into a folder of the run's own, so no SDK on the runner's image stands
   in. `actions/setup-dotnet` given the `global.json` itself, as `global-json-file`, installs the band's newest patch
   where `rollForward` is `latestPatch`, so CI would build with a patch no commit chose, and the taker's run would try
@@ -357,8 +358,8 @@ A project takes its patches this way once:
 - **its full workflow runs on a push to `integration/**`,** as the integration run does;
 - **where it keeps lock files,** its full workflow runs `actions/sdk-locks` in one job, once the SDK is installed and
   before the project restores in locked mode, since a patch can move a lock: the web SDK's assets package follows the
-  runtime patch the SDK carries. On a machine with a newer patch of the band than the pin, a restore out of locked
-  mode moves those lock files too, and the project keeps that change out of its commits, since the taker's commit
+  runtime patch the SDK carries. On a machine with a newer patch of the band than the pin, where `rollForward` lets
+  it build, a restore out of locked mode moves those lock files too, and the project keeps that change out of its commits, since the taker's commit
   carries it;
 - **the taker's App is installed on its repository,** and bypasses each ruleset that asks `dev` for a pull request:
   the [rulesets command](#the-rulesets-command) checks this with `-TakerApp`. The App needs no bypass of the gate,

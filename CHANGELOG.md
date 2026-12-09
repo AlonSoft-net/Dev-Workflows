@@ -11,6 +11,9 @@ is cut, and reads *Unreleased* until then.
   restores, so the `global.json` nearest above that folder chooses the SDK. A checkout below the workspace's root, or
   a pin in a folder below the repository's root, restored with the newest SDK on the runner's path until now. A
   `restore` target that doesn't exist fails before anything is restored.
+- The [SDK taker](README.md#the-sdk-taker)'s requirements leave `rollForward` to the project: `latestPatch` lets a
+  machine with a newer patch of the band build while the pin waits, and `disable` holds every machine to the pin. The
+  taker never reads it.
 - The [SDK taker](README.md#the-sdk-taker)'s requirements say that a machine with a newer patch of the band than the
   pin moves a project's lock files when it restores out of locked mode, and that the project keeps that change out of
   its commits, since the taker's commit carries it.
