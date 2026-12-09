@@ -11,6 +11,10 @@ is cut, and reads *Unreleased* until then.
   Containerfile, a compose file or a `devcontainer.json` names the SDK's image, `mcr.microsoft.com/dotnet/sdk`, at a
   fixed patch, since its commit would leave that pin behind. Such a file takes the image's tag as a build argument read
   from `global.json`.
+- The [SDK taker](README.md#the-sdk-taker) takes patches into a repository that holds `.github/sdk-taker.json` on
+  `dev`, and reads its owners from its App's installations, so its App is installed on all of each owner's
+  repositories and the variable `TAKER_OWNERS` is no longer read. A repository the taker served adds the file, holding
+  `{}`, to go on taking its patches.
 - The [rulesets command](README.md#the-rulesets-command), given `-TakerApp`, holds every ruleset that asks `dev` for
   a pull request to the SDK taker's App's bypass, the repository's own and its organization's, whatever its name. One
   the definitions don't hold that lacks the App is named, with the settings it's changed in.

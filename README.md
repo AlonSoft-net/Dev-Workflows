@@ -323,8 +323,9 @@ and can count the month's minutes against each budget at once.
 
 [`take-sdk.yml`](.github/workflows/take-sdk.yml) takes each new patch of the .NET SDK a project pins into the project's
 `dev`, through an integration run, so CI builds with the patch a machine taking Microsoft's updates has. It runs once a
-day, as GitHub fires its schedule, in each repository its GitHub App is installed in. Where the `global.json` files on
-the repository's `dev`, at the root or in any folder below it, pin a released SDK, it reads Microsoft's release feed for
+day, as GitHub fires its schedule, in each repository its GitHub App is installed in that holds the file
+`.github/sdk-taker.json` on `dev`. Where the `global.json` files on the repository's `dev`, at the root or in any
+folder below it, pin a released SDK, it reads Microsoft's release feed for
 the pinned channel, and takes the newest patch of the pinned feature band that's newer than the pin: 11.0.101 over
 11.0.100, never 11.0.2xx or 12.0. Files that pin different released versions fail the repository's take, since the
 one to move can't be told.
@@ -351,6 +352,8 @@ since moving from a preview is a take of its own.
 
 A project takes its patches this way once:
 
+- **it holds `.github/sdk-taker.json` on `dev`,** which opts it in. The taker reads only that the file is there, so it
+  holds `{}`, and deleting it opts the project out;
 - **its `global.json` pins an exact SDK version,** at the root or in a folder below it. Its `rollForward` is the
   project's choice: `latestPatch` lets a machine with a newer patch of the band build while the pin waits, and
   `disable` holds every machine to the pin, so each installs the patch a take lands;
@@ -368,8 +371,8 @@ A project takes its patches this way once:
   runtime patch the SDK carries. On a machine with a newer patch of the band than the pin, where `rollForward` lets
   it build, a restore out of locked mode moves those lock files too, and the project keeps that change out of its commits, since the taker's commit
   carries it;
-- **the taker's App is installed on its repository,** and bypasses each ruleset that asks `dev` for a pull request,
-  the repository's own and its organization's: the [rulesets command](#the-rulesets-command) checks every one with
+- **the taker's App bypasses each ruleset that asks `dev` for a pull request,** the repository's own and its
+  organization's: the [rulesets command](#the-rulesets-command) checks every one with
   `-TakerApp`, and `-Apply` adds the App to the ones it defines. Any other is changed in its owner's settings, where an
   organization's ruleset serves every repository it covers in one change. The App needs no bypass of the gate, since
   the commit it lands passed the gate in its integration run.
@@ -403,13 +406,14 @@ The taker writes with a GitHub App of its own, which the maintainer sets up once
 1. **Create the App,** owned by AlonSoft-net, with no webhook and these repository permissions: Contents, read and
    write; Actions, read; Metadata, read. Where a repository it serves sits under another owner, the App is installable
    on any account, since GitHub lets only its owner install an App that isn't.
-2. **Install it** on each repository that takes its patches through it, and on those alone.
-3. **Give this repository its settings:** the App's client ID as the variable `TAKER_CLIENT_ID`, a private key of the
-   App as the secret `TAKER_PRIVATE_KEY`, and the owners those repositories sit under as the variable `TAKER_OWNERS`,
-   a JSON list such as `["first-org"]`.
+2. **Install it** on each owner whose repositories take their patches through it, on all of that owner's
+   repositories, so a repository joins by its opt-in file alone.
+3. **Give this repository its settings:** the App's client ID as the variable `TAKER_CLIENT_ID`, and a private key of
+   the App as the secret `TAKER_PRIVATE_KEY`.
 
-Each owner takes a job of its own, with a token from the App's installation there. The taker runs once
-`TAKER_CLIENT_ID` and `TAKER_OWNERS` are set, and does nothing before. Its log is public, as this repository is, so it
+A first job reads the owners from the App's installations, each that isn't suspended, and each owner takes a job of
+its own, with a token from the App's installation there. The taker runs once `TAKER_CLIENT_ID` is set, and does
+nothing before. Its log is public, as this repository is, so it
 masks every repository's name before it prints anything, and prints counts alone. A repository it can't read or write,
 a commit GitHub didn't sign, and a branch the full workflow never ran on each fail its owner's job.
 

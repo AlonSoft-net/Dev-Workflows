@@ -235,5 +235,41 @@ function Format-TakeSummary {
     "Read $RepositoryCount $(if ($RepositoryCount -eq 1) { 'repository' } else { 'repositories' }): $($parts -join ', ')."
 }
 
+# The JSON web token a GitHub App signs with its private key to call GitHub as itself, issued by its client ID and
+# valid from a minute before Now for ten minutes, as GitHub allows.
+function New-AppJwt {
+    param(
+        [Parameter(Mandatory)] [string] $ClientId,
+        [Parameter(Mandatory)] [string] $PrivateKey,
+        [datetimeoffset] $Now = [datetimeoffset]::UtcNow
+    )
+
+    $encode = { param([byte[]] $Bytes) [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
+    $issuedAt = $Now.ToUnixTimeSeconds() - 60
+    $header = & $encode ([System.Text.Encoding]::UTF8.GetBytes('{"alg":"RS256","typ":"JWT"}'))
+    $claims = [ordered]@{ iat = $issuedAt; exp = $issuedAt + 600; iss = $ClientId } | ConvertTo-Json -Compress
+    $payload = & $encode ([System.Text.Encoding]::UTF8.GetBytes($claims))
+    $rsa = [System.Security.Cryptography.RSA]::Create()
+
+    try {
+        $rsa.ImportFromPem($PrivateKey)
+        $signature = $rsa.SignData([System.Text.Encoding]::UTF8.GetBytes("$header.$payload"),
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    }
+    finally {
+        $rsa.Dispose()
+    }
+
+    "$header.$payload.$(& $encode $signature)"
+}
+
+# The owners the taker serves: the account of each of its App's installations that isn't suspended, once each.
+function Select-TakerOwner {
+    param([Parameter(Mandatory)] [AllowNull()] [AllowEmptyCollection()] [object[]] $Installation)
+
+    @($Installation | Where-Object { $_ -and -not $_.suspended_at } | ForEach-Object { "$($_.account.login)" } |
+            Where-Object { $_ } | Sort-Object -Unique)
+}
+
 Export-ModuleMember -Function Get-SdkPin, Get-SdkPinSet, Get-SdkImagePin, Get-FeedSdkVersion, Select-SdkPatch, Set-SdkPin,
-    Get-SdkTakeStep, Format-TakeSummary
+    Get-SdkTakeStep, Format-TakeSummary, New-AppJwt, Select-TakerOwner

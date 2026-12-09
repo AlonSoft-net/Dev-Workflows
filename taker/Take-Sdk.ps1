@@ -4,10 +4,12 @@
 <#
 .SYNOPSIS
 Takes each new patch of the .NET SDK a repository pins into its dev, through an integration run, in each repository of
-an owner that the SDK taker's GitHub App is installed in.
+an owner that the SDK taker's GitHub App is installed in and that opts in.
 
 .DESCRIPTION
-For each repository the token GH_TOKEN reaches whose global.json files on dev, at any depth, pin a released SDK, the
+A repository opts in by holding the file .github/sdk-taker.json on dev; the taker reads only that the file is there.
+For each repository the token GH_TOKEN reaches that opts in, and whose global.json files on dev, at any depth, pin a
+released SDK, the
 taker reads Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned feature band, as
 Select-SdkPatch does. Files that pin different released versions fail the repository's take, and so does a Dockerfile,
 a Containerfile, a compose file or a devcontainer.json that names the SDK's image, mcr.microsoft.com/dotnet/sdk, at a
@@ -337,7 +339,7 @@ function Invoke-TakePass {
     }
 }
 
-$repositories = [System.Collections.Generic.List[object]]::new()
+$reached = [System.Collections.Generic.List[object]]::new()
 
 for ($page = 1; ; $page++) {
     $listed = @((Invoke-GitHubApi -Path "installation/repositories?per_page=100&page=$page").repositories)
@@ -347,7 +349,7 @@ for ($page = 1; ; $page++) {
         Write-Host "::add-mask::$($repository.name)"
 
         if ($repository.owner.login -ieq $Owner) {
-            $repositories.Add($repository)
+            $reached.Add($repository)
         }
     }
 
@@ -357,6 +359,25 @@ for ($page = 1; ; $page++) {
 }
 
 $counts = @{ Commit = 0; Landed = 0; Failed = 0; NotOwn = 0; NeverStarted = 0; Unread = 0 }
+$repositories = [System.Collections.Generic.List[object]]::new()
+
+# A repository opts in by holding .github/sdk-taker.json on dev, which a repository without dev can't.
+foreach ($repository in $reached) {
+    try {
+        $optIn = Invoke-GitHubApi -Path "repos/$($repository.full_name)/contents/.github/sdk-taker.json?ref=dev" -AllowNotFound
+    }
+    catch {
+        $counts.Unread++
+        $message = $_.Exception.Message.Replace($repository.full_name, '<repository>').Replace($repository.name, '<repository>')
+        Write-Host "A repository's opt-in couldn't be read: $message"
+        continue
+    }
+
+    if ($optIn -and "$($optIn.type)" -ceq 'file') {
+        $repositories.Add($repository)
+    }
+}
+
 $deadline = [datetimeoffset]::UtcNow.AddMinutes($WaitMinutes)
 $pending = @($repositories)
 

@@ -66,6 +66,13 @@ function global:gh {
         "^GET $repository/git/blobs/blob(?<index>\d+)$" {
             return (@{ content = (& $encode @($state.Files.Values)[[int] $Matches['index']]); encoding = 'base64' } | ConvertTo-Json -Compress)
         }
+        "^GET $repository/contents/\.github/sdk-taker\.json\?ref=dev$" {
+            switch ($state.OptIn) {
+                'file' { return (@{ type = 'file'; name = 'sdk-taker.json'; content = (& $encode "{}`n") } | ConvertTo-Json -Compress) }
+                'none' { return (& $notFound) }
+                default { $global:LASTEXITCODE = 1; return 'gh: Resource not accessible by integration (HTTP 403)' }
+            }
+        }
         "^GET $repository/contents/\.github/workflows/release\.yml\?ref=" { return (@{ content = (& $encode $state.ReleaseWorkflow) } | ConvertTo-Json -Compress) }
         "^GET $repository/git/matching-refs/heads/integration/sdk-$" {
             $refs = @($state.Branches.Keys | Where-Object { $_ -like 'integration/sdk-*' } | Sort-Object | ForEach-Object { @{ ref = "refs/heads/$_"; object = @{ sha = $state.Branches[$_] } } })
@@ -134,9 +141,17 @@ function global:gh {
     }
 }
 
-# Microsoft's release feed for a channel, listing the SDK versions TakeFeedVersions holds.
+# Microsoft's release feed for a channel, listing the SDK versions TakeFeedVersions holds, and GitHub's list of an App's
+# installations, a page of TakeInstallations for each page asked.
 function global:Invoke-RestMethod {
-    param([string] $Uri)
+    param([string] $Uri, [hashtable] $Headers)
+
+    if ($Uri -like 'https://api.github.com/app/installations*') {
+        $global:TakeInstallationCalls.Add([pscustomobject]@{ Uri = $Uri; Authorization = "$($Headers.Authorization)" })
+        $page = [int] [regex]::Match($Uri, '[?&]page=(\d+)$').Groups[1].Value
+        $held = if ($page -ge 1 -and $page -le $global:TakeInstallations.Count) { @($global:TakeInstallations[$page - 1]) } else { @() }
+        return , [object[]] $held
+    }
 
     $global:TakeFeedAsked.Add($Uri)
     [pscustomobject]@{ releases = @($global:TakeFeedVersions | ForEach-Object { [pscustomobject]@{ sdk = [pscustomobject]@{ version = $_ }; sdks = @([pscustomobject]@{ version = $_ }) } }) }
@@ -178,6 +193,7 @@ function Invoke-Taker {
         [hashtable] $Commits = @{},
         [string[]] $RunStates = @('success'),
         [bool] $Signed = $true,
+        [ValidateSet('file', 'none', 'unreadable')] [string] $OptIn = 'file',
         [int] $WaitMinutes = 1,
         [string[]] $FeedVersions = @('11.0.100', '11.0.101', '11.0.102', '11.0.200', '11.0.103-rc.1.26600.1', '12.0.100')
     )
@@ -206,6 +222,7 @@ function Invoke-Taker {
         Commits    = $Commits
         RunStates  = [System.Collections.Generic.Queue[string]]::new([string[]] $RunStates)
         Signed     = $Signed
+        OptIn      = $OptIn
         Made       = 0
         Calls      = [System.Collections.Generic.List[object]]::new()
     }
@@ -420,6 +437,94 @@ $cases = [ordered]@{
         }
         if (@($fixed.Log | Where-Object { $_ -match 'Hidden|deploy/' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the failure named the repository or the file' }
         if ($argument.ExitCode -ne 0 -or $argument.State.Dev -cne 'take1') { "an image reading its tag from global.json held the take: $($argument.Log -join ' | ')" }
+    }
+
+    'the taker reads a repository only where its dev holds .github/sdk-taker.json, and fails one whose opt-in it can''t read' = {
+        $absent = Invoke-Taker -OptIn 'none'
+        $absentReads = @($absent.State.Calls | Where-Object { $_.Path -notlike 'installation/*' -and $_.Path -notlike '*/contents/.github/sdk-taker.json*' }).Count + $global:TakeFeedAsked.Count
+        $unreadable = Invoke-Taker -OptIn 'unreadable'
+        $present = Invoke-Taker
+
+        if ($absent.ExitCode -ne 0 -or $absent.Summary -notlike 'Read 0 repositories:*' -or $absent.Writes.Count -ne 0) { "a repository without the file was taken: $($absent.Summary)" }
+        if ($absentReads -gt 0) { "the taker read $absentReads more things of a repository without the file" }
+        if ($unreadable.ExitCode -eq 0 -or $unreadable.Summary -notmatch '^Read 0 repositories:.*1 unread') { "an opt-in it couldn't read didn't fail the run: $($unreadable.Summary)" }
+        if (-not ($unreadable.Log -match '^A repository''s opt-in couldn''t be read: .*HTTP 403')) { "the unreadable opt-in wasn't told: $($unreadable.Log -join ' | ')" }
+        if (@($unreadable.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the failure named the repository' }
+        if ($present.ExitCode -ne 0 -or $present.Summary -notlike 'Read 1 repository:*' -or $present.State.Dev -cne 'take1') { "a repository holding the file wasn't taken: $($present.Summary)" }
+    }
+
+    'the App''s token is signed by its key, and its owners are the accounts of its installations that aren''t suspended' = {
+        $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+        $decode = {
+            param($Part)
+            $padded = $Part.Replace('-', '+').Replace('_', '/')
+            [Convert]::FromBase64String($padded + ('=' * ((4 - $padded.Length % 4) % 4)))
+        }
+
+        try {
+            $parts = (New-AppJwt -ClientId 'Iv-sample' -PrivateKey $rsa.ExportRSAPrivateKeyPem() -Now $now).Split('.')
+            $header = [System.Text.Encoding]::UTF8.GetString((& $decode $parts[0])) | ConvertFrom-Json
+            $claims = [System.Text.Encoding]::UTF8.GetString((& $decode $parts[1])) | ConvertFrom-Json
+            $verified = $rsa.VerifyData([System.Text.Encoding]::UTF8.GetBytes("$($parts[0]).$($parts[1])"), (& $decode $parts[2]),
+                [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        }
+        finally {
+            $rsa.Dispose()
+        }
+
+        $installations = @(
+            [pscustomobject]@{ account = [pscustomobject]@{ login = 'sample-org' }; suspended_at = $null }
+            [pscustomobject]@{ account = [pscustomobject]@{ login = 'paused-org' }; suspended_at = '2026-12-01T00:00:00Z' }
+            [pscustomobject]@{ account = [pscustomobject]@{ login = 'first-org' }; suspended_at = $null }
+            [pscustomobject]@{ account = [pscustomobject]@{ login = 'sample-org' }; suspended_at = $null }
+            $null
+        )
+        $owners = @(Select-TakerOwner -Installation $installations)
+
+        if ($parts.Count -ne 3 -or -not $verified -or $header.alg -cne 'RS256') { 'the token isn''t signed by the App''s key with RS256' }
+        if ($claims.iss -cne 'Iv-sample' -or $claims.iat -ne ($now.ToUnixTimeSeconds() - 60) -or ($claims.exp - $claims.iat) -ne 600) {
+            "the token's claims are $($claims | ConvertTo-Json -Compress)"
+        }
+        if (($owners -join ',') -cne 'first-org,sample-org') { "the owners are '$($owners -join ',')'" }
+        if (@(Select-TakerOwner -Installation @()).Count -ne 0) { 'an App with no installation gave an owner' }
+    }
+
+    'the owners job writes the App''s owners as a JSON list, reading every page of its installations, and runs on nothing without its key' = {
+        $ownerScript = Join-Path $root 'taker' 'Get-TakerOwner.ps1'
+        $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+        $pem = $rsa.ExportRSAPrivateKeyPem()
+        $rsa.Dispose()
+        $firstPage = @(for ($index = 1; $index -le 100; $index++) {
+                [pscustomobject]@{ account = [pscustomobject]@{ login = "org$($index % 3)" }; suspended_at = $null }
+            })
+        $firstPage[0] = [pscustomobject]@{ account = [pscustomobject]@{ login = 'paused-org' }; suspended_at = '2026-12-01T00:00:00Z' }
+        $global:TakeInstallations = @(, $firstPage) + @(, @([pscustomobject]@{ account = [pscustomobject]@{ login = 'last-org' }; suspended_at = $null }))
+        $global:TakeInstallationCalls = [System.Collections.Generic.List[object]]::new()
+        $output = Join-Path $root '.sandbox' "taker-owners-$([guid]::NewGuid().ToString('N')).txt"
+        $saved = @{}
+        foreach ($name in 'TAKER_CLIENT_ID', 'TAKER_PRIVATE_KEY', 'GITHUB_OUTPUT') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+
+        try {
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $output)
+            $env:TAKER_CLIENT_ID = 'Iv-sample'
+            $env:TAKER_PRIVATE_KEY = $pem
+            $env:GITHUB_OUTPUT = $output
+            $log = @(& $ownerScript *>&1 | ForEach-Object { "$_" })
+            $written = [System.IO.File]::ReadAllText($output)
+            $callCount = $global:TakeInstallationCalls.Count
+            $env:TAKER_PRIVATE_KEY = ''
+            $refusal = try { $null = & $ownerScript 6>$null; $null } catch { $_.Exception.Message }
+        }
+        finally {
+            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            Remove-Item -LiteralPath $output -Force -ErrorAction SilentlyContinue
+        }
+
+        if ($written.Trim() -cne 'owners=["last-org","org0","org1","org2"]') { "the job wrote '$($written.Trim())'" }
+        if ($callCount -ne 2 -or $global:TakeInstallationCalls[1].Uri -notlike '*per_page=100&page=2') { "the installations were read in $callCount calls" }
+        if (@($global:TakeInstallationCalls | Where-Object { $_.Authorization -notmatch '^Bearer [\w-]+\.[\w-]+\.[\w-]+$' }).Count -gt 0) { 'a call wasn''t made as the App' }
+        if ($log -notcontains 'The taker''s App is installed on 4 owners.') { "the job printed '$($log -join ' | ')'" }
+        if ($refusal -notmatch '^TAKER_PRIVATE_KEY is empty' -or $global:TakeInstallationCalls.Count -ne $callCount) { "without its key, the job ran: $refusal" }
     }
 
     'the taker makes its commit again on dev''s tip where dev moved, and the run repeats' = {
@@ -638,5 +743,5 @@ try {
 }
 finally {
     Remove-Item -Path Function:\gh, Function:\Invoke-RestMethod, Function:\Invoke-WebRequest -ErrorAction SilentlyContinue
-    Remove-Variable -Name TakeState, TakeFeedVersions, TakeFeedAsked -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable -Name TakeState, TakeFeedVersions, TakeFeedAsked, TakeInstallations, TakeInstallationCalls -Scope Global -ErrorAction SilentlyContinue
 }
