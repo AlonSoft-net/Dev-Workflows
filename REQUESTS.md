@@ -3,6 +3,25 @@
 The requests other projects filed with Dev Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev Workflows' number, with what was needed and the release that answers it.
 
+## 7. The SDK taker's commit carries the lock files the patch moves
+
+*Open*
+
+- **Needed:** a patch of the .NET SDK can move a project's lock files as well as its pin. The web SDK references
+  `Microsoft.AspNetCore.App.Internal.Assets` at the runtime patch the SDK carries, so 11.0.100 to 11.0.101 moves that
+  entry in `packages.lock.json` from 11.0.0 to 11.0.1. A project's CI restores in locked mode, so the taker's commit of
+  `global.json` alone fails its integration run with a lock out of step. The taker's commit carries every lock file the
+  patch moves, and its integration run passes.
+
+## 6. The SDK taker reads the pin from the `global.json` a project keeps it in
+
+*Open*
+
+- **Needed:** a project can keep its SDK pin in a `global.json` below the repository's root, such as
+  `nuget/global.json`, where a `global.json` at the root would reach its NuGet package as content. The taker reads and
+  commits only the root's `global.json`, so it takes no patch into such a project. The taker takes a patch into the
+  `global.json` that holds the project's pin, through an integration run.
+
 ## 5. Each new .NET SDK patch reaches `dev` through an integration run
 
 *Answered in `1.0.0-preview.14`*
