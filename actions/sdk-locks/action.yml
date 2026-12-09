@@ -1,0 +1,43 @@
+name: SDK locks
+description: On an SDK taker's integration branch, restores the project with the SDK patch the branch takes, and where that moves a lock file, keeps the moved lock files as the artifact sdk-locks, at their paths in the repository, and fails the run, so the taker makes its commit again with them. On any other branch it does nothing.
+
+inputs:
+  restore:
+    description: The projects or solutions to restore, separated by spaces, relative to the repository's root.
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Restore with the SDK patch
+      id: locks
+      shell: pwsh
+      env:
+        SDK_LOCKS_RESTORE: ${{ inputs.restore }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Save-SdkLock.ps1') -Root $env:GITHUB_WORKSPACE -Ref $env:GITHUB_REF
+        -Restore @($env:SDK_LOCKS_RESTORE -split '\s+' | Where-Object { $_ })
+        -Directory (Join-Path $env:RUNNER_TEMP 'sdk-locks')
+
+    # Each action is pinned to the commit of the release named in its comment.
+    - name: Keep the moved lock files
+      if: steps.locks.outputs.moved != '0'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: sdk-locks
+        path: ${{ steps.locks.outputs.directory }}
+        include-hidden-files: true
+        overwrite: true
+        retention-days: 7
+        if-no-files-found: error
+
+    - name: Stop the run for the SDK taker's next commit
+      if: steps.locks.outputs.moved != '0'
+      shell: pwsh
+      env:
+        SDK_LOCKS_MOVED: ${{ steps.locks.outputs.moved }}
+      run: |
+        $kept = "The SDK patch moves $env:SDK_LOCKS_MOVED lock files, kept as the artifact sdk-locks"
+        Write-Host "::error::$kept, so the SDK taker makes its commit again with them."
+        exit 1

@@ -17,6 +17,7 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' 'taker' 'Taker.psm1') -Force
+Add-Type -AssemblyName System.IO.Compression
 
 $root = Split-Path -Parent $PSScriptRoot
 $takerScript = Join-Path $root 'taker' 'Take-Sdk.ps1'
@@ -40,7 +41,8 @@ function global:gh {
     $commitOf = {
         param($Sha)
         $held = $state.Commits[$Sha]
-        @{ sha = $Sha; author = @{ login = $held.Author }; parents = @($held.Parents | ForEach-Object { @{ sha = $_ } }); commit = @{ committer = @{ date = $held.Date } } } |
+        $changed = @(if ($held.Contains('Files')) { $held.Files | ForEach-Object { @{ filename = $_ } } })
+        @{ sha = $Sha; author = @{ login = $held.Author }; parents = @($held.Parents | ForEach-Object { @{ sha = $_ } }); commit = @{ committer = @{ date = $held.Date } }; files = $changed } |
             ConvertTo-Json -Depth 6 -Compress
     }
 
@@ -52,7 +54,8 @@ function global:gh {
         "^GET $repository/git/ref/heads/dev$" { return (@{ object = @{ sha = $state.Dev } } | ConvertTo-Json -Compress) }
         "^GET $repository/git/trees/tree-[^?]+\?recursive=1$" {
             $paths = @($state.Files.Keys)
-            $entries = @(for ($index = 0; $index -lt $paths.Count; $index++) { @{ path = $paths[$index]; mode = '100644'; type = 'blob'; sha = "blob$index" } }) + @(
+            $entries = @(for ($index = 0; $index -lt $paths.Count; $index++) { @{ path = $paths[$index]; mode = '100644'; type = 'blob'; sha = "blob$index" } }) +
+            @(for ($index = 0; $index -lt $state.Locks.Count; $index++) { @{ path = $state.Locks[$index]; mode = '100644'; type = 'blob'; sha = "lock$index" } }) + @(
                 @{ path = 'README.md'; mode = '100644'; type = 'blob'; sha = 'readme' }
                 @{ path = 'docs'; mode = '040000'; type = 'tree'; sha = 'docs' }
                 @{ path = 'docs/Global.json'; mode = '100644'; type = 'blob'; sha = 'other-case' }
@@ -82,12 +85,21 @@ function global:gh {
                 })
             return (ConvertTo-Json -InputObject @{ workflow_runs = $runs } -Depth 4 -Compress)
         }
+        "^GET $repository/actions/runs/(?<id>\d+)/artifacts\?name=sdk-locks$" {
+            $artifacts = @(if ($null -ne $state.LockArtifact) {
+                    @{ id = 7; name = 'sdk-locks'; expired = $false; archive_download_url = 'https://api.github.com/repos/sample-org/Hidden.App/actions/artifacts/7/zip' }
+                })
+            return (ConvertTo-Json -InputObject @{ total_count = $artifacts.Count; artifacts = $artifacts } -Depth 4 -Compress)
+        }
         "^GET $repository/git/commits/(?<sha>.+)$" { return (@{ sha = $Matches['sha']; tree = @{ sha = "tree-$($Matches['sha'])" } } | ConvertTo-Json -Compress) }
-        "^POST $repository/git/trees$" { return '{"sha":"tree-new"}' }
+        "^POST $repository/git/trees$" {
+            $state.LastTree = @($body['tree'] | ForEach-Object { $_['path'] })
+            return '{"sha":"tree-new"}'
+        }
         "^POST $repository/git/commits$" {
             $state.Made++
             $sha = "take$($state.Made)"
-            $state.Commits[$sha] = @{ Author = $state.Bot; Parents = @($body['parents']); Date = [datetimeoffset]::UtcNow.ToString('o') }
+            $state.Commits[$sha] = @{ Author = $state.Bot; Parents = @($body['parents']); Date = [datetimeoffset]::UtcNow.ToString('o'); Files = $state.LastTree }
             return (@{ sha = $sha; verification = @{ verified = $state.Signed; reason = $(if ($state.Signed) { 'valid' } else { 'unsigned' }) } } | ConvertTo-Json -Compress)
         }
         "^POST $repository/git/refs$" {
@@ -130,6 +142,29 @@ function global:Invoke-RestMethod {
     [pscustomobject]@{ releases = @($global:TakeFeedVersions | ForEach-Object { [pscustomobject]@{ sdk = [pscustomobject]@{ version = $_ }; sdks = @([pscustomobject]@{ version = $_ }) } }) }
 }
 
+# The download of the artifact sdk-locks, as an archive of the files TakeState's LockArtifact holds, by their paths.
+function global:Invoke-WebRequest {
+    param([string] $Uri, [hashtable] $Headers, [string] $OutFile)
+
+    $global:TakeState.Downloads.Add([pscustomobject]@{ Uri = $Uri; Authorized = $Headers.Authorization -ceq 'Bearer a-token' })
+    $stream = [System.IO.File]::Create($OutFile)
+
+    try {
+        $archive = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create)
+
+        foreach ($path in $global:TakeState.LockArtifact.Keys) {
+            $writer = [System.IO.StreamWriter]::new($archive.CreateEntry($path).Open())
+            $writer.Write($global:TakeState.LockArtifact[$path])
+            $writer.Dispose()
+        }
+
+        $archive.Dispose()
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
 # The taker's run against a repository whose state the arguments give, with what it printed, its exit code and the calls
 # it made.
 function Invoke-Taker {
@@ -137,6 +172,8 @@ function Invoke-Taker {
         [AllowNull()] [object] $GlobalJson = $pinnedJson,
         [System.Collections.IDictionary] $OtherFiles = @{},
         [bool] $Truncated = $false,
+        [string[]] $Locks = @(),
+        [System.Collections.IDictionary] $LockArtifact = $null,
         [hashtable] $Branches = @{},
         [hashtable] $Commits = @{},
         [string[]] $RunStates = @('success'),
@@ -161,6 +198,10 @@ function Invoke-Taker {
         ReleaseWorkflow = $releaseWorkflow
         Files      = $files
         Truncated  = $Truncated
+        Locks      = $Locks
+        LockArtifact = $LockArtifact
+        LastTree   = @()
+        Downloads  = [System.Collections.Generic.List[object]]::new()
         Branches   = $Branches
         Commits    = $Commits
         RunStates  = [System.Collections.Generic.Queue[string]]::new([string[]] $RunStates)
@@ -289,6 +330,10 @@ $cases = [ordered]@{
             @{ Step = 'Wait'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'in_progress'; conclusion = $null }; CommittedAt = $old } }
             @{ Step = 'Land'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'success' } } }
             @{ Step = 'Failed'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'cancelled' } } }
+            @{ Step = 'Relock'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'failure' }; MovedLocks = $true } }
+            @{ Step = 'Failed'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'failure' }; MovedLocks = $true; CarriesLocks = $true } }
+            @{ Step = 'Land'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'success' }; MovedLocks = $true } }
+            @{ Step = 'Rebuild'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $false; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'failure' }; MovedLocks = $true } }
         )
 
         foreach ($case in $steps) {
@@ -354,6 +399,113 @@ $cases = [ordered]@{
         if ($result.ExitCode -ne 0) { "the taker failed: $($result.Log -join ' | ')" }
         if (-not $rebuilt -or $rebuilt.Body['sha'] -cne 'take1' -or -not $rebuilt.Body['force']) { 'the branch wasn''t moved to the commit made again' }
         if ($result.State.Dev -cne 'take1') { "dev is at $($result.State.Dev), where the run on the commit made again passed" }
+    }
+
+    'the taker makes its commit again with the lock files the full workflow kept, and lands it once the run passes' = {
+        $lock = "{`n  `"version`": 2,`n  `"dependencies`": {}`n}`n"
+        $result = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'take0' } -Commits @{ 'take0' = @{ Author = $bot; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.ToString('o'); Files = @('global.json') } } `
+            -RunStates 'failure', 'success' -Locks 'src/Web/packages.lock.json', 'src/Lib/packages.lock.json' -LockArtifact @{ 'src/Web/packages.lock.json' = $lock }
+        $tree = @($result.Writes | Where-Object { $_.Path -like '*/git/trees' }) | Select-Object -First 1
+        $entries = @(if ($tree) { $tree.Body['tree'] })
+        $relocked = @($result.Writes | Where-Object { $_.Method -eq 'PATCH' -and $_.Path -like '*/git/refs/heads/integration/sdk-11.0.102' }) | Select-Object -First 1
+
+        if ($result.ExitCode -ne 0) { "the taker failed: $($result.Log -join ' | ')" }
+        if ((@($entries | ForEach-Object { $_['path'] }) -join ',') -cne 'global.json,src/Web/packages.lock.json') { "the commit made again changed $(@($entries | ForEach-Object { $_['path'] }) -join ', ')" }
+        if (@($entries | Where-Object { $_['path'] -ceq 'src/Web/packages.lock.json' -and $_['content'] -ceq $lock -and $_['mode'] -ceq '100644' }).Count -ne 1) { 'the commit made again didn''t carry the lock file as the artifact held it' }
+        if (-not $relocked -or $relocked.Body['sha'] -cne 'take1' -or -not $relocked.Body['force']) { 'the branch wasn''t moved to the commit carrying the lock file' }
+        if ($result.State.Dev -cne 'take1') { "dev is at $($result.State.Dev), where the run on the commit carrying the lock file passed" }
+        if ($result.State.Downloads.Count -ne 1 -or -not $result.State.Downloads[0].Authorized -or $result.State.Downloads[0].Uri -notlike '*/actions/artifacts/7/zip') { 'the artifact wasn''t downloaded once, with the token' }
+        if (@(Get-ChildItem -Path (Join-Path $root '.sandbox') -Filter 'take-sdk-*' -ErrorAction SilentlyContinue).Count -gt 0) { 'the artifact''s download was left in .sandbox' }
+        if ($result.Summary -cne 'Read 1 repository: 1 commit made, 1 landed, 0 still running, 0 failed, 0 taken by hand.') { "the summary read: $($result.Summary)" }
+    }
+
+    'the taker leaves a failed run whose commit carries its lock files, and commits nothing from an artifact holding anything but dev''s lock files' = {
+        $lock = "{ `"version`": 2 }"
+        $branch = @{ 'integration/sdk-11.0.102' = 'take0' }
+        $commitOf = { param($Files) @{ 'take0' = @{ Author = $bot; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.ToString('o'); Files = $Files } } }
+        $locks = @('src/Web/packages.lock.json')
+        $carried = Invoke-Taker -Branches $branch -Commits (& $commitOf @('global.json', 'src/Web/packages.lock.json')) -RunStates 'failure' -Locks $locks -LockArtifact @{ 'src/Web/packages.lock.json' = $lock }
+
+        if ($carried.ExitCode -ne 0 -or $carried.Writes.Count -ne 0 -or $carried.Summary -notmatch '1 failed') { "a failed run whose commit carries its lock files wasn't left: $($carried.Summary)" }
+
+        foreach ($case in @(
+                @{ Name = 'a file beside the lock'; Artifact = [ordered]@{ 'src/Web/packages.lock.json' = $lock; 'src/Web/Directory.Build.targets' = '<Project />' } }
+                @{ Name = 'a lock file dev doesn''t hold'; Artifact = @{ 'src/New/packages.lock.json' = $lock } }
+                @{ Name = 'a path outside the archive''s folder'; Artifact = @{ '../packages.lock.json' = $lock } }
+                @{ Name = 'nothing'; Artifact = @{} }
+            )) {
+            $result = Invoke-Taker -Branches $branch -Commits (& $commitOf @('global.json')) -RunStates 'failure' -Locks $locks -LockArtifact $case.Artifact
+
+            if ($result.ExitCode -eq 0 -or $result.Writes.Count -ne 0 -or $result.Summary -notmatch '1 unread') { "an artifact holding $($case.Name) wasn't refused: $($result.Summary)" }
+            if (@($result.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { "the refusal of an artifact holding $($case.Name) named the repository" }
+        }
+
+        if (Test-Path -LiteralPath (Join-Path $root '.sandbox' 'packages.lock.json')) { 'an archive''s path outside its folder was written' }
+        if (@(Get-ChildItem -Path (Join-Path $root '.sandbox') -Filter 'take-sdk-*' -ErrorAction SilentlyContinue).Count -gt 0) { 'a refused artifact''s download was left in .sandbox' }
+    }
+
+    'on an SDK taker''s branch, the lock files a restore moves are saved at their paths, and on any other branch nothing is restored' = {
+        $repository = Join-Path $root '.sandbox' "taker-tests-$([guid]::NewGuid().ToString('N'))"
+        $saved = "$repository-saved"
+        $outputs = "$repository-outputs.txt"
+        $savedOutput = $env:GITHUB_OUTPUT
+        $global:SdkLockRoot = $repository
+        $global:SdkLockCalls = [System.Collections.Generic.List[string]]::new()
+        $global:SdkLockExit = 0
+        $global:SdkLockMoves = @{ 'src/Web/packages.lock.json' = 'web, moved'; '.config/packages.lock.json' = 'tools, moved'; 'README.md' = 'moved'; 'new/packages.lock.json' = 'untracked' }
+
+        # The dotnet command, writing each file SdkLockMoves names as a restore would.
+        function global:dotnet {
+            $global:SdkLockCalls.Add($args -join ' ')
+
+            foreach ($path in $global:SdkLockMoves.Keys) {
+                $full = Join-Path $global:SdkLockRoot $path
+                $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full)
+                [System.IO.File]::WriteAllText($full, $global:SdkLockMoves[$path])
+            }
+
+            $global:LASTEXITCODE = $global:SdkLockExit
+        }
+
+        try {
+            foreach ($path in 'src/Web/packages.lock.json', 'src/Lib/packages.lock.json', '.config/packages.lock.json', 'README.md') {
+                $full = Join-Path $repository $path
+                $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full)
+                [System.IO.File]::WriteAllText($full, "$path, as committed")
+            }
+
+            $null = git -C $repository init --quiet
+            $null = git -C $repository add -A
+            $null = git -C $repository -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit --quiet -m 'Add the project'
+            $env:GITHUB_OUTPUT = $outputs
+            $null = & (Join-Path $root 'actions' 'sdk-locks' 'Save-SdkLock.ps1') -Root $repository -Ref 'refs/heads/integration/sdk-11.0.102' -Restore 'src/Web', 'src/Lib' -Directory $saved 6>$null
+            $copies = @(if (Test-Path -LiteralPath $saved) { Get-ChildItem -LiteralPath $saved -Recurse -File -Force | ForEach-Object { [System.IO.Path]::GetRelativePath($saved, $_.FullName).Replace('\', '/') } | Sort-Object })
+            $written = @(Get-Content -LiteralPath $outputs)
+
+            if ($global:SdkLockCalls.Count -ne 2 -or @($global:SdkLockCalls | Where-Object { $_ -notmatch '^restore .+src.(Web|Lib) --force-evaluate -p:RestoreLockedMode=false$' }).Count -gt 0) { "the restores ran as $($global:SdkLockCalls -join ' | ')" }
+            if (($copies -join ',') -cne '.config/packages.lock.json,src/Web/packages.lock.json') { "the files saved were $($copies -join ', ')" }
+            if ((Test-Path -LiteralPath (Join-Path $saved 'src/Web/packages.lock.json')) -and [System.IO.File]::ReadAllText((Join-Path $saved 'src/Web/packages.lock.json')) -cne 'web, moved') { 'a saved lock file isn''t as the restore wrote it' }
+            if (($written -join ',') -cne "moved=2,directory=$saved") { "the step's outputs read $($written -join ', ')" }
+
+            $global:SdkLockCalls.Clear()
+            Remove-Item -LiteralPath $outputs -Force
+            $null = & (Join-Path $root 'actions' 'sdk-locks' 'Save-SdkLock.ps1') -Root $repository -Ref 'refs/heads/integration/main' -Restore '.' -Directory $saved 6>$null
+
+            if ($global:SdkLockCalls.Count -ne 0) { 'a branch other than an SDK taker''s was restored' }
+            if (@(Get-Content -LiteralPath $outputs)[0] -cne 'moved=0') { "another branch's outputs read $(@(Get-Content -LiteralPath $outputs) -join ', ')" }
+
+            $global:SdkLockExit = 1
+            $refusal = try { $null = & (Join-Path $root 'actions' 'sdk-locks' 'Save-SdkLock.ps1') -Root $repository -Ref 'refs/heads/integration/sdk-11.0.102' -Restore 'src/Web' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
+
+            if ($refusal -notmatch 'dotnet restore src/Web exited with 1') { "a failed restore wasn't told: $refusal" }
+        }
+        finally {
+            $env:GITHUB_OUTPUT = $savedOutput
+            Remove-Item -Path Function:\dotnet -ErrorAction SilentlyContinue
+            Remove-Variable -Name SdkLockRoot, SdkLockCalls, SdkLockExit, SdkLockMoves -Scope Global -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $repository, $saved -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $outputs -Force -ErrorAction SilentlyContinue
+        }
     }
 
     'the taker leaves dev where the full workflow failed, and a branch it didn''t make' = {
@@ -425,6 +577,6 @@ try {
     }
 }
 finally {
-    Remove-Item -Path Function:\gh, Function:\Invoke-RestMethod -ErrorAction SilentlyContinue
+    Remove-Item -Path Function:\gh, Function:\Invoke-RestMethod, Function:\Invoke-WebRequest -ErrorAction SilentlyContinue
     Remove-Variable -Name TakeState, TakeFeedVersions, TakeFeedAsked -Scope Global -ErrorAction SilentlyContinue
 }

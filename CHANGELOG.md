@@ -10,6 +10,10 @@ is cut, and reads *Unreleased* until then.
 - Answers request 6: the [SDK taker](README.md#the-sdk-taker) reads every `global.json` on a project's `dev`, at the
   root or in any folder below it, and moves the pin in each that pins a released SDK. Files that pin different
   released versions fail the take.
+- Answers request 7: where an SDK patch moves a project's lock files, the new
+  [`actions/sdk-locks`](actions/sdk-locks/action.yml) in the project's full workflow keeps the moved lock files and
+  fails the run on the taker's branch, and the [SDK taker](README.md#the-sdk-taker) makes its commit again with them.
+  A project that keeps lock files adds the action to one job of its full workflow, before its locked restore.
 - The [SDK taker](README.md#the-sdk-taker) asks a project's CI to install exactly the pinned SDK, into a folder of the
   run's own. `actions/setup-dotnet` given `global.json` installs the feature band's newest patch where `rollForward`
   is `latestPatch`, so a project that sets up its SDK that way moves to reading the pin and passing it as

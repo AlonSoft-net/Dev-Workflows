@@ -165,8 +165,8 @@ A machine keeps what Dev Workflows needs beside its projects in one folder under
 ## The checks
 
 Dev Workflows ships the step that works out what a change reaches, the documents' check, the daily build, the
-nightly run's issues, the promotion check, the release check, and the steps that attach and publish a release's
-packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev Workflows release it
+nightly run's issues, the step that finds the lock files an SDK patch moves, the promotion check, the release check,
+and the steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev Workflows release it
 follows, with the version in a comment beside it:
 
 ```yaml
@@ -179,6 +179,7 @@ follows, with the version in a comment beside it:
 | [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links and anchors resolve, in folders whose names start with a dot too, and each link into the repository: at the release given or at a branch it names, `main` by default, as the commit checked holds it, and at a tag or a commit as the repository's history holds it. A document in a folder it names as pinned links at that release alone |
 | [`actions/daily-build`](actions/daily-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [daily build](docs/versions.md#daily), `X.Y.Z-daily.YYYYMMDD.N` with `N` the run's number, with the project's own pack command, refuses a package at any other version, and publishes the build to the owner's GitHub feed alone, reporting a package the feed already held as skipped and a run that published nothing new as such |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it, naming the commit of `dev` that failed and the run, as [the nightly run](docs/verification.md#the-nightly-run) does |
+| [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, of a project that keeps lock files and takes its SDK patches through the [SDK taker](#the-sdk-taker), once the SDK is installed and before the locked restore | On the taker's branch `integration/sdk-<version>`, restores each project or solution it's given as `restore`, the root by default, out of locked mode and evaluating every package afresh. Where that moves a lock file the repository tracks, it keeps the moved lock files as the artifact `sdk-locks`, at their paths, and fails the run, so the taker makes its commit again with them. On any other branch it does nothing |
 | [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |
@@ -331,12 +332,16 @@ one to move can't be told.
 2. **The project's full workflow runs there,** as on any
    [integration branch](docs/agents.md#landing-several-agents-work): the workflow the release workflow's release check
    names as its `gate-workflow`.
-3. **Once that run passes, `dev` fast-forwards to the commit,** and the branch is removed, as
+3. **Where the patch moves a lock file,** [`actions/sdk-locks`](actions/sdk-locks/action.yml) in that workflow keeps
+   the moved lock files as the artifact `sdk-locks` and fails the run. The commit is made again on `dev`'s tip with
+   them, and the run repeats.
+4. **Once that run passes, `dev` fast-forwards to the commit,** and the branch is removed, as
    `Complete-IntegrationBranch` lands an integration branch. Where `dev` moved meanwhile, the commit is made again on
    `dev`'s tip, and the run repeats.
 
-A run that doesn't pass leaves `dev` and the branch as they are, and the [CI watcher](#the-ci-watcher) reports it in
-the project's repository. A branch of that name whose commit the taker didn't make is a take by hand, which it leaves
+Any other run that doesn't pass leaves `dev` and the branch as they are, and the [CI watcher](#the-ci-watcher) reports
+it in the project's repository: one whose commit carries lock files already, too. An artifact `sdk-locks` holding
+anything but lock files `dev` holds, at the same paths, fails the take. A branch of that name whose commit the taker didn't make is a take by hand, which it leaves
 alone, and it removes its own branches of every other version, which a newer patch or a take by hand superseded. It
 waits up to 90 minutes for a run, and its next run reads one still going. A pin of a preview SDK is left as it is,
 since moving from a preview is a take of its own.
@@ -350,11 +355,16 @@ A project takes its patches this way once:
   where `rollForward` is `latestPatch`, so CI would build with a patch no commit chose, and the taker's run would try
   nothing CI hadn't already used;
 - **its full workflow runs on a push to `integration/**`,** as the integration run does;
+- **where it keeps lock files,** its full workflow runs `actions/sdk-locks` in one job, once the SDK is installed and
+  before the project restores in locked mode, since a patch can move a lock: the web SDK's assets package follows the
+  runtime patch the SDK carries;
 - **the taker's App is installed on its repository,** and bypasses each ruleset that asks `dev` for a pull request:
   the [rulesets command](#the-rulesets-command) checks this with `-TakerApp`. The App needs no bypass of the gate,
   since the commit it lands passed the gate in its integration run.
 
-A workflow installs the pin as `actions/setup-dotnet`'s `dotnet-version`, read from `global.json`:
+A full workflow's job installs the pin as `actions/setup-dotnet`'s `dotnet-version`, read from `global.json`, and
+finds the lock files a patch moves, before its locked restore. On any branch other than the taker's, `actions/sdk-locks`
+does nothing:
 
 ```yaml
 - name: Read the SDK pin
@@ -367,6 +377,10 @@ A workflow installs the pin as `actions/setup-dotnet`'s `dotnet-version`, read f
     DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
   with:
     dotnet-version: ${{ steps.pin.outputs.version }}
+
+- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-preview.15
+  with:
+    restore: MyProject.slnx
 ```
 
 The taker writes with a GitHub App of its own, which the maintainer sets up once:

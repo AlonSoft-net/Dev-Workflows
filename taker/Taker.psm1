@@ -43,8 +43,8 @@ function Get-SdkPinSet {
     $versions = @($pinning | ForEach-Object { Get-SdkPin -Text $_.Text } | Sort-Object -Unique)
 
     if ($versions.Count -gt 1) {
-        $listed = $versions -join ', '
-        throw "$($pinning.Count) global.json files pin $($versions.Count) different released SDKs, $listed, so the one to move can't be told."
+        $pins = "$($pinning.Count) global.json files pin $($versions.Count) different released SDKs, $($versions -join ', ')"
+        throw "$pins, so the one to move can't be told."
     }
 
     [pscustomobject]@{ Pinned = $versions[0]; Files = $pinning }
@@ -139,6 +139,8 @@ function Set-SdkPin {
 # - Rebuild: its branch doesn't hold dev's tip, so it makes the commit again on dev's tip, and the run repeats.
 # - Wait: the full workflow hasn't finished on the branch's tip.
 # - Land: the full workflow passed there, so dev fast-forwards to it.
+# - Relock: the full workflow didn't pass there and kept the lock files the patch moves, which the branch's commit
+#   doesn't carry, so it makes the commit again on dev's tip with them, and the run repeats.
 # - Failed: the full workflow didn't pass there.
 # - NeverStarted: the full workflow hasn't run on a commit made more than an hour ago.
 # - NotOwn: the branch's commit isn't the taker's, so it's someone's take by hand.
@@ -148,6 +150,8 @@ function Get-SdkTakeStep {
         [bool] $IsOwnBranch,
         [bool] $HoldsDev,
         [AllowNull()] [object] $Run,
+        [bool] $MovedLocks,
+        [bool] $CarriesLocks,
         [AllowNull()] [object] $CommittedAt,
         [Parameter(Mandatory)] [datetimeoffset] $Now
     )
@@ -178,6 +182,10 @@ function Get-SdkTakeStep {
 
     if ($Run.conclusion -ceq 'success') {
         return 'Land'
+    }
+
+    if ($MovedLocks -and -not $CarriesLocks) {
+        return 'Relock'
     }
 
     'Failed'
@@ -215,4 +223,5 @@ function Format-TakeSummary {
     "Read $RepositoryCount $(if ($RepositoryCount -eq 1) { 'repository' } else { 'repositories' }): $($parts -join ', ')."
 }
 
-Export-ModuleMember -Function Get-SdkPin, Get-SdkPinSet, Get-FeedSdkVersion, Select-SdkPatch, Set-SdkPin, Get-SdkTakeStep, Format-TakeSummary
+Export-ModuleMember -Function Get-SdkPin, Get-SdkPinSet, Get-FeedSdkVersion, Select-SdkPatch, Set-SdkPin, Get-SdkTakeStep,
+    Format-TakeSummary

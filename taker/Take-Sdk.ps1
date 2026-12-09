@@ -13,11 +13,14 @@ Select-SdkPatch does. Files that pin different released versions fail the reposi
 than the pin, the taker takes it through the branch integration/sdk-<version>:
 
 - It makes the commit "build: take the .NET SDK <version>", which moves the pin in each of those files and changes
-  nothing else, on dev's tip through GitHub's API, which signs it, and creates the branch at it. The push runs the project's full workflow there, the one the release
-  workflow's release check names.
+  nothing else, on dev's tip through GitHub's API, which signs it, and creates the branch at it. The push runs the
+  project's full workflow there, the one the release workflow's release check names.
 - Once that run passes, it fast-forwards dev to the commit and removes the branch. Where dev moved meanwhile, it makes
   the commit again on dev's tip, and the run repeats.
-- A run that doesn't pass leaves dev and the branch as they are, for the CI watcher to report.
+- Where the run failed having kept the lock files the patch moves, as the artifact sdk-locks that actions/sdk-locks
+  keeps, and the branch's commit carries no lock file, it makes the commit again on dev's tip with them, and the run
+  repeats.
+- Any other run that doesn't pass leaves dev and the branch as they are, for the CI watcher to report.
 - A branch of that name whose commit it didn't make is someone's take by hand, which it leaves alone. It removes its own
   branches of every other version, which a newer patch or a take by hand superseded.
 
@@ -68,6 +71,7 @@ if (-not $env:GH_TOKEN) {
 }
 
 $branchPrefix = 'integration/sdk-'
+$lockArtifact = 'sdk-locks'
 $bot = "$($AppSlug)[bot]"
 $sandbox = Join-Path $PSScriptRoot '..' '.sandbox'
 
@@ -113,8 +117,8 @@ function Get-FullWorkflow {
     $inputs['gate-workflow']
 }
 
-# Each global.json in a tree, at any depth, with its Path, Mode and Text.
-function Get-GlobalJsonFile {
+# Each entry of a tree, at any depth.
+function Get-TreeEntry {
     param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $Tree)
 
     $listing = Invoke-GitHubApi -Path "repos/$Repository/git/trees/$($Tree)?recursive=1"
@@ -123,27 +127,84 @@ function Get-GlobalJsonFile {
         throw "dev's tree is too large for GitHub to list whole, so its global.json files can't all be found."
     }
 
-    foreach ($entry in @($listing.tree)) {
-        if ($entry.type -ceq 'blob' -and $entry.path -cmatch '(^|/)global\.json$') {
-            $blob = Invoke-GitHubApi -Path "repos/$Repository/git/blobs/$($entry.sha)"
-            [pscustomobject]@{ Path = $entry.path; Mode = $entry.mode; Text = ConvertFrom-ContentText -Content $blob.content }
+    @($listing.tree)
+}
+
+# Each global.json among a tree's entries, at any depth, with its Path, Mode and Text.
+function Get-GlobalJsonFile {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entry)
+
+    foreach ($file in $Entry) {
+        if ($file.type -ceq 'blob' -and $file.path -cmatch '(^|/)global\.json$') {
+            $blob = Invoke-GitHubApi -Path "repos/$Repository/git/blobs/$($file.sha)"
+            [pscustomobject]@{ Path = $file.path; Mode = $file.mode; Text = ConvertFrom-ContentText -Content $blob.content }
         }
     }
 }
 
-# The commit taking an SDK version on dev's tip, which moves the pin in each global.json given, made through GitHub's
-# API so GitHub signs it.
+# Each lock file the artifact sdk-locks holds, with its Path, Mode and Text. Every file it holds is a packages.lock.json
+# that dev's tree holds at the same path, or the artifact is refused.
+function Get-MovedLock {
+    param([Parameter(Mandatory)] [object] $Artifact, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entry)
+
+    $held = @{}
+
+    foreach ($file in $Entry) {
+        if ($file.type -ceq 'blob' -and $file.path -cmatch '(^|/)packages\.lock\.json$') {
+            $held[$file.path] = $file.mode
+        }
+    }
+
+    $null = New-Item -ItemType Directory -Force -Path $sandbox
+    $folder = Join-Path $sandbox "take-sdk-$([guid]::NewGuid().ToString('N'))"
+    $archive = "$folder.zip"
+
+    try {
+        $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+        $ProgressPreference = 'SilentlyContinue'
+        $null = Invoke-WebRequest -Uri $Artifact.archive_download_url -Headers $headers -OutFile $archive
+        Add-Type -AssemblyName System.IO.Compression.ZipFile
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $folder)
+        $files = @(foreach ($file in Get-ChildItem -LiteralPath $folder -Recurse -File -Force) {
+                $path = [System.IO.Path]::GetRelativePath($folder, $file.FullName).Replace('\', '/')
+                [pscustomobject]@{ Path = $path; FullName = $file.FullName }
+            })
+        $strangers = @($files | Where-Object { -not $held.ContainsKey($_.Path) })
+
+        if ($files.Count -eq 0 -or $strangers.Count -gt 0) {
+            $counts = "$($files.Count) files, $($strangers.Count) of them no lock file dev holds"
+            throw "The artifact $lockArtifact holds $counts, so the taker commits none of them."
+        }
+
+        $encoding = [System.Text.UTF8Encoding]::new($false, $true)
+
+        foreach ($file in $files) {
+            $text = $encoding.GetString([System.IO.File]::ReadAllBytes($file.FullName))
+            [pscustomobject]@{ Path = $file.Path; Mode = $held[$file.Path]; Text = $text }
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# The commit taking an SDK version on dev's tip, which moves the pin in each global.json given and carries each lock
+# file given, made through GitHub's API so GitHub signs it.
 function New-TakeCommit {
     param(
         [Parameter(Mandatory)] [string] $Repository,
         [Parameter(Mandatory)] [string] $DevCommit,
         [Parameter(Mandatory)] [string] $DevTree,
         [Parameter(Mandatory)] [object[]] $PinFile,
+        [AllowEmptyCollection()] [object[]] $LockFile = @(),
         [Parameter(Mandatory)] [string] $Version
     )
 
     $entries = @(foreach ($file in $PinFile) {
             @{ path = $file.Path; mode = $file.Mode; type = 'blob'; content = (Set-SdkPin -Text $file.Text -Version $Version) }
+        }) + @(foreach ($file in $LockFile) {
+            @{ path = $file.Path; mode = $file.Mode; type = 'blob'; content = $file.Text }
         })
     $tree = Invoke-GitHubApi -Path "repos/$Repository/git/trees" -Method POST -Body @{ base_tree = $DevTree; tree = $entries }
     $commit = Invoke-GitHubApi -Path "repos/$Repository/git/commits" -Method POST -Body @{
@@ -173,7 +234,8 @@ function Invoke-TakePass {
 
     $devCommit = $dev.object.sha
     $devTree = (Invoke-GitHubApi -Path "repos/$Repository/git/commits/$devCommit").tree.sha
-    $pins = Get-SdkPinSet -File @(Get-GlobalJsonFile -Repository $Repository -Tree $devTree)
+    $entries = @(Get-TreeEntry -Repository $Repository -Tree $devTree)
+    $pins = Get-SdkPinSet -File @(Get-GlobalJsonFile -Repository $Repository -Entry $entries)
     $newest = $null
 
     if ($pins -and $pins.Pinned -match '^(?<channel>\d+\.\d+)\.\d{3}$') {
@@ -208,9 +270,18 @@ function Invoke-TakePass {
             Select-Object -First 1
     }
 
+    $artifact = $null
+
+    if ($run -and $run.status -ceq 'completed' -and $run.conclusion -cne 'success') {
+        $kept = Invoke-GitHubApi -Path "repos/$Repository/actions/runs/$($run.id)/artifacts?name=$lockArtifact"
+        $artifact = @($kept.artifacts) | Where-Object { $_.name -ceq $lockArtifact -and -not $_.expired } | Select-Object -First 1
+    }
+
+    $changed = if ($tip -and $tip.PSObject.Properties['files']) { @($tip.files) } else { @() }
+    $carriesLocks = @($changed | Where-Object { "$($_.filename)" -cmatch '(^|/)packages\.lock\.json$' }).Count -gt 0
     $committedAt = if ($tip) { $tip.commit.committer.date } else { $null }
-    $step = Get-SdkTakeStep -BranchExists ($null -ne $ref) -IsOwnBranch $isOwn -HoldsDev $holdsDev -Run $run -CommittedAt $committedAt `
-        -Now ([datetimeoffset]::UtcNow)
+    $step = Get-SdkTakeStep -BranchExists ($null -ne $ref) -IsOwnBranch $isOwn -HoldsDev $holdsDev -Run $run `
+        -MovedLocks ($null -ne $artifact) -CarriesLocks $carriesLocks -CommittedAt $committedAt -Now ([datetimeoffset]::UtcNow)
 
     switch ($step) {
         'Start' {
@@ -220,6 +291,13 @@ function Invoke-TakePass {
         }
         'Rebuild' {
             $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -DevTree $devTree -PinFile $pins.Files -Version $newest
+            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branch" -Method PATCH -Body @{ sha = $commit; force = $true }
+            return 'Started'
+        }
+        'Relock' {
+            $locks = @(Get-MovedLock -Artifact $artifact -Entry $entries)
+            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -DevTree $devTree -PinFile $pins.Files -LockFile $locks `
+                -Version $newest
             $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branch" -Method PATCH -Body @{ sha = $commit; force = $true }
             return 'Started'
         }
