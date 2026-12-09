@@ -363,14 +363,17 @@ A project takes its patches this way once:
   since the commit it lands passed the gate in its integration run.
 
 A full workflow's job installs the pin as `actions/setup-dotnet`'s `dotnet-version`, read from `global.json`, and
-finds the lock files a patch moves, before its locked restore. On any branch other than the taker's, `actions/sdk-locks`
-does nothing:
+finds the lock files a patch moves, before its locked restore. The pin is read into a variable of its own, so a pin
+`jq` can't read fails the step: under `bash -e`, a command that fails inside another command's arguments, as in
+`echo "version=$(jq ...)"`, doesn't. On any branch other than the taker's, `actions/sdk-locks` does nothing:
 
 ```yaml
 - name: Read the SDK pin
   id: pin
   shell: bash
-  run: echo "version=$(jq -er .sdk.version global.json)" >> "$GITHUB_OUTPUT"
+  run: |
+    version=$(jq -er .sdk.version global.json)
+    echo "version=$version" >> "$GITHUB_OUTPUT"
 
 - uses: actions/setup-dotnet@<full commit SHA> # v6.1.0
   env:

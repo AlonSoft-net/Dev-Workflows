@@ -11,6 +11,9 @@ is cut, and reads *Unreleased* until then.
   [`actions/sdk-locks`](actions/sdk-locks/action.yml) takes the repository's checkout as `path`, as `actions/checkout`
   takes it, the workspace's root by default. Its `restore` targets are relative to that checkout, and a checkout that
   isn't a repository fails before anything is restored.
+- The [SDK taker](README.md#the-sdk-taker)'s example reads the SDK pin into a variable of its own, so a pin `jq` can't
+  read fails the step. A workflow that took the example from `1.0.0-preview.15`, which wrote `version=null` and went
+  on, moves the read out of `echo`'s arguments, as the README shows.
 
 ## `1.0.0-preview.15`
 
