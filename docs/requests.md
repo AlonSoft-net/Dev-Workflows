@@ -14,10 +14,12 @@ change is the producer.
 - **The producer never names a private consumer in anything public:** its record, its changelog and its commits say
   what a request needs, never who asked for it.
 - **A producer's known consumers declare themselves:** each project on the maintainer's machine whose own
-  instructions, such as its `CLAUDE.md`, name the producer's release it follows, as each project following Dev
-  Workflows names that release, and each project with an open request in the producer's record. A package reference
-  alone declares nothing. A private consumer's declaration stays in its own repository, so no public record names it.
-  Asking before building a change and pre-testing a candidate reach those consumers alone.
+  instructions, such as its `CLAUDE.md`, say that it takes the producer's releases, and each project with an open
+  request in the producer's record. The instructions name the producer, and the version stays where the project pins
+  it: a project following Dev Workflows names the release in its `CLAUDE.md`, and one taking a package can point to
+  the file that pins it. A package reference alone declares nothing. A private consumer's declaration stays in its own
+  repository, so no public record names it. Asking before building a change and pre-testing a candidate reach those
+  consumers alone.
 - **The producer asks the known consumers a change reaches before building it:** how each uses what the change
   touches, its layout, its configuration and the cases it runs, so the design covers each of them.
 - **The producer answers with the release that carries the change,** and tells the consumer once that release is
