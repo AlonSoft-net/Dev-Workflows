@@ -26,12 +26,13 @@ working around it in silence.
 ## Answering a request
 
 1. **Record it** in the producer's record of requests, under the producer's own number: what's needed, the release
-   the maintainer plans to answer it in, and the release that answers it once one does. The producer's records, changelog and commits say what a request needs,
-   never which consumer asked, where that consumer is private.
+   the maintainer plans to answer it in, and the release that answers it once one does. The producer's records,
+   changelog and commits say what a request needs, never which consumer asked, where that consumer is private.
 2. **Ask the known consumers the change reaches** how each uses what it touches, before designing it: its layout,
-   its configuration, the cases it runs. The known consumers are those the producer's record of requests names, each
-   whose request it holds and each the maintainer names for it. Send the question to each one's session, and design
-   for every answer.
+   its configuration, the cases it runs. The known consumers are each project you can read whose own repository
+   declares that it takes the producer's releases, as a `CLAUDE.md` naming the Dev Workflows release it follows or a
+   package reference naming the producer's package does, and each project with an open request. Send the question to
+   each one's session, and design for every answer.
 3. **Build it** as any change: its design where it needs one, its checks, its changelog line.
 4. **Leave it on `dev` for the release's batch,** where others take the project. The maintainer plans the release
    and decides when its candidate is cut: once the work planned for it has landed, or sooner where a consumer is
@@ -72,6 +73,11 @@ open request it answers, each whose use it breaks, and each other that uses what
      branch afterwards, unmerged. The CI run stands in for the fast gate. Where the consumer's checks hold each pin to
      a release, their failure on the candidate's pin is expected; to run what follows that check, a step after the
      candidate's puts the release's pin back in the runner's copy of the workflow.
+   - **An Action only a release, a promotion or a publication runs,** never started for a test, since its run would
+     release, promote or publish. The consumer runs its script from the candidate's checkout in a mode that only
+     reads, where it has one, such as the release check against the latest release's tag, and checks the inputs its
+     workflow gives against the candidate's `action.yml`. The producer tests the rest on a test repository of its
+     own, and the consumer names what it couldn't test, for the maintainer to decide.
    - **A command or a rule,** from the candidate's checkout. The consumer runs each changed command against its
      repository in a mode that only reads, and reads each changed rule against how it works.
 4. **The consumer answers:** passed, or what failed, with its evidence.

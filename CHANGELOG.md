@@ -37,11 +37,13 @@ is cut, and reads *Unreleased* until then.
   candidate is cut. A project others take releases a batch of changes collected on `dev`, once the work planned for
   it has landed, or sooner where a consumer is blocked with no way around the gap. A project nobody takes is released
   when its maintainer decides.
-- [Requests](docs/requests.md) names a producer's known consumers: those whose requests its record holds, and those
-  the maintainer names for it. The producer asks them before building a change, and each that uses what a candidate
-  changes tests it before it's promoted, within a time the producer gives, until a round finds nothing new. Each
-  tests a candidate the way it takes the producer's releases: a package from a local feed, a GitHub Action pinned at
-  the candidate's commit on a branch of its own, and a command or a rule from the candidate's checkout. The
+- [Requests](docs/requests.md) has a producer's known consumers declare themselves in their own repositories, as a
+  project's `CLAUDE.md` names the Dev Workflows release it follows, beside each project with an open request, so no
+  public record names a private one. The producer asks them before building a change, and each that uses what a
+  candidate changes tests it before it's promoted, within a time the producer gives, until a round finds nothing new.
+  Each tests a candidate the way it takes the producer's releases: a package from a local feed, a GitHub Action pinned
+  at the candidate's commit on a branch of its own, or its script run in a mode that only reads where only a release, a
+  promotion or a publication runs it, and a command or a rule from the candidate's checkout. The
   `dev-workflows-requesting` skill says how.
 
 ## `1.0.0-preview.16`

@@ -13,9 +13,11 @@ change is the producer.
   answers it.
 - **The producer never names a private consumer in anything public:** its record, its changelog and its commits say
   what a request needs, never who asked for it.
-- **A producer's known consumers are those its record of requests names:** each project whose request it holds,
-  and each the maintainer names for it. Asking before building a change and pre-testing a candidate reach those
-  consumers alone.
+- **A producer's known consumers declare themselves:** each project the producer can read that says, in its own
+  repository, that it takes the producer's releases, as a project's `CLAUDE.md` names the Dev Workflows release it
+  follows or its package references name the producer's package, and each project with an open request in the
+  producer's record. A private consumer's declaration stays in its own repository, so no public record names it.
+  Asking before building a change and pre-testing a candidate reach those consumers alone.
 - **The producer asks the known consumers a change reaches before building it:** how each uses what the change
   touches, its layout, its configuration and the cases it runs, so the design covers each of them.
 - **The producer answers with the release that carries the change,** and tells the consumer once that release is
@@ -50,6 +52,10 @@ A consumer tests a candidate the way it takes the producer's releases, and commi
   the candidate's commit in a commit on a branch of its own, runs on that branch the workflows that use what the
   candidate changes, and removes the branch afterwards, unmerged. The CI run is the test. Where the consumer's own
   checks hold each pin to a release, their failure on the candidate's pin is expected.
+- **An Action only a release, a promotion or a publication runs** is never started for a test, since its run would
+  release, promote or publish. The consumer runs its script from the candidate's checkout in a mode that only reads,
+  where it has one, and checks the inputs its workflow gives against the candidate's `action.yml`. The producer tests
+  the rest on a test repository of its own, and a consumer names what it couldn't test, for the maintainer to decide.
 - **A command or a rule,** which a consumer runs or reads from the producer's checkout, is tested from a checkout of
   the candidate the producer names. The consumer runs each changed command against its repository in a mode that
   only reads, and reads each changed rule against how it works.
