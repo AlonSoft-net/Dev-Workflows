@@ -1,6 +1,6 @@
 ---
 name: dev-workflows-requesting
-description: How one project asks another for a change and takes the release that carries it. Filing a numbered request and recording it on both sides, without naming a private consumer in anything public; asking the known consumers a change reaches before building it; answering it with a release that carries a batch; pre-testing a candidate with each known consumer that uses what it changes, the way that consumer takes it, before it's promoted; listing the requests a release answers in its notes; and taking each release exactly pinned and locked, in a commit of its own. Use when a project needs something of another, when answering another project's request, when packing or testing a candidate for a consumer, or when taking another project's release.
+description: How one project asks another for a change and takes the release that carries it. Filing a numbered request and recording it on both sides, without naming a private consumer in anything public; asking the known consumers a change reaches before building it; answering it with a release that carries a batch, at most once a week; pre-testing a candidate with each known consumer that uses what it changes, the way that consumer takes it, before it's promoted; listing the requests a release answers in its notes; and taking a release when it's needed, exactly pinned and locked, in a commit of its own. Use when a project needs something of another, when answering another project's request, when packing or testing a candidate for a consumer, or when taking another project's release.
 ---
 
 # Requesting
@@ -34,13 +34,15 @@ working around it in silence.
    project with an open request; a package reference alone declares nothing. Send the question to each one's session,
    and design for every answer.
 3. **Build it** as any change: its design where it needs one, its checks, its changelog line.
-4. **Leave it on `dev` for the release's batch,** where others take the project. The maintainer plans the release
-   and decides when its candidate is cut: once the work planned for it has landed, or sooner where a consumer is
-   blocked with no way around the gap. A project nobody takes is released when its maintainer decides, for a single
-   fix as for a batch.
+4. **Leave it on `dev` for the release's batch,** where others take the project. The maintainer plans each release,
+   at most once a week, and decides when its candidate is cut: once the work planned for it has landed. Only a
+   security fix, or a consumer blocked with no way around the gap, is released sooner. A project nobody takes is
+   released when its maintainer decides, for a single fix as for a batch.
 5. **List it in the release's changelog entry** by the producer's number, with every breaking change and what replaces
    it.
-6. **Tell the consumer** once the release is published, naming the version.
+6. **Tell the known consumers** once the release is published, naming the version and the consumers it concerns,
+   and why: each whose request it answers, and each it fixes a failure or a security flaw for. The others stay on
+   the release they pin.
 
 ## Pre-testing a candidate
 
@@ -80,15 +82,23 @@ open request it answers, each whose use it breaks, and each other that uses what
      own, and the consumer names what it couldn't test, for the maintainer to decide.
    - **A command or a rule,** from the candidate's checkout. The consumer runs each changed command against its
      repository in a mode that only reads, and reads each changed rule against how it works.
-4. **The consumer answers:** passed, or what failed, with its evidence.
-5. **A failure is fixed on the producer's `dev`,** and the consumer that found it tests the corrected candidate again,
+4. **A new feature is used for real** by at least one consumer that will use it, on the candidate, in the work it's
+   for, the way that consumer takes the producer's releases, such as adopting a new Action on a branch with the
+   candidate's commit pinned. Reading it, or running it in a mode that only reads, tests a fix to an existing
+   feature, never a new one. Where no consumer has used a new feature for real, the maintainer decides whether the
+   release waits for it.
+5. **The consumer answers:** passed, or what failed, with its evidence.
+6. **A failure is fixed on the producer's `dev`,** and the consumer that found it tests the corrected candidate again,
    until a round finds nothing new.
-6. **The maintainer decides what the round leaves open:** a consumer that hasn't answered by the time given is named
+7. **The maintainer decides what the round leaves open:** a consumer that hasn't answered by the time given is named
    to the maintainer, who decides whether the candidate waits for it, and a finding the producer disputes goes to the
    maintainer with the producer's reasoning.
 
 ## Taking a release
 
+- **Take a release when the project needs it:** where it answers the project's request, fixes a failure it meets or
+  a security flaw in what it uses, or carries a change it's about to use. Otherwise stay on the pinned release, and
+  once one is needed, move to the newest, migrating as each entry from the pin to that release says.
 - **Pin exactly and restore locked:** one exact version of each of another project's releases, restored from a lock
   file, so a lock out of step with what's declared fails the restore. Never a floating version or a range.
 - **Take each release in a commit of its own,** between pieces of work, never inside a feature, with its own checks:

@@ -41,6 +41,12 @@ until a round finds nothing new. A consumer that hasn't answered by the time giv
 decides whether the candidate waits for it, and a finding the producer disputes goes to the maintainer with the
 producer's reasoning.
 
+A new feature, such as a new Action, a new input or a new behavior of a command, is used for real before it's
+released. At least one consumer that will use it runs it on the candidate, in the work it's for, the way that
+consumer takes the producer's releases, such as adopting a new Action on a branch with the candidate's commit
+pinned. Reading it, or running it in a mode that only reads, tests a fix to an existing feature, never a new one.
+Where no consumer has used a new feature for real, the maintainer decides whether the release waits for it.
+
 A consumer tests a candidate the way it takes the producer's releases, and commits none of it to its own line:
 
 - **A package** is packed by the producer into a local feed, a folder on the machine. The consumer runs its
@@ -69,8 +75,16 @@ from each change that breaks what the release before it allowed, as
 [the release record](releases.md#the-release-record) sets out. A consumer's move to the release follows from its
 notes.
 
+The producer tells its known consumers once a release is published, naming the consumers it concerns and why: each
+whose request it answers, and each it fixes a failure or a security flaw for. The others stay on the release they
+pin.
+
 ## Taking a release
 
+- **A consumer takes a release when it needs it:** where the release answers its request, fixes a failure it meets
+  or a security flaw in what it uses, or carries a change it's about to use. Otherwise it stays on the release it
+  pins, and once it needs one, it moves to the newest release, migrating as each entry from its pin to that
+  release says.
 - **A consumer pins exactly and restores locked.** It depends on each release of another project at one exact
   version, restored from a lock file, so a lock out of step with what's declared fails the restore. A release
   reaches a consumer only by a commit that names it.

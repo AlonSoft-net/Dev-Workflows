@@ -7,6 +7,12 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- [Releases](docs/releases.md#when-a-release-is-cut) go out at most once a week, a batch of what collected on `dev`, and
+  only a security fix or a consumer blocked with no way around the gap goes out sooner. A consumer takes a release when
+  it needs it, and the release's notice names the consumers it concerns, as
+  [Requests](docs/requests.md#taking-a-release) sets out. A new feature is used for real by a consumer on the candidate
+  before it's released. The `dev-workflows-requesting` skill says how.
+
 ## `1.0.0-preview.17`
 
 *December 9, 2026*
