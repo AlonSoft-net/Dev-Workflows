@@ -3,6 +3,17 @@
 The requests other projects filed with Dev Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev Workflows' number, with what was needed and the release that answers it.
 
+## 5. Each new .NET SDK patch reaches `dev` through an integration run
+
+*Open*
+
+- **Needed:** a project that pins its .NET SDK exactly in `global.json` stops building on a machine that takes
+  Microsoft's updates, since a new patch replaces the one before it within its feature band. Once a day, for each such
+  project, a scheduled workflow reads Microsoft's release feed for the pinned channel. Where a newer patch of the
+  pinned feature band exists, it commits the bump on an integration branch of its own, lets the project's full
+  workflow run there, and fast-forwards `dev` once that run passes. A run that fails leaves `dev` alone and is
+  reported as the CI watcher reports a failed run.
+
 ## 4. `Start-VisibleRun` records the command's own exit code
 
 *Answered in `1.0.0-preview.12`*
