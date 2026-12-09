@@ -867,6 +867,29 @@ function Get-RulesetDefinition {
     }
 }
 
+# Whether a ruleset as GitHub holds it asks dev for a pull request: it's an active branch ruleset with a pull_request
+# rule, and its refs take in refs/heads/dev, ~ALL taking in every branch and ~DEFAULT_BRANCH the repository's default.
+function Test-PullRequestToDev {
+    param([Parameter(Mandatory)] [object] $Ruleset, [string] $DefaultBranch = '')
+
+    $held = $Ruleset | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+
+    if ("$($held['target'])" -cne 'branch' -or "$($held['enforcement'])" -cne 'active' -or
+        @($held['rules'] | Where-Object { $_ -and $_['type'] -ceq 'pull_request' }).Count -eq 0) {
+        return $false
+    }
+
+    $refs = if ($held['conditions'] -and $held['conditions']['ref_name']) { $held['conditions']['ref_name'] } else { @{} }
+    $takesIn = {
+        param($Ref)
+        $Ref -ceq '~ALL' -or ($Ref -ceq '~DEFAULT_BRANCH' -and $DefaultBranch -ceq 'dev') -or
+        ($Ref -notlike '~*' -and (Test-BranchPattern -Branch 'refs/heads/dev' -Pattern $Ref))
+    }
+
+    @($refs['include'] | Where-Object { $_ -and (& $takesIn $_) }).Count -gt 0 -and
+    @($refs['exclude'] | Where-Object { $_ -and (& $takesIn $_) }).Count -eq 0
+}
+
 # A ruleset's refs, rules and bypass in a line, as a report names them.
 function Format-RulesetSummary {
     param([Parameter(Mandatory)] [System.Collections.IDictionary] $Ruleset)
@@ -1927,4 +1950,5 @@ Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubAp
     Get-ReleaseStep, Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult,
     Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine,
     Read-ReachPart, Test-BranchPattern, Find-ReachBase, Find-EarlierCheck, Test-InfrastructureFailure, Get-ChangedFile,
-    Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset, Test-DocumentLink, Get-DailyVersion, Test-DailyPackage, Test-LineVersion
+    Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset, Test-PullRequestToDev, Test-DocumentLink,
+    Get-DailyVersion, Test-DailyPackage, Test-LineVersion

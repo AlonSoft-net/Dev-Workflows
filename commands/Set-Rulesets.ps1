@@ -17,8 +17,14 @@ is written, and so is what -Apply makes of it:
 - It differs: each difference is named, and -Apply updates the repository's ruleset to the definition. An
   organization's ruleset that differs is changed in the organization's settings, which the command leaves alone.
 
+An organization's ruleset serves every repository it covers, so an App it lets through that the definition doesn't
+name, as the SDK taker's App for the repositories that take SDK patches, is named in its result rather than counted
+as a difference.
+
 A ruleset of the repository's own that the definitions don't hold is listed and kept: the command never deletes one.
-The command fails while a difference remains, so it checks a repository's settings as well as setting them.
+With -TakerApp, every ruleset that asks dev for a pull request, its own or its organization's, whatever its name, is
+held to the App's bypass, and one the definitions don't hold that lacks it is named, with the settings it's changed
+in. The command fails while a difference remains, so it checks a repository's settings as well as setting them.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -31,7 +37,7 @@ The name of the status check the project's promotion check reports, which the Pr
 
 .PARAMETER TakerApp
 The ID of the SDK taker's GitHub App, where the project takes SDK patches through it, which then bypasses each ruleset
-that asks dev for a pull request.
+that asks dev for a pull request, the definitions' and every other that applies to the repository.
 
 .PARAMETER Apply
 Creates each ruleset that's missing, and updates each of the repository's own that differs.
@@ -92,14 +98,30 @@ foreach ($definition in $definitions) {
         }
     }
     elseif ($inherited) {
-        $differences = @(Compare-Ruleset -Definition $definition -Actual (Invoke-GitHubApi -Path "repos/$Repository/rulesets/$($inherited.id)?includes_parents=true") -DefaultBranch $defaultBranch)
+        $held = Invoke-GitHubApi -Path "repos/$Repository/rulesets/$($inherited.id)?includes_parents=true"
+        # An organization's ruleset serves every repository it covers, so an App it lets through that the definition
+        # doesn't name, as the SDK taker's for the repositories that take SDK patches, is named rather than a difference.
+        $definedActors = @($definition['bypass_actors'] | ForEach-Object { "$($_['actor_type']):$($_['actor_id'])" })
+        $apps = @($held.bypass_actors | Where-Object {
+                $_ -and $_.actor_type -ceq 'Integration' -and $definedActors -cnotcontains "Integration:$($_.actor_id)"
+            })
+        $wanted = $definition
+
+        if ($apps.Count -gt 0) {
+            $wanted = $definition | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+            $wanted['bypass_actors'] = @($wanted['bypass_actors']) +
+                @($apps | ForEach-Object { [ordered]@{ actor_id = $_.actor_id; actor_type = 'Integration'; bypass_mode = $_.bypass_mode } })
+        }
+
+        $differences = @(Compare-Ruleset -Definition $wanted -Actual $held -DefaultBranch $defaultBranch)
+        $through = if ($apps.Count -gt 0) { ", which also lets through the App $(@($apps | ForEach-Object { $_.actor_id }) -join ', ')" } else { '' }
 
         if ($differences.Count -eq 0) {
-            $results.Add((New-CheckResult -Check $name -Holds $true -Detail "Holds, as $($inherited.source)'s ruleset"))
+            $results.Add((New-CheckResult -Check $name -Holds $true -Detail "Holds, as $($inherited.source)'s ruleset$through"))
         }
         else {
             $remaining++
-            $results.Add((New-CheckResult -Check $name -Holds $false -Detail "$($inherited.source)'s ruleset differs, as $($differences -join '; '); it's changed in $($inherited.source)'s settings"))
+            $results.Add((New-CheckResult -Check $name -Holds $false -Detail "$($inherited.source)'s ruleset$(if ($through) { "$through," }) differs, as $($differences -join '; '); it's changed in $($inherited.source)'s settings"))
         }
     }
     elseif ($Apply -and $PSCmdlet.ShouldProcess("$Repository's rulesets", "Create $name, $(Format-RulesetSummary -Ruleset $definition)")) {
@@ -114,8 +136,28 @@ foreach ($definition in $definitions) {
 
 $defined = @($definitions | ForEach-Object { $_['name'] })
 
-foreach ($ruleset in $listed | Where-Object { $_.source_type -ceq 'Repository' -and $defined -cnotcontains $_.name }) {
-    $results.Add((New-CheckResult -Check $ruleset.name -Holds $true -Detail 'Kept: the definitions hold no ruleset of its name'))
+foreach ($ruleset in $listed | Where-Object { $defined -cnotcontains $_.name }) {
+    $own = $ruleset.source_type -ceq 'Repository'
+    $blocksTaker = $false
+
+    if ($TakerApp -gt 0) {
+        $held = Invoke-GitHubApi -Path "repos/$Repository/rulesets/$($ruleset.id)$(if (-not $own) { '?includes_parents=true' })"
+        $bypassed = @($held.bypass_actors | Where-Object {
+                $_ -and $_.actor_type -ceq 'Integration' -and "$($_.actor_id)" -ceq "$TakerApp" -and $_.bypass_mode -ceq 'always'
+            }).Count -gt 0
+        $blocksTaker = (Test-PullRequestToDev -Ruleset $held -DefaultBranch $defaultBranch) -and -not $bypassed
+    }
+
+    if ($blocksTaker) {
+        $remaining++
+        $settings = if ($own) { "the repository's settings" } else { "$($ruleset.source)'s settings" }
+        $detail = "Asks dev for a pull request, and the taker's App $TakerApp doesn't bypass it always; -Apply leaves it, as the " +
+            "definitions hold no ruleset of its name, and it's changed in $settings"
+        $results.Add((New-CheckResult -Check $ruleset.name -Holds $false -Detail $detail))
+    }
+    elseif ($own) {
+        $results.Add((New-CheckResult -Check $ruleset.name -Holds $true -Detail 'Kept: the definitions hold no ruleset of its name'))
+    }
 }
 
 $null = Write-CheckResult -Title "$Repository's rulesets" -Result $results.ToArray()

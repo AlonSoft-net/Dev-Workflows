@@ -1681,7 +1681,68 @@ function global:gh {
         $withoutApp = (Invoke-SetRuleset -Responses $responses -Parameters $parameters).Log -join "`n"
 
         if (-not $withApp.Contains("Pull requests Holds, as sample-org's ruleset")) { "the ruleset bypassed by the App named didn't hold: $withApp" }
-        if (-not $withoutApp.Contains('bypassed by Integration:4242:always, OrganizationAdmin::always rather than OrganizationAdmin::always')) { "the App's bypass wasn't named as a difference without -TakerApp: $withoutApp" }
+        if ($withApp.Contains('also lets through')) { "the App -TakerApp names was named as beyond the definition: $withApp" }
+        if (-not $withoutApp.Contains("Pull requests Holds, as sample-org's ruleset, which also lets through the App 4242")) { "an organization's ruleset letting an App through didn't hold, naming it, without -TakerApp: $withoutApp" }
+
+        # Beyond an App, an organization's ruleset holds to its definition, and a repository's own ruleset to the App -TakerApp names.
+        $loosened = $held | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $loosened['bypass_actors'] = @($loosened['bypass_actors']) + @{ actor_id = 5; actor_type = 'RepositoryRole'; bypass_mode = 'always' }
+        $responses["GET $repository/rulesets/9?includes_parents=true"] = $loosened | ConvertTo-Json -Depth 20
+        $loosenedText = (Invoke-SetRuleset -Responses $responses -Parameters $parameters).Log -join "`n"
+        if (-not $loosenedText.Contains("sample-org's ruleset, which also lets through the App 4242, differs, as it's bypassed by")) { "an organization's ruleset bypassed by a role beyond its definition held: $loosenedText" }
+
+        $ownResponses = @{
+            "GET $repository" = $responses["GET $repository"]
+            "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(@{ id = 9; name = 'Pull requests'; source_type = 'Repository'; source = 'sample-org/sample' }) | ConvertTo-Json -Depth 5 -AsArray)
+            "GET $repository/rulesets/9" = $held | ConvertTo-Json -Depth 20
+        }
+        $ownText = (Invoke-SetRuleset -Responses $ownResponses -Parameters $parameters).Log -join "`n"
+        if (-not $ownText.Contains('Pull requests Differs, as it''s bypassed by Integration:4242:always, OrganizationAdmin::always rather than OrganizationAdmin::always')) { "a repository's own ruleset letting an App through held without -TakerApp: $ownText" }
+        $responses["GET $repository/rulesets/9?includes_parents=true"] = $held | ConvertTo-Json -Depth 20
+
+        # Rulesets the definitions don't hold: each that asks dev for a pull request holds only where the App bypasses it.
+        $extra = {
+            param($Name, $Include, $Bypass, $Enforcement = 'active', $Exclude = @())
+            @{
+                name = $Name; target = 'branch'; enforcement = $Enforcement; bypass_actors = @($Bypass)
+                conditions = @{ ref_name = @{ include = @($Include); exclude = @($Exclude) } }
+                rules = @(@{ type = 'pull_request'; parameters = @{ required_approving_review_count = 0 } })
+            }
+        }
+        $app = @{ actor_id = 4242; actor_type = 'Integration'; bypass_mode = 'always' }
+        $admins = @{ actor_id = $null; actor_type = 'OrganizationAdmin'; bypass_mode = 'always' }
+        $responses["GET $repository/rulesets?includes_parents=true&per_page=100"] = (@(
+                @{ id = 9; name = 'Pull requests'; source_type = 'Organization'; source = 'sample-org' }
+                @{ id = 10; name = 'Pull requests into dev'; source_type = 'Repository'; source = 'sample-org/sample' }
+                @{ id = 11; name = 'Reviews everywhere'; source_type = 'Organization'; source = 'sample-org' }
+                @{ id = 12; name = 'Main reviews'; source_type = 'Repository'; source = 'sample-org/sample' }
+                @{ id = 13; name = 'Trial reviews'; source_type = 'Repository'; source = 'sample-org/sample' }
+                @{ id = 14; name = 'Reviewed with the App'; source_type = 'Repository'; source = 'sample-org/sample' }
+                @{ id = 15; name = 'The App by pull request'; source_type = 'Repository'; source = 'sample-org/sample' }
+            ) | ConvertTo-Json -Depth 5 -AsArray)
+        $responses["GET $repository/rulesets/10"] = (& $extra 'Pull requests into dev' 'refs/heads/dev' @($admins)) | ConvertTo-Json -Depth 10
+        $responses["GET $repository/rulesets/11?includes_parents=true"] = (& $extra 'Reviews everywhere' '~ALL' @($admins)) | ConvertTo-Json -Depth 10
+        $responses["GET $repository/rulesets/12"] = (& $extra 'Main reviews' 'refs/heads/main' @($admins)) | ConvertTo-Json -Depth 10
+        $responses["GET $repository/rulesets/13"] = (& $extra 'Trial reviews' 'refs/heads/*' @($admins) 'evaluate') | ConvertTo-Json -Depth 10
+        $responses["GET $repository/rulesets/14"] = (& $extra 'Reviewed with the App' 'refs/heads/*' @($admins, $app)) | ConvertTo-Json -Depth 10
+        $byPullRequest = @{ actor_id = 4242; actor_type = 'Integration'; bypass_mode = 'pull_request' }
+        $responses["GET $repository/rulesets/15"] = (& $extra 'The App by pull request' 'refs/heads/dev' @($byPullRequest)) | ConvertTo-Json -Depth 10
+
+        $checked = (Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ TakerApp = 4242 })).Log -join "`n"
+        $unchecked = (Invoke-SetRuleset -Responses $responses -Parameters $parameters).Log -join "`n"
+        $blocking = "Asks dev for a pull request, and the taker's App 4242 doesn't bypass it always; -Apply leaves it, as the definitions hold no ruleset of its name, and it's changed in"
+
+        foreach ($expected in "Pull requests into dev $blocking the repository's settings", "Reviews everywhere $blocking sample-org's settings", "The App by pull request $blocking the repository's settings", 'Main reviews Kept', 'Trial reviews Kept', 'Reviewed with the App Kept') {
+            if (-not $checked.Contains($expected)) { "the rulesets beyond the definitions didn't read '$expected' with -TakerApp: $checked" }
+        }
+
+        if ($unchecked.Contains('Asks dev') -or $unchecked.Contains('Reviews everywhere') -or -not $unchecked.Contains('Pull requests into dev Kept')) { "the rulesets beyond the definitions were held to the App without -TakerApp: $unchecked" }
+
+        $onDefault = & $extra 'On the default' '~DEFAULT_BRANCH' @()
+        $leavingDev = & $extra 'Leaving dev out' 'refs/heads/**' @() -Exclude 'refs/heads/dev'
+        if (-not (Test-PullRequestToDev -Ruleset $onDefault -DefaultBranch 'dev')) { 'a ruleset on the default branch didn''t ask dev, the default, for a pull request' }
+        if (Test-PullRequestToDev -Ruleset $onDefault -DefaultBranch 'main') { 'a ruleset on the default branch asked dev, which isn''t the default, for a pull request' }
+        if (Test-PullRequestToDev -Ruleset $leavingDev) { 'a ruleset leaving dev out asked dev for a pull request' }
     }
 
     'a repository''s rulesets are compared without a change, and -Apply creates and updates them but never deletes one' = {

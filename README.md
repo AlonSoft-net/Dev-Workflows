@@ -265,10 +265,13 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
   isn't. `-Apply` leaves it, since it's a setting of its own.
 - **With `-Apply`** it creates each ruleset that's missing and updates each of the repository's own that differs, and
   `-WhatIf` describes that. It never deletes a ruleset, and leaves an organization's rulesets to the organization's
-  settings.
+  settings. An organization's ruleset serves every repository it covers, so an App it lets through that the
+  definitions don't name, such as the SDK taker's, is named in its result rather than counted as a difference.
 - **The admins** are the organization's, or the repository's own where a user owns it.
 - **The SDK taker's App, given by its ID as `-TakerApp`,** also bypasses Pull requests, where the project takes its
-  SDK patches through the [SDK taker](#the-sdk-taker).
+  SDK patches through the [SDK taker](#the-sdk-taker). Every other ruleset that asks `dev` for a pull request, the
+  repository's own or its organization's, is held to the App's bypass too, and one that lacks it is named with the
+  settings it's changed in, since `-Apply` changes only the rulesets the definitions hold.
 - **Gate on `dev` is met** through the admins' bypass for a direct push, since CI doesn't run on a push to `dev`, and
   by the pull-request run of an outside contribution.
 - **Applying it changes a repository's settings,** which waits for the maintainer's word, as
@@ -365,9 +368,11 @@ A project takes its patches this way once:
   runtime patch the SDK carries. On a machine with a newer patch of the band than the pin, where `rollForward` lets
   it build, a restore out of locked mode moves those lock files too, and the project keeps that change out of its commits, since the taker's commit
   carries it;
-- **the taker's App is installed on its repository,** and bypasses each ruleset that asks `dev` for a pull request:
-  the [rulesets command](#the-rulesets-command) checks this with `-TakerApp`. The App needs no bypass of the gate,
-  since the commit it lands passed the gate in its integration run.
+- **the taker's App is installed on its repository,** and bypasses each ruleset that asks `dev` for a pull request,
+  the repository's own and its organization's: the [rulesets command](#the-rulesets-command) checks every one with
+  `-TakerApp`, and `-Apply` adds the App to the ones it defines. Any other is changed in its owner's settings, where an
+  organization's ruleset serves every repository it covers in one change. The App needs no bypass of the gate, since
+  the commit it lands passed the gate in its integration run.
 
 A full workflow's job installs the pin as `actions/setup-dotnet`'s `dotnet-version`, read from `global.json`, and
 finds the lock files a patch moves, before its locked restore. The pin is read into a variable of its own, so a pin

@@ -11,6 +11,12 @@ is cut, and reads *Unreleased* until then.
   Containerfile, a compose file or a `devcontainer.json` names the SDK's image, `mcr.microsoft.com/dotnet/sdk`, at a
   fixed patch, since its commit would leave that pin behind. Such a file takes the image's tag as a build argument read
   from `global.json`.
+- The [rulesets command](README.md#the-rulesets-command), given `-TakerApp`, holds every ruleset that asks `dev` for
+  a pull request to the SDK taker's App's bypass, the repository's own and its organization's, whatever its name. One
+  the definitions don't hold that lacks the App is named, with the settings it's changed in.
+- The [rulesets command](README.md#the-rulesets-command) names an App that an organization's ruleset lets through
+  beyond the definitions, such as the SDK taker's, rather than counting it as a difference, since one organization
+  ruleset serves repositories that take SDK patches and repositories that don't.
 - [`actions/sdk-locks`](actions/sdk-locks/action.yml) runs each restore in the folder of the project or solution it
   restores, so the `global.json` nearest above that folder chooses the SDK. A checkout below the workspace's root, or
   a pin in a folder below the repository's root, restored with the newest SDK on the runner's path until now. A
