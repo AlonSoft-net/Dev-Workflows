@@ -7,8 +7,8 @@ Takes each new patch of the .NET SDK a repository pins into its dev, through an 
 an owner that the SDK taker's GitHub App is installed in.
 
 .DESCRIPTION
-For each repository the token GH_TOKEN reaches whose global.json on dev pins a released SDK, the taker reads
-Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned feature band, as
+For each repository the token GH_TOKEN reaches whose global.json at the root of dev pins a released SDK, the taker
+reads Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned feature band, as
 Select-SdkPatch does. Where it's newer than the pin, the taker takes it through the branch integration/sdk-<version>:
 
 - It makes the commit "build: take the .NET SDK <version>", of global.json alone, on dev's tip through GitHub's API,

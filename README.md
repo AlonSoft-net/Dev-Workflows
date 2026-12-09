@@ -319,9 +319,10 @@ and can count the month's minutes against each budget at once.
 
 [`take-sdk.yml`](.github/workflows/take-sdk.yml) takes each new patch of the .NET SDK a project pins into the project's
 `dev`, through an integration run, so CI builds with the patch a machine taking Microsoft's updates has. It runs once a
-day, as GitHub fires its schedule, in each repository its GitHub App is installed in. Where the repository's
-`global.json` on `dev` pins a released SDK, it reads Microsoft's release feed for the pinned channel, and takes the
-newest patch of the pinned feature band that's newer than the pin: 11.0.101 over 11.0.100, never 11.0.2xx or 12.0.
+day, as GitHub fires its schedule, in each repository its GitHub App is installed in. Where the `global.json` at the
+root of the repository's `dev` pins a released SDK, it reads Microsoft's release feed for the pinned channel, and takes
+the newest patch of the pinned feature band that's newer than the pin: 11.0.101 over 11.0.100, never 11.0.2xx or 12.0.
+A `global.json` in a folder below the root is left as it is.
 
 1. **It makes the commit** `build: take the .NET SDK <version>`, which changes the pin in `global.json` alone, on
    `dev`'s tip through GitHub's API, which signs it, and creates the branch `integration/sdk-<version>` at it.
@@ -340,8 +341,8 @@ since moving from a preview is a take of its own.
 
 A project takes its patches this way once:
 
-- **its `global.json` pins an exact SDK version,** with `rollForward` set to `latestPatch`, so a machine with a newer
-  patch of the band builds while the pin waits;
+- **the `global.json` at its root pins an exact SDK version,** with `rollForward` set to `latestPatch`, so a machine
+  with a newer patch of the band builds while the pin waits;
 - **its full workflow runs on a push to `integration/**`,** as the integration run does;
 - **the taker's App is installed on its repository,** and bypasses each ruleset that asks `dev` for a pull request:
   the [rulesets command](#the-rulesets-command) checks this with `-TakerApp`. The App needs no bypass of the gate,
