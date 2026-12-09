@@ -444,22 +444,24 @@ $cases = [ordered]@{
         if (@(Get-ChildItem -Path (Join-Path $root '.sandbox') -Filter 'take-sdk-*' -ErrorAction SilentlyContinue).Count -gt 0) { 'a refused artifact''s download was left in .sandbox' }
     }
 
-    'on an SDK taker''s branch, the lock files a restore moves in the checkout are saved at their paths in the repository, and on any other branch nothing is restored' = {
+    'on an SDK taker''s branch, each restore runs in its project''s folder, and the lock files it moves are saved at their paths in the repository; on any other branch nothing is restored' = {
         $workspace = Join-Path $root '.sandbox' "taker-tests-$([guid]::NewGuid().ToString('N'))"
         $repository = Join-Path $workspace 'checkout'
         $saved = "$workspace-saved"
         $outputs = "$workspace-outputs.txt"
         $savedOutput = $env:GITHUB_OUTPUT
         $savedCeiling = $env:GIT_CEILING_DIRECTORIES
+        $savedLocation = (Get-Location).ProviderPath
         $env:GIT_CEILING_DIRECTORIES = Join-Path $root '.sandbox'
         $global:SdkLockRoot = $repository
         $global:SdkLockCalls = [System.Collections.Generic.List[string]]::new()
         $global:SdkLockExit = 0
         $global:SdkLockMoves = @{ 'src/Web/packages.lock.json' = 'web, moved'; '.config/packages.lock.json' = 'tools, moved'; 'README.md' = 'moved'; 'new/packages.lock.json' = 'untracked' }
 
-        # The dotnet command, writing each file SdkLockMoves names as a restore would.
+        # The dotnet command, writing each file SdkLockMoves names as a restore would, and recording the folder it ran in.
         function global:dotnet {
-            $global:SdkLockCalls.Add($args -join ' ')
+            $folder = [System.IO.Path]::GetRelativePath($global:SdkLockRoot, (Get-Location).ProviderPath).Replace('\', '/')
+            $global:SdkLockCalls.Add("$folder> $($args -join ' ')")
 
             foreach ($path in $global:SdkLockMoves.Keys) {
                 $full = Join-Path $global:SdkLockRoot $path
@@ -471,7 +473,7 @@ $cases = [ordered]@{
         }
 
         try {
-            foreach ($path in 'src/Web/packages.lock.json', 'src/Lib/packages.lock.json', '.config/packages.lock.json', 'README.md') {
+            foreach ($path in 'src/Web/packages.lock.json', 'src/Lib/Lib.csproj', 'src/Lib/packages.lock.json', '.config/packages.lock.json', 'README.md') {
                 $full = Join-Path $repository $path
                 $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full)
                 [System.IO.File]::WriteAllText($full, "$path, as committed")
@@ -489,14 +491,23 @@ $cases = [ordered]@{
             if ($refusal -notmatch "isn't a checkout of a repository") { "a workspace that isn't a checkout wasn't refused: $refusal" }
             if ($global:SdkLockCalls.Count -ne 0) { 'a workspace that isn''t a checkout was restored' }
 
-            $failure = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref 'refs/heads/integration/sdk-11.0.102' -Restore 'src/Web', 'src/Lib' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
+            $refusal = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref 'refs/heads/integration/sdk-11.0.102' -Restore 'src/Web', 'src/Gone' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
+
+            if ($refusal -notmatch "src/Gone doesn't exist in the checkout") { "a project that doesn't exist wasn't refused: $refusal" }
+            if ($global:SdkLockCalls.Count -ne 0) { "a restore ran before a missing project was refused: $($global:SdkLockCalls -join ' | ')" }
+
+            $failure = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref 'refs/heads/integration/sdk-11.0.102' -Restore 'src/Web', 'src/Lib/Lib.csproj' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
 
             if ($failure) { "the restore in the checkout failed: $failure" }
 
             $copies = @(if (Test-Path -LiteralPath $saved) { Get-ChildItem -LiteralPath $saved -Recurse -File -Force | ForEach-Object { [System.IO.Path]::GetRelativePath($saved, $_.FullName).Replace('\', '/') } | Sort-Object })
             $written = @(if (Test-Path -LiteralPath $outputs) { Get-Content -LiteralPath $outputs })
 
-            if ($global:SdkLockCalls.Count -ne 2 -or @($global:SdkLockCalls | Where-Object { $_ -notmatch '^restore .+checkout.src.(Web|Lib) --force-evaluate -p:RestoreLockedMode=false$' }).Count -gt 0) { "the restores ran as $($global:SdkLockCalls -join ' | ')" }
+            $ran = @($global:SdkLockCalls)
+            $restoredWeb = $ran.Count -eq 2 -and $ran[0] -match '^src/Web> restore .+checkout.src.Web --force-evaluate -p:RestoreLockedMode=false$'
+            $restoredLib = $ran.Count -eq 2 -and $ran[1] -match '^src/Lib> restore .+checkout.src.Lib.Lib\.csproj --force-evaluate -p:RestoreLockedMode=false$'
+
+            if (-not ($restoredWeb -and $restoredLib)) { "the restores ran as $($ran -join ' | ')" }
             if (($copies -join ',') -cne '.config/packages.lock.json,src/Web/packages.lock.json') { "the files saved were $($copies -join ', ')" }
             if ((Test-Path -LiteralPath (Join-Path $saved 'src/Web/packages.lock.json')) -and [System.IO.File]::ReadAllText((Join-Path $saved 'src/Web/packages.lock.json')) -cne 'web, moved') { 'a saved lock file isn''t as the restore wrote it' }
             if (($written -join ',') -cne "moved=2,directory=$saved") { "the step's outputs read $($written -join ', ')" }
@@ -514,8 +525,10 @@ $cases = [ordered]@{
             $refusal = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref 'refs/heads/integration/sdk-11.0.102' -Restore 'src/Web' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
 
             if ($refusal -notmatch 'dotnet restore src/Web exited with 1') { "a failed restore wasn't told: $refusal" }
+            if ((Get-Location).ProviderPath -cne $savedLocation) { "a failed restore left the location at $((Get-Location).ProviderPath)" }
         }
         finally {
+            Set-Location -LiteralPath $savedLocation
             $env:GITHUB_OUTPUT = $savedOutput
             $env:GIT_CEILING_DIRECTORIES = $savedCeiling
             Remove-Item -Path Function:\dotnet -ErrorAction SilentlyContinue

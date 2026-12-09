@@ -8,10 +8,12 @@ the restore moves.
 
 .DESCRIPTION
 On the ref of a branch integration/sdk-<version>, it restores each project or solution given with dotnet restore,
-evaluating every package afresh and out of locked mode, so each lock file is written as the SDK patch has it. It copies
-each lock file the restore moved, a packages.lock.json the repository tracks, into the directory at its path in the
-repository, and writes their count and the directory to the step's outputs, as moved and directory. A checkout that
-isn't a repository fails before anything is restored. On any other ref it restores nothing, and moved is 0.
+evaluating every package afresh and out of locked mode, so each lock file is written as the SDK patch has it. Each
+restore runs in the folder of the project or solution it restores, so the global.json nearest above that folder chooses
+the SDK. It copies each lock file the restore moved, a packages.lock.json the repository tracks, into the directory at
+its path in the repository, and writes their count and the directory to the step's outputs, as moved and directory. A
+checkout that isn't a repository, or a project or solution that doesn't exist, fails before anything is restored. On
+any other ref it restores nothing, and moved is 0.
 
 .PARAMETER Workspace
 The folder the workflow's checkouts sit in.
@@ -69,10 +71,27 @@ else {
     $repositoryRoot = $top[0]
 
     foreach ($target in $Restore) {
-        dotnet restore (Join-Path $checkout $target) '--force-evaluate' '-p:RestoreLockedMode=false'
+        if (-not (Test-Path -LiteralPath (Join-Path $checkout $target))) {
+            throw "$target doesn't exist in the checkout, so it can't be restored."
+        }
+    }
 
-        if ($LASTEXITCODE -ne 0) {
-            throw "dotnet restore $target exited with $LASTEXITCODE."
+    foreach ($target in $Restore) {
+        $targetPath = Join-Path $checkout $target
+        # dotnet takes the SDK from the global.json above its working directory, whatever path it's given.
+        $folder = if (Test-Path -LiteralPath $targetPath -PathType Container) { $targetPath } else { Split-Path -Parent $targetPath }
+        Push-Location -LiteralPath $folder
+
+        try {
+            dotnet restore $targetPath '--force-evaluate' '-p:RestoreLockedMode=false'
+            $exitCode = $LASTEXITCODE
+        }
+        finally {
+            Pop-Location
+        }
+
+        if ($exitCode -ne 0) {
+            throw "dotnet restore $target exited with $exitCode."
         }
     }
 

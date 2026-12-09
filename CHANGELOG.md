@@ -7,6 +7,11 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- [`actions/sdk-locks`](actions/sdk-locks/action.yml) runs each restore in the folder of the project or solution it
+  restores, so the `global.json` nearest above that folder chooses the SDK. A checkout below the workspace's root, or
+  a pin in a folder below the repository's root, restored with the newest SDK on the runner's path until now. A
+  `restore` target that doesn't exist fails before anything is restored.
+
 ## `1.0.0-preview.16`
 
 *December 9, 2026*
