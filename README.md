@@ -343,10 +343,29 @@ A project takes its patches this way once:
 
 - **the `global.json` at its root pins an exact SDK version,** with `rollForward` set to `latestPatch`, so a machine
   with a newer patch of the band builds while the pin waits;
+- **its CI installs exactly the pinned SDK,** into a folder of the run's own, so no SDK on the runner's image stands
+  in. `actions/setup-dotnet` given the `global.json` itself, as `global-json-file`, installs the band's newest patch
+  where `rollForward` is `latestPatch`, so CI would build with a patch no commit chose, and the taker's run would try
+  nothing CI hadn't already used;
 - **its full workflow runs on a push to `integration/**`,** as the integration run does;
 - **the taker's App is installed on its repository,** and bypasses each ruleset that asks `dev` for a pull request:
   the [rulesets command](#the-rulesets-command) checks this with `-TakerApp`. The App needs no bypass of the gate,
   since the commit it lands passed the gate in its integration run.
+
+A workflow installs the pin as `actions/setup-dotnet`'s `dotnet-version`, read from `global.json`:
+
+```yaml
+- name: Read the SDK pin
+  id: pin
+  shell: bash
+  run: echo "version=$(jq -er .sdk.version global.json)" >> "$GITHUB_OUTPUT"
+
+- uses: actions/setup-dotnet@<full commit SHA> # v6.1.0
+  env:
+    DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+  with:
+    dotnet-version: ${{ steps.pin.outputs.version }}
+```
 
 The taker writes with a GitHub App of its own, which the maintainer sets up once:
 

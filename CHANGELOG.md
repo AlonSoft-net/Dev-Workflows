@@ -7,6 +7,11 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- The [SDK taker](README.md#the-sdk-taker) asks a project's CI to install exactly the pinned SDK, into a folder of the
+  run's own. `actions/setup-dotnet` given `global.json` installs the feature band's newest patch where `rollForward`
+  is `latestPatch`, so a project that sets up its SDK that way moves to reading the pin and passing it as
+  `dotnet-version`, as the README shows.
+
 ## `1.0.0-preview.14`
 
 *December 9, 2026*
