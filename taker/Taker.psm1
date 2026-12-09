@@ -22,6 +22,34 @@ function Get-SdkPin {
     $version
 }
 
+# The released SDK version a repository's global.json files pin, and the files that pin it, from each file's Path and
+# Text, or nothing where none pins a released SDK. A file that pins no SDK, or a preview, is left out. Files that pin
+# different released versions are refused, since the one to move can't be told.
+function Get-SdkPinSet {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $File)
+
+    $pinning = @(foreach ($file in $File) {
+            $pin = Get-SdkPin -Text $file.Text
+
+            if ($pin -match '^\d+\.\d+\.\d{3}$') {
+                $file
+            }
+        })
+
+    if ($pinning.Count -eq 0) {
+        return $null
+    }
+
+    $versions = @($pinning | ForEach-Object { Get-SdkPin -Text $_.Text } | Sort-Object -Unique)
+
+    if ($versions.Count -gt 1) {
+        $listed = $versions -join ', '
+        throw "$($pinning.Count) global.json files pin $($versions.Count) different released SDKs, $listed, so the one to move can't be told."
+    }
+
+    [pscustomobject]@{ Pinned = $versions[0]; Files = $pinning }
+}
+
 # The SDK versions a channel's release feed lists: each release's SDKs, as Microsoft's releases.json gives them.
 function Get-FeedSdkVersion {
     param([Parameter(Mandatory)] [object] $Feed)
@@ -187,4 +215,4 @@ function Format-TakeSummary {
     "Read $RepositoryCount $(if ($RepositoryCount -eq 1) { 'repository' } else { 'repositories' }): $($parts -join ', ')."
 }
 
-Export-ModuleMember -Function Get-SdkPin, Get-FeedSdkVersion, Select-SdkPatch, Set-SdkPin, Get-SdkTakeStep, Format-TakeSummary
+Export-ModuleMember -Function Get-SdkPin, Get-SdkPinSet, Get-FeedSdkVersion, Select-SdkPatch, Set-SdkPin, Get-SdkTakeStep, Format-TakeSummary

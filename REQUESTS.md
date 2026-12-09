@@ -15,12 +15,15 @@ under Dev Workflows' number, with what was needed and the release that answers i
 
 ## 6. The SDK taker reads the pin from the `global.json` a project keeps it in
 
-*Open*
+*Answered in `1.0.0-preview.15`*
 
 - **Needed:** a project can keep its SDK pin in a `global.json` below the repository's root, such as
   `nuget/global.json`, where a `global.json` at the root would reach its NuGet package as content. The taker reads and
   commits only the root's `global.json`, so it takes no patch into such a project. The taker takes a patch into the
   `global.json` that holds the project's pin, through an integration run.
+- **Answer:** the [SDK taker](README.md#the-sdk-taker) reads every `global.json` on `dev`, at any depth, and moves the
+  pin in each that pins a released SDK, in its one commit. Files that pin different released versions fail the take,
+  so a stray pin shows at once.
 
 ## 5. Each new .NET SDK patch reaches `dev` through an integration run
 

@@ -7,12 +7,13 @@ Takes each new patch of the .NET SDK a repository pins into its dev, through an 
 an owner that the SDK taker's GitHub App is installed in.
 
 .DESCRIPTION
-For each repository the token GH_TOKEN reaches whose global.json at the root of dev pins a released SDK, the taker
-reads Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned feature band, as
-Select-SdkPatch does. Where it's newer than the pin, the taker takes it through the branch integration/sdk-<version>:
+For each repository the token GH_TOKEN reaches whose global.json files on dev, at any depth, pin a released SDK, the
+taker reads Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned feature band, as
+Select-SdkPatch does. Files that pin different released versions fail the repository's take. Where the patch is newer
+than the pin, the taker takes it through the branch integration/sdk-<version>:
 
-- It makes the commit "build: take the .NET SDK <version>", of global.json alone, on dev's tip through GitHub's API,
-  which signs it, and creates the branch at it. The push runs the project's full workflow there, the one the release
+- It makes the commit "build: take the .NET SDK <version>", which moves the pin in each of those files and changes
+  nothing else, on dev's tip through GitHub's API, which signs it, and creates the branch at it. The push runs the project's full workflow there, the one the release
   workflow's release check names.
 - Once that run passes, it fast-forwards dev to the commit and removes the branch. Where dev moved meanwhile, it makes
   the commit again on dev's tip, and the run repeats.
@@ -112,21 +113,39 @@ function Get-FullWorkflow {
     $inputs['gate-workflow']
 }
 
-# The commit taking an SDK version on dev's tip, made through GitHub's API so GitHub signs it.
+# Each global.json in a tree, at any depth, with its Path, Mode and Text.
+function Get-GlobalJsonFile {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $Tree)
+
+    $listing = Invoke-GitHubApi -Path "repos/$Repository/git/trees/$($Tree)?recursive=1"
+
+    if ($listing.truncated) {
+        throw "dev's tree is too large for GitHub to list whole, so its global.json files can't all be found."
+    }
+
+    foreach ($entry in @($listing.tree)) {
+        if ($entry.type -ceq 'blob' -and $entry.path -cmatch '(^|/)global\.json$') {
+            $blob = Invoke-GitHubApi -Path "repos/$Repository/git/blobs/$($entry.sha)"
+            [pscustomobject]@{ Path = $entry.path; Mode = $entry.mode; Text = ConvertFrom-ContentText -Content $blob.content }
+        }
+    }
+}
+
+# The commit taking an SDK version on dev's tip, which moves the pin in each global.json given, made through GitHub's
+# API so GitHub signs it.
 function New-TakeCommit {
     param(
         [Parameter(Mandatory)] [string] $Repository,
         [Parameter(Mandatory)] [string] $DevCommit,
-        [Parameter(Mandatory)] [string] $Text,
+        [Parameter(Mandatory)] [string] $DevTree,
+        [Parameter(Mandatory)] [object[]] $PinFile,
         [Parameter(Mandatory)] [string] $Version
     )
 
-    $moved = Set-SdkPin -Text $Text -Version $Version
-    $base = Invoke-GitHubApi -Path "repos/$Repository/git/commits/$DevCommit"
-    $tree = Invoke-GitHubApi -Path "repos/$Repository/git/trees" -Method POST -Body @{
-        base_tree = $base.tree.sha
-        tree      = @(@{ path = 'global.json'; mode = '100644'; type = 'blob'; content = $moved })
-    }
+    $entries = @(foreach ($file in $PinFile) {
+            @{ path = $file.Path; mode = $file.Mode; type = 'blob'; content = (Set-SdkPin -Text $file.Text -Version $Version) }
+        })
+    $tree = Invoke-GitHubApi -Path "repos/$Repository/git/trees" -Method POST -Body @{ base_tree = $DevTree; tree = $entries }
     $commit = Invoke-GitHubApi -Path "repos/$Repository/git/commits" -Method POST -Body @{
         message = "build: take the .NET SDK $Version"
         tree    = $tree.sha
@@ -153,14 +172,13 @@ function Invoke-TakePass {
     }
 
     $devCommit = $dev.object.sha
-    $file = Invoke-GitHubApi -Path "repos/$Repository/contents/global.json?ref=$devCommit" -AllowNotFound
-    $text = if ($file) { ConvertFrom-ContentText -Content $file.content } else { '' }
-    $pinned = if ($text) { Get-SdkPin -Text $text } else { $null }
+    $devTree = (Invoke-GitHubApi -Path "repos/$Repository/git/commits/$devCommit").tree.sha
+    $pins = Get-SdkPinSet -File @(Get-GlobalJsonFile -Repository $Repository -Tree $devTree)
     $newest = $null
 
-    if ($pinned -match '^(?<channel>\d+\.\d+)\.\d{3}$') {
+    if ($pins -and $pins.Pinned -match '^(?<channel>\d+\.\d+)\.\d{3}$') {
         $feed = Invoke-RestMethod -Uri $FeedUri.Replace('{channel}', $Matches['channel'])
-        $newest = Select-SdkPatch -Pinned $pinned -Available @(Get-FeedSdkVersion -Feed $feed)
+        $newest = Select-SdkPatch -Pinned $pins.Pinned -Available @(Get-FeedSdkVersion -Feed $feed)
     }
 
     foreach ($ref in @(Invoke-GitHubApi -Path "repos/$Repository/git/matching-refs/heads/$branchPrefix")) {
@@ -196,12 +214,12 @@ function Invoke-TakePass {
 
     switch ($step) {
         'Start' {
-            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -Text $text -Version $newest
+            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -DevTree $devTree -PinFile $pins.Files -Version $newest
             $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs" -Method POST -Body @{ ref = "refs/heads/$branch"; sha = $commit }
             return 'Started'
         }
         'Rebuild' {
-            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -Text $text -Version $newest
+            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -DevTree $devTree -PinFile $pins.Files -Version $newest
             $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branch" -Method PATCH -Body @{ sha = $commit; force = $true }
             return 'Started'
         }

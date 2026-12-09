@@ -319,13 +319,15 @@ and can count the month's minutes against each budget at once.
 
 [`take-sdk.yml`](.github/workflows/take-sdk.yml) takes each new patch of the .NET SDK a project pins into the project's
 `dev`, through an integration run, so CI builds with the patch a machine taking Microsoft's updates has. It runs once a
-day, as GitHub fires its schedule, in each repository its GitHub App is installed in. Where the `global.json` at the
-root of the repository's `dev` pins a released SDK, it reads Microsoft's release feed for the pinned channel, and takes
-the newest patch of the pinned feature band that's newer than the pin: 11.0.101 over 11.0.100, never 11.0.2xx or 12.0.
-A `global.json` in a folder below the root is left as it is.
+day, as GitHub fires its schedule, in each repository its GitHub App is installed in. Where the `global.json` files on
+the repository's `dev`, at the root or in any folder below it, pin a released SDK, it reads Microsoft's release feed for
+the pinned channel, and takes the newest patch of the pinned feature band that's newer than the pin: 11.0.101 over
+11.0.100, never 11.0.2xx or 12.0. Files that pin different released versions fail the repository's take, since the
+one to move can't be told.
 
-1. **It makes the commit** `build: take the .NET SDK <version>`, which changes the pin in `global.json` alone, on
-   `dev`'s tip through GitHub's API, which signs it, and creates the branch `integration/sdk-<version>` at it.
+1. **It makes the commit** `build: take the .NET SDK <version>`, which moves the pin in each of those files and
+   changes nothing else, on `dev`'s tip through GitHub's API, which signs it, and creates the branch
+   `integration/sdk-<version>` at it.
 2. **The project's full workflow runs there,** as on any
    [integration branch](docs/agents.md#landing-several-agents-work): the workflow the release workflow's release check
    names as its `gate-workflow`.
@@ -341,8 +343,8 @@ since moving from a preview is a take of its own.
 
 A project takes its patches this way once:
 
-- **the `global.json` at its root pins an exact SDK version,** with `rollForward` set to `latestPatch`, so a machine
-  with a newer patch of the band builds while the pin waits;
+- **its `global.json` pins an exact SDK version,** at the root or in a folder below it, with `rollForward` set to
+  `latestPatch`, so a machine with a newer patch of the band builds while the pin waits;
 - **its CI installs exactly the pinned SDK,** into a folder of the run's own, so no SDK on the runner's image stands
   in. `actions/setup-dotnet` given the `global.json` itself, as `global-json-file`, installs the band's newest patch
   where `rollForward` is `latestPatch`, so CI would build with a patch no commit chose, and the taker's run would try

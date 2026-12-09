@@ -50,9 +50,18 @@ function global:gh {
         }
         '^GET installation/repositories' { return '{"repositories":[]}' }
         "^GET $repository/git/ref/heads/dev$" { return (@{ object = @{ sha = $state.Dev } } | ConvertTo-Json -Compress) }
-        "^GET $repository/contents/global\.json\?ref=" {
-            if ($null -eq $state.GlobalJson) { return (& $notFound) }
-            return (@{ content = (& $encode $state.GlobalJson) } | ConvertTo-Json -Compress)
+        "^GET $repository/git/trees/tree-[^?]+\?recursive=1$" {
+            $paths = @($state.Files.Keys)
+            $entries = @(for ($index = 0; $index -lt $paths.Count; $index++) { @{ path = $paths[$index]; mode = '100644'; type = 'blob'; sha = "blob$index" } }) + @(
+                @{ path = 'README.md'; mode = '100644'; type = 'blob'; sha = 'readme' }
+                @{ path = 'docs'; mode = '040000'; type = 'tree'; sha = 'docs' }
+                @{ path = 'docs/Global.json'; mode = '100644'; type = 'blob'; sha = 'other-case' }
+                @{ path = 'vendor/global.json'; mode = '160000'; type = 'commit'; sha = 'submodule' }
+            )
+            return (ConvertTo-Json -InputObject @{ tree = $entries; truncated = $state.Truncated } -Depth 4 -Compress)
+        }
+        "^GET $repository/git/blobs/blob(?<index>\d+)$" {
+            return (@{ content = (& $encode @($state.Files.Values)[[int] $Matches['index']]); encoding = 'base64' } | ConvertTo-Json -Compress)
         }
         "^GET $repository/contents/\.github/workflows/release\.yml\?ref=" { return (@{ content = (& $encode $state.ReleaseWorkflow) } | ConvertTo-Json -Compress) }
         "^GET $repository/git/matching-refs/heads/integration/sdk-$" {
@@ -126,6 +135,8 @@ function global:Invoke-RestMethod {
 function Invoke-Taker {
     param(
         [AllowNull()] [object] $GlobalJson = $pinnedJson,
+        [System.Collections.IDictionary] $OtherFiles = @{},
+        [bool] $Truncated = $false,
         [hashtable] $Branches = @{},
         [hashtable] $Commits = @{},
         [string[]] $RunStates = @('success'),
@@ -134,11 +145,22 @@ function Invoke-Taker {
         [string[]] $FeedVersions = @('11.0.100', '11.0.101', '11.0.102', '11.0.200', '11.0.103-rc.1.26600.1', '12.0.100')
     )
 
+    $files = [ordered]@{}
+
+    if ($null -ne $GlobalJson) {
+        $files['global.json'] = $GlobalJson
+    }
+
+    foreach ($path in $OtherFiles.Keys | Sort-Object) {
+        $files[$path] = $OtherFiles[$path]
+    }
+
     $global:TakeState = @{
         Dev        = 'dev0'
         Bot        = $bot
         ReleaseWorkflow = $releaseWorkflow
-        GlobalJson = $GlobalJson
+        Files      = $files
+        Truncated  = $Truncated
         Branches   = $Branches
         Commits    = $Commits
         RunStates  = [System.Collections.Generic.Queue[string]]::new([string[]] $RunStates)
@@ -182,6 +204,34 @@ $cases = [ordered]@{
         }
         catch {
             if ($_.Exception.Message -notmatch '11\.0') { "the refusal didn't name the pin: $($_.Exception.Message)" }
+        }
+    }
+
+    'the global.json files that pin a released SDK are found together, and pins that differ are refused' = {
+        $preview = $pinnedJson.Replace('11.0.100', '11.0.100-rc.3.26522.148')
+        $noSdk = '{ "test": { "runner": "Microsoft.Testing.Platform" } }'
+        $set = Get-SdkPinSet -File @(
+            [pscustomobject]@{ Path = 'global.json'; Text = $pinnedJson }
+            [pscustomobject]@{ Path = 'samples/global.json'; Text = $preview }
+            [pscustomobject]@{ Path = 'tests/global.json'; Text = $noSdk }
+            [pscustomobject]@{ Path = 'nuget/global.json'; Text = $pinnedJson }
+        )
+
+        if ($null -ne (Get-SdkPinSet -File @())) { 'no global.json gave a pin' }
+        if ($null -ne (Get-SdkPinSet -File @([pscustomobject]@{ Path = 'global.json'; Text = $preview }))) { 'a preview''s pin was taken as released' }
+        if (-not $set -or $set.Pinned -cne '11.0.100' -or (@($set.Files.Path) -join ',') -cne 'global.json,nuget/global.json') {
+            "the files pinning a released SDK read as $(if ($set) { "$($set.Pinned) in $(@($set.Files.Path) -join ', ')" } else { 'none' })"
+        }
+
+        try {
+            $null = Get-SdkPinSet -File @(
+                [pscustomobject]@{ Path = 'global.json'; Text = $pinnedJson }
+                [pscustomobject]@{ Path = 'nuget/global.json'; Text = $pinnedJson.Replace('11.0.100', '11.0.101') }
+            )
+            'files pinning different released SDKs were taken together'
+        }
+        catch {
+            if ($_.Exception.Message -notmatch 'different released SDKs, 11\.0\.100, 11\.0\.101') { "the refusal didn't name the pins: $($_.Exception.Message)" }
         }
     }
 
@@ -269,6 +319,32 @@ $cases = [ordered]@{
         if ((($removed | Sort-Object) -join ',') -cne 'integration/sdk-11.0.101,integration/sdk-11.0.102') { "the branches removed were $($removed -join ', ')" }
         if ($result.Summary -cne 'Read 1 repository: 1 commit made, 1 landed, 0 still running, 0 failed, 0 taken by hand.') { "the summary read: $($result.Summary)" }
         if (@($result.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the log named the repository' }
+    }
+
+    'the taker moves the pin in every global.json on dev that pins it, at any depth, and fails where the pins differ' = {
+        $preview = $pinnedJson.Replace('11.0.100', '11.0.100-rc.3.26522.148')
+        $moved = $pinnedJson.Replace('11.0.100', '11.0.102')
+        $nested = Invoke-Taker -GlobalJson $null -OtherFiles @{ 'nuget/global.json' = $pinnedJson; 'samples/preview/global.json' = $preview; 'tests/global.json' = '{ "test": {} }' }
+        $both = Invoke-Taker -OtherFiles @{ 'nuget/global.json' = $pinnedJson }
+        $differ = Invoke-Taker -OtherFiles @{ 'nuget/global.json' = $pinnedJson.Replace('11.0.100', '11.0.101') }
+        $truncated = Invoke-Taker -Truncated $true
+        $treeOf = { param($Result) @(@($Result.Writes | Where-Object { $_.Path -like '*/git/trees' }) | Select-Object -First 1 | ForEach-Object { $_.Body['tree'] }) }
+
+        $entries = & $treeOf $nested
+        if ($nested.ExitCode -ne 0 -or $nested.State.Dev -cne 'take1') { "a pin below the root wasn't taken: $($nested.Log -join ' | ')" }
+        if ((@($entries | ForEach-Object { $_['path'] }) -join ',') -cne 'nuget/global.json' -or @($entries | Where-Object { $_['content'] -cne $moved }).Count -gt 0) {
+            "the commit for a pin below the root changed $(@($entries | ForEach-Object { $_['path'] }) -join ', ')"
+        }
+
+        $entries = & $treeOf $both
+        if ((@($entries | ForEach-Object { $_['path'] }) -join ',') -cne 'global.json,nuget/global.json' -or @($entries | Where-Object { $_['content'] -cne $moved }).Count -gt 0) {
+            "the commit for two files pinning the SDK changed $(@($entries | ForEach-Object { $_['path'] }) -join ', ')"
+        }
+
+        if ($differ.ExitCode -eq 0 -or $differ.Writes.Count -ne 0 -or $differ.Summary -notmatch '1 unread') { "files pinning different SDKs didn't fail the take: $($differ.Summary)" }
+        if (-not ($differ.Log -match 'different released SDKs')) { "the failure wasn't told: $($differ.Log -join ' | ')" }
+        if (@($differ.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the failure named the repository' }
+        if ($truncated.ExitCode -eq 0 -or $truncated.Writes.Count -ne 0) { "a tree GitHub couldn't list whole didn't fail the take: $($truncated.Summary)" }
     }
 
     'the taker makes its commit again on dev''s tip where dev moved, and the run repeats' = {

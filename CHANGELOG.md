@@ -7,6 +7,9 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Answers request 6: the [SDK taker](README.md#the-sdk-taker) reads every `global.json` on a project's `dev`, at the
+  root or in any folder below it, and moves the pin in each that pins a released SDK. Files that pin different
+  released versions fail the take.
 - The [SDK taker](README.md#the-sdk-taker) asks a project's CI to install exactly the pinned SDK, into a folder of the
   run's own. `actions/setup-dotnet` given `global.json` installs the feature band's newest patch where `rollForward`
   is `latestPatch`, so a project that sets up its SDK that way moves to reading the pin and passing it as
