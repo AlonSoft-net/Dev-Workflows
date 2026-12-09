@@ -12,6 +12,24 @@ is cut, and reads *Unreleased* until then.
   it needs it, and the release's notice names the consumers it concerns, as
   [Requests](docs/requests.md#taking-a-release) sets out. A new feature is used for real by a consumer on the candidate
   before it's released. The `dev-workflows-requesting` skill says how.
+- [The instructions](README.md#the-instructions) come at two scopes. The machine rules, installed at the user level
+  as `~/.claude/CLAUDE.md`, hold the standing permissions, what keeps the shared machine safe, the maintainer's
+  conventions and where the tooling is, and name no branch: starting a release, or advancing a branch a project
+  reserves for releases, waits for the maintainer's word. A project's rules and skills are those of the release it
+  pins, installed in the project as `.claude/dev-workflows/rules.md`, which its `CLAUDE.md` imports, and in
+  `.claude/skills/`, and they import that release's tooling. A project stays on its release until it needs a later
+  one, and [Dev Workflows' releases](README.md#dev-workflows-releases) no longer asks each project to take each
+  preview.
+- A machine moves to the two scopes in three steps, with the [install command](README.md#installing-them) of this
+  release's checkout:
+  1. In each project that follows a release, install the instructions of the release it already pins,
+     `Install-Instructions.ps1 -Project <project> -Release <tag>`, add the line `@.claude/dev-workflows/rules.md` to
+     its `CLAUDE.md`, and commit them in a commit of their own.
+  2. Install the machine rules, `Install-Instructions.ps1`, which removes the Dev Workflows skills installed at the
+     user level.
+  3. Restart every running session, which keeps the instructions it started with.
+
+  A project that takes this release installs its instructions the same way, without `-Release`.
 - Answers request 9: [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores only on the SDK taker's branch
   `integration/sdk-<version>`, where the version is a released SDK's, such as `integration/sdk-11.0.101`, and the [SDK
   taker](README.md#the-sdk-taker) removes only its own branches of that form. A project's own branch whose name starts
@@ -199,7 +217,7 @@ is cut, and reads *Unreleased* until then.
 - [`actions/nightly-issues`](README.md#the-checks) files each job the nightly run failed as an issue labeled
   `nightly`, or adds the night to the issue open for it, as [the nightly run](docs/verification.md#the-nightly-run)
   does.
-- The [working rules](instructions/CLAUDE.md) report a failure where it starts and never swallow one, state when a
+- The [working rules](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.10/instructions/CLAUDE.md) report a failure where it starts and never swallow one, state when a
   cache's contents are valid and when they're released, name an operation by the verb its behavior has, and measure a
   change made for speed or memory in paired runs, keeping it only where it helps.
   [Records](docs/records.md#the-documents) keeps a gap between a design and the code in the features status until it
@@ -217,7 +235,7 @@ is cut, and reads *Unreleased* until then.
 - Answers request 2: the module's `Test-DocumentLink` checks that every Markdown document's relative links and
   anchors resolve, and its links into the repository at a release, and
   [`actions/documents`](README.md#the-checks) runs it in CI.
-- The [working rules](instructions/CLAUDE.md) keep a change minimal and on its scope, retrofit no new convention
+- The [working rules](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.9/instructions/CLAUDE.md) keep a change minimal and on its scope, retrofit no new convention
   unasked, follow the rule an authoritative file sets, and name a thing for its role, spelled out, with `Async`
   where the language's convention asks for it and one name for one concept everywhere.
 - The [integration run](docs/verification.md#the-integration-run) builds, tests and checks everything at once: the

@@ -19,8 +19,9 @@ A session, on its own:
 
 A session asks the maintainer first, and acts only on their word, to:
 
-- push to `candidate` or `main`, or start a release, unless the maintainer started it, in which case the release
-  runs to its end without asking at each step;
+- start a release, or advance a branch the project reserves for releases, `candidate` and `main` under
+  [Branches](branches.md), unless the maintainer started the release, in which case it runs to its end without asking
+  at each step;
 - change a version, a ruleset or a repository setting;
 - reset, restore or stash, or check out a path;
 - deploy to the testing site or to production; a deployment to the stand-in, the machine that plays the server,

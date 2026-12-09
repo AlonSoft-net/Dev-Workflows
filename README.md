@@ -10,7 +10,7 @@ release of Dev Workflows at a time, and states in its own documentation only wha
 | Part | What it is | How a project takes it |
 | --- | --- | --- |
 | [The rules](#the-rules) | The documents below | Its `CLAUDE.md` names the release it follows, and states only what's particular to the project |
-| [The instructions](#the-instructions) | The working rules and the shared skills every session reads | Installed at the user level, in `~/.claude/CLAUDE.md` and `~/.claude/skills/`, from the release, by a command of the tooling |
+| [The instructions](#the-instructions) | The machine rules every session reads, and the project rules and skills a project's sessions read | Its project rules and skills installed in the project, from the release, by a command of the tooling; the machine rules come from the newest release on the machine |
 | [The tooling](#the-tooling) | A PowerShell module, GitHub Actions and commands | Its workflows call the actions by the release's commit, and its scripts import the module from the release |
 
 A project takes all three from one release, so the rules it follows, the instructions its sessions read and the
@@ -53,13 +53,15 @@ retries the same tag.
 A project adopts one release of Dev Workflows at a time:
 
 1. Its `CLAUDE.md` names the release and links to these documents at the release's tag, as
-   `https://github.com/AlonSoft-net/Dev-Workflows/blob/<tag>/README.md`, and keeps only what's particular to the
-   project.
-2. The release's [instructions](#the-instructions) are installed at the user level.
+   `https://github.com/AlonSoft-net/Dev-Workflows/blob/<tag>/README.md`, imports the release's project rules with the
+   line `@.claude/dev-workflows/rules.md`, and keeps only what's particular to the project.
+2. The release's project rules and skills are [installed](#installing-them) in the project, and the machine's rules
+   are those of the newest release any of its projects follows.
 3. Its workflows call the release's [actions](#the-checks) by the release's full commit SHA, with the version in a
    comment beside it, and its scripts use the release's [tooling](#the-tooling).
 
-Moving to a later release is a change of its own in each project.
+A project takes a later release when it needs something in it, in a change of its own, as
+[Requests](docs/requests.md#taking-a-release) sets out.
 
 ## What a project states itself
 
@@ -80,40 +82,61 @@ Each project states, in its own documentation:
 
 ## The instructions
 
-The working rules and the shared skills every session reads, in every project. They're installed at the user level,
-as `~/.claude/CLAUDE.md` and `~/.claude/skills/`, so a session reads them whichever project it works on.
+The rules a session reads, at two scopes:
 
-| Instruction | What it holds |
-| --- | --- |
-| [Working rules](instructions/CLAUDE.md) | How a session reports, works, uses git and its permissions, commits, verifies, writes and works beside other agents, and where the tooling is |
-| [`dev-workflows-documenting`](instructions/skills/dev-workflows-documenting/SKILL.md) | How to write prose that does its one job, for its reader: documents, records, READMEs, the changelog, doc comments and instructions |
-| [`dev-workflows-verifying`](instructions/skills/dev-workflows-verifying/SKILL.md) | How to choose and run a change's checks, write tests that fail only for a bug, isolate a failure and prove a fix |
-| [`dev-workflows-orchestrating`](instructions/skills/dev-workflows-orchestrating/SKILL.md) | How to split work among agents, brief them, share the machine and land their work through an integration branch |
-| [`dev-workflows-requesting`](instructions/skills/dev-workflows-requesting/SKILL.md) | How to ask another project for a change, answer one, pre-test a candidate and take a release |
+- **The machine rules hold for every session on the machine,** in every folder. They're installed at the user level,
+  as `~/.claude/CLAUDE.md`, from the newest release any project on the machine follows.
+- **A project's rules and skills are those of the release it pins.** They're installed in the project: the project
+  rules as `.claude/dev-workflows/rules.md`, which the project's `CLAUDE.md` imports with the line
+  `@.claude/dev-workflows/rules.md`, and the skills in `.claude/skills/`, beside the project's own.
+
+No Dev Workflows skill is installed at the user level, since Claude Code runs a user-level skill over a project's
+skill of the same name. A folder that pins no release reads the machine rules alone.
+
+| Instruction | Scope | What it holds |
+| --- | --- | --- |
+| [Machine rules](instructions/machine.md) | The machine | The standing permissions, what keeps the shared machine safe, the maintainer's conventions, and where the tooling is |
+| [Project rules](instructions/project.md) | A project | How a session reports, works, lands work and releases, commits, verifies, writes and works beside other agents |
+| [`dev-workflows-documenting`](.claude/skills/dev-workflows-documenting/SKILL.md) | A project | How to write prose that does its one job, for its reader: documents, records, READMEs, the changelog, doc comments and instructions |
+| [`dev-workflows-verifying`](.claude/skills/dev-workflows-verifying/SKILL.md) | A project | How to choose and run a change's checks, write tests that fail only for a bug, isolate a failure and prove a fix |
+| [`dev-workflows-orchestrating`](.claude/skills/dev-workflows-orchestrating/SKILL.md) | A project | How to split work among agents, brief them, share the machine and land their work through an integration branch |
+| [`dev-workflows-requesting`](.claude/skills/dev-workflows-requesting/SKILL.md) | A project | How to ask another project for a change, answer one, pre-test a candidate and take a release |
 
 The rules themselves are the documents above, which the instructions link to at their release's tag rather than
-restate.
+restate. Dev Workflows itself reads its project rules and skills from its working tree, through its own
+[`CLAUDE.md`](CLAUDE.md).
 
 ### Installing them
 
 The install command copies a release's instructions from a checkout of its tag, which a machine keeps in its
-[Dev Workflows home](#the-dev-workflows-home), as `~/.dev-workflows/<tag>`:
+[Dev Workflows home](#the-dev-workflows-home), as `~/.dev-workflows/<tag>`. It runs from the newest release's checkout,
+and installs the machine rules, or with `-Project` a release's project rules and skills in a project, that release's
+being the one `-Release` names, or its own:
 
 ```powershell
 git clone --quiet --depth 1 --branch v1.0.0-preview.18 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.18
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1 -WhatIf
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
 ```
 
-- **One release's instructions serve the machine:** the newest release any of its projects follows, compatible
-  with the projects following an earlier release as [Dev Workflows' releases](#dev-workflows-releases) sets out.
-  The command refuses to install a release older than the one installed, unless `-Force`.
-- **`dev-workflows.json`, beside them,** names the release installed, the checkout it came from, which is where a
-  session imports the tooling from, and the digest of each file installed.
+- **The machine rules are the newest release's** any project on the machine follows, compatible with the projects
+  following an earlier release as [Dev Workflows' releases](#dev-workflows-releases) sets out. The command refuses to
+  install a release older than the one installed, unless `-Force`, at either scope. Installing the machine rules
+  removes the Dev Workflows skills an earlier release installed at the user level, and moves one the user changed
+  beside its place, as its copy.
+- **A project's rules carry their release's tooling:** their tooling section imports the module of that release's
+  checkout. A release from before `1.0.0-preview.18` shipped its working rules for the user level, and they're
+  installed as the project's rules, with their tooling section written the same way.
+- **`dev-workflows.json`** names the release installed and the digest of each file installed, beside the machine rules
+  with the checkout they came from too, and in the project's `.claude` folder, committed with the files.
 - **A file the user changed is kept,** and the command says so: `-Force` replaces it and keeps the user's copy beside
-  it. A skill the command didn't install is left alone, and one an earlier release installed and this release
-  doesn't ship is removed, unless the user changed it.
-- **`-Path`** installs them in another folder, and **`-WhatIf`** describes the install without making it.
+  it. A skill the command didn't install is left alone, and one an earlier release installed in the project and this
+  release doesn't ship is removed, unless the user changed it.
+- **The project's `CLAUDE.md` stays the project's:** the command warns where it doesn't import the rules or names
+  another release.
+- **`-Path`** installs the machine rules in another folder, **`-DevWorkflowsHome`** reads the releases' checkouts from
+  another home, and **`-WhatIf`** describes the install without making it.
 
 ## The tooling
 
@@ -158,7 +181,7 @@ A machine keeps what Dev Workflows needs beside its projects in one folder under
 `~/.dev-workflows/`, its Dev Workflows home:
 
 - **a checkout of each release its projects follow,** as `~/.dev-workflows/<tag>`, which the install command, the
-  release command and the projects' scripts run from;
+  release command and the projects' scripts and sessions run from;
 - **the machine's run slots,** in `~/.dev-workflows/slots`, which every session of every project on the machine
   counts, as [Agents](docs/agents.md#the-machines-budget) sets out.
 
@@ -431,11 +454,11 @@ Dev Workflows follows its own rules, and states here what they leave to a projec
   A change that leaves a project following the release before it out of compliance, or makes a check refuse what it
   accepted, breaks the contract; a rule a project may take up is an addition; a rewording that changes no
   obligation is a fix.
-- **Its compatibility** follows its version's [stage](docs/versions.md#stages), its instructions included. From
-  `1.0.0` on, a release stays compatible with the projects following an earlier release of the same major version,
-  so a machine installs the instructions of the newest release any of its projects follows. Until `1.0.0`, a preview
-  can change what the one before it set, so a machine installs the newest preview's instructions, and each project
-  takes that preview promptly, in a change of its own.
+- **Its compatibility** follows its version's [stage](docs/versions.md#stages). Until `1.0.0`, a preview can change
+  what the one before it set. A project reads its own release's rules, skills and tooling, so a later release changes
+  nothing in it until it takes that release, when it needs something in it. What every project on a machine shares,
+  the machine rules and the run slots, stays compatible with every release a project on the machine follows, so a
+  machine installs the machine rules of the newest of them.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its designs** are in `docs/`, each as `<area>-design.md`, with its `<area>-implementation-plan.md` beside it

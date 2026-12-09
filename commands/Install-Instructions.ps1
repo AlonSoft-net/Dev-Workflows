@@ -3,27 +3,46 @@
 
 <#
 .SYNOPSIS
-Installs a release's instructions at the user level: the working rules as CLAUDE.md, and the shared skills.
+Installs Dev Workflows' instructions: the machine rules at the user level, or a release's project rules and skills
+in a project.
 
 .DESCRIPTION
-Copies the instructions of the Dev Workflows checkout it runs from into the target folder: instructions/CLAUDE.md to
-CLAUDE.md, and each skill in instructions/skills to the folder of the same name in skills. Beside them it writes
-dev-workflows.json, which names the release installed, the checkout it came from, and the digest of each file it
-installed, and it reports each file's outcome:
+Without -Project, it installs the machine rules of the Dev Workflows checkout it runs from at the user level:
+instructions/machine.md as CLAUDE.md. Every session on the machine reads them, so the release installed is the newest
+any project on the machine follows, and the command refuses an older one unless -Force. A Dev Workflows skill an
+earlier release installed at the user level is removed, since Claude Code runs a user-level skill over a project's
+skill of the same name; one the user changed is kept beside its place, as its copy.
+
+With -Project, it installs a release's project rules and skills in the project's .claude folder: the rules as
+dev-workflows/rules.md, which the project's CLAUDE.md imports with the line @.claude/dev-workflows/rules.md, and each
+skill in skills. The release is this checkout's, or the one -Release names, read from its checkout in the Dev Workflows
+home. A release from before 1.0.0-preview.18 ships its working rules as instructions/CLAUDE.md and its skills in
+instructions/skills, and they're installed the same way. The rules' tooling section is written for the release
+installed, so the project's sessions import that release's module. The command warns where the project's CLAUDE.md
+lacks the import or names another release, and leaves CLAUDE.md as it is.
+
+Beside the files it installs, it writes dev-workflows.json, which names the release installed, the checkout it came
+from at the user level, and the digest of each file it installed, and it reports each file's outcome:
 
 - Added: the file wasn't there.
 - Updated: the file was as an earlier release installed it, and this release's replaced it.
 - Unchanged: the file already holds this release's.
 - Kept: the file was changed since it was installed, or wasn't installed by Dev Workflows, so it stays as it is.
 - Replaced: with -Force, a file kept otherwise is replaced, and its copy is kept beside it.
-- Removed: an earlier release installed the file, unchanged since, and this release doesn't ship it.
-
-One release's instructions serve every project on the machine, so the installed release is the newest any project
-follows. The command refuses to install a release older than the one installed, unless -Force. Skills it didn't
-install are left alone.
+- Removed: an earlier release installed the file, unchanged since, and this release doesn't ship it there.
+- Moved: a skill an earlier release installed at the user level, changed since, is moved beside its place.
 
 .PARAMETER Path
-The folder the instructions are installed in.
+The folder the machine rules are installed in.
+
+.PARAMETER Project
+The project the release's project rules and skills are installed in.
+
+.PARAMETER Release
+The release installed in the project, as its tag, such as v1.0.0-preview.17; this checkout's where none is given.
+
+.PARAMETER DevWorkflowsHome
+The machine's Dev Workflows home, which holds each release's checkout as a folder named for its tag.
 
 .PARAMETER Force
 Replaces the files a user changed, keeping each one's copy beside it, and installs a release older than the one
@@ -31,11 +50,17 @@ installed.
 
 .EXAMPLE
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1 -WhatIf
+
+.EXAMPLE
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [string] $Path = (Join-Path $HOME '.claude'),
+    [string] $Path,
+    [string] $Project,
+    [ValidatePattern('^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$')] [string] $Release,
+    [string] $DevWorkflowsHome = (Join-Path $HOME '.dev-workflows'),
     [switch] $Force
 )
 
@@ -43,17 +68,43 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
 
+if ($Path -and $Project) {
+    throw '-Path names where the machine rules go and -Project the project the project rules go in; give one.'
+}
+
+if ($Release -and -not $Project) {
+    throw "-Release names the release a project's rules come from, so it takes -Project."
+}
+
 $checkout = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$source = Join-Path $checkout 'instructions'
-$release = (Get-Content -LiteralPath (Join-Path $checkout 'VERSION') -Raw).Trim()
-$target = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+$inProject = [bool] $Project
+$source = $checkout
+
+if ($Release) {
+    $source = [System.IO.Path]::GetFullPath((Join-Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($DevWorkflowsHome) $Release))
+
+    if (-not (Test-Path -LiteralPath (Join-Path $source 'VERSION'))) {
+        throw "$Release has no checkout at $source. This makes it: git clone --quiet --depth 1 --branch $Release https://github.com/AlonSoft-net/Dev-Workflows $source"
+    }
+}
+
+$version = (Get-Content -LiteralPath (Join-Path $source 'VERSION') -Raw).Trim()
+$tag = "v$version"
+
+if ($Release -and $Release -cne $tag) {
+    throw "The checkout at $source declares $version, not $Release."
+}
+
+$projectRoot = if ($inProject) { $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Project) } else { $null }
+$target = if ($inProject) { Join-Path $projectRoot '.claude' } else { $PSCmdlet.GetUnresolvedProviderPathFromPSPath($(if ($Path) { $Path } else { Join-Path $HOME '.claude' })) }
 $markerPath = Join-Path $target 'dev-workflows.json'
+$utf8 = [System.Text.UTF8Encoding]::new($false)
 
-# A file's SHA-256 digest.
+# The SHA-256 digest of a file's bytes.
 function Get-Digest {
-    param([Parameter(Mandatory)] [string] $File)
+    param([Parameter(Mandatory)] [byte[]] $Bytes)
 
-    (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant()
+    [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
 }
 
 # One file's outcome.
@@ -61,6 +112,85 @@ function New-Outcome {
     param([Parameter(Mandatory)] [string] $File, [Parameter(Mandatory)] [string] $Action, [string] $Detail = '')
 
     [pscustomobject]@{ File = $File; Action = $Action; Detail = $Detail }
+}
+
+# Project rules with their tooling section written for the release installed, in place of the section they ship with,
+# or after them where they ship none.
+function Set-ToolingSection {
+    param([Parameter(Mandatory)] [string] $Text, [Parameter(Mandatory)] [string] $Tag)
+
+    $newline = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $lines = [System.Collections.Generic.List[string]]::new([string[]] ($Text -split '\r?\n'))
+    $start = $lines.FindIndex([Predicate[string]] { param($line) $line -cmatch '^## The tooling\s*$' })
+    $section = @(
+        '## The tooling'
+        ''
+        "The tooling's commands are in the module ``actions/DevWorkflows.psm1`` of the checkout of ``$Tag``, the release"
+        "this project follows, in the machine's Dev Workflows home:"
+        ''
+        '```powershell'
+        "Import-Module ~/.dev-workflows/$Tag/actions/DevWorkflows.psm1"
+        '```'
+        ''
+        'Where the checkout is missing, this makes it:'
+        ''
+        '```powershell'
+        "git clone --quiet --depth 1 --branch $Tag https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/$Tag"
+        '```'
+    )
+
+    if ($start -lt 0) {
+        $before = @($lines)
+        $after = @()
+    }
+    else {
+        $end = $lines.FindIndex($start + 1, [Predicate[string]] { param($line) $line.StartsWith('## ') })
+        $before = @($lines.GetRange(0, $start))
+        $after = if ($end -lt 0) { @() } else { @($lines.GetRange($end, $lines.Count - $end)) }
+    }
+
+    $head = ($before -join $newline).TrimEnd()
+    $tail = ($after -join $newline).TrimEnd()
+    $body = $head + $newline + $newline + ($section -join $newline)
+
+    if ($tail) {
+        $body += $newline + $newline + $tail
+    }
+
+    $body + $newline
+}
+
+# What the install writes, each file's path in the target with its content.
+$planned = [ordered]@{}
+
+if (-not $inProject) {
+    $rules = Join-Path $source 'instructions' 'machine.md'
+
+    if (-not (Test-Path -LiteralPath $rules)) {
+        throw "$source ships no machine rules, instructions/machine.md."
+    }
+
+    $planned['CLAUDE.md'] = [System.IO.File]::ReadAllBytes($rules)
+}
+else {
+    $layouts = @(
+        @{ Rules = Join-Path $source 'instructions' 'project.md'; Skills = Join-Path $source '.claude' 'skills' }
+        @{ Rules = Join-Path $source 'instructions' 'CLAUDE.md'; Skills = Join-Path $source 'instructions' 'skills' }
+    )
+    $layout = $layouts | Where-Object { Test-Path -LiteralPath $_.Rules } | Select-Object -First 1
+
+    if (-not $layout) {
+        throw "$source ships no project rules, as instructions/project.md or, before 1.0.0-preview.18, instructions/CLAUDE.md."
+    }
+
+    $text = Set-ToolingSection -Text ([System.IO.File]::ReadAllText($layout.Rules)) -Tag $tag
+    $planned['dev-workflows/rules.md'] = $utf8.GetBytes($text)
+
+    if (Test-Path -LiteralPath $layout.Skills) {
+        foreach ($file in Get-ChildItem -LiteralPath $layout.Skills -File -Recurse | Sort-Object -Property FullName) {
+            $planned['skills/' + [System.IO.Path]::GetRelativePath($layout.Skills, $file.FullName).Replace('\', '/')] = [System.IO.File]::ReadAllBytes($file.FullName)
+        }
+    }
 }
 
 $installed = @{ release = $null; files = @{} }
@@ -71,26 +201,21 @@ if (Test-Path -LiteralPath $markerPath) {
     $installed.files = if ($marker['files']) { $marker['files'] } else { @{} }
 }
 
-if ($installed.release -and -not $Force -and (Compare-Version -Left $release -Right $installed.release) -lt 0) {
-    throw "$target holds the instructions of $($installed.release), which is newer than $release. The machine's instructions are the newest release any of its projects follows; -Force installs $release over them."
-}
-
-$shipped = [ordered]@{}
-
-foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse | Sort-Object -Property FullName) {
-    $shipped[[System.IO.Path]::GetRelativePath($source, $file.FullName).Replace('\', '/')] = $file.FullName
+if ($installed.release -and -not $Force -and (Compare-Version -Left $version -Right $installed.release) -lt 0) {
+    $why = if ($inProject) { "The project's instructions move to an earlier release only by choice" } else { "The machine's rules are the newest release any of its projects follows" }
+    throw "$target holds the instructions of $($installed.release), which is newer than $version. $why; -Force installs $version over them."
 }
 
 $record = [ordered]@{}
 $verbs = @{ Added = 'Add'; Updated = 'Update'; Replaced = 'Replace' }
 $stamp = [datetime]::UtcNow.ToString('yyyyMMddHHmmss')
 
-foreach ($file in $shipped.Keys) {
-    $from = $shipped[$file]
+foreach ($file in $planned.Keys) {
+    $bytes = $planned[$file]
     $to = Join-Path $target $file
-    $digest = Get-Digest -File $from
+    $digest = Get-Digest -Bytes $bytes
     $recorded = if ($installed.files.Contains($file)) { $installed.files[$file] } else { $null }
-    $current = if (Test-Path -LiteralPath $to) { Get-Digest -File $to } else { $null }
+    $current = if (Test-Path -LiteralPath $to) { Get-Digest -Bytes ([System.IO.File]::ReadAllBytes($to)) } else { $null }
     $backup = $null
 
     $outcome = if (-not $current) {
@@ -111,14 +236,14 @@ foreach ($file in $shipped.Keys) {
         New-Outcome -File $file -Action 'Kept' -Detail "$why; -Force replaces it, keeping your copy beside it"
     }
 
-    if ($outcome.Action -in 'Added', 'Updated', 'Replaced' -and $PSCmdlet.ShouldProcess($to, "$($verbs[$outcome.Action]) it with $release's $file")) {
+    if ($outcome.Action -in 'Added', 'Updated', 'Replaced' -and $PSCmdlet.ShouldProcess($to, "$($verbs[$outcome.Action]) it with $version's $file")) {
         $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to)
 
         if ($backup) {
             Copy-Item -LiteralPath $to -Destination $backup
         }
 
-        Copy-Item -LiteralPath $from -Destination $to -Force
+        [System.IO.File]::WriteAllBytes($to, $bytes)
     }
 
     # A file kept stays recorded as it was installed, so a later install still finds it changed.
@@ -136,21 +261,33 @@ foreach ($file in $shipped.Keys) {
     $outcome
 }
 
-foreach ($file in @($installed.files.Keys | Where-Object { -not $shipped.Contains($_) } | Sort-Object)) {
+foreach ($file in @($installed.files.Keys | Where-Object { -not $planned.Contains($_) } | Sort-Object)) {
     $to = Join-Path $target $file
 
     if (-not (Test-Path -LiteralPath $to)) {
         continue
     }
 
-    if ((Get-Digest -File $to) -cne $installed.files[$file]) {
-        $outcome = New-Outcome -File $file -Action 'Kept' -Detail "Changed since it was installed, and $release doesn't ship it"
+    if ((Get-Digest -Bytes ([System.IO.File]::ReadAllBytes($to))) -cne $installed.files[$file]) {
+        # A user-level copy of a skill would hide the project's own, so a changed one is moved aside rather than kept.
+        if (-not $inProject -and $file -like 'skills/*') {
+            $backup = "$to.$stamp.bak"
+
+            if ($PSCmdlet.ShouldProcess($to, "Move $file, which $version doesn't install at the user level, to $backup")) {
+                Move-Item -LiteralPath $to -Destination $backup
+            }
+
+            New-Outcome -File $file -Action 'Moved' -Detail "Changed since it was installed, and a user-level skill hides a project's own; your copy is kept as $backup"
+            continue
+        }
+
+        $outcome = New-Outcome -File $file -Action 'Kept' -Detail "Changed since it was installed, and $version doesn't ship it"
         Write-Warning "${to}: $($outcome.Detail)"
         $outcome
         continue
     }
 
-    if ($PSCmdlet.ShouldProcess($to, "Remove $file, which $release doesn't ship")) {
+    if ($PSCmdlet.ShouldProcess($to, "Remove $file, which $version doesn't ship there")) {
         Remove-Item -LiteralPath $to
 
         # A skill's folder goes with its last file.
@@ -165,12 +302,32 @@ foreach ($file in @($installed.files.Keys | Where-Object { -not $shipped.Contain
     New-Outcome -File $file -Action 'Removed'
 }
 
-if ($PSCmdlet.ShouldProcess($markerPath, "Record $release's instructions as installed")) {
+if ($PSCmdlet.ShouldProcess($markerPath, "Record $version's instructions as installed")) {
     $null = New-Item -ItemType Directory -Force -Path $target
-    $marker = [ordered]@{ release = $release; checkout = $checkout.Replace('\', '/'); files = $record }
+    $marker = if ($inProject) { [ordered]@{ release = $version; files = $record } } else { [ordered]@{ release = $version; checkout = $checkout.Replace('\', '/'); files = $record } }
     [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json) + "`n")
 }
 
-$previous = if ($installed.release -and $installed.release -cne $release) { ", in place of $($installed.release)" } else { '' }
+if ($inProject) {
+    $claudePath = Join-Path $projectRoot 'CLAUDE.md'
+
+    if (-not (Test-Path -LiteralPath $claudePath)) {
+        Write-Warning "$projectRoot has no CLAUDE.md. Add one that names $tag and imports the rules with the line @.claude/dev-workflows/rules.md."
+    }
+    else {
+        $claude = Get-Content -LiteralPath $claudePath -Raw
+
+        if ($claude -notmatch '(?m)^\s*@\.claude/dev-workflows/rules\.md\s*$') {
+            Write-Warning "$claudePath doesn't import the rules. Add the line @.claude/dev-workflows/rules.md."
+        }
+
+        if ($claude -match 'Dev-Workflows/(?:blob|tree)/(v[0-9][^/\s)]*)/' -and $Matches[1] -cne $tag) {
+            Write-Warning "$claudePath names $($Matches[1]), and $tag's instructions are installed."
+        }
+    }
+}
+
+$previous = if ($installed.release -and $installed.release -cne $version) { ", in place of $($installed.release)" } else { '' }
 $state = if ($WhatIfPreference) { 'would be' } else { 'are' }
-Write-Host "Dev Workflows' instructions $release $state installed in $target$previous."
+$what = if ($inProject) { 'project rules and skills' } else { 'machine rules' }
+Write-Host "Dev Workflows' $what $version $state installed in $target$previous."

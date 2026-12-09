@@ -6,12 +6,15 @@ agents it starts is their orchestrator.
 
 ## The rules and the instructions
 
-A session follows two releases of Dev Workflows, which can differ, each for its own part:
+A session reads two sets of instructions, as [the instructions](../README.md#the-instructions) set out:
 
-- **A project's rules are its pinned documents:** those of the Dev Workflows release the project's `CLAUDE.md` names,
-  at that release's tag.
-- **How a session works is the installed instructions:** those of the newest release any project on the machine
-  follows, installed at the user level, as [the instructions](../README.md#the-instructions) set out.
+- **The machine rules hold in every folder:** the standing permissions, what keeps the shared machine safe, and the
+  maintainer's conventions, installed at the user level from the newest release any project on the machine follows.
+- **A project's rules are its pinned release's:** the project rules and skills of the Dev Workflows release the
+  project's `CLAUDE.md` names, installed in the project, and that release's documents, at its tag. A newer release on
+  the machine changes nothing in a project until the project takes it.
+
+A folder that pins no release reads the machine rules alone.
 
 ## Resource efficiency
 

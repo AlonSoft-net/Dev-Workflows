@@ -42,7 +42,7 @@ $version = if (Test-Path -LiteralPath $versionPath) { (Get-Content -LiteralPath 
 
 if ($Part -contains 'Documents') {
     # The instructions are read where they're installed, so they link into Dev Workflows at their release alone.
-    $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions'
+    $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills'
 
     foreach ($problem in $documentCheck.Problems) {
         $problems.Add($problem)
