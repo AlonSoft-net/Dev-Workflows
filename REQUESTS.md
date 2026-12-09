@@ -5,7 +5,7 @@ under Dev Workflows' number, with what was needed and the release that answers i
 
 ## 7. The SDK taker's commit carries the lock files the patch moves
 
-*Answered in `1.0.0-preview.15`*
+*Answered in `1.0.0-preview.15`, and for a checkout below the workspace's root in `1.0.0-preview.16`*
 
 - **Needed:** a patch of the .NET SDK can move a project's lock files as well as its pin. The web SDK references
   `Microsoft.AspNetCore.App.Internal.Assets` at the runtime patch the SDK carries, so 11.0.100 to 11.0.101 moves that
@@ -15,7 +15,8 @@ under Dev Workflows' number, with what was needed and the release that answers i
 - **Answer:** [`actions/sdk-locks`](actions/sdk-locks/action.yml), in the project's full workflow, restores with the
   patch on the taker's branch, and where that moves a lock file, keeps the moved lock files as an artifact and fails
   the run. The [SDK taker](README.md#the-sdk-taker) makes its commit again with them, and the run repeats. The
-  project's restore runs only in its own CI, never beside the taker's token.
+  project's restore runs only in its own CI, never beside the taker's token. A workflow that checks the repository out
+  below the workspace's root, beside other checkouts, names that folder as the action's `path`.
 
 ## 6. The SDK taker reads the pin from the `global.json` a project keeps it in
 

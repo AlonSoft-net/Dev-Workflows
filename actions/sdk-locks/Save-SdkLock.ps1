@@ -10,28 +10,32 @@ the restore moves.
 On the ref of a branch integration/sdk-<version>, it restores each project or solution given with dotnet restore,
 evaluating every package afresh and out of locked mode, so each lock file is written as the SDK patch has it. It copies
 each lock file the restore moved, a packages.lock.json the repository tracks, into the directory at its path in the
-repository, and writes their count and the directory to the step's outputs, as moved and directory. On any other ref
-it restores nothing, and moved is 0.
+repository, and writes their count and the directory to the step's outputs, as moved and directory. A checkout that
+isn't a repository fails before anything is restored. On any other ref it restores nothing, and moved is 0.
 
-.PARAMETER Root
-The repository's checkout.
+.PARAMETER Workspace
+The folder the workflow's checkouts sit in.
+
+.PARAMETER Path
+The repository's checkout, relative to the workspace.
 
 .PARAMETER Ref
 The ref the run checks.
 
 .PARAMETER Restore
-The projects or solutions to restore, relative to the root.
+The projects or solutions to restore, relative to the repository's checkout.
 
 .PARAMETER Directory
 The directory the moved lock files are copied into, emptied first.
 
 .EXAMPLE
-./Save-SdkLock.ps1 -Root . -Ref refs/heads/integration/sdk-11.0.101 -Restore . -Directory .sandbox/sdk-locks
+./Save-SdkLock.ps1 -Workspace . -Path . -Ref refs/heads/integration/sdk-11.0.101 -Restore . -Directory .sandbox/sdk-locks
 #>
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $Root,
+    [Parameter(Mandatory)] [string] $Workspace,
+    [string] $Path = '.',
     [Parameter(Mandatory)] [string] $Ref,
     [Parameter(Mandatory)] [string[]] $Restore,
     [Parameter(Mandatory)] [string] $Directory
@@ -55,15 +59,24 @@ if ($Ref -notlike 'refs/heads/integration/sdk-*') {
     Write-Host "$Ref isn't an SDK taker's branch, so nothing is restored."
 }
 else {
+    $checkout = Join-Path $Workspace $Path
+    $top = @(git -C $checkout rev-parse --show-toplevel 2>$null)
+
+    if ($LASTEXITCODE -ne 0 -or $top.Count -ne 1) {
+        throw "$Path in the workspace isn't a checkout of a repository, so the lock files a restore moves can't be told."
+    }
+
+    $repositoryRoot = $top[0]
+
     foreach ($target in $Restore) {
-        dotnet restore (Join-Path $Root $target) '--force-evaluate' '-p:RestoreLockedMode=false'
+        dotnet restore (Join-Path $checkout $target) '--force-evaluate' '-p:RestoreLockedMode=false'
 
         if ($LASTEXITCODE -ne 0) {
             throw "dotnet restore $target exited with $LASTEXITCODE."
         }
     }
 
-    $listed = @(git -C $Root -c core.quotepath=off diff --name-only -- ':(glob)**/packages.lock.json')
+    $listed = @(git -C $repositoryRoot -c core.quotepath=off diff --name-only -- ':(glob)**/packages.lock.json')
 
     if ($LASTEXITCODE -ne 0) {
         throw "git couldn't list the lock files the restore moved, and exited with $LASTEXITCODE."
@@ -75,10 +88,10 @@ else {
         Remove-Item -LiteralPath $Directory -Recurse -Force
     }
 
-    foreach ($path in $moved) {
-        $target = Join-Path $Directory $path
-        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target)
-        Copy-Item -LiteralPath (Join-Path $Root $path) -Destination $target
+    foreach ($movedPath in $moved) {
+        $copy = Join-Path $Directory $movedPath
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy)
+        Copy-Item -LiteralPath (Join-Path $repositoryRoot $movedPath) -Destination $copy
     }
 
     $files = if ($moved.Count -eq 1) { 'file' } else { 'files' }

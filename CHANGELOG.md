@@ -7,6 +7,11 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Answers request 7 for a workflow that checks the repository out below the workspace's root:
+  [`actions/sdk-locks`](actions/sdk-locks/action.yml) takes the repository's checkout as `path`, as `actions/checkout`
+  takes it, the workspace's root by default. Its `restore` targets are relative to that checkout, and a checkout that
+  isn't a repository fails before anything is restored.
+
 ## `1.0.0-preview.15`
 
 *December 9, 2026*

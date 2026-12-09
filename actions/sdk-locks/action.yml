@@ -2,8 +2,11 @@ name: SDK locks
 description: On an SDK taker's integration branch, restores the project with the SDK patch the branch takes, and where that moves a lock file, keeps the moved lock files as the artifact sdk-locks, at their paths in the repository, and fails the run, so the taker makes its commit again with them. On any other branch it does nothing.
 
 inputs:
+  path:
+    description: The repository's checkout, relative to the workspace, as actions/checkout's own path input takes it.
+    default: .
   restore:
-    description: The projects or solutions to restore, separated by spaces, relative to the repository's root.
+    description: The projects or solutions to restore, separated by spaces, relative to the repository's checkout.
     default: .
 
 runs:
@@ -14,10 +17,11 @@ runs:
       id: locks
       shell: pwsh
       env:
+        SDK_LOCKS_PATH: ${{ inputs.path }}
         SDK_LOCKS_RESTORE: ${{ inputs.restore }}
       run: >-
-        & (Join-Path $env:GITHUB_ACTION_PATH 'Save-SdkLock.ps1') -Root $env:GITHUB_WORKSPACE -Ref $env:GITHUB_REF
-        -Restore @($env:SDK_LOCKS_RESTORE -split '\s+' | Where-Object { $_ })
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Save-SdkLock.ps1') -Workspace $env:GITHUB_WORKSPACE -Path $env:SDK_LOCKS_PATH
+        -Ref $env:GITHUB_REF -Restore @($env:SDK_LOCKS_RESTORE -split '\s+' | Where-Object { $_ })
         -Directory (Join-Path $env:RUNNER_TEMP 'sdk-locks')
 
     # Each action is pinned to the commit of the release named in its comment.
