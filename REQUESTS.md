@@ -16,12 +16,16 @@ under Dev Workflows' number, with what was needed and the release that answers i
 
 ## 9. `actions/sdk-locks` restores on the taker's branches alone
 
-*Open*
+*Answered in `1.0.0-preview.18`*
 
 - **Needed:** [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores on every branch whose name starts with
   `integration/sdk-`, so a project's own integration branch, such as `integration/sdk-taker`, is restored as the
   taker's and fails for lock files no SDK patch moved. It restores on the taker's branch `integration/sdk-<version>`
   alone, as its description says.
+- **Answer:** [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores only where the branch's name holds a
+  released SDK version, `integration/sdk-<major>.<minor>.<patch>`, the version the taker takes. The
+  [SDK taker](README.md#the-sdk-taker)'s removal of its superseded branches reaches branches of that form alone, so
+  a branch made from the taker's commit under another name stays.
 
 ## 8. The SDK taker leaves no other pin of the SDK behind
 

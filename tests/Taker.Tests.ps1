@@ -375,8 +375,8 @@ $cases = [ordered]@{
         }
     }
 
-    'the taker takes a newer patch through its integration branch, lands it once the full workflow passes, and removes the branch it superseded' = {
-        $result = Invoke-Taker -Branches @{ 'integration/sdk-11.0.101' = 'old1' } -Commits @{ 'old1' = @{ Author = $bot; Parents = @('dev-1'); Date = [datetimeoffset]::UtcNow.AddDays(-30).ToString('o') } } `
+    'the taker takes a newer patch through its integration branch, lands it once the full workflow passes, and removes the branch it superseded, never one whose name holds no released version' = {
+        $result = Invoke-Taker -Branches @{ 'integration/sdk-11.0.101' = 'old1'; 'integration/sdk-trial' = 'old1' } -Commits @{ 'old1' = @{ Author = $bot; Parents = @('dev-1'); Date = [datetimeoffset]::UtcNow.AddDays(-30).ToString('o') } } `
             -RunStates 'none', 'in_progress', 'success'
         $tree = @($result.Writes | Where-Object { $_.Path -like '*/git/trees' }) | Select-Object -First 1
         $commit = @($result.Writes | Where-Object { $_.Path -like '*/git/commits' }) | Select-Object -First 1
@@ -579,7 +579,7 @@ $cases = [ordered]@{
         if (@(Get-ChildItem -Path (Join-Path $root '.sandbox') -Filter 'take-sdk-*' -ErrorAction SilentlyContinue).Count -gt 0) { 'a refused artifact''s download was left in .sandbox' }
     }
 
-    'on an SDK taker''s branch, each restore runs in its project''s folder, and the lock files it moves are saved at their paths in the repository; on any other branch nothing is restored' = {
+    'on an SDK taker''s branch, each restore runs in its project''s folder, and the lock files it moves are saved at their paths in the repository; on any other branch, one whose name holds no released version included, nothing is restored' = {
         $workspace = Join-Path $root '.sandbox' "taker-tests-$([guid]::NewGuid().ToString('N'))"
         $repository = Join-Path $workspace 'checkout'
         $saved = "$workspace-saved"
@@ -649,12 +649,16 @@ $cases = [ordered]@{
 
             $global:SdkLockCalls.Clear()
             Remove-Item -LiteralPath $outputs -Force -ErrorAction SilentlyContinue
-            $failure = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref 'refs/heads/integration/main' -Restore '.' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
+            foreach ($other in 'refs/heads/integration/main', 'refs/heads/integration/sdk-taker', 'refs/heads/integration/sdk-11.0.102-trial') {
+                $global:SdkLockCalls.Clear()
+                Remove-Item -LiteralPath $outputs -Force -ErrorAction SilentlyContinue
+                $failure = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref $other -Restore '.' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
 
-            if ($failure) { "another branch's run failed: $failure" }
-            if ($global:SdkLockCalls.Count -ne 0) { 'a branch other than an SDK taker''s was restored' }
-            $otherWritten = @(if (Test-Path -LiteralPath $outputs) { Get-Content -LiteralPath $outputs })
-            if (($otherWritten -join ",") -notlike "moved=0,*") { "another branch's outputs read $($otherWritten -join ', ')" }
+                if ($failure) { "$other's run failed: $failure" }
+                if ($global:SdkLockCalls.Count -ne 0) { "$other, which isn't an SDK taker's branch, was restored" }
+                $otherWritten = @(if (Test-Path -LiteralPath $outputs) { Get-Content -LiteralPath $outputs })
+                if (($otherWritten -join ",") -notlike "moved=0,*") { "$other's outputs read $($otherWritten -join ', ')" }
+            }
 
             $global:SdkLockExit = 1
             $refusal = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref 'refs/heads/integration/sdk-11.0.102' -Restore 'src/Web' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }

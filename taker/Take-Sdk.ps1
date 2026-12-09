@@ -26,7 +26,8 @@ the branch integration/sdk-<version>:
   repeats.
 - Any other run that doesn't pass leaves dev and the branch as they are, for the CI watcher to report.
 - A branch of that name whose commit it didn't make is someone's take by hand, which it leaves alone. It removes its own
-  branches of every other version, which a newer patch or a take by hand superseded.
+  branches of every other released version, which a newer patch or a take by hand superseded, and leaves every branch
+  whose name holds no released version.
 
 It waits up to WaitMinutes for the runs it's waiting on, reading them every PollSeconds, and its next run reads a run
 still going at the end. Its log is public, so it masks the name of every repository it reaches before it prints
@@ -265,7 +266,8 @@ function Invoke-TakePass {
     foreach ($ref in @(Invoke-GitHubApi -Path "repos/$Repository/git/matching-refs/heads/$branchPrefix")) {
         $version = $ref.ref.Substring("refs/heads/$branchPrefix".Length)
 
-        if ($version -cne $newest -and (Test-OwnCommit -Commit (Invoke-GitHubApi -Path "repos/$Repository/commits/$($ref.object.sha)"))) {
+        if ($version -cmatch '^\d+\.\d+\.\d{3}$' -and $version -cne $newest -and
+            (Test-OwnCommit -Commit (Invoke-GitHubApi -Path "repos/$Repository/commits/$($ref.object.sha)"))) {
             $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branchPrefix$version" -Method DELETE
         }
     }

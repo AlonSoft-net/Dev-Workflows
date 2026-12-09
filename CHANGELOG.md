@@ -12,6 +12,11 @@ is cut, and reads *Unreleased* until then.
   it needs it, and the release's notice names the consumers it concerns, as
   [Requests](docs/requests.md#taking-a-release) sets out. A new feature is used for real by a consumer on the candidate
   before it's released. The `dev-workflows-requesting` skill says how.
+- Answers request 9: [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores only on the SDK taker's branch
+  `integration/sdk-<version>`, where the version is a released SDK's, such as `integration/sdk-11.0.101`, and the [SDK
+  taker](README.md#the-sdk-taker) removes only its own branches of that form. A project's own branch whose name starts
+  with `integration/sdk-`, such as `integration/sdk-taker`, was restored as the taker's until now, and one made from the
+  taker's commit was removed.
 
 ## `1.0.0-preview.17`
 

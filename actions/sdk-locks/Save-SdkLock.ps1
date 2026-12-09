@@ -7,13 +7,13 @@ On an SDK taker's integration branch, restores the project with the SDK patch th
 the restore moves.
 
 .DESCRIPTION
-On the ref of a branch integration/sdk-<version>, it restores each project or solution given with dotnet restore,
-evaluating every package afresh and out of locked mode, so each lock file is written as the SDK patch has it. Each
-restore runs in the folder of the project or solution it restores, so the global.json nearest above that folder chooses
-the SDK. It copies each lock file the restore moved, a packages.lock.json the repository tracks, into the directory at
-its path in the repository, and writes their count and the directory to the step's outputs, as moved and directory. A
-checkout that isn't a repository, or a project or solution that doesn't exist, fails before anything is restored. On
-any other ref it restores nothing, and moved is 0.
+On the ref of a branch integration/sdk-<version>, the SDK taker's, where the version is a released SDK's such as
+11.0.101, it restores each project or solution given with dotnet restore, evaluating every package afresh and out of
+locked mode, so each lock file is written as the SDK patch has it. Each restore runs in the folder of the project or
+solution it restores, so the global.json nearest above that folder chooses the SDK. It copies each lock file the restore
+moved, a packages.lock.json the repository tracks, into the directory at its path in the repository, and writes their
+count and the directory to the step's outputs, as moved and directory. A checkout that isn't a repository, or a project
+or solution that doesn't exist, fails before anything is restored. On any other ref it restores nothing, and moved is 0.
 
 .PARAMETER Workspace
 The folder the workflow's checkouts sit in.
@@ -57,7 +57,7 @@ function Write-StepOutput {
 
 $moved = @()
 
-if ($Ref -notlike 'refs/heads/integration/sdk-*') {
+if ($Ref -cnotmatch '^refs/heads/integration/sdk-\d+\.\d+\.\d{3}$') {
     Write-Host "$Ref isn't an SDK taker's branch, so nothing is restored."
 }
 else {
