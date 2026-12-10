@@ -1310,6 +1310,21 @@ jobs:
 
         if ($differences.Count -ne 4) { "$($differences.Count) differences were named: $($differences -join '; ')" }
     }
+
+    'a boolean rule parameter GitHub leaves out holds as false, its default, and a true one still differs' = {
+        $definition = @(Get-RulesetDefinition -GateCheck 'Gate') | Where-Object { $_['name'] -ceq 'Promotion' }
+        $held = $definition | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $held['id'] = 7
+
+        # GitHub stores the update rule with update_allows_fetch_and_merge at false as {"type": "update"}.
+        $held['rules'] = @(@{ type = 'update' })
+        $holds = @(Compare-Ruleset -Definition $definition -Actual ($held | ConvertTo-Json -Depth 20 | ConvertFrom-Json))
+        if ($holds.Count -gt 0) { "the rule as GitHub stores it differed: $($holds -join '; ')" }
+
+        $held['rules'] = @(@{ type = 'update'; parameters = @{ update_allows_fetch_and_merge = $true } })
+        $differences = @(Compare-Ruleset -Definition $definition -Actual ($held | ConvertTo-Json -Depth 20 | ConvertFrom-Json))
+        if (($differences -join '; ') -cne "its rule update's update_allows_fetch_and_merge is true rather than false") { "a rule letting a fetch and merge update main read as: $($differences -join '; ')" }
+    }
 }
 
 try {

@@ -163,6 +163,10 @@ function Compare-Ruleset {
             if ($parameters -and $parameters.Contains($name)) {
                 $have = $parameters[$name]
             }
+            elseif ($want -is [bool]) {
+                # GitHub leaves a boolean parameter out at false, its default.
+                $have = $false
+            }
 
             # A list compares as a set, and a list of status checks by their names.
             $wantText, $haveText = foreach ($value in $want, $have) {

@@ -3,6 +3,18 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 13. The rulesets command finds a ruleset its `-Apply` made holding
+
+*Answered in `1.0.0-preview.22`*
+
+- **Needed:** GitHub leaves a rule's boolean parameter out where it's false, its default, so it returns the Promotion
+  ruleset's update rule as `{"type": "update"}`. The rulesets command read the missing
+  `update_allows_fetch_and_merge` as unset, which differs from the definition's false. A run without `-Apply` straight
+  after `-Apply` reported Promotion as differing and failed, and the automation sync command wrote the ruleset again
+  on every run. A run without `-Apply` after `-Apply` finds every ruleset holding.
+- **Answer:** the rulesets command reads a boolean parameter GitHub leaves out as false, so a rule GitHub stores at its
+  defaults holds, and one set to true still differs.
+
 ## 12. The documents' check reads only what git doesn't ignore
 
 *Answered in `1.0.0-preview.20`*

@@ -7,6 +7,12 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Answers request 13: [the rulesets command](README.md#the-rulesets-command) reads a boolean rule parameter GitHub
+  leaves out as false, GitHub's default, so a ruleset its `-Apply` made holds. It read the parameter as unset until
+  now, and GitHub stores the Promotion ruleset's update rule without `update_allows_fetch_and_merge`, so Promotion
+  differed from its definition after every `-Apply`: a run without `-Apply` failed, and
+  [the automation sync command](README.md#set-up-automation) wrote the ruleset again on every run.
+
 ## `1.0.0-preview.21`
 
 *December 10, 2026*
