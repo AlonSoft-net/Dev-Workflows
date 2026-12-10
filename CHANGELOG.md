@@ -3,6 +3,10 @@
 Each release of Dev-Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
 is cut, and reads *Unreleased* until then.
 
+## `1.0.0-preview.22`
+
+*Unreleased*
+
 ## `1.0.0-preview.21`
 
 *December 10, 2026*

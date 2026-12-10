@@ -45,10 +45,10 @@ The file name of the project's release workflow, which names the full-gate workf
 dev's tip, in full, selected to replace a candidate cut already.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.21/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.22/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.21/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone> -Replace <dev's tip>
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.22/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone> -Replace <dev's tip>
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
