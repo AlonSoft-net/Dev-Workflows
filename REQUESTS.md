@@ -3,6 +3,19 @@
 The requests other projects filed with Dev Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev Workflows' number, with what was needed and the release that answers it.
 
+## 11. A dispatched run leaves a candidate's push run to finish
+
+*Open*
+
+- **Needed:** a workflow's concurrency group is its ref's, as
+  [A newer run cancels the one it supersedes](docs/verification.md#a-newer-run-cancels-the-one-it-supersedes) sets
+  out, so a run dispatched on `candidate`, or on a long-term line's branch, while the push run there is in progress
+  cancels it. The dispatched run passes the same checks, but the release needs the full gate passed on a push to that
+  branch, and the packages kept by that run alone: the release command and the release check find a cancelled push
+  run and no packages for the commit. Pushing again changes nothing, since the branch is already at the commit.
+  Re-running the cancelled push run, which keeps its event, is the way out. A run dispatched there leaves the push
+  run in progress to finish.
+
 ## 10. The SDK taker's commit moves only the lock files the patch moves
 
 *Answered in `1.0.0-preview.18`*
