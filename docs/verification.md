@@ -203,8 +203,9 @@ A scheduled run runs only where its branch moved to a commit not yet checked: on
 that no earlier scheduled run failed on. Its jobs are filtered the same way, so a run without a change costs only the
 job that finds it.
 
-- **Each project sets its period,** nightly by default, in its workflow's schedule and in its line of the
-  [CI watcher's](../README.md#the-ci-watcher) watch list. A shorter period, such as six hours, suits a project where
+- **Each project sets its period,** nightly by default, in its workflow's schedule and in the watcher's schedules of its
+  [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson), which the [CI watcher](../README.md#the-ci-watcher)
+  reads. A shorter period, such as six hours, suits a project where
   an earlier warning is worth the minutes. It warns earlier only as far as GitHub fires the schedule on time, which
   its load decides: a scheduled run can start hours late, or not at all. Each scheduled run bills at least a minute,
   even where its branch didn't move: about 30 minutes a month nightly, and about 120 every six hours.
@@ -284,8 +285,8 @@ four minutes.
 - **The organization holds the money,** through a GitHub Actions budget whose ceiling stops usage, and GitHub's
   alerts. The ceiling, the alerts and each repository's budget of minutes are the whole of the spending control.
 - **Each repository states a monthly budget of minutes** where the [CI watcher](../README.md#the-ci-watcher) reads
-  it, its line of the watch list, and the watcher reports a month past it, so an overrun is found in days rather than
-  on the bill.
+  it, in its [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson), and the watcher reports a month past
+  it, so an overrun is found in days rather than on the bill.
 - **A release waits where the ceiling stops CI,** since it needs its full run on the exact commit it releases, and
   nothing stands in for that run.
 
@@ -327,10 +328,13 @@ hours between sessions.
 
 - **Each session reads its project's latest runs** as it starts and after each push, and
   [reports](reporting.md#a-failure-is-reported-at-once) a run that failed or didn't start at once.
-- **Between sessions, a [scheduled watcher](../README.md#the-ci-watcher) in Dev Workflows** reads every project's
-  latest runs through GitHub's API, and reports in an issue in the project's own repository a run that failed or
-  didn't start, and a scheduled workflow that's overdue. It reads as often as GitHub fires its hourly schedule, which
-  GitHub's load decides: at times hours late, or not at all.
+- **Between sessions, a [scheduled watcher](../README.md#the-ci-watcher) in the maintainer's automation repository**
+  reads the last 72 hours of each watched project's runs through GitHub's API, and reports each incident once, in an
+  issue in the project's own repository: a run that failed or didn't start, and a scheduled workflow that's overdue. It
+  reads as often as GitHub fires its schedule of every six hours, which GitHub's load decides: at times hours late, or
+  not at all, and a late run catches up through its window.
+- **Each session checks the watcher as it starts,** and reports one whose latest success is more than a day old, as
+  it reports a failed run.
 - **The sessions' reading is the backstop outside Actions:** the next session reads what a late watcher hasn't read
   yet, and finds a watcher that stopped, as one does when its account's Actions are blocked.
 

@@ -78,6 +78,7 @@ Each project states, in its own documentation:
 - the workflow that publishes a release, or for an application, its [environments](docs/environments.md#what-a-project-states)
   and how a release is deployed;
 - its changelog, and the history of each contract it defines;
+- the jobs of the [automation](#the-automation) it takes, in its [`dev-workflows.json`](#a-projects-dev-workflowsjson);
 - where it keeps its other records: its decisions, its requests, its roadmap and its features status.
 
 ## The instructions
@@ -145,11 +146,13 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Install-Instru
 
 The PowerShell module, the GitHub Actions and the commands a release ships. The actions are [the checks](#the-checks)
 below, and the commands are [the candidate command](#the-candidate-command), [the release command](#the-release-command),
-[the rulesets command](#the-rulesets-command) and [the install command](#installing-them).
+[the rulesets command](#the-rulesets-command), [the setup command](#the-setup-command) and
+[the install command](#installing-them).
 
 The module, [`actions/DevWorkflows.psm1`](actions/DevWorkflows.psm1), holds the functions the checks share and the
-commands a session runs while it works. A project's scripts and its sessions import it from a checkout of the release
-the project follows:
+commands a session runs while it works. A project's scripts and its sessions import it from the checkout of the release
+the project follows, the one its `.claude/dev-workflows.json` records, never the checkout the machine rules name, which
+serves folders that pin no release:
 
 ```powershell
 Import-Module ~/.dev-workflows/v1.0.0-preview.19/actions/DevWorkflows.psm1
@@ -162,6 +165,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.19/actions/DevWorkflows.psm1
 | `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
 | `Test-DocumentLink` | Checks every Markdown document under a root, in folders whose names start with a dot too: each relative link names a file that exists, each anchor a heading or an id its document holds, and each link into the repository resolves, at a release or a branch as the commit checked holds it and at a tag or a commit as the repository's history holds it, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
+| `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts: that its latest successful run started within the last day, and where the machine runs the [setup command](#the-setup-command), that its last run passed within two days |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, once the project's full workflow passed on it, as read from CI, and the branch holds `dev`, and removes the branch |
 
@@ -205,7 +209,7 @@ follows, with the version in a comment beside it:
 | [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links and anchors resolve, in folders whose names start with a dot too, and each link into the repository: at the release given or at a branch it names, `main` by default, as the commit checked holds it, and at a tag or a commit as the repository's history holds it. A document in a folder it names as pinned links at that release alone |
 | [`actions/daily-build`](actions/daily-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [daily build](docs/versions.md#daily), `X.Y.Z-daily.YYYYMMDD.N` with `N` the run's number, with the project's own pack command, refuses a package at any other version, and publishes the build to the owner's GitHub feed alone, reporting a package the feed already held as skipped and a run that published nothing new as such |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it, naming the commit of `dev` that failed and the run, as [the nightly run](docs/verification.md#the-nightly-run) does |
-| [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, of a project that keeps lock files and takes its SDK patches through the [SDK taker](#the-sdk-taker), once the SDK is installed and before the locked restore | Restores each project or solution it's given as `restore`, the checkout's root by default, out of locked mode and evaluating every package afresh. Each restore runs in the folder of what it restores, so the `global.json` nearest above that folder chooses the SDK: on the taker's branch `integration/sdk-<version>`, where the version is a released SDK's such as `11.0.101`, the patch the branch takes, and on any other branch the pin the job installs. The checkout is the workspace's root, or the folder it's given as `path`, as `actions/checkout` takes it, where the workflow checks the repository out below the root. Where the restore moves a lock file the repository tracks, it keeps the moved lock files as the artifact `sdk-locks`, at their paths, and fails the run, naming them: on the taker's branch, so the taker makes its commit again with them, and on any other, since the project's lock files are out of step with the pin |
+| [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, of a project that keeps lock files and takes its SDK patches through the [SDK taker](#the-sdk-taker), once the SDK is installed and before the locked restore | Restores each project or solution it's given as `restore`, the checkout's root by default, out of locked mode and evaluating every package afresh. Each restore runs in the folder of what it restores, so the `global.json` nearest above that folder chooses the SDK: on the taker's branch `integration/sdk-<version>`, where the version is a released SDK's such as `11.0.101`, the patch the branch takes, and on any other branch the pin the job installs. The checkout is the workspace's root, or the folder it's given as `path`, as `actions/checkout` takes it, where the workflow checks the repository out below the root. Where the restore moves a lock file the repository tracks, it keeps the moved lock files as the artifact `sdk-locks`, at their paths, and fails the run, naming them: on the taker's branch, since the taker's commit left out a lock file the patch moves, and on any other, since the project's lock files are out of step with the pin |
 | [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |
@@ -303,83 +307,171 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 - **Applying it changes a repository's settings,** which waits for the maintainer's word, as
   [Permissions](docs/permissions.md#after-asking-the-maintainer) sets out.
 
+## The automation
+
+Two scheduled jobs keep the projects watched and current: the [CI watcher](#the-ci-watcher) and the
+[SDK taker](#the-sdk-taker). They run in the maintainer's private automation repository, through one GitHub App, from
+the scripts of the Dev Workflows commit that repository pins. A project takes a job by naming it in a file of its own,
+and the [setup command](#the-setup-command) keeps every setting in step with those files, so joining takes one commit
+in the project and no visit to GitHub's settings.
+
+### A project's dev-workflows.json
+
+A project names the jobs it takes in `dev-workflows.json` at its repository's root, on `dev`, or on its default branch
+where it has no `dev`. A job the file leaves out is off. It's a different file from `.claude/dev-workflows.json`, the
+record of the instructions the [install command](#installing-them) wrote.
+
+```json
+{
+  "watcher": {
+    "schedules": [{ "workflow": "ci.yml", "period": "1d" }],
+    "minutesBudget": 3000
+  },
+  "sdkTaker": {},
+  "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" }
+}
+```
+
+| Property | What it turns on |
+| --- | --- |
+| `watcher` | The [CI watcher](#the-ci-watcher) watches the repository's runs. `schedules` lists each scheduled workflow, by its file, with the period it runs at, as `30m`, `6h` or `1d`. `minutesBudget` is the monthly [budget](docs/verification.md#a-private-projects-minutes) of CI minutes a private repository keeps within |
+| `sdkTaker` | The [SDK taker](#the-sdk-taker) takes each new patch of the .NET SDK the project pins. It takes no setting, and the project needs `dev` |
+| `rulesets` | The setup command holds the repository's rulesets to the [rulesets command's](#the-rulesets-command) definitions, with the names of the project's gate check and promotion check |
+
+- **The file is read whole,** and a file with any part wrong is refused: a property it doesn't take, a setting of the
+  wrong type, a period without its unit. The run that reads a refused file fails, naming the repository and what's
+  wrong.
+- **Committing the file is all a project does to join.** The setup command's next run enrolls it, and deleting the
+  file, or a job in it, opts the project out.
+
+### The App
+
+The jobs act through one GitHub App, which the maintainer creates and installs by hand, once:
+
+1. **Create the App,** owned by AlonSoft-net, with no webhook, installable on any account, with these repository
+   permissions: Actions, read; Contents, read and write; Issues, read and write; Metadata, read. Enable Device Flow in
+   its settings, which the setup command signs in through.
+2. **Install it** on each account whose repositories take a job, on selected repositories. GitHub asks for one; any
+   will do, since the setup command keeps the selection in step from then on.
+3. **Generate a private key** in its settings, for the setup command's first run to store.
+
+Each job asks the App's installation on an account for the narrowest token its work needs:
+
+| Job | Token |
+| --- | --- |
+| The CI watcher | Contents read, Actions read and Issues write |
+| The SDK taker | Contents read to read the repositories, and Contents write and Actions read to take |
+
+### The setup command
+
+[`commands/Sync-Automation.ps1`](commands/Sync-Automation.ps1) keeps the automation in step with the projects' files.
+The maintainer runs it from a released checkout, as an owner of each account the App is installed on, once by hand,
+and from then on daily, as `-Register` schedules it:
+
+```powershell
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
+```
+
+Each run:
+
+1. **Signs in to the App as the maintainer.** The first run shows a code to enter at github.com/login/device, and
+   keeps the sign-in it gets: protected for the user on Windows, and elsewhere in a file only the user can read. Later
+   runs refresh it.
+2. **Reads every repository** of each account the App is installed on, except an archived one, and its
+   `dev-workflows.json`.
+3. **Keeps each installation's repositories in step:** it adds a repository whose file turns on the watcher or the SDK
+   taker, and removes one whose file is gone or turns neither on. It leaves a repository whose file it can't read as
+   it is, and an installation on every repository of its account.
+4. **Holds the rulesets** of each repository whose file names its checks, through the rulesets command with
+   `-Apply`, with the App as the SDK taker's where the file turns the taker on.
+5. **Keeps the automation repository:** its workflows are the templates in [`automation/workflows`](automation/workflows)
+   of the Dev Workflows commit they pin, read from GitHub at that commit; its variable `APP_CLIENT_ID` holds the App's
+   client ID; and with `-PrivateKeyPath`, its secret `APP_PRIVATE_KEY` holds the App's private key, which the command
+   checks against the App and then deletes. The pin is the commit `-Commit` names, or else the one the workflows pin
+   already, or on the first run the checkout's own.
+
+- **A run with nothing to change changes nothing,** and says so. `-WhatIf` describes each change, and still signs in.
+- **`-Register` schedules the daily run** in Windows' Task Scheduler, unattended, with its output beside the sign-in,
+  in `~/.dev-workflows/automation`. An unattended run that can't refresh the sign-in fails, naming the command to run.
+- **A failure fails the run, named,** once the other steps ran: a file it can't read, a ruleset that still differs, a
+  call GitHub refused. The run's record, `last-run.json` beside the sign-in, holds what it changed and what failed, and
+  `Test-CIWatcher` reports a failed run, or none in two days, as a session starts.
+- **A fix to the watcher or the taker goes live** when the command runs with `-Commit` naming the fix's commit on
+  GitHub, which moves the automation repository's pin: no release, and nothing in any project. The daily run keeps the
+  pin, and moving it deploys the automation, which waits for the maintainer's word.
+- **It changes repository settings,** the App's selection and the rulesets, so a session runs it only on the
+  maintainer's word, as [Permissions](docs/permissions.md#after-asking-the-maintainer) sets out.
+
+The scripts take their tokens and settings as input, and GitHub's own parts are in this command and the workflow
+templates, so a move to another host replaces those and keeps each project's file.
+
 ## The CI watcher
 
-[`watch-ci.yml`](.github/workflows/watch-ci.yml) is the scheduled watcher [Watching CI](docs/verification.md#watching-ci)
-sets out. On an hourly schedule, it reads each watched project's CI runs of the last day through GitHub's API, and
-reports what needs a look in an issue labeled `ci-watch` in the project's own repository:
+[`watch-ci.yml`](automation/workflows/watch-ci.yml) is the scheduled watcher
+[Watching CI](docs/verification.md#watching-ci) sets out. Every six hours, as GitHub fires its schedule, it reads the
+last 72 hours of CI runs of each repository whose `dev-workflows.json` turns the watcher on, and reports each incident
+once, in an issue labeled `ci-watch` in that repository:
 
-- the latest run of each workflow on each branch, where it failed, timed out or never started;
-- a scheduled workflow whose latest scheduled run started more than its period and a day ago, or that never ran on its
-  schedule;
-- in its first run of each UTC day, a month whose CI minutes so far passed the project's
-  [budget](docs/verification.md#a-private-projects-minutes), each job's time rounded up to the minute, a Windows minute
-  counted as two and a macOS minute as ten, as GitHub's standard runners are billed. A run is the first of its day where
-  the watcher's latest run that passed started on an earlier day.
+- **a failure:** the latest completed run of a workflow on a branch failed, timed out or never started. The report
+  names the jobs that failed, so a nightly run's failure needs no step of its own;
+- **an overdue schedule:** a scheduled workflow the file names, whose latest scheduled run started more than its
+  period and a day ago;
+- **a month past its budget:** in the watcher's first run of each UTC day, a month whose CI minutes so far passed the
+  file's `minutesBudget`, each job's time rounded up to the minute, a Windows minute counted as two and a macOS minute
+  as ten, as GitHub's standard runners are billed.
 
-GitHub fires a schedule as its load allows, at times hours late or not at all, so the watcher reads hourly at best, and
-the day it allows past a period keeps a late schedule from counting as a stopped one. Each session's own reading of CI
-as it starts is the backstop.
+Each incident has a key, which its report carries:
 
-A finding is reported once: in the open `ci-watch` issue as a comment, or in a new issue where none is open. The
-watcher's log is public, as this repository is, so it masks every watched repository's name before it prints anything,
-and prints counts alone; what it found goes only into the watched repository's issue.
+- **A failure's key** is the repository, the workflow, the branch, and the last run of the workflow on the branch that
+  passed before it, or none. Later failures share it; a success ends the incident, and a failure after it starts a new
+  one.
+- **An overdue schedule's key** is its latest scheduled run, so the next scheduled run ends it.
+- **A budget's key** is the month.
 
-It reads with a GitHub App, which the maintainer sets up once:
+The watcher searches the repository's issues, open and closed, whatever their age, for each key, and reports only what
+it doesn't find: in the open `ci-watch` issue as a comment, or in a new issue where none is open. Closing an issue
+acknowledges what it reports, so the incident isn't reported again.
 
-1. **Create the App,** owned by AlonSoft-net, with no webhook and these repository permissions: Actions, read;
-   Issues, read and write; Metadata, read.
-2. **Install it** in each organization or account the watched repositories sit under, on those repositories alone.
-3. **Give this repository its settings:**
-   - the App's client ID as the variable `WATCHER_CLIENT_ID`, and a private key of the App as the secret
-     `WATCHER_PRIVATE_KEY`;
-   - the owners the watched repositories sit under, where the App is installed, as the variable `WATCHED_OWNERS`, a
-     JSON list such as `["first-org", "second-org"]`;
-   - the watch list as the secret `WATCHED_REPOSITORIES`, one repository a line as `owner/name`, each followed by its
-     scheduled workflows as `file=period`, as `ci.yml=6h`, and by its monthly budget of CI minutes, as
-     `minutes=3000`. The list is a secret so that a private repository's name never shows in the public log.
-
-Each owner takes a job of its own, which mints a token from the App's installation there and watches that owner's
-repositories in the list. The watcher runs once `WATCHER_CLIENT_ID` and `WATCHED_OWNERS` are set, and does nothing
-before. A repository it can't read fails its owner's job, named by nothing, so a watcher that stopped shows as its own
-failed run, and a session's reading at its start is the backstop past it. A run dispatched by hand states its reason,
-and can count the month's minutes against each budget at once.
+- **GitHub fires a schedule as its load allows,** at times hours late or not at all. A late run catches up through its
+  window, and the day allowed past a period keeps a late schedule from counting as a stopped one.
+- **A session's start check reads the watcher's latest successful run,** through `Test-CIWatcher`, and reports one
+  more than a day old.
+- **Its log prints counts alone,** with every repository's name masked. A repository it can't read fails its owner's
+  job, named by its number in the installation's list.
+- **A run dispatched by hand states its reason,** and can count the month's minutes against each budget at once.
 
 ## The SDK taker
 
-[`take-sdk.yml`](.github/workflows/take-sdk.yml) takes each new patch of the .NET SDK a project pins into the project's
-`dev`, through an integration run, so CI builds with the patch a machine taking Microsoft's updates has. It runs once a
-day, as GitHub fires its schedule, in each repository its GitHub App is installed in that holds the file
-`.github/sdk-taker.json` on `dev`. Where the `global.json` files on the repository's `dev`, at the root or in any
-folder below it, pin a released SDK, it reads Microsoft's release feed for
-the pinned channel, and takes the newest patch of the pinned feature band that's newer than the pin: 11.0.101 over
+[`take-sdk.yml`](automation/workflows/take-sdk.yml) takes each new patch of the .NET SDK a project pins into the
+project's `dev`, through an integration run, so CI builds with the patch a machine taking Microsoft's updates has. It
+runs once a day, as GitHub fires its schedule, in each repository whose `dev-workflows.json` on `dev` turns `sdkTaker`
+on. Where the `global.json` files on the repository's `dev`, at the root or in any folder below it, pin a released SDK,
+it reads Microsoft's release feed for the pinned channel, and takes the newest patch of the pinned feature band that's newer than the pin: 11.0.101 over
 11.0.100, never 11.0.2xx or 12.0. Files that pin different released versions fail the repository's take, since the
 one to move can't be told.
 
-1. **It makes the commit** `build: take the .NET SDK <version>`, which moves the pin in each of those files and
-   changes nothing else, on `dev`'s tip through GitHub's API, which signs it, and creates the branch
-   `integration/sdk-<version>` at it.
-2. **The project's full workflow runs there,** as on any
+1. **It restores `dev`'s tip with the patch,** evaluating every package afresh, in a job that holds no token and no
+   secret, since a restore runs the project's own code, and keeps the lock files the restore moved.
+2. **It makes one commit,** `build: take the .NET SDK <version>`, which moves the pin in each of those files, carries
+   those lock files and changes nothing else, on `dev`'s tip through GitHub's API, which signs it, and creates the
+   branch `integration/sdk-<version>` at it.
+3. **The project's full workflow runs there,** as on any
    [integration branch](docs/agents.md#landing-several-agents-work): the workflow the release workflow's release check
    names as its `gate-workflow`.
-3. **Where the patch moves a lock file,** [`actions/sdk-locks`](actions/sdk-locks/action.yml) in that workflow keeps
-   the moved lock files as the artifact `sdk-locks` and fails the run. The commit is made again on `dev`'s tip with
-   them, and the run repeats.
 4. **Once that run passes, `dev` fast-forwards to the commit,** and the branch is removed, as
    `Complete-IntegrationBranch` lands an integration branch. Where `dev` moved meanwhile, the commit is made again on
-   `dev`'s tip, and the run repeats.
+   `dev`'s tip once a restore of that tip has run, and the run repeats.
 
 Any other run that doesn't pass leaves `dev` and the branch as they are, and the [CI watcher](#the-ci-watcher) reports
-it in the project's repository: one whose commit carries lock files already, too. An artifact `sdk-locks` holding
-anything but lock files `dev` holds, at the same paths, fails the take. A branch of that name whose commit the taker didn't make is a take by hand, which it leaves
-alone, and it removes its own branches of every other version, which a newer patch or a take by hand superseded. It
+it in the project's repository. A restore that fails holds its take until the next day's run, and one that moves
+anything but lock files `dev` holds, at the same paths, fails the take. A branch of that name whose commit the taker
+didn't make is a take by hand, which it leaves alone, and it removes its own branches of every other version, which a newer patch or a take by hand superseded. It
 waits up to 90 minutes for a run, and its next run reads one still going. A pin of a preview SDK is left as it is,
 since moving from a preview is a take of its own.
 
 A project takes its patches this way once:
 
-- **it holds `.github/sdk-taker.json` on `dev`,** which opts it in. The taker reads only that the file is there, so it
-  holds `{}`, and deleting it opts the project out;
+- **its [`dev-workflows.json`](#a-projects-dev-workflowsjson) on `dev` turns `sdkTaker` on,** which opts it in;
 - **its `global.json` pins an exact SDK version,** at the root or in a folder below it. Its `rollForward` is the
   project's choice: `latestPatch` lets a machine with a newer patch of the band build while the pin waits, and
   `disable` holds every machine to the pin, so each installs the patch a take lands;
@@ -392,11 +484,12 @@ A project takes its patches this way once:
   where `rollForward` is `latestPatch`, so CI would build with a patch no commit chose, and the taker's run would try
   nothing CI hadn't already used;
 - **its full workflow runs on a push to `integration/**`,** as the integration run does;
-- **where it keeps lock files,** its full workflow runs `actions/sdk-locks` in one job, once the SDK is installed and
-  before the project restores in locked mode, since a patch can move a lock: the web SDK's assets package follows the
-  runtime patch the SDK carries;
+- **where it keeps lock files,** its full workflow runs [`actions/sdk-locks`](actions/sdk-locks/action.yml) in one
+  job, once the SDK is installed and before the project restores in locked mode. A patch can move a lock, since the web
+  SDK's assets package follows the runtime patch the SDK carries, and the taker's commit carries what it moves, which
+  the check finds current on the taker's branch;
 - **its lock files are as a restore that evaluates every package afresh writes them with the pinned SDK,** which
-  `actions/sdk-locks` holds on every branch but the taker's, so the taker's commit carries only what the patch moves. A
+  `actions/sdk-locks` holds on every branch, so the taker's commit carries only what the patch moves. A
   locked restore accepts a lock file a version change left behind, such as a project-reference line naming the project's
   old version, so a commit that changes a version the lock files record restores with `dotnet restore --force-evaluate`
   and carries the lock files it moves. On a machine with a newer patch of the band than the pin, where `rollForward`
@@ -433,21 +526,11 @@ fails the step: under `bash -e`, a command that fails inside another command's a
     restore: MyProject.slnx
 ```
 
-The taker writes with a GitHub App of its own, which the maintainer sets up once:
-
-1. **Create the App,** owned by AlonSoft-net, with no webhook and these repository permissions: Contents, read and
-   write; Actions, read; Metadata, read. Where a repository it serves sits under another owner, the App is installable
-   on any account, since GitHub lets only its owner install an App that isn't.
-2. **Install it** on each owner whose repositories take their patches through it, on all of that owner's
-   repositories, so a repository joins by its opt-in file alone.
-3. **Give this repository its settings:** the App's client ID as the variable `TAKER_CLIENT_ID`, and a private key of
-   the App as the secret `TAKER_PRIVATE_KEY`.
-
-A first job reads the owners from the App's installations, each that isn't suspended, and each owner takes a job of
-its own, with a token from the App's installation there. The taker runs once `TAKER_CLIENT_ID` is set, and does
-nothing before. Its log is public, as this repository is, so it
-masks every repository's name before it prints anything, and prints counts alone. A repository it can't read or write,
-a commit GitHub didn't sign, and a branch the full workflow never ran on each fail its owner's job.
+Each account the [App](#the-app) is installed on, unless its installation is suspended, takes three jobs, which pass
+their work on through the run's artifacts: one that reads the repositories with a token that only reads, one that
+restores with no token, and one that writes with a token that runs no project code. Its log masks every repository's
+name before it prints anything, and prints counts alone. A repository it can't read or write, a commit GitHub didn't
+sign, and a branch the full workflow never ran on each fail its owner's job.
 
 ## Dev Workflows' releases
 

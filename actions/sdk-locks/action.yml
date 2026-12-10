@@ -1,5 +1,5 @@
 name: SDK locks
-description: Restores the project, evaluating every package afresh and out of locked mode, and where that moves a lock file, keeps the moved lock files as the artifact sdk-locks, at their paths in the repository, and fails the run, naming them. On an SDK taker's integration branch the restore runs with the patch the branch takes, so the taker makes its commit again with them. On any other branch it runs with the pinned SDK, so a commit that leaves the lock files out of step with such a restore fails where it's made.
+description: Restores the project, evaluating every package afresh and out of locked mode, and where that moves a lock file, keeps the moved lock files as the artifact sdk-locks, at their paths in the repository, and fails the run, naming them. On an SDK taker's integration branch the restore runs with the patch the branch takes, so a take whose commit left out a lock file the patch moves fails there. On any other branch it runs with the pinned SDK, so a commit that leaves the lock files out of step with such a restore fails where it's made.
 
 inputs:
   path:
@@ -49,7 +49,7 @@ runs:
         $them = if ($one) { 'it' } else { 'them' }
 
         if ($env:SDK_LOCKS_TAKER -eq 'true') {
-            Write-Host "::error::The SDK patch moves $files, kept as the artifact sdk-locks, so the SDK taker makes its commit again with $them`: $env:SDK_LOCKS_FILES."
+            Write-Host "::error::The SDK patch moves $files, kept as the artifact sdk-locks, which the SDK taker's commit left out: $env:SDK_LOCKS_FILES."
         }
         else {
             $fix = "Restore with dotnet restore --force-evaluate and commit $them, or take $them from the artifact sdk-locks."

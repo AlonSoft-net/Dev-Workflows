@@ -62,20 +62,25 @@ project can drop from its workflows ships in the release that follows.
 
 1. Until this phase lands, the SDK taker takes no new feature, and a request about it is answered here.
 2. The maintainer creates the private automation repository: the scheduled workflows, the App's client ID and key, and
-   the watch list. Its workflows run the scripts from a pinned Dev Workflows commit.
+   the watch list. Its workflows run the scripts from a pinned Dev Workflows commit. Departs from the design as first
+   written: each project's own `dev-workflows.json` replaces the watch list, and the setup command writes the
+   workflows, the client ID and the key, as [A project's file and the setup command](development-cycle-design.md#a-projects-file-and-the-setup-command)
+   sets out. The repository exists; the rest waits for the setup command's first run.
 3. An owner of each organization adds Issues write to the App, and keeps its installation on selected repositories:
-   each project that pins a release, and the test repository.
+   each project that pins a release, and the test repository. Departs: the setup command keeps the selection, to the
+   repositories whose files take a job of the App, signing in through the App's device flow, which the App's settings
+   turn on. Issues write is added.
 4. The watcher moves to the shared App, with its narrower token, and the watcher's own App is deleted.
 5. The SDK taker restores with the new SDK in a job that holds no secret, and commits the pins and the lock files in
-   one commit. Its second commit for moved lock files goes.
+   one commit. Its second commit for moved lock files goes. Done.
 6. The watcher keys incidents as the design sets out, finds earlier reports through the issue search, reads a window
    of 72 hours, pages through runs, issues and comments, and reports nightly failures. A command of the module reads
-   the watcher's latest successful run, and the project rules' start check calls it.
+   the watcher's latest successful run, and the project rules' start check calls it. Done.
 7. `take-sdk.yml` and `watch-ci.yml` leave Dev Workflows' repository. The README's [CI watcher](../README.md#the-ci-watcher)
    and [SDK taker](../README.md#the-sdk-taker) describe the new home and the App's selected repositories, and the
    changelog says a project no longer needs `actions/nightly-issues`, and needs `actions/sdk-locks` only as the check
    that holds its lock files in step on its own branches, which request 10 made it. The taker no longer needs it on its
-   branch.
+   branch. Done, with the [setup command](../README.md#the-setup-command) the departures in steps 2 and 3 call for.
 
 ### How earlier pins keep working
 

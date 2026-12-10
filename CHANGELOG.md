@@ -16,6 +16,26 @@ is cut, and reads *Unreleased* until then.
 - The [install command](README.md#installing-them) writes `dev-workflows.json` with LF line endings on every
   platform, as it's stored. On Windows it wrote the file's lines with CRLF until now, and Git warned as it staged
   the file.
+- The [CI watcher](README.md#the-ci-watcher) and the [SDK taker](README.md#the-sdk-taker) run in the maintainer's
+  private automation repository, through one GitHub App, and a project takes each in its
+  [`dev-workflows.json`](README.md#a-projects-dev-workflowsjson) at its repository's root. A project that takes SDK
+  patches replaces `.github/sdk-taker.json` on `dev` with `{ "sdkTaker": {} }` in `dev-workflows.json`, and a watched
+  project adds `watcher`, with the scheduled workflows and the minutes budget the watch list held until now.
+- The [setup command](README.md#the-setup-command) keeps the App's installations, the rulesets each project's file
+  names, and the automation repository's workflows and settings in step with the projects' files. It signs in to the
+  App as the maintainer through GitHub's device flow, runs daily once registered, and moves the automation's pin when
+  given a commit, so a fix to the automation goes live without a release.
+- The CI watcher reads a window of 72 hours every six hours, and reports each incident once, keyed as its section sets
+  out, finding earlier reports in open and closed issues alike through GitHub's issue search. It names a nightly run's
+  failed jobs, so a project can remove `actions/nightly-issues` from its workflow.
+- The SDK taker restores with the new SDK in a job that holds no token, and its one commit carries the pins and the
+  lock files the patch moves. [`actions/sdk-locks`](README.md#the-checks) stays as the check that holds a project's
+  lock files in step on every branch, and finds the taker's current.
+- `Test-CIWatcher` checks the watcher as a session starts, and the [project rules](instructions/project.md) call it.
+  It reports a watcher whose latest success is more than a day old, and, where the machine runs the setup command, a
+  last run of it that failed or is more than two days old, as a failed run is reported.
+- A project's scripts import the tooling of the release its `.claude/dev-workflows.json` records, never the checkout
+  the machine rules name, as [The tooling](README.md#the-tooling) says.
 
 ## `1.0.0-preview.18`
 

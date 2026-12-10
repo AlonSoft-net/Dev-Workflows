@@ -69,24 +69,36 @@ Two scheduled jobs keep projects current and watched: the [SDK taker](../README.
 
 ### Where it runs
 
-- **A private automation repository runs both schedules.** It holds the scheduled workflows, the GitHub App's key and
-  the watch list.
-- **It runs the jobs' scripts from a Dev Workflows commit it pins.** Deploying a fix moves that pin: one commit in the
-  automation repository, no release, and nothing in any project.
+- **A private automation repository runs both schedules.** It holds the scheduled workflows and the GitHub App's key.
+- **It runs the jobs' scripts from a Dev Workflows commit it pins.** Deploying a fix moves that pin, which the setup
+  command writes: no release, and nothing in any project.
 - **The scripts stay in Dev Workflows,** where its gate tests them. They take their token and settings as input, so
   another scheduler could run them.
 - **A private repository keeps its schedules running** however long it goes without a commit. GitHub turns off a
   public repository's schedules after 60 days without activity.
 
+### A project's file and the setup command
+
+- **A project states the jobs it takes in a file of its own,** `dev-workflows.json` at its repository's root, read
+  from `dev`. It's the one place a project's part in the automation is stated, so joining takes one commit in the
+  project and no visit to the host's settings.
+- **The setup command derives every other setting from the files:** the App's selected repositories, the rulesets a
+  file names, and the automation repository's workflows, variable and key. An owner runs it, daily, on the owner's
+  machine, since adding a repository to an installation takes an owner's own sign-in to the App.
+- **A run that finds everything in step changes nothing.** A file it can't read leaves its repository as it is, and
+  fails the run.
+- **The host's own parts sit in the setup command and the workflow templates.** A move to another host replaces those,
+  and keeps each project's file, the jobs' scripts and the process.
+
 ### One GitHub App
 
-Both jobs use the SDK taker's App. It's installed on selected repositories, so enrolling a project is one deliberate
-step: an owner adds the repository to the installation. Each job asks for the narrowest token its work needs:
+Both jobs use the SDK taker's App. It's installed on selected repositories, and the setup command keeps the selection
+to the repositories whose files take a job of the App. Each job asks for the narrowest token its work needs:
 
 | Job | Token |
 | --- | --- |
 | The SDK taker | Contents write and Actions read |
-| The CI watcher | Actions read and Issues write |
+| The CI watcher | Contents read, Actions read and Issues write |
 
 ### The SDK taker
 
@@ -95,7 +107,7 @@ step: an owner adds the repository to the installation. Each job asks for the na
 - **The job that restores holds no secret, and the job that writes runs no project code.** The restore with the new
   SDK runs in a job of its own, and its lock files pass as an artifact to the job that holds the token.
 - **A project provides, once:**
-  - the opt-in file on `dev`;
+  - `sdkTaker` in its file on `dev`;
   - CI that runs on integration branches and installs exactly the pinned SDK;
   - image tags read from `global.json`;
   - a restore that needs no secret;
@@ -103,19 +115,21 @@ step: an owner adds the repository to the installation. Each job asks for the na
 
 ### The CI watcher
 
-The watcher reads each watched repository's runs over a routine window of 72 hours, paging through the runs, issues
-and comments it reads.
+The watcher reads the runs of each repository whose file turns it on, over a routine window of 72 hours, paging through
+the runs, issues and comments it reads.
 
 - **A failure is an incident.** It starts when the latest completed run of a workflow on a branch fails. Its key is
   the repository, the workflow, the branch, and the last successful run before the failure, or `no-prior-success`
   where the workflow never passed. Later failures share the key, a success ends the incident, and a failure after that
   starts a new one.
 - **An overdue schedule is an incident** keyed by its latest scheduled run. The next scheduled run ends it.
+- **A month past its budget is an incident** keyed by the month, read in the watcher's first run of each UTC day.
 - **Each incident is reported once.** The watcher searches its issues, open and closed, for the key, whatever their
   age. Closing an issue acknowledges an alert; it doesn't end the incident.
 - **It reports nightly failures too,** so a project needs no step of its own for them.
 - **A session's start check reads the watcher's latest successful run,** through a command of the module, and reports
-  one more than a day old as it reports a failed run.
+  one more than a day old as it reports a failed run. Where the machine runs the setup command, it also reads that
+  command's last run, and reports one that failed or is more than two days old.
 - **Its schedule asks for a run every six hours.** GitHub fires a schedule as its load allows, and a late run catches
   up through its window.
 
