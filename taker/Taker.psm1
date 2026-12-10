@@ -1,6 +1,7 @@
 #Requires -Version 7
 
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1')
 
 # The SDK version a global.json's text pins, or nothing where it pins none. A pin that isn't an SDK version is refused.
 function Get-SdkPin {
@@ -151,8 +152,6 @@ function Set-SdkPin {
 # - Rebuild: its branch doesn't hold dev's tip, so it makes the commit again on dev's tip, and the run repeats.
 # - Wait: the full workflow hasn't finished on the branch's tip.
 # - Land: the full workflow passed there, so dev fast-forwards to it.
-# - Relock: the full workflow didn't pass there and kept the lock files the patch moves, which the branch's commit
-#   doesn't carry, so it makes the commit again on dev's tip with them, and the run repeats.
 # - Failed: the full workflow didn't pass there.
 # - NeverStarted: the full workflow hasn't run on a commit made more than an hour ago.
 # - NotOwn: the branch's commit isn't the taker's, so it's someone's take by hand.
@@ -162,8 +161,6 @@ function Get-SdkTakeStep {
         [bool] $IsOwnBranch,
         [bool] $HoldsDev,
         [AllowNull()] [object] $Run,
-        [bool] $MovedLocks,
-        [bool] $CarriesLocks,
         [AllowNull()] [object] $CommittedAt,
         [Parameter(Mandatory)] [datetimeoffset] $Now
     )
@@ -196,10 +193,6 @@ function Get-SdkTakeStep {
         return 'Land'
     }
 
-    if ($MovedLocks -and -not $CarriesLocks) {
-        return 'Relock'
-    }
-
     'Failed'
 }
 
@@ -212,6 +205,7 @@ function Format-TakeSummary {
         [int] $WaitingCount,
         [int] $FailedCount,
         [int] $NotOwnCount,
+        [int] $UnrestoredCount,
         [int] $NeverStartedCount,
         [int] $UnreadCount
     )
@@ -223,6 +217,10 @@ function Format-TakeSummary {
         "$FailedCount failed"
         "$NotOwnCount taken by hand"
     )
+
+    if ($UnrestoredCount -gt 0) {
+        $parts += "$UnrestoredCount not restored"
+    }
 
     if ($NeverStartedCount -gt 0) {
         $parts += "$NeverStartedCount never started"
@@ -271,5 +269,181 @@ function Select-TakerOwner {
             Where-Object { $_ } | Sort-Object -Unique)
 }
 
+# A message with a repository's full name and name masked, so it can be printed in a public log.
+function Hide-RepositoryName {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text, [Parameter(Mandatory)] [object] $Repository)
+
+    $Text.Replace($Repository.full_name, '<repository>').Replace($Repository.name, '<repository>')
+}
+
+# The refusal of a take that files naming the SDK's image at a fixed patch would leave behind.
+function Format-SdkImageRefusal {
+    param([Parameter(Mandatory)] [int] $Count, [Parameter(Mandatory)] [string] $Version)
+
+    $naming = if ($Count -eq 1) { '1 file names' } else { "$Count files name" }
+    "$naming the SDK's image, mcr.microsoft.com/dotnet/sdk, at a fixed patch, which a take of $Version would leave " +
+    'behind, so the take waits until the image''s tag is read from global.json.'
+}
+
+# The text of a file the contents API or the blobs API gives.
+function ConvertFrom-ContentText {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Content)
+
+    [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($Content -replace '\s', '')))
+}
+
+# Whether the taker made a commit: the bot of its App, the login given, authored it.
+function Test-OwnCommit {
+    param([Parameter(Mandatory)] [object] $Commit, [Parameter(Mandatory)] [string] $Bot)
+
+    $null -ne $Commit.author -and "$($Commit.author.login)" -ceq $Bot
+}
+
+# The repositories of an owner that the token GH_TOKEN reaches and that opt in by holding .github/sdk-taker.json on dev,
+# as Repositories, and how many opt-ins couldn't be read, as UnreadCount. It masks the name of every repository the token
+# reaches before it prints anything, and names none in what it prints.
+function Get-TakerRepository {
+    param([Parameter(Mandatory)] [string] $Owner)
+
+    $reached = [System.Collections.Generic.List[object]]::new()
+
+    for ($page = 1; ; $page++) {
+        $listed = @((Invoke-GitHubApi -Path "installation/repositories?per_page=100&page=$page").repositories)
+
+        foreach ($repository in $listed) {
+            Write-Host "::add-mask::$($repository.full_name)"
+            Write-Host "::add-mask::$($repository.name)"
+
+            if ($repository.owner.login -ieq $Owner) {
+                $reached.Add($repository)
+            }
+        }
+
+        if ($listed.Count -lt 100) {
+            break
+        }
+    }
+
+    $optedIn = [System.Collections.Generic.List[object]]::new()
+    $unreadCount = 0
+
+    # A repository without dev can't hold the opt-in.
+    foreach ($repository in $reached) {
+        try {
+            $optIn = Invoke-GitHubApi -Path "repos/$($repository.full_name)/contents/.github/sdk-taker.json?ref=dev" -AllowNotFound
+        }
+        catch {
+            $unreadCount++
+            Write-Host "A repository's opt-in couldn't be read: $(Hide-RepositoryName -Text $_.Exception.Message -Repository $repository)"
+            continue
+        }
+
+        if ($optIn -and "$($optIn.type)" -ceq 'file') {
+            $optedIn.Add($repository)
+        }
+    }
+
+    [pscustomobject]@{ Repositories = @($optedIn); UnreadCount = $unreadCount }
+}
+
+# Each entry of a tree, at any depth.
+function Get-TreeEntry {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $Tree)
+
+    $listing = Invoke-GitHubApi -Path "repos/$Repository/git/trees/$($Tree)?recursive=1"
+
+    if ($listing.truncated) {
+        throw "dev's tree is too large for GitHub to list whole, so its global.json files can't all be found."
+    }
+
+    @($listing.tree)
+}
+
+# Each global.json among a tree's entries, at any depth, with its Path, Mode and Text.
+function Get-GlobalJsonFile {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entry)
+
+    foreach ($file in $Entry) {
+        if ($file.type -ceq 'blob' -and $file.path -cmatch '(^|/)global\.json$') {
+            $blob = Invoke-GitHubApi -Path "repos/$Repository/git/blobs/$($file.sha)"
+            [pscustomobject]@{ Path = $file.path; Mode = $file.mode; Text = ConvertFrom-ContentText -Content $blob.content }
+        }
+    }
+}
+
+# Each file among a tree's entries, at any depth, that can name a container image, a Dockerfile, a Containerfile, a
+# compose file or a devcontainer.json, with its Path and Text.
+function Get-ImageFile {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entry)
+
+    $named = '(^|/)((Dockerfile|Containerfile)[^/]*|[^/]+\.(dockerfile|containerfile)|(docker-)?compose[^/]*\.ya?ml|\.?devcontainer\.json)$'
+
+    foreach ($file in $Entry) {
+        if ($file.type -ceq 'blob' -and $file.path -imatch $named) {
+            $blob = Invoke-GitHubApi -Path "repos/$Repository/git/blobs/$($file.sha)"
+            [pscustomobject]@{ Path = $file.path; Text = ConvertFrom-ContentText -Content $blob.content }
+        }
+    }
+}
+
+# Where a repository's SDK pin stands on dev, through the token GH_TOKEN: dev's commit and tree as DevCommit and DevTree,
+# the tree's entries as Entries, the global.json files pinning a released SDK as Pins, the newest patch of the pinned
+# feature band newer than the pin as Newest, and how many files name the SDK's image at a fixed patch as ImagePinCount.
+# A repository without dev gives nothing, and Newest is empty where there's no patch to take.
+function Read-SdkPatch {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $FeedUri)
+
+    $dev = Invoke-GitHubApi -Path "repos/$Repository/git/ref/heads/dev" -AllowNotFound
+
+    if (-not $dev) {
+        return $null
+    }
+
+    $devCommit = $dev.object.sha
+    $devTree = (Invoke-GitHubApi -Path "repos/$Repository/git/commits/$devCommit").tree.sha
+    $entries = @(Get-TreeEntry -Repository $Repository -Tree $devTree)
+    $pins = Get-SdkPinSet -File @(Get-GlobalJsonFile -Repository $Repository -Entry $entries)
+    $newest = $null
+
+    if ($pins -and $pins.Pinned -match '^(?<channel>\d+\.\d+)\.\d{3}$') {
+        $feed = Invoke-RestMethod -Uri $FeedUri.Replace('{channel}', $Matches['channel'])
+        $newest = Select-SdkPatch -Pinned $pins.Pinned -Available @(Get-FeedSdkVersion -Feed $feed)
+    }
+
+    $imagePinCount = if ($newest) { @(Get-SdkImagePin -File @(Get-ImageFile -Repository $Repository -Entry $entries)).Count } else { 0 }
+
+    [pscustomobject]@{
+        DevCommit     = $devCommit
+        DevTree       = $devTree
+        Entries       = $entries
+        Pins          = $pins
+        Newest        = $newest
+        ImagePinCount = $imagePinCount
+    }
+}
+
+# Where the taker's integration branch of a repository stands, through the token GH_TOKEN: the branch's ref as Ref and
+# its tip's commit as Tip, each empty where there's no branch, whether the bot given authored the tip as IsOwn, and
+# whether the tip's only parent is dev's commit as HoldsDev.
+function Read-TakeBranch {
+    param(
+        [Parameter(Mandatory)] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Branch,
+        [Parameter(Mandatory)] [string] $DevCommit,
+        [Parameter(Mandatory)] [string] $Bot
+    )
+
+    $ref = Invoke-GitHubApi -Path "repos/$Repository/git/ref/heads/$Branch" -AllowNotFound
+    $tip = if ($ref) { Invoke-GitHubApi -Path "repos/$Repository/commits/$($ref.object.sha)" } else { $null }
+
+    [pscustomobject]@{
+        Ref      = $ref
+        Tip      = $tip
+        IsOwn    = $null -ne $tip -and (Test-OwnCommit -Commit $tip -Bot $Bot)
+        HoldsDev = $null -ne $tip -and @($tip.parents).Count -eq 1 -and $tip.parents[0].sha -ceq $DevCommit
+    }
+}
+
 Export-ModuleMember -Function Get-SdkPin, Get-SdkPinSet, Get-SdkImagePin, Get-FeedSdkVersion, Select-SdkPatch, Set-SdkPin,
-    Get-SdkTakeStep, Format-TakeSummary, New-AppJwt, Select-TakerOwner
+    Get-SdkTakeStep, Format-TakeSummary, New-AppJwt, Select-TakerOwner, Hide-RepositoryName, Format-SdkImageRefusal,
+    ConvertFrom-ContentText, Test-OwnCommit, Get-TakerRepository, Read-SdkPatch, Read-TakeBranch

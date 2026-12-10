@@ -6,9 +6,10 @@
 Runs the cases of the SDK taker.
 
 .DESCRIPTION
-Each case runs the taker's functions, or the taker itself against stand-ins for the gh command and Microsoft's release
-feed, and names what it found wrong. The script writes each case's result and returns one line for each problem, so the
-gate can fail on them.
+Each case runs the taker's functions, or the taker's scripts against stand-ins for the gh command, GitHub's downloads,
+Microsoft's release feed and the dotnet command, and names what it found wrong. Each script runs from a folder of its
+own, beside environment variables that name another repository, so a script that leans on the repository running it
+fails. The script writes each case's result and returns one line for each problem, so the gate can fail on them.
 #>
 
 [CmdletBinding()]
@@ -17,11 +18,13 @@ param()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' 'taker' 'Taker.psm1') -Force
-Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.ZipFile
 
 $root = Split-Path -Parent $PSScriptRoot
 $takerScript = Join-Path $root 'taker' 'Take-Sdk.ps1'
-$now = [datetimeoffset]::new(2026, 12, 9, 12, 0, 0, [timespan]::Zero)
+$exportScript = Join-Path $root 'taker' 'Export-SdkSource.ps1'
+$restoreScript = Join-Path $root 'taker' 'Restore-SdkLock.ps1'
+$now =[datetimeoffset]::new(2026, 12, 9, 12, 0, 0, [timespan]::Zero)
 $bot = 'sample-taker[bot]'
 $pinnedJson = "{`r`n  `"sdk`": {`r`n    `"version`": `"11.0.100`",`r`n    `"rollForward`": `"latestPatch`"`r`n  }`r`n}`r`n"
 $releaseWorkflow = "jobs:`n  release:`n    steps:`n      - uses: AlonSoft-net/Dev-Workflows/actions/release-check@0123456789abcdef0123456789abcdef01234567 # v1.0.0`n        with:`n          gate-workflow: full.yml`n"
@@ -87,15 +90,19 @@ function global:gh {
             $runState = if ($state.RunStates.Count -gt 1) { $state.RunStates.Dequeue() } else { $state.RunStates.Peek() }
             $tip = $state.Branches[[uri]::UnescapeDataString($Matches['branch'])]
             $running = $runState -ceq 'in_progress'
+
+            # dev moves on while the full workflow runs.
+            if ($running -and $state.DevMovesWhileRunning) {
+                $state.Dev = 'dev1'
+            }
             $runs = @(if ($runState -cne 'none') {
                     @{ id = 1; head_sha = $tip; status = $(if ($running) { 'in_progress' } else { 'completed' }); conclusion = $(if ($running) { $null } else { $runState }) }
                 })
             return (ConvertTo-Json -InputObject @{ workflow_runs = $runs } -Depth 4 -Compress)
         }
-        "^GET $repository/actions/runs/(?<id>\d+)/artifacts\?name=sdk-locks$" {
-            $artifacts = @(if ($null -ne $state.LockArtifact) {
-                    @{ id = 7; name = 'sdk-locks'; expired = $false; archive_download_url = 'https://api.github.com/repos/sample-org/Hidden.App/actions/artifacts/7/zip' }
-                })
+        # The artifact sdk-locks a project's own actions/sdk-locks keeps where a run moves a lock file.
+        "^GET $repository/actions/runs/(?<id>\d+)/artifacts" {
+            $artifacts = @(@{ id = 7; name = 'sdk-locks'; expired = $false; archive_download_url = 'https://api.github.com/repos/sample-org/Hidden.App/actions/artifacts/7/zip' })
             return (ConvertTo-Json -InputObject @{ total_count = $artifacts.Count; artifacts = $artifacts } -Depth 4 -Compress)
         }
         "^GET $repository/git/commits/(?<sha>.+)$" { return (@{ sha = $Matches['sha']; tree = @{ sha = "tree-$($Matches['sha'])" } } | ConvertTo-Json -Compress) }
@@ -157,19 +164,18 @@ function global:Invoke-RestMethod {
     [pscustomobject]@{ releases = @($global:TakeFeedVersions | ForEach-Object { [pscustomobject]@{ sdk = [pscustomobject]@{ version = $_ }; sdks = @([pscustomobject]@{ version = $_ }) } }) }
 }
 
-# The download of the artifact sdk-locks, as an archive of the files TakeState's LockArtifact holds, by their paths.
-function global:Invoke-WebRequest {
-    param([string] $Uri, [hashtable] $Headers, [string] $OutFile)
+# An archive of the paths and texts given, each below the folder given, or at the top where it's empty.
+function New-TestArchive {
+    param([Parameter(Mandatory)] [string] $Path, [string] $Folder = '', [Parameter(Mandatory)] [System.Collections.IDictionary] $File)
 
-    $global:TakeState.Downloads.Add([pscustomobject]@{ Uri = $Uri; Authorized = $Headers.Authorization -ceq 'Bearer a-token' })
-    $stream = [System.IO.File]::Create($OutFile)
+    $stream = [System.IO.File]::Create($Path)
 
     try {
         $archive = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create)
 
-        foreach ($path in $global:TakeState.LockArtifact.Keys) {
-            $writer = [System.IO.StreamWriter]::new($archive.CreateEntry($path).Open())
-            $writer.Write($global:TakeState.LockArtifact[$path])
+        foreach ($name in $File.Keys) {
+            $writer = [System.IO.StreamWriter]::new($archive.CreateEntry("$(if ($Folder) { "$Folder/" })$name").Open())
+            $writer.Write($File[$name])
             $writer.Dispose()
         }
 
@@ -180,21 +186,80 @@ function global:Invoke-WebRequest {
     }
 }
 
-# The taker's run against a repository whose state the arguments give, with what it printed, its exit code and the calls
-# it made.
-function Invoke-Taker {
+# GitHub's archive of a commit of the repository TakeState holds: its files, below a folder named for the repository, as
+# a zipball holds them, or, where TakeState's ArchiveRefused is set, a refusal that leaves part of a download behind.
+function global:Invoke-WebRequest {
+    param([string] $Uri, [hashtable] $Headers, [string] $OutFile)
+
+    $state = $global:TakeState
+    $state.Downloads.Add([pscustomobject]@{ Uri = $Uri; Authorized = $Headers.Authorization -ceq 'Bearer a-token' })
+
+    if ($state.ArchiveRefused -or $Uri -notmatch '^https://api\.github\.com/repos/sample-org/Hidden\.App/zipball/(?<sha>[^/]+)$') {
+        [System.IO.File]::WriteAllText($OutFile, 'PK')
+        throw "Response status code does not indicate success: 404 (Not Found) for $Uri."
+    }
+
+    $files = [ordered]@{}
+    foreach ($path in $state.Files.Keys) { $files[$path] = $state.Files[$path] }
+    foreach ($path in $state.Locks) { $files[$path] = "$path, as committed" }
+    foreach ($path in $state.Projects) { $files[$path] = '<Project Sdk="Microsoft.NET.Sdk" />' }
+    New-TestArchive -Path $OutFile -Folder "sample-org-Hidden.App-$($Matches['sha'])" -File $files
+}
+
+# A folder of its own in .sandbox, for a script to run in or write into.
+function New-TestFolder {
+    param([Parameter(Mandatory)] [string] $Purpose)
+
+    $folder = Join-Path $root '.sandbox' "taker-$Purpose-$([guid]::NewGuid().ToString('N'))"
+    $null = New-Item -ItemType Directory -Force -Path $folder
+    $folder
+}
+
+# Runs a script from a folder of its own, beside GITHUB_REPOSITORY and GITHUB_WORKSPACE naming another repository and
+# GH_TOKEN holding the token given, and gives what it printed and its exit code.
+function Invoke-TestScript {
+    param([Parameter(Mandatory)] [scriptblock] $Script, [AllowEmptyString()] [string] $Token = 'a-token')
+
+    # The script block reads its caller's variables, so these names are the runner's own.
+    $runnerSavedEnvironment = @{}
+    foreach ($runnerName in 'GH_TOKEN', 'GITHUB_REPOSITORY', 'GITHUB_WORKSPACE') { $runnerSavedEnvironment[$runnerName] = [Environment]::GetEnvironmentVariable($runnerName) }
+    $runnerLocation = New-TestFolder -Purpose 'location'
+    $runnerSavedDirectory = [Environment]::CurrentDirectory
+    $global:LASTEXITCODE = 0
+    Push-Location -LiteralPath $runnerLocation
+
+    try {
+        # A relative path can resolve against the process's folder rather than the location, so both move.
+        [Environment]::CurrentDirectory = $runnerLocation
+        $env:GH_TOKEN = $Token
+        $env:GITHUB_REPOSITORY = 'sample-org/automation'
+        $env:GITHUB_WORKSPACE = $runnerLocation
+        $runnerLog = @(& $Script *>&1 | ForEach-Object { "$_" })
+        [pscustomobject]@{ Log = $runnerLog; ExitCode = $global:LASTEXITCODE }
+    }
+    finally {
+        [Environment]::CurrentDirectory = $runnerSavedDirectory
+        Pop-Location
+        foreach ($runnerName in $runnerSavedEnvironment.Keys) { [Environment]::SetEnvironmentVariable($runnerName, $runnerSavedEnvironment[$runnerName]) }
+        Remove-Item -LiteralPath $runnerLocation -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# GitHub's state for the one repository the stand-ins answer for, as the arguments give it.
+function Set-TakeState {
     param(
         [AllowNull()] [object] $GlobalJson = $pinnedJson,
         [System.Collections.IDictionary] $OtherFiles = @{},
         [bool] $Truncated = $false,
         [string[]] $Locks = @(),
-        [System.Collections.IDictionary] $LockArtifact = $null,
+        [string[]] $Projects = @(),
         [hashtable] $Branches = @{},
         [hashtable] $Commits = @{},
         [string[]] $RunStates = @('success'),
+        [bool] $DevMovesWhileRunning = $false,
         [bool] $Signed = $true,
         [ValidateSet('file', 'none', 'unreadable')] [string] $OptIn = 'file',
-        [int] $WaitMinutes = 1,
+        [bool] $ArchiveRefused = $false,
         [string[]] $FeedVersions = @('11.0.100', '11.0.101', '11.0.102', '11.0.200', '11.0.103-rc.1.26600.1', '12.0.100')
     )
 
@@ -209,43 +274,237 @@ function Invoke-Taker {
     }
 
     $global:TakeState = @{
-        Dev        = 'dev0'
-        Bot        = $bot
-        ReleaseWorkflow = $releaseWorkflow
-        Files      = $files
-        Truncated  = $Truncated
-        Locks      = $Locks
-        LockArtifact = $LockArtifact
-        LastTree   = @()
-        Downloads  = [System.Collections.Generic.List[object]]::new()
-        Branches   = $Branches
-        Commits    = $Commits
-        RunStates  = [System.Collections.Generic.Queue[string]]::new([string[]] $RunStates)
-        Signed     = $Signed
-        OptIn      = $OptIn
-        Made       = 0
-        Calls      = [System.Collections.Generic.List[object]]::new()
+        Dev                  = 'dev0'
+        Bot                  = $bot
+        ReleaseWorkflow      = $releaseWorkflow
+        Files                = $files
+        Truncated            = $Truncated
+        Locks                = $Locks
+        Projects             = $Projects
+        LastTree             = @()
+        Downloads            = [System.Collections.Generic.List[object]]::new()
+        Branches             = $Branches
+        Commits              = $Commits
+        RunStates            = [System.Collections.Generic.Queue[string]]::new([string[]] $RunStates)
+        DevMovesWhileRunning = $DevMovesWhileRunning
+        Signed               = $Signed
+        OptIn                = $OptIn
+        ArchiveRefused       = $ArchiveRefused
+        Made                 = 0
+        Calls                = [System.Collections.Generic.List[object]]::new()
     }
     $global:TakeFeedVersions = $FeedVersions
     $global:TakeFeedAsked = [System.Collections.Generic.List[string]]::new()
-    $savedToken = $env:GH_TOKEN
-    $env:GH_TOKEN = 'a-token'
-    $global:LASTEXITCODE = 0
+}
+
+# A restore's folder, as Restore-SdkLock.ps1 writes it, holding a restore of each take given: its Repository, DevCommit,
+# Version, Folder and Failure, and the lock files it saved, as Locks, by their paths.
+function New-TestRestore {
+    param([AllowEmptyCollection()] [hashtable[]] $Take = @())
+
+    $folder = New-TestFolder -Purpose 'restored'
+    $restored = @(foreach ($entry in $Take) {
+            $takeFolder = if ($entry.Contains('Folder')) { $entry.Folder } else { '1' }
+
+            if ($entry.Contains('Locks')) {
+                foreach ($path in $entry.Locks.Keys) {
+                    $copy = Join-Path $folder $takeFolder $path
+                    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy)
+                    [System.IO.File]::WriteAllText($copy, $entry.Locks[$path])
+                }
+            }
+
+            [ordered]@{
+                repository = $(if ($entry.Contains('Repository')) { $entry.Repository } else { 'sample-org/Hidden.App' })
+                devCommit  = $(if ($entry.Contains('DevCommit')) { $entry.DevCommit } else { 'dev0' })
+                version    = $(if ($entry.Contains('Version')) { $entry.Version } else { '11.0.102' })
+                folder     = $takeFolder
+                failure    = $(if ($entry.Contains('Failure')) { $entry.Failure } else { $null })
+            }
+        })
+    [System.IO.File]::WriteAllText((Join-Path $folder 'restored.json'), (ConvertTo-Json -InputObject @($restored) -Depth 4))
+    $folder
+}
+
+# The taker's run against a repository whose state the arguments give, as Set-TakeState takes them, or as TakeState
+# holds it already where KeepState is set, with the restore's folder given, or else a restore of dev0 for 11.0.102 that
+# moved no lock file unless Restore gives the takes restored; and what it printed, its exit code and the calls it made.
+function Invoke-Taker {
+    param(
+        [AllowNull()] [object] $GlobalJson = $pinnedJson,
+        [System.Collections.IDictionary] $OtherFiles = @{},
+        [bool] $Truncated = $false,
+        [string[]] $Locks = @(),
+        [hashtable] $Branches = @{},
+        [hashtable] $Commits = @{},
+        [string[]] $RunStates = @('success'),
+        [bool] $DevMovesWhileRunning = $false,
+        [bool] $Signed = $true,
+        [ValidateSet('file', 'none', 'unreadable')] [string] $OptIn = 'file',
+        [hashtable[]] $Restore = @(@{}),
+        [string] $RestoredPath = '',
+        [switch] $KeepState,
+        [int] $WaitMinutes = 1
+    )
+
+    if (-not $KeepState) {
+        Set-TakeState -GlobalJson $GlobalJson -OtherFiles $OtherFiles -Truncated $Truncated -Locks $Locks -Branches $Branches -Commits $Commits `
+            -RunStates $RunStates -DevMovesWhileRunning $DevMovesWhileRunning -Signed $Signed -OptIn $OptIn
+    }
+
+    $restored = if ($RestoredPath) { $RestoredPath } else { New-TestRestore -Take $Restore }
 
     try {
-        $log = @(& $takerScript -Owner 'sample-org' -AppSlug 'sample-taker' -WaitMinutes $WaitMinutes -PollSeconds 0 *>&1 | ForEach-Object { "$_" })
-        $exitCode = $global:LASTEXITCODE
+        $run = Invoke-TestScript -Script { & $takerScript -Owner 'sample-org' -AppSlug 'sample-taker' -RestoredPath $restored -WaitMinutes $WaitMinutes -PollSeconds 0 }
     }
     finally {
-        $env:GH_TOKEN = $savedToken
+        if (-not $RestoredPath) { Remove-Item -LiteralPath $restored -Recurse -Force -ErrorAction SilentlyContinue }
     }
 
     [pscustomobject]@{
-        Log      = $log
-        ExitCode = $exitCode
+        Log      = $run.Log
+        ExitCode = $run.ExitCode
         State    = $global:TakeState
         Writes   = @($global:TakeState.Calls | Where-Object { $_.Method -ne 'GET' })
-        Summary  = @($log | Where-Object { $_ -like 'Read *' }) | Select-Object -Last 1
+        Summary  = @($run.Log | Where-Object { $_ -like 'Read *' }) | Select-Object -Last 1
+    }
+}
+
+# The read job's run against the repository TakeState holds, writing into a folder of its own, which the caller removes:
+# what it printed, its exit code, the takes it listed, the folder, and the calls it made that weren't reads.
+function Invoke-Exporter {
+    param([AllowEmptyString()] [string] $Token = 'a-token')
+
+    $exporterOutput = New-TestFolder -Purpose 'sources'
+
+    try {
+        $run = Invoke-TestScript -Token $Token -Script { & $exportScript -Owner 'sample-org' -AppSlug 'sample-taker' -OutputPath $exporterOutput }
+    }
+    catch {
+        Remove-Item -LiteralPath $exporterOutput -Recurse -Force -ErrorAction SilentlyContinue
+        throw
+    }
+
+    $takesFile = Join-Path $exporterOutput 'takes.json'
+    $takes = $null
+
+    if (Test-Path -LiteralPath $takesFile) {
+        $takes = @(Get-Content -Raw -LiteralPath $takesFile | ConvertFrom-Json | ForEach-Object { $_ })
+    }
+
+    [pscustomobject]@{
+        Log        = $run.Log
+        ExitCode   = $run.ExitCode
+        Takes      = $takes
+        OutputPath = $exporterOutput
+        Writes     = @($global:TakeState.Calls | Where-Object { $_.Method -ne 'GET' })
+    }
+}
+
+# A source folder, as Export-SdkSource.ps1 writes it, of the takes given: each one's Repository, DevCommit, Pinned,
+# Version and PinFiles, and its Files, by their paths, in its archive below a folder named for its repository.
+function New-TestSource {
+    param([Parameter(Mandatory)] [hashtable[]] $Take)
+
+    $folder = New-TestFolder -Purpose 'sources'
+    $takes = for ($index = 0; $index -lt $Take.Count; $index++) {
+        $entry = $Take[$index]
+        $repository = if ($entry.Contains('Repository')) { $entry.Repository } else { 'sample-org/Hidden.App' }
+        New-TestArchive -Path (Join-Path $folder "$($index + 1).zip") -Folder "$($repository.Replace('/', '-'))-0123456" -File $entry.Files
+        [ordered]@{
+            repository = $repository
+            devCommit  = $(if ($entry.Contains('DevCommit')) { $entry.DevCommit } else { 'dev0' })
+            pinned     = $(if ($entry.Contains('Pinned')) { $entry.Pinned } else { '11.0.100' })
+            version    = $(if ($entry.Contains('Version')) { $entry.Version } else { '11.0.102' })
+            pinFiles   = @(if ($entry.Contains('PinFiles')) { $entry.PinFiles } else { 'global.json' })
+            folder     = "$($index + 1)"
+        }
+    }
+    [System.IO.File]::WriteAllText((Join-Path $folder 'takes.json'), (ConvertTo-Json -InputObject @($takes) -Depth 4))
+    $folder
+}
+
+# The dotnet command of a restore over the source folder RestoreState names. Its --version gives the SDK the global.json
+# nearest above its folder pins, or the newest installed where none pins one, and fails for an SDK RestoreState doesn't
+# install. Its restore writes each of RestoreState's Moves, by the take's folder and the path in the repository, below
+# the take it runs in, and fails in RestoreState's FailingTake. Each call is recorded with the take's folder and the
+# folder in the repository it ran in.
+$restoreDotnet = {
+    $state = $global:RestoreState
+    $location = (Get-Location).ProviderPath
+    $takeFolder = ([System.IO.Path]::GetRelativePath($state.SourcePath, $location).Replace('\', '/') -split '/')[0]
+    $sourceRoot = Join-Path $state.SourcePath $takeFolder 'source'
+    $inRepository = [System.IO.Path]::GetRelativePath($sourceRoot, $location).Replace('\', '/')
+    $state.Calls.Add("$($takeFolder):$inRepository> $($args -join ' ')")
+
+    if ($args[0] -ceq '--version') {
+        $pin = $null
+
+        for ($current = $location; ; $current = Split-Path -Parent $current) {
+            if (Test-Path -LiteralPath (Join-Path $current 'global.json')) { $pin = Get-SdkPin -Text ([System.IO.File]::ReadAllText((Join-Path $current 'global.json'))); break }
+            if ($current.Length -le $sourceRoot.Length) { break }
+        }
+
+        $resolved = if ($pin) { $pin } else { @($state.Installed)[-1] }
+        $global:LASTEXITCODE = if (@($state.Installed) -ccontains $resolved) { 0 } else { 1 }
+        return $(if ($global:LASTEXITCODE -eq 0) { $resolved } else { "A compatible .NET SDK was not found. Requested SDK version: $resolved" })
+    }
+
+    foreach ($path in $state.Moves.Keys) {
+        if ($path.StartsWith("$takeFolder/")) {
+            [System.IO.File]::WriteAllText((Join-Path $sourceRoot $path.Substring($takeFolder.Length + 1)), $state.Moves[$path])
+        }
+    }
+
+    $global:LASTEXITCODE = if ($state.FailingTake -ceq $takeFolder) { 1 } else { 0 }
+}
+
+# The restore job's run over a source folder, without a token unless one is given, writing into a folder of its own,
+# beside a dotnet command that installs the SDKs given and moves the lock files given, as the dotnet stand-in does: what
+# it printed, its exit code, the takes it restored, the lock files it saved, by the take's folder and their paths, with
+# their texts, the dotnet calls it made, and the restore's folder. The source folder is removed, and so is the restore's
+# folder unless KeepOutput is set, when the caller removes it.
+function Invoke-Restorer {
+    param(
+        [Parameter(Mandatory)] [string] $SourcePath,
+        [System.Collections.IDictionary] $Moves = @{},
+        [string] $FailingTake = '',
+        [string[]] $Installed = @('11.0.102'),
+        [AllowEmptyString()] [string] $Token = '',
+        [switch] $KeepOutput
+    )
+
+    $restorerOutput = New-TestFolder -Purpose 'locks'
+    $global:RestoreState = @{ SourcePath = $SourcePath; Moves = $Moves; FailingTake = $FailingTake; Installed = $Installed; Calls = [System.Collections.Generic.List[string]]::new() }
+    $null = New-Item -Path Function:\global:dotnet -Value $restoreDotnet -Force
+
+    try {
+        $run = Invoke-TestScript -Token $Token -Script { & $restoreScript -SourcePath $SourcePath -OutputPath $restorerOutput }
+        $restoredFile = Join-Path $restorerOutput 'restored.json'
+        $restored = $null
+        $saved = [ordered]@{}
+
+        if (Test-Path -LiteralPath $restoredFile) {
+            $restored = @(Get-Content -Raw -LiteralPath $restoredFile | ConvertFrom-Json | ForEach-Object { $_ })
+        }
+
+        foreach ($file in Get-ChildItem -LiteralPath $restorerOutput -Recurse -File -Force | Where-Object { $_.Name -cne 'restored.json' } | Sort-Object -Property FullName) {
+            $saved[[System.IO.Path]::GetRelativePath($restorerOutput, $file.FullName).Replace('\', '/')] = [System.IO.File]::ReadAllText($file.FullName)
+        }
+
+        [pscustomobject]@{
+            Log      = $run.Log
+            ExitCode = $run.ExitCode
+            Restored = $restored
+            Saved      = $saved
+            Calls      = @($global:RestoreState.Calls)
+            OutputPath = $restorerOutput
+        }
+    }
+    finally {
+        Remove-Item -Path Function:\dotnet -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $SourcePath -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not $KeepOutput) { Remove-Item -LiteralPath $restorerOutput -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
 
@@ -362,10 +621,8 @@ $cases = [ordered]@{
             @{ Step = 'Wait'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'in_progress'; conclusion = $null }; CommittedAt = $old } }
             @{ Step = 'Land'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'success' } } }
             @{ Step = 'Failed'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'cancelled' } } }
-            @{ Step = 'Relock'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'failure' }; MovedLocks = $true } }
-            @{ Step = 'Failed'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'failure' }; MovedLocks = $true; CarriesLocks = $true } }
-            @{ Step = 'Land'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'success' }; MovedLocks = $true } }
-            @{ Step = 'Rebuild'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $false; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'failure' }; MovedLocks = $true } }
+            @{ Step = 'Failed'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $true; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'failure' } } }
+            @{ Step = 'Rebuild'; Arguments = @{ BranchExists = $true; IsOwnBranch = $true; HoldsDev = $false; Run = [pscustomobject]@{ status = 'completed'; conclusion = 'failure' } } }
         )
 
         foreach ($case in $steps) {
@@ -527,56 +784,258 @@ $cases = [ordered]@{
         if ($refusal -notmatch '^TAKER_PRIVATE_KEY is empty' -or $global:TakeInstallationCalls.Count -ne $callCount) { "without its key, the job ran: $refusal" }
     }
 
-    'the taker makes its commit again on dev''s tip where dev moved, and the run repeats' = {
-        $result = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'stale1' } -Commits @{ 'stale1' = @{ Author = $bot; Parents = @('dev-1'); Date = [datetimeoffset]::UtcNow.ToString('o') } } -RunStates 'none', 'success'
+    'the taker makes its commit again on dev''s tip where dev moved, with the lock files a restore of that tip moved, and the run repeats' = {
+        $lock = "{`n  `"version`": 2,`n  `"dependencies`": {}`n}`n"
+        $result = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'stale1' } -Commits @{ 'stale1' = @{ Author = $bot; Parents = @('dev-1'); Date = [datetimeoffset]::UtcNow.ToString('o') } } -RunStates 'none', 'success' `
+            -Locks 'src/Web/packages.lock.json' -Restore @(@{ Locks = @{ 'src/Web/packages.lock.json' = $lock } })
         $rebuilt = @($result.Writes | Where-Object { $_.Method -eq 'PATCH' -and $_.Path -like '*/git/refs/heads/integration/sdk-11.0.102' }) | Select-Object -First 1
+        $tree = @($result.Writes | Where-Object { $_.Path -like '*/git/trees' }) | Select-Object -First 1
+        $paths = @(if ($tree) { $tree.Body['tree'] | ForEach-Object { $_['path'] } })
 
         if ($result.ExitCode -ne 0) { "the taker failed: $($result.Log -join ' | ')" }
+        if (($paths -join ',') -cne 'global.json,src/Web/packages.lock.json') { "the commit made again changed $($paths -join ', ')" }
         if (-not $rebuilt -or $rebuilt.Body['sha'] -cne 'take1' -or -not $rebuilt.Body['force']) { 'the branch wasn''t moved to the commit made again' }
         if ($result.State.Dev -cne 'take1') { "dev is at $($result.State.Dev), where the run on the commit made again passed" }
     }
 
-    'the taker makes its commit again with the lock files the full workflow kept, and lands it once the run passes' = {
+    'the taker''s one commit moves the pin and carries the lock files the restore moved, and lands once the full workflow passes' = {
         $lock = "{`n  `"version`": 2,`n  `"dependencies`": {}`n}`n"
-        $result = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'take0' } -Commits @{ 'take0' = @{ Author = $bot; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.ToString('o'); Files = @('global.json') } } `
-            -RunStates 'failure', 'success' -Locks 'src/Web/packages.lock.json', 'src/Lib/packages.lock.json' -LockArtifact @{ 'src/Web/packages.lock.json' = $lock }
+        $result = Invoke-Taker -Locks 'src/Web/packages.lock.json', 'src/Lib/packages.lock.json' -Restore @(@{ Locks = @{ 'src/Web/packages.lock.json' = $lock } }) -RunStates 'none', 'success'
+        $commits = @($result.Writes | Where-Object { $_.Path -like '*/git/commits' })
         $tree = @($result.Writes | Where-Object { $_.Path -like '*/git/trees' }) | Select-Object -First 1
         $entries = @(if ($tree) { $tree.Body['tree'] })
-        $relocked = @($result.Writes | Where-Object { $_.Method -eq 'PATCH' -and $_.Path -like '*/git/refs/heads/integration/sdk-11.0.102' }) | Select-Object -First 1
+        $created = @($result.Writes | Where-Object { $_.Method -eq 'POST' -and $_.Path -like '*/git/refs' }) | Select-Object -First 1
 
         if ($result.ExitCode -ne 0) { "the taker failed: $($result.Log -join ' | ')" }
-        if ((@($entries | ForEach-Object { $_['path'] }) -join ',') -cne 'global.json,src/Web/packages.lock.json') { "the commit made again changed $(@($entries | ForEach-Object { $_['path'] }) -join ', ')" }
-        if (@($entries | Where-Object { $_['path'] -ceq 'src/Web/packages.lock.json' -and $_['content'] -ceq $lock -and $_['mode'] -ceq '100644' }).Count -ne 1) { 'the commit made again didn''t carry the lock file as the artifact held it' }
-        if (-not $relocked -or $relocked.Body['sha'] -cne 'take1' -or -not $relocked.Body['force']) { 'the branch wasn''t moved to the commit carrying the lock file' }
-        if ($result.State.Dev -cne 'take1') { "dev is at $($result.State.Dev), where the run on the commit carrying the lock file passed" }
-        if ($result.State.Downloads.Count -ne 1 -or -not $result.State.Downloads[0].Authorized -or $result.State.Downloads[0].Uri -notlike '*/actions/artifacts/7/zip') { 'the artifact wasn''t downloaded once, with the token' }
-        if (@(Get-ChildItem -Path (Join-Path $root '.sandbox') -Filter 'take-sdk-*' -ErrorAction SilentlyContinue).Count -gt 0) { 'the artifact''s download was left in .sandbox' }
+        if ($commits.Count -ne 1) { "the taker made $($commits.Count) commits" }
+        if ((@($entries | ForEach-Object { $_['path'] }) -join ',') -cne 'global.json,src/Web/packages.lock.json') { "the commit changed $(@($entries | ForEach-Object { $_['path'] }) -join ', ')" }
+        if (@($entries | Where-Object { $_['path'] -ceq 'global.json' -and $_['content'] -ceq $pinnedJson.Replace('11.0.100', '11.0.102') }).Count -ne 1) { 'the commit didn''t move the pin' }
+        if (@($entries | Where-Object { $_['path'] -ceq 'src/Web/packages.lock.json' -and $_['content'] -ceq $lock -and $_['mode'] -ceq '100644' }).Count -ne 1) { 'the commit didn''t carry the lock file as the restore saved it' }
+        if (-not $created -or $created.Body['sha'] -cne 'take1') { 'the integration branch wasn''t created at the commit' }
+        if ($result.State.Dev -cne 'take1') { "dev is at $($result.State.Dev), where the run on the commit passed" }
+        if (@($result.State.Calls | Where-Object { $_.Path -like '*/artifacts*' }).Count -gt 0 -or $result.State.Downloads.Count -gt 0) { 'the taker read an artifact of the project''s run' }
         if ($result.Summary -cne 'Read 1 repository: 1 commit made, 1 landed, 0 still running, 0 failed, 0 taken by hand.') { "the summary read: $($result.Summary)" }
     }
 
-    'the taker leaves a failed run whose commit carries its lock files, and commits nothing from an artifact holding anything but dev''s lock files' = {
-        $lock = "{ `"version`": 2 }"
-        $branch = @{ 'integration/sdk-11.0.102' = 'take0' }
-        $commitOf = { param($Files) @{ 'take0' = @{ Author = $bot; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.ToString('o'); Files = $Files } } }
-        $locks = @('src/Web/packages.lock.json')
-        $carried = Invoke-Taker -Branches $branch -Commits (& $commitOf @('global.json', 'src/Web/packages.lock.json')) -RunStates 'failure' -Locks $locks -LockArtifact @{ 'src/Web/packages.lock.json' = $lock }
-
-        if ($carried.ExitCode -ne 0 -or $carried.Writes.Count -ne 0 -or $carried.Summary -notmatch '1 failed') { "a failed run whose commit carries its lock files wasn't left: $($carried.Summary)" }
-
+    'the taker leaves a take to its next run where no restore of dev''s tip and the version was saved, the restore failed, or dev moved on while the full workflow ran' = {
         foreach ($case in @(
-                @{ Name = 'a file beside the lock'; Artifact = [ordered]@{ 'src/Web/packages.lock.json' = $lock; 'src/Web/Directory.Build.targets' = '<Project />' } }
-                @{ Name = 'a lock file dev doesn''t hold'; Artifact = @{ 'src/New/packages.lock.json' = $lock } }
-                @{ Name = 'a path outside the archive''s folder'; Artifact = @{ '../packages.lock.json' = $lock } }
-                @{ Name = 'nothing'; Artifact = @{} }
+                @{ Name = 'a restore of another dev commit'; Restore = @(@{ DevCommit = 'dev-1' }) }
+                @{ Name = 'a restore of another version'; Restore = @(@{ Version = '11.0.101' }) }
+                @{ Name = 'a restore of another repository'; Restore = @(@{ Repository = 'sample-org/Other.App' }) }
+                @{ Name = 'a failed restore'; Restore = @(@{ Failure = 'dotnet restore exited with 1 for a project.'; Locks = @{ 'src/Web/packages.lock.json' = '{}' } }) }
+                @{ Name = 'no restore'; Restore = @() }
             )) {
-            $result = Invoke-Taker -Branches $branch -Commits (& $commitOf @('global.json')) -RunStates 'failure' -Locks $locks -LockArtifact $case.Artifact
+            $result = Invoke-Taker -Locks 'src/Web/packages.lock.json' -Restore $case.Restore
 
-            if ($result.ExitCode -eq 0 -or $result.Writes.Count -ne 0 -or $result.Summary -notmatch '1 unread') { "an artifact holding $($case.Name) wasn't refused: $($result.Summary)" }
-            if (@($result.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { "the refusal of an artifact holding $($case.Name) named the repository" }
+            if ($result.ExitCode -ne 0 -or $result.Writes.Count -ne 0) { "$($case.Name) made $($result.Writes.Count) writes: $($result.Log -join ' | ')" }
+            if ($result.Summary -cne 'Read 1 repository: 0 commits made, 0 landed, 0 still running, 0 failed, 0 taken by hand, 1 not restored.') { "with $($case.Name), the summary read: $($result.Summary)" }
         }
 
-        if (Test-Path -LiteralPath (Join-Path $root '.sandbox' 'packages.lock.json')) { 'an archive''s path outside its folder was written' }
-        if (@(Get-ChildItem -Path (Join-Path $root '.sandbox') -Filter 'take-sdk-*' -ErrorAction SilentlyContinue).Count -gt 0) { 'a refused artifact''s download was left in .sandbox' }
+        $moved = Invoke-Taker -RunStates 'none', 'in_progress', 'success' -DevMovesWhileRunning $true
+        $commits = @($moved.Writes | Where-Object { $_.Path -like '*/git/commits' })
+
+        if ($moved.ExitCode -ne 0 -or $commits.Count -ne 1) { "where dev moved on, the taker made $($commits.Count) commits: $($moved.Log -join ' | ')" }
+        if ($moved.State.Dev -cne 'dev1' -or $moved.State.Branches['integration/sdk-11.0.102'] -cne 'take1') { "where dev moved on, dev is at $($moved.State.Dev)" }
+        if ($moved.Summary -cne 'Read 1 repository: 1 commit made, 0 landed, 0 still running, 0 failed, 0 taken by hand, 1 not restored.') { "where dev moved on, the summary read: $($moved.Summary)" }
+    }
+
+    'the taker commits nothing from a restore holding anything but dev''s lock files' = {
+        $lock = "{ `"version`": 2 }"
+
+        foreach ($case in @(
+                @{ Name = 'a file beside the lock'; Restore = @{ Locks = [ordered]@{ 'src/Web/packages.lock.json' = $lock; 'src/Web/Directory.Build.targets' = '<Project />' } } }
+                @{ Name = 'a lock file dev doesn''t hold'; Restore = @{ Locks = @{ 'src/New/packages.lock.json' = $lock } } }
+                @{ Name = 'a folder that isn''t a take''s'; Restore = @{ Folder = '../elsewhere' } }
+            )) {
+            $result = Invoke-Taker -Locks 'src/Web/packages.lock.json' -Restore @($case.Restore)
+
+            if ($result.ExitCode -eq 0 -or $result.Writes.Count -ne 0 -or $result.Summary -notmatch '1 unread') { "a restore holding $($case.Name) wasn't refused: $($result.Summary)" }
+            if (@($result.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { "the refusal of a restore holding $($case.Name) named the repository" }
+        }
+    }
+
+    'the read job exports dev''s tip, with the token, for each take that needs a commit, and nothing where none does, writing nothing to GitHub' = {
+        $made = { param($Author, $Parent) @{ Author = $Author; Parents = @($Parent); Date = [datetimeoffset]::UtcNow.ToString('o') } }
+        $exported = [System.Collections.Generic.List[object]]::new()
+
+        try {
+            Set-TakeState -OtherFiles @{ 'nuget/global.json' = $pinnedJson } -Locks 'src/Web/packages.lock.json' -Branches @{ 'integration/sdk-11.0.101' = 'old1' } -Commits @{ 'old1' = (& $made $bot 'dev-1') }
+            $start = Invoke-Exporter
+            $exported.Add($start)
+            $take = @($start.Takes) | Select-Object -First 1
+            $archive = Join-Path $start.OutputPath '1.zip'
+            $entries = @(if (Test-Path -LiteralPath $archive) {
+                    $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+                    try { $zip.Entries | ForEach-Object { $_.FullName } } finally { $zip.Dispose() }
+                })
+
+            if ($start.ExitCode -ne 0 -or @($start.Takes).Count -ne 1) { "a take that needs its first commit wasn't exported: $($start.Log -join ' | ')" }
+            if ($take -and ($take.repository -cne 'sample-org/Hidden.App' -or $take.devCommit -cne 'dev0' -or $take.pinned -cne '11.0.100' -or $take.version -cne '11.0.102' -or
+                    (@($take.pinFiles) -join ',') -cne 'global.json,nuget/global.json' -or $take.folder -cne '1')) { "the take was listed as $($take | ConvertTo-Json -Compress)" }
+            if ($entries -notcontains 'sample-org-Hidden.App-dev0/src/Web/packages.lock.json') { "the archive holds $($entries -join ', ')" }
+            if ($global:TakeState.Downloads.Count -ne 1 -or -not $global:TakeState.Downloads[0].Authorized -or $global:TakeState.Downloads[0].Uri -cne 'https://api.github.com/repos/sample-org/Hidden.App/zipball/dev0') { 'dev''s tip wasn''t downloaded once, with the token' }
+            if ($start.Writes.Count -ne 0) { "the read job wrote to GitHub: $(@($start.Writes | ForEach-Object { "$($_.Method) $($_.Path)" }) -join ', ')" }
+            if (@($start.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the log named the repository' }
+
+            Set-TakeState -Branches @{ 'integration/sdk-11.0.102' = 'stale1' } -Commits @{ 'stale1' = (& $made $bot 'dev-1') }
+            $rebuild = Invoke-Exporter
+            $exported.Add($rebuild)
+            if ($rebuild.ExitCode -ne 0 -or @($rebuild.Takes).Count -ne 1) { "a branch that doesn't hold dev's tip wasn't exported again: $($rebuild.Log -join ' | ')" }
+
+            foreach ($case in @(
+                    @{ Name = 'a branch that holds dev''s tip'; State = @{ Branches = @{ 'integration/sdk-11.0.102' = 'take0' }; Commits = @{ 'take0' = (& $made $bot 'dev0') } } }
+                    @{ Name = 'a branch made by hand'; State = @{ Branches = @{ 'integration/sdk-11.0.102' = 'hand1' }; Commits = @{ 'hand1' = (& $made 'a-maintainer' 'dev-1') } } }
+                    @{ Name = 'the newest patch'; State = @{ GlobalJson = $pinnedJson.Replace('11.0.100', '11.0.102') } }
+                    @{ Name = 'an image at a fixed patch'; State = @{ OtherFiles = @{ 'Dockerfile' = 'FROM mcr.microsoft.com/dotnet/sdk:11.0.100' } } }
+                    @{ Name = 'no opt-in'; State = @{ OptIn = 'none' } }
+                )) {
+                $state = $case.State
+                Set-TakeState @state
+                $result = Invoke-Exporter
+                $exported.Add($result)
+
+                if ($result.ExitCode -ne 0 -or $null -eq $result.Takes -or @($result.Takes).Count -ne 0 -or $global:TakeState.Downloads.Count -ne 0) { "$($case.Name) was exported: $($result.Log -join ' | ')" }
+                if (@(Get-ChildItem -LiteralPath $result.OutputPath -Filter '*.zip').Count -ne 0) { "$($case.Name) left an archive" }
+            }
+        }
+        finally {
+            foreach ($result in $exported) { Remove-Item -LiteralPath $result.OutputPath -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    'the read job fails where dev''s tip can''t be downloaded, listing no take and leaving no archive, and runs on nothing without a token' = {
+        Set-TakeState -ArchiveRefused $true
+        $refused = Invoke-Exporter
+
+        try {
+            if ($refused.ExitCode -eq 0) { 'a download that failed didn''t fail the run' }
+            if ($null -eq $refused.Takes -or @($refused.Takes).Count -ne 0) { 'the take whose download failed was listed' }
+            if (@(Get-ChildItem -LiteralPath $refused.OutputPath -Filter '*.zip').Count -ne 0) { 'the failed download left an archive' }
+            if (-not ($refused.Log -match '^A repository''s source couldn''t be exported: .*404')) { "the failure wasn't told: $($refused.Log -join ' | ')" }
+            if (@($refused.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the failure named the repository' }
+        }
+        finally {
+            Remove-Item -LiteralPath $refused.OutputPath -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        Set-TakeState
+        $output = New-TestFolder -Purpose 'sources'
+
+        try {
+            $refusal = try { $null = Invoke-TestScript -Token '' -Script { & $exportScript -Owner 'sample-org' -AppSlug 'sample-taker' -OutputPath $output }; $null } catch { $_.Exception.Message }
+        }
+        finally {
+            Remove-Item -LiteralPath $output -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        if ($refusal -notmatch '^GH_TOKEN holds no token') { "without a token, the read job ran: $refusal" }
+        if ($global:TakeState.Calls.Count -gt 0) { "the read job called GitHub $($global:TakeState.Calls.Count) times without a token" }
+    }
+
+    'the restore moves the pins, restores each project beside a lock file in its folder with the version taken, evaluating every package afresh, and saves the lock files it moved' = {
+        $preview = $pinnedJson.Replace('11.0.100', '11.0.100-rc.3.26522.148')
+        $source = New-TestSource -Take @(@{ PinFiles = 'global.json', 'nuget/global.json'; Files = [ordered]@{
+                    'global.json'                               = $pinnedJson
+                    'nuget/global.json'                         = $pinnedJson
+                    'README.md'                                 = 'as committed'
+                    'src/Web/Web.csproj'                        = '<Project />'
+                    'src/Web/packages.lock.json'                = 'web, as committed'
+                    'src/Lib/Lib.fsproj'                        = '<Project />'
+                    'src/Lib/packages.lock.json'                = 'lib, as committed'
+                    'samples/preview/global.json'               = $preview
+                    'samples/preview/Sample/Sample.csproj'      = '<Project />'
+                    'samples/preview/Sample/packages.lock.json' = 'sample, as committed'
+                }
+            })
+        $result = Invoke-Restorer -SourcePath $source -Moves @{ '1/src/Web/packages.lock.json' = 'web, moved'; '1/README.md' = 'moved' }
+        $restored = @($result.Restored) | Select-Object -First 1
+        $expected = @(
+            '1:src/Lib> --version'
+            '1:src/Lib> restore *source?src?Lib?Lib.fsproj --force-evaluate -p:RestoreLockedMode=false'
+            '1:src/Web> --version'
+            '1:src/Web> restore *source?src?Web?Web.csproj --force-evaluate -p:RestoreLockedMode=false'
+        )
+        $calls = @($result.Calls | Sort-Object)
+
+        if ($result.ExitCode -ne 0) { "the restore failed: $($result.Log -join ' | ')" }
+        if ($calls.Count -ne $expected.Count -or @(for ($index = 0; $index -lt $calls.Count; $index++) { if ($calls[$index] -notlike $expected[$index]) { $index } }).Count -gt 0) { "dotnet ran as $($calls -join ' | ')" }
+        if ((@($result.Saved.Keys) -join ',') -cne '1/src/Web/packages.lock.json' -or $result.Saved['1/src/Web/packages.lock.json'] -cne 'web, moved') { "the restore saved $(@($result.Saved.Keys) -join ', ')" }
+        if (@($result.Restored).Count -ne 1 -or $restored.repository -cne 'sample-org/Hidden.App' -or $restored.devCommit -cne 'dev0' -or $restored.version -cne '11.0.102' -or
+            $restored.folder -cne '1' -or $null -ne $restored.failure) { "restored.json reads $($result.Restored | ConvertTo-Json -Compress)" }
+        if (@($result.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the log named the repository' }
+        if ($result.Log -notcontains '::add-mask::sample-org/Hidden.App' -or $result.Log -notcontains '::add-mask::Hidden.App') { 'the repository''s name wasn''t masked' }
+    }
+
+    'the restore fails a take whose folder resolves another SDK, whose restore fails, or whose lock file has no one project beside it, and restores the others' = {
+        $filesWith = {
+            param([System.Collections.IDictionary] $Extra)
+            $files = [ordered]@{ 'global.json' = $pinnedJson; 'src/Web/Web.csproj' = '<Project />'; 'src/Web/packages.lock.json' = 'web, as committed' }
+            foreach ($path in $Extra.Keys) { $files[$path] = $Extra[$path] }
+            $files
+        }
+        $source = New-TestSource -Take @(
+            @{ Repository = 'sample-org/Hidden.App'; Files = (& $filesWith @{}) }
+            @{ Repository = 'sample-org/Second.App'; Files = (& $filesWith @{ 'src/Web/Web.Tests.csproj' = '<Project />' }) }
+            @{ Repository = 'sample-org/Third.App'; Files = (& $filesWith @{ 'tools/packages.lock.json' = 'tools, as committed' }) }
+            @{ Repository = 'sample-org/Fourth.App'; Version = '11.0.103'; Files = (& $filesWith @{}) }
+            @{ Repository = 'sample-org/Fifth.App'; Files = (& $filesWith @{}) }
+        )
+        $result = Invoke-Restorer -SourcePath $source -FailingTake '1' -Moves @{ '1/src/Web/packages.lock.json' = 'one, moved'; '5/src/Web/packages.lock.json' = 'five, moved' }
+        $failures = @($result.Restored | ForEach-Object { "$($_.folder): $($_.failure)" })
+        $expected = @(
+            '1: dotnet restore exited with 1 for a project.'
+            '2: A lock file''s folder holds 2 project files, rather than one, *'
+            '3: A lock file''s folder holds 0 project files, rather than one, *'
+            '4: A project''s folder resolves no SDK, as dotnet --version exited with 1, rather than 11.0.103, *'
+            '5: '
+        )
+
+        if ($result.ExitCode -eq 0) { 'the failed takes didn''t fail the run' }
+        if ($failures.Count -ne $expected.Count -or @(for ($index = 0; $index -lt $failures.Count; $index++) { if ($failures[$index] -notlike $expected[$index]) { $index } }).Count -gt 0) { "the takes ended as $($failures -join ' | ')" }
+        if ((@($result.Saved.Keys) -join ',') -cne '5/src/Web/packages.lock.json') { "the restore saved $(@($result.Saved.Keys) -join ', ')" }
+        if (@($result.Log | Where-Object { $_ -match 'Hidden|Second|Third|Fourth|Fifth' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the log named a repository' }
+    }
+
+    'the restore runs only where no token is in reach' = {
+        foreach ($name in 'GH_TOKEN', 'GITHUB_TOKEN') {
+            $source = New-TestSource -Take @(@{ Files = [ordered]@{ 'global.json' = $pinnedJson; 'src/Web/Web.csproj' = '<Project />'; 'src/Web/packages.lock.json' = 'web' } })
+            $savedToken = [Environment]::GetEnvironmentVariable('GITHUB_TOKEN')
+
+            try {
+                if ($name -ceq 'GITHUB_TOKEN') { $env:GITHUB_TOKEN = 'a-token' }
+                $refusal = try { $null = Invoke-Restorer -SourcePath $source -Token $(if ($name -ceq 'GH_TOKEN') { 'a-token' } else { '' }); $null } catch { $_.Exception.Message }
+            }
+            finally {
+                $env:GITHUB_TOKEN = $savedToken
+            }
+
+            if ($refusal -notmatch "^$name holds a token") { "with $name set, the restore ran: $refusal" }
+            if ($global:RestoreState.Calls.Count -gt 0) { "with $name set, dotnet ran $($global:RestoreState.Calls.Count) times" }
+            if (Test-Path -LiteralPath $source) { 'the source folder was left' }
+        }
+    }
+
+    'the read, restore and write jobs hand a take on through their folders alone, and its one commit carries the pin and the moved lock file' = {
+        $lock = "{`n  `"version`": 2,`n  `"moved`": true`n}`n"
+        Set-TakeState -Locks 'src/Web/packages.lock.json', 'src/Lib/packages.lock.json' -Projects 'src/Web/Web.csproj', 'src/Lib/Lib.csproj' -RunStates 'none', 'success'
+        $export = Invoke-Exporter
+        $restore = Invoke-Restorer -SourcePath $export.OutputPath -Moves @{ '1/src/Web/packages.lock.json' = $lock } -KeepOutput
+
+        try {
+            $take = Invoke-Taker -KeepState -RestoredPath $restore.OutputPath
+        }
+        finally {
+            Remove-Item -LiteralPath $restore.OutputPath -Recurse -Force -ErrorAction SilentlyContinue
+        }
+
+        $tree = @($take.Writes | Where-Object { $_.Path -like '*/git/trees' }) | Select-Object -First 1
+        $entries = @(if ($tree) { $tree.Body['tree'] })
+
+        if ($export.ExitCode -ne 0 -or $restore.ExitCode -ne 0 -or $take.ExitCode -ne 0) { "a job failed: $(($export.Log + $restore.Log + $take.Log) -join ' | ')" }
+        if ((@($entries | ForEach-Object { $_['path'] }) -join ',') -cne 'global.json,src/Web/packages.lock.json' -or
+            @($entries | Where-Object { $_['path'] -ceq 'src/Web/packages.lock.json' -and $_['content'] -ceq $lock }).Count -ne 1) { "the commit changed $(@($entries | ForEach-Object { $_['path'] }) -join ', ')" }
+        if ($take.State.Dev -cne 'take1') { "dev is at $($take.State.Dev)" }
+        if ($take.Summary -cne 'Read 1 repository: 1 commit made, 1 landed, 0 still running, 0 failed, 0 taken by hand.') { "the summary read: $($take.Summary)" }
     }
 
     'each restore runs in its project''s folder, evaluating every package afresh, and the lock files it moves are saved at their paths in the repository, on an SDK taker''s branch and on any other, one whose name holds no released version included, each said apart' = {
@@ -693,11 +1152,13 @@ $cases = [ordered]@{
         }
     }
 
-    'the taker leaves dev where the full workflow failed, and a branch it didn''t make' = {
-        $failed = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'take0' } -Commits @{ 'take0' = @{ Author = $bot; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.ToString('o') } } -RunStates 'failure'
+    'the taker leaves dev where the full workflow failed, whatever the project''s run kept, and a branch it didn''t make' = {
+        $failed = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'take0' } -Commits @{ 'take0' = @{ Author = $bot; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.ToString('o'); Files = @('global.json') } } `
+            -RunStates 'failure' -Locks 'src/Web/packages.lock.json' -Restore @(@{ Locks = @{ 'src/Web/packages.lock.json' = '{ "version": 2 }' } })
         $byHand = Invoke-Taker -Branches @{ 'integration/sdk-11.0.102' = 'hand1' } -Commits @{ 'hand1' = @{ Author = 'a-maintainer'; Parents = @('dev0'); Date = [datetimeoffset]::UtcNow.ToString('o') } }
 
         if ($failed.ExitCode -ne 0 -or $failed.Writes.Count -ne 0 -or $failed.Summary -notmatch '1 failed') { "a failed run wasn't left as it was: $($failed.Summary)" }
+        if (@($failed.State.Calls | Where-Object { $_.Path -like '*/artifacts*' }).Count -gt 0 -or $failed.State.Downloads.Count -gt 0) { 'the taker read an artifact of the failed run' }
         if ($byHand.ExitCode -ne 0 -or $byHand.Writes.Count -ne 0 -or $byHand.Summary -notmatch '1 taken by hand') { "a branch made by hand wasn't left alone: $($byHand.Summary)" }
     }
 
@@ -733,26 +1194,30 @@ $cases = [ordered]@{
         if ($result.State.Dev -cne 'dev0') { 'dev moved before the run passed' }
     }
 
-    'the taker without a token reads nothing' = {
-        $savedToken = $env:GH_TOKEN
-        $env:GH_TOKEN = ''
-        $global:TakeState = @{ Calls = [System.Collections.Generic.List[object]]::new() }
+    'the taker without a token reads nothing, and without a restore''s folder writes nothing' = {
+        Set-TakeState
+        $restored = New-TestRestore -Take @(@{})
+        $missing = Join-Path $restored 'missing'
 
         try {
-            $refusal = try { $null = & $takerScript -Owner 'sample-org' -AppSlug 'sample-taker' 6>$null; $null } catch { $_.Exception.Message }
+            $refusal = try { $null = Invoke-TestScript -Token '' -Script { & $takerScript -Owner 'sample-org' -AppSlug 'sample-taker' -RestoredPath $restored }; $null } catch { $_.Exception.Message }
+            $calls = $global:TakeState.Calls.Count
+            $unrestored = try { $null = Invoke-TestScript -Script { & $takerScript -Owner 'sample-org' -AppSlug 'sample-taker' -RestoredPath $missing }; $null } catch { $_.Exception.Message }
         }
         finally {
-            $env:GH_TOKEN = $savedToken
+            Remove-Item -LiteralPath $restored -Recurse -Force -ErrorAction SilentlyContinue
         }
 
-        if (-not $refusal) { 'the taker ran without a token' }
-        if ($global:TakeState.Calls.Count -gt 0) { "the taker called GitHub $($global:TakeState.Calls.Count) times without a token" }
+        if ($refusal -notmatch '^GH_TOKEN holds no token') { "the taker ran without a token: $refusal" }
+        if ($calls -gt 0) { "the taker called GitHub $calls times without a token" }
+        if ($unrestored -notmatch 'holds no restored\.json') { "the taker ran without a restore's folder: $unrestored" }
+        if ($global:TakeState.Calls.Count -gt 0) { "the taker called GitHub $($global:TakeState.Calls.Count) times without a restore's folder" }
     }
 }
 
 try {
     foreach ($name in $cases.Keys) {
-        $problems = @(& $cases[$name])
+        $problems = @(try { & $cases[$name] } catch { "it threw: $($_.Exception.Message)" })
         Write-Host ('  {0} {1}' -f $(if ($problems.Count -eq 0) { 'ok  ' } else { 'FAIL' }), $name)
 
         foreach ($problem in $problems) {
@@ -762,6 +1227,6 @@ try {
     }
 }
 finally {
-    Remove-Item -Path Function:\gh, Function:\Invoke-RestMethod, Function:\Invoke-WebRequest -ErrorAction SilentlyContinue
-    Remove-Variable -Name TakeState, TakeFeedVersions, TakeFeedAsked, TakeInstallations, TakeInstallationCalls -Scope Global -ErrorAction SilentlyContinue
+    Remove-Item -Path Function:\gh, Function:\Invoke-RestMethod, Function:\Invoke-WebRequest, Function:\dotnet -ErrorAction SilentlyContinue
+    Remove-Variable -Name TakeState, TakeFeedVersions, TakeFeedAsked, TakeInstallations, TakeInstallationCalls, RestoreState -Scope Global -ErrorAction SilentlyContinue
 }

@@ -4,41 +4,43 @@
 <#
 .SYNOPSIS
 Takes each new patch of the .NET SDK a repository pins into its dev, through an integration run, in each repository of
-an owner that the SDK taker's GitHub App is installed in and that opts in.
+an owner that the SDK taker's GitHub App is installed in and that opts in, with the lock files a restore moved.
 
 .DESCRIPTION
 A repository opts in by holding the file .github/sdk-taker.json on dev; the taker reads only that the file is there.
 For each repository the token GH_TOKEN reaches that opts in, and whose global.json files on dev, at any depth, pin a
-released SDK, the
-taker reads Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned feature band, as
-Select-SdkPatch does. Files that pin different released versions fail the repository's take, and so does a Dockerfile,
-a Containerfile, a compose file or a devcontainer.json that names the SDK's image, mcr.microsoft.com/dotnet/sdk, at a
-fixed patch, since the take would leave it behind. Where the patch is newer than the pin, the taker takes it through
-the branch integration/sdk-<version>:
+released SDK, the taker reads Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned
+feature band, as Select-SdkPatch does. Files that pin different released versions fail the repository's take, and so
+does a Dockerfile, a Containerfile, a compose file or a devcontainer.json that names the SDK's image,
+mcr.microsoft.com/dotnet/sdk, at a fixed patch, since the take would leave it behind. Where the patch is newer than the
+pin, the taker takes it through the branch integration/sdk-<version>:
 
-- It makes the commit "build: take the .NET SDK <version>", which moves the pin in each of those files and changes
-  nothing else, on dev's tip through GitHub's API, which signs it, and creates the branch at it. The push runs the
-  project's full workflow there, the one the release workflow's release check names.
+- It makes the commit "build: take the .NET SDK <version>", which moves the pin in each of those files and carries the
+  lock files Restore-SdkLock.ps1 saved for dev's tip and that version, and changes nothing else, on dev's tip through
+  GitHub's API, which signs it, and creates the branch at it. The push runs the project's full workflow there, the one
+  the release workflow's release check names. Where no restore was saved for dev's tip, or the restore failed, the
+  take waits for the next run, whose restore reads dev's tip again.
 - Once that run passes, it fast-forwards dev to the commit and removes the branch. Where dev moved meanwhile, it makes
-  the commit again on dev's tip, and the run repeats.
-- Where the run failed having kept the lock files the patch moves, as the artifact sdk-locks that actions/sdk-locks
-  keeps, and the branch's commit carries no lock file, it makes the commit again on dev's tip with them, and the run
-  repeats.
+  the commit again on dev's tip, with the lock files of a restore of that tip.
 - Any other run that doesn't pass leaves dev and the branch as they are, for the CI watcher to report.
 - A branch of that name whose commit it didn't make is someone's take by hand, which it leaves alone. It removes its own
   branches of every other released version, which a newer patch or a take by hand superseded, and leaves every branch
   whose name holds no released version.
 
-It waits up to WaitMinutes for the runs it's waiting on, reading them every PollSeconds, and its next run reads a run
-still going at the end. Its log is public, so it masks the name of every repository it reaches before it prints
-anything, and names none in what it prints. A repository it can't read or write fails the run, and so does a branch
-the full workflow never ran on.
+It runs no project code: it reads and writes through GitHub's API alone. It waits up to WaitMinutes for the runs it's
+waiting on, reading them every PollSeconds, and its next run reads a run still going at the end. Its log can be public,
+so it masks the name of every repository it reaches before it prints anything, and names none in what it prints. A
+repository it can't read or write fails the run, and so does a branch the full workflow never ran on, and a restore
+that saved anything but lock files dev holds.
 
 .PARAMETER Owner
 The owner whose repositories it takes patches into, which the token reaches.
 
 .PARAMETER AppSlug
 The slug of the taker's GitHub App, whose bot authors the commits the taker makes, so its own branches are told apart.
+
+.PARAMETER RestoredPath
+The folder Restore-SdkLock.ps1 wrote: restored.json, and the lock files each restore moved.
 
 .PARAMETER WaitMinutes
 How long it waits for the full workflow's runs on the branches it started or found running.
@@ -53,13 +55,14 @@ The file name of each project's release workflow, whose release check names the 
 Microsoft's release feed for a channel, {channel} standing for the channel, as 11.0.
 
 .EXAMPLE
-./taker/Take-Sdk.ps1 -Owner sample-org -AppSlug sample-taker
+./taker/Take-Sdk.ps1 -Owner sample-org -AppSlug sample-taker -RestoredPath ./locks
 #>
 
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+$')] [string] $Owner,
     [Parameter(Mandatory)] [ValidatePattern('^[\w-]+$')] [string] $AppSlug,
+    [Parameter(Mandatory)] [string] $RestoredPath,
     [ValidateRange(0, 300)] [int] $WaitMinutes = 90,
     [ValidateRange(0, 600)] [int] $PollSeconds = 120,
     [string] $ReleaseWorkflow = 'release.yml',
@@ -75,24 +78,16 @@ if (-not $env:GH_TOKEN) {
     throw 'GH_TOKEN holds no token for the owner''s repositories.'
 }
 
+$restoredList = Join-Path $RestoredPath 'restored.json'
+
+if (-not (Test-Path -LiteralPath $restoredList -PathType Leaf)) {
+    throw "$RestoredPath holds no restored.json, so the lock files a restore moved can't be read."
+}
+
 $branchPrefix = 'integration/sdk-'
-$lockArtifact = 'sdk-locks'
 $bot = "$($AppSlug)[bot]"
 $sandbox = Join-Path $PSScriptRoot '..' '.sandbox'
-
-# The text of a file the contents API gives.
-function ConvertFrom-ContentText {
-    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Content)
-
-    [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($Content -replace '\s', '')))
-}
-
-# Whether the taker made a commit: its App's bot authored it.
-function Test-OwnCommit {
-    param([Parameter(Mandatory)] [object] $Commit)
-
-    $null -ne $Commit.author -and "$($Commit.author.login)" -ceq $bot
-}
+$restores = @(Get-Content -Raw -LiteralPath $restoredList | ConvertFrom-Json | ForEach-Object { $_ })
 
 # The file name of the project's full workflow, which its release workflow's release check names.
 function Get-FullWorkflow {
@@ -122,50 +117,29 @@ function Get-FullWorkflow {
     $inputs['gate-workflow']
 }
 
-# Each entry of a tree, at any depth.
-function Get-TreeEntry {
-    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $Tree)
+# The restore saved for a repository's dev commit and the SDK version it takes, or nothing.
+function Find-Restore {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $DevCommit, [Parameter(Mandatory)] [string] $Version)
 
-    $listing = Invoke-GitHubApi -Path "repos/$Repository/git/trees/$($Tree)?recursive=1"
-
-    if ($listing.truncated) {
-        throw "dev's tree is too large for GitHub to list whole, so its global.json files can't all be found."
-    }
-
-    @($listing.tree)
+    $restores | Where-Object {
+        "$($_.repository)" -ieq $Repository -and "$($_.devCommit)" -ceq $DevCommit -and "$($_.version)" -ceq $Version
+    } | Select-Object -First 1
 }
 
-# Each global.json among a tree's entries, at any depth, with its Path, Mode and Text.
-function Get-GlobalJsonFile {
-    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entry)
+# Each lock file a restore saved, with its Path, Mode and Text. Every file it saved is a packages.lock.json that dev's tree
+# holds at the same path, or the restore is refused.
+function Get-RestoredLock {
+    param([Parameter(Mandatory)] [object] $Restore, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entry)
 
-    foreach ($file in $Entry) {
-        if ($file.type -ceq 'blob' -and $file.path -cmatch '(^|/)global\.json$') {
-            $blob = Invoke-GitHubApi -Path "repos/$Repository/git/blobs/$($file.sha)"
-            [pscustomobject]@{ Path = $file.path; Mode = $file.mode; Text = ConvertFrom-ContentText -Content $blob.content }
-        }
+    if ("$($Restore.folder)" -notmatch '^\d+$') {
+        throw "The restore names the folder '$($Restore.folder)', which isn't a number, so the taker reads none of it."
     }
-}
 
-# Each file among a tree's entries, at any depth, that can name a container image, a Dockerfile, a Containerfile, a
-# compose file or a devcontainer.json, with its Path and Text.
-function Get-ImageFile {
-    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entry)
+    $folder = Join-Path $RestoredPath $Restore.folder
 
-    $named = '(^|/)((Dockerfile|Containerfile)[^/]*|[^/]+\.(dockerfile|containerfile)|(docker-)?compose[^/]*\.ya?ml|\.?devcontainer\.json)$'
-
-    foreach ($file in $Entry) {
-        if ($file.type -ceq 'blob' -and $file.path -imatch $named) {
-            $blob = Invoke-GitHubApi -Path "repos/$Repository/git/blobs/$($file.sha)"
-            [pscustomobject]@{ Path = $file.path; Text = ConvertFrom-ContentText -Content $blob.content }
-        }
+    if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
+        return
     }
-}
-
-# Each lock file the artifact sdk-locks holds, with its Path, Mode and Text. Every file it holds is a packages.lock.json
-# that dev's tree holds at the same path, or the artifact is refused.
-function Get-MovedLock {
-    param([Parameter(Mandatory)] [object] $Artifact, [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entry)
 
     $held = @{}
 
@@ -175,37 +149,22 @@ function Get-MovedLock {
         }
     }
 
-    $null = New-Item -ItemType Directory -Force -Path $sandbox
-    $folder = Join-Path $sandbox "take-sdk-$([guid]::NewGuid().ToString('N'))"
-    $archive = "$folder.zip"
+    $files = @(foreach ($file in Get-ChildItem -LiteralPath $folder -Recurse -File -Force) {
+            $path = [System.IO.Path]::GetRelativePath($folder, $file.FullName).Replace('\', '/')
+            [pscustomobject]@{ Path = $path; FullName = $file.FullName }
+        })
+    $strangers = @($files | Where-Object { -not $held.ContainsKey($_.Path) })
 
-    try {
-        $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
-        $ProgressPreference = 'SilentlyContinue'
-        $null = Invoke-WebRequest -Uri $Artifact.archive_download_url -Headers $headers -OutFile $archive
-        Add-Type -AssemblyName System.IO.Compression.ZipFile
-        [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $folder)
-        $files = @(foreach ($file in Get-ChildItem -LiteralPath $folder -Recurse -File -Force) {
-                $path = [System.IO.Path]::GetRelativePath($folder, $file.FullName).Replace('\', '/')
-                [pscustomobject]@{ Path = $path; FullName = $file.FullName }
-            })
-        $strangers = @($files | Where-Object { -not $held.ContainsKey($_.Path) })
-
-        if ($files.Count -eq 0 -or $strangers.Count -gt 0) {
-            $counts = "$($files.Count) files, $($strangers.Count) of them no lock file dev holds"
-            throw "The artifact $lockArtifact holds $counts, so the taker commits none of them."
-        }
-
-        $encoding = [System.Text.UTF8Encoding]::new($false, $true)
-
-        foreach ($file in $files) {
-            $text = $encoding.GetString([System.IO.File]::ReadAllBytes($file.FullName))
-            [pscustomobject]@{ Path = $file.Path; Mode = $held[$file.Path]; Text = $text }
-        }
+    if ($strangers.Count -gt 0) {
+        $counts = "$($files.Count) files, $($strangers.Count) of them no lock file dev holds"
+        throw "The restore saved $counts, so the taker commits none of them."
     }
-    finally {
-        Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+
+    $encoding = [System.Text.UTF8Encoding]::new($false, $true)
+
+    foreach ($file in $files) {
+        $text = $encoding.GetString([System.IO.File]::ReadAllBytes($file.FullName))
+        [pscustomobject]@{ Path = $file.Path; Mode = $held[$file.Path]; Text = $text }
     }
 }
 
@@ -242,96 +201,72 @@ function New-TakeCommit {
 }
 
 # One pass of a repository's take, from where it stands on GitHub, and what came of it: Nothing, Started, Wait, Landed,
-# Failed, NeverStarted or NotOwn.
+# Failed, NeverStarted, NotOwn or Unrestored.
 function Invoke-TakePass {
     param([Parameter(Mandatory)] [string] $Repository)
 
-    $dev = Invoke-GitHubApi -Path "repos/$Repository/git/ref/heads/dev" -AllowNotFound
+    $patch = Read-SdkPatch -Repository $Repository -FeedUri $FeedUri
 
-    if (-not $dev) {
+    if (-not $patch) {
         return 'Nothing'
-    }
-
-    $devCommit = $dev.object.sha
-    $devTree = (Invoke-GitHubApi -Path "repos/$Repository/git/commits/$devCommit").tree.sha
-    $entries = @(Get-TreeEntry -Repository $Repository -Tree $devTree)
-    $pins = Get-SdkPinSet -File @(Get-GlobalJsonFile -Repository $Repository -Entry $entries)
-    $newest = $null
-
-    if ($pins -and $pins.Pinned -match '^(?<channel>\d+\.\d+)\.\d{3}$') {
-        $feed = Invoke-RestMethod -Uri $FeedUri.Replace('{channel}', $Matches['channel'])
-        $newest = Select-SdkPatch -Pinned $pins.Pinned -Available @(Get-FeedSdkVersion -Feed $feed)
     }
 
     foreach ($ref in @(Invoke-GitHubApi -Path "repos/$Repository/git/matching-refs/heads/$branchPrefix")) {
         $version = $ref.ref.Substring("refs/heads/$branchPrefix".Length)
 
-        if ($version -cmatch '^\d+\.\d+\.\d{3}$' -and $version -cne $newest -and
-            (Test-OwnCommit -Commit (Invoke-GitHubApi -Path "repos/$Repository/commits/$($ref.object.sha)"))) {
+        if ($version -cmatch '^\d+\.\d+\.\d{3}$' -and $version -cne $patch.Newest -and
+            (Test-OwnCommit -Commit (Invoke-GitHubApi -Path "repos/$Repository/commits/$($ref.object.sha)") -Bot $bot)) {
             $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branchPrefix$version" -Method DELETE
         }
     }
 
-    if (-not $newest) {
+    if (-not $patch.Newest) {
         return 'Nothing'
     }
 
-    $imagePins = @(Get-SdkImagePin -File @(Get-ImageFile -Repository $Repository -Entry $entries))
-
-    if ($imagePins.Count -gt 0) {
-        $naming = if ($imagePins.Count -eq 1) { '1 file names' } else { "$($imagePins.Count) files name" }
-        throw ("$naming the SDK's image, mcr.microsoft.com/dotnet/sdk, at a fixed patch, which a take of $newest would leave " +
-            'behind, so the take waits until the image''s tag is read from global.json.')
+    if ($patch.ImagePinCount -gt 0) {
+        throw (Format-SdkImageRefusal -Count $patch.ImagePinCount -Version $patch.Newest)
     }
 
-    $branch = "$branchPrefix$newest"
-    $ref = Invoke-GitHubApi -Path "repos/$Repository/git/ref/heads/$branch" -AllowNotFound
-    $tip = if ($ref) { Invoke-GitHubApi -Path "repos/$Repository/commits/$($ref.object.sha)" } else { $null }
-    $isOwn = $null -ne $tip -and (Test-OwnCommit -Commit $tip)
-    $holdsDev = $null -ne $tip -and @($tip.parents).Count -eq 1 -and $tip.parents[0].sha -ceq $devCommit
+    $branch = "$branchPrefix$($patch.Newest)"
+    $state = Read-TakeBranch -Repository $Repository -Branch $branch -DevCommit $patch.DevCommit -Bot $bot
     $run = $null
 
-    if ($isOwn -and $holdsDev) {
-        $workflow = Get-FullWorkflow -Repository $Repository -Commit $devCommit
-        $query = "branch=$([uri]::EscapeDataString($branch))&event=push&head_sha=$($tip.sha)&per_page=20"
+    if ($state.IsOwn -and $state.HoldsDev) {
+        $workflow = Get-FullWorkflow -Repository $Repository -Commit $patch.DevCommit
+        $query = "branch=$([uri]::EscapeDataString($branch))&event=push&head_sha=$($state.Tip.sha)&per_page=20"
         $runs = Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$workflow/runs?$query"
-        $run = @($runs.workflow_runs) | Where-Object { $_.head_sha -ceq $tip.sha } | Sort-Object -Property id -Descending |
+        $run = @($runs.workflow_runs) | Where-Object { $_.head_sha -ceq $state.Tip.sha } | Sort-Object -Property id -Descending |
             Select-Object -First 1
     }
 
-    $artifact = $null
-
-    if ($run -and $run.status -ceq 'completed' -and $run.conclusion -cne 'success') {
-        $kept = Invoke-GitHubApi -Path "repos/$Repository/actions/runs/$($run.id)/artifacts?name=$lockArtifact"
-        $artifact = @($kept.artifacts) | Where-Object { $_.name -ceq $lockArtifact -and -not $_.expired } | Select-Object -First 1
-    }
-
-    $changed = if ($tip -and $tip.PSObject.Properties['files']) { @($tip.files) } else { @() }
-    $carriesLocks = @($changed | Where-Object { "$($_.filename)" -cmatch '(^|/)packages\.lock\.json$' }).Count -gt 0
-    $committedAt = if ($tip) { $tip.commit.committer.date } else { $null }
-    $step = Get-SdkTakeStep -BranchExists ($null -ne $ref) -IsOwnBranch $isOwn -HoldsDev $holdsDev -Run $run `
-        -MovedLocks ($null -ne $artifact) -CarriesLocks $carriesLocks -CommittedAt $committedAt -Now ([datetimeoffset]::UtcNow)
+    $committedAt = if ($state.Tip) { $state.Tip.commit.committer.date } else { $null }
+    $step = Get-SdkTakeStep -BranchExists ($null -ne $state.Ref) -IsOwnBranch $state.IsOwn -HoldsDev $state.HoldsDev -Run $run `
+        -CommittedAt $committedAt -Now ([datetimeoffset]::UtcNow)
 
     switch ($step) {
-        'Start' {
-            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -DevTree $devTree -PinFile $pins.Files -Version $newest
-            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs" -Method POST -Body @{ ref = "refs/heads/$branch"; sha = $commit }
-            return 'Started'
-        }
-        'Rebuild' {
-            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -DevTree $devTree -PinFile $pins.Files -Version $newest
-            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branch" -Method PATCH -Body @{ sha = $commit; force = $true }
-            return 'Started'
-        }
-        'Relock' {
-            $locks = @(Get-MovedLock -Artifact $artifact -Entry $entries)
-            $commit = New-TakeCommit -Repository $Repository -DevCommit $devCommit -DevTree $devTree -PinFile $pins.Files -LockFile $locks `
-                -Version $newest
-            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branch" -Method PATCH -Body @{ sha = $commit; force = $true }
+        { $_ -in 'Start', 'Rebuild' } {
+            $restore = Find-Restore -Repository $Repository -DevCommit $patch.DevCommit -Version $patch.Newest
+
+            if (-not $restore -or ($restore.PSObject.Properties['failure'] -and $restore.failure)) {
+                return 'Unrestored'
+            }
+
+            $locks = @(Get-RestoredLock -Restore $restore -Entry $patch.Entries)
+            $commit = New-TakeCommit -Repository $Repository -DevCommit $patch.DevCommit -DevTree $patch.DevTree -PinFile $patch.Pins.Files `
+                -LockFile $locks -Version $patch.Newest
+
+            if ($step -ceq 'Start') {
+                $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs" -Method POST -Body @{ ref = "refs/heads/$branch"; sha = $commit }
+            }
+            else {
+                $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branch" -Method PATCH -Body @{ sha = $commit; force = $true }
+            }
+
             return 'Started'
         }
         'Land' {
-            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/dev" -Method PATCH -Body @{ sha = $tip.sha; force = $false }
+            $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/dev" -Method PATCH -Body @{ sha = $state.Tip.sha; force = $false }
             $null = Invoke-GitHubApi -Path "repos/$Repository/git/refs/heads/$branch" -Method DELETE
             return 'Landed'
         }
@@ -341,45 +276,9 @@ function Invoke-TakePass {
     }
 }
 
-$reached = [System.Collections.Generic.List[object]]::new()
-
-for ($page = 1; ; $page++) {
-    $listed = @((Invoke-GitHubApi -Path "installation/repositories?per_page=100&page=$page").repositories)
-
-    foreach ($repository in $listed) {
-        Write-Host "::add-mask::$($repository.full_name)"
-        Write-Host "::add-mask::$($repository.name)"
-
-        if ($repository.owner.login -ieq $Owner) {
-            $reached.Add($repository)
-        }
-    }
-
-    if ($listed.Count -lt 100) {
-        break
-    }
-}
-
-$counts = @{ Commit = 0; Landed = 0; Failed = 0; NotOwn = 0; NeverStarted = 0; Unread = 0 }
-$repositories = [System.Collections.Generic.List[object]]::new()
-
-# A repository opts in by holding .github/sdk-taker.json on dev, which a repository without dev can't.
-foreach ($repository in $reached) {
-    try {
-        $optIn = Invoke-GitHubApi -Path "repos/$($repository.full_name)/contents/.github/sdk-taker.json?ref=dev" -AllowNotFound
-    }
-    catch {
-        $counts.Unread++
-        $message = $_.Exception.Message.Replace($repository.full_name, '<repository>').Replace($repository.name, '<repository>')
-        Write-Host "A repository's opt-in couldn't be read: $message"
-        continue
-    }
-
-    if ($optIn -and "$($optIn.type)" -ceq 'file') {
-        $repositories.Add($repository)
-    }
-}
-
+$listing = Get-TakerRepository -Owner $Owner
+$repositories = $listing.Repositories
+$counts = @{ Commit = 0; Landed = 0; Failed = 0; NotOwn = 0; Unrestored = 0; NeverStarted = 0; Unread = $listing.UnreadCount }
 $deadline = [datetimeoffset]::UtcNow.AddMinutes($WaitMinutes)
 $pending = @($repositories)
 
@@ -392,8 +291,7 @@ while ($true) {
         }
         catch {
             $counts.Unread++
-            $message = $_.Exception.Message.Replace($repository.full_name, '<repository>').Replace($repository.name, '<repository>')
-            Write-Host "A repository's take failed: $message"
+            Write-Host "A repository's take failed: $(Hide-RepositoryName -Text $_.Exception.Message -Repository $repository)"
             continue
         }
 
@@ -403,6 +301,7 @@ while ($true) {
             'Landed' { $counts.Landed++ }
             'Failed' { $counts.Failed++ }
             'NotOwn' { $counts.NotOwn++ }
+            'Unrestored' { $counts.Unrestored++ }
             'NeverStarted' { $counts.NeverStarted++ }
         }
     }
@@ -423,6 +322,7 @@ $summary = @{
     WaitingCount      = $pending.Count
     FailedCount       = $counts.Failed
     NotOwnCount       = $counts.NotOwn
+    UnrestoredCount   = $counts.Unrestored
     NeverStartedCount = $counts.NeverStarted
     UnreadCount       = $counts.Unread
 }
