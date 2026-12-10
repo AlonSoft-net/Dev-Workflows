@@ -17,9 +17,7 @@ Runs the gate's parts, each problem they find listed, and any problem failing th
 - Taker: the cases of the SDK taker.
 
 .PARAMETER Part
-The parts it runs; every part unless named. Module runs Modules, Actions and Commands, the parts the module job of
-1.0.0-preview.18's workflow names, which main's nightly run asks dev for until 1.0.0-preview.19 is released. The
-Documents part fails once VERSION declares a later version, so the commit that opens it removes Module.
+The parts it runs; every part unless named.
 
 .EXAMPLE
 ./build.ps1
@@ -30,16 +28,12 @@ Documents part fails once VERSION declares a later version, so the commit that o
 
 [CmdletBinding()]
 param(
-    [ValidateSet('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Module')]
+    [ValidateSet('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker')]
     [string[]] $Part = @('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker')
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-
-if ($Part -contains 'Module') {
-    $Part = @(@($Part | Where-Object { $_ -ne 'Module' }) + 'Modules', 'Actions', 'Commands' | Select-Object -Unique)
-}
 
 $root = $PSScriptRoot
 $problems = [System.Collections.Generic.List[string]]::new()
@@ -71,10 +65,6 @@ if ($Part -contains 'Documents') {
     }
     elseif ($version -and $newest -cne $version) {
         $problems.Add("The changelog's newest entry is $newest, and VERSION declares $version")
-    }
-
-    if ($version -and $version -cne '1.0.0-preview.19') {
-        $problems.Add("build.ps1 takes the part Module, which only 1.0.0-preview.18's workflow asks for, and VERSION declares $version, past the release that replaces it: remove Module and this check")
     }
 
     $manifestVersion = (Import-PowerShellDataFile -LiteralPath (Join-Path $root 'modules' 'Dev-Workflows.psd1')).ModuleVersion
