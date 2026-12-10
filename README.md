@@ -268,9 +268,9 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<r
 
 ## The rulesets command
 
-[`commands/Set-Rulesets.ps1`](commands/Set-Rulesets.ps1) holds a repository's rulesets to the definitions in
-[`rulesets/`](rulesets), which state the rules [Branches](docs/branches.md#landing-work) sets out, and with `-Apply`
-makes them so:
+[`commands/Set-Rulesets.ps1`](commands/Set-Rulesets.ps1) holds a repository's default branch and rulesets to the
+definitions in [`rulesets/`](rulesets), which state the rules [Branches](docs/branches.md#landing-work) sets out, and
+with `-Apply` makes them so:
 
 ```powershell
 pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
@@ -291,8 +291,9 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
   repository's organization applies counts where it holds. A ruleset naming `~DEFAULT_BRANCH` is read as the
   repository's default branch. It fails while a difference remains, so it checks a repository's settings as well as
   setting them.
-- **It holds the default branch to `main`,** as [Branches](docs/branches.md) sets it, and says how to change one that
-  isn't. `-Apply` leaves it, since it's a setting of its own.
+- **It holds the default branch to `main`,** as [Branches](docs/branches.md) sets it. `-Apply` switches a repository
+  on another default branch to `main` before it writes the rulesets, so a ruleset naming `~DEFAULT_BRANCH` applies to
+  `main`. A repository with no `main` yet keeps its default, and is named.
 - **With `-Apply`** it creates each ruleset that's missing and updates each of the repository's own that differs, and
   `-WhatIf` describes that. It never deletes a ruleset, and leaves an organization's rulesets to the organization's
   settings. An organization's ruleset serves every repository it covers, so an App it lets through that the
@@ -336,7 +337,7 @@ record of the instructions the [install command](#installing-them) wrote.
 | --- | --- |
 | `watcher` | The [CI watcher](#the-ci-watcher) watches the repository's runs. `schedules` lists each scheduled workflow, by its file, with the period it runs at, as `30m`, `6h` or `1d`. `minutesBudget` is the monthly [budget](docs/verification.md#a-private-projects-minutes) of CI minutes a private repository keeps within |
 | `sdkTaker` | The [SDK taker](#the-sdk-taker) takes each new patch of the .NET SDK the project pins. It takes no setting, and the project needs `dev` |
-| `rulesets` | The setup command holds the repository's rulesets to the [rulesets command's](#the-rulesets-command) definitions, with the names of the project's gate check and promotion check |
+| `rulesets` | The setup command holds the repository's default branch and rulesets to the [rulesets command's](#the-rulesets-command) definitions, with the names of the project's gate check and promotion check |
 
 - **The file is read whole,** and a file with any part wrong is refused: a property it doesn't take, a setting of the
   wrong type, a period without its unit. The run that reads a refused file fails, naming the repository and what's
@@ -382,8 +383,8 @@ Each run:
 3. **Keeps each installation's repositories in step:** it adds a repository whose file turns on the watcher or the SDK
    taker, and removes one whose file is gone or turns neither on. It leaves a repository whose file it can't read as
    it is, and an installation on every repository of its account.
-4. **Holds the rulesets** of each repository whose file names its checks, through the rulesets command with
-   `-Apply`, with the App as the SDK taker's where the file turns the taker on.
+4. **Holds the default branch and the rulesets** of each repository whose file names its checks, through the
+   rulesets command with `-Apply`, with the App as the SDK taker's where the file turns the taker on.
 5. **Keeps the automation repository:** its workflows are the templates in [`automation/workflows`](automation/workflows)
    of the Dev Workflows commit they pin, read from GitHub at that commit; its variable `APP_CLIENT_ID` holds the App's
    client ID; and with `-PrivateKeyPath`, its secret `APP_PRIVATE_KEY` holds the App's private key, which the command
@@ -399,8 +400,8 @@ Each run:
 - **A fix to the watcher or the taker goes live** when the command runs with `-Commit` naming the fix's commit on
   GitHub, which moves the automation repository's pin: no release, and nothing in any project. The daily run keeps the
   pin, and moving it deploys the automation, which waits for the maintainer's word.
-- **It changes repository settings,** the App's selection and the rulesets, so a session runs it only on the
-  maintainer's word, as [Permissions](docs/permissions.md#after-asking-the-maintainer) sets out.
+- **It changes repository settings,** the App's selection, the default branch and the rulesets, so a session runs it
+  only on the maintainer's word, as [Permissions](docs/permissions.md#after-asking-the-maintainer) sets out.
 
 The scripts take their tokens and settings as input, and GitHub's own parts are in this command and the workflow
 templates, so a move to another host replaces those and keeps each project's file.

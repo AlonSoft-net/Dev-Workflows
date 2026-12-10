@@ -4,7 +4,7 @@
 <#
 .SYNOPSIS
 Keeps Dev Workflows' automation in step with the projects' dev-workflows.json files: the App's installations, the
-projects' rulesets, and the automation repository.
+projects' default branches and rulesets, and the automation repository.
 
 .DESCRIPTION
 The maintainer runs it, as an owner of each account the App is installed on, from a released checkout. Each run:
@@ -21,8 +21,8 @@ The maintainer runs it, as an owner of each account the App is installed on, fro
    watcher or the SDK taker, and removes each repository whose file is gone or enables neither. A repository whose
    file it can't read is left as it is. An installation on every repository of its account is left as it is, and
    named.
-4. Holds the rulesets of each repository whose file names its checks to the definitions, through Set-Rulesets.ps1
-   -Apply, with the App as the SDK taker's where the file enables sdkTaker.
+4. Holds the default branch and the rulesets of each repository whose file names its checks to the definitions,
+   through Set-Rulesets.ps1 -Apply, with the App as the SDK taker's where the file enables sdkTaker.
 5. Keeps the automation repository: its workflows are the templates in automation/workflows of the Dev Workflows commit
    they pin, read from GitHub at that commit and pinned to it; its variable APP_CLIENT_ID holds ClientId; and with
    PrivateKeyPath, its secret APP_PRIVATE_KEY holds the App's private key, checked against the App, and the key's file
@@ -388,10 +388,13 @@ try {
         $code = $global:LASTEXITCODE
         $output | ForEach-Object { Write-Host $_ }
 
-        # Set-Rulesets names each ruleset it made Created, and each it changed Updated.
+        # Set-Rulesets names each ruleset it made Created, each it changed Updated, and a default branch it changed Switched.
         foreach ($line in $output) {
             if ($line -match '(Created: .*|Updated, as .*)$') {
                 $changes.Add("$($Matches[1]), on $($project.Repository)'s rulesets")
+            }
+            elseif ($line -match 'Switched from (\S+) to main$') {
+                $changes.Add("$($project.Repository)'s default branch switched from $($Matches[1]) to main")
             }
         }
 

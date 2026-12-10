@@ -82,9 +82,10 @@ Two scheduled jobs keep projects current and watched: the [SDK taker](../README.
 - **A project states the jobs it takes in a file of its own,** `dev-workflows.json` at its repository's root, read
   from `dev`. It's the one place a project's part in the automation is stated, so joining takes one commit in the
   project and no visit to the host's settings.
-- **The setup command derives every other setting from the files:** the App's selected repositories, the rulesets a
-  file names, and the automation repository's workflows, variable and key. An owner runs it, daily, on the owner's
-  machine, since adding a repository to an installation takes an owner's own sign-in to the App.
+- **The setup command derives every other setting from the files:** the App's selected repositories, the default
+  branch and the rulesets of a repository whose file names its checks, and the automation repository's workflows,
+  variable and key. An owner runs it, daily, on the owner's machine, since adding a repository to an installation
+  takes an owner's own sign-in to the App.
 - **A run that finds everything in step changes nothing.** A file it can't read leaves its repository as it is, and
   fails the run.
 - **The host's own parts sit in the setup command and the workflow templates.** A move to another host replaces those,

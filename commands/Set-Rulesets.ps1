@@ -3,11 +3,11 @@
 
 <#
 .SYNOPSIS
-Holds a repository's default branch and rulesets to Dev Workflows' definitions, and with -Apply makes the rulesets so.
+Holds a repository's default branch and rulesets to Dev Workflows' definitions, and with -Apply makes them so.
 
 .DESCRIPTION
-Holds the repository's default branch to main, as the branches rules set it, and says how to change it where it
-differs; -Apply leaves it, since it's a setting of its own. It then reads the rulesets that apply to the repository,
+Holds the repository's default branch to main, as the branches rules set it. Where it differs, -Apply switches it to
+main, and a repository with no main yet is named. It then reads the rulesets that apply to the repository,
 its own and those its organization applies to it, and compares each ruleset the definitions in rulesets/ hold with
 the one of the same name, reading ~DEFAULT_BRANCH in a ruleset as the repository's default branch. Each one's result
 is written, and so is what -Apply makes of it:
@@ -40,7 +40,9 @@ The ID of the SDK taker's GitHub App, where the project takes SDK patches throug
 that asks dev for a pull request, the definitions' and every other that applies to the repository.
 
 .PARAMETER Apply
-Creates each ruleset that's missing, and updates each of the repository's own that differs.
+Switches the default branch to main where the repository has one, before the rulesets, so a ruleset naming
+~DEFAULT_BRANCH applies to main. Creates each ruleset that's missing, and updates each of the repository's own that
+differs.
 
 .EXAMPLE
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
@@ -72,9 +74,18 @@ $remaining = 0
 if ($defaultBranch -ceq 'main') {
     $results.Add((New-CheckResult -Check 'Default branch' -Holds $true -Detail 'Holds: main'))
 }
+elseif ($Apply -and $null -eq (Invoke-GitHubApi -Path "repos/$Repository/branches/main" -AllowNotFound)) {
+    $remaining++
+    $results.Add((New-CheckResult -Check 'Default branch' -Holds $false -Detail "Differs: $defaultBranch rather than main, and the repository has no main for -Apply to switch it to"))
+}
+elseif ($Apply -and $PSCmdlet.ShouldProcess("$Repository's default branch", "Switch it from $defaultBranch to main")) {
+    $null = Invoke-GitHubApi -Path "repos/$Repository" -Method PATCH -Body @{ default_branch = 'main' }
+    $results.Add((New-CheckResult -Check 'Default branch' -Holds $true -Detail "Switched from $defaultBranch to main"))
+    $defaultBranch = 'main'
+}
 else {
     $remaining++
-    $results.Add((New-CheckResult -Check 'Default branch' -Holds $false -Detail "Differs: $defaultBranch rather than main. -Apply leaves it; it's changed in the repository's settings, or by gh repo edit $Repository --default-branch main"))
+    $results.Add((New-CheckResult -Check 'Default branch' -Holds $false -Detail "Differs: $defaultBranch rather than main; -Apply switches it to main"))
 }
 
 foreach ($definition in $definitions) {

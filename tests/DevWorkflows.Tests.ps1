@@ -1161,7 +1161,9 @@ function global:gh {
             }
             break
         }
-        '^GET repos/([^/]+/[^/]+)$' { $answer = @{ default_branch = 'main'; owner = @{ type = 'Organization' } }; break }
+        '^GET repos/([^/]+/[^/]+)/branches/main$' { $answer = @{ name = 'main' }; break }
+        '^GET repos/([^/]+/[^/]+)$' { $held = $all | Where-Object { $_.full_name -ceq $Matches[1] } | Select-Object -First 1; $answer = @{ default_branch = $(if ($held) { $held.default_branch } else { 'main' }); owner = @{ type = 'Organization' } }; break }
+        '^PATCH repos/([^/]+/[^/]+)$' { $held = $all | Where-Object { $_.full_name -ceq $Matches[1] } | Select-Object -First 1; if ($held) { $held.default_branch = $body.default_branch; $answer = @{ default_branch = $body.default_branch } }; break }
         '^GET repos/([^/]+/[^/]+)/rulesets$' { $repository = $Matches[1]; $answer = @(@($state.rulesets[$repository]) | Where-Object { $_ } | ForEach-Object { @{ id = $_.id; name = $_.body.name; source_type = 'Repository'; source = $repository } }); break }
         '^GET repos/([^/]+/[^/]+)/rulesets/(\d+)$' { $held = @($state.rulesets[$Matches[1]]) | Where-Object { $_ -and $_.id -eq [long] $Matches[2] }; if ($held) { $answer = $held.body }; break }
         '^POST repos/([^/]+/[^/]+)/rulesets$' { $state.nextRuleset++; $state.rulesets[$Matches[1]] = @(@($state.rulesets[$Matches[1]]) | Where-Object { $_ }) + @{ id = $state.nextRuleset; body = $body }; $answer = @{ id = $state.nextRuleset }; break }
@@ -1234,7 +1236,7 @@ function global:Invoke-RestMethod {
         $pem = $rsa.ExportRSAPrivateKeyPem()
         $rsa.Dispose()
         [System.IO.File]::WriteAllText($keyPath, $pem)
-        $repository = { param([long] $Id, [string] $Name, [string] $Owner = 'sample-org', [switch] $Archived) @{ id = $Id; full_name = "$Owner/$Name"; name = $Name; default_branch = 'main'; archived = [bool] $Archived; owner = @{ login = $Owner } } }
+        $repository = { param([long] $Id, [string] $Name, [string] $Owner = 'sample-org', [switch] $Archived, [string] $DefaultBranch = 'main') @{ id = $Id; full_name = "$Owner/$Name"; name = $Name; default_branch = $DefaultBranch; archived = [bool] $Archived; owner = @{ login = $Owner } } }
         $state = @{
             installations = @(
                 @{ id = 11; app_id = 77; account = @{ login = 'sample-org'; type = 'Organization' }; repository_selection = 'selected'; suspended_at = $null }
@@ -1242,7 +1244,7 @@ function global:Invoke-RestMethod {
             )
             installed     = @{ '11' = @(1, 2, 3) }
             repositories  = @{
-                'sample-org' = @((& $repository 1 'Kept.App'), (& $repository 2 'Dropped.App'), (& $repository 3 'Unread.App'), (& $repository 4 'New.App'), (& $repository 5 'Bare.App'), (& $repository 6 'Ruled.App'), (& $repository 7 'Old.App' -Archived))
+                'sample-org' = @((& $repository 1 'Kept.App'), (& $repository 2 'Dropped.App'), (& $repository 3 'Unread.App'), (& $repository 4 'New.App'), (& $repository 5 'Bare.App'), (& $repository 6 'Ruled.App' -DefaultBranch 'trunk'), (& $repository 7 'Old.App' -Archived))
                 'other-org'  = @((& $repository 8 'Wide.App' -Owner 'other-org'))
             }
             branches      = @('sample-org/Kept.App', 'sample-org/Dropped.App', 'sample-org/Unread.App', 'sample-org/New.App', 'other-org/Wide.App')
@@ -1250,6 +1252,7 @@ function global:Invoke-RestMethod {
                 'sample-org/Kept.App@dev'     = '{ "watcher": {} }'
                 'sample-org/Unread.App@dev'   = '{ "watcher": { "period": "1d" } }'
                 'sample-org/New.App@dev'      = '{ "watcher": {} }'
+                'sample-org/Ruled.App@trunk'  = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
                 'sample-org/Ruled.App@main'   = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
                 'sample-org/Old.App@main'     = '{ "watcher": {} }'
                 'other-org/Wide.App@dev'      = '{ "sdkTaker": {} }'
@@ -1313,7 +1316,7 @@ function global:Invoke-RestMethod {
         # The described run signs in and keeps the sign-in, and changes nothing else.
         if ($described.Writes.Count -gt 0) { "the described run wrote: $($described.Writes -join ', ')" }
         if (-not $described.Text.Contains('Sign in to the App as the maintainer: open https://github.com/login/device and enter the code ABCD-1234.')) { "the described run didn't show the sign-in's code: $($described.Text)" }
-        foreach ($action in 'Add sample-org/New.App', 'Remove sample-org/Dropped.App', 'Write .github/workflows/take-sdk.yml', 'Write .github/workflows/watch-ci.yml', 'Create the variable APP_CLIENT_ID', 'Set the secret APP_PRIVATE_KEY') {
+        foreach ($action in 'Add sample-org/New.App', 'Remove sample-org/Dropped.App', 'Write .github/workflows/take-sdk.yml', 'Write .github/workflows/watch-ci.yml', 'Create the variable APP_CLIENT_ID', 'Set the secret APP_PRIVATE_KEY', 'Switch it from trunk to main') {
             if (-not $described.Text.Contains($action)) { "the described run didn't describe '$action': $($described.Text)" }
         }
         if ((@($described.Text -split "`n" | Where-Object { $_ -like 'Failed: *' }) -join ' | ') -cne $unread) { "the described run failed for more than the file it couldn't read: $(@($described.Text -split "`n" | Where-Object { $_ -like 'Failed: *' }) -join ' | ')" }
@@ -1339,7 +1342,10 @@ function global:Invoke-RestMethod {
         if (@($applied.Calls | Where-Object { $_ -match 'Old\.App' }).Count -gt 0) { 'the archived repository was read' }
         if (@($applied.Calls | Where-Object { ($_ -match '^\w+ user/installations') -xor ($_ -like '* as the App') }).Count -gt 0) { "a call took the wrong sign-in: $(@($applied.Calls | Where-Object { ($_ -match '^\w+ user/installations') -xor ($_ -like '* as the App') }) -join ', ')" }
         if ($null -eq $appliedRecord) { "the applied run wrote no record: $($applied.Text)" }
-        elseif ($appliedRecord.passed -or @($appliedRecord.changes).Count -ne 12 -or @($appliedRecord.problems).Count -ne 1) { "the applied run's record read as $($appliedRecord | ConvertTo-Json -Compress)" }
+        elseif ($appliedRecord.passed -or @($appliedRecord.changes).Count -ne 13 -or @($appliedRecord.problems).Count -ne 1) { "the applied run's record read as $($appliedRecord | ConvertTo-Json -Compress)" }
+        elseif (@($appliedRecord.changes) -cnotcontains "sample-org/Ruled.App's default branch switched from trunk to main") { "the applied run didn't record switching the default branch: $($appliedRecord.changes -join ' | ')" }
+        $ruledDefault = (@($afterApplied.repositories['sample-org']) | Where-Object { $_.name -ceq 'Ruled.App' }).default_branch
+        if ($ruledDefault -cne 'main') { "the repository whose file names its checks kept $ruledDefault as its default branch" }
         if ($tokenText.Contains('refresh-token-')) { if ($IsWindows) { 'the kept sign-in wasn''t protected' } }
         if ($null -ne $tokenMode -and $tokenMode -ne ([System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite)) { "the kept sign-in's file mode is $tokenMode, where its owner alone reads and writes it" }
 
@@ -2231,7 +2237,7 @@ function global:gh {
         if (($onDev -join '; ') -cne 'it applies to ~DEFAULT_BRANCH (refs/heads/dev here) rather than refs/heads/main') { "~DEFAULT_BRANCH where the default is dev read as: $($onDev -join '; ')" }
     }
 
-    'a repository whose default isn''t main differs, and -Apply names the branches its rulesets cover but leaves the default to its settings' = {
+    'a repository whose default isn''t main differs, and -Apply switches it to main before the rulesets, where the repository has a main' = {
         $definitions = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion')
         $repository = 'repos/sample-org/sample'
 
@@ -2257,18 +2263,35 @@ function global:gh {
         $compared = Invoke-SetRuleset -Responses $responses -Parameters $parameters
         $text = $compared.Log -join "`n"
 
+        $coversOf = { param($Run) @($Run.Calls | Where-Object { $_.Call -like 'PUT *' } | ForEach-Object { $body = $_.Body | ConvertFrom-Json; "$($body.name): $(@($body.conditions.ref_name.include | Sort-Object) -join ',')" } | Sort-Object) -join '; ' }
+
         if ($compared.Code -ne 1) { "a repository whose default is dev exited $($compared.Code)" }
-        foreach ($expected in 'Default branch Differs: dev rather than main', 'gh repo edit sample-org/sample --default-branch main', 'Gate       Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here), refs/heads/dev rather than refs/heads/dev, refs/heads/main, refs/heads/release/*', 'Promotion  Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here) rather than refs/heads/main') {
+        if (@($compared.Calls | Where-Object { $_.Call -notlike 'GET *' }).Count -gt 0) { "a comparison wrote: $(@($compared.Calls | Where-Object { $_.Call -notlike 'GET *' }).Call -join ', ')" }
+        foreach ($expected in 'Default branch Differs: dev rather than main; -Apply switches it to main', 'Gate       Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here), refs/heads/dev rather than refs/heads/dev, refs/heads/main, refs/heads/release/*', 'Promotion  Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here) rather than refs/heads/main') {
             if (-not $text.Contains($expected)) { "the comparison didn't say '$expected': $text" }
         }
 
-        $applied = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true })
-        $updated = @($applied.Calls | Where-Object { $_.Call -like 'PUT *' })
-        $covers = @($updated | ForEach-Object { $body = $_.Body | ConvertFrom-Json; "$($body.name): $(@($body.conditions.ref_name.include | Sort-Object) -join ',')" } | Sort-Object)
+        # Without a main, -Apply leaves the default, names why, and holds the rulesets to the branches as they stand.
+        $noMain = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true })
+        if (@($noMain.Calls | Where-Object { $_.Call -like 'PATCH *' }).Count -gt 0) { '-Apply switched the default branch of a repository with no main' }
+        if (-not ($noMain.Log -join "`n").Contains('Default branch Differs: dev rather than main, and the repository has no main for -Apply to switch it to')) { "-Apply without a main didn't name it: $($noMain.Log -join ' | ')" }
+        if ((& $coversOf $noMain) -cne 'Gate: refs/heads/dev,refs/heads/main,refs/heads/release/*; Promotion: refs/heads/main') { "-Apply without a main updated the rulesets to cover $(& $coversOf $noMain)" }
+        if ($noMain.Code -ne 1) { "-Apply exited $($noMain.Code) with the default branch still dev" }
 
-        if (($covers -join '; ') -cne 'Gate: refs/heads/dev,refs/heads/main,refs/heads/release/*; Promotion: refs/heads/main') { "-Apply updated the rulesets to cover $($covers -join '; ')" }
-        if (@($applied.Calls | Where-Object { $_.Call -like 'PATCH *' }).Count -gt 0) { '-Apply changed the repository''s default branch' }
-        if ($applied.Code -ne 1) { "-Apply exited $($applied.Code) with the default branch still dev" }
+        # With a main, -Apply switches the default first, so ~DEFAULT_BRANCH reads as main and Promotion holds.
+        $responses["GET $repository/branches/main"] = '{"name":"main"}'
+        $applied = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true })
+        $writes = @($applied.Calls | Where-Object { $_.Call -notlike 'GET *' })
+
+        if ($writes.Count -eq 0 -or $writes[0].Call -cne "PATCH $repository" -or ($writes[0].Body | ConvertFrom-Json).default_branch -cne 'main') { "-Apply didn't switch the default branch to main before the rulesets: $($writes.Call -join ', ')" }
+        if (@($writes | Where-Object { $_.Call -like 'PATCH *' }).Count -ne 1) { "-Apply patched $(@($writes | Where-Object { $_.Call -like 'PATCH *' }).Count) times" }
+        if (-not ($applied.Log -join "`n").Contains('Default branch Switched from dev to main')) { "-Apply didn't say it switched the default branch: $($applied.Log -join ' | ')" }
+        if ((& $coversOf $applied) -cne 'Gate: refs/heads/dev,refs/heads/main,refs/heads/release/*') { "-Apply after the switch updated the rulesets to cover $(& $coversOf $applied)" }
+        if ($applied.Code -ne 0) { "-Apply exited $($applied.Code) after switching the default branch: $($applied.Log -join ' | ')" }
+
+        $described = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true; WhatIf = $true }) -Separately
+        if (@($described.Calls | Where-Object { $_.Call -notlike 'GET *' }).Count -gt 0) { "a described -Apply wrote: $(@($described.Calls | Where-Object { $_.Call -notlike 'GET *' }).Call -join ', ')" }
+        if (-not ($described.Log -match 'What if: .*Switch it from dev to main')) { "a described -Apply didn't describe switching the default branch: $($described.Log -join ' | ')" }
     }
 
     'a ruleset as its definition states it holds, past what GitHub adds, and each difference is named' = {
