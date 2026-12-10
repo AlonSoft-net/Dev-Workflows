@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.20`
 
-*Unreleased*
+*December 10, 2026*
 
 - Answers request 12: [`actions/documents`](README.md#the-checks) and `Test-DocumentLink` read, where the root is in a
   git working tree, only the documents git doesn't ignore: each one it tracks, and each untracked one it doesn't
