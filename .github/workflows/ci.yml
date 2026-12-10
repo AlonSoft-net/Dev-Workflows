@@ -22,10 +22,11 @@ permissions:
   contents: read
   actions: read
 
-# A newer run on a ref supersedes the one in progress. The nightly run checks dev from main's workflow, so it has a group
-# of its own, and only the next night's supersedes it.
+# A newer run of the same event on a ref supersedes the one in progress, and a run of another event never does: a run
+# dispatched on candidate leaves the push run the release needs to finish, and one dispatched on main leaves the
+# nightly run's check of dev to finish.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 # Each action is pinned to the commit of the release named in its comment.

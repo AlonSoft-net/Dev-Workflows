@@ -246,18 +246,21 @@ A run is dispatched again only for one of two failures:
 
 ### A newer run cancels the one it supersedes
 
-Each workflow has a concurrency group for each ref, as `${{ github.workflow }}-${{ github.ref }}`, which cancels the
-run in progress when a newer one starts. Counting a change from the commit the workflow last passed on makes it safe:
-the newer run checks what the cancelled one would have.
+Each workflow has a concurrency group for each event and ref, as
+`${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`, which cancels the run in progress when a newer
+run of the same event on the same ref starts. Counting a change from the commit the workflow last passed on makes it
+safe: the newer run checks what the cancelled one would have, and keeps what it would have kept.
+
+A run of another event never cancels it, since what each event's run gives differs:
+
+- A release needs the full gate passed on a push to `candidate`, or to a long-term line's branch, and the packages
+  that run keeps. A run dispatched there leaves the push run to finish.
+- The nightly run checks `dev` from the default branch's workflow. A run dispatched on the default branch leaves that
+  check to finish, and only the next scheduled run supersedes it.
 
 A release or a publication is the exception: its run waits its turn, with `cancel-in-progress: false`, and is never
 cancelled. A run stopped partway through pushing packages to a registry, or to a tag's release, can leave the registry
 holding part of a release while consumers restore it.
-
-A scheduled run that checks a branch other than its ref has a group of its own, as
-`${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}`. Its ref is the default
-branch's whatever it checks, so in the ref's group a run dispatched there would cancel the nightly run's check of
-`dev`. Only the next scheduled run supersedes it.
 
 ### A dispatched run states its reason
 

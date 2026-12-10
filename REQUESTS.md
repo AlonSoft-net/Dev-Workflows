@@ -5,7 +5,7 @@ under Dev Workflows' number, with what was needed and the release that answers i
 
 ## 11. A dispatched run leaves a candidate's push run to finish
 
-*Open*
+*Answered in `1.0.0-preview.19`*
 
 - **Needed:** a workflow's concurrency group is its ref's, as
   [A newer run cancels the one it supersedes](docs/verification.md#a-newer-run-cancels-the-one-it-supersedes) sets
@@ -15,6 +15,10 @@ under Dev Workflows' number, with what was needed and the release that answers i
   run and no packages for the commit. Pushing again changes nothing, since the branch is already at the commit.
   Re-running the cancelled push run, which keeps its event, is the way out. A run dispatched there leaves the push
   run in progress to finish.
+- **Answer:** a workflow's concurrency group is its event's and ref's,
+  `${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`, as
+  [A newer run cancels the one it supersedes](docs/verification.md#a-newer-run-cancels-the-one-it-supersedes) sets
+  out, so a run cancels only an older run of the same event on the same ref.
 
 ## 10. The SDK taker's commit moves only the lock files the patch moves
 

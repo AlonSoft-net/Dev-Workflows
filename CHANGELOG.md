@@ -7,6 +7,13 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Answers request 11: a workflow's run cancels only the run in progress of the same event on the same ref, through the
+  concurrency group `${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`, as
+  [A newer run cancels the one it supersedes](docs/verification.md#a-newer-run-cancels-the-one-it-supersedes) sets
+  out. A run dispatched on `candidate` cancelled the push run there until now, so the release found neither the full
+  gate passed on the push nor the packages it keeps. A project moves each workflow that cancels the run in progress
+  to the new group, which also replaces the scheduled run's group of its own.
+
 ## `1.0.0-preview.18`
 
 *December 10, 2026*
