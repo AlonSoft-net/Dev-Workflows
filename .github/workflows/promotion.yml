@@ -1,7 +1,9 @@
 name: Promotion
 
-# The promotion check on every pull request into main. Versioning checks its own promotion with the actions the
-# candidate holds, where a project calls them at the Versioning release it follows.
+# The promotion check on every pull request into main, which the release command of 1.0.0-preview.20 reads as it
+# releases 1.0.0-preview.21. Dev-Workflows' releases from then on take the commit their consumers tested, with no
+# promotion pull request, so this workflow goes with the opening of the release after 1.0.0-preview.21. The check is
+# the one 1.0.0-preview.20 holds, since the commits after it hold none.
 on:
   pull_request:
     branches: [main]
@@ -27,7 +29,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
-      - uses: ./actions/promotion-check
+      - uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@ab243053236d68b6a192ef901c2b3f344bf825ba # v1.0.0-preview.20
         with:
           gate-workflow: ci.yml
           version-command: (Get-Content VERSION -Raw).Trim()

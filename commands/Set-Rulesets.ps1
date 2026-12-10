@@ -33,7 +33,8 @@ The repository, as owner/name.
 The name of the status check the project's gate reports, which the Gate ruleset requires, such as Gate.
 
 .PARAMETER PromotionCheck
-The name of the status check the project's promotion check reports, which the Promotion ruleset requires.
+The name of the status check the project's promotion check reports, which the Promotion ruleset of a release before
+1.0.0-preview.21 requires; none for definitions that require none.
 
 .PARAMETER TakerApp
 The ID of the SDK taker's GitHub App, where the project takes SDK patches through it, which then bypasses each ruleset
@@ -49,17 +50,17 @@ Switches the default branch to main where the repository has one, before the rul
 differs.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.21/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.21/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.21/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion -Apply -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.21/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -Apply -WhatIf
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
     [Parameter(Mandatory)] [string] $GateCheck,
-    [Parameter(Mandatory)] [string] $PromotionCheck,
+    [string] $PromotionCheck = '',
     [ValidateRange(0, [long]::MaxValue)] [long] $TakerApp = 0,
     [string] $DefinitionsDirectory = (Join-Path $PSScriptRoot '..' 'rulesets'),
     [switch] $Apply

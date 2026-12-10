@@ -3,30 +3,28 @@
 
 <#
 .SYNOPSIS
-Makes dev's tip a project's release candidate: dates its changelog entry, moves candidate to it, and opens the
-promotion pull request once the candidate's full gate has passed.
+Makes dev's tip a project's release candidate: dates its changelog entry and moves candidate to it, for the full gate
+to check and the known consumers to test.
 
 .DESCRIPTION
 The maintainer runs it once they've decided to release dev's tip, in a clone of the project on dev with nothing
 uncommitted, from a checkout of a released Dev-Workflows tag. A session runs it only when the maintainer started the
-release, since moving candidate and opening the promotion are theirs to start, as Permissions sets out; once started,
-the release runs to its end without asking at each step. It reads the project's files as text and runs none of its
-code.
+release, since moving candidate is theirs to start, as Permissions sets out; once started, the release runs to its end
+without asking at each step. It reads the project's files as text and runs none of its code.
 
 The version's declaration is the project's own edit, made on dev before this runs, and the changelog's newest entry
-names the version. Then, from where dev, candidate and the promotion stand:
+names the version. Then, from where dev and candidate stand:
 
 - An entry reading Unreleased is dated, in a signed commit on dev of the changelog alone.
 - candidate fast-forwards to dev's tip, pushed with dev in one atomic push, and the project's full gate runs on it.
   Where the remote has no candidate yet, as before a project's first release, the push creates it there.
-- Once the full gate has passed on candidate, the promotion pull request from candidate into main is opened, where none
-  is open.
-- Where the promotion is open already, as when candidate moves to take a fix, the promotion check runs as candidate
-  moves, before its gate has passed, and fails. Once the gate has passed, that failed check runs again.
+- A candidate cut already, a commit main hasn't taken, is under its consumers' tests, and dev goes on moving
+  meanwhile. Replacing it shows what landed on dev since, and moves candidate only to the dev tip the maintainer
+  selects with -Replace.
 
-The full gate takes its time, so the command stops once candidate has moved and says so; run again once the gate has
-passed, it opens the promotion, or runs its failed check again. New-Release.ps1 then releases the candidate once the
-promotion check has passed.
+The full gate takes its time, so the command stops once candidate has moved and says so; run again, it says whether
+the gate has passed. Once it has, the known consumers test the candidate's commit, and New-Release.ps1 releases that
+commit.
 
 .PARAMETER Repository
 The project's repository, as owner/name.
@@ -43,11 +41,14 @@ The release's date, the entry's date; today where none is given.
 .PARAMETER ReleaseWorkflow
 The file name of the project's release workflow, which names the full-gate workflow and the changelog.
 
-.PARAMETER PromotionWorkflow
-The file name of the project's promotion workflow, which runs the promotion check on the pull request.
+.PARAMETER Replace
+dev's tip, in full, selected to replace a candidate cut already.
 
 .EXAMPLE
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.21/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
+
+.EXAMPLE
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.21/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone> -Replace <dev's tip>
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -57,9 +58,8 @@ param(
     [string] $Path = (Get-Location).Path,
     [datetime] $Date = (Get-Date),
     [string] $ReleaseWorkflow = 'release.yml',
-    [string] $PromotionWorkflow = 'promotion.yml'
+    [ValidatePattern('^([0-9a-f]{40})?$')] [string] $Replace = ''
 )
-
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' 'modules' 'Dev-Workflows.psd1') -Force
@@ -118,11 +118,11 @@ if ($listed.Code -ne 0) {
 }
 
 $hasCandidate = [bool]$listed.Text
-$refspecs = @('+refs/heads/dev:refs/remotes/origin/dev') + @(if ($hasCandidate) { '+refs/heads/candidate:refs/remotes/origin/candidate' })
+$refspecs = @('+refs/heads/dev:refs/remotes/origin/dev', '+refs/heads/main:refs/remotes/origin/main') + @(if ($hasCandidate) { '+refs/heads/candidate:refs/remotes/origin/candidate' })
 $fetched = Invoke-Git (@('fetch', '--quiet', '--no-tags', 'origin') + $refspecs)
 
 if ($fetched.Code -ne 0) {
-    throw "Fetching $(if ($hasCandidate) { 'dev and candidate' } else { 'dev' }) failed: $($fetched.Text)"
+    throw "Fetching $(if ($hasCandidate) { 'dev, main and candidate' } else { 'dev and main' }) failed: $($fetched.Text)"
 }
 
 $dev = (Invoke-Git @('rev-parse', 'refs/heads/dev')).Text
@@ -134,6 +134,8 @@ if ($dev -cne (Invoke-Git @('rev-parse', 'refs/remotes/origin/dev')).Text) {
 # Without a candidate, the first one is created at dev's tip, as an existing one moves there.
 $candidate = if ($hasCandidate) { (Invoke-Git @('rev-parse', 'refs/remotes/origin/candidate')).Text } else { '' }
 $candidateIsBehind = -not $hasCandidate -or (Invoke-Git @('merge-base', '--is-ancestor', $candidate, $dev)).Code -eq 0
+# main takes only a released candidate, so a candidate main hasn't taken is cut already, under its consumers' tests.
+$isCut = $hasCandidate -and $candidate -cne (Invoke-Git @('rev-parse', 'refs/remotes/origin/main')).Text
 $workflow = Read-DevFile -RelativePath ".github/workflows/$ReleaseWorkflow"
 $sandbox = Join-Path $PSScriptRoot '..' '.sandbox'
 $workflowPath = Join-Path $sandbox "candidate-$([guid]::NewGuid().ToString('N')).yml"
@@ -158,15 +160,19 @@ $changelog = if ($inputs.Contains('changelog') -and $inputs['changelog']) { $inp
 $changelogPath = Join-Path $Path $changelog
 $newest = @(Get-ChangelogVersion -Path $changelogPath) | Select-Object -First 1
 $entry = Get-ChangelogEntry -Path $changelogPath -Version $Version
-$gateRun = if ($candidate -ceq $dev) { Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $dev }
-$gatePassed = [bool]$gateRun
-$owner = ($Repository -split '/')[0]
-$pullIsOpen = [bool](@(Invoke-GitHubApi -Path "repos/$Repository/pulls?state=open&base=main&head=$($owner):candidate&per_page=10") | Select-Object -First 1)
-$step = Get-CandidateStep -Dev $dev -Candidate $candidate -CandidateIsBehind $candidateIsBehind -IsNewestEntry ($newest -ceq $Version) `
-    -IsDated $entry.Dated -GatePassed $gatePassed -PullIsOpen $pullIsOpen
+$gatePassed = $candidate -ceq $dev -and [bool](Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $dev)
+$step = Get-CandidateStep -Dev $dev -Candidate $candidate -CandidateIsBehind $candidateIsBehind -IsCut $isCut -Selected $Replace `
+    -IsNewestEntry ($newest -ceq $Version) -IsDated $entry.Dated -GatePassed $gatePassed
 
 if ($step.Problem) {
     throw "$($step.Problem): $changelog's newest entry is $newest, $(if ($hasCandidate) { "candidate is at $candidate" } else { 'origin has no candidate yet' }) and dev at $dev."
+}
+
+# A candidate under its consumers' tests is replaced only by the dev tip the maintainer selects, having seen what it
+# would add.
+if ($step.NeedsSelection) {
+    $landed = (Invoke-Git @('log', '--oneline', '--no-decorate', "$candidate..$dev")).Text
+    throw "candidate is at $candidate, cut for its consumers' tests, and dev has moved to $dev since, adding:`n$landed`nRun this again with -Replace $dev to replace the candidate with dev's tip."
 }
 
 if ($step.Steps -contains 'Date') {
@@ -198,49 +204,8 @@ if ($step.Steps -contains 'Move') {
 }
 
 if ($step.WaitsForGate) {
-    $next = if ($pullIsOpen) { "runs the promotion check again where it failed before the gate passed" } else { 'opens the promotion' }
-    Write-Host "Run this again once $gateWorkflow has passed on candidate at $dev, and it $next."
+    Write-Host "Run this again once $gateWorkflow has passed on candidate at $dev, and the known consumers test that commit."
     return
 }
 
-if ($step.Steps -contains 'Open') {
-    if ($PSCmdlet.ShouldProcess($Repository, "Open the promotion pull request from candidate into main for $Version")) {
-        $opened = & gh pr create --repo $Repository --base main --head candidate --title "Release $Version" `
-            --body "Promotes candidate at $dev to main as $Version, once the promotion check passes." 2>&1
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Opening the promotion pull request failed: $(($opened | ForEach-Object { "$_" }) -join ' ')"
-        }
-
-        Write-Host "The promotion is open: $(($opened | ForEach-Object { "$_" }) -join ' '). Release it with New-Release.ps1 once its check passes."
-    }
-
-    return
-}
-
-# The promotion check runs as candidate moves, so under an open promotion it ran before the gate it reads had passed.
-$runs = (Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$PromotionWorkflow/runs?event=pull_request&head_sha=$dev&per_page=100").workflow_runs
-$promotion = @($runs | Where-Object { $_.head_sha -ceq $dev } | Sort-Object -Property id -Descending) | Select-Object -First 1
-
-if (-not $promotion) {
-    throw "The promotion of $Version is open with candidate at $dev, and no run of $PromotionWorkflow has checked it."
-}
-
-if ($promotion.status -cne 'completed') {
-    Write-Host "The promotion check of $Version is running on candidate at $dev`: $($promotion.html_url). Release it with New-Release.ps1 once it passes."
-    return
-}
-
-if ($promotion.conclusion -ceq 'success') {
-    Write-Host "The promotion check of $Version passed on candidate at $dev. Release it with New-Release.ps1."
-    return
-}
-
-if ([datetimeoffset]$promotion.updated_at -ge [datetimeoffset]$gateRun.updated_at) {
-    throw "The promotion check of $Version failed on candidate at $dev after its gate passed: $($promotion.html_url)"
-}
-
-if ($PSCmdlet.ShouldProcess($Repository, "Run the promotion check on $dev again, which failed before its gate passed")) {
-    $null = Invoke-GitHubApi -Path "repos/$Repository/actions/runs/$($promotion.id)/rerun" -Method POST
-    Write-Host "The promotion check of $Version ran on candidate at $dev before its gate passed, and runs again: $($promotion.html_url). Release it with New-Release.ps1 once it passes."
-}
+Write-Host "candidate is at $dev, and $gateWorkflow passed on it. Once the known consumers have tested $dev, release it with New-Release.ps1 -Version $Version -Commit $dev."

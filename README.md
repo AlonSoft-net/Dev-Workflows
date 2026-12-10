@@ -24,19 +24,19 @@ The rules are the documents below. A change reaches a release this way:
 flowchart TD
     work["feature/*, fix/* or integration/*"] -->|"its checks pass · fast-forward"| dev["dev"]
     dev -->|"select tip · fast-forward"| candidate["candidate"]
-    candidate -->|"full gate passes · promotion PR · fast-forward"| main["main"]
+    candidate -->|"full gate and consumers' tests pass · release command"| main["main"]
     main --> tag["Signed release tag"]
     tag -->|"release checks pass"| publish["Publish packages, or deploy"]
 ```
 
-Candidate fixes land on `dev` first, then advance `candidate` and run the full gate again. Failed publication
-retries the same tag.
+A fix for a candidate lands on `dev` first, and `dev`'s tip replaces the candidate, running the full gate and the
+consumers' tests again. Failed publication retries the same tag.
 
 | Document | What it sets out |
 | --- | --- |
 | [Versions](docs/versions.md) | What carries a version, the stages a version passes through and what each promises, and how a version advances |
 | [Branches](docs/branches.md) | The three permanent branches, how each change reaches `dev` as soon as it's finished, and how a candidate is stabilized |
-| [Releases](docs/releases.md) | When a release is cut, and how a candidate becomes one: promotion, the tag, the checks before each step, publication or deployment, and the release record |
+| [Releases](docs/releases.md) | When a release is cut, and how a candidate becomes one: the release command, the tag, the checks before each step, publication or deployment, and the release record |
 | [Environments](docs/environments.md) | For an application: the environments its releases climb, how a release is deployed, and its secrets, migrations, flags, lagging clients and watching |
 | [Commits](docs/commits.md) | What a commit holds, how it's made, and how its message is written |
 | [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, what a run depends on beyond the code, and how CI is watched |
@@ -196,12 +196,12 @@ A machine keeps what Dev-Workflows needs beside its projects in one folder under
 ## The checks
 
 Dev-Workflows ships the step that works out what a change reaches, the documents' check, the daily build, the
-nightly run's issues, the step that finds the lock files an SDK patch moves, the promotion check, the release check,
-and the steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev-Workflows release it
-follows, with the version in a comment beside it:
+nightly run's issues, the step that finds the lock files an SDK patch moves, the gate's record, the release check,
+and the steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the
+full commit SHA of the Dev-Workflows release it follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.21
+- uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0-preview.21
 ```
 
 | Action | Where a project calls it | What it does |
@@ -211,19 +211,19 @@ follows, with the version in a comment beside it:
 | [`actions/daily-build`](actions/daily-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [daily build](docs/versions.md#daily), `X.Y.Z-daily.YYYYMMDD.N` with `N` the run's number, with the project's own pack command, refuses a package at any other version, and publishes the build to the owner's GitHub feed alone, reporting a package the feed already held as skipped and a run that published nothing new as such |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it, naming the commit of `dev` that failed and the run. [The nightly run's](docs/verification.md#the-nightly-run) failures are reported by the CI watcher too, so a project takes this step only where it wants an issue for each job |
 | [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, of a project that keeps lock files and takes its SDK patches through the [SDK taker](#the-sdk-taker), once the SDK is installed and before the locked restore | Restores each project or solution it's given as `restore`, the checkout's root by default, out of locked mode and evaluating every package afresh. Each restore runs in the folder of what it restores, so the `global.json` nearest above that folder chooses the SDK: on the taker's branch `integration/sdk-<version>`, where the version is a released SDK's such as `11.0.101`, the patch the branch takes, and on any other branch the pin the job installs. The checkout is the workspace's root, or the folder it's given as `path`, as `actions/checkout` takes it, where the workflow checks the repository out below the root. Where the restore moves a lock file the repository tracks, it keeps the moved lock files as the artifact `sdk-locks`, at their paths, and fails the run, naming them: on the taker's branch, since the taker's commit left out a lock file the patch moves, and on any other, since the project's lock files are out of step with the pin |
-| [`actions/promotion-check`](actions/promotion-check/action.yml) | In the workflow a pull request into `main` runs, with the pull request's head commit checked out | Holds the pull request to the [promotion check](docs/releases.md#promotion) |
+| [`actions/gate-record`](actions/gate-record/action.yml) | In the full-gate workflow, on a push to `candidate` or to a long-term line's branch, with the commit it checks checked out, once the packages are built | Records the commit, the version it declares through `version-command`, and each package in the folder `packages` names, by file name and SHA-256, as the artifact `gate-record`, which [the release command](#the-release-command) and the [release check](docs/releases.md#the-release-check) read |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |
 | [`actions/publish-packages`](actions/publish-packages/action.yml) | After `release-packages`, once for each feed | Publishes the saved packages in [dependency order](docs/packages.md#publication), past what the feed already holds: NuGet packages to the feed named, with symbols where it takes them, and npm packages under the dist-tag of their stage |
 
 - **The full-gate workflow** uploads the packages it built and verified as an artifact, under the name the actions
   take as `packages-artifact`, kept for as long as GitHub allows.
-- **The promotion check reads the full-gate run,** so the pull request is opened once the candidate's full run has
-  passed, or its check runs again once it has.
+- **The release command reads the full-gate run,** its record and its packages, so a candidate is released once its
+  full run has passed and its consumers have tested it.
 - **The release workflow publishes** what `release-packages` saved through `publish-packages`, with the key each
   feed's trusted publishing gives the run.
-- **The checks read** with `contents: read`, `actions: read` and `pull-requests: read`, and `release-packages` writes
-  the release with `contents: write`.
+- **The checks read** with `contents: read` and `actions: read`, and `release-packages` writes the release with
+  `contents: write`.
 
 ## The candidate command
 
@@ -238,31 +238,37 @@ pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository <owner>/
   alone.
 - **It moves `candidate` to `dev`'s tip,** pushed with `dev` in one atomic push, and stops there while the full gate runs
   on it. Where the remote has no `candidate` yet, as before a project's first release, that push creates it.
-- **Run again once the full gate has passed,** it opens the promotion pull request from `candidate` into `main`, which
-  [the release command](#the-release-command) then releases.
-- **Where the promotion is open already,** as when `candidate` moves to take a fix, the promotion check runs as
-  `candidate` moves and fails, since the gate it reads hasn't passed yet. Run again once the gate has passed, the
-  command runs that check again. It names a check that failed after the gate passed, which fails for a cause of its
-  own.
-- **A session runs it only when the maintainer started the release,** since moving `candidate` and opening the
-  promotion are theirs to start, as [Permissions](docs/permissions.md) sets out.
+- **Run again, it says whether the full gate has passed** on `candidate`. Once it has, the known consumers test that
+  commit, and [the release command](#the-release-command) releases it.
+- **A candidate cut already is replaced only at the maintainer's selection.** `dev` keeps moving while the consumers
+  test, so given a candidate `main` hasn't taken and a `dev` that moved past it, the command lists what landed on
+  `dev` since and moves nothing. Run again with `-Replace` and `dev`'s tip, it moves `candidate` there, and the
+  replacement runs its own full gate and its own round of consumers' tests.
+- **A session runs it only when the maintainer started the release,** since moving `candidate` is theirs to start, as
+  [Permissions](docs/permissions.md) sets out.
 
 ## The release command
 
-[`commands/New-Release.ps1`](commands/New-Release.ps1) releases a project's candidate once the maintainer has decided to
-release it. It holds the release to the rules before anything is pushed, signs the tag in the project's clone and
-verifies the signature, then pushes `main` and the tag in one atomic push, so both land or neither does:
+[`commands/New-Release.ps1`](commands/New-Release.ps1) releases the commit a project's consumers tested once the
+maintainer has decided to release it. It holds the release to the rules before anything is pushed, signs the tag in
+the project's clone and verifies the signature, then pushes `main` and the tag in one atomic push, so both land or
+neither does:
 
 ```powershell
-pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
+pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Commit <the tested commit> -Path <clone>
 ```
 
+- **It takes the commit the consumers tested,** in full, as `-Commit`, and refuses once `candidate` has moved off it,
+  so `dev` moves on meanwhile and the commit released is the one tested. It holds the release to the
+  [checks](docs/releases.md#releasing-a-candidate): the candidate, the gate, the gate's record, the version and the
+  changelog.
 - **It runs from a checkout of a released Dev-Workflows tag,** outside the project's clone, so what's being released
-  can't change what the command does. It reads the candidate as text and runs none of its code.
-- **It reads the release check's settings** from the project's release workflow at the candidate's commit, so a
-  project states them once.
-- **It resumes a release that stopped partway:** a signed tag the clone holds for the candidate is pushed as it is,
-  and `main` already at the candidate isn't pushed again.
+  can't change what the command does. It reads the commit as text, and the gate's record as data, and runs none of
+  the commit's code.
+- **It reads the release check's settings** from the project's release workflow at that commit, so a project states
+  them once.
+- **It resumes a release that stopped partway:** a signed tag the clone holds for the commit is pushed as it is, and
+  `main` already at the commit isn't pushed again.
 - **It releases a long-term line's patch from the line's branch,** `release/X.Y`, where the repository has one: it
   holds the patch to its line and to the full gate on the branch's tip, and pushes the tag alone, as
   [Releases](docs/releases.md#long-term-patches) sets out.
@@ -278,7 +284,7 @@ definitions in [`rulesets/`](rulesets), which state the rules [Branches](docs/br
 with `-Apply` makes them so:
 
 ```powershell
-pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
+pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate
 ```
 
 | Ruleset | What it holds |
@@ -286,12 +292,12 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 | Branch history | `dev`, `candidate`, `main` and each long-term line's `release/X.Y` take signed commits and a linear history, and are never deleted or force-pushed, by anyone |
 | Pull requests | `dev`, `main` and each `release/X.Y` change through a pull request, landed by rebase, which the admins may push past |
 | Gate | `main`, `dev` and each `release/X.Y` take a commit once the gate's status check passed on it, which the admins may push past |
-| Promotion | `main` takes a commit once the promotion check's status passed on it, which the admins may push past |
+| Promotion | The admins alone update `main`, as the [release command](#the-release-command) does |
 | Release tag creation | The admins alone create a release tag, `v*` |
 | Release tags | A release tag never moves and is never deleted, by anyone |
 
-- **The check names are the project's own,** as its workflows report them, given as `-GateCheck` and
-  `-PromotionCheck`.
+- **The check names are the project's own,** as its workflows report them, given as `-GateCheck`, and as
+  `-PromotionCheck` for an earlier release's definitions, whose Promotion ruleset requires the promotion check.
 - **The definitions are the checkout's own,** in its `rulesets/`, or those in the folder `-DefinitionsDirectory`
   names, such as another release's `rulesets/`.
 - **It compares first.** Each ruleset holds, is missing or differs, each difference named, and a ruleset the
@@ -336,7 +342,7 @@ record of the instructions the [install command](#installing-them) wrote.
     "minutesBudget": 3000
   },
   "sdkTaker": {},
-  "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" }
+  "rulesets": { "gateCheck": "Gate" }
 }
 ```
 
@@ -344,7 +350,7 @@ record of the instructions the [install command](#installing-them) wrote.
 | --- | --- |
 | `watcher` | The [CI watcher](#the-ci-watcher) watches the repository's runs. `schedules` lists each scheduled workflow, by its file, with the period it runs at, as `30m`, `6h` or `1d`. `minutesBudget` is the monthly [budget](docs/verification.md#a-private-projects-minutes) of CI minutes a private repository keeps within |
 | `sdkTaker` | The [SDK taker](#the-sdk-taker) takes each new patch of the .NET SDK the project pins. It takes no setting, and the project needs `dev` |
-| `rulesets` | The automation sync command holds the repository's default branch and rulesets to the [rulesets command's](#the-rulesets-command) definitions of the release the project follows, with the names of the project's gate check and promotion check |
+| `rulesets` | The automation sync command holds the repository's default branch and rulesets to the [rulesets command's](#the-rulesets-command) definitions of the release the project follows, with the name of the project's gate check, `gateCheck`. A project following a release before `1.0.0-preview.21` also names its promotion check, `promotionCheck`, which that release's Promotion ruleset requires |
 
 - **The file is read whole,** and a file with any part wrong is refused: a property it doesn't take, a setting of the
   wrong type, a period without its unit. The run that reads a refused file fails, naming the repository and what's
@@ -578,5 +584,7 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   they're installed. It's both its fast and its full gate. Its parts, `Documents`, `Modules`, `Actions`, `Commands`,
   `Watcher` and `Taker`, each run alone with `-Part`, and `ci.yml` runs them all on each occasion CI runs, through
   `checks.yml`: the nightly run only where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
-- **It publishes no package,** so a release is its tag alone. Its `promotion.yml` and `release.yml` run the checks
-  from the commit they check.
+- **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
+  `actions/gate-record`, and `release.yml` runs the release check from the tagged commit. Its `promotion.yml` runs the
+  promotion check of `1.0.0-preview.20` for the release of `1.0.0-preview.21` alone, which that release's command
+  reads.

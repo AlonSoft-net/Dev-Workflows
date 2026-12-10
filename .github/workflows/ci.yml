@@ -88,11 +88,25 @@ jobs:
     with:
       commit: ${{ needs.plan.outputs.commit }}
 
+  # The record of a candidate's commit and the version it declares, which the release command and the release check
+  # read: on a push to candidate or to a long-term line's branch alone.
+  record:
+    name: Record
+    needs: plan
+    if: needs.plan.outputs.runs == 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/candidate' || startsWith(github.ref, 'refs/heads/release/'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./actions/gate-record
+        with:
+          version-command: (Get-Content VERSION -Raw).Trim()
+
   # The gate's one status. A job its condition skips counts as passed where a check is required, so the gate passes
   # only where every job that ran passed. It runs only where the plan did, so a run that checks nothing costs nothing.
   gate:
     name: Gate
-    needs: [plan, checks, checks-of-dev]
+    needs: [plan, checks, checks-of-dev, record]
     if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
     runs-on: ubuntu-24.04
     steps:

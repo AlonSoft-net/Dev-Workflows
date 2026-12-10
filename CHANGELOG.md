@@ -7,6 +7,31 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- A project releases the commit its known consumers tested, with no promotion pull request, as
+  [Releasing a candidate](docs/releases.md#releasing-a-candidate) sets out. `dev` keeps moving while a candidate is
+  tested, since the release takes that commit and nothing later, so
+  [Stabilizing a candidate](docs/branches.md#stabilizing-a-candidate) no longer pauses it. A project moves as it takes
+  this release:
+  1. Its full-gate workflow runs [`actions/gate-record`](README.md#the-checks) on a push to `candidate` and to each
+     long-term line's branch, once the packages are built, so the run records the commit it checked, the version that
+     commit declares and each package's file name and digest.
+  2. It applies this release's rulesets with the [rulesets command](README.md#the-rulesets-command): Promotion lets the
+     admins alone update `main`, in place of the promotion check it required.
+  3. It removes `promotion.yml`, drops `promotionCheck` from its
+     [`dev-workflows.json`](README.md#a-projects-dev-workflowsjson), and drops `pull-requests: read` from its release
+     workflow.
+- The [candidate command](README.md#the-candidate-command) stops once `candidate` has moved, and opens no pull
+  request. Given a candidate `main` hasn't taken and a `dev` that moved past it, it lists what landed on `dev` since
+  and moves nothing, and `-Replace` with `dev`'s tip replaces the candidate. It no longer takes
+  `-PromotionWorkflow`, nor runs a promotion check again.
+- The [release command](README.md#the-release-command) takes `-Commit`, the commit the known consumers tested, and
+  refuses once `candidate` has moved off it. It holds the release to the gate's record, which names that commit, the
+  version and each package the run holds by its digest, and no longer takes `-PromotionWorkflow`.
+- The [release check](docs/releases.md#the-release-check) holds a tag to the full gate's record of its commit and
+  version, in place of a merged promotion pull request. `actions/promotion-check` is removed.
+- The rulesets command takes `-PromotionCheck`, and a project's `dev-workflows.json` names `promotionCheck`, only
+  for an earlier release's definitions, whose Promotion ruleset requires that check.
+
 ## `1.0.0-preview.20`
 
 *December 10, 2026*
@@ -144,9 +169,10 @@ is cut, and reads *Unreleased* until then.
 - The [rulesets command](README.md#the-rulesets-command) names an App that an organization's ruleset lets through
   beyond the definitions, such as the SDK taker's, rather than counting it as a difference, since one organization
   ruleset serves repositories that take SDK patches and repositories that don't.
-- The [promotion check](docs/releases.md#promotion), the [release check](docs/releases.md#the-release-check) and the
-  release commands find the full gate's run as soon as it passes, reading each run's own conclusion. GitHub's list of
-  runs filtered by status lags minutes behind a run's end, and failed them in that time.
+- The [promotion check](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.17/docs/releases.md#promotion),
+  the [release check](docs/releases.md#the-release-check) and the release commands find the full gate's run as soon as
+  it passes, reading each run's own conclusion. GitHub's list of runs filtered by status lags minutes behind a run's
+  end, and failed them in that time.
 - [`actions/sdk-locks`](actions/sdk-locks/action.yml) runs each restore in the folder of the project or solution it
   restores, so the `global.json` nearest above that folder chooses the SDK. A checkout below the workspace's root, or
   a pin in a folder below the repository's root, restored with the newest SDK on the runner's path until now. A

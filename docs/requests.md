@@ -33,7 +33,7 @@ request it answers, each whose use it breaks, and each other that uses what it c
 1. Once the candidate's full gate passes, the producer readies it the way each such consumer takes its releases, and
    gives each the candidate and a time to answer by.
 2. Each such consumer tests what the candidate changes, the way it takes the producer's releases.
-3. Each answers before the producer promotes the candidate, since a fix found after the release's tag is the next
+3. Each answers before the producer releases the candidate, since a fix found after the release's tag is the next
    version.
 
 Whatever a consumer finds is fixed on the producer's `dev`, in the same release whether the candidate caused it or
@@ -60,8 +60,8 @@ A consumer tests a candidate the way it takes the producer's releases, and commi
   the candidate's commit in a commit on a branch of its own, runs on that branch the workflows that use what the
   candidate changes, and removes the branch afterwards, unmerged. The CI run is the test. Where the consumer's own
   checks hold each pin to a release, their failure on the candidate's pin is expected.
-- **An Action only a release, a promotion or a publication runs** is never started for a test, since its run would
-  release, promote or publish. The consumer runs its script from the candidate's checkout in a mode that only reads,
+- **An Action only a release or a publication runs** is never started for a test, since its run would release or
+  publish. The consumer runs its script from the candidate's checkout in a mode that only reads,
   where it has one, and checks the inputs its workflow gives against the candidate's `action.yml`. The producer tests
   the rest on a test repository of its own, and a consumer names what it couldn't test, for the maintainer to decide.
 - **A command or a rule,** which a consumer runs or reads from the producer's checkout, is tested from a checkout of

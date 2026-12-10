@@ -464,6 +464,120 @@ function global:npm {
         $refused = try { $null = Invoke-NightlyIssue -Results '{"documents":{"result":"failure"}}' -Labels 'nightly' -Failing 'issue create'; 'nothing' } catch { $_.Exception.Message }
         if ($refused -cne 'Opening an issue for the failure of documents failed: gh: HTTP 403') { "a failure to open the issue gave: $refused" }
     }
+
+    'the gate''s record names the checked-out commit, the version it declares and each package by digest, and refuses a record it can''t vouch for' = {
+        $repository = New-TestRepository -Name 'gate-record'
+        $clone = $repository.Clone
+        [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "1.2.0-preview.3`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'VERSION'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'version'
+        $commit = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $packages = Join-Path $repository.Directory 'packages'
+        $nuget = New-TestNuGetPackage -Directory $packages -Id 'Sample.Core' -Version '1.2.0-preview.3'
+        $npm = New-TestNpmPackage -Directory $packages -Id '@sample/web' -Version '1.2.0-preview.3'
+        $empty = Join-Path $repository.Directory 'empty'
+        $null = New-Item -ItemType Directory -Path $empty
+        $script = Join-Path $root 'actions' 'gate-record' 'Save-GateRecord.ps1'
+        $path = Join-Path $repository.Directory 'record' 'gate-record.json'
+        # A refusal is written as its message alone, which the console would wrap to its width and color.
+        $save = {
+            param([string] $Commit, [string] $VersionCommand, [string] $Packages)
+            (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "try { & '$script' -Commit $Commit -VersionCommand `"$VersionCommand`" -Packages '$Packages' -Path '$path' } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+        }
+
+        $saved = & $save $commit '(Get-Content VERSION -Raw).Trim()' $packages
+        $savedCode = $LASTEXITCODE
+
+        if ($savedCode -ne 0) { "the record wasn't saved: $saved" }
+        else {
+            $record = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+            $expected = @(foreach ($file in $nuget, $npm) { "$(Split-Path -Leaf $file)=$((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant())" }) | Sort-Object
+            $named = @($record.packages | ForEach-Object { "$($_.name)=$($_.sha256)" }) | Sort-Object
+
+            if ($record.commit -cne $commit -or $record.version -cne '1.2.0-preview.3') { "the record named $($record.commit) at $($record.version), not $commit at 1.2.0-preview.3" }
+            if (($named -join ', ') -cne ($expected -join ', ')) { "the record named the packages $($named -join ', '), not $($expected -join ', ')" }
+        }
+
+        $unpackaged = & $save $commit '(Get-Content VERSION -Raw).Trim()' ''
+        if ($LASTEXITCODE -ne 0 -or @((Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).packages).Count -ne 0) { "a project that publishes no packages wasn't recorded with none: $unpackaged" }
+
+        $refusals = [ordered]@{
+            'another commit'      = @(& $save $repository.First '(Get-Content VERSION -Raw).Trim()' $packages), "Refused: The workflow checked out $commit; the record is of the commit the run checked, $($repository.First)."
+            'a version that isn''t one' = @(& $save $commit "'next'" $packages), "Refused: The version command printed 'next', which isn't a version by the version rules."
+            'a missing directory' = @(& $save $commit '(Get-Content VERSION -Raw).Trim()' (Join-Path $repository.Directory 'absent')), "Refused: The packages directory $(Join-Path $repository.Directory 'absent') doesn't exist."
+            'an empty directory'  = @(& $save $commit '(Get-Content VERSION -Raw).Trim()' $empty), "Refused: The packages directory $empty holds no package."
+        }
+
+        foreach ($name in $refusals.Keys) {
+            $answer, $message = $refusals[$name]
+            if (-not $answer.Contains($message)) { "$name wasn't refused with '$message': $answer" }
+        }
+    }
+
+    'the release check holds a tag to the full gate''s record of its commit and version' = {
+        $repository = New-TestRepository -Name 'release-record'
+        $clone = $repository.Clone
+        [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "1.2.0`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.2.0```n`n*December 5, 2026*`n`n- A change.`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'VERSION', 'CHANGELOG.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.2.0'
+        $commit = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $null = Invoke-TestGit -Path $clone -Arguments 'tag', '-a', 'v1.2.0', '-m', 'sample 1.2.0'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:main', 'refs/tags/v1.2.0'
+        $script = Join-Path $root 'actions' 'release-check' 'Test-Release.ps1'
+
+        # GitHub, as a PowerShell of its own reads it: the tag's signature verified, and the full gate passed on a push of
+        # candidate at the tagged commit, keeping the record CHECK_RECORD holds, where it holds one.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $path = "$($args[1])"
+    if ($path -like '*/git/tags/*') { '{"verification":{"verified":true,"reason":"valid"}}'; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CHECK_COMMIT*") { '{"workflow_runs":[{"id":31,"head_sha":"' + $env:CHECK_COMMIT + '","status":"completed","conclusion":"success"}]}'; return }
+    if ($path -like '*/actions/runs/31/artifacts?name=gate-record*') { if ($env:CHECK_RECORD) { '{"artifacts":[{"name":"gate-record","expired":false}]}' } else { '{"artifacts":[]}' }; return }
+    if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+        $directory = $args[$args.IndexOf('--dir') + 1]
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'gate-record.json'), $env:CHECK_RECORD)
+        return
+    }
+    '{"workflow_runs":[]}'
+}
+'@
+        $record = { param([string] $Commit, [string] $Version) '{ "commit": "' + $Commit + '", "version": "' + $Version + '", "packages": [] }' }
+        $check = { (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$script' -Repository sample-org/sample -Tag v1.2.0 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()' -Changelog '$clone\CHANGELOG.md'; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        # The check writes the step's outputs and summary where a runner names them, so a case run in CI names none.
+        $saved = @{ CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_RECORD = $env:CHECK_RECORD; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
+        $env:CHECK_COMMIT = $commit
+        $env:GITHUB_OUTPUT = $null
+        $env:GITHUB_STEP_SUMMARY = $null
+        $env:RUNNER_TEMP = Join-Path $repository.Directory 'runner'
+        $null = New-Item -ItemType Directory -Path $env:RUNNER_TEMP
+
+        try {
+            $env:CHECK_RECORD = & $record $commit '1.2.0'
+            $held = & $check
+            if ($LASTEXITCODE -ne 0 -or $held -notmatch "holds\s+Record\s+Run 31's record names $commit at 1\.2\.0") { "a tag the record names wasn't held: $held" }
+            if (@(Get-ChildItem -LiteralPath $env:RUNNER_TEMP).Count -gt 0) { "the check left $(@(Get-ChildItem -LiteralPath $env:RUNNER_TEMP).Name -join ', ') in the runner's temporary folder" }
+
+            $env:CHECK_RECORD = & $record $commit '1.1.0'
+            $otherVersion = & $check
+            if ($LASTEXITCODE -eq 0 -or $otherVersion -notmatch "FAILS\s+Record\s+the record names the version '1\.1\.0', not 1\.2\.0") { "a record of another version wasn't refused: $otherVersion" }
+
+            $env:CHECK_RECORD = & $record $repository.First '1.2.0'
+            $otherCommit = & $check
+            if ($LASTEXITCODE -eq 0 -or $otherCommit -notmatch "FAILS\s+Record\s+the record names the commit '$($repository.First)', not $commit") { "a record of another commit wasn't refused: $otherCommit" }
+
+            $env:CHECK_RECORD = ''
+            $unrecorded = & $check
+            if ($LASTEXITCODE -eq 0 -or $unrecorded -notmatch 'FAILS\s+Record\s+Run 31 keeps no gate record') { "a run without a record wasn't refused: $unrecorded" }
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+    }
 }
 
 try {

@@ -7,14 +7,13 @@ Holds a release tag to the release check.
 
 .DESCRIPTION
 Checks the tag the workflow runs for, with the repository checked out at its commit: the tag is named v and a version
-by the version rules, it's annotated, and GitHub verifies its signature; its commit is the head commit of a merged
-promotion pull request, and main's history holds it, or, for a patch of a long-term line, the line's branch,
-release/X.Y, holds it and the version follows every release of its line; the project's full-gate workflow passed on
-that commit on a push to candidate, or to the line's branch; the tag's version is the one the commit declares; the
-changelog holds the version's entry, dated; and
-the release's packages are held by the full-gate run or attached to the tag's GitHub release. The release's version
-and the full-gate run are written to the step's outputs. Every result is written to the log and the job's summary,
-and any check that fails fails the step.
+by the version rules, it's annotated, and GitHub verifies its signature; main's history holds its commit, or, for a
+patch of a long-term line, the line's branch, release/X.Y, holds it and the version follows every release of its line;
+the project's full-gate workflow passed on that commit on a push to candidate, or to the line's branch; the full
+gate's record names that commit and the tag's version; the tag's version is the one the commit declares; the changelog
+holds the version's entry, dated; and the release's packages are held by the full-gate run or attached to the tag's
+GitHub release. The release's version and the full-gate run are written to the step's outputs. Every result is
+written to the log and the job's summary, and any check that fails fails the step.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -113,16 +112,7 @@ else {
         $commitProblems.Add("main's history doesn't hold $commit")
     }
 
-    $promotion = @(Invoke-GitHubApi -Path "repos/$Repository/commits/$commit/pulls") | Where-Object {
-        $_.merged_at -and $_.base.ref -ceq 'main' -and $_.head.ref -ceq 'candidate' -and $_.head.sha -ceq $commit -and
-            $_.head.repo -and $_.head.repo.full_name -ceq $Repository
-    } | Select-Object -First 1
-
-    if (-not $promotion) {
-        $commitProblems.Add("$commit isn't the head commit of a merged promotion pull request")
-    }
-
-    $commitDetail = if ($commitProblems.Count -gt 0) { $commitProblems -join '; ' } else { "$commit, promoted by pull request #$($promotion.number)" }
+    $commitDetail = if ($commitProblems.Count -gt 0) { $commitProblems -join '; ' } else { "$commit, which main's history holds" }
 }
 
 $results.Add((New-CheckResult -Check 'Commit' -Holds ($commitProblems.Count -eq 0) -Detail $commitDetail))
@@ -131,6 +121,43 @@ $gateBranch = if ($onLine) { $lineBranch } else { 'candidate' }
 $run = Find-GateRun -Repository $Repository -Workflow $GateWorkflow -Commit $commit -Branch $gateBranch
 $gateDetail = if ($run) { "$GateWorkflow passed on $commit, in run $($run.id)" } else { "$GateWorkflow hasn't passed on a push to $gateBranch for $commit" }
 $results.Add((New-CheckResult -Check 'Gate' -Holds ([bool]$run) -Detail $gateDetail))
+
+# The full gate's record names the commit it checked and the version that commit declared, which the tag names.
+$recordDetail = if (-not $run) {
+    'The record is read from the full-gate run, which has to pass first'
+}
+else {
+    # The record is downloaded into the runner's temporary folder, or the checkout's ignored .sandbox off a runner.
+    $staging = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $PSScriptRoot '..' '..' '.sandbox' }) "release-record-$([guid]::NewGuid().ToString('N'))"
+
+    try {
+        $record = Read-GateRecord -Repository $Repository -RunId $run.id -Directory $staging
+    }
+    finally {
+        Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    if (-not $record) {
+        "Run $($run.id) keeps no gate record, which its workflow writes through actions/gate-record"
+    }
+    else {
+        $recorded = @{}
+
+        foreach ($name in 'commit', 'version') {
+            $recorded[$name] = if ($record.PSObject.Properties[$name]) { "$($record.$name)" } else { '' }
+        }
+
+        $recordProblems = @(
+            if ($recorded['commit'] -cne $commit) { "the record names the commit '$($recorded['commit'])', not $commit" }
+            if ($recorded['version'] -cne $tagVersion) { "the record names the version '$($recorded['version'])', not $tagVersion" }
+        )
+
+        if ($recordProblems.Count -gt 0) { $recordProblems -join '; ' } else { $null }
+    }
+}
+
+$recordHolds = $run -and $record -and -not $recordDetail
+$results.Add((New-CheckResult -Check 'Record' -Holds ([bool]$recordHolds) -Detail $(if ($recordHolds) { "Run $($run.id)'s record names $commit at $tagVersion" } else { $recordDetail })))
 
 $declared = (& ([scriptblock]::Create($VersionCommand)) | Out-String).Trim()
 $versionDetail = if ($declared -ceq $tagVersion) { "$Tag names $declared, the version $commit declares" } else { "$Tag names $tagVersion, and $commit declares $declared" }

@@ -17,8 +17,9 @@ function ConvertFrom-ProjectFile {
     - watcher: the CI watcher watches the repository's runs. Its schedules each name a workflow file and the period it
       runs at, as 30m, 6h or 1d, and minutesBudget is the count of CI minutes a month the repository keeps within.
     - sdkTaker: the SDK taker takes each new patch of the .NET SDK the project pins.
-    - rulesets: the automation sync command keeps the repository's rulesets as Set-Rulesets defines them, with the names
-      of the gate's and the promotion's checks as gateCheck and promotionCheck.
+    - rulesets: the automation sync command keeps the repository's rulesets as Set-Rulesets defines them, with the name
+      of the gate's check as gateCheck, and of the promotion's as promotionCheck for an earlier release's definitions,
+      which require it.
 
     The result's Enrolled holds where the file enables a job the App runs, the watcher or the SDK taker, so the
     App's installation is to reach the repository.
@@ -133,13 +134,16 @@ function ConvertFrom-ProjectFile {
             throw "$name gives rulesets $($unknown -join ', '), where it takes gateCheck and promotionCheck."
         }
 
-        foreach ($check in 'gateCheck', 'promotionCheck') {
-            if ($settings[$check] -isnot [string] -or -not $settings[$check].Trim()) {
-                throw "$name gives rulesets no $check, the name of the check."
-            }
+        if ($settings['gateCheck'] -isnot [string] -or -not $settings['gateCheck'].Trim()) {
+            throw "$name gives rulesets no gateCheck, the name of the check."
         }
 
-        $rulesets = [pscustomobject]@{ GateCheck = $settings['gateCheck']; PromotionCheck = $settings['promotionCheck'] }
+        # The promotion check is named only by a project whose release's definitions require it.
+        if ($settings.Contains('promotionCheck') -and ($settings['promotionCheck'] -isnot [string] -or -not $settings['promotionCheck'].Trim())) {
+            throw "$name gives rulesets a promotionCheck that names no check."
+        }
+
+        $rulesets = [pscustomobject]@{ GateCheck = $settings['gateCheck']; PromotionCheck = $(if ($settings.Contains('promotionCheck')) { $settings['promotionCheck'] } else { '' }) }
     }
 
     $owner, $repositoryName = $Repository.Split('/')

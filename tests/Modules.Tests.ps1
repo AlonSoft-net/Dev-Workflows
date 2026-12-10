@@ -387,28 +387,66 @@ jobs:
         Remove-Variable -Name GateRunPaths -Scope Global -ErrorAction SilentlyContinue
     }
 
-    'a candidate''s steps follow from where dev, candidate and the promotion stand' = {
+    'a candidate''s steps follow from where dev and candidate stand, and a candidate cut already moves only to the dev tip selected' = {
         $dev = 'd' * 40
         $candidate = 'c' * 40
         $states = @(
-            @{ Name = 'an undated entry'; Candidate = $candidate; Behind = $true; Newest = $true; Dated = $false; Gate = $false; Pull = $false; Steps = 'Date,Move'; Waits = $true; Problem = $false }
-            @{ Name = 'a dated entry, candidate behind'; Candidate = $candidate; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = 'Move'; Waits = $true; Problem = $false }
-            @{ Name = 'an undated entry, no candidate yet'; Candidate = ''; Behind = $true; Newest = $true; Dated = $false; Gate = $false; Pull = $false; Steps = 'Date,Move'; Waits = $true; Problem = $false }
-            @{ Name = 'a dated entry, no candidate yet'; Candidate = ''; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = 'Move'; Waits = $true; Problem = $false }
-            @{ Name = 'candidate at dev, its gate running'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = ''; Waits = $true; Problem = $false }
-            @{ Name = 'candidate passed, no promotion yet'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $true; Pull = $false; Steps = 'Open'; Waits = $false; Problem = $false }
-            @{ Name = 'the promotion open'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $true; Pull = $true; Steps = ''; Waits = $false; Problem = $false }
-            @{ Name = 'another version newest'; Candidate = $candidate; Behind = $true; Newest = $false; Dated = $false; Gate = $false; Pull = $false; Steps = ''; Waits = $false; Problem = $true }
-            @{ Name = 'candidate ahead of dev'; Candidate = $candidate; Behind = $false; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = ''; Waits = $false; Problem = $true }
+            @{ Name = 'an undated entry'; Candidate = $candidate; Behind = $true; Cut = $false; Selected = ''; Newest = $true; Dated = $false; Gate = $false; Steps = 'Date,Move'; Waits = $true; Selects = $false; Problem = $false }
+            @{ Name = 'a dated entry, candidate behind'; Candidate = $candidate; Behind = $true; Cut = $false; Selected = ''; Newest = $true; Dated = $true; Gate = $false; Steps = 'Move'; Waits = $true; Selects = $false; Problem = $false }
+            @{ Name = 'an undated entry, no candidate yet'; Candidate = ''; Behind = $true; Cut = $false; Selected = ''; Newest = $true; Dated = $false; Gate = $false; Steps = 'Date,Move'; Waits = $true; Selects = $false; Problem = $false }
+            @{ Name = 'a dated entry, no candidate yet'; Candidate = ''; Behind = $true; Cut = $false; Selected = ''; Newest = $true; Dated = $true; Gate = $false; Steps = 'Move'; Waits = $true; Selects = $false; Problem = $false }
+            @{ Name = 'candidate at dev, its gate running'; Candidate = $dev; Behind = $true; Cut = $true; Selected = ''; Newest = $true; Dated = $true; Gate = $false; Steps = ''; Waits = $true; Selects = $false; Problem = $false }
+            @{ Name = 'candidate at dev, its gate passed'; Candidate = $dev; Behind = $true; Cut = $true; Selected = ''; Newest = $true; Dated = $true; Gate = $true; Steps = ''; Waits = $false; Selects = $false; Problem = $false }
+            @{ Name = 'a candidate cut, dev moved past it'; Candidate = $candidate; Behind = $true; Cut = $true; Selected = ''; Newest = $true; Dated = $true; Gate = $false; Steps = ''; Waits = $false; Selects = $true; Problem = $false }
+            @{ Name = 'a candidate cut, dev''s tip selected'; Candidate = $candidate; Behind = $true; Cut = $true; Selected = $dev; Newest = $true; Dated = $true; Gate = $false; Steps = 'Move'; Waits = $true; Selects = $false; Problem = $false }
+            @{ Name = 'a candidate cut, another commit selected'; Candidate = $candidate; Behind = $true; Cut = $true; Selected = 'a' * 40; Newest = $true; Dated = $true; Gate = $false; Steps = ''; Waits = $false; Selects = $false; Problem = $true }
+            @{ Name = 'another version newest'; Candidate = $candidate; Behind = $true; Cut = $false; Selected = ''; Newest = $false; Dated = $false; Gate = $false; Steps = ''; Waits = $false; Selects = $false; Problem = $true }
+            @{ Name = 'candidate ahead of dev'; Candidate = $candidate; Behind = $false; Cut = $true; Selected = ''; Newest = $true; Dated = $true; Gate = $false; Steps = ''; Waits = $false; Selects = $false; Problem = $true }
         )
 
         foreach ($state in $states) {
-            $step = Get-CandidateStep -Dev $dev -Candidate $state.Candidate -CandidateIsBehind $state.Behind -IsNewestEntry $state.Newest -IsDated $state.Dated -GatePassed $state.Gate -PullIsOpen $state.Pull
+            $step = Get-CandidateStep -Dev $dev -Candidate $state.Candidate -CandidateIsBehind $state.Behind -IsCut $state.Cut -Selected $state.Selected -IsNewestEntry $state.Newest -IsDated $state.Dated -GatePassed $state.Gate
 
             if (($step.Steps -join ',') -cne $state.Steps) { "$($state.Name) took the steps '$($step.Steps -join ',')'" }
             if ($step.WaitsForGate -ne $state.Waits) { "$($state.Name) $(if ($state.Waits) { 'didn''t wait' } else { 'waited' }) for the gate" }
+            if ($step.NeedsSelection -ne $state.Selects) { "$($state.Name) $(if ($state.Selects) { 'didn''t wait' } else { 'waited' }) for a selection" }
             if ([bool]$step.Problem -ne $state.Problem) { "$($state.Name) $(if ($state.Problem) { 'went on' } else { "stopped: $($step.Problem)" })" }
         }
+    }
+
+    'a gate''s record names the commit, the version and each package by digest, and a record that differs is named' = {
+        $directory = Join-Path $scratch 'gate-record'
+        $null = New-Item -ItemType Directory -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'Sample.1.0.0.nupkg'), 'a package')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'sample-1.0.0.tgz'), 'another')
+        $commit = 'c' * 40
+        $record = New-GateRecord -Commit $commit -Version '1.0.0' -PackagesDirectory $directory
+        $read = $record | ConvertTo-Json -Depth 5 | ConvertFrom-Json
+        $digest = (Get-FileHash -LiteralPath (Join-Path $directory 'Sample.1.0.0.nupkg') -Algorithm SHA256).Hash.ToLowerInvariant()
+
+        if ((@($record['packages'] | ForEach-Object { $_['name'] }) -join ',') -cne 'Sample.1.0.0.nupkg,sample-1.0.0.tgz') { "the record named $(@($record['packages'] | ForEach-Object { $_['name'] }) -join ', ')" }
+        if ($record['packages'][0]['sha256'] -cne $digest) { "the record's digest was $($record['packages'][0]['sha256']), where the file's is $digest" }
+
+        $holds = @(Test-GateRecord -Record $read -Commit $commit -Version '1.0.0' -PackagesDirectory $directory)
+        if ($holds.Count -gt 0) { "a record of what the run holds was refused: $($holds -join '; ')" }
+
+        $other = @(Test-GateRecord -Record $read -Commit ('d' * 40) -Version '1.0.1' -PackagesDirectory $directory)
+        if (-not ($other -match "names the commit '$commit', not d{40}") -or -not ($other -match "names the version '1\.0\.0', not 1\.0\.1")) { "a record of another commit and version read as: $($other -join '; ')" }
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'Sample.1.0.0.nupkg'), 'a changed package')
+        Remove-Item -LiteralPath (Join-Path $directory 'sample-1.0.0.tgz')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'Extra.1.0.0.nupkg'), 'unrecorded')
+        $differs = @(Test-GateRecord -Record $read -Commit $commit -Version '1.0.0' -PackagesDirectory $directory)
+        $expected = @('the run holds Extra.1.0.0.nupkg, which the record doesn''t name', 'Sample.1.0.0.nupkg differs from the digest the record names', 'the run doesn''t hold sample-1.0.0.tgz, which the record names')
+        if (($differs -join '|') -cne ($expected -join '|')) { "a changed, missing and unrecorded package read as: $($differs -join '; ')" }
+
+        # A run that keeps no packages records none, and a record naming one fails it.
+        $none = New-GateRecord -Commit $commit -Version '1.0.0'
+        if ($none['packages'].Count -ne 0 -or ($none | ConvertTo-Json -Depth 5) -notmatch '"packages": \[\]') { "a record of no packages read as $($none | ConvertTo-Json -Depth 5 -Compress)" }
+        $named = @(Test-GateRecord -Record $read -Commit $commit -Version '1.0.0')
+        if (-not ($named -match 'the run doesn''t hold Sample\.1\.0\.0\.nupkg')) { "a record naming packages a run without any doesn't hold read as: $($named -join '; ')" }
+        $missing = @(Test-GateRecord -Record ([pscustomobject]@{ commit = $commit; version = '1.0.0' }) -Commit $commit -Version '1.0.0')
+        if (($missing -join '; ') -cne 'the record names no packages field') { "a record without its packages read as: $($missing -join '; ')" }
     }
 
     'a digests file names every package, and a changed, missing or unlisted one is found' = {
@@ -854,7 +892,7 @@ jobs:
         $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }, { "workflow": "canary.yaml", "period": "30m" }], "minutesBudget": 3000 }, "sdkTaker": {}, "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
         $watcherOnly = ConvertFrom-ProjectFile -Repository 'sample-org/watched' -Text '{ "watcher": {} }'
         $nothing = ConvertFrom-ProjectFile -Repository 'sample-org/idle' -Text '{}'
-        $rulesetsOnly = ConvertFrom-ProjectFile -Repository 'sample-org/ruled' -Text '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+        $rulesetsOnly = ConvertFrom-ProjectFile -Repository 'sample-org/ruled' -Text '{ "rulesets": { "gateCheck": "Gate" } }'
 
         if ($full.Repository -cne 'sample-org/sample' -or $full.Owner -cne 'sample-org' -or $full.Name -cne 'sample' -or -not $full.Enrolled) { "the full file read as $($full | ConvertTo-Json -Compress -Depth 4)" }
         if ((($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',') -cne 'ci.yml@1.00:00:00,canary.yaml@00:30:00') { "the schedules read as $(($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',')" }
@@ -865,6 +903,7 @@ jobs:
         if ($null -ne $watcherOnly.SdkTaker -or $null -ne $watcherOnly.Rulesets) { 'a file naming the watcher alone enabled another job' }
         if ($nothing.Enrolled) { 'a file enabling no job read as enrolled' }
         if ($rulesetsOnly.Enrolled -or $null -eq $rulesetsOnly.Rulesets) { 'a file enabling the rulesets alone read as enrolled in the App, or without its rulesets' }
+        elseif ($rulesetsOnly.Rulesets.GateCheck -cne 'Gate' -or $rulesetsOnly.Rulesets.PromotionCheck -cne '') { "rulesets naming no promotion check read as $($rulesetsOnly.Rulesets | ConvertTo-Json -Compress)" }
 
         $refusals = [ordered]@{
             'not JSON'                  = @('{ watcher', "isn't JSON")
@@ -879,6 +918,7 @@ jobs:
             'a workflow that is no file' = @('{ "watcher": { "schedules": [{ "workflow": "ci", "period": "6h" }] } }', "names a schedule that isn't a workflow file and its period")
             'a taker setting'           = @('{ "sdkTaker": { "branch": "dev" } }', 'gives sdkTaker branch, where it takes no setting')
             'a ruleset without a gate'  = @('{ "rulesets": { "promotionCheck": "Promotion" } }', 'gives rulesets no gateCheck, the name of the check')
+            'an empty promotion check'  = @('{ "rulesets": { "gateCheck": "Gate", "promotionCheck": " " } }', 'gives rulesets a promotionCheck that names no check')
         }
 
         foreach ($case in $refusals.Keys) {
@@ -1172,13 +1212,26 @@ jobs:
     }
 
     'the ruleset definitions require the project''s own checks, and a repository under a user is bypassed by its admins' = {
-        $organization = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion')
-        $user = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion' -OwnerType User)
+        $organization = @(Get-RulesetDefinition -GateCheck 'CI / gate')
+        $user = @(Get-RulesetDefinition -GateCheck 'CI / gate' -OwnerType User)
         $checkOf = { param($Definitions, $Name) ($Definitions | Where-Object { $_['name'] -ceq $Name })['rules'][0]['parameters']['required_status_checks'][0]['context'] }
         $bypassOf = { param($Definitions) @($Definitions | ForEach-Object { $_['bypass_actors'] } | ForEach-Object { "$($_['actor_type']):$($_['actor_id'])" } | Sort-Object -Unique) -join ',' }
 
         if ((@($organization | ForEach-Object { $_['name'] }) -join ',') -cne 'Branch history,Gate,Promotion,Pull requests,Release tag creation,Release tags') { "the definitions read as $(@($organization | ForEach-Object { $_['name'] }) -join ', ')" }
-        if ((& $checkOf $organization 'Gate') -cne 'CI / gate' -or (& $checkOf $organization 'Promotion') -cne 'promotion') { 'a definition didn''t require the project''s own check' }
+        if ((& $checkOf $organization 'Gate') -cne 'CI / gate') { 'the Gate definition didn''t require the project''s own check' }
+
+        # Only the admins update main, which the release command moves.
+        $promotionRules = @(($organization | Where-Object { $_['name'] -ceq 'Promotion' })['rules'])
+        if ($promotionRules.Count -ne 1 -or $promotionRules[0]['type'] -cne 'update' -or $promotionRules[0]['parameters']['update_allows_fetch_and_merge'] -ne $false) { "the Promotion ruleset holds $($promotionRules | ConvertTo-Json -Depth 5 -Compress)" }
+
+        # An earlier release's definitions require the promotion check by name, and fail without it.
+        $earlier = Join-Path $scratch 'earlier-rulesets'
+        $null = New-Item -ItemType Directory -Path $earlier
+        [System.IO.File]::WriteAllText((Join-Path $earlier 'promotion.json'), '{ "name": "Promotion", "target": "branch", "enforcement": "active", "conditions": { "ref_name": { "include": ["refs/heads/main"], "exclude": [] } }, "rules": [{ "type": "required_status_checks", "parameters": { "strict_required_status_checks_policy": false, "required_status_checks": [{ "context": "{promotion}" }] } }], "bypass_actors": [] }')
+        $named = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion' -Directory $earlier)
+        if ((& $checkOf $named 'Promotion') -cne 'Promotion') { 'an earlier release''s Promotion ruleset didn''t require the promotion check named' }
+        $unnamed = try { $null = Get-RulesetDefinition -GateCheck 'Gate' -Directory $earlier; '' } catch { $_.Exception.Message }
+        if ($unnamed -cne "promotion.json requires the project's check {promotion}, and none is named for it.") { "an earlier release's definitions without the promotion check's name read as: '$unnamed'" }
         if ((& $bypassOf $organization) -cne 'OrganizationAdmin:') { "an organization's repository is bypassed by $(& $bypassOf $organization)" }
         if ((& $bypassOf $user) -cne 'RepositoryRole:5') { "a user's repository is bypassed by $(& $bypassOf $user)" }
 
@@ -1192,7 +1245,7 @@ jobs:
     }
 
     'a ruleset naming the default branch holds only where the default is the branch its definition names' = {
-        $definition = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion') | Where-Object { $_['name'] -ceq 'Promotion' }
+        $definition = @(Get-RulesetDefinition -GateCheck 'Gate') | Where-Object { $_['name'] -ceq 'Promotion' }
         $held = $definition | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
         $held['conditions']['ref_name']['include'] = @('~DEFAULT_BRANCH')
         $actual = $held | ConvertTo-Json -Depth 20 | ConvertFrom-Json
@@ -1205,7 +1258,7 @@ jobs:
     }
 
     'a ruleset as its definition states it holds, past what GitHub adds, and each difference is named' = {
-        $definition = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion') | Where-Object { $_['name'] -ceq 'Pull requests' }
+        $definition = @(Get-RulesetDefinition -GateCheck 'Gate') | Where-Object { $_['name'] -ceq 'Pull requests' }
         $held = $definition | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
         $held['id'] = 7
         $held['rules'][0]['parameters']['require_extra_approval_for_unattributed_changes'] = $true

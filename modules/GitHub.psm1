@@ -80,6 +80,28 @@ function Save-RunArtifact {
     }
 }
 
+# The full gate's record a run keeps, as its JSON reads, downloaded into a directory; nothing where the run holds none.
+function Read-GateRecord {
+    param(
+        [Parameter(Mandatory)] [string] $Repository,
+        [Parameter(Mandatory)] [string] $RunId,
+        [Parameter(Mandatory)] [string] $Directory
+    )
+
+    if (-not (Get-RunArtifact -Repository $Repository -RunId $RunId -Name 'gate-record')) {
+        return
+    }
+
+    Save-RunArtifact -Repository $Repository -RunId $RunId -Name 'gate-record' -Directory $Directory
+    $path = Join-Path $Directory 'gate-record.json'
+
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "Run $RunId's artifact gate-record holds no gate-record.json."
+    }
+
+    Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+}
+
 # Runs git in a repository: what it wrote, and its exit code.
 function Invoke-GitCommand {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
@@ -101,5 +123,5 @@ function Get-RemoteDev {
     (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', "refs/remotes/$Remote/dev").Text
 }
 
-Export-ModuleMember -Function Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Invoke-GitCommand,
+Export-ModuleMember -Function Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Read-GateRecord, Invoke-GitCommand,
     Get-RemoteDev

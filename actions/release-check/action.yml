@@ -15,7 +15,7 @@ inputs:
     description: The name of the artifact the full-gate run keeps the packages it built in; empty for a project that publishes none.
     default: ''
   token:
-    description: A token that reads the repository's pull requests, workflow runs, artifacts and releases.
+    description: A token that reads the repository's workflow runs, artifacts and releases.
     default: ${{ github.token }}
 
 outputs:

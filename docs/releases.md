@@ -1,7 +1,7 @@
 # Releases
 
-A release is a candidate that passed its full gate, promoted to `main` and tagged there, or a long-term line's patch,
-tagged at its line's branch. What follows the tag is the
+A release is a candidate that passed its full gate and its consumers' tests, released to `main` and tagged there, or a
+long-term line's patch, tagged at its line's branch. What follows the tag is the
 project's own step: a library's release workflow [publishes](#publication) the tagged commit's packages to its feeds,
 and an application [deploys](#deployment) the tagged commit. Each is separate from the release, so a commit stays
 released when its publication or its deployment fails, and either runs again for the same tag.
@@ -12,43 +12,55 @@ The maintainer plans each release and decides when its candidate is cut. The pro
 [record of requests](requests.md#filing-a-request) marks each request a release is planned to answer.
 
 A project others take releases a batch of changes: every fix and change known when its candidate is cut. Changes
-collect on `dev`, and a candidate is cut as soon as the work planned for the release has landed, and promoted as soon
+collect on `dev`, and a candidate is cut as soon as the work planned for the release has landed, and released as soon
 as its pre-tests pass. A consumer takes a release only when it needs one, so a release costs only the consumers that
 need it, and a fix reaches them as soon as it's ready.
 
 A project nobody takes, such as an application whose release is its deployment, is released when its maintainer
 decides, for a single fix as for a batch.
 
-Before it's promoted, a candidate is tested by each known consumer that uses what it changes, and each new feature
+Before it's released, a candidate is tested by each known consumer that uses what it changes, and each new feature
 it carries is used for real by a consumer, as [Requests](requests.md#pre-testing-a-candidate) sets out. Whatever a
 consumer finds goes into the same release, whether the candidate caused it or not, so no release is tagged with a fix
 already known.
 
-## Promotion
+## Releasing a candidate
 
-Promotion is a pull request from `candidate` into `main`. The promotion check runs on it, and the maintainer,
-approving it, fast-forwards `main` to its head commit, `git push origin candidate:main`, which marks the pull request
-merged. `main` then holds the candidate's exact commit, so every commit `main` has advanced to is a release.
+The [release command](../README.md#the-release-command) releases the commit the known consumers tested. It moves
+`main` to that commit and pushes the signed [tag](#the-tag) with it, in one atomic push, so `main` holds the
+candidate's exact commit and every commit `main` has advanced to is a release.
 
-The promotion check holds the pull request to:
+- **The full gate records what it checked.** Its run on a push to `candidate` keeps, beside the packages it built, a
+  record of the commit it checked, the version that commit declares and each package's file name and SHA-256 digest,
+  through Dev-Workflows' `actions/gate-record`.
+- **`dev` keeps moving while the consumers test,** since the release takes the commit they tested and nothing later.
+  A candidate that needs a fix is replaced, as [Branches](branches.md#stabilizing-a-candidate) sets out.
+- **Only the maintainer, through the release command, moves `main`.** The ruleset kept under the name Promotion lets
+  only its bypass actors update `main`, and Branch history keeps it signed and linear.
+
+The release command reads everything below as data, running none of the candidate's code, and holds the release to:
 
 | Check | Holds when |
 | --- | --- |
-| Source | The pull request comes from this repository's `candidate` |
-| Gate | The project's full-gate workflow passed on the head commit's exact SHA, in a run on a push to `candidate`, in this repository |
-| Version | The package version's declaration at the head commit is higher, by precedence, than every release's before it, and every feed lacks it |
-| Packages | The full-gate run still holds the packages it built, for the release to publish |
-| Changelog | The changelog at the head commit holds the version's entry, dated |
+| Candidate | `candidate` still points at the commit the consumers tested |
+| Gate | The project's full-gate workflow passed on that commit's exact SHA, in a run on a push to `candidate`, in this repository |
+| Record | The gate's record names that commit, the version being released and the packages the run holds, each file by name and digest |
+| Version | The version is higher, by precedence, than every release's before it, the packages carry it, and on the release's first attempt every feed lacks them at it |
+| Changelog | The changelog at that commit holds the version's entry, dated |
+
+A release that stopped partway resumes from where it stopped: a tag the clone holds for the commit is pushed as it
+is, and a release whose tag is pushed with `main` at its commit is done.
 
 ## Long-term patches
 
-A patch of a [long-term line](versions.md#long-term), `X.Y.Z` with `Z` above zero, isn't promoted: `main` holds the
-newest release, and the line's patch is older than it. It's released from its line's branch, `release/X.Y`, instead.
+A patch of a [long-term line](versions.md#long-term), `X.Y.Z` with `Z` above zero, never moves `main`: `main` holds
+the newest release, and the line's patch is older than it. It's released from its line's branch, `release/X.Y`,
+instead.
 
-- **Its candidate is the branch's tip,** which the full gate passed on, on a push to the branch.
+- **Its candidate is the branch's tip,** which the full gate passed on, on a push to the branch, and recorded.
 - **Its version follows every release of its line,** and its changelog entry at that commit is dated.
 - **The release command tags the tip** and pushes the tag alone, and the [release check](#the-release-check) holds
-  the tag to the line's branch in place of the promotion.
+  the tag to the line's branch in place of `main`.
 
 No project has cut a long-term line yet, since none is at `1.0.0`, so this path is proven by the cases of the release
 command and the release check alone until the first line is cut.
@@ -57,13 +69,13 @@ command and the release check alone until the first line is cut.
 
 A [daily build](versions.md#daily) is published by the project's nightly workflow, through Dev-Workflows'
 `actions/daily-build`, once the nightly run passed where `dev` moved. It's packed from the commit the run checked, at
-its daily version, published to the project's GitHub feed alone, and never tagged or promoted. The action refuses to
+its daily version, published to the project's GitHub feed alone, and never tagged or released. The action refuses to
 publish a package at any other version, so a daily build never publishes a release's.
 
 ## The tag
 
-- A release's tag is named `v` and the package version, as `v1.0.0-preview.1`, and marks the commit `main` was
-  promoted to, or a long-term line's patch on its branch.
+- A release's tag is named `v` and the package version, as `v1.0.0-preview.1`, and marks the commit the release moved
+  `main` to, or a long-term line's patch on its branch.
 - It's annotated, with the project's name and the version as its message, as `<Project> 1.0.0-preview.1`, and signed by
   the maintainer, with a key their GitHub account holds and under an email it has verified, so GitHub verifies the
   signature.
@@ -76,8 +88,9 @@ The release check runs on the tag's push, before anything is published, and hold
 | Check | Holds when |
 | --- | --- |
 | Tag | Its name is `v` and a version by the [version rules](versions.md), it's annotated, and GitHub verifies its signature |
-| Commit | Its commit is the head commit of a merged promotion pull request, and `main`'s history holds it; for a long-term line's patch, its line's branch holds it, and its version follows every release of its line |
+| Commit | `main`'s history holds its commit; for a long-term line's patch, its line's branch holds it, and its version follows every release of its line |
 | Gate | The project's full-gate workflow passed on that exact SHA, in a run on a push to `candidate`, or to a long-term line's branch for its patch, in this repository |
+| Record | The full gate's record names that commit and the tag's version |
 | Version | The tag's version equals the package version's declaration at the tagged commit |
 | Packages | The full-gate run holds the packages it built, or an earlier run of the release attached them to the tag's GitHub release |
 | Changelog | The changelog at the tagged commit holds the version's entry, dated |

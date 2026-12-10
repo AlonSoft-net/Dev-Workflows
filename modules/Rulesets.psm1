@@ -7,13 +7,14 @@ Import-Module (Join-Path $PSScriptRoot 'Reach.psm1')
 $rulesetDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'rulesets'
 
 # The rulesets Dev-Workflows defines, read from rulesets/, with the project's own names for its gate's and its
-# promotion's status checks in place of {gate} and {promotion}. A repository under a user, where an organization's
+# promotion's status checks in place of {gate} and {promotion}, the latter only in an earlier release's definitions,
+# which fail without its name. A repository under a user, where an organization's
 # admins can't be named, is bypassed by its own admins instead. Where the project takes SDK patches through the SDK
 # taker, the taker's App, by its ID, also bypasses each ruleset that asks dev for a pull request.
 function Get-RulesetDefinition {
     param(
         [Parameter(Mandatory)] [string] $GateCheck,
-        [Parameter(Mandatory)] [string] $PromotionCheck,
+        [string] $PromotionCheck = '',
         [ValidateSet('Organization', 'User')] [string] $OwnerType = 'Organization',
         [ValidateRange(0, [long]::MaxValue)] [long] $TakerApp = 0,
         [string] $Directory = $rulesetDirectory
@@ -29,6 +30,10 @@ function Get-RulesetDefinition {
                 foreach ($check in @($rule['parameters']['required_status_checks'])) {
                     if (-not $checks.ContainsKey($check['context'])) {
                         throw "$($file.Name) requires the check $($check['context']), which isn't {gate} or {promotion}."
+                    }
+
+                    if (-not $checks[$check['context']]) {
+                        throw "$($file.Name) requires the project's check $($check['context']), and none is named for it."
                     }
 
                     $check['context'] = $checks[$check['context']]

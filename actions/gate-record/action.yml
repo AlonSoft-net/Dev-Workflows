@@ -1,0 +1,35 @@
+name: Gate record
+description: Records, in the full-gate run on a push to candidate or to a long-term line's branch, the commit the run checked, the version it declares and each package the run keeps, by name and digest, for the release command and the release check to read.
+
+inputs:
+  version-command:
+    description: PowerShell that prints the package version the checked-out commit declares.
+    required: true
+  packages:
+    description: The directory holding the packages the run keeps, as the run uploads them; empty for a project that publishes none.
+    default: ''
+  commit:
+    description: The commit the run checked, which the workflow has checked out.
+    default: ${{ github.sha }}
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Record the commit, its version and its packages
+      shell: pwsh
+      env:
+        RECORD_COMMIT: ${{ inputs.commit }}
+        VERSION_COMMAND: ${{ inputs.version-command }}
+        RECORD_PACKAGES: ${{ inputs.packages }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Save-GateRecord.ps1') -Commit $env:RECORD_COMMIT
+        -VersionCommand $env:VERSION_COMMAND -Packages $env:RECORD_PACKAGES
+        -Path (Join-Path $env:RUNNER_TEMP 'gate-record' 'gate-record.json')
+
+    - name: Keep the record with the run
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: gate-record
+        path: ${{ runner.temp }}/gate-record/gate-record.json
+        if-no-files-found: error

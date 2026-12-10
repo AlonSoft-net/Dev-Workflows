@@ -7,7 +7,7 @@ other branch is a fix branch, a feature branch or an integration branch.
 | --- | --- |
 | `dev` | The integrated work. Every change lands here first. |
 | `candidate` | The candidate, the commit of `dev` selected for release, under its full gate. |
-| `main` | The latest release. It's the default branch, and it advances only by [promotion](releases.md#promotion). |
+| `main` | The latest release. It's the default branch, and it advances only by [a release](releases.md#releasing-a-candidate). |
 
 ## Starting
 
@@ -62,17 +62,19 @@ release's tag and holds the line's patches.
 ## Stabilizing a candidate
 
 A project stabilizes one candidate at a time, and every release comes from `dev`'s history, so `main` always holds
-the newest release.
+the newest release. `dev` keeps moving throughout, since the release takes the commit the consumers tested and nothing
+later.
 
-1. Stabilization begins: merges into `dev` unrelated to the release pause, and other work goes on in its
-   branches.
-2. `dev`'s tip becomes the candidate: its SHA is recorded, `candidate` fast-forwards to it, and the full gate runs on
-   that SHA. Selecting the tip leaves no unrelated work between the candidate and a later fix.
-3. A fix for the candidate lands on `dev`, from a fix branch or directly, the one merge the pause admits, and the
-   corrected tip goes to `candidate` for a fresh full run.
-4. The release's version and its changelog entry's date are set on `dev` before the final run, so the commit that
-   passes is the one `main` receives and the release's tag names.
-5. Once `main` holds the release, merges into `dev` resume.
+1. The release's version and its changelog entry's date are set on `dev`, so the commit that passes is the one `main`
+   receives and the release's tag names.
+2. `dev`'s tip becomes the candidate: `candidate` fast-forwards to it, and the full gate runs on that SHA and records
+   it.
+3. The known consumers test the candidate's commit, while work goes on landing on `dev`.
+4. A fix for the candidate lands on `dev`, and `dev`'s tip replaces the candidate. The candidate command lists what
+   landed on `dev` since the candidate's commit, the maintainer selects `dev`'s tip, and the replacement runs its own
+   full gate and its own round of consumers' tests. A replacement takes `dev`'s tip whole, so the next release's
+   version is declared on `dev` once this one is released.
+5. The release command releases the commit the consumers tested, while `candidate` still points at it.
 
-A stabilization the maintainer calls off resumes merges into `dev` too, and the next candidate moves `candidate`
-forward from the commit it holds.
+A stabilization the maintainer calls off leaves `candidate` where it stands, and the next candidate moves it forward
+from there.

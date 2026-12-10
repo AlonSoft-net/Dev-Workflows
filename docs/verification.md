@@ -186,7 +186,7 @@ workflow last passed. A change to documents alone then runs only the documents' 
 formatting, and a project with documents has such a check.
 
 - **The filter is the job's, never the workflow's.** A workflow a path filter skips reports no status, so a check a
-  ruleset requires waits for it forever, and the promotion check finds no gate run on the candidate. A job its
+  ruleset requires waits for it forever, and the release command finds no gate run on the candidate. A job its
   condition skips counts as passed instead. So a first job works out what the change reaches, each job runs where
   it's reached, and a last job gives the workflow's one status: every job the change reaches passed.
 - **A change is counted from the newest commit the workflow passed on** that the commit being checked holds, never

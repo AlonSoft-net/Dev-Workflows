@@ -1,6 +1,6 @@
 ---
 name: dev-workflows-requesting
-description: How one project asks another for a change and takes the release that carries it. Filing a numbered request and recording it on both sides, without naming a private consumer in anything public; asking the known consumers a change reaches before building it; answering it with a release that carries every fix known when its candidate is cut; pre-testing a candidate with each known consumer that uses what it changes, the way that consumer takes it, before it's promoted; listing the requests a release answers in its notes; and taking a release when it's needed, exactly pinned and locked, in a commit of its own. Use when a project needs something of another, when answering another project's request, when packing or testing a candidate for a consumer, or when taking another project's release.
+description: How one project asks another for a change and takes the release that carries it. Filing a numbered request and recording it on both sides, without naming a private consumer in anything public; asking the known consumers a change reaches before building it; answering it with a release that carries every fix known when its candidate is cut; pre-testing a candidate with each known consumer that uses what it changes, the way that consumer takes it, before it's released; listing the requests a release answers in its notes; and taking a release when it's needed, exactly pinned and locked, in a commit of its own. Use when a project needs something of another, when answering another project's request, when packing or testing a candidate for a consumer, or when taking another project's release.
 ---
 
 # Requesting
@@ -45,7 +45,7 @@ working around it in silence.
 
 ## Pre-testing a candidate
 
-A candidate is tested before the producer promotes it by each known consumer that uses what it changes: each whose
+A candidate is tested before the producer releases it by each known consumer that uses what it changes: each whose
 open request it answers, each whose use it breaks, and each other that uses what it changes.
 
 1. **The producer readies the candidate** once its full gate passes, the way each consumer takes its releases:
@@ -74,8 +74,8 @@ open request it answers, each whose use it breaks, and each other that uses what
      branch afterwards, unmerged. The CI run stands in for the fast gate. Where the consumer's checks hold each pin to
      a release, their failure on the candidate's pin is expected; to run what follows that check, a step after the
      candidate's puts the release's pin back in the runner's copy of the workflow.
-   - **An Action only a release, a promotion or a publication runs,** never started for a test, since its run would
-     release, promote or publish. The consumer runs its script from the candidate's checkout in a mode that only
+   - **An Action only a release or a publication runs,** never started for a test, since its run would release or
+     publish. The consumer runs its script from the candidate's checkout in a mode that only
      reads, where it has one, such as the release check against the latest release's tag, and checks the inputs its
      workflow gives against the candidate's `action.yml`. The producer tests the rest on a test repository of its
      own, and the consumer names what it couldn't test, for the maintainer to decide.

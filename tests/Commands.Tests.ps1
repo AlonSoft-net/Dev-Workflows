@@ -750,7 +750,7 @@ function global:Invoke-RestMethod {
         if (Test-Path -LiteralPath $project) { 'a refused install wrote to the project' }
     }
 
-    'a long-term line''s patch is released from its branch, its tag alone pushed, once its gate passed there' = {
+    'a long-term line''s patch is released from its branch, its tag alone pushed, once its gate passed there and recorded it' = {
         # A remote whose address names github.com, as the release command's clone check reads it.
         $directory = Join-Path $scratch 'line' 'github.com' 'sample-org'
         $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
@@ -771,20 +771,27 @@ function global:Invoke-RestMethod {
         $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'release/1.4'
 
         # GitHub, as a PowerShell of its own reads it: the releases LINE_TAGS lists, and the full gate passed on a push
-        # of release/1.4 at its tip.
+        # of release/1.4 at its tip, keeping its record of the tip at 1.4.1.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
     $path = "$($args[1])"
     if ($path -like '*/git/matching-refs/tags') { $env:LINE_TAGS -split ',' | ForEach-Object { "refs/tags/v$_" }; return }
     if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=release%2F1.4*' -and $path -like "*head_sha=$env:LINE_TIP*") { '{"workflow_runs":[{"id":11,"head_sha":"' + $env:LINE_TIP + '","status":"completed","conclusion":"success"}]}'; return }
+    if ($path -like '*/actions/runs/11/artifacts?name=gate-record*') { '{"artifacts":[{"name":"gate-record","expired":false}]}'; return }
+    if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+        $directory = $args[$args.IndexOf('--dir') + 1]
+        $null = New-Item -ItemType Directory -Force -Path $directory -WhatIf:$false
+        [System.IO.File]::WriteAllText((Join-Path $directory 'gate-record.json'), '{ "commit": "' + $env:LINE_TIP + '", "version": "1.4.1", "packages": [] }')
+        return
+    }
     '{"workflow_runs":[]}'
 }
 '@
         $command = Join-Path $root 'commands' 'New-Release.ps1'
         $saved = @{ LINE_TAGS = $env:LINE_TAGS; LINE_TIP = $env:LINE_TIP }
         $env:LINE_TIP = $tip
-        $release = { param($Tags) $env:LINE_TAGS = $Tags; (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version 1.4.1 -Path '$clone' -WhatIf; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        $release = { param($Tags) $env:LINE_TAGS = $Tags; (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version 1.4.1 -Commit $tip -Path '$clone' -WhatIf; exit `$LASTEXITCODE" 2>&1) -join "`n" }
 
         try {
             $described = & $release '1.4.0,1.5.0'
@@ -799,13 +806,131 @@ function global:gh {
         }
 
         if ($describedCode -ne 0) { "the patch's release failed: $described" }
-        elseif ($described -notmatch 'holds\s+Line' -or $described -notmatch 'holds\s+Gate') { "the patch wasn't held to its line and its gate: $described" }
-        elseif ($described -notmatch "What if: .*Push refs/tags/v1\.4\.1 in one atomic push") { "the release didn't describe pushing the tag: $described" }
+        else {
+            foreach ($check in 'Candidate', 'Gate', 'Record', 'Version', 'Changelog') {
+                if ($described -notmatch "holds\s+$check") { "the patch's release didn't hold its $check check: $described" }
+            }
+        }
+
+        if ($described -notmatch 'release/1\.4 points at [0-9a-f]{40}, the commit the consumers tested') { "the patch wasn't held to its line's branch: $described" }
+        if ($described -notmatch "What if: .*Push refs/tags/v1\.4\.1 in one atomic push") { "the release didn't describe pushing the tag: $described" }
         if ($described -match 'refs/heads/main') { 'the release of a long-term patch moved main' }
         if ($refusedCode -eq 0 -or $refused -notmatch "doesn't follow 1\.4\.1") { "a patch its line had released already wasn't refused: $refused" }
     }
 
-    'a first candidate creates candidate at dev''s tip where the remote has none, opens the promotion once its gate passed, a moved one runs its promotion check again where it failed before its gate, and a later one moves it' = {
+    'a release takes the commit its consumers tested while dev moves on, held to the gate''s record of its packages, and refuses once candidate moved off it' = {
+        # A remote whose address names github.com, as the release command's clone check reads it: main at the project's
+        # first commit, candidate at the release's commit, and dev moved past it.
+        $directory = Join-Path $scratch 'release' 'github.com' 'sample-org'
+        $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
+        $clone = Join-Path $scratch 'release' 'clone'
+        $null = New-Item -ItemType Directory -Force -Path $remote, $clone
+        $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+        $null = New-TestCommit -Path $clone -Name 'first'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:main'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          packages-artifact: packages`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0```n`n*December 5, 2026*`n`n- A change.`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.0.0'
+        $tested = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:candidate'
+        $later = New-TestCommit -Path $clone -Name 'later'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+
+        # The package the full gate built at 1.0.0, a NuGet package of one manifest, and its record.
+        $built = Join-Path $scratch 'release' 'built'
+        $null = New-Item -ItemType Directory -Force -Path $built
+        $package = Join-Path $built 'Sample.1.0.0.nupkg'
+        $archive = [System.IO.Compression.ZipFile]::Open($package, [System.IO.Compression.ZipArchiveMode]::Create)
+
+        try {
+            $writer = [System.IO.StreamWriter]::new($archive.CreateEntry('Sample.nuspec').Open())
+            $writer.Write('<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Sample</id><version>1.0.0</version></metadata></package>')
+            $writer.Dispose()
+        }
+        finally {
+            $archive.Dispose()
+        }
+
+        $digest = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
+        $record = { param([string] $Digest) '{ "commit": "' + $tested + '", "version": "1.0.0", "packages": [{ "name": "Sample.1.0.0.nupkg", "sha256": "' + $Digest + '" }] }' }
+
+        # GitHub and the feeds, as a PowerShell of its own reads them: the release 0.9.0, the full gate passed on a push
+        # of candidate at the tested commit, keeping the package and the record RELEASE_RECORD holds, where it holds one,
+        # and NuGet holding the versions RELEASE_FEED lists.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $path = "$($args[1])"
+    if ($path -like '*/git/matching-refs/tags') { 'refs/tags/v0.9.0'; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:RELEASE_TESTED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:RELEASE_TESTED + '","status":"completed","conclusion":"success"}]}'; return }
+    if ($path -like '*/actions/runs/21/artifacts?name=packages*') { '{"artifacts":[{"name":"packages","expired":false}]}'; return }
+    if ($path -like '*/actions/runs/21/artifacts?name=gate-record*') { if ($env:RELEASE_RECORD) { '{"artifacts":[{"name":"gate-record","expired":false}]}' } else { '{"artifacts":[]}' }; return }
+    if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+        $directory = $args[$args.IndexOf('--dir') + 1]
+        $null = New-Item -ItemType Directory -Force -Path $directory -WhatIf:$false
+        if ($args[$args.IndexOf('--name') + 1] -ceq 'packages') { Copy-Item -LiteralPath $env:RELEASE_PACKAGE -Destination $directory -WhatIf:$false }
+        else { [System.IO.File]::WriteAllText((Join-Path $directory 'gate-record.json'), $env:RELEASE_RECORD) }
+        return
+    }
+    '{"workflow_runs":[]}'
+}
+function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE_FEED -split ',' | Where-Object { $_ }) } }
+'@
+        $command = Join-Path $root 'commands' 'New-Release.ps1'
+        $saved = @{ RELEASE_TESTED = $env:RELEASE_TESTED; RELEASE_RECORD = $env:RELEASE_RECORD; RELEASE_PACKAGE = $env:RELEASE_PACKAGE; RELEASE_FEED = $env:RELEASE_FEED }
+        $env:RELEASE_TESTED = $tested
+        $env:RELEASE_PACKAGE = $package
+        $env:RELEASE_FEED = '0.9.0'
+        # A refusal is written as its message alone, which the console would wrap to its width and color.
+        $release = { (& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version 1.0.0 -Commit $tested -Path '$clone' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+
+        try {
+            $env:RELEASE_RECORD = & $record $digest
+            $described = & $release
+            $describedCode = $LASTEXITCODE
+
+            if ($describedCode -ne 0) { "the tested commit's release failed: $described" }
+            else {
+                foreach ($check in 'Candidate', 'Gate', 'Record', 'Version', 'Changelog') {
+                    if ($described -notmatch "holds\s+$check") { "the release didn't hold its $check check: $described" }
+                }
+            }
+
+            if ($described -notmatch "What if: .*Push ${tested}:refs/heads/main and refs/tags/v1\.0\.0 in one atomic push") { "the release didn't describe pushing main and the tag at the tested commit: $described" }
+            if ($described -match $later) { "the release reached for dev's later commit: $described" }
+
+            $env:RELEASE_RECORD = & $record ('0' * 64)
+            $differs = & $release
+            if ($LASTEXITCODE -eq 0 -or $differs -notmatch 'FAILS\s+Record\s+Sample\.1\.0\.0\.nupkg differs from the digest the record names') { "a package that differs from the record wasn't refused: $differs" }
+
+            $env:RELEASE_RECORD = ''
+            $unrecorded = & $release
+            if ($LASTEXITCODE -eq 0 -or $unrecorded -notmatch 'FAILS\s+Record\s+run 21 keeps no gate record') { "a run without a record wasn't refused: $unrecorded" }
+
+            $env:RELEASE_RECORD = & $record $digest
+            $env:RELEASE_FEED = '0.9.0,1.0.0'
+            $published = & $release
+            if ($LASTEXITCODE -eq 0 -or $published -notmatch 'FAILS\s+Version\s+NuGet already holds Sample 1\.0\.0') { "a version the feed already held wasn't refused: $published" }
+
+            # candidate moves on to dev's later commit, which the consumers didn't test.
+            $env:RELEASE_FEED = '0.9.0'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:candidate'
+            $moved = & $release
+            if ($LASTEXITCODE -eq 0 -or $moved -notmatch "FAILS\s+Candidate\s+candidate has moved to $later, off $tested") { "a release once candidate moved off the tested commit wasn't refused: $moved" }
+            if ($moved -match 'What if: .*Push') { 'a refused release described a push' }
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+    }
+
+    'a first candidate creates candidate at dev''s tip where the remote has none and opens no pull request, a cut one moves only to the dev tip selected, and a released one moves freely' = {
         # A remote whose address names github.com, as the candidate command's clone check reads it, with main and dev and
         # no candidate.
         $directory = Join-Path $scratch 'first-candidate' 'github.com' 'sample-org'
@@ -822,32 +947,21 @@ function global:gh {
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'first'
         $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', 'dev:main'
 
-        # GitHub, as a PowerShell of its own reads it: a promotion open where CANDIDATE_PULL says so, the full gate passed
-        # at 11:00 on candidate at the commit CANDIDATE_PASSED names, the promotion check's run on that commit as
-        # CANDIDATE_PROMOTION describes it, and a promotion opened as asked, each call recorded in CANDIDATE_CALLS.
+        # GitHub, as a PowerShell of its own reads it: the full gate passed on candidate at the commit CANDIDATE_PASSED
+        # names, each call recorded in CANDIDATE_CALLS.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
     [System.IO.File]::AppendAllText($env:CANDIDATE_CALLS, "$($args -join ' ')`n")
     $path = "$($args[1])"
-    if ($args[0] -ceq 'pr' -and $args[1] -ceq 'create') { 'https://github.com/sample-org/sample/pull/1'; return }
-    if ($path -like '*/pulls?*') { if ($env:CANDIDATE_PULL) { '[{"number":1}]' } else { '[]' }; return }
-    if ($path -like '*/actions/runs/*/rerun') { return }
-    if ($env:CANDIDATE_PASSED -and $path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:CANDIDATE_PASSED + '","status":"completed","conclusion":"success","updated_at":"2026-12-05T11:00:00Z"}]}'; return }
-    if ($env:CANDIDATE_PROMOTION -and $path -like '*/actions/workflows/promotion.yml/runs*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") {
-        $status, $conclusion, $time = $env:CANDIDATE_PROMOTION -split ' '
-        '{"workflow_runs":[{"id":31,"head_sha":"' + $env:CANDIDATE_PASSED + '","status":"' + $status + '","conclusion":"' + $conclusion + '","updated_at":"2026-12-05T' + $time + 'Z","html_url":"https://github.com/sample-org/sample/actions/runs/31"}]}'
-        return
-    }
+    if ($env:CANDIDATE_PASSED -and $path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:CANDIDATE_PASSED + '","status":"completed","conclusion":"success"}]}'; return }
     '{"workflow_runs":[]}'
 }
 '@
         $command = Join-Path $root 'commands' 'New-Candidate.ps1'
-        $saved = @{ CANDIDATE_CALLS = $env:CANDIDATE_CALLS; CANDIDATE_PASSED = $env:CANDIDATE_PASSED; CANDIDATE_PULL = $env:CANDIDATE_PULL; CANDIDATE_PROMOTION = $env:CANDIDATE_PROMOTION }
+        $saved = @{ CANDIDATE_CALLS = $env:CANDIDATE_CALLS; CANDIDATE_PASSED = $env:CANDIDATE_PASSED }
         $env:CANDIDATE_CALLS = Join-Path $scratch 'first-candidate' 'calls.log'
         $env:CANDIDATE_PASSED = ''
-        $env:CANDIDATE_PULL = ''
-        $env:CANDIDATE_PROMOTION = ''
         [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
         # A refusal is written as its message alone, which the console would wrap to its width and color.
         $candidate = { param([string] $Version, [string] $Switches) (& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version $Version -Path '$clone' -Date 2026-12-05 $Switches } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1) -join "`n" }
@@ -872,70 +986,33 @@ function global:gh {
 
             if ($movedCode -ne 0) { "a first candidate failed: $moved" }
             elseif ((& $remoteCandidate) -cne $dev) { "a first candidate left the remote's candidate at '$(& $remoteCandidate)', where dev is at ${dev}: $moved" }
-            elseif ($moved -notmatch "candidate is at $dev" -or $moved -notmatch 'Run this again once ci\.yml has passed on candidate') { "a first candidate didn't say it waits for the gate: $moved" }
+            elseif ($moved -notmatch "candidate is at $dev" -or $moved -notmatch 'Run this again once ci\.yml has passed on candidate at [0-9a-f]{40}, and the known consumers test that commit') { "a first candidate didn't say it waits for the gate: $moved" }
 
             $env:CANDIDATE_PASSED = $dev
-            $opened = & $candidate '1.0.0-preview.1' ''
-            $openedCode = $LASTEXITCODE
-            $calls = Get-Content -LiteralPath $env:CANDIDATE_CALLS
+            $passed = & $candidate '1.0.0-preview.1' ''
 
-            if ($openedCode -ne 0 -or $opened -notmatch 'The promotion is open: https://github\.com/sample-org/sample/pull/1') { "the first candidate's promotion wasn't opened once its gate passed: $opened" }
-            if (-not ($calls -match '^pr create --repo sample-org/sample --base main --head candidate --title Release 1\.0\.0-preview\.1')) { "the promotion wasn't opened from candidate into main: $($calls -join ' | ')" }
+            if ($LASTEXITCODE -ne 0 -or $passed -notmatch "ci\.yml passed on it\. Once the known consumers have tested $dev, release it with New-Release\.ps1 -Version 1\.0\.0-preview\.1 -Commit $dev") { "a candidate whose gate passed didn't name its release: $passed" }
+            if ((Get-Content -LiteralPath $env:CANDIDATE_CALLS) -match '^pr ') { "the candidate command called gh pr: $((Get-Content -LiteralPath $env:CANDIDATE_CALLS) -join ' | ')" }
 
-            # A fix lands on dev under the open promotion, and candidate moves to take it.
-            $env:CANDIDATE_PULL = '1'
-            $env:CANDIDATE_PASSED = ''
+            # A fix lands on dev while the consumers test the candidate.
             [System.IO.File]::WriteAllText((Join-Path $clone 'fix.txt'), "A fix.`n")
             $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'fix.txt'
             $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'fix: a fix'
             $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
             $fixed = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
-            $recut = & $candidate '1.0.0-preview.1' ''
 
-            if ($LASTEXITCODE -ne 0 -or (& $remoteCandidate) -cne $fixed) { "a candidate under an open promotion didn't move from $dev to ${fixed}: $recut" }
-            elseif ($recut -notmatch 'Run this again once ci\.yml has passed on candidate at [0-9a-f]{40}, and it runs the promotion check again') { "a candidate under an open promotion didn't say its check runs again once its gate passed: $recut" }
+            $listed = & $candidate '1.0.0-preview.1' ''
+            if ($LASTEXITCODE -eq 0 -or $listed -notmatch "Refused: candidate is at $dev, cut for its consumers' tests, and dev has moved to $fixed since" -or $listed -notmatch 'fix: a fix' -or $listed -notmatch "-Replace $fixed") { "a cut candidate under a moved dev wasn't held for a selection, listing what landed: $listed" }
+            if ((& $remoteCandidate) -cne $dev) { 'a cut candidate moved without a selection' }
 
-            # The promotion check ran as candidate moved, at 10:00, before its gate passed at 11:00, and failed.
-            $env:CANDIDATE_PASSED = $fixed
-            $env:CANDIDATE_PROMOTION = 'completed failure 10:00:00'
-            [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
-            $rerun = & $candidate '1.0.0-preview.1' ''
-            $rerunCode = $LASTEXITCODE
-            $calls = Get-Content -LiteralPath $env:CANDIDATE_CALLS
+            $other = & $candidate '1.0.0-preview.1' "-Replace $('a' * 40)"
+            if ($LASTEXITCODE -eq 0 -or $other -notmatch "dev's tip is $fixed, not a{40}, the commit selected") { "a selection other than dev's tip wasn't refused: $other" }
 
-            if ($rerunCode -ne 0 -or $rerun -notmatch 'before its gate passed, and runs again: https://github\.com/sample-org/sample/actions/runs/31') { "a promotion check that failed before its gate passed wasn't said to run again: $rerun" }
-            if (-not ($calls -match '^api repos/sample-org/sample/actions/runs/31/rerun -X POST$')) { "a promotion check that failed before its gate passed didn't run again: $($calls -join ' | ')" }
-            if ($calls -match '^pr create') { 'a candidate under an open promotion opened another' }
+            $replaced = & $candidate '1.0.0-preview.1' "-Replace $fixed"
+            if ($LASTEXITCODE -ne 0 -or (& $remoteCandidate) -cne $fixed) { "a candidate replaced by dev's selected tip didn't move from $dev to ${fixed}: $replaced" }
 
-            # A check that failed after its gate passed fails for a cause of its own, so it's named rather than run again.
-            $env:CANDIDATE_PROMOTION = 'completed failure 12:00:00'
-            [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
-            $failed = & $candidate '1.0.0-preview.1' ''
-            $failedCode = $LASTEXITCODE
-            $calls = Get-Content -LiteralPath $env:CANDIDATE_CALLS
-
-            if ($failedCode -eq 0 -or $failed -notmatch 'Refused: The promotion check of 1\.0\.0-preview\.1 failed on candidate at [0-9a-f]{40} after its gate passed: https://github\.com/sample-org/sample/actions/runs/31') { "a promotion check that failed after its gate passed wasn't named as failing: $failed" }
-            if ($calls -match '/rerun') { 'a promotion check that failed after its gate passed ran again' }
-
-            $env:CANDIDATE_PROMOTION = 'in_progress  12:00:00'
-            $running = & $candidate '1.0.0-preview.1' ''
-
-            if ($LASTEXITCODE -ne 0 -or $running -notmatch 'The promotion check of 1\.0\.0-preview\.1 is running on candidate at [0-9a-f]{40}: https://github\.com/sample-org/sample/actions/runs/31') { "a running promotion check wasn't said to be running: $running" }
-
-            $env:CANDIDATE_PROMOTION = ''
-            $unchecked = & $candidate '1.0.0-preview.1' ''
-
-            if ($LASTEXITCODE -eq 0 -or $unchecked -notmatch 'Refused: The promotion of 1\.0\.0-preview\.1 is open with candidate at [0-9a-f]{40}, and no run of promotion\.yml has checked it\.') { "a promotion no check ran on wasn't named: $unchecked" }
-
-            $env:CANDIDATE_PROMOTION = 'completed success 12:00:00'
-            $passed = & $candidate '1.0.0-preview.1' ''
-
-            if ($LASTEXITCODE -ne 0 -or $passed -notmatch 'The promotion check of 1\.0\.0-preview\.1 passed on candidate at [0-9a-f]{40}\. Release it with New-Release\.ps1') { "a passed promotion check wasn't said to have passed: $passed" }
-
-            # The next release finds candidate on the remote, and moves it.
-            $env:CANDIDATE_PULL = ''
-            $env:CANDIDATE_PROMOTION = ''
-            $dev = $fixed
+            # The release moves main to the candidate, and the next release finds candidate released, and moves it.
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', "$($fixed):refs/heads/main"
             [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0-preview.2```n`n*December 6, 2026*`n`n- Another change.`n`n## ``1.0.0-preview.1```n`n*December 5, 2026*`n`n- A change.`n")
             $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.0.0-preview.2', '--', 'CHANGELOG.md'
             $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
@@ -943,7 +1020,7 @@ function global:gh {
             $env:CANDIDATE_PASSED = ''
             $later = & $candidate '1.0.0-preview.2' ''
 
-            if ($LASTEXITCODE -ne 0 -or (& $remoteCandidate) -cne $next) { "a later candidate didn't move candidate from $dev to ${next}: $later" }
+            if ($LASTEXITCODE -ne 0 -or (& $remoteCandidate) -cne $next) { "a later candidate didn't move candidate from $fixed to ${next}: $later" }
         }
         finally {
             foreach ($name in $saved.Keys) {
@@ -953,7 +1030,7 @@ function global:gh {
     }
 
     'a repository whose default isn''t main differs, and -Apply switches it to main before the rulesets, where the repository has a main' = {
-        $definitions = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion')
+        $definitions = @(Get-RulesetDefinition -GateCheck 'Gate')
         $repository = 'repos/sample-org/sample'
 
         # The Gate and Promotion rulesets as they were first defined, on the default branch, in a repository whose
@@ -973,7 +1050,7 @@ function global:gh {
             "GET $repository/rulesets/1" = $copied[0] | ConvertTo-Json -Depth 20
             "GET $repository/rulesets/2" = $copied[1] | ConvertTo-Json -Depth 20
         }
-        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate'; PromotionCheck = 'Promotion' }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate' }
 
         $compared = Invoke-SetRuleset -Responses $responses -Parameters $parameters
         $text = $compared.Log -join "`n"
@@ -1021,7 +1098,7 @@ function global:gh {
             "GET $repository" = '{"owner":{"type":"Organization"},"default_branch":"main"}'
             "GET $repository/rulesets?includes_parents=true&per_page=100" = '[]'
         }
-        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate'; PromotionCheck = 'Promotion'; Apply = $true }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate'; Apply = $true }
         $gateOf = { param($Run) $made = $Run.Calls | Where-Object { $_.Call -ceq "POST $repository/rulesets" -and ($_.Body | ConvertFrom-Json).name -ceq 'Gate' } | Select-Object -First 1; if ($made) { @(($made.Body | ConvertFrom-Json).conditions.ref_name.include | Sort-Object) -join ', ' } }
 
         $given = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ DefinitionsDirectory = $folder })
@@ -1037,8 +1114,8 @@ function global:gh {
     }
 
     'the SDK taker''s App bypasses each ruleset that asks dev for a pull request, where -TakerApp names it' = {
-        $plain = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion')
-        $taking = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion' -TakerApp 4242)
+        $plain = @(Get-RulesetDefinition -GateCheck 'Gate')
+        $taking = @(Get-RulesetDefinition -GateCheck 'Gate' -TakerApp 4242)
         $bypassOf = { param($Definitions, $Name) @(($Definitions | Where-Object { $_['name'] -ceq $Name })['bypass_actors'] | ForEach-Object { "$($_['actor_type']):$($_['actor_id']):$($_['bypass_mode'])" } | Sort-Object) -join ',' }
 
         if ((& $bypassOf $taking 'Pull requests') -cne 'Integration:4242:always,OrganizationAdmin::always') { "the Pull requests ruleset is bypassed by $(& $bypassOf $taking 'Pull requests')" }
@@ -1056,7 +1133,7 @@ function global:gh {
             "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(@{ id = 9; name = 'Pull requests'; source_type = 'Organization'; source = 'sample-org' }) | ConvertTo-Json -Depth 5 -AsArray)
             "GET $repository/rulesets/9?includes_parents=true" = $held | ConvertTo-Json -Depth 20
         }
-        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate'; PromotionCheck = 'Promotion' }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate' }
 
         $withApp = (Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ TakerApp = 4242 })).Log -join "`n"
         $withoutApp = (Invoke-SetRuleset -Responses $responses -Parameters $parameters).Log -join "`n"
@@ -1127,7 +1204,7 @@ function global:gh {
     }
 
     'a repository''s rulesets are compared without a change, and -Apply creates and updates them but never deletes one' = {
-        $definitions = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion')
+        $definitions = @(Get-RulesetDefinition -GateCheck 'CI / gate')
         $definitionOf = { param($Name) $definitions | Where-Object { $_['name'] -ceq $Name } }
         $asHeld = { param($Name, $Id) $ruleset = (& $definitionOf $Name) | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable; $ruleset['id'] = $Id; $ruleset }
         $history = & $asHeld 'Branch history' 2
@@ -1145,7 +1222,7 @@ function global:gh {
             "GET $repository/rulesets/2" = $history | ConvertTo-Json -Depth 20
             "GET $repository/rulesets/4?includes_parents=true" = (& $asHeld 'Release tags' 4) | ConvertTo-Json -Depth 20
         }
-        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'CI / gate'; PromotionCheck = 'promotion' }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'CI / gate' }
 
         $compared = Invoke-SetRuleset -Responses $responses -Parameters $parameters
         $written = @($compared.Calls | Where-Object { $_.Call -notlike 'GET *' })
@@ -1164,7 +1241,7 @@ function global:gh {
 
         if ($applied.Code -ne 0) { "-Apply exited $($applied.Code): $($applied.Log -join ' | ')" }
         if (($created -join ',') -cne 'Promotion,Pull requests,Release tag creation') { "-Apply created $($created -join ', ')" }
-        elseif (($promotion.Body | ConvertFrom-Json).rules[0].parameters.required_status_checks[0].context -cne 'promotion') { 'the Promotion ruleset was created without the project''s check' }
+        elseif (@(($promotion.Body | ConvertFrom-Json).rules | ForEach-Object { $_.type }) -join ',' -cne 'update') { 'the Promotion ruleset was created with rules other than the update restriction on main' }
         if (($updated -join ',') -cne "PUT $repository/rulesets/2") { "-Apply updated $($updated -join ', ')" }
         if (@($applied.Calls | Where-Object { $_.Call -notlike 'GET *' -and ($_.Call -like 'DELETE *' -or $_.Call -match '/rulesets/(3|4)(\?|$)') }).Count -gt 0) { '-Apply touched a ruleset it doesn''t define, or the organization''s' }
 

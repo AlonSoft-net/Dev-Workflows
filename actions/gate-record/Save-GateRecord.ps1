@@ -1,0 +1,68 @@
+#!/usr/bin/env pwsh
+#Requires -Version 7
+
+<#
+.SYNOPSIS
+Writes the full gate's record of the commit it checked: the commit, the version it declares, and the packages the run
+keeps.
+
+.DESCRIPTION
+Reads the version the checked-out commit declares through the project's version command, and each file of the
+packages the run keeps, by name, with its SHA-256, and writes them as JSON. The release command and the release check
+read the record as data, so the release takes the commit, the version and the packages the gate checked.
+
+.PARAMETER Commit
+The commit the run checked, which the workflow has checked out.
+
+.PARAMETER VersionCommand
+PowerShell that prints the package version the checked-out commit declares.
+
+.PARAMETER Packages
+The directory holding the packages the run keeps, as the run uploads them; empty for a project that publishes none.
+
+.PARAMETER Path
+The file the record is written to.
+
+.EXAMPLE
+./Save-GateRecord.ps1 -Commit (git rev-parse HEAD) -VersionCommand '(Get-Content VERSION -Raw).Trim()' -Path .sandbox/gate-record.json
+#>
+
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [ValidatePattern('^[0-9a-f]{40}$')] [string] $Commit,
+    [Parameter(Mandatory)] [string] $VersionCommand,
+    [string] $Packages = '',
+    [Parameter(Mandatory)] [string] $Path
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
+
+$checkedOut = (git rev-parse HEAD).Trim()
+
+if ($checkedOut -cne $Commit) {
+    throw "The workflow checked out $checkedOut; the record is of the commit the run checked, $Commit."
+}
+
+$version = (& ([scriptblock]::Create($VersionCommand)) | Out-String).Trim()
+
+if (-not (Test-VersionRule -Version $version)) {
+    throw "The version command printed '$version', which isn't a version by the version rules."
+}
+
+if ($Packages -and -not (Test-Path -LiteralPath $Packages -PathType Container)) {
+    throw "The packages directory $Packages doesn't exist."
+}
+
+$record = New-GateRecord -Commit $Commit -Version $version -PackagesDirectory $Packages
+
+if ($Packages -and $record['packages'].Count -eq 0) {
+    throw "The packages directory $Packages holds no package."
+}
+
+# .NET reads a relative path from the process's directory, so the path is resolved from PowerShell's location first.
+$Path = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+$null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path)
+[System.IO.File]::WriteAllText($Path, ($record | ConvertTo-Json -Depth 5) + "`n")
+Write-Host "Recorded $Commit at $version, with $($record['packages'].Count) packages."

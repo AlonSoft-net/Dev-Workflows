@@ -114,18 +114,22 @@ carries this phase.
 ### What changes
 
 1. The full gate records, beside the packages it keeps on a push to `candidate`, the commit it checked, the version
-   that commit declares, and each package's name and digest.
+   that commit declares, and each package's name and digest. Done.
 2. The candidate command stops once `candidate` has moved, and opens no pull request. Moving a candidate that's
    already cut to `dev`'s new tip shows what landed on `dev` since, and takes the maintainer's explicit selection.
+   Done.
 3. The release command takes the commit the consumers tested and holds the release to the design's
    [checks](development-cycle-design.md#releases), reading data alone. It refuses where `candidate` has moved off that
-   commit.
-4. The release check stops requiring a merged promotion pull request.
+   commit. Done.
+4. The release check stops requiring a merged promotion pull request, and holds the tag to the gate's record of its
+   commit and version. Done.
 5. The Promotion ruleset's definition becomes an update restriction on `main`, which the rulesets command applies in
-   place.
-6. [Releases](releases.md#promotion), the README's flow and its commands change to match, and
+   place. Done.
+6. [Releases](releases.md#releasing-a-candidate), the README's flow and its commands change to match, and
    [Branches](branches.md#stabilizing-a-candidate) drops the pause on `dev` while a candidate is stabilized. The
-   changelog says how a project moves: it removes `promotion.yml` and applies the rulesets.
+   changelog says how a project moves: it adds `actions/gate-record` to its full gate, removes `promotion.yml` and
+   applies the rulesets. Departs: Dev-Workflows' own `promotion.yml` stays for the release that carries this phase,
+   which `1.0.0-preview.20`'s commands release, and goes as the release after it opens. Done.
 7. Nexo takes the release in a commit of its own and releases its next version this way.
 
 ### How earlier pins keep working
@@ -147,8 +151,8 @@ release and applies the new definition.
 
 ## Decisions
 
-- **`dev` keeps moving while a candidate is tested,** from this phase on. Most candidates pass on their first cut, so
-  a pause would hold `dev` for nothing. Until the release command takes the commit the consumers tested, the
-  candidate command run again moves `candidate` to `dev`'s tip, so [Branches](branches.md#stabilizing-a-candidate)
-  keeps its pause until then. Turned down: lifting the pause at once, which a release still made the earlier way
+- **`dev` keeps moving while a candidate is tested.** Most candidates pass on their first cut, so a pause would hold
+  `dev` for nothing. The release command takes the commit the consumers tested, and the candidate command moves a
+  candidate cut already only to the `dev` tip the maintainer selects, so nothing reaches a release untested. Turned
+  down: lifting the pause before the release command took the tested commit, which a release made the earlier way
   couldn't survive.

@@ -21,6 +21,7 @@
     FunctionsToExport = @(
         'Test-VersionRule', 'Compare-Version', 'Invoke-GitHubApi', 'Get-ReleaseVersion', 'Get-HighestVersion',
         'Get-ChangelogEntry', 'Get-ChangelogVersion', 'Find-GateRun', 'Get-RunArtifact', 'Save-RunArtifact',
+        'Read-GateRecord',
         'Get-PackageInventory', 'Get-PublicationOrder', 'Test-DuplicatePush', 'Test-FeedVersion', 'New-DigestFile',
         'Test-DigestFile', 'Get-ReleaseCheckInput', 'Get-ReleaseStep', 'Set-ChangelogDate', 'Get-CandidateStep',
         'Invoke-GitCommand', 'New-CheckResult', 'Write-CheckResult', 'Start-VisibleRun', 'Get-RunSlot',
@@ -28,7 +29,8 @@
         'ConvertFrom-ProjectFile', 'Read-ProjectFile', 'Read-ReachPart', 'Test-BranchPattern', 'Find-ReachBase',
         'Find-EarlierCheck', 'Test-InfrastructureFailure', 'Get-ChangedFile', 'Get-ReachedPart',
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',
-        'Test-DocumentLink', 'Get-DailyVersion', 'Test-DailyPackage', 'Test-LineVersion'
+        'Test-DocumentLink', 'Get-DailyVersion', 'Test-DailyPackage', 'Test-LineVersion', 'New-GateRecord',
+        'Test-GateRecord'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

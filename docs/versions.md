@@ -39,7 +39,7 @@ contract.
 
 A project releases in three kinds, each with what it promises and where it's published. Every one comes from a commit
 its full gate passed on: a daily build from the nightly run's, and a monthly or a long-term release through the same
-[promotion and release checks](releases.md).
+[release command and release check](releases.md).
 
 | Kind | Version | Published to | Supported |
 | --- | --- | --- | --- |

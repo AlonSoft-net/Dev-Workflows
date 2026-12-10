@@ -248,22 +248,25 @@ function Set-ChangelogDate {
     $lines -join $newline
 }
 
-# What making a candidate of dev still needs, from where dev, candidate and the promotion stand: the steps left, in
-# order, whether it waits on the candidate's full gate, or the reason it can't go on. Dating the changelog makes a new
-# commit, so candidate moves after it and its full gate runs again before the promotion opens. A candidate that's empty
-# is one the remote doesn't have yet, which the first candidate creates as it moves an existing one.
+# What making a candidate of dev still needs, from where dev and candidate stand: the steps left, in order, whether it
+# waits on the candidate's full gate, whether it waits on the maintainer's selection of dev's tip, or the reason it
+# can't go on. Dating the changelog makes a new commit, so candidate moves after it and its full gate runs again. A
+# candidate that's empty is one the remote doesn't have yet, which the first candidate creates as it moves an existing
+# one. A candidate cut already, one main hasn't taken, is under its consumers' tests, so it moves only to the dev tip
+# the maintainer selects.
 function Get-CandidateStep {
     param(
         [Parameter(Mandatory)] [string] $Dev,
         [Parameter(Mandatory)] [AllowEmptyString()] [string] $Candidate,
         [Parameter(Mandatory)] [bool] $CandidateIsBehind,
+        [Parameter(Mandatory)] [bool] $IsCut,
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Selected,
         [Parameter(Mandatory)] [bool] $IsNewestEntry,
         [Parameter(Mandatory)] [bool] $IsDated,
-        [Parameter(Mandatory)] [bool] $GatePassed,
-        [Parameter(Mandatory)] [bool] $PullIsOpen
+        [Parameter(Mandatory)] [bool] $GatePassed
     )
 
-    $state = [pscustomobject]@{ Steps = @(); WaitsForGate = $false; Problem = $null }
+    $state = [pscustomobject]@{ Steps = @(); WaitsForGate = $false; NeedsSelection = $false; Problem = $null }
 
     if (-not $IsNewestEntry) {
         $state.Problem = "The changelog's newest entry isn't the version being released"
@@ -272,6 +275,18 @@ function Get-CandidateStep {
 
     if ($Candidate -cne $Dev -and -not $CandidateIsBehind) {
         $state.Problem = "candidate is at $Candidate, which isn't behind dev, so it can't fast-forward to it"
+        return $state
+    }
+
+    if ($Selected -and $Selected -cne $Dev) {
+        $state.Problem = "dev's tip is $Dev, not $Selected, the commit selected"
+        return $state
+    }
+
+    $moves = -not $IsDated -or $Candidate -cne $Dev
+
+    if ($moves -and $IsCut -and -not $Selected) {
+        $state.NeedsSelection = $true
         return $state
     }
 
@@ -286,12 +301,89 @@ function Get-CandidateStep {
     elseif (-not $GatePassed) {
         $state.WaitsForGate = $true
     }
-    elseif (-not $PullIsOpen) {
-        $state.Steps = @('Open')
-    }
 
     $state
 }
 
+# The full gate's record of the commit it checked: the commit, the version it declares, and each file of the packages
+# the run keeps, by name, with its SHA-256. A run that keeps no packages records none.
+function New-GateRecord {
+    param(
+        [Parameter(Mandatory)] [string] $Commit,
+        [Parameter(Mandatory)] [string] $Version,
+        [AllowEmptyString()] [string] $PackagesDirectory = ''
+    )
+
+    # The files are ordered by name ordinally, so a record reads the same on every machine.
+    $files = [System.IO.FileInfo[]]@(if ($PackagesDirectory) { Get-ChildItem -LiteralPath $PackagesDirectory -File -Recurse })
+    [Array]::Sort([string[]]@($files | ForEach-Object { $_.Name }), $files, [StringComparer]::Ordinal)
+    $duplicate = $files | Group-Object -Property Name | Where-Object { $_.Count -gt 1 } | Select-Object -First 1
+
+    if ($duplicate) {
+        throw "Two packages share the file name $($duplicate.Name), which a record names a file by."
+    }
+
+    $packages = @(foreach ($file in $files) {
+            [ordered]@{ name = $file.Name; sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+        })
+
+    [ordered]@{ commit = $Commit; version = $Version; packages = $packages }
+}
+
+# The problems with a full gate's record, as its JSON reads, against the release it's read for: the commit and the
+# version it names, and each file of the packages the run holds, by name and SHA-256, the files it lacks and the ones
+# it doesn't name included.
+function Test-GateRecord {
+    param(
+        [Parameter(Mandatory)] [object] $Record,
+        [Parameter(Mandatory)] [string] $Commit,
+        [Parameter(Mandatory)] [string] $Version,
+        [AllowEmptyString()] [string] $PackagesDirectory = ''
+    )
+
+    $field = { param([string] $Name) $property = $Record.PSObject.Properties[$Name]; if ($property) { $property.Value } }
+    $recordedCommit = "$(& $field 'commit')"
+    $recordedVersion = "$(& $field 'version')"
+    $recordedPackages = & $field 'packages'
+
+    if ($recordedCommit -cne $Commit) {
+        "the record names the commit '$recordedCommit', not $Commit"
+    }
+
+    if ($recordedVersion -cne $Version) {
+        "the record names the version '$recordedVersion', not $Version"
+    }
+
+    if ($null -eq $recordedPackages -and -not $Record.PSObject.Properties['packages']) {
+        'the record names no packages field'
+        return
+    }
+
+    $recorded = @{}
+
+    foreach ($package in @($recordedPackages)) {
+        $recorded["$($package.name)"] = "$($package.sha256)"
+    }
+
+    $held = @((New-GateRecord -Commit $Commit -Version $Version -PackagesDirectory $PackagesDirectory)['packages'])
+
+    foreach ($package in $held) {
+        if (-not $recorded.ContainsKey($package['name'])) {
+            "the run holds $($package['name']), which the record doesn't name"
+        }
+        elseif ($recorded[$package['name']] -cne $package['sha256']) {
+            "$($package['name']) differs from the digest the record names"
+        }
+    }
+
+    $recordedNames = [string[]]@($recorded.Keys)
+    [Array]::Sort($recordedNames, [StringComparer]::Ordinal)
+
+    foreach ($name in $recordedNames) {
+        if (-not @($held | Where-Object { $_['name'] -ceq $name })) {
+            "the run doesn't hold $name, which the record names"
+        }
+    }
+}
 Export-ModuleMember -Function Get-ReleaseVersion, Get-ChangelogEntry, Get-ReleaseCheckInput, Get-ChangelogVersion,
-    Get-ReleaseStep, Set-ChangelogDate, Get-CandidateStep
+    Get-ReleaseStep, Set-ChangelogDate, Get-CandidateStep, New-GateRecord, Test-GateRecord
