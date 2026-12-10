@@ -47,7 +47,7 @@ The file name of the project's release workflow, which names the full-gate workf
 The file name of the project's promotion workflow, which runs the promotion check on the pull request.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.20/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.21/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 #>
 
 [CmdletBinding(SupportsShouldProcess)]

@@ -5,7 +5,7 @@ description: How to verify a change so a failure means a bug or a change and not
 
 # Verifying
 
-[Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/verification.md) sets out the
+[Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.21/docs/verification.md) sets out the
 rules: determinism, the four tiers and their budgets, platforms, resources, the machine, the browser walk and watching
 CI. This skill says how to keep them. The project's own documentation names its gates and the commands that run them.
 
@@ -27,7 +27,7 @@ CI. This skill says how to keep them. The project's own documentation names its 
 - **Leave the full gate to CI's occasions:** the integration run, a candidate, the nightly run where `dev` moved, and
   a dispatch, as at a phase's end. A push to `dev` runs nothing in CI, so its affected set runs before the push.
 - **Write a workflow that runs on CI's four occasions alone,** as
-  [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/verification.md#what-ci-runs-and-when)
+  [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.21/docs/verification.md#what-ci-runs-and-when)
   sets out.
 - **Dispatch CI for a failure only once you've reproduced it on the machine,** and dispatch again only for an
   intermittent failure, measuring how often it fails, or for a failure in the infrastructure.
@@ -38,7 +38,7 @@ CI. This skill says how to keep them. The project's own documentation names its 
 ## A fix in minutes
 
 A fix takes minutes and keeps the same standard, as
-[A fix runs in minutes](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/verification.md#a-fix-runs-in-minutes)
+[A fix runs in minutes](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.21/docs/verification.md#a-fix-runs-in-minutes)
 sets out: the probe proves the fix, and the broad repetition around it is what's cut.
 
 1. Branch for the one fix.
@@ -54,7 +54,7 @@ sets out: the probe proves the fix, and the broad repetition around it is what's
 ## Measuring speed or memory
 
 A change made for speed or memory is kept only where paired runs show it helps, as
-[Measuring a change made for speed or memory](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/verification.md#measuring-a-change-made-for-speed-or-memory)
+[Measuring a change made for speed or memory](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.21/docs/verification.md#measuring-a-change-made-for-speed-or-memory)
 sets out.
 
 1. Choose what's measured, the time, the allocations or the peak memory, and the inputs, the same for both runs.
