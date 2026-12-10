@@ -18,7 +18,8 @@ Runs the gate's parts, each problem they find listed, and any problem failing th
 
 .PARAMETER Part
 The parts it runs; every part unless named. Module runs Modules, Actions and Commands, the parts the module job of
-1.0.0-preview.18's workflow names, which main's nightly run asks dev for.
+1.0.0-preview.18's workflow names, which main's nightly run asks dev for until 1.0.0-preview.19 is released. The
+Documents part fails once VERSION declares a later version, so the commit that opens it removes Module.
 
 .EXAMPLE
 ./build.ps1
@@ -70,6 +71,10 @@ if ($Part -contains 'Documents') {
     }
     elseif ($version -and $newest -cne $version) {
         $problems.Add("The changelog's newest entry is $newest, and VERSION declares $version")
+    }
+
+    if ($version -and $version -cne '1.0.0-preview.19') {
+        $problems.Add("build.ps1 takes the part Module, which only 1.0.0-preview.18's workflow asks for, and VERSION declares $version, past the release that replaces it: remove Module and this check")
     }
 
     $manifestVersion = (Import-PowerShellDataFile -LiteralPath (Join-Path $root 'modules' 'Dev-Workflows.psd1')).ModuleVersion
