@@ -30,7 +30,9 @@ The maintainer runs it, as an owner of each account the App is installed on, fro
    they pin, read from GitHub at that commit and pinned to it; its variable APP_CLIENT_ID holds ClientId; and with
    PrivateKeyPath, its secret APP_PRIVATE_KEY holds the App's private key, checked against the App, and the key's file
    is deleted. The pin is the commit Commit names, or else the one the automation repository's workflows pin, or else,
-   on a first run, this checkout's commit. Each has to be on GitHub, where the workflows check it out.
+   on a first run, this checkout's commit. Each has to be on GitHub, where the workflows check it out. A pin the
+   workflows hold moves to the newest Dev-Workflows release where that release holds it, so a release deploys the
+   automation; a pin past the newest release, as a fix Commit gave, stays.
 
 Each change goes through ShouldProcess, so -WhatIf describes it. -WhatIf still signs in, and keeps the token a refresh
 returns, since a refresh spends the token it replaces. A run that finds everything in step changes nothing, and says
@@ -45,7 +47,7 @@ The App's client ID.
 
 .PARAMETER Commit
 The Dev-Workflows commit the automation repository's workflows are to run the watcher's and the taker's scripts from,
-which moves the pin, so a fix goes live.
+which moves the pin, so a fix goes live before its release.
 
 .PARAMETER PrivateKeyPath
 The path of a private key of the App, as GitHub downloads it, to keep as the automation repository's secret.
@@ -346,6 +348,29 @@ try {
                 $pinnedBy = "the commit $($held.path) pins"
                 break
             }
+        }
+    }
+
+    # A newer release that holds the pin the workflows hold moves it there. Reading the releases is a step of its own:
+    # where GitHub refuses it, the pin stays, and the run fails, named, once the other steps ran.
+    if ($pin -and -not $Commit) {
+        try {
+            $versions = @(Invoke-GitHubApi -Path "repos/$devWorkflows/git/matching-refs/tags/v" | Where-Object { $null -ne $_ } |
+                    ForEach-Object { "$($_.ref)" -replace '^refs/tags/v', '' } | Where-Object { Test-VersionRule -Version $_ })
+
+            if ($versions.Count -gt 0) {
+                $newest = Get-HighestVersion -Version $versions
+                $released = "$((Invoke-GitHubApi -Path "repos/$devWorkflows/commits/v$newest").sha)"
+
+                if ($released -cne $pin -and "$((Invoke-GitHubApi -Path "repos/$devWorkflows/compare/$pin...$released").status)" -ceq 'ahead') {
+                    Write-Host "Dev-Workflows v$newest holds the commit the automation's workflows pin, $($pin.Substring(0, 7)), so they move to v$newest, $($released.Substring(0, 7))."
+                    $pin = $released
+                    $pinnedBy = "Dev-Workflows v$newest"
+                }
+            }
+        }
+        catch {
+            $problems.Add("The newest Dev-Workflows release couldn't be read, so the automation's workflows keep their pin, $($pin.Substring(0, 7)): $($_.Exception.Message)")
         }
     }
 

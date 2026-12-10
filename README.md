@@ -398,7 +398,8 @@ Each run:
    of the Dev-Workflows commit they pin, read from GitHub at that commit; its variable `APP_CLIENT_ID` holds the App's
    client ID; and with `-PrivateKeyPath`, its secret `APP_PRIVATE_KEY` holds the App's private key, which the command
    checks against the App and then deletes. The pin is the commit `-Commit` names, or else the one the workflows pin
-   already, or on the first run the checkout's own.
+   already, or on the first run the checkout's own. A pin the workflows hold moves to the newest Dev-Workflows release
+   where that release holds it.
 
 - **A run with nothing to change changes nothing,** and says so. `-WhatIf` describes each change, and still signs in.
 - **`-Register` schedules the daily run** in Windows' Task Scheduler, unattended, with its output beside the sign-in,
@@ -406,9 +407,10 @@ Each run:
 - **A failure fails the run, named,** once the other steps ran: a file it can't read, a ruleset that still differs, a
   call GitHub refused. The run's record, `last-run.json` beside the sign-in, holds what it changed and what failed, and
   `Test-CIWatcher` reports a failed run, or none in two days, as a session starts.
-- **A fix to the watcher or the taker goes live** when the command runs with `-Commit` naming the fix's commit on
-  GitHub, which moves the automation repository's pin: no release, and nothing in any project. The daily run keeps the
-  pin, and moving it deploys the automation, which waits for the maintainer's word.
+- **A release deploys the automation:** the daily run after it moves the pin to the release, with nothing in any
+  project. A fix to the watcher or the taker goes live before its release when the command runs with `-Commit` naming
+  the fix's commit on GitHub. Moving the pin that way deploys the automation, which waits for the maintainer's word,
+  and the pin stays at the fix until a release holds it.
 - **It changes repository settings,** the default branch and the rulesets, so a session runs it
   only on the maintainer's word, as [Permissions](docs/permissions.md#after-asking-the-maintainer) sets out.
 

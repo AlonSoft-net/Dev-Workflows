@@ -24,9 +24,9 @@ is cut, and reads *Unreleased* until then.
 - The [automation sync command](README.md#set-up-automation) keeps the default branch and the rulesets of each project
   whose file names its checks, and the automation repository's workflows and settings, in step with the projects' files,
   and names each project an installation on selected repositories misses. It signs in to the App as the maintainer
-  through GitHub's device flow, runs daily once registered, and moves the automation's pin when given a commit, so a fix
-  to the automation goes live without a release. It holds each project to the rulesets of the Dev-Workflows release the
-  project's `.claude/dev-workflows.json` records.
+  through GitHub's device flow, runs daily once registered, and moves the automation's pin to each newer release that
+  holds it, or to a commit it's given, so a fix to the automation goes live with its release, or before it. It holds
+  each project to the rulesets of the Dev-Workflows release the project's `.claude/dev-workflows.json` records.
 - Dev-Workflows writes its name with its hyphen everywhere, as its repository does, and a project writes it the same way
   in its own documents. The automation sync command registers its daily run as the task `Dev-Workflows automation`, so a
   machine that registered `Dev Workflows automation` unregisters that task and runs the command with `-Register` again.

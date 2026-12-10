@@ -119,7 +119,7 @@ $env:GIT_CONFIG_NOSYSTEM = '1'
 # Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
 [System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 $cases = [ordered]@{
-    'the automation sync command keeps the rulesets and the automation repository in step with the projects'' files, names each project an installation on selected repositories misses, goes on past each step GitHub refuses, and a run with nothing to change changes nothing' = {
+    'the automation sync command keeps the rulesets and the automation repository in step with the projects'' files, moves the automation''s pin to a newer release that holds it, names each project an installation on selected repositories misses, goes on past each step GitHub refuses, and a run with nothing to change changes nothing' = {
         # GitHub as a PowerShell of its own reads it: gh and the sign-in endpoints answer from the state in the file
         # SYNC_STATE names, keep what each write changes there, and record each call there, so each run of the command
         # sees what the runs before it changed. A call with a token other than the App's latest refuses.
@@ -161,6 +161,9 @@ function global:gh {
         { $state.refused -ccontains $_ } { $status = 403; break }
         '^GET user$' { $answer = @{ login = 'maintainer' }; break }
         '^GET repos/[^/]+/[^/]+/commits/[0-9a-f]{40}$' { $answer = @{ sha = 'found' }; break }
+        '^GET repos/[^/]+/[^/]+/git/matching-refs/tags/v$' { $answer = @($state.tags.Keys | Sort-Object | ForEach-Object { @{ ref = "refs/tags/v$_" } }); break }
+        '^GET repos/[^/]+/[^/]+/commits/v(.+)$' { if ($state.tags.Contains($Matches[1])) { $answer = @{ sha = $state.tags[$Matches[1]] } }; break }
+        '^GET repos/[^/]+/[^/]+/compare/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$' { $answer = @{ status = $(if ($Matches[1] -ceq $Matches[2]) { 'identical' } elseif ($state.ahead -ccontains "$($Matches[1])...$($Matches[2])") { 'ahead' } else { 'behind' }) }; break }
         '^GET user/installations$' { if ($asApp) { $answer = @{ total_count = $state.installations.Count; installations = @(if ($firstPage) { $state.installations }) } }; break }
         '^GET orgs/([^/]+)/repos$' { if (-not $asApp) { $answer = @(if ($firstPage) { $state.repositories[$Matches[1]] }) }; break }
         '^GET repos/([^/]+/[^/]+)/branches/dev$' { if ($state.branches -ccontains $Matches[1]) { $answer = @{ name = 'dev' } }; break }
@@ -299,6 +302,9 @@ function global:Invoke-RestMethod {
             rulesets      = @{}
             nextRuleset   = 900
             workflows     = @{}
+            # Dev-Workflows' releases, each with its commit, and each pair of commits whose second holds the first.
+            tags          = @{}
+            ahead         = @()
             templates     = @{ 'take-sdk.yml' = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'take-sdk.yml')); 'watch-ci.yml' = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'watch-ci.yml')) }
             written       = 0
             variables     = @{}
@@ -343,9 +349,18 @@ function global:Invoke-RestMethod {
             $afterMoved = & $readState
             $kept = & $sync '-Unattended'
             $afterKept = & $readState
-            # GitHub refuses one template's write, and then the templates' listing and the variable, and each run goes on to
-            # the steps after the refused one.
+            # A newer release that holds the pin moves it there, and a fix given past the newest release stays.
             $changeState = { param([scriptblock] $Change) $held = & $readState; & $Change $held; [System.IO.File]::WriteAllText($statePath, ($held | ConvertTo-Json -Depth 20)) }
+            $release = 'fedcba9876543210fedcba9876543210fedcba98'
+            $hotfix = '1111111111111111111111111111111111111111'
+            & $changeState { param($held) $held.tags = @{ '9.9.9' = 'c0ffee0000000000000000000000000000000000'; '9.9.10' = $release; 'not-a-version' = $hotfix }; $held.ahead = @("$other...$release") }
+            $followed = & $sync '-Unattended'
+            $afterFollowed = & $readState
+            $hotfixed = & $sync "-Unattended -Commit $hotfix"
+            $stayed = & $sync '-Unattended'
+            $afterStayed = & $readState
+            # GitHub refuses one template's write, and then the templates' listing, the releases and the variable, and each
+            # run goes on to the steps after the refused one.
             $third = '0123456789abcdef0123456789abcdef01234567'
             $takeSdkWrite = 'PUT repos/sample-org/automation/contents/.github/workflows/take-sdk.yml'
             $variableRead = 'GET repos/sample-org/automation/actions/variables/APP_CLIENT_ID'
@@ -353,7 +368,8 @@ function global:Invoke-RestMethod {
             & $changeState { param($held) $held.refused = @($held.refused) + $takeSdkWrite; $held.variables.Remove('APP_CLIENT_ID') }
             $halfWritten = & $sync "-Unattended -Commit $third"
             $afterHalfWritten = & $readState
-            & $changeState { param($held) $held.refused = @(@($held.refused) | Where-Object { $_ -cne $takeSdkWrite }) + $templatesListing + $variableRead; $held.secrets.Remove('APP_PRIVATE_KEY') }
+            $tagsListing = @($stayed.Calls | Where-Object { $_ -match '^GET repos/[^/]+/[^/]+/git/matching-refs/tags/v$' } | Select-Object -First 1)
+            & $changeState { param($held) $held.refused = @(@($held.refused) | Where-Object { $_ -cne $takeSdkWrite }) + $templatesListing + $variableRead + $tagsListing; $held.secrets.Remove('APP_PRIVATE_KEY') }
             $unlistedTemplates = & $sync '-Unattended'
             Remove-Item -LiteralPath $tokenPath -ErrorAction SilentlyContinue
             $signedOut = & $sync '-Unattended'
@@ -433,15 +449,28 @@ function global:Invoke-RestMethod {
         }
         if ($kept.Writes.Count -gt 0) { "the run after the pin moved wrote: $($kept.Writes -join ', ')" }
 
+        # A newer release that holds the pin moves it there; a version-less tag and an older release don't count, and a
+        # fix given past the newest release stays.
+        foreach ($name in 'take-sdk.yml', 'watch-ci.yml') {
+            if ((& $pinned $afterFollowed $name) -cne [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' $name)).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $release)) { "the run after release 9.9.10 didn't pin $name to it" }
+            if ((& $pinned $afterStayed $name) -cne [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' $name)).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $hotfix)) { "the run after a fix past the newest release didn't keep $name pinned to the fix" }
+        }
+        if (-not $followed.Text.Contains("Dev-Workflows v9.9.10 holds the commit the automation's workflows pin, $($other.Substring(0, 7)), so they move to v9.9.10, $($release.Substring(0, 7)).")) { "the run after release 9.9.10 didn't say it moved the pin: $($followed.Text)" }
+        if (($hotfixed.Writes -join ',') -cne 'PUT repos/sample-org/automation/contents/.github/workflows/take-sdk.yml,PUT repos/sample-org/automation/contents/.github/workflows/watch-ci.yml') { "the run given a fix wrote: $($hotfixed.Writes -join ', ')" }
+        if ($stayed.Writes.Count -gt 0) { "the run after a fix past the newest release wrote: $($stayed.Writes -join ', ')" }
+
         # A refused template's write is named, and the next template and the variable are still kept.
         $refusedTemplate = "Failed: the automation repository sample-org/automation couldn't keep .github/workflows/take-sdk.yml: gh api $takeSdkWrite failed: gh: the stand-in refused $takeSdkWrite (HTTP 403)"
         if (-not $halfWritten.Text.Contains($refusedTemplate)) { "the run whose template write GitHub refused didn't name it: $(& $failedLines $halfWritten)" }
-        if ((& $pinned $afterHalfWritten 'take-sdk.yml') -cne (& $pinned $afterKept 'take-sdk.yml')) { 'the template whose write GitHub refused changed' }
+        if ((& $pinned $afterHalfWritten 'take-sdk.yml') -cne (& $pinned $afterStayed 'take-sdk.yml')) { 'the template whose write GitHub refused changed' }
         if ((& $pinned $afterHalfWritten 'watch-ci.yml') -cne [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'watch-ci.yml')).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $third)) { 'the template after the refused one wasn''t written' }
         if ($afterHalfWritten.variables['APP_CLIENT_ID'] -cne 'Iv-sample') { 'the variable wasn''t kept after a template''s write was refused' }
 
-        # A refused templates' listing and a refused variable are each named, and the secret is still checked after them.
+        # A refused templates' listing, a refused variable and refused releases are each named, and the secret is still
+        # checked after them.
         if (-not $templatesListing) { "the applied run didn't list the templates: $($applied.Calls -join ', ')" }
+        if (-not $tagsListing) { "the run after the fix didn't read the releases: $($stayed.Calls -join ', ')" }
+        elseif (-not $unlistedTemplates.Text.Contains("Failed: The newest Dev-Workflows release couldn't be read, so the automation's workflows keep their pin, $($hotfix.Substring(0, 7)): gh api GET $($tagsListing -replace '^GET ', '') failed: gh: the stand-in refused $tagsListing (HTTP 403)")) { "the run whose releases GitHub refused didn't name it: $(& $failedLines $unlistedTemplates)" }
         foreach ($line in "Failed: the automation repository sample-org/automation's workflows couldn't be kept: gh api $($templatesListing)?ref=", "Failed: the automation repository sample-org/automation couldn't keep its variable APP_CLIENT_ID: gh api $variableRead failed: gh: the stand-in refused $variableRead (HTTP 403)", 'Failed: sample-org/automation has no secret APP_PRIVATE_KEY') {
             if (-not $unlistedTemplates.Text.Contains($line)) { "the run whose templates' listing and variable GitHub refused didn't say '$line': $(& $failedLines $unlistedTemplates)" }
         }

@@ -70,8 +70,9 @@ Two scheduled jobs keep projects current and watched: the [SDK taker](../README.
 ### Where it runs
 
 - **A private automation repository runs both schedules.** It holds the scheduled workflows and the GitHub App's key.
-- **It runs the jobs' scripts from a Dev-Workflows commit it pins.** Deploying a fix moves that pin, which the
-  automation sync command writes: no release, and nothing in any project.
+- **It runs the jobs' scripts from a Dev-Workflows commit it pins,** which the automation sync command writes. Each
+  release moves the pin to itself, so a release deploys the automation, and a fix goes live before its release by
+  moving the pin to the fix's commit. Neither touches any project.
 - **The scripts stay in Dev-Workflows,** where its gate tests them. They take their token and settings as input, so
   another scheduler could run them.
 - **A private repository keeps its schedules running** however long it goes without a commit. GitHub turns off a
