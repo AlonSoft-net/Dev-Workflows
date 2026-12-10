@@ -49,10 +49,10 @@ Switches the default branch to main where the repository has one, before the rul
 differs.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.20/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion -Apply -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.20/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion -Apply -WhatIf
 #>
 
 [CmdletBinding(SupportsShouldProcess)]

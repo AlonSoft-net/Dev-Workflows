@@ -1,10 +1,10 @@
 # Project rules
 
 These rules govern how a session works in a project that follows this release of
-[Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/README.md), beside the machine
+[Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/README.md), beside the machine
 rules every session reads. Its documents, linked below, state each rule in full. The project's own `CLAUDE.md` names
 the release and imports these rules, as
-[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/agents.md#the-rules-and-the-instructions)
+[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/agents.md#the-rules-and-the-instructions)
 sets out. It adds what's particular to the project, and wins where it's more specific.
 
 ## Skills
@@ -32,13 +32,13 @@ Read the matching skill before starting that kind of work.
 - **End a task with a report:** what changed, its commits, what the checks said, and what's open, each with a
   recommendation. Leave out how the work went, and trivia that changes nothing.
 
-[Reporting](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/reporting.md) sets this out in
+[Reporting](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/reporting.md) sets this out in
 full.
 
 ## Working
 
 - **Land small.** Commit each change once its checks pass, and land it as
-  [Branches](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/branches.md#landing-work) sets
+  [Branches](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/branches.md#landing-work) sets
   out. Never hold a large round of changes to split into commits afterwards.
 - **Fix the root cause,** everywhere it reaches, in one pass. A symptom one place shows is a cause to trace through
   every place it can reach, and a gap you can name and fix is work, never a report item.
@@ -52,7 +52,7 @@ full.
 - **Verify a claim before stating it:** read it from the code, the file or the run. The source wins where a document
   disagrees, and the document is corrected. State what you observed, as far as what you checked.
 - **Record before the session ends** what was decided, agreed or asked, as
-  [Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/records.md#what-outlives-a-session)
+  [Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/records.md#what-outlives-a-session)
   sets out. While a point is under discussion, propose in the conversation; change a document once the maintainer
   decides.
 
@@ -61,7 +61,7 @@ full.
 On your own, you push `dev` once its affected set has passed. `candidate` and `main` are the branches reserved for
 releases: pushing to either, or starting a release, waits for the maintainer's word, as the machine rules say, and a
 release the maintainer started runs to its end without asking at each step. A deployment to the stand-in needs no
-ask. [Permissions](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/permissions.md) sets
+ask. [Permissions](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/permissions.md) sets
 this out in full.
 
 ## Commits
@@ -71,34 +71,34 @@ this out in full.
 - **The message describes the change,** the repository after the commit, never the session: Conventional Commits, a
   title under 50 characters in the imperative, a body only where the title isn't enough.
 
-[Commits](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/commits.md) sets this out in full.
+[Commits](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/commits.md) sets this out in full.
 
 ## Verifying
 
 - **A check fails only for a bug or a change.** A flaky check is a bug, never noise, and it's fixed, never retried.
 - **Check in tiers:** the narrowest check while you work, the change's
-  [affected set](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/verification.md#the-affected-set)
+  [affected set](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/verification.md#the-affected-set)
   before it lands, on a snapshot while you go on working, and the full gate in CI.
 - **Check the machine before a gate,** through the tooling's `Test-Machine`.
 - **Prove a fix by the failure it removes,** and isolate a failure in a small probe rather than rerunning a suite on a
   loaded machine.
 - **Measure a change made for speed or memory** in paired runs against the commit before it, and keep it only where
   it helps, as
-  [Measuring a change made for speed or memory](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/verification.md#measuring-a-change-made-for-speed-or-memory)
+  [Measuring a change made for speed or memory](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/verification.md#measuring-a-change-made-for-speed-or-memory)
   sets out.
 - **CI runs on four occasions alone:** the integration run, a push to `candidate` or to a long-term line's branch,
   the nightly run where `dev` moved, and a dispatch, as
-  [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/verification.md#what-ci-runs-and-when)
+  [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/verification.md#what-ci-runs-and-when)
   sets out. A push to `dev` runs nothing there, since its gate ran before the push.
 
-[Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/verification.md) sets this out
+[Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/verification.md) sets this out
 in full, and `dev-workflows-verifying` says how.
 
 ## Writing
 
 Plain, short sentences in US English, one point to a paragraph. Say what a thing is, rather than what it isn't, and
 what holds now, rather than how it came about. State the rule that decides each case rather than a list of today's
-cases. [The writing standard](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/records.md#the-writing-standard)
+cases. [The writing standard](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/records.md#the-writing-standard)
 sets this out in full, and `dev-workflows-documenting` says how.
 
 ## Code
@@ -131,7 +131,7 @@ sets this out in full, and `dev-workflows-documenting` says how.
 - **Never poll a running process continuously,** and propose any work wider than the task before starting it.
 - **Efficiency never lowers a requirement:** every quality, security and verification rule holds.
 
-[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/agents.md#resource-efficiency) sets
+[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/agents.md#resource-efficiency) sets
 this out in full.
 
 ## Parallel work
@@ -140,5 +140,5 @@ this out in full.
 - **A failure outside your change** is recorded and investigated by another agent, in a worktree of its own. It holds
   your work only where it invalidates your change's checks.
 - **Several agents** do the shared work once, each does only its part, and their work lands through an integration
-  branch, as [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/agents.md) sets out and
+  branch, as [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.20/docs/agents.md) sets out and
   `dev-workflows-orchestrating` says how.
