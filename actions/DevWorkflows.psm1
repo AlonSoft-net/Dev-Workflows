@@ -2015,7 +2015,8 @@ function ConvertFrom-ProjectFile {
     - rulesets: the setup command keeps the repository's rulesets as Set-Rulesets defines them, with the names of the
       gate's and the promotion's checks as gateCheck and promotionCheck.
 
-    The result's Enrolled holds where the file enables at least one job.
+    The result's Enrolled holds where the file enables a job the App runs, the watcher or the SDK taker, so the
+    App's installation is to reach the repository.
 
     .PARAMETER Text
     The file's text.
@@ -2145,8 +2146,62 @@ function ConvertFrom-ProjectFile {
         Watcher    = $watcher
         SdkTaker   = $sdkTaker
         Rulesets   = $rulesets
-        Enrolled   = [bool] ($watcher -or $sdkTaker -or $rulesets)
+        Enrolled   = [bool] ($watcher -or $sdkTaker)
     }
+}
+
+function Read-ProjectFile {
+    <#
+    .SYNOPSIS
+    Reads a repository's dev-workflows.json from GitHub: from dev where the repository has that branch, and from its
+    default branch where it doesn't.
+
+    .DESCRIPTION
+    Reads through gh, with the token gh is given, and returns what ConvertFrom-ProjectFile makes of the file, with Ref,
+    the branch it was read from. It returns nothing where that branch holds no dev-workflows.json, and throws where
+    GitHub refuses a call or the file isn't one ConvertFrom-ProjectFile reads.
+
+    .PARAMETER Repository
+    The repository, as owner/name.
+
+    .PARAMETER DefaultBranch
+    The repository's default branch, read from GitHub where it isn't given.
+
+    .EXAMPLE
+    Read-ProjectFile -Repository 'sample-org/sample'
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [string] $DefaultBranch
+    )
+
+    $ref = if ($null -ne (Invoke-GitHubApi -Path "repos/$Repository/branches/dev" -AllowNotFound)) {
+        'dev'
+    }
+    elseif ($DefaultBranch) {
+        $DefaultBranch
+    }
+    else {
+        "$((Invoke-GitHubApi -Path "repos/$Repository").default_branch)"
+    }
+
+    # The contents API answers a folder with the list of its entries, which a single entry leaves unwrapped.
+    $listed = @(Invoke-GitHubApi -Path "repos/$Repository/contents/dev-workflows.json?ref=$([uri]::EscapeDataString($ref))" -AllowNotFound | Where-Object { $null -ne $_ })
+
+    if ($listed.Count -eq 0) {
+        return
+    }
+
+    $file = $listed[0]
+
+    if ($listed.Count -ne 1 -or "$($file.type)" -cne 'file' -or "$($file.path)" -cne 'dev-workflows.json' -or $null -eq $file.PSObject.Properties['content']) {
+        throw "$Repository's dev-workflows.json on $ref isn't a file."
+    }
+
+    $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($file.content)" -replace '\s', ''))).TrimStart([char] 0xFEFF)
+    $project = ConvertFrom-ProjectFile -Text $text -Repository $Repository
+    $project | Add-Member -NotePropertyName Ref -NotePropertyValue $ref -PassThru
 }
 
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
@@ -2154,6 +2209,6 @@ Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubAp
     Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput,
     Get-ReleaseStep, Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult,
     Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine,
-    Test-CIWatcher, ConvertFrom-ProjectFile, Read-ReachPart, Test-BranchPattern, Find-ReachBase, Find-EarlierCheck, Test-InfrastructureFailure, Get-ChangedFile,
+    Test-CIWatcher, ConvertFrom-ProjectFile, Read-ProjectFile, Read-ReachPart, Test-BranchPattern, Find-ReachBase, Find-EarlierCheck, Test-InfrastructureFailure, Get-ChangedFile,
     Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset, Test-PullRequestToDev, Test-DocumentLink,
     Get-DailyVersion, Test-DailyPackage, Test-LineVersion

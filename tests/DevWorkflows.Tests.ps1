@@ -984,6 +984,7 @@ jobs:
         $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }, { "workflow": "canary.yaml", "period": "30m" }], "minutesBudget": 3000 }, "sdkTaker": {}, "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
         $watcherOnly = ConvertFrom-ProjectFile -Repository 'sample-org/watched' -Text '{ "watcher": {} }'
         $nothing = ConvertFrom-ProjectFile -Repository 'sample-org/idle' -Text '{}'
+        $rulesetsOnly = ConvertFrom-ProjectFile -Repository 'sample-org/ruled' -Text '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
 
         if ($full.Repository -cne 'sample-org/sample' -or $full.Owner -cne 'sample-org' -or $full.Name -cne 'sample' -or -not $full.Enrolled) { "the full file read as $($full | ConvertTo-Json -Compress -Depth 4)" }
         if ((($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',') -cne 'ci.yml@1.00:00:00,canary.yaml@00:30:00') { "the schedules read as $(($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',')" }
@@ -993,6 +994,7 @@ jobs:
         if (-not $watcherOnly.Enrolled -or $null -eq $watcherOnly.Watcher -or $watcherOnly.Watcher.Schedules.Count -ne 0 -or $null -ne $watcherOnly.Watcher.MinutesBudget) { "a watcher with no settings read as $($watcherOnly.Watcher | ConvertTo-Json -Compress)" }
         if ($null -ne $watcherOnly.SdkTaker -or $null -ne $watcherOnly.Rulesets) { 'a file naming the watcher alone enabled another job' }
         if ($nothing.Enrolled) { 'a file enabling no job read as enrolled' }
+        if ($rulesetsOnly.Enrolled -or $null -eq $rulesetsOnly.Rulesets) { 'a file enabling the rulesets alone read as enrolled in the App, or without its rulesets' }
 
         $refusals = [ordered]@{
             'not JSON'                  = @('{ watcher', "isn't JSON")
@@ -1020,6 +1022,59 @@ jobs:
                 if (-not $_.Exception.Message.StartsWith("sample-org/sample's dev-workflows.json ") -or -not $_.Exception.Message.Contains($expected)) { "$case was refused as: $($_.Exception.Message)" }
             }
         }
+    }
+
+    'a repository''s dev-workflows.json is read from dev where it has that branch, else from its default branch, and a branch without one reads as nothing' = {
+        $encode = { param([string] $Text) [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Text)) }
+        $global:ProjectFiles = [pscustomobject]@{
+            Branches = @{ 'sample-org/with-dev' = 'dev'; 'sample-org/absent' = 'dev'; 'sample-org/folder' = 'dev' }
+            Defaults = @{ 'sample-org/no-dev' = 'trunk' }
+            Files    = @{
+                'sample-org/with-dev@dev'  = @{ type = 'file'; path = 'dev-workflows.json'; content = (& $encode "$([char] 0xFEFF){ `"watcher`": {} }`n") }
+                'sample-org/no-dev@trunk'  = @{ type = 'file'; path = 'dev-workflows.json'; content = (& $encode '{ "sdkTaker": {} }') }
+                'sample-org/given@main'    = @{ type = 'file'; path = 'dev-workflows.json'; content = (& $encode '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }') }
+                'sample-org/folder@dev'    = @(@{ type = 'file'; path = 'dev-workflows.json/a.json'; name = 'a.json' })
+            }
+            Paths    = [System.Collections.Generic.List[string]]::new()
+        }
+
+        # The gh command, answering the branches, the repositories and the files $global:ProjectFiles holds, and Not Found
+        # for anything else.
+        function global:gh {
+            $path = "$($args[1])"
+            $global:ProjectFiles.Paths.Add($path)
+            $global:LASTEXITCODE = 0
+
+            if ($path -match '^repos/([^/]+/[^/]+)/branches/(.+)$' -and $global:ProjectFiles.Branches[$Matches[1]] -ceq $Matches[2]) { return "{`"name`":`"$($Matches[2])`"}" }
+            if ($path -match '^repos/([^/]+/[^/]+)$' -and $global:ProjectFiles.Defaults.ContainsKey($Matches[1])) { return "{`"default_branch`":`"$($global:ProjectFiles.Defaults[$Matches[1]])`"}" }
+            if ($path -match '^repos/([^/]+/[^/]+)/contents/dev-workflows\.json\?ref=(.+)$' -and $global:ProjectFiles.Files.ContainsKey("$($Matches[1])@$($Matches[2])")) {
+                return ConvertTo-Json -InputObject $global:ProjectFiles.Files["$($Matches[1])@$($Matches[2])"] -Compress -Depth 4
+            }
+
+            $global:LASTEXITCODE = 1
+            'gh: Not Found (HTTP 404)'
+        }
+
+        try {
+            $onDev = Read-ProjectFile -Repository 'sample-org/with-dev'
+            $onDefault = Read-ProjectFile -Repository 'sample-org/no-dev'
+            $given = Read-ProjectFile -Repository 'sample-org/given' -DefaultBranch 'main'
+            $absent = @(Read-ProjectFile -Repository 'sample-org/absent')
+            $folder = try { $null = Read-ProjectFile -Repository 'sample-org/folder'; $null } catch { $_.Exception.Message }
+        }
+        finally {
+            $paths = @($global:ProjectFiles.Paths)
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            Remove-Variable -Name ProjectFiles -Scope Global -ErrorAction SilentlyContinue
+        }
+
+        if ($onDev.Ref -cne 'dev' -or $null -eq $onDev.Watcher -or $onDev.Repository -cne 'sample-org/with-dev') { "a file on dev, after a byte order mark, read as $($onDev | ConvertTo-Json -Compress -Depth 4)" }
+        if ($onDefault.Ref -cne 'trunk' -or $null -eq $onDefault.SdkTaker) { "a file on the default branch of a repository without dev read as $($onDefault | ConvertTo-Json -Compress -Depth 4)" }
+        if ($given.Ref -cne 'main' -or $null -eq $given.Rulesets) { "a file on a default branch given read as $($given | ConvertTo-Json -Compress -Depth 4)" }
+        if ($absent.Count -ne 0) { "a branch without the file read as $($absent | ConvertTo-Json -Compress -Depth 4)" }
+        if ($folder -cne "sample-org/folder's dev-workflows.json on dev isn't a file.") { "a folder of the file's name was read as: $folder" }
+        if ($paths -ccontains 'repos/sample-org/given') { 'the default branch was read from GitHub where it was given' }
+        if (-not ($paths -ccontains 'repos/sample-org/no-dev')) { 'the default branch wasn''t read from GitHub where it wasn''t given' }
     }
 
     'the machine rules install with a record of their release, and a described install changes nothing' = {
