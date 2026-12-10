@@ -1949,12 +1949,17 @@ function Test-Machine {
 function Test-CIWatcher {
     <#
     .SYNOPSIS
-    Checks the CI watcher: that its latest successful run started within the last day.
+    Checks the CI watcher: that its latest successful run started within the last day, and where this machine runs the
+    setup command, that its last run passed within two days.
 
     .DESCRIPTION
-    Reads the latest successful run of the CI watcher's workflow through gh, and returns one result, which
+    Reads the latest successful run of the CI watcher's workflow through gh, and returns its result, which
     Write-CheckResult writes. It holds where that run started within the last day, and fails where it started earlier,
     where the workflow has no successful run, or where its runs can't be read.
+
+    Where SetupRecord exists, as the setup command, Sync-Automation.ps1, writes it on this machine, a second result
+    holds where the command's last run passed and finished within two days, and fails where it failed, naming what
+    failed, where it finished earlier, or where the record can't be read.
 
     .PARAMETER Repository
     The repository the watcher's workflow runs in, as owner/name.
@@ -1962,8 +1967,11 @@ function Test-CIWatcher {
     .PARAMETER Workflow
     The file name of the watcher's workflow.
 
+    .PARAMETER SetupRecord
+    The record of the setup command's last run, last-run.json in ~/.dev-workflows/automation unless given.
+
     .PARAMETER Now
-    The time the run's age is read from.
+    The time the runs' ages are read from.
 
     .EXAMPLE
     Write-CheckResult -Title 'The CI watcher' -Result (Test-CIWatcher)
@@ -1972,31 +1980,63 @@ function Test-CIWatcher {
     param(
         [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository = 'AlonSoft-net/automation',
         [ValidatePattern('^[\w.-]+\.ya?ml$')] [string] $Workflow = 'watch-ci.yml',
+        [string] $SetupRecord = (Join-Path $HOME '.dev-workflows' 'automation' 'last-run.json'),
         [datetimeoffset] $Now = [datetimeoffset]::UtcNow
     )
 
+    & {
+        try {
+            $runs = Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?status=success&per_page=1"
+        }
+        catch {
+            return New-CheckResult -Check 'CI watcher' -Holds $false -Detail "The runs of $Workflow in $Repository couldn't be read: $($_.Exception.Message)"
+        }
+
+        $latest = @($runs.workflow_runs) | Select-Object -First 1
+
+        if (-not $latest) {
+            return New-CheckResult -Check 'CI watcher' -Holds $false -Detail "$Workflow in $Repository has no successful run"
+        }
+
+        $started = [datetimeoffset] $latest.run_started_at
+        $hours = ($Now - $started).TotalHours.ToString('0.0', [cultureinfo]::InvariantCulture)
+        $at = $started.UtcDateTime.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
+
+        if ($started -lt $Now.AddDays(-1)) {
+            return New-CheckResult -Check 'CI watcher' -Holds $false -Detail "Its latest successful run started at $at UTC, $hours hours ago, more than a day: $($latest.html_url)"
+        }
+
+        New-CheckResult -Check 'CI watcher' -Holds $true -Detail "Its latest successful run started at $at UTC, $hours hours ago: $($latest.html_url)"
+    }
+
+    if (-not (Test-Path -LiteralPath $SetupRecord -PathType Leaf)) {
+        return
+    }
+
     try {
-        $runs = Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?status=success&per_page=1"
+        $record = Get-Content -LiteralPath $SetupRecord -Raw | ConvertFrom-Json -AsHashtable
+        $finished = [datetimeoffset]::Parse("$($record['finishedAt'])", [cultureinfo]::InvariantCulture)
+        $passed = $record['passed']
+
+        if ($passed -isnot [bool]) {
+            throw 'its passed isn''t true or false.'
+        }
     }
     catch {
-        return New-CheckResult -Check 'CI watcher' -Holds $false -Detail "The runs of $Workflow in $Repository couldn't be read: $($_.Exception.Message)"
+        return New-CheckResult -Check 'Automation setup' -Holds $false -Detail "Its record $SetupRecord can't be read: $($_.Exception.Message)"
     }
 
-    $latest = @($runs.workflow_runs) | Select-Object -First 1
+    $at = $finished.UtcDateTime.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
 
-    if (-not $latest) {
-        return New-CheckResult -Check 'CI watcher' -Holds $false -Detail "$Workflow in $Repository has no successful run"
+    if (-not $passed) {
+        New-CheckResult -Check 'Automation setup' -Holds $false -Detail "Its last run, finished at $at UTC, failed: $(@($record['problems']) -join ' ')"
     }
-
-    $started = [datetimeoffset] $latest.run_started_at
-    $hours = ($Now - $started).TotalHours.ToString('0.0', [cultureinfo]::InvariantCulture)
-    $at = $started.UtcDateTime.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
-
-    if ($started -lt $Now.AddDays(-1)) {
-        return New-CheckResult -Check 'CI watcher' -Holds $false -Detail "Its latest successful run started at $at UTC, $hours hours ago, more than a day: $($latest.html_url)"
+    elseif ($finished -lt $Now.AddDays(-2)) {
+        New-CheckResult -Check 'Automation setup' -Holds $false -Detail "Its last run finished at $at UTC, more than two days ago, so its daily run stopped: $SetupRecord"
     }
-
-    New-CheckResult -Check 'CI watcher' -Holds $true -Detail "Its latest successful run started at $at UTC, $hours hours ago: $($latest.html_url)"
+    else {
+        New-CheckResult -Check 'Automation setup' -Holds $true -Detail "Its last run passed, finished at $at UTC"
+    }
 }
 
 function ConvertFrom-ProjectFile {

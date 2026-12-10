@@ -1,0 +1,213 @@
+name: Take SDK patches
+run-name: ${{ inputs.reason }}
+
+# Once a day, as GitHub fires its schedule, takes each new patch of the .NET SDK a project pins into the project's dev,
+# through an integration run, in each repository the App is installed in whose dev-workflows.json on dev enables
+# sdkTaker, as Dev Workflows' README's "The SDK taker" sets out. It runs the taker's scripts from the Dev Workflows commit
+# pinned below, which Dev Workflows' setup command writes, so a taker fix goes live when that pin moves. Its answer
+# changes without a commit here, so it runs on its schedule whether or not this repository moved. It runs once the App
+# is set up.
+#
+# Each owner the App is installed on takes three jobs, which hand their work on through the run's artifacts:
+# - Read, with a token that reads the owner's repositories, exports dev's tip of each repository whose take needs a new
+#   commit;
+# - Restore, with no token and no secret, restores each of them with the SDK it takes, running the project's own code,
+#   and keeps the lock files each restore moved;
+# - Take, with a token that writes the owner's repositories and runs no project code, commits the pins and those lock
+#   files in one commit on the integration branch, and lands it once the project's full workflow passes there.
+on:
+  schedule:
+    - cron: '13 21 * * *'
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: Why the run is dispatched, which names the run
+        required: true
+        type: string
+
+# This repository's token reads nothing: the App's tokens reach the projects, and the restore holds no token at all.
+permissions: {}
+
+# A run in progress lands what it started, so the next waits for it rather than cancelling it.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# The Dev Workflows commit whose taker scripts run.
+env:
+  DEV_WORKFLOWS_COMMIT: PINNED_DEV_WORKFLOWS_COMMIT
+
+# Each action is pinned to the commit of the release named in its comment. An owner's job that fails leaves the other
+# owners' jobs running, and its later jobs fail where the artifact they take wasn't kept.
+jobs:
+  owners:
+    name: Owners
+    if: vars.APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      owners: ${{ steps.owners.outputs.owners }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AlonSoft-net/Dev-Workflows
+          ref: ${{ env.DEV_WORKFLOWS_COMMIT }}
+          path: dev-workflows
+          persist-credentials: false
+
+      - name: Read the App's installations
+        id: owners
+        shell: pwsh
+        env:
+          TAKER_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+          TAKER_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: ./dev-workflows/taker/Get-TakerOwner.ps1
+
+  read:
+    name: Read
+    needs: owners
+    if: needs.owners.outputs.owners != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: ${{ fromJSON(needs.owners.outputs.owners) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AlonSoft-net/Dev-Workflows
+          ref: ${{ env.DEV_WORKFLOWS_COMMIT }}
+          path: dev-workflows
+          persist-credentials: false
+
+      - name: Read the owner's repositories
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ matrix.owner }}
+          permission-contents: read
+
+      - name: Export the sources to restore
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TAKER_OWNER: ${{ matrix.owner }}
+          TAKER_APP: ${{ steps.token.outputs.app-slug }}
+        run: >-
+          ./dev-workflows/taker/Export-SdkSource.ps1 -Owner $env:TAKER_OWNER -AppSlug $env:TAKER_APP
+          -OutputPath (Join-Path $env:RUNNER_TEMP 'sources')
+
+      - name: Keep the sources
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-sources-${{ matrix.owner }}
+          path: ${{ runner.temp }}/sources
+          retention-days: 1
+          if-no-files-found: error
+
+  # The restore runs each project's own code, so its job holds no token and no secret.
+  restore:
+    name: Restore
+    needs: [owners, read]
+    if: ${{ !cancelled() && needs.owners.result == 'success' && needs.owners.outputs.owners != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: ${{ fromJSON(needs.owners.outputs.owners) }}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AlonSoft-net/Dev-Workflows
+          ref: ${{ env.DEV_WORKFLOWS_COMMIT }}
+          path: dev-workflows
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-sources-${{ matrix.owner }}
+          path: ${{ runner.temp }}/sources
+
+      - name: Read the SDKs the takes move to
+        id: sdks
+        shell: pwsh
+        run: |
+          $takes = @(Get-Content -Raw -LiteralPath (Join-Path $env:RUNNER_TEMP 'sources' 'takes.json') | ConvertFrom-Json | ForEach-Object { $_ })
+          $versions = @($takes | ForEach-Object { "$($_.version)" } | Sort-Object -Unique)
+          $lines = @("count=$($takes.Count)", 'versions<<EOF') + $versions + @('EOF')
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value $lines
+
+      # Into a folder of the run's own, so no SDK on the runner's image stands in.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.sdks.outputs.count != '0'
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: ${{ steps.sdks.outputs.versions }}
+
+      - name: Restore with the new SDKs
+        shell: pwsh
+        run: >-
+          ./dev-workflows/taker/Restore-SdkLock.ps1 -SourcePath (Join-Path $env:RUNNER_TEMP 'sources')
+          -OutputPath (Join-Path $env:RUNNER_TEMP 'locks')
+
+      - name: Keep the moved lock files
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-locks-${{ matrix.owner }}
+          path: ${{ runner.temp }}/locks
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  take:
+    name: Take
+    needs: [owners, restore]
+    if: ${{ !cancelled() && needs.owners.result == 'success' && needs.owners.outputs.owners != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: ${{ fromJSON(needs.owners.outputs.owners) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AlonSoft-net/Dev-Workflows
+          ref: ${{ env.DEV_WORKFLOWS_COMMIT }}
+          path: dev-workflows
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-locks-${{ matrix.owner }}
+          path: ${{ runner.temp }}/locks
+
+      - name: Write to the owner's repositories
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ matrix.owner }}
+          permission-actions: read
+          permission-contents: write
+
+      - name: Take the SDK patches
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TAKER_OWNER: ${{ matrix.owner }}
+          TAKER_APP: ${{ steps.token.outputs.app-slug }}
+        run: >-
+          ./dev-workflows/taker/Take-Sdk.ps1 -Owner $env:TAKER_OWNER -AppSlug $env:TAKER_APP
+          -RestoredPath (Join-Path $env:RUNNER_TEMP 'locks')

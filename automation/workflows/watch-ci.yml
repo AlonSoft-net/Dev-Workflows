@@ -1,0 +1,112 @@
+name: Watch CI
+run-name: ${{ inputs.reason }}
+
+# Every six hours, as GitHub fires the schedule, reads the CI runs of each repository the App's installations reach
+# whose dev-workflows.json enables the watcher, over a window of 72 hours, and reports each incident once, in an issue in
+# that repository: a failure, an overdue schedule, and in its first run of each UTC day, a month of CI past its minutes
+# budget. A late run catches up through its window. It runs the watcher's scripts from the Dev Workflows commit pinned
+# below, which Dev Workflows' setup command writes, so a watcher fix goes live when that pin moves. A session's start
+# check reads this workflow's latest successful run, and reports one more than a day old.
+on:
+  schedule:
+    - cron: '41 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: Why the run is dispatched, which names the run
+        required: true
+        type: string
+      budgets:
+        description: Count the month's CI minutes against each budget now
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+# A newer run of the same event supersedes the one in progress. Each incident's key is written in the issue that
+# reports it, so the next run reports what a cancelled one didn't, and finds what it did.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The Dev Workflows commit whose watcher scripts run.
+env:
+  DEV_WORKFLOWS_COMMIT: PINNED_DEV_WORKFLOWS_COMMIT
+
+# Each action is pinned to the commit of the release named in its comment. Each owner the App is installed on takes a
+# job of its own, with a token from the App's installation there.
+jobs:
+  owners:
+    name: Owners
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      owners: ${{ steps.owners.outputs.owners }}
+      previous-run-at: ${{ steps.previous.outputs.started-at }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AlonSoft-net/Dev-Workflows
+          ref: ${{ env.DEV_WORKFLOWS_COMMIT }}
+          path: dev-workflows
+          persist-credentials: false
+
+      - name: Read the App's installations
+        id: owners
+        shell: pwsh
+        env:
+          TAKER_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+          TAKER_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: ./dev-workflows/taker/Get-TakerOwner.ps1
+
+      # When the watcher's latest run that passed started, empty where none has, which tells the watcher whether its run
+      # is the first of its UTC day.
+      - name: Read the watcher's previous run
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          started=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/watch-ci.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at // ""')
+          echo "started-at=$started" >> "$GITHUB_OUTPUT"
+
+  watch:
+    name: Watch
+    needs: owners
+    if: needs.owners.outputs.owners != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: ${{ fromJSON(needs.owners.outputs.owners) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AlonSoft-net/Dev-Workflows
+          ref: ${{ env.DEV_WORKFLOWS_COMMIT }}
+          path: dev-workflows
+          persist-credentials: false
+
+      - name: Read the owner's files and runs and write its issues
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ matrix.owner }}
+          permission-actions: read
+          permission-contents: read
+          permission-issues: write
+
+      - name: Watch the runs
+        shell: pwsh
+        env:
+          WATCH_OWNER: ${{ matrix.owner }}
+          WATCH_TOKEN: ${{ steps.token.outputs.token }}
+          PREVIOUS_RUN_AT: ${{ needs.owners.outputs.previous-run-at }}
+          CHECK_BUDGETS: ${{ inputs.budgets }}
+        run: >-
+          ./dev-workflows/watcher/Watch-Runs.ps1 -Owner $env:WATCH_OWNER
+          -PreviousRunAt $env:PREVIOUS_RUN_AT -CheckBudgets:($env:CHECK_BUDGETS -eq 'true')

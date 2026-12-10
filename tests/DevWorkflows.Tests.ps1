@@ -945,7 +945,8 @@ jobs:
         }
 
         $successAgo = { param([double] $Hours) @{ id = 5; status = 'completed'; conclusion = 'success'; run_started_at = $now.AddHours(-$Hours).ToString('o'); html_url = 'https://github.com/owner/automation/actions/runs/5' } }
-        $read = { param([hashtable] $Arguments = @{}) @(Test-CIWatcher -Now $now @Arguments) }
+        $absentRecord = Join-Path $scratch 'no-setup' 'last-run.json'
+        $read = { param([hashtable] $Arguments = @{}) @(Test-CIWatcher -Now $now -SetupRecord $absentRecord @Arguments) }
 
         try {
             $global:WatcherCheck.Runs = @(& $successAgo 23)
@@ -978,6 +979,28 @@ jobs:
 
         $expected = @('repos/AlonSoft-net/automation/actions/workflows/watch-ci.yml/runs?status=success&per_page=1') * 4 + @('repos/sample-org/scheduler/actions/workflows/watch.yml/runs?status=success&per_page=1')
         if (($paths -join ' ') -cne ($expected -join ' ')) { "the watcher's runs were read as $($paths -join ', ')" }
+
+        # The setup command's record, where this machine keeps one, adds a result of its own.
+        $records = Join-Path $scratch 'setup-records'
+        $null = New-Item -ItemType Directory -Force -Path $records
+        $setup = {
+            param([string] $Text)
+            $path = Join-Path $records "$([guid]::NewGuid().ToString('N')).json"
+            [System.IO.File]::WriteAllText($path, $Text)
+            function global:gh { $global:LASTEXITCODE = 0; @{ workflow_runs = @(@{ id = 5; status = 'completed'; conclusion = 'success'; run_started_at = $now.AddHours(-1).ToString('o'); html_url = 'https://github.com/owner/automation/actions/runs/5' }) } | ConvertTo-Json -Depth 5 -Compress }
+            try { $result = @(Test-CIWatcher -Now $now -SetupRecord $path) } finally { Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue }
+            ($result | Select-Object -Skip 1 | ForEach-Object { "$($_.Check):$($_.Holds):$($_.Detail)" }) -join ' | '
+        }
+        $passedRecent = & $setup '{ "finishedAt": "2026-12-10T06:31:00+00:00", "passed": true, "changes": [], "problems": [] }'
+        $failedRecent = & $setup '{ "finishedAt": "2026-12-10T06:31:00+00:00", "passed": false, "changes": [], "problems": ["One thing failed.", "Another did."] }'
+        $passedOld = & $setup '{ "finishedAt": "2026-12-08T06:31:00+00:00", "passed": true, "changes": [], "problems": [] }'
+        $unreadable = & $setup '{ "finishedAt": "yesterday", "passed": true }'
+
+        if ($passedRecent -cne 'Automation setup:True:Its last run passed, finished at 2026-12-10 06:31 UTC') { "a recent setup run that passed read as: $passedRecent" }
+        if ($failedRecent -cne 'Automation setup:False:Its last run, finished at 2026-12-10 06:31 UTC, failed: One thing failed. Another did.') { "a recent setup run that failed read as: $failedRecent" }
+        if ($passedOld -notlike 'Automation setup:False:Its last run finished at 2026-12-08 06:31 UTC, more than two days ago, so its daily run stopped: *') { "a setup run older than two days read as: $passedOld" }
+        if ($unreadable -notlike 'Automation setup:False:Its record * can''t be read: *') { "an unreadable setup record read as: $unreadable" }
+        if (@($recent).Count -ne 1) { "a machine without a setup record had $(@($recent).Count) results" }
     }
 
     'a project''s dev-workflows.json enables the jobs it names with their settings, and a file of any other shape is refused' = {
@@ -1075,6 +1098,250 @@ jobs:
         if ($folder -cne "sample-org/folder's dev-workflows.json on dev isn't a file.") { "a folder of the file's name was read as: $folder" }
         if ($paths -ccontains 'repos/sample-org/given') { 'the default branch was read from GitHub where it was given' }
         if (-not ($paths -ccontains 'repos/sample-org/no-dev')) { 'the default branch wasn''t read from GitHub where it wasn''t given' }
+    }
+
+    'the setup command keeps the App''s installations, the rulesets and the automation repository in step with the projects'' files, and a run with nothing to change changes nothing' = {
+        # GitHub as a PowerShell of its own reads it: gh and the sign-in endpoints answer from the state in the file
+        # SYNC_STATE names, keep what each write changes there, and record each call there, so each run of the command
+        # sees what the runs before it changed. A call with a token other than the App's latest refuses.
+        $fake = @'
+$env:GH_TOKEN = $null
+function Read-SyncState { Get-Content -LiteralPath $env:SYNC_STATE -Raw | ConvertFrom-Json -AsHashtable }
+function Save-SyncState { param($State) [System.IO.File]::WriteAllText($env:SYNC_STATE, ($State | ConvertTo-Json -Depth 20)) }
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $state = Read-SyncState
+    $stdin = @($input) -join "`n"
+
+    if ($args[0] -ceq 'secret') {
+        $state.secrets[$args[2]] = $stdin
+        $state.calls += "SECRET $($args[2]) in $($args[4])"
+        Save-SyncState $state
+        return
+    }
+
+    $path = "$($args[1])"
+    $method = 'GET'
+    for ($index = 2; $index -lt $args.Count; $index++) { if ("$($args[$index])" -ceq '-X') { $method = "$($args[$index + 1])" } }
+    $asApp = [bool] $env:GH_TOKEN
+
+    if ($asApp -and $env:GH_TOKEN -cne $state.access) {
+        $global:LASTEXITCODE = 1
+        return 'gh: Bad credentials (HTTP 401)'
+    }
+
+    $state.calls += "$method $path$(if ($asApp) { ' as the App' })"
+    $body = if ($stdin) { $stdin | ConvertFrom-Json -AsHashtable } else { $null }
+    $firstPage = $path -notmatch '[?&]page=([2-9]|\d\d)'
+    $ref = if ($path -match '[?&]ref=([^&]+)') { [uri]::UnescapeDataString($Matches[1]) } else { '' }
+    $all = @($state.repositories.Values | ForEach-Object { $_ })
+    $answer = $null
+    $status = 404
+
+    switch -Regex ("$method $($path -replace '\?.*$', '')") {
+        '^GET user$' { $answer = @{ login = 'maintainer' }; break }
+        '^GET repos/[^/]+/[^/]+/commits/[0-9a-f]{40}$' { $answer = @{ sha = 'found' }; break }
+        '^GET user/installations$' { if ($asApp) { $answer = @{ total_count = $state.installations.Count; installations = @(if ($firstPage) { $state.installations }) } }; break }
+        '^GET orgs/([^/]+)/repos$' { if (-not $asApp) { $answer = @(if ($firstPage) { $state.repositories[$Matches[1]] }) }; break }
+        '^GET repos/([^/]+/[^/]+)/branches/dev$' { if ($state.branches -ccontains $Matches[1]) { $answer = @{ name = 'dev' } }; break }
+        '^GET repos/([^/]+/[^/]+)/contents/dev-workflows\.json$' {
+            $key = "$($Matches[1])@$ref"
+            if ($state.files.Contains($key)) { $answer = @{ type = 'file'; path = 'dev-workflows.json'; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($state.files[$key])) } }
+            break
+        }
+        '^GET user/installations/(\d+)/repositories$' {
+            if ($asApp) { $held = @($state.installed[$Matches[1]]); $answer = @{ total_count = $held.Count; repositories = @(if ($firstPage) { $all | Where-Object { $held -contains $_.id } }) } }
+            break
+        }
+        '^PUT user/installations/(\d+)/repositories/(\d+)$' { if ($asApp) { $state.installed[$Matches[1]] = @($state.installed[$Matches[1]]) + [long] $Matches[2]; $answer = '' }; break }
+        '^DELETE user/installations/(\d+)/repositories/(\d+)$' {
+            if ($asApp) {
+                $left = @($state.installed[$Matches[1]] | Where-Object { $_ -ne [long] $Matches[2] })
+                if ($left.Count -eq 0) { $status = 422 } else { $state.installed[$Matches[1]] = $left; $answer = '' }
+            }
+            break
+        }
+        '^GET repos/([^/]+/[^/]+)$' { $answer = @{ default_branch = 'main'; owner = @{ type = 'Organization' } }; break }
+        '^GET repos/([^/]+/[^/]+)/rulesets$' { $repository = $Matches[1]; $answer = @(@($state.rulesets[$repository]) | Where-Object { $_ } | ForEach-Object { @{ id = $_.id; name = $_.body.name; source_type = 'Repository'; source = $repository } }); break }
+        '^GET repos/([^/]+/[^/]+)/rulesets/(\d+)$' { $held = @($state.rulesets[$Matches[1]]) | Where-Object { $_ -and $_.id -eq [long] $Matches[2] }; if ($held) { $answer = $held.body }; break }
+        '^POST repos/([^/]+/[^/]+)/rulesets$' { $state.nextRuleset++; $state.rulesets[$Matches[1]] = @(@($state.rulesets[$Matches[1]]) | Where-Object { $_ }) + @{ id = $state.nextRuleset; body = $body }; $answer = @{ id = $state.nextRuleset }; break }
+        '^PUT repos/([^/]+/[^/]+)/rulesets/(\d+)$' { $answer = @{ id = [long] $Matches[2] }; break }
+        '^GET repos/[^/]+/[^/]+/contents/(\.github/workflows/.+)$' { if ($state.workflows.Contains($Matches[1])) { $answer = $state.workflows[$Matches[1]] }; break }
+        '^PUT repos/[^/]+/[^/]+/contents/(\.github/workflows/.+)$' { $state.written++; $state.workflows[$Matches[1]] = @{ content = $body.content; sha = "workflow-$($state.written)" }; $answer = @{ content = @{ sha = "workflow-$($state.written)" } }; break }
+        '^GET repos/[^/]+/[^/]+/actions/variables/(\w+)$' { if ($state.variables.Contains($Matches[1])) { $answer = @{ name = $Matches[1]; value = $state.variables[$Matches[1]] } }; break }
+        '^POST repos/[^/]+/[^/]+/actions/variables$' { $state.variables[$body.name] = $body.value; $answer = ''; break }
+        '^PATCH repos/[^/]+/[^/]+/actions/variables/(\w+)$' { $state.variables[$Matches[1]] = $body.value; $answer = ''; break }
+        '^GET repos/[^/]+/[^/]+/actions/secrets/(\w+)$' { if ($state.secrets.Contains($Matches[1])) { $answer = @{ name = $Matches[1] } }; break }
+    }
+
+    Save-SyncState $state
+
+    if ($null -eq $answer) {
+        $global:LASTEXITCODE = 1
+        return "gh: the stand-in refused $method $path (HTTP $status)"
+    }
+
+    if ($answer -is [string]) { return $answer }
+    ConvertTo-Json -InputObject $answer -Depth 20 -Compress
+}
+function global:Invoke-RestMethod {
+    param([string] $Method = 'GET', [string] $Uri, [hashtable] $Headers, [hashtable] $Body)
+    $state = Read-SyncState
+    $state.calls += "SIGN-IN $Method $Uri$(if ($Body -and $Body['grant_type']) { " $($Body['grant_type'])" })"
+
+    try {
+        if ($Uri -ceq 'https://web.example/login/device/code' -and $Body['client_id'] -ceq 'Iv-sample') {
+            return [pscustomobject]@{ device_code = 'device-1'; user_code = 'ABCD-1234'; verification_uri = 'https://github.com/login/device'; expires_in = 900; interval = 0 }
+        }
+
+        if ($Uri -ceq 'https://web.example/login/oauth/access_token' -and $Body['client_id'] -ceq 'Iv-sample') {
+            if ($Body['grant_type'] -ceq 'urn:ietf:params:oauth:grant-type:device_code' -and $Body['device_code'] -ceq 'device-1') {
+                if ($state.pending -gt 0) { $state.pending--; return [pscustomobject]@{ error = 'authorization_pending' } }
+            }
+            elseif ($Body['grant_type'] -ceq 'refresh_token') {
+                if ($Body['refresh_token'] -cne $state.refresh) { return [pscustomobject]@{ error = 'bad_refresh_token' } }
+            }
+            else {
+                throw "The stand-in can't sign in with $($Body | ConvertTo-Json -Compress)"
+            }
+
+            $state.issued++
+            $state.access = "user-token-$($state.issued)"
+            $state.refresh = "refresh-token-$($state.issued)"
+            return [pscustomobject]@{ access_token = $state.access; refresh_token = $state.refresh; expires_in = 28800 }
+        }
+
+        if ($Uri -ceq 'https://api.example/app' -and $Headers['Authorization'] -like 'Bearer *.*.*') {
+            return [pscustomobject]@{ client_id = 'Iv-sample' }
+        }
+
+        throw "The stand-in has no answer for $Method $Uri"
+    }
+    finally {
+        Save-SyncState $state
+    }
+}
+'@
+        $directory = Join-Path $scratch 'sync'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        $statePath = Join-Path $directory 'state.json'
+        $tokenPath = Join-Path $directory 'automation' 'Iv-sample.token'
+        $keyPath = Join-Path $directory 'app.private-key.pem'
+        $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+        $pem = $rsa.ExportRSAPrivateKeyPem()
+        $rsa.Dispose()
+        [System.IO.File]::WriteAllText($keyPath, $pem)
+        $repository = { param([long] $Id, [string] $Name, [string] $Owner = 'sample-org', [switch] $Archived) @{ id = $Id; full_name = "$Owner/$Name"; name = $Name; default_branch = 'main'; archived = [bool] $Archived; owner = @{ login = $Owner } } }
+        $state = @{
+            installations = @(
+                @{ id = 11; app_id = 77; account = @{ login = 'sample-org'; type = 'Organization' }; repository_selection = 'selected'; suspended_at = $null }
+                @{ id = 12; app_id = 77; account = @{ login = 'other-org'; type = 'Organization' }; repository_selection = 'all'; suspended_at = $null }
+            )
+            installed     = @{ '11' = @(1, 2, 3) }
+            repositories  = @{
+                'sample-org' = @((& $repository 1 'Kept.App'), (& $repository 2 'Dropped.App'), (& $repository 3 'Unread.App'), (& $repository 4 'New.App'), (& $repository 5 'Bare.App'), (& $repository 6 'Ruled.App'), (& $repository 7 'Old.App' -Archived))
+                'other-org'  = @((& $repository 8 'Wide.App' -Owner 'other-org'))
+            }
+            branches      = @('sample-org/Kept.App', 'sample-org/Dropped.App', 'sample-org/Unread.App', 'sample-org/New.App', 'other-org/Wide.App')
+            files         = @{
+                'sample-org/Kept.App@dev'     = '{ "watcher": {} }'
+                'sample-org/Unread.App@dev'   = '{ "watcher": { "period": "1d" } }'
+                'sample-org/New.App@dev'      = '{ "watcher": {} }'
+                'sample-org/Ruled.App@main'   = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+                'sample-org/Old.App@main'     = '{ "watcher": {} }'
+                'other-org/Wide.App@dev'      = '{ "sdkTaker": {} }'
+            }
+            rulesets      = @{}
+            nextRuleset   = 900
+            workflows     = @{}
+            written       = 0
+            variables     = @{}
+            secrets       = @{}
+            calls         = @()
+            pending       = 1
+            issued        = 0
+            access        = ''
+            refresh       = ''
+        }
+        [System.IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json -Depth 20))
+        $command = Join-Path $root 'commands' 'Sync-Automation.ps1'
+        $readState = { Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json -AsHashtable }
+        $sync = {
+            param([string] $Switches)
+            $before = @((& $readState).calls).Count
+            $log = @(& $pwsh -NoProfile -NonInteractive -Command "$fake`n& '$command' -Repository sample-org/automation -ClientId Iv-sample -TokenPath '$tokenPath' -ApiUri https://api.example -WebUri https://web.example $Switches; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            $calls = @(@((& $readState).calls) | Select-Object -Skip $before)
+            [pscustomobject]@{ Text = $log -join "`n"; Code = $code; Calls = $calls; Writes = @($calls | Where-Object { $_ -match '^(PUT|POST|PATCH|DELETE|SECRET) ' }) }
+        }
+        $saved = $env:SYNC_STATE
+        $env:SYNC_STATE = $statePath
+        $commit = (& git -C $root rev-parse HEAD) -join ''
+        $lastRun = Join-Path $directory 'automation' 'last-run.json'
+
+        try {
+            $described = & $sync "-PrivateKeyPath '$keyPath' -WhatIf$(if ($IsWindows) { ' -Register' })"
+            $keptAfterDescribed = Test-Path -LiteralPath $tokenPath
+            $keyAfterDescribed = Test-Path -LiteralPath $keyPath
+            $recordAfterDescribed = Test-Path -LiteralPath $lastRun
+            $applied = & $sync "-PrivateKeyPath '$keyPath'"
+            $afterApplied = & $readState
+            $appliedRecord = if (Test-Path -LiteralPath $lastRun) { Get-Content -LiteralPath $lastRun -Raw | ConvertFrom-Json } else { $null }
+            $tokenText = if (Test-Path -LiteralPath $tokenPath) { [System.IO.File]::ReadAllText($tokenPath) } else { '' }
+            $tokenMode = if ($IsWindows -or -not (Test-Path -LiteralPath $tokenPath)) { $null } else { "$((Get-Item -LiteralPath $tokenPath).UnixFileMode)" }
+            $again = & $sync '-Unattended'
+            $againRecord = if (Test-Path -LiteralPath $lastRun) { Get-Content -LiteralPath $lastRun -Raw | ConvertFrom-Json } else { $null }
+            Remove-Item -LiteralPath $tokenPath -ErrorAction SilentlyContinue
+            $signedOut = & $sync '-Unattended'
+            $registerElsewhere = if ($IsWindows) { $null } else { & $sync '-Register' }
+        }
+        finally {
+            $env:SYNC_STATE = $saved
+        }
+
+        $unread = "Failed: sample-org/Unread.App's dev-workflows.json gives watcher period, where it takes schedules and minutesBudget."
+
+        # The described run signs in and keeps the sign-in, and changes nothing else.
+        if ($described.Writes.Count -gt 0) { "the described run wrote: $($described.Writes -join ', ')" }
+        if (-not $described.Text.Contains('Sign in to the App as the maintainer: open https://github.com/login/device and enter the code ABCD-1234.')) { "the described run didn't show the sign-in's code: $($described.Text)" }
+        foreach ($action in 'Add sample-org/New.App', 'Remove sample-org/Dropped.App', 'Write .github/workflows/take-sdk.yml', 'Write .github/workflows/watch-ci.yml', 'Create the variable APP_CLIENT_ID', 'Set the secret APP_PRIVATE_KEY') {
+            if (-not $described.Text.Contains($action)) { "the described run didn't describe '$action': $($described.Text)" }
+        }
+        if ($IsWindows -and -not $described.Text.Contains('Register a daily run at 06:30')) { "the described run didn't describe registering the daily run: $($described.Text)" }
+        if (-not $keptAfterDescribed -or -not $keyAfterDescribed -or $recordAfterDescribed) { "after the described run, the sign-in was kept: $keptAfterDescribed, the key was kept: $keyAfterDescribed, a record was written: $recordAfterDescribed" }
+
+        # The applied run refreshes the kept sign-in, enrolls and removes as the files say, and sets the rest up.
+        if ($applied.Code -ne 1 -or -not $applied.Text.Contains($unread)) { "the applied run didn't fail on the file it couldn't read alone, ending with $($applied.Code): $($applied.Text)" }
+        if (@($applied.Calls | Where-Object { $_ -like 'SIGN-IN * https://web.example/login/device/code*' }).Count -gt 0) { 'the applied run signed in afresh where it kept a sign-in' }
+        if ((@($afterApplied.installed['11'] | Sort-Object) -join ',') -cne '1,3,4') { "the installation holds $(@($afterApplied.installed['11'] | Sort-Object) -join ','), where it should hold the repositories enabling a job of the App and the one whose file wasn't read" }
+        if (@($afterApplied.rulesets['sample-org/Ruled.App']).Count -ne 6) { "$(@($afterApplied.rulesets['sample-org/Ruled.App']).Count) rulesets were made for the repository whose file names its checks" }
+        if (@($afterApplied.rulesets.Keys).Count -ne 1) { "rulesets were made for $(@($afterApplied.rulesets.Keys) -join ', ')" }
+        foreach ($name in 'take-sdk.yml', 'watch-ci.yml') {
+            $held = $afterApplied.workflows[".github/workflows/$name"]
+            $text = if ($held) { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($held.content)) } else { '' }
+            $template = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' $name)).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $commit)
+            if ($text -cne $template) { "$name wasn't written as its template pinned to $commit" }
+        }
+        if ($afterApplied.variables['APP_CLIENT_ID'] -cne 'Iv-sample') { "APP_CLIENT_ID holds '$($afterApplied.variables['APP_CLIENT_ID'])'" }
+        if ($afterApplied.secrets['APP_PRIVATE_KEY'].Trim() -cne $pem.Trim()) { 'APP_PRIVATE_KEY doesn''t hold the App''s key' }
+        if (Test-Path -LiteralPath $keyPath) { 'the key''s file was kept after it was stored' }
+        if (-not $applied.Text.Contains("The App's installation on other-org reaches every repository there, so the command leaves it.")) { "an installation on every repository wasn't named: $($applied.Text)" }
+        if (@($applied.Calls | Where-Object { $_ -match 'Old\.App' }).Count -gt 0) { 'the archived repository was read' }
+        if (@($applied.Calls | Where-Object { ($_ -match '^\w+ user/installations') -xor ($_ -like '* as the App') }).Count -gt 0) { "a call took the wrong sign-in: $(@($applied.Calls | Where-Object { ($_ -match '^\w+ user/installations') -xor ($_ -like '* as the App') }) -join ', ')" }
+        if ($null -eq $appliedRecord) { "the applied run wrote no record: $($applied.Text)" }
+        elseif ($appliedRecord.passed -or @($appliedRecord.changes).Count -ne 12 -or @($appliedRecord.problems).Count -ne 1) { "the applied run's record read as $($appliedRecord | ConvertTo-Json -Compress)" }
+        if ($tokenText.Contains('refresh-token-')) { if ($IsWindows) { 'the kept sign-in wasn''t protected' } }
+        if ($null -ne $tokenMode -and $tokenMode -cne 'UserRead, UserWrite') { "the kept sign-in's file mode is $tokenMode" }
+
+        # A run with nothing to change changes nothing, and says so.
+        if ($again.Writes.Count -gt 0) { "the run with nothing to change wrote: $($again.Writes -join ', ')" }
+        if ($again.Code -ne 1 -or -not $again.Text.Contains('Changed nothing.') -or -not $again.Text.Contains($unread)) { "the run with nothing to change read as $($again.Code): $($again.Text)" }
+        if ($null -eq $againRecord -or @($againRecord.changes).Count -ne 0) { "the run with nothing to change recorded changes: $($againRecord.changes -join ', ')" }
+
+        # An unattended run with no sign-in to refresh fails, naming the command to run, and asks for no sign-in.
+        if ($signedOut.Code -ne 1 -or -not $signedOut.Text.Contains("can't be refreshed. Run the command once without -Unattended to sign in.")) { "the unattended run without a sign-in read as $($signedOut.Code): $($signedOut.Text)" }
+        if ($signedOut.Writes.Count -gt 0 -or @($signedOut.Calls | Where-Object { $_ -like '*login/device/code*' }).Count -gt 0) { "the unattended run without a sign-in wrote or signed in: $($signedOut.Calls -join ', ')" }
+        if ($null -ne $registerElsewhere -and -not $registerElsewhere.Text.Contains('Registering the daily run takes Windows'' Task Scheduler')) { "registering off Windows wasn't refused: $($registerElsewhere.Text)" }
     }
 
     'the machine rules install with a record of their release, and a described install changes nothing' = {
