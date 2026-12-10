@@ -23,9 +23,11 @@ The maintainer runs it, as an owner of each account the App is installed on, fro
    named.
 4. Holds the rulesets of each repository whose file names its checks to the definitions, through Set-Rulesets.ps1
    -Apply, with the App as the SDK taker's where the file enables sdkTaker.
-5. Keeps the automation repository: its workflows are the templates in automation/workflows, pinned to this checkout's
-   commit, which has to be on GitHub; its variable APP_CLIENT_ID holds ClientId; and with PrivateKeyPath, its secret
-   APP_PRIVATE_KEY holds the App's private key, checked against the App, and the key's file is deleted.
+5. Keeps the automation repository: its workflows are the templates in automation/workflows of the Dev Workflows commit
+   they pin, read from GitHub at that commit and pinned to it; its variable APP_CLIENT_ID holds ClientId; and with
+   PrivateKeyPath, its secret APP_PRIVATE_KEY holds the App's private key, checked against the App, and the key's file
+   is deleted. The pin is the commit Commit names, or else the one the automation repository's workflows pin, or else,
+   on a first run, this checkout's commit. Each has to be on GitHub, where the workflows check it out.
 
 Each change goes through ShouldProcess, so -WhatIf describes it. -WhatIf still signs in, and keeps the token a refresh
 returns, since a refresh spends the token it replaces. A run that finds everything in step changes nothing, and says
@@ -37,6 +39,10 @@ The automation repository, as owner/name, whose workflows run the watcher and th
 
 .PARAMETER ClientId
 The App's client ID.
+
+.PARAMETER Commit
+The Dev Workflows commit the automation repository's workflows are to run the watcher's and the taker's scripts from,
+which moves the pin, so a fix goes live.
 
 .PARAMETER PrivateKeyPath
 The path of a private key of the App, as GitHub downloads it, to keep as the automation repository's secret.
@@ -68,6 +74,7 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Sync-Automatio
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
     [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+$')] [string] $ClientId,
+    [ValidatePattern('^[0-9a-f]{40}$')] [string] $Commit,
     [string] $PrivateKeyPath,
     [string] $TokenPath,
     [switch] $Unattended,
@@ -262,13 +269,6 @@ if ($Register) {
 try {
     $maintainer = "$((Invoke-GitHubApi -Path 'user').login)"
 
-    # The commit the automation's workflows run Dev Workflows' scripts from, which they check out from GitHub.
-    $commit = (& git -C $root rev-parse HEAD 2>&1) -join ''
-
-    if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') {
-        throw "The checkout at $root has no commit git can read: $commit"
-    }
-
     $origin = (& git -C $root remote get-url origin 2>&1) -join ''
 
     if ($LASTEXITCODE -ne 0 -or $origin -notmatch 'github\.com[:/]([\w.-]+/[\w.-]+?)(\.git)?/?$') {
@@ -277,8 +277,35 @@ try {
 
     $devWorkflows = $Matches[1]
 
-    if ($null -eq (Invoke-GitHubApi -Path "repos/$devWorkflows/commits/$commit" -AllowNotFound)) {
-        throw "This checkout's commit $commit isn't on GitHub's $devWorkflows, so the automation's workflows couldn't check it out. Run the command from a released checkout."
+    # The commit the automation's workflows run Dev Workflows' scripts from, which they check out from GitHub: the one
+    # given, else the one they pin, else this checkout's.
+    $pin = $Commit
+    $pinnedBy = 'the commit given'
+
+    if (-not $pin) {
+        foreach ($held in @(Invoke-GitHubApi -Path "repos/$Repository/contents/.github/workflows" -AllowNotFound | Where-Object { $null -ne $_ -and "$($_.name)" -match '\.ya?ml$' } | Sort-Object -Property name)) {
+            $file = Invoke-GitHubApi -Path "repos/$Repository/contents/$($held.path)"
+            $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($file.content)" -replace '\s', '')))
+
+            if ($text -match '(?m)^\s*DEV_WORKFLOWS_COMMIT:\s*([0-9a-f]{40})\s*$') {
+                $pin = $Matches[1]
+                $pinnedBy = "the commit $($held.path) pins"
+                break
+            }
+        }
+    }
+
+    if (-not $pin) {
+        $pin = (& git -C $root rev-parse HEAD 2>&1) -join ''
+        $pinnedBy = 'this checkout''s commit'
+
+        if ($LASTEXITCODE -ne 0 -or $pin -notmatch '^[0-9a-f]{40}$') {
+            throw "The checkout at $root has no commit git can read: $pin"
+        }
+    }
+
+    if ($null -eq (Invoke-GitHubApi -Path "repos/$devWorkflows/commits/$pin" -AllowNotFound)) {
+        throw "$pinnedBy, $pin, isn't on GitHub's $devWorkflows, so the automation's workflows couldn't check it out."
     }
 
     $script:userToken = Get-UserAccessToken
@@ -368,27 +395,35 @@ try {
             }
         }
 
-        if ($code -ne 0) {
+        # A described run's rulesets differ until they're applied, as Set-Rulesets names each.
+        if ($code -ne 0 -and -not $WhatIfPreference) {
             $problems.Add("$($project.Repository)'s rulesets differ from the definitions where -Apply can't change them, as Set-Rulesets named above.")
         }
     }
 
     $target = "the automation repository $Repository"
 
-    foreach ($template in @(Get-ChildItem -LiteralPath (Join-Path $root 'automation' 'workflows') -Filter '*.yml' | Sort-Object Name)) {
-        $text = [System.IO.File]::ReadAllText($template.FullName).Replace("`r`n", "`n").Replace('PINNED_DEV_WORKFLOWS_COMMIT', $commit)
-        $path = ".github/workflows/$($template.Name)"
+    $templates = @(Invoke-GitHubApi -Path "repos/$devWorkflows/contents/automation/workflows?ref=$pin" | Where-Object { $null -ne $_ -and "$($_.type)" -ceq 'file' -and "$($_.name)" -match '\.ya?ml$' } | Sort-Object -Property name)
+
+    if ($templates.Count -eq 0) {
+        throw "Dev Workflows' commit $pin holds no workflow templates in automation/workflows."
+    }
+
+    foreach ($template in $templates) {
+        $source = Invoke-GitHubApi -Path "repos/$devWorkflows/contents/$($template.path)?ref=$pin"
+        $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($source.content)" -replace '\s', ''))).Replace("`r`n", "`n").Replace('PINNED_DEV_WORKFLOWS_COMMIT', $pin)
+        $path = ".github/workflows/$($template.name)"
         $held = Invoke-GitHubApi -Path "repos/$Repository/contents/$path" -AllowNotFound
         $heldText = if ($null -ne $held) { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($held.content)" -replace '\s', ''))) } else { $null }
 
         if ($heldText -cne $text) {
-            $body = @{ message = "ci: run Dev Workflows at $($commit.Substring(0, 7))"; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)) }
+            $body = @{ message = "ci: run Dev Workflows at $($pin.Substring(0, 7))"; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)) }
 
             if ($null -ne $held) {
                 $body['sha'] = $held.sha
             }
 
-            Invoke-Change -Target $target -Action "Write $path at Dev Workflows' $($commit.Substring(0, 7))" -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/contents/$path" -Method PUT -Body $body }
+            Invoke-Change -Target $target -Action "Write $path at Dev Workflows' $($pin.Substring(0, 7))" -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/contents/$path" -Method PUT -Body $body }
         }
     }
 

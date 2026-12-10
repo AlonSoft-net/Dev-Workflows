@@ -1166,7 +1166,10 @@ function global:gh {
         '^GET repos/([^/]+/[^/]+)/rulesets/(\d+)$' { $held = @($state.rulesets[$Matches[1]]) | Where-Object { $_ -and $_.id -eq [long] $Matches[2] }; if ($held) { $answer = $held.body }; break }
         '^POST repos/([^/]+/[^/]+)/rulesets$' { $state.nextRuleset++; $state.rulesets[$Matches[1]] = @(@($state.rulesets[$Matches[1]]) | Where-Object { $_ }) + @{ id = $state.nextRuleset; body = $body }; $answer = @{ id = $state.nextRuleset }; break }
         '^PUT repos/([^/]+/[^/]+)/rulesets/(\d+)$' { $answer = @{ id = [long] $Matches[2] }; break }
+        '^GET repos/[^/]+/[^/]+/contents/\.github/workflows$' { if ($state.workflows.Count -gt 0) { $answer = @($state.workflows.Keys | Sort-Object | ForEach-Object { @{ name = $_.Split('/')[-1]; path = $_; type = 'file' } }) }; break }
         '^GET repos/[^/]+/[^/]+/contents/(\.github/workflows/.+)$' { if ($state.workflows.Contains($Matches[1])) { $answer = $state.workflows[$Matches[1]] }; break }
+        '^GET repos/[^/]+/[^/]+/contents/automation/workflows$' { if ($ref -match '^[0-9a-f]{40}$') { $answer = @($state.templates.Keys | Sort-Object | ForEach-Object { @{ name = $_; path = "automation/workflows/$_"; type = 'file' } }) }; break }
+        '^GET repos/[^/]+/[^/]+/contents/automation/workflows/([^/]+)$' { $name = $Matches[1]; if ($ref -match '^[0-9a-f]{40}$' -and $state.templates.Contains($name)) { $answer = @{ content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($state.templates[$name])) } }; break }
         '^PUT repos/[^/]+/[^/]+/contents/(\.github/workflows/.+)$' { $state.written++; $state.workflows[$Matches[1]] = @{ content = $body.content; sha = "workflow-$($state.written)" }; $answer = @{ content = @{ sha = "workflow-$($state.written)" } }; break }
         '^GET repos/[^/]+/[^/]+/actions/variables/(\w+)$' { if ($state.variables.Contains($Matches[1])) { $answer = @{ name = $Matches[1]; value = $state.variables[$Matches[1]] } }; break }
         '^POST repos/[^/]+/[^/]+/actions/variables$' { $state.variables[$body.name] = $body.value; $answer = ''; break }
@@ -1254,6 +1257,7 @@ function global:Invoke-RestMethod {
             rulesets      = @{}
             nextRuleset   = 900
             workflows     = @{}
+            templates     = @{ 'take-sdk.yml' = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'take-sdk.yml')); 'watch-ci.yml' = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'watch-ci.yml')) }
             written       = 0
             variables     = @{}
             secrets       = @{}
@@ -1291,6 +1295,11 @@ function global:Invoke-RestMethod {
             $tokenMode = if ($IsWindows -or -not (Test-Path -LiteralPath $tokenPath)) { $null } else { "$((Get-Item -LiteralPath $tokenPath).UnixFileMode)" }
             $again = & $sync '-Unattended'
             $againRecord = if (Test-Path -LiteralPath $lastRun) { Get-Content -LiteralPath $lastRun -Raw | ConvertFrom-Json } else { $null }
+            $other = 'abcdef0123456789abcdef0123456789abcdef01'
+            $moved = & $sync "-Unattended -Commit $other"
+            $afterMoved = & $readState
+            $kept = & $sync '-Unattended'
+            $afterKept = & $readState
             Remove-Item -LiteralPath $tokenPath -ErrorAction SilentlyContinue
             $signedOut = & $sync '-Unattended'
             $registerElsewhere = if ($IsWindows) { $null } else { & $sync '-Register' }
@@ -1307,6 +1316,7 @@ function global:Invoke-RestMethod {
         foreach ($action in 'Add sample-org/New.App', 'Remove sample-org/Dropped.App', 'Write .github/workflows/take-sdk.yml', 'Write .github/workflows/watch-ci.yml', 'Create the variable APP_CLIENT_ID', 'Set the secret APP_PRIVATE_KEY') {
             if (-not $described.Text.Contains($action)) { "the described run didn't describe '$action': $($described.Text)" }
         }
+        if ((@($described.Text -split "`n" | Where-Object { $_ -like 'Failed: *' }) -join ' | ') -cne $unread) { "the described run failed for more than the file it couldn't read: $(@($described.Text -split "`n" | Where-Object { $_ -like 'Failed: *' }) -join ' | ')" }
         if ($IsWindows -and -not $described.Text.Contains('Register a daily run at 06:30')) { "the described run didn't describe registering the daily run: $($described.Text)" }
         if (-not $keptAfterDescribed -or -not $keyAfterDescribed -or $recordAfterDescribed) { "after the described run, the sign-in was kept: $keptAfterDescribed, the key was kept: $keyAfterDescribed, a record was written: $recordAfterDescribed" }
 
@@ -1337,6 +1347,16 @@ function global:Invoke-RestMethod {
         if ($again.Writes.Count -gt 0) { "the run with nothing to change wrote: $($again.Writes -join ', ')" }
         if ($again.Code -ne 1 -or -not $again.Text.Contains('Changed nothing.') -or -not $again.Text.Contains($unread)) { "the run with nothing to change read as $($again.Code): $($again.Text)" }
         if ($null -eq $againRecord -or @($againRecord.changes).Count -ne 0) { "the run with nothing to change recorded changes: $($againRecord.changes -join ', ')" }
+
+        # A run given a commit moves the workflows' pin to it, and a later run keeps the pin.
+        $pinned = { param($State, $Name) $held = $State.workflows[".github/workflows/$Name"]; if ($held) { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($held.content)) } else { '' } }
+        if (($moved.Writes -join ',') -cne 'PUT repos/sample-org/automation/contents/.github/workflows/take-sdk.yml,PUT repos/sample-org/automation/contents/.github/workflows/watch-ci.yml') { "the run given a commit wrote: $($moved.Writes -join ', ')" }
+        foreach ($name in 'take-sdk.yml', 'watch-ci.yml') {
+            $template = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' $name)).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $other)
+            if ((& $pinned $afterMoved $name) -cne $template) { "the run given a commit didn't pin $name to it" }
+            if ((& $pinned $afterKept $name) -cne $template) { "the run after it didn't keep $name's pin" }
+        }
+        if ($kept.Writes.Count -gt 0) { "the run after the pin moved wrote: $($kept.Writes -join ', ')" }
 
         # An unattended run with no sign-in to refresh fails, naming the command to run, and asks for no sign-in.
         if ($signedOut.Code -ne 1 -or -not $signedOut.Text.Contains("can't be refreshed. Run the command once without -Unattended to sign in.")) { "the unattended run without a sign-in read as $($signedOut.Code): $($signedOut.Text)" }
