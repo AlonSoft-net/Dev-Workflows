@@ -570,7 +570,7 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   the commands, the CI watcher and the SDK taker. A link into Dev-Workflows at the release being made is checked as a
   relative one is, and the instructions link into Dev-Workflows at that release alone, since they're read where
   they're installed. It's both its fast and its full gate. Its parts, `Documents`, `Modules`, `Actions`, `Commands`,
-  `Watcher` and `Taker`, each run alone with `-Part`, and `ci.yml` runs them all on each occasion CI runs, the nightly
-  run only where `dev` moved since they last passed on it.
+  `Watcher` and `Taker`, each run alone with `-Part`, and `ci.yml` runs them all on each occasion CI runs, through
+  `checks.yml`: the nightly run only where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
 - **It publishes no package,** so a release is its tag alone. Its `promotion.yml` and `release.yml` run the checks
   from the commit they check.

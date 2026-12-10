@@ -226,6 +226,14 @@ that checks another branch, as a nightly run checks `dev`, gives `actions/reach`
 action records that commit with the run, so the next run counts from the commit the last passing run checked rather
 than from the commit GitHub gave it.
 
+A scheduled run that checks another branch takes its checks from that branch. The checks are a workflow of their own,
+called with `workflow_call` and given the commit they check. The default branch's workflow calls them from its own
+commit on every other occasion, and at the branch on the schedule, as
+`uses: <owner>/<repo>/.github/workflows/<checks>.yml@dev`. So the jobs that check `dev` and the code they run come
+from the same commit, and a change to the checks, such as a part of the build renamed, reaches the nightly run before
+it's released. The default branch's workflow keeps what decides whether the run checks anything, and the status the
+rulesets require.
+
 A scheduled run's checks are reported on the commit GitHub gave it, too, so a nightly run that failed on `dev` shows
 a failed check on `main`'s tip, the commit last released. The mark blocks nothing, since no ruleset requires a
 scheduled run's checks, and the issue [the nightly run](#the-nightly-run) files names the commit of `dev` that failed.

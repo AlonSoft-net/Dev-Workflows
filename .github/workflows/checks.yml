@@ -1,0 +1,85 @@
+name: Checks
+
+# The gate's checks of one commit, which ci.yml calls: from its own commit on each occasion it checks that commit, and
+# on the nightly run from dev, so the jobs that check dev and the code they run come from the same commit. On the
+# nightly run it also files each job that failed as an issue labeled nightly, or adds the night to the issue open for
+# it, with dev's actions.
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit the checks check
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  documents:
+    name: Documents
+    runs-on: ubuntu-24.04
+    steps:
+      # The check reads each link at a tag or a commit from the history, so the checkout holds all of it, tags included.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+
+      - name: Check the documents
+        shell: pwsh
+        run: ./build.ps1 -Part Documents
+
+  module:
+    name: Modules, actions and commands
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+
+      - name: Run the cases of the modules, actions and commands
+        shell: pwsh
+        run: ./build.ps1 -Part Modules,Actions,Commands
+
+  watcher:
+    name: Watcher
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+
+      - name: Run the watcher's cases
+        shell: pwsh
+        run: ./build.ps1 -Part Watcher
+
+  taker:
+    name: Taker
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+
+      - name: Run the taker's cases
+        shell: pwsh
+        run: ./build.ps1 -Part Taker
+
+  nightly:
+    name: Nightly issues
+    needs: [documents, module, watcher, taker]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+
+      - uses: ./actions/nightly-issues
+        with:
+          results: ${{ toJSON(needs) }}
+          commit: ${{ inputs.commit }}
