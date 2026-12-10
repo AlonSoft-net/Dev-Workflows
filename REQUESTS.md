@@ -12,8 +12,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   `-Exclude` doesn't name. In a project's own checkout, it reads an agent's worktree that `.git/info/exclude` ignores,
   such as one under `.claude/worktrees/`, and counts that worktree's documents beside the project's: a stale
   worktree's broken link fails the project's documents check. The check reads the documents git tracks, and the
-  untracked ones it doesn't ignore, so it reads what a commit of the checkout would hold. Meanwhile a project adds the
-  folder to its `-Exclude`.
+  untracked ones it doesn't ignore, so it reads what a commit of the checkout would hold. Meanwhile a project can name
+  the folder in its `-Exclude`, which matches a folder's name, such as `worktrees`, and skips every folder of that name.
 - **Answer:** where the root is in a git working tree, `Test-DocumentLink` reads the documents `git ls-files` lists,
   tracked and untracked alike, past what git ignores, and still past the folders `-Exclude` names.
 
