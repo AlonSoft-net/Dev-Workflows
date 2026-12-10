@@ -17,7 +17,8 @@ Runs the gate's parts, each problem they find listed, and any problem failing th
 - Taker: the cases of the SDK taker.
 
 .PARAMETER Part
-The parts it runs; every part unless named.
+The parts it runs; every part unless named. Module runs Modules, Actions and Commands, the parts the module job of
+1.0.0-preview.18's workflow names, which main's nightly run asks dev for.
 
 .EXAMPLE
 ./build.ps1
@@ -28,12 +29,16 @@ The parts it runs; every part unless named.
 
 [CmdletBinding()]
 param(
-    [ValidateSet('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker')]
+    [ValidateSet('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Module')]
     [string[]] $Part = @('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker')
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+if ($Part -contains 'Module') {
+    $Part = @(@($Part | Where-Object { $_ -ne 'Module' }) + 'Modules', 'Actions', 'Commands' | Select-Object -Unique)
+}
 
 $root = $PSScriptRoot
 $problems = [System.Collections.Generic.List[string]]::new()
