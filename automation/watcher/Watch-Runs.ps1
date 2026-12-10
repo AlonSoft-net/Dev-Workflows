@@ -47,7 +47,7 @@ The time the watcher reads its window and the month from.
 
 .EXAMPLE
 $env:WATCH_TOKEN = '<a token of the App''s installation that reads its contents and Actions and writes its issues>'
-./watcher/Watch-Runs.ps1 -Owner sample-org
+./automation/watcher/Watch-Runs.ps1 -Owner sample-org
 #>
 
 [CmdletBinding()]

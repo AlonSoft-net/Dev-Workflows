@@ -17,13 +17,13 @@ param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'taker' 'Taker.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' 'automation' 'taker' 'Taker.psm1') -Force
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.ZipFile
 
 $root = Split-Path -Parent $PSScriptRoot
-$takerScript = Join-Path $root 'taker' 'Take-Sdk.ps1'
-$exportScript = Join-Path $root 'taker' 'Export-SdkSource.ps1'
-$restoreScript = Join-Path $root 'taker' 'Restore-SdkLock.ps1'
+$takerScript = Join-Path $root 'automation' 'taker' 'Take-Sdk.ps1'
+$exportScript = Join-Path $root 'automation' 'taker' 'Export-SdkSource.ps1'
+$restoreScript = Join-Path $root 'automation' 'taker' 'Restore-SdkLock.ps1'
 $now =[datetimeoffset]::new(2026, 12, 9, 12, 0, 0, [timespan]::Zero)
 $bot = 'sample-taker[bot]'
 $pinnedJson = "{`r`n  `"sdk`": {`r`n    `"version`": `"11.0.100`",`r`n    `"rollForward`": `"latestPatch`"`r`n  }`r`n}`r`n"
@@ -761,7 +761,7 @@ $cases = [ordered]@{
     }
 
     'the owners job writes the App''s owners as a JSON list, reading every page of its installations, and runs on nothing without its key' = {
-        $ownerScript = Join-Path $root 'taker' 'Get-TakerOwner.ps1'
+        $ownerScript = Join-Path $root 'automation' 'taker' 'Get-TakerOwner.ps1'
         $rsa = [System.Security.Cryptography.RSA]::Create(2048)
         $pem = $rsa.ExportRSAPrivateKeyPem()
         $rsa.Dispose()

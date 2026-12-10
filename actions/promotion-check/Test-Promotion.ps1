@@ -46,7 +46,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'DevWorkflows.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 $pullRequest = (Get-Content -LiteralPath $EventPath -Raw | ConvertFrom-Json).pull_request
 $head = $pullRequest.head.sha

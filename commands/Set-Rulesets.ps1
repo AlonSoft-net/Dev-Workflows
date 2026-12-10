@@ -67,7 +67,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 if (-not (Test-Path -LiteralPath $DefinitionsDirectory -PathType Container)) {
     throw "The ruleset definitions' folder $DefinitionsDirectory doesn't exist."

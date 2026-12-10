@@ -146,16 +146,16 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Install-Instru
 
 The PowerShell module, the GitHub Actions and the commands a release ships. The actions are [the checks](#the-checks)
 below, and the commands are [the candidate command](#the-candidate-command), [the release command](#the-release-command),
-[the rulesets command](#the-rulesets-command), [the setup command](#the-setup-command) and
+[the rulesets command](#the-rulesets-command), [the automation sync command](#set-up-automation) and
 [the install command](#installing-them).
 
-The module, [`actions/DevWorkflows.psm1`](actions/DevWorkflows.psm1), holds the functions the checks share and the
-commands a session runs while it works. A project's scripts and its sessions import it from the checkout of the release
-the project follows, the one its `.claude/dev-workflows.json` records, never the checkout the machine rules name, which
-serves folders that pin no release:
+The module, [`modules/Dev-Workflows.psd1`](modules/Dev-Workflows.psd1), holds the functions the checks share and the
+commands a session runs while it works, in a component module beside it for each area. A project's scripts and its
+sessions import it from the checkout of the release the project follows, the one its `.claude/dev-workflows.json`
+records, never the checkout the machine rules name, which serves folders that pin no release:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-preview.19/actions/DevWorkflows.psm1
+Import-Module ~/.dev-workflows/v1.0.0-preview.19/modules/Dev-Workflows.psd1
 ```
 
 | Command | What it does |
@@ -165,7 +165,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.19/actions/DevWorkflows.psm1
 | `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
 | `Test-DocumentLink` | Checks every Markdown document under a root, in folders whose names start with a dot too: each relative link names a file that exists, each anchor a heading or an id its document holds, and each link into the repository resolves, at a release or a branch as the commit checked holds it and at a tag or a commit as the repository's history holds it, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
-| `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts: that its latest successful run started within the last day, and where the machine runs the [setup command](#the-setup-command), that its last run passed within two days |
+| `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts: that its latest successful run started within the last day, and where the machine runs the [automation sync command](#set-up-automation), that its last run passed within two days |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, once the project's full workflow passed on it, as read from CI, and the branch holds `dev`, and removes the branch |
 
@@ -188,8 +188,8 @@ A machine keeps what Dev-Workflows needs beside its projects in one folder under
 `~/.dev-workflows/`, its Dev-Workflows home:
 
 - **a checkout of each release its projects follow,** as `~/.dev-workflows/<tag>`, which the install command, the
-  release command and the projects' scripts and sessions run from, and whose rulesets the setup command holds each
-  project to;
+  release command and the projects' scripts and sessions run from, and whose rulesets the automation sync command holds
+  each project to;
 - **the machine's run slots,** in `~/.dev-workflows/slots`, which every session of every project on the machine
   counts, as [Agents](docs/agents.md#the-machines-budget) sets out.
 
@@ -313,11 +313,11 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 
 ## The automation
 
-Two scheduled jobs keep the projects watched and current: the [CI watcher](#the-ci-watcher) and the
-[SDK taker](#the-sdk-taker). They run in the maintainer's private automation repository, through one GitHub App, from
-the scripts of the Dev-Workflows commit that repository pins. A project takes a job by naming it in a file of its own,
-and the [setup command](#the-setup-command) keeps every setting in step with those files, so joining takes one commit
-in the project and no visit to GitHub's settings.
+Two scheduled jobs keep the projects watched and current: the [CI watcher](#the-ci-watcher) and the [SDK
+taker](#the-sdk-taker). They run in the maintainer's private automation repository, through one GitHub App, from the
+scripts of the Dev-Workflows commit that repository pins. A project takes a job by naming it in a file of its own, and
+the [automation sync command](#set-up-automation) keeps every setting in step with those files, so joining takes one
+commit in the project and no visit to GitHub's settings.
 
 ### A project's dev-workflows.json
 
@@ -340,13 +340,13 @@ record of the instructions the [install command](#installing-them) wrote.
 | --- | --- |
 | `watcher` | The [CI watcher](#the-ci-watcher) watches the repository's runs. `schedules` lists each scheduled workflow, by its file, with the period it runs at, as `30m`, `6h` or `1d`. `minutesBudget` is the monthly [budget](docs/verification.md#a-private-projects-minutes) of CI minutes a private repository keeps within |
 | `sdkTaker` | The [SDK taker](#the-sdk-taker) takes each new patch of the .NET SDK the project pins. It takes no setting, and the project needs `dev` |
-| `rulesets` | The setup command holds the repository's default branch and rulesets to the [rulesets command's](#the-rulesets-command) definitions of the release the project follows, with the names of the project's gate check and promotion check |
+| `rulesets` | The automation sync command holds the repository's default branch and rulesets to the [rulesets command's](#the-rulesets-command) definitions of the release the project follows, with the names of the project's gate check and promotion check |
 
 - **The file is read whole,** and a file with any part wrong is refused: a property it doesn't take, a setting of the
   wrong type, a period without its unit. The run that reads a refused file fails, naming the repository and what's
   wrong.
-- **Committing the file is all a project does to join.** Each job reads it on its next run, and the setup command's
-  next run holds the rulesets it names. Deleting the file, or a job in it, opts the project out.
+- **Committing the file is all a project does to join.** Each job reads it on its next run, and the automation sync
+  command's next run holds the rulesets it names. Deleting the file, or a job in it, opts the project out.
 
 ### The App
 
@@ -354,12 +354,12 @@ The jobs act through one GitHub App, which the maintainer creates and installs b
 
 1. **Create the App,** owned by AlonSoft-net, with no webhook, installable on any account, with these repository
    permissions: Actions, read; Contents, read and write; Issues, read and write; Metadata, read. Enable Device Flow in
-   its settings, which the setup command signs in through.
+   its settings, which the automation sync command signs in through.
 2. **Install it** on each account whose repositories take a job, on all repositories, so it reaches each new project
    as its file lands. Each job acts only on the repositories whose files turn it on. GitHub lets no script add a
    repository to an installation on selected repositories, an owner's included, so such an installation takes each
    project by hand in its settings.
-3. **Generate a private key** in its settings, for the setup command's first run to store.
+3. **Generate a private key** in its settings, for the automation sync command's first run to store.
 
 Each job asks the App's installation on an account for the narrowest token its work needs:
 
@@ -368,11 +368,11 @@ Each job asks the App's installation on an account for the narrowest token its w
 | The CI watcher | Contents read, Actions read and Issues write |
 | The SDK taker | Contents read to read the repositories, and Contents write and Actions read to take |
 
-### The setup command
+### Set up automation
 
-[`commands/Sync-Automation.ps1`](commands/Sync-Automation.ps1) keeps the automation in step with the projects' files.
-The maintainer runs it from a released checkout, as an owner of each account the App is installed on, once by hand,
-and from then on daily, as `-Register` schedules it:
+The automation sync command, [`commands/Sync-Automation.ps1`](commands/Sync-Automation.ps1), keeps the automation in
+step with the projects' files. The maintainer runs it from a released checkout, as an owner of each account the App is
+installed on, once by hand, and from then on daily, as `-Register` schedules it:
 
 ```powershell
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
@@ -562,12 +562,15 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its designs** are in `docs/`, each as `<area>-design.md`, with its `<area>-implementation-plan.md` beside it
   while it's built.
-- **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves and that `VERSION`
-  and the changelog's newest entry agree, and runs the cases of the module's functions, the CI watcher and the SDK
-  taker. A link into Dev-Workflows at the release being made is checked as a relative one is, and the instructions
-  link into Dev-Workflows at that release alone, since they're read where they're installed. It's both its fast and
-  its full gate. Its parts, the documents, the module's cases, the watcher's and the taker's, run alone with `-Part`,
-  and `ci.yml` runs them all on each occasion CI runs, the nightly run only where `dev` moved since they last passed
-  on it.
+- **Its layout:** `modules/` holds the module, `actions/` each action with its script, `commands/` the commands,
+  `automation/` the automation's workflow templates and the watcher's and the taker's scripts, `rulesets/` the
+  rulesets' definitions, and `tests/` the cases of each.
+- **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves, and that `VERSION`, the
+  changelog's newest entry and the module's manifest agree, and runs the cases of the module's functions, the actions,
+  the commands, the CI watcher and the SDK taker. A link into Dev-Workflows at the release being made is checked as a
+  relative one is, and the instructions link into Dev-Workflows at that release alone, since they're read where
+  they're installed. It's both its fast and its full gate. Its parts, `Documents`, `Modules`, `Actions`, `Commands`,
+  `Watcher` and `Taker`, each run alone with `-Part`, and `ci.yml` runs them all on each occasion CI runs, the nightly
+  run only where `dev` moved since they last passed on it.
 - **It publishes no package,** so a release is its tag alone. Its `promotion.yml` and `release.yml` run the checks
   from the commit they check.

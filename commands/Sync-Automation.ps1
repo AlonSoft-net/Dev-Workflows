@@ -93,8 +93,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-Import-Module (Join-Path $root 'actions' 'DevWorkflows.psm1') -Force
-Import-Module (Join-Path $root 'taker' 'Taker.psm1') -Force
+Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
+Import-Module (Join-Path $root 'automation' 'taker' 'Taker.psm1') -Force
 
 if (-not $TokenPath) {
     $TokenPath = Join-Path $HOME '.dev-workflows' 'automation' "$ClientId.token"

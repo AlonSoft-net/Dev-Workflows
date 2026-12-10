@@ -55,7 +55,7 @@ The file name of each project's release workflow, whose release check names the 
 Microsoft's release feed for a channel, {channel} standing for the channel, as 11.0.
 
 .EXAMPLE
-./taker/Take-Sdk.ps1 -Owner sample-org -AppSlug sample-taker -RestoredPath ./locks
+./automation/taker/Take-Sdk.ps1 -Owner sample-org -AppSlug sample-taker -RestoredPath ./locks
 #>
 
 [CmdletBinding()]
@@ -71,7 +71,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Taker.psm1') -Force
 
 if (-not $env:GH_TOKEN) {

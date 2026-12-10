@@ -4,7 +4,7 @@
 Set-StrictMode -Version Latest
 
 $failedConclusions = 'failure', 'startup_failure', 'timed_out'
-Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1')
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1')
 
 # The repositories the watcher reads: each repository of the owner that the App's installation reaches through the
 # token in GH_TOKEN, unless it's archived, whose dev-workflows.json enables the watcher, as Read-ProjectFile reads it, as

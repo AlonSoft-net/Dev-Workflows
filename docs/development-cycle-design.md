@@ -70,26 +70,26 @@ Two scheduled jobs keep projects current and watched: the [SDK taker](../README.
 ### Where it runs
 
 - **A private automation repository runs both schedules.** It holds the scheduled workflows and the GitHub App's key.
-- **It runs the jobs' scripts from a Dev-Workflows commit it pins.** Deploying a fix moves that pin, which the setup
-  command writes: no release, and nothing in any project.
+- **It runs the jobs' scripts from a Dev-Workflows commit it pins.** Deploying a fix moves that pin, which the
+  automation sync command writes: no release, and nothing in any project.
 - **The scripts stay in Dev-Workflows,** where its gate tests them. They take their token and settings as input, so
   another scheduler could run them.
 - **A private repository keeps its schedules running** however long it goes without a commit. GitHub turns off a
   public repository's schedules after 60 days without activity.
 
-### A project's file and the setup command
+### A project's file and the automation sync command
 
 - **A project states the jobs it takes in a file of its own,** `dev-workflows.json` at its repository's root, read
   from `dev`. It's the one place a project's part in the automation is stated, so joining takes one commit in the
   project and no visit to the host's settings.
-- **The setup command derives every other setting from the files:** the default branch and the rulesets of a
+- **The automation sync command derives every other setting from the files:** the default branch and the rulesets of a
   repository whose file names its checks, held to the definitions of the Dev-Workflows release the repository follows,
   and the automation repository's workflows, variable and key. An owner runs it, daily, on the owner's machine, since
   holding a repository's rulesets takes an owner's rights.
 - **A run that finds everything in step changes nothing.** A file it can't read leaves its repository as it is, and
   fails the run. Any other step that fails is named, fails the run, and the run goes on to the next step.
-- **The host's own parts sit in the setup command and the workflow templates.** A move to another host replaces those,
-  and keeps each project's file, the jobs' scripts and the process.
+- **The host's own parts sit in the automation sync command and the workflow templates.** A move to another host
+  replaces those, and keeps each project's file, the jobs' scripts and the process.
 
 ### One GitHub App
 
@@ -130,8 +130,8 @@ the runs, issues and comments it reads.
   age. Closing an issue acknowledges an alert; it doesn't end the incident.
 - **It reports nightly failures too,** so a project needs no step of its own for them.
 - **A session's start check reads the watcher's latest successful run,** through a command of the module, and reports
-  one more than a day old as it reports a failed run. Where the machine runs the setup command, it also reads that
-  command's last run, and reports one that failed or is more than two days old.
+  one more than a day old as it reports a failed run. Where the machine runs the automation sync command, it also reads
+  that command's last run, and reports one that failed or is more than two days old.
 - **Its schedule asks for a run every six hours.** GitHub fires a schedule as its load allows, and a late run catches
   up through its window.
 

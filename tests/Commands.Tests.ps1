@@ -1,0 +1,1104 @@
+#!/usr/bin/env pwsh
+#Requires -Version 7
+
+<#
+.SYNOPSIS
+Runs the cases of the commands: the automation sync, install, candidate, release and rulesets commands.
+
+.DESCRIPTION
+Each case runs its subject for real against values or files made for it, and names what it found wrong. The script
+writes each case's result and returns one line for each problem, so the gate can fail on them.
+#>
+
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..' 'modules' 'Dev-Workflows.psd1') -Force
+
+$root = Split-Path -Parent $PSScriptRoot
+$scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString('N'))"
+$null = New-Item -ItemType Directory -Force -Path $scratch
+$pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+$installer = Join-Path $root 'commands' 'Install-Instructions.ps1'
+$release = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+# The files a project install writes in the project's .claude folder: the project rules, then each skill's files.
+$skillSource = Join-Path $root '.claude' 'skills'
+$projectFiles = @('dev-workflows/rules.md') + @(Get-ChildItem -LiteralPath $skillSource -File -Recurse | Sort-Object -Property FullName |
+        ForEach-Object { 'skills/' + [System.IO.Path]::GetRelativePath($skillSource, $_.FullName).Replace('\', '/') })
+# Runs git in a repository the cases made, and fails the case where git fails.
+function Invoke-TestGit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
+
+    $output = & git -C $Path @Arguments 2>&1
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "git $($Arguments -join ' ') failed: $($output -join "`n")"
+    }
+
+    (($output | ForEach-Object { "$_" }) -join "`n").Trim()
+}
+
+# Makes a commit of one new file in a repository, and returns its id.
+function New-TestCommit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Name)
+
+    [System.IO.File]::WriteAllText((Join-Path $Path "$Name.txt"), $Name)
+    $null = Invoke-TestGit -Path $Path -Arguments 'add', '--', "$Name.txt"
+    $null = Invoke-TestGit -Path $Path -Arguments 'commit', '--quiet', '-m', $Name
+    Invoke-TestGit -Path $Path -Arguments 'rev-parse', 'HEAD'
+}
+# The gh command for the rulesets' cases, as text a PowerShell of its own can define too: it answers each call from
+# the responses in the file RULESET_RESPONSES names, keyed by method and path, records each call in the file
+# RULESET_CALLS names, and answers a write it holds no response for with a new ruleset.
+$rulesetGh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $method = 'GET'
+
+    for ($index = 2; $index -lt $args.Count; $index++) {
+        if ($args[$index] -ceq '-X') { $method = $args[$index + 1] }
+    }
+
+    $key = "$method $($args[1])"
+    # Written past PowerShell's cmdlets, which a described run would describe rather than run.
+    [System.IO.File]::AppendAllText($env:RULESET_CALLS, (@{ Call = $key; Body = (@($input) -join '') } | ConvertTo-Json -Compress -Depth 20) + "`n")
+    $responses = Get-Content -LiteralPath $env:RULESET_RESPONSES -Raw | ConvertFrom-Json -AsHashtable
+
+    if ($responses.Contains($key)) { $responses[$key] }
+    elseif ($method -ne 'GET') { '{"id":900}' }
+    else { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)' }
+}
+'@
+
+# Runs the rulesets command against the responses given, and returns its log, its exit code and the calls it made.
+function Invoke-SetRuleset {
+    param([hashtable] $Responses, [hashtable] $Parameters, [switch] $Separately)
+
+    $directory = Join-Path $scratch "rulesets-$([guid]::NewGuid().ToString('N'))"
+    $null = New-Item -ItemType Directory -Path $directory
+    $saved = @{ RULESET_RESPONSES = $env:RULESET_RESPONSES; RULESET_CALLS = $env:RULESET_CALLS }
+    $savedCode = $global:LASTEXITCODE
+    $env:RULESET_RESPONSES = Join-Path $directory 'responses.json'
+    $env:RULESET_CALLS = Join-Path $directory 'calls.log'
+    [System.IO.File]::WriteAllText($env:RULESET_RESPONSES, ($Responses | ConvertTo-Json -Depth 5))
+    [System.IO.File]::WriteAllText($env:RULESET_CALLS, '')
+    $command = Join-Path $root 'commands' 'Set-Rulesets.ps1'
+
+    try {
+        if ($Separately) {
+            # A described run writes what it would do to the host, so it runs in a PowerShell of its own.
+            $quoted = ($Parameters.Keys | ForEach-Object { if ($Parameters[$_] -is [bool]) { "-$_" } else { "-$_ '" + ($Parameters[$_] -replace "'", "''") + "'" } }) -join ' '
+            $log = @(& $pwsh -NoProfile -NonInteractive -Command "$rulesetGh`n& '$command' $quoted; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+        }
+        else {
+            Invoke-Expression $rulesetGh
+            $global:LASTEXITCODE = 0
+            $log = @(& $command @Parameters 6>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            Remove-Item -Path Function:\gh
+        }
+    }
+    finally {
+        foreach ($name in $saved.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+        }
+
+        $global:LASTEXITCODE = $savedCode
+    }
+
+    $calls = @(Get-Content -LiteralPath (Join-Path $directory 'calls.log') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+    [pscustomobject]@{ Log = $log; Code = $code; Calls = $calls }
+}
+# The cases' git reads a configuration of their own, rather than the machine's.
+$gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
+$env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
+$env:GIT_CONFIG_NOSYSTEM = '1'
+# Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
+[System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
+$cases = [ordered]@{
+    'the automation sync command keeps the rulesets and the automation repository in step with the projects'' files, names each project an installation on selected repositories misses, goes on past each step GitHub refuses, and a run with nothing to change changes nothing' = {
+        # GitHub as a PowerShell of its own reads it: gh and the sign-in endpoints answer from the state in the file
+        # SYNC_STATE names, keep what each write changes there, and record each call there, so each run of the command
+        # sees what the runs before it changed. A call with a token other than the App's latest refuses.
+        $fake = @'
+$env:GH_TOKEN = $null
+function Read-SyncState { Get-Content -LiteralPath $env:SYNC_STATE -Raw | ConvertFrom-Json -AsHashtable }
+function Save-SyncState { param($State) [System.IO.File]::WriteAllText($env:SYNC_STATE, ($State | ConvertTo-Json -Depth 20)) }
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $state = Read-SyncState
+    $stdin = @($input) -join "`n"
+
+    if ($args[0] -ceq 'secret') {
+        $state.secrets[$args[2]] = $stdin
+        $state.calls += "SECRET $($args[2]) in $($args[4])"
+        Save-SyncState $state
+        return
+    }
+
+    $path = "$($args[1])"
+    $method = 'GET'
+    for ($index = 2; $index -lt $args.Count; $index++) { if ("$($args[$index])" -ceq '-X') { $method = "$($args[$index + 1])" } }
+    $asApp = [bool] $env:GH_TOKEN
+
+    if ($asApp -and $env:GH_TOKEN -cne $state.access) {
+        $global:LASTEXITCODE = 1
+        return 'gh: Bad credentials (HTTP 401)'
+    }
+
+    $state.calls += "$method $path$(if ($asApp) { ' as the App' })"
+    $body = if ($stdin) { $stdin | ConvertFrom-Json -AsHashtable } else { $null }
+    $firstPage = $path -notmatch '[?&]page=([2-9]|\d\d)'
+    $ref = if ($path -match '[?&]ref=([^&]+)') { [uri]::UnescapeDataString($Matches[1]) } else { '' }
+    $all = @($state.repositories.Values | ForEach-Object { $_ })
+    $answer = $null
+    $status = 404
+
+    switch -Regex ("$method $($path -replace '\?.*$', '')") {
+        { $state.refused -ccontains $_ } { $status = 403; break }
+        '^GET user$' { $answer = @{ login = 'maintainer' }; break }
+        '^GET repos/[^/]+/[^/]+/commits/[0-9a-f]{40}$' { $answer = @{ sha = 'found' }; break }
+        '^GET user/installations$' { if ($asApp) { $answer = @{ total_count = $state.installations.Count; installations = @(if ($firstPage) { $state.installations }) } }; break }
+        '^GET orgs/([^/]+)/repos$' { if (-not $asApp) { $answer = @(if ($firstPage) { $state.repositories[$Matches[1]] }) }; break }
+        '^GET repos/([^/]+/[^/]+)/branches/dev$' { if ($state.branches -ccontains $Matches[1]) { $answer = @{ name = 'dev' } }; break }
+        '^GET repos/([^/]+/[^/]+)/contents/\.claude/dev-workflows\.json$' {
+            $key = "$($Matches[1])@$ref"
+            if ($state.releases.Contains($key)) { $answer = @{ type = 'file'; path = '.claude/dev-workflows.json'; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($state.releases[$key])) } }
+            break
+        }
+        '^GET repos/([^/]+/[^/]+)/contents/dev-workflows\.json$' {
+            $key = "$($Matches[1])@$ref"
+            if ($state.files.Contains($key)) { $answer = @{ type = 'file'; path = 'dev-workflows.json'; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($state.files[$key])) } }
+            break
+        }
+        '^GET user/installations/(\d+)/repositories$' {
+            if ($asApp) { $held = @($state.installed[$Matches[1]]); $answer = @{ total_count = $held.Count; repositories = @(if ($firstPage) { $all | Where-Object { $held -contains $_.id } }) } }
+            break
+        }
+        '^GET repos/([^/]+/[^/]+)/branches/main$' { $answer = @{ name = 'main' }; break }
+        '^GET repos/([^/]+/[^/]+)$' { $held = $all | Where-Object { $_.full_name -ceq $Matches[1] } | Select-Object -First 1; $answer = @{ default_branch = $(if ($held) { $held.default_branch } else { 'main' }); owner = @{ type = 'Organization' } }; break }
+        '^PATCH repos/([^/]+/[^/]+)$' { $held = $all | Where-Object { $_.full_name -ceq $Matches[1] } | Select-Object -First 1; if ($held) { $held.default_branch = $body.default_branch; $answer = @{ default_branch = $body.default_branch } }; break }
+        '^GET repos/([^/]+/[^/]+)/rulesets$' { $repository = $Matches[1]; $answer = @(@($state.rulesets[$repository]) | Where-Object { $_ } | ForEach-Object { @{ id = $_.id; name = $_.body.name; source_type = 'Repository'; source = $repository } }); break }
+        '^GET repos/([^/]+/[^/]+)/rulesets/(\d+)$' { $held = @($state.rulesets[$Matches[1]]) | Where-Object { $_ -and $_.id -eq [long] $Matches[2] }; if ($held) { $answer = $held.body }; break }
+        '^POST repos/([^/]+/[^/]+)/rulesets$' { $state.nextRuleset++; $state.rulesets[$Matches[1]] = @(@($state.rulesets[$Matches[1]]) | Where-Object { $_ }) + @{ id = $state.nextRuleset; body = $body }; $answer = @{ id = $state.nextRuleset }; break }
+        '^PUT repos/([^/]+/[^/]+)/rulesets/(\d+)$' { $answer = @{ id = [long] $Matches[2] }; break }
+        '^GET repos/[^/]+/[^/]+/contents/\.github/workflows$' { if ($state.workflows.Count -gt 0) { $answer = @($state.workflows.Keys | Sort-Object | ForEach-Object { @{ name = $_.Split('/')[-1]; path = $_; type = 'file' } }) }; break }
+        '^GET repos/[^/]+/[^/]+/contents/(\.github/workflows/.+)$' { if ($state.workflows.Contains($Matches[1])) { $answer = $state.workflows[$Matches[1]] }; break }
+        '^GET repos/[^/]+/[^/]+/contents/automation/workflows$' { if ($ref -match '^[0-9a-f]{40}$') { $answer = @($state.templates.Keys | Sort-Object | ForEach-Object { @{ name = $_; path = "automation/workflows/$_"; type = 'file' } }) }; break }
+        '^GET repos/[^/]+/[^/]+/contents/automation/workflows/([^/]+)$' { $name = $Matches[1]; if ($ref -match '^[0-9a-f]{40}$' -and $state.templates.Contains($name)) { $answer = @{ content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($state.templates[$name])) } }; break }
+        '^PUT repos/[^/]+/[^/]+/contents/(\.github/workflows/.+)$' { $state.written++; $state.workflows[$Matches[1]] = @{ content = $body.content; sha = "workflow-$($state.written)" }; $answer = @{ content = @{ sha = "workflow-$($state.written)" } }; break }
+        '^GET repos/[^/]+/[^/]+/actions/variables/(\w+)$' { if ($state.variables.Contains($Matches[1])) { $answer = @{ name = $Matches[1]; value = $state.variables[$Matches[1]] } }; break }
+        '^POST repos/[^/]+/[^/]+/actions/variables$' { $state.variables[$body.name] = $body.value; $answer = ''; break }
+        '^PATCH repos/[^/]+/[^/]+/actions/variables/(\w+)$' { $state.variables[$Matches[1]] = $body.value; $answer = ''; break }
+        '^GET repos/[^/]+/[^/]+/actions/secrets/(\w+)$' { if ($state.secrets.Contains($Matches[1])) { $answer = @{ name = $Matches[1] } }; break }
+    }
+
+    Save-SyncState $state
+
+    if ($null -eq $answer) {
+        $global:LASTEXITCODE = 1
+        return "gh: the stand-in refused $method $path (HTTP $status)"
+    }
+
+    if ($answer -is [string]) { return $answer }
+    ConvertTo-Json -InputObject $answer -Depth 20 -Compress
+}
+function global:Invoke-RestMethod {
+    param([string] $Method = 'GET', [string] $Uri, [hashtable] $Headers, [hashtable] $Body)
+    $state = Read-SyncState
+    $state.calls += "SIGN-IN $Method $Uri$(if ($Body -and $Body['grant_type']) { " $($Body['grant_type'])" })"
+
+    try {
+        if ($Uri -ceq 'https://web.example/login/device/code' -and $Body['client_id'] -ceq 'Iv-sample') {
+            return [pscustomobject]@{ device_code = 'device-1'; user_code = 'ABCD-1234'; verification_uri = 'https://github.com/login/device'; expires_in = 900; interval = 0 }
+        }
+
+        if ($Uri -ceq 'https://web.example/login/oauth/access_token' -and $Body['client_id'] -ceq 'Iv-sample') {
+            if ($Body['grant_type'] -ceq 'urn:ietf:params:oauth:grant-type:device_code' -and $Body['device_code'] -ceq 'device-1') {
+                if ($state.unavailable -gt 0) {
+                    $state.unavailable--
+                    throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 503 (Service Unavailable).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::ServiceUnavailable))
+                }
+                if ($state.pending -gt 0) { $state.pending--; return [pscustomobject]@{ error = 'authorization_pending' } }
+            }
+            elseif ($Body['grant_type'] -ceq 'refresh_token') {
+                if ($Body['refresh_token'] -cne $state.refresh) { return [pscustomobject]@{ error = 'bad_refresh_token' } }
+            }
+            else {
+                throw "The stand-in can't sign in with $($Body | ConvertTo-Json -Compress)"
+            }
+
+            $state.issued++
+            $state.access = "user-token-$($state.issued)"
+            $state.refresh = "refresh-token-$($state.issued)"
+            return [pscustomobject]@{ access_token = $state.access; refresh_token = $state.refresh; expires_in = 28800 }
+        }
+
+        if ($Uri -ceq 'https://api.example/app' -and $Headers['Authorization'] -like 'Bearer *.*.*') {
+            return [pscustomobject]@{ client_id = 'Iv-sample' }
+        }
+
+        throw "The stand-in has no answer for $Method $Uri"
+    }
+    finally {
+        Save-SyncState $state
+    }
+}
+'@
+        $directory = Join-Path $scratch 'sync'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        $statePath = Join-Path $directory 'state.json'
+        $tokenPath = Join-Path $directory 'automation' 'Iv-sample.token'
+        $keyPath = Join-Path $directory 'app.private-key.pem'
+        $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+        $pem = $rsa.ExportRSAPrivateKeyPem()
+        $rsa.Dispose()
+        [System.IO.File]::WriteAllText($keyPath, $pem)
+        # A Dev-Workflows home holding release 9.9.9 alone, whose Gate definition also covers marker/* branches.
+        $devWorkflowsHome = Join-Path $directory 'home'
+        $pinnedRulesets = Join-Path $devWorkflowsHome 'v9.9.9' 'rulesets'
+        $null = New-Item -ItemType Directory -Force -Path $pinnedRulesets
+        Copy-Item -Path (Join-Path $root 'rulesets' '*.json') -Destination $pinnedRulesets
+        $pinnedGate = Get-Content -LiteralPath (Join-Path $pinnedRulesets 'gate.json') -Raw | ConvertFrom-Json -AsHashtable
+        $pinnedGate['conditions']['ref_name']['include'] = @($pinnedGate['conditions']['ref_name']['include']) + 'refs/heads/marker/*'
+        [System.IO.File]::WriteAllText((Join-Path $pinnedRulesets 'gate.json'), ($pinnedGate | ConvertTo-Json -Depth 20))
+        $repository = { param([long] $Id, [string] $Name, [string] $Owner = 'sample-org', [switch] $Archived, [string] $DefaultBranch = 'main') @{ id = $Id; full_name = "$Owner/$Name"; name = $Name; default_branch = $DefaultBranch; archived = [bool] $Archived; owner = @{ login = $Owner } } }
+        $refused = @('GET orgs/third-org/repos', 'GET repos/sample-org/Broken.App')
+        $state = @{
+            installations = @(
+                @{ id = 15; app_id = 77; account = @{ login = 'third-org'; type = 'Organization' }; repository_selection = 'selected'; suspended_at = $null }
+                @{ id = 11; app_id = 77; account = @{ login = 'sample-org'; type = 'Organization' }; repository_selection = 'selected'; suspended_at = $null }
+                @{ id = 12; app_id = 77; account = @{ login = 'other-org'; type = 'Organization' }; repository_selection = 'all'; suspended_at = $null }
+            )
+            installed     = @{ '11' = @(1, 2, 3) }
+            repositories  = @{
+                'sample-org' = @((& $repository 1 'Kept.App'), (& $repository 2 'Dropped.App'), (& $repository 3 'Unread.App'), (& $repository 4 'New.App'), (& $repository 5 'Bare.App'), (& $repository 13 'Broken.App'), (& $repository 6 'Ruled.App' -DefaultBranch 'trunk'), (& $repository 7 'Old.App' -Archived), (& $repository 9 'Pinned.App'), (& $repository 10 'Stale.App'))
+                'other-org'  = @((& $repository 8 'Wide.App' -Owner 'other-org'))
+            }
+            branches      = @('sample-org/Kept.App', 'sample-org/Dropped.App', 'sample-org/Unread.App', 'sample-org/New.App', 'other-org/Wide.App')
+            files         = @{
+                'sample-org/Kept.App@dev'     = '{ "watcher": {} }'
+                'sample-org/Unread.App@dev'   = '{ "watcher": { "period": "1d" } }'
+                'sample-org/New.App@dev'      = '{ "watcher": {} }'
+                'sample-org/Broken.App@main'  = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+                'sample-org/Ruled.App@trunk'  = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+                'sample-org/Ruled.App@main'   = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+                'sample-org/Pinned.App@main'  = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+                'sample-org/Stale.App@main'   = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+                'sample-org/Old.App@main'     = '{ "watcher": {} }'
+                'other-org/Wide.App@dev'      = '{ "sdkTaker": {} }'
+            }
+            # The Dev-Workflows release each repository's .claude/dev-workflows.json records.
+            releases      = @{ 'sample-org/Pinned.App@main' = '{ "release": "9.9.9", "files": {} }'; 'sample-org/Stale.App@main' = '{ "release": "0.0.1", "files": {} }' }
+            # The calls GitHub refuses: listing the first installation's account, and reading a repository the rulesets
+            # command holds. The run records each as a problem and goes on to the steps after it.
+            refused       = $refused
+            rulesets      = @{}
+            nextRuleset   = 900
+            workflows     = @{}
+            templates     = @{ 'take-sdk.yml' = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'take-sdk.yml')); 'watch-ci.yml' = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'watch-ci.yml')) }
+            written       = 0
+            variables     = @{}
+            secrets       = @{}
+            calls         = @()
+            unavailable   = 1
+            pending       = 1
+            issued        = 0
+            access        = ''
+            refresh       = ''
+        }
+        [System.IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json -Depth 20))
+        $command = Join-Path $root 'commands' 'Sync-Automation.ps1'
+        $readState = { Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json -AsHashtable }
+        $sync = {
+            param([string] $Switches)
+            $before = @((& $readState).calls).Count
+            $log = @(& $pwsh -NoProfile -NonInteractive -Command "$fake`n& '$command' -Repository sample-org/automation -ClientId Iv-sample -TokenPath '$tokenPath' -DevWorkflowsHome '$devWorkflowsHome' -ApiUri https://api.example -WebUri https://web.example $Switches; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            $calls = @(@((& $readState).calls) | Select-Object -Skip $before)
+            [pscustomobject]@{ Text = $log -join "`n"; Code = $code; Calls = $calls; Writes = @($calls | Where-Object { $_ -match '^(PUT|POST|PATCH|DELETE|SECRET) ' -and $refused -cnotcontains ($_ -replace ' as the App$', '') }) }
+        }
+        $saved = $env:SYNC_STATE
+        $env:SYNC_STATE = $statePath
+        $commit = (& git -C $root rev-parse HEAD) -join ''
+        $lastRun = Join-Path $directory 'automation' 'last-run.json'
+
+        try {
+            $described = & $sync "-PrivateKeyPath '$keyPath' -WhatIf$(if ($IsWindows) { ' -Register' })"
+            $keptAfterDescribed = Test-Path -LiteralPath $tokenPath
+            $keyAfterDescribed = Test-Path -LiteralPath $keyPath
+            $recordAfterDescribed = Test-Path -LiteralPath $lastRun
+            $applied = & $sync "-PrivateKeyPath '$keyPath'"
+            $afterApplied = & $readState
+            $appliedRecord = if (Test-Path -LiteralPath $lastRun) { Get-Content -LiteralPath $lastRun -Raw | ConvertFrom-Json } else { $null }
+            $tokenText = if (Test-Path -LiteralPath $tokenPath) { [System.IO.File]::ReadAllText($tokenPath) } else { '' }
+            $tokenMode = if ($IsWindows -or -not (Test-Path -LiteralPath $tokenPath)) { $null } else { (Get-Item -LiteralPath $tokenPath).UnixFileMode }
+            $again = & $sync '-Unattended'
+            $againRecord = if (Test-Path -LiteralPath $lastRun) { Get-Content -LiteralPath $lastRun -Raw | ConvertFrom-Json } else { $null }
+            $other = 'abcdef0123456789abcdef0123456789abcdef01'
+            $moved = & $sync "-Unattended -Commit $other"
+            $afterMoved = & $readState
+            $kept = & $sync '-Unattended'
+            $afterKept = & $readState
+            # GitHub refuses one template's write, and then the templates' listing and the variable, and each run goes on to
+            # the steps after the refused one.
+            $changeState = { param([scriptblock] $Change) $held = & $readState; & $Change $held; [System.IO.File]::WriteAllText($statePath, ($held | ConvertTo-Json -Depth 20)) }
+            $third = '0123456789abcdef0123456789abcdef01234567'
+            $takeSdkWrite = 'PUT repos/sample-org/automation/contents/.github/workflows/take-sdk.yml'
+            $variableRead = 'GET repos/sample-org/automation/actions/variables/APP_CLIENT_ID'
+            $templatesListing = @($applied.Calls | Where-Object { $_ -match '^GET repos/[^/]+/[^/]+/contents/automation/workflows\?' } | Select-Object -First 1) -replace '\?.*$', ''
+            & $changeState { param($held) $held.refused = @($held.refused) + $takeSdkWrite; $held.variables.Remove('APP_CLIENT_ID') }
+            $halfWritten = & $sync "-Unattended -Commit $third"
+            $afterHalfWritten = & $readState
+            & $changeState { param($held) $held.refused = @(@($held.refused) | Where-Object { $_ -cne $takeSdkWrite }) + $templatesListing + $variableRead; $held.secrets.Remove('APP_PRIVATE_KEY') }
+            $unlistedTemplates = & $sync '-Unattended'
+            Remove-Item -LiteralPath $tokenPath -ErrorAction SilentlyContinue
+            $signedOut = & $sync '-Unattended'
+            $registerElsewhere = if ($IsWindows) { $null } else { & $sync '-Register' }
+        }
+        finally {
+            $env:SYNC_STATE = $saved
+        }
+
+        $unread = "Failed: sample-org/Unread.App's dev-workflows.json gives watcher period, where it takes schedules and minutesBudget."
+        $stale = "Failed: sample-org/Stale.App follows Dev-Workflows 0.0.1, whose checkout $(Join-Path $devWorkflowsHome 'v0.0.1') isn't on this machine, so its default branch and rulesets were left as they are. Install that release there, as the README's Dev-Workflows home section says."
+        $unlisted = "Failed: The App's installation on third-org couldn't be kept in step: gh api GET orgs/third-org/repos?type=all&per_page=100&page=1 failed: gh: the stand-in refused GET orgs/third-org/repos?type=all&per_page=100&page=1 (HTTP 403)"
+        $missing = "Failed: sample-org/New.App takes a job of the App, which its installation on sample-org doesn't reach. GitHub lets no script add a repository to an installation on selected repositories, so choose All repositories, or add sample-org/New.App, at https://web.example/organizations/sample-org/settings/installations/11."
+        $broken = "Failed: sample-org/Broken.App's default branch and rulesets couldn't be held: gh api GET repos/sample-org/Broken.App failed: gh: the stand-in refused GET repos/sample-org/Broken.App (HTTP 403)"
+        $failedLines = { param($Run) @($Run.Text -split "`n" | Where-Object { $_ -like 'Failed: *' }) -join ' | ' }
+        $gateOf = { param($State, $Name) $made = @($State.rulesets[$Name]) | Where-Object { $_ -and $_.body.name -ceq 'Gate' } | Select-Object -First 1; if ($made) { @($made.body.conditions.ref_name.include | Sort-Object) -join ', ' } }
+
+        # The described run signs in and keeps the sign-in, and changes nothing else.
+        if ($described.Writes.Count -gt 0) { "the described run wrote: $($described.Writes -join ', ')" }
+        if (-not $described.Text.Contains('Sign in to the App as the maintainer: open https://github.com/login/device and enter the code ABCD-1234.')) { "the described run didn't show the sign-in's code: $($described.Text)" }
+        if (-not $described.Text.Contains("GitHub's sign-in at login/oauth/access_token answered 503 (Service Unavailable). The command asks again while the code lasts.")) { "the described run didn't wait past GitHub's unavailable sign-in, naming it: $($described.Text)" }
+        foreach ($action in 'Write .github/workflows/take-sdk.yml', 'Write .github/workflows/watch-ci.yml', 'Create the variable APP_CLIENT_ID', 'Set the secret APP_PRIVATE_KEY', 'Switch it from trunk to main') {
+            if (-not $described.Text.Contains($action)) { "the described run didn't describe '$action': $($described.Text)" }
+        }
+        if ((& $failedLines $described) -cne "$unlisted | $unread | $missing | $broken | $stale") { "the described run failed for more than the account it couldn't list, the file it couldn't read, the project the installation misses, the repository it couldn't read and the release missing from the home: $(& $failedLines $described)" }
+        if ($IsWindows -and -not $described.Text.Contains('Register a daily run at 06:30')) { "the described run didn't describe registering the daily run: $($described.Text)" }
+        if (-not $keptAfterDescribed -or -not $keyAfterDescribed -or $recordAfterDescribed) { "after the described run, the sign-in was kept: $keptAfterDescribed, the key was kept: $keyAfterDescribed, a record was written: $recordAfterDescribed" }
+
+        # The applied run refreshes the kept sign-in, names the project the installation on selected repositories misses,
+        # and sets the rest up. Each refused step is named, and the run goes on: sample-org's installation is read after
+        # third-org's, and Ruled.App and Pinned.App are held after Broken.App.
+        if ($applied.Code -ne 1 -or (& $failedLines $applied) -cne "$unlisted | $unread | $missing | $broken | $stale") { "the applied run didn't fail on the file it couldn't read, the project the installation misses, the refused steps and the release missing from the home alone, ending with $($applied.Code): $(& $failedLines $applied)" }
+        if (@($applied.Calls | Where-Object { $_ -like 'SIGN-IN * https://web.example/login/device/code*' }).Count -gt 0) { 'the applied run signed in afresh where it kept a sign-in' }
+        if (@($described.Calls + $applied.Calls + $again.Calls | Where-Object { $_ -match '^(PUT|DELETE) user/installations' }).Count -gt 0) { "a run changed an installation's repositories: $(@($described.Calls + $applied.Calls + $again.Calls | Where-Object { $_ -match '^(PUT|DELETE) user/installations' }) -join ', ')" }
+        if (@($afterApplied.rulesets['sample-org/Ruled.App']).Count -ne 6) { "$(@($afterApplied.rulesets['sample-org/Ruled.App']).Count) rulesets were made for the repository whose file names its checks" }
+        if ((@($afterApplied.rulesets.Keys | Sort-Object) -join ', ') -cne 'sample-org/Pinned.App, sample-org/Ruled.App') { "rulesets were made for $(@($afterApplied.rulesets.Keys) -join ', ')" }
+
+        # A repository's rulesets follow the release its .claude/dev-workflows.json records, or this checkout's where it records none.
+        if ((& $gateOf $afterApplied 'sample-org/Pinned.App') -cne 'refs/heads/dev, refs/heads/main, refs/heads/marker/*, refs/heads/release/*') { "the repository following 9.9.9 got a Gate ruleset covering $(& $gateOf $afterApplied 'sample-org/Pinned.App'), rather than 9.9.9's" }
+        if ((& $gateOf $afterApplied 'sample-org/Ruled.App') -cne 'refs/heads/dev, refs/heads/main, refs/heads/release/*') { "the repository recording no release got a Gate ruleset covering $(& $gateOf $afterApplied 'sample-org/Ruled.App'), rather than this checkout's" }
+        foreach ($line in "sample-org/Pinned.App follows Dev-Workflows 9.9.9, so it's held to that release's rulesets.", "sample-org/Ruled.App records no Dev-Workflows release, so it's held to this checkout's rulesets.") {
+            if (-not $applied.Text.Contains($line)) { "the applied run didn't say '$line': $($applied.Text)" }
+        }
+        foreach ($name in 'take-sdk.yml', 'watch-ci.yml') {
+            $held = $afterApplied.workflows[".github/workflows/$name"]
+            $text = if ($held) { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($held.content)) } else { '' }
+            $template = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' $name)).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $commit)
+            if ($text -cne $template) { "$name wasn't written as its template pinned to $commit" }
+        }
+        if ($afterApplied.variables['APP_CLIENT_ID'] -cne 'Iv-sample') { "APP_CLIENT_ID holds '$($afterApplied.variables['APP_CLIENT_ID'])'" }
+        if ($afterApplied.secrets['APP_PRIVATE_KEY'].Trim() -cne $pem.Trim()) { 'APP_PRIVATE_KEY doesn''t hold the App''s key' }
+        if (Test-Path -LiteralPath $keyPath) { 'the key''s file was kept after it was stored' }
+        if (@($applied.Calls | Where-Object { $_ -like '* user/installations/12/*' }).Count -gt 0) { "the installation on all repositories was read or changed: $(@($applied.Calls | Where-Object { $_ -like '* user/installations/12/*' }) -join ', ')" }
+        if (@($applied.Calls | Where-Object { $_ -like 'GET repos/other-org/Wide.App/contents/dev-workflows.json*' }).Count -eq 0) { 'the files of the installation on all repositories weren''t read' }
+        if (@($applied.Calls | Where-Object { $_ -match 'Old\.App' }).Count -gt 0) { 'the archived repository was read' }
+        if (@($applied.Calls | Where-Object { ($_ -match '^\w+ user/installations') -xor ($_ -like '* as the App') }).Count -gt 0) { "a call took the wrong sign-in: $(@($applied.Calls | Where-Object { ($_ -match '^\w+ user/installations') -xor ($_ -like '* as the App') }) -join ', ')" }
+        if ($null -eq $appliedRecord) { "the applied run wrote no record: $($applied.Text)" }
+        elseif ($appliedRecord.passed -or @($appliedRecord.changes).Count -ne 17 -or @($appliedRecord.problems).Count -ne 5) { "the applied run's record read as $($appliedRecord | ConvertTo-Json -Compress)" }
+        elseif (@($appliedRecord.changes) -cnotcontains "sample-org/Ruled.App's default branch switched from trunk to main") { "the applied run didn't record switching the default branch: $($appliedRecord.changes -join ' | ')" }
+        $ruledDefault = (@($afterApplied.repositories['sample-org']) | Where-Object { $_.name -ceq 'Ruled.App' }).default_branch
+        if ($ruledDefault -cne 'main') { "the repository whose file names its checks kept $ruledDefault as its default branch" }
+        if ($tokenText.Contains('refresh-token-')) { if ($IsWindows) { 'the kept sign-in wasn''t protected' } }
+        if ($null -ne $tokenMode -and $tokenMode -ne ([System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite)) { "the kept sign-in's file mode is $tokenMode, where its owner alone reads and writes it" }
+
+        # A run with nothing to change changes nothing, and says so.
+        if ($again.Writes.Count -gt 0) { "the run with nothing to change wrote: $($again.Writes -join ', ')" }
+        if ($again.Code -ne 1 -or -not $again.Text.Contains('Changed nothing.') -or -not $again.Text.Contains($unread)) { "the run with nothing to change read as $($again.Code): $($again.Text)" }
+        if ($null -eq $againRecord -or @($againRecord.changes).Count -ne 0) { "the run with nothing to change recorded changes: $($againRecord.changes -join ', ')" }
+
+        # A run given a commit moves the workflows' pin to it, and a later run keeps the pin.
+        $pinned = { param($State, $Name) $held = $State.workflows[".github/workflows/$Name"]; if ($held) { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($held.content)) } else { '' } }
+        if (($moved.Writes -join ',') -cne 'PUT repos/sample-org/automation/contents/.github/workflows/take-sdk.yml,PUT repos/sample-org/automation/contents/.github/workflows/watch-ci.yml') { "the run given a commit wrote: $($moved.Writes -join ', ')" }
+        foreach ($name in 'take-sdk.yml', 'watch-ci.yml') {
+            $template = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' $name)).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $other)
+            if ((& $pinned $afterMoved $name) -cne $template) { "the run given a commit didn't pin $name to it" }
+            if ((& $pinned $afterKept $name) -cne $template) { "the run after it didn't keep $name's pin" }
+        }
+        if ($kept.Writes.Count -gt 0) { "the run after the pin moved wrote: $($kept.Writes -join ', ')" }
+
+        # A refused template's write is named, and the next template and the variable are still kept.
+        $refusedTemplate = "Failed: the automation repository sample-org/automation couldn't keep .github/workflows/take-sdk.yml: gh api $takeSdkWrite failed: gh: the stand-in refused $takeSdkWrite (HTTP 403)"
+        if (-not $halfWritten.Text.Contains($refusedTemplate)) { "the run whose template write GitHub refused didn't name it: $(& $failedLines $halfWritten)" }
+        if ((& $pinned $afterHalfWritten 'take-sdk.yml') -cne (& $pinned $afterKept 'take-sdk.yml')) { 'the template whose write GitHub refused changed' }
+        if ((& $pinned $afterHalfWritten 'watch-ci.yml') -cne [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'watch-ci.yml')).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $third)) { 'the template after the refused one wasn''t written' }
+        if ($afterHalfWritten.variables['APP_CLIENT_ID'] -cne 'Iv-sample') { 'the variable wasn''t kept after a template''s write was refused' }
+
+        # A refused templates' listing and a refused variable are each named, and the secret is still checked after them.
+        if (-not $templatesListing) { "the applied run didn't list the templates: $($applied.Calls -join ', ')" }
+        foreach ($line in "Failed: the automation repository sample-org/automation's workflows couldn't be kept: gh api $($templatesListing)?ref=", "Failed: the automation repository sample-org/automation couldn't keep its variable APP_CLIENT_ID: gh api $variableRead failed: gh: the stand-in refused $variableRead (HTTP 403)", 'Failed: sample-org/automation has no secret APP_PRIVATE_KEY') {
+            if (-not $unlistedTemplates.Text.Contains($line)) { "the run whose templates' listing and variable GitHub refused didn't say '$line': $(& $failedLines $unlistedTemplates)" }
+        }
+
+        # An unattended run with no sign-in to refresh fails, naming the command to run, and asks for no sign-in.
+        if ($signedOut.Code -ne 1 -or -not $signedOut.Text.Contains("can't be refreshed. Run the command once without -Unattended to sign in.")) { "the unattended run without a sign-in read as $($signedOut.Code): $($signedOut.Text)" }
+        if ($signedOut.Writes.Count -gt 0 -or @($signedOut.Calls | Where-Object { $_ -like '*login/device/code*' }).Count -gt 0) { "the unattended run without a sign-in wrote or signed in: $($signedOut.Calls -join ', ')" }
+        if ($null -ne $registerElsewhere -and -not $registerElsewhere.Text.Contains('Registering the daily run takes Windows'' Task Scheduler')) { "registering off Windows wasn't refused: $($registerElsewhere.Text)" }
+    }
+
+    'the machine rules install with a record of their release, and a described install changes nothing' = {
+        $target = Join-Path $scratch 'instructions-fresh'
+        # A described install writes what it would do to the host, so it runs in a PowerShell of its own.
+        $described = (& $pwsh -NoProfile -NonInteractive -File $installer -Path $target -WhatIf 2>&1) -join "`n"
+
+        if ($LASTEXITCODE -ne 0) { "the described install failed: $described" }
+        if (Test-Path -LiteralPath $target) { 'a described install wrote to its target' }
+        if (-not $described.Contains("Add it with $release's CLAUDE.md")) { "the described install didn't describe adding CLAUDE.md" }
+
+        $outcomes = @(& $installer -Path $target 6>$null)
+        $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
+        $installedRules = Join-Path $target 'CLAUDE.md'
+
+        if (($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',' -cne 'CLAUDE.md:Added') { "the install read as $(($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',')" }
+        if ($marker['release'] -cne $release -or $marker['checkout'] -cne $root.Replace('\', '/')) { "the marker read as release $($marker['release']), checkout $($marker['checkout'])" }
+        if ([System.IO.File]::ReadAllText((Join-Path $target 'dev-workflows.json')).Contains("`r")) { 'the marker was written with a carriage return' }
+        if ((Get-FileHash -LiteralPath $installedRules).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root 'instructions' 'machine.md')).Hash) { 'CLAUDE.md wasn''t installed as the machine rules' }
+        elseif ($marker['files']['CLAUDE.md'] -cne (Get-FileHash -LiteralPath $installedRules -Algorithm SHA256).Hash.ToLowerInvariant()) { 'CLAUDE.md''s digest wasn''t recorded' }
+        if (@($marker['files'].Keys).Count -ne 1) { "the marker recorded $(@($marker['files'].Keys) -join ', ')" }
+    }
+
+    'the machine rules remove the skills an earlier release installed at the user level, moving aside one the user changed' = {
+        $target = Join-Path $scratch 'instructions-machine-skills'
+        $null = & $installer -Path $target 6>$null
+        $markerPath = Join-Path $target 'dev-workflows.json'
+        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        foreach ($name in 'dev-workflows-kept', 'dev-workflows-changed') {
+            $file = Join-Path $target 'skills' $name 'SKILL.md'
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file)
+            [System.IO.File]::WriteAllText($file, "The $name skill.")
+            $marker['files']["skills/$name/SKILL.md"] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+
+        [System.IO.File]::AppendAllText((Join-Path $target 'skills' 'dev-workflows-changed' 'SKILL.md'), ' Changed by the user.')
+        [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
+        $outcomes = @(& $installer -Path $target 6>$null 3>$null)
+        $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+        $moved = @(Get-ChildItem -LiteralPath (Join-Path $target 'skills' 'dev-workflows-changed') -Filter 'SKILL.md.*.bak' -ErrorAction SilentlyContinue)
+
+        if (($outcomes | Where-Object File -ceq 'skills/dev-workflows-kept/SKILL.md').Action -cne 'Removed') { 'the unchanged user-level skill wasn''t removed' }
+        elseif (Test-Path -LiteralPath (Join-Path $target 'skills' 'dev-workflows-kept')) { 'the removed skill''s folder stayed' }
+        if (($outcomes | Where-Object File -ceq 'skills/dev-workflows-changed/SKILL.md').Action -cne 'Moved') { 'the changed user-level skill wasn''t moved aside' }
+        elseif (Test-Path -LiteralPath (Join-Path $target 'skills' 'dev-workflows-changed' 'SKILL.md')) { 'the changed user-level skill stayed where Claude Code loads it' }
+        elseif ($moved.Count -ne 1 -or -not (Get-Content -LiteralPath $moved[0].FullName -Raw).Contains('Changed by the user.')) { 'the user''s copy of the changed skill wasn''t kept beside it' }
+        if (@($after['files'].Keys | Where-Object { $_ -like 'skills/*' }).Count -gt 0) { 'a user-level skill stayed recorded as installed' }
+    }
+
+    'a machine install that would keep changed machine rules changes nothing, and -Force completes it' = {
+        $target = Join-Path $scratch 'instructions-machine-kept'
+        $null = & $installer -Path $target 6>$null
+        $rules = Join-Path $target 'CLAUDE.md'
+        $skill = Join-Path $target 'skills' 'dev-workflows-earlier' 'SKILL.md'
+        $markerPath = Join-Path $target 'dev-workflows.json'
+
+        # An earlier release's skill at the user level, unchanged, and the user's own line in the rules beside it.
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $skill)
+        [System.IO.File]::WriteAllText($skill, 'The earlier skill.')
+        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+        $marker['release'] = '1.0.0-preview.1'
+        $marker['files']['skills/dev-workflows-earlier/SKILL.md'] = (Get-FileHash -LiteralPath $skill -Algorithm SHA256).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
+        [System.IO.File]::AppendAllText($rules, "`nThe user's own rule.`n")
+
+        $stopped = try { $null = & $installer -Path $target 6>$null 3>$null; $null } catch { $_.Exception.Message }
+        $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        if (-not $stopped) { 'a machine install that keeps changed rules went on' }
+        elseif (-not $stopped.Contains('-Force')) { "the stopped install didn't name -Force: $stopped" }
+        if (-not (Test-Path -LiteralPath $skill)) { 'the stopped install removed the skill the rules name' }
+        if ($after['release'] -cne '1.0.0-preview.1') { "the stopped install recorded $($after['release'])" }
+        if (-not (Get-Content -LiteralPath $rules -Raw).Contains("The user's own rule.")) { 'the stopped install lost the user''s rule' }
+
+        $forced = @(& $installer -Path $target -Force 6>$null 3>$null)
+        $copies = @(Get-ChildItem -LiteralPath $target -Filter 'CLAUDE.md.*.bak')
+        $completed = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        if (($forced | Where-Object File -ceq 'CLAUDE.md').Action -cne 'Replaced') { "-Force left the changed rules $(($forced | Where-Object File -ceq 'CLAUDE.md').Action)" }
+        elseif ($copies.Count -ne 1 -or -not (Get-Content -LiteralPath $copies[0].FullName -Raw).Contains("The user's own rule.")) { 'the user''s copy of the rules wasn''t kept beside them' }
+        elseif ((Get-FileHash -LiteralPath $rules).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root 'instructions' 'machine.md')).Hash) { '-Force didn''t install the machine rules' }
+        if (($forced | Where-Object File -ceq 'skills/dev-workflows-earlier/SKILL.md').Action -cne 'Removed') { '-Force didn''t remove the user-level skill' }
+        if ($completed['release'] -cne $release) { "-Force recorded $($completed['release'])" }
+    }
+
+    'a project install writes the release''s rules with their tooling, its skills and a record, and names what CLAUDE.md lacks' = {
+        $project = Join-Path $scratch 'instructions-project'
+        $null = New-Item -ItemType Directory -Path $project
+        [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v0.1.0/README.md).`n")
+        $output = @(& $installer -Project $project 3>&1 6>$null)
+        $outcomes = @($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })
+        $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
+        $target = Join-Path $project '.claude'
+        $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
+        $rules = Get-Content -LiteralPath (Join-Path $target 'dev-workflows' 'rules.md') -Raw
+        $source = Get-Content -LiteralPath (Join-Path $root 'instructions' 'project.md') -Raw
+
+        if ([System.IO.File]::ReadAllText((Join-Path $target 'dev-workflows.json')).Contains("`r")) { 'the marker was written with a carriage return' }
+
+        if (($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',' -cne (($projectFiles | ForEach-Object { "${_}:Added" }) -join ',')) { "the install read as $(($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',')" }
+        if ($marker['release'] -cne $release -or $marker.Contains('checkout')) { "the project's marker read as release $($marker['release']), with a checkout: $($marker.Contains('checkout'))" }
+        if (-not $rules.StartsWith($source.TrimEnd())) { 'the project rules don''t hold the release''s project rules' }
+        if (-not $rules.Contains("Import-Module ~/.dev-workflows/v$release/modules/Dev-Workflows.psd1")) { 'the project rules don''t import the release''s tooling' }
+        if ($rules.Contains('DevWorkflows.psm1')) { 'the project rules name the module of a release from before the modules' }
+
+        foreach ($file in $projectFiles | Where-Object { $_ -like 'skills/*' }) {
+            $installedFile = Join-Path $target $file
+            $sourceFile = Join-Path $skillSource $file.Substring('skills/'.Length)
+
+            if (-not (Test-Path -LiteralPath $installedFile)) { "$file wasn't installed" }
+            elseif ((Get-FileHash -LiteralPath $installedFile).Hash -cne (Get-FileHash -LiteralPath $sourceFile).Hash) { "$file was installed with other content" }
+        }
+
+        if (-not ($warnings -match "doesn't import the rules")) { "a CLAUDE.md without the import went unnamed: $($warnings -join ' | ')" }
+        if (-not ($warnings -match "names v0\.1\.0, and v$([regex]::Escape($release))'s instructions are installed")) { "a CLAUDE.md naming another release went unnamed: $($warnings -join ' | ')" }
+
+        [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v$release/README.md).`n`n@.claude/dev-workflows/rules.md`n")
+        $again = @(& $installer -Project $project 3>&1 6>$null)
+
+        if (@($again | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count -gt 0) { "a CLAUDE.md that imports the rules and names the release drew: $(($again | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Message -join ' | ')" }
+        if (@($again | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] -and $_.Action -cne 'Unchanged' }).Count -gt 0) { 'installing the same release again changed a file' }
+    }
+
+    'a project install of a release from before project rules keeps its working rules and points their tooling at its checkout' = {
+        $devWorkflowsHome = Join-Path $scratch 'dev-workflows-home'
+        $older = Join-Path $devWorkflowsHome 'v0.9.0'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $older 'instructions' 'skills' 'dev-workflows-older')
+        [System.IO.File]::WriteAllText((Join-Path $older 'VERSION'), "0.9.0`n")
+        [System.IO.File]::WriteAllText((Join-Path $older 'instructions' 'skills' 'dev-workflows-older' 'SKILL.md'), 'The older skill.')
+        [System.IO.File]::WriteAllText((Join-Path $older 'instructions' 'CLAUDE.md'), (@(
+                    '# Working rules', '', 'The older rule.', '', '## The tooling', '',
+                    'Import-Module (Join-Path (Get-Content ~/.claude/dev-workflows.json -Raw | ConvertFrom-Json).checkout ''actions'' ''DevWorkflows.psm1'')',
+                    '', '## After', '', 'The rule after the tooling.', '') -join "`n"))
+        $project = Join-Path $scratch 'instructions-project-older'
+        $null = New-Item -ItemType Directory -Path $project
+        $outcomes = @(& $installer -Project $project -Release v0.9.0 -DevWorkflowsHome $devWorkflowsHome 3>$null 6>$null)
+        $target = Join-Path $project '.claude'
+        $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
+        $rules = Get-Content -LiteralPath (Join-Path $target 'dev-workflows' 'rules.md') -Raw
+
+        if (($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',' -cne 'dev-workflows/rules.md:Added,skills/dev-workflows-older/SKILL.md:Added') { "the install read as $(($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',')" }
+        if ($marker['release'] -cne '0.9.0') { "the marker read as release $($marker['release'])" }
+        if (-not $rules.StartsWith("# Working rules`n`nThe older rule.`n`n## The tooling")) { "the older working rules weren't kept ahead of the tooling: $rules" }
+        if (-not $rules.Contains('Import-Module ~/.dev-workflows/v0.9.0/actions/DevWorkflows.psm1')) { 'the older rules don''t import their release''s tooling' }
+        if ($rules.Contains('Dev-Workflows.psd1')) { 'the older rules name a manifest their release doesn''t have' }
+        if ($rules.Contains('dev-workflows.json')) { 'the older rules still import the tooling the machine''s install names' }
+        if (-not $rules.TrimEnd().EndsWith("## After`n`nThe rule after the tooling.")) { 'the section after the older tooling section was lost' }
+        if ((Get-Content -LiteralPath (Join-Path $target 'skills' 'dev-workflows-older' 'SKILL.md') -Raw) -cne 'The older skill.') { 'the older release''s skill wasn''t installed' }
+    }
+
+    'a project install updates what an earlier release installed and keeps a skill the user changed, and changed rules stop it until -Force' = {
+        $project = Join-Path $scratch 'instructions-again'
+        $reference = Join-Path $scratch 'instructions-reference'
+        $null = New-Item -ItemType Directory -Path $project, $reference
+        $null = & $installer -Project $project 3>$null 6>$null
+        $null = & $installer -Project $reference 3>$null 6>$null
+        $target = Join-Path $project '.claude'
+        $rules = Join-Path $target 'dev-workflows' 'rules.md'
+        $skills = @($projectFiles | Where-Object { $_ -like 'skills/*' })
+        $earlier = $skills[0]
+        $changed = $skills[1]
+        $earlierPath = Join-Path $target $earlier
+        $changedPath = Join-Path $target $changed
+        $markerPath = Join-Path $target 'dev-workflows.json'
+        $actionOf = { param($Outcomes, $File) ($Outcomes | Where-Object File -ceq $File).Action }
+
+        # A skill as an earlier release installed it, recorded as installed, and the release recorded as that one.
+        $setEarlier = {
+            [System.IO.File]::WriteAllText($earlierPath, 'As an earlier release shipped it.')
+            $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+            $marker['release'] = '1.0.0-preview.1'
+            $marker['files'][$earlier] = (Get-FileHash -LiteralPath $earlierPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
+        }
+
+        & $setEarlier
+        [System.IO.File]::AppendAllText($changedPath, "`nThe user's own line.`n")
+        $again = @(& $installer -Project $project 6>$null 3>$null)
+
+        if ((& $actionOf $again 'dev-workflows/rules.md') -cne 'Unchanged') { "the project rules were $(& $actionOf $again 'dev-workflows/rules.md')" }
+        if ((& $actionOf $again $earlier) -cne 'Updated') { "the earlier release's skill was $(& $actionOf $again $earlier)" }
+        elseif ((Get-FileHash -LiteralPath $earlierPath).Hash -cne (Get-FileHash -LiteralPath (Join-Path $skillSource $earlier.Substring('skills/'.Length))).Hash) { 'the earlier release''s skill wasn''t replaced' }
+        if ((& $actionOf $again $changed) -cne 'Kept') { "the skill the user changed was $(& $actionOf $again $changed)" }
+        elseif (-not (Get-Content -LiteralPath $changedPath -Raw).Contains("The user's own line.")) { 'the skill the user changed lost the user''s line' }
+
+        # Rules the user changed stop the install before it changes anything.
+        & $setEarlier
+        [System.IO.File]::AppendAllText($rules, "`nThe user's own rule.`n")
+        $stopped = try { $null = & $installer -Project $project 6>$null 3>$null; $null } catch { $_.Exception.Message }
+        $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        if (-not $stopped) { 'an install that keeps changed project rules went on' }
+        elseif (-not $stopped.Contains('-Force')) { "the stopped install didn't name -Force: $stopped" }
+        if ((Get-Content -LiteralPath $earlierPath -Raw) -cne 'As an earlier release shipped it.') { 'the stopped install changed a skill' }
+        if ($after['release'] -cne '1.0.0-preview.1') { "the stopped install recorded $($after['release'])" }
+        if (-not (Get-Content -LiteralPath $rules -Raw).Contains("The user's own rule.")) { 'the stopped install lost the user''s rule' }
+
+        $forced = @(& $installer -Project $project -Force 6>$null 3>$null)
+        $copies = @(Get-ChildItem -LiteralPath (Split-Path -Parent $rules) -Filter 'rules.md.*.bak')
+
+        if ((& $actionOf $forced 'dev-workflows/rules.md') -cne 'Replaced') { "-Force left the changed project rules $(& $actionOf $forced 'dev-workflows/rules.md')" }
+        elseif ($copies.Count -ne 1 -or -not (Get-Content -LiteralPath $copies[0].FullName -Raw).Contains("The user's own rule.")) { 'the user''s copy of the project rules wasn''t kept beside them' }
+        elseif ((Get-FileHash -LiteralPath $rules).Hash -cne (Get-FileHash -LiteralPath (Join-Path $reference '.claude' 'dev-workflows' 'rules.md')).Hash) { '-Force didn''t install the release''s project rules' }
+        if ((& $actionOf $forced $earlier) -cne 'Updated') { "-Force left the earlier release's skill $(& $actionOf $forced $earlier)" }
+        if ((& $actionOf $forced $changed) -cne 'Replaced') { "-Force left the skill the user changed $(& $actionOf $forced $changed)" }
+    }
+
+    'a project install removes a skill an earlier release shipped and this one doesn''t, unless the user changed it' = {
+        $project = Join-Path $scratch 'instructions-retired'
+        $null = New-Item -ItemType Directory -Path $project
+        $null = & $installer -Project $project 3>$null 6>$null
+        $target = Join-Path $project '.claude'
+        $markerPath = Join-Path $target 'dev-workflows.json'
+        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        foreach ($name in 'retired', 'retired-changed') {
+            $file = Join-Path $target 'skills' $name 'SKILL.md'
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file)
+            [System.IO.File]::WriteAllText($file, "The $name skill.")
+            $marker['files']["skills/$name/SKILL.md"] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+
+        [System.IO.File]::AppendAllText((Join-Path $target 'skills' 'retired-changed' 'SKILL.md'), ' Changed by the user.')
+        [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
+        $outcomes = @(& $installer -Project $project 6>$null 3>$null)
+        $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        if (($outcomes | Where-Object File -ceq 'skills/retired/SKILL.md').Action -cne 'Removed') { 'the retired skill wasn''t removed' }
+        elseif (Test-Path -LiteralPath (Join-Path $target 'skills' 'retired')) { 'the retired skill''s folder stayed' }
+        if (($outcomes | Where-Object File -ceq 'skills/retired-changed/SKILL.md').Action -cne 'Kept') { 'the retired skill the user changed wasn''t kept' }
+        elseif (-not (Test-Path -LiteralPath (Join-Path $target 'skills' 'retired-changed' 'SKILL.md'))) { 'the retired skill the user changed was removed' }
+        if ($after['files'].Contains('skills/retired/SKILL.md') -or $after['files'].Contains('skills/retired-changed/SKILL.md')) { 'a retired skill stayed recorded as installed' }
+    }
+
+    'an install refuses a release older than the one installed, unless -Force' = {
+        $target = Join-Path $scratch 'instructions-newer'
+        $null = New-Item -ItemType Directory -Path $target
+        [System.IO.File]::WriteAllText((Join-Path $target 'dev-workflows.json'), '{ "release": "99.0.0", "checkout": "", "files": {} }')
+
+        $refused = try { $null = & $installer -Path $target 6>$null } catch { $_.Exception.Message }
+
+        if (-not $refused) { 'an older release was installed over a newer one' }
+        elseif (Test-Path -LiteralPath (Join-Path $target 'CLAUDE.md')) { 'the refused install wrote the machine rules' }
+
+        $null = & $installer -Path $target -Force 6>$null
+        $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
+
+        if ($marker['release'] -cne $release) { "-Force left the marker at $($marker['release'])" }
+    }
+
+    'an install refuses arguments that don''t fit together, and a release with no checkout, naming how to make it' = {
+        $project = Join-Path $scratch 'instructions-refused'
+        $refusals = [ordered]@{
+            'both -Path and -Project' = { & $installer -Path (Join-Path $scratch 'unused') -Project $project 6>$null }
+            '-Release without -Project' = { & $installer -Release v0.9.0 6>$null }
+            'a release with no checkout' = { & $installer -Project $project -Release v0.8.0 -DevWorkflowsHome (Join-Path $scratch 'empty-home') 6>$null }
+        }
+
+        foreach ($what in $refusals.Keys) {
+            $message = try { $null = & $refusals[$what]; $null } catch { $_.Exception.Message }
+
+            if (-not $message) { "$what was accepted" }
+        }
+
+        $missing = try { $null = & $refusals['a release with no checkout']; '' } catch { $_.Exception.Message }
+
+        if (-not $missing.Contains('git clone --quiet --depth 1 --branch v0.8.0 https://github.com/AlonSoft-net/Dev-Workflows')) { "the missing checkout's refusal didn't say how to make it: $missing" }
+        if (Test-Path -LiteralPath $project) { 'a refused install wrote to the project' }
+    }
+
+    'a long-term line''s patch is released from its branch, its tag alone pushed, once its gate passed there' = {
+        # A remote whose address names github.com, as the release command's clone check reads it.
+        $directory = Join-Path $scratch 'line' 'github.com' 'sample-org'
+        $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
+        $clone = Join-Path $scratch 'line' 'clone'
+        $null = New-Item -ItemType Directory -Force -Path $remote, $clone
+        $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+        $release = New-TestCommit -Path $clone -Name 'release'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'main', 'main:candidate', 'main:dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'release/1.4'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.4.1```n`n*December 5, 2026*`n`n- A fix.`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'backport'
+        $tip = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'release/1.4'
+
+        # GitHub, as a PowerShell of its own reads it: the releases LINE_TAGS lists, and the full gate passed on a push
+        # of release/1.4 at its tip.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $path = "$($args[1])"
+    if ($path -like '*/git/matching-refs/tags') { $env:LINE_TAGS -split ',' | ForEach-Object { "refs/tags/v$_" }; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=release%2F1.4*' -and $path -like "*head_sha=$env:LINE_TIP*") { '{"workflow_runs":[{"id":11,"head_sha":"' + $env:LINE_TIP + '","status":"completed","conclusion":"success"}]}'; return }
+    '{"workflow_runs":[]}'
+}
+'@
+        $command = Join-Path $root 'commands' 'New-Release.ps1'
+        $saved = @{ LINE_TAGS = $env:LINE_TAGS; LINE_TIP = $env:LINE_TIP }
+        $env:LINE_TIP = $tip
+        $release = { param($Tags) $env:LINE_TAGS = $Tags; (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version 1.4.1 -Path '$clone' -WhatIf; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+
+        try {
+            $described = & $release '1.4.0,1.5.0'
+            $describedCode = $LASTEXITCODE
+            $refused = & $release '1.4.0,1.4.1,1.5.0'
+            $refusedCode = $LASTEXITCODE
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+
+        if ($describedCode -ne 0) { "the patch's release failed: $described" }
+        elseif ($described -notmatch 'holds\s+Line' -or $described -notmatch 'holds\s+Gate') { "the patch wasn't held to its line and its gate: $described" }
+        elseif ($described -notmatch "What if: .*Push refs/tags/v1\.4\.1 in one atomic push") { "the release didn't describe pushing the tag: $described" }
+        if ($described -match 'refs/heads/main') { 'the release of a long-term patch moved main' }
+        if ($refusedCode -eq 0 -or $refused -notmatch "doesn't follow 1\.4\.1") { "a patch its line had released already wasn't refused: $refused" }
+    }
+
+    'a first candidate creates candidate at dev''s tip where the remote has none, opens the promotion once its gate passed, and a later one moves it' = {
+        # A remote whose address names github.com, as the candidate command's clone check reads it, with main and dev and
+        # no candidate.
+        $directory = Join-Path $scratch 'first-candidate' 'github.com' 'sample-org'
+        $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
+        $clone = Join-Path $scratch 'first-candidate' 'clone'
+        $null = New-Item -ItemType Directory -Force -Path $remote, $clone
+        $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0-preview.1```n`n*Unreleased*`n`n- A change.`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'first'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', 'dev:main'
+
+        # GitHub, as a PowerShell of its own reads it: no promotion open, the full gate passed on candidate at the commit
+        # CANDIDATE_PASSED names, and a promotion opened as asked, each call recorded in CANDIDATE_CALLS.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    [System.IO.File]::AppendAllText($env:CANDIDATE_CALLS, "$($args -join ' ')`n")
+    $path = "$($args[1])"
+    if ($args[0] -ceq 'pr' -and $args[1] -ceq 'create') { 'https://github.com/sample-org/sample/pull/1'; return }
+    if ($path -like '*/pulls?*') { '[]'; return }
+    if ($env:CANDIDATE_PASSED -and $path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:CANDIDATE_PASSED + '","status":"completed","conclusion":"success"}]}'; return }
+    '{"workflow_runs":[]}'
+}
+'@
+        $command = Join-Path $root 'commands' 'New-Candidate.ps1'
+        $saved = @{ CANDIDATE_CALLS = $env:CANDIDATE_CALLS; CANDIDATE_PASSED = $env:CANDIDATE_PASSED }
+        $env:CANDIDATE_CALLS = Join-Path $scratch 'first-candidate' 'calls.log'
+        $env:CANDIDATE_PASSED = ''
+        [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
+        $candidate = { param([string] $Version, [string] $Switches) (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version $Version -Path '$clone' -Date 2026-12-05 $Switches; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        $remoteCandidate = { (& git -C $remote rev-parse --verify --quiet refs/heads/candidate) -join '' }
+
+        try {
+            $described = & $candidate '1.0.0-preview.1' '-WhatIf'
+            $describedCode = $LASTEXITCODE
+
+            if ($describedCode -ne 0) { "a described first candidate failed: $described" }
+            elseif ($described -notmatch 'What if: .*Date the entry for 1\.0\.0-preview\.1' -or $described -notmatch 'What if: .*Push dev and candidate at [0-9a-f]{40} in one atomic push') { "a described first candidate didn't describe dating the entry and creating candidate: $described" }
+            if (& $remoteCandidate) { 'a described first candidate created candidate' }
+
+            # The entry dated as the command dates it, in a commit of the case's own, which the command would sign.
+            [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0-preview.1```n`n*December 5, 2026*`n`n- A change.`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.0.0-preview.1', '--', 'CHANGELOG.md'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+            $dev = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+
+            $moved = & $candidate '1.0.0-preview.1' ''
+            $movedCode = $LASTEXITCODE
+
+            if ($movedCode -ne 0) { "a first candidate failed: $moved" }
+            elseif ((& $remoteCandidate) -cne $dev) { "a first candidate left the remote's candidate at '$(& $remoteCandidate)', where dev is at ${dev}: $moved" }
+            elseif ($moved -notmatch "candidate is at $dev" -or $moved -notmatch 'Run this again once ci\.yml has passed on candidate') { "a first candidate didn't say it waits for the gate: $moved" }
+
+            $env:CANDIDATE_PASSED = $dev
+            $opened = & $candidate '1.0.0-preview.1' ''
+            $openedCode = $LASTEXITCODE
+            $calls = Get-Content -LiteralPath $env:CANDIDATE_CALLS
+
+            if ($openedCode -ne 0 -or $opened -notmatch 'The promotion is open: https://github\.com/sample-org/sample/pull/1') { "the first candidate's promotion wasn't opened once its gate passed: $opened" }
+            if (-not ($calls -match '^pr create --repo sample-org/sample --base main --head candidate --title Release 1\.0\.0-preview\.1')) { "the promotion wasn't opened from candidate into main: $($calls -join ' | ')" }
+
+            # The next release finds candidate on the remote, and moves it.
+            [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0-preview.2```n`n*December 6, 2026*`n`n- Another change.`n`n## ``1.0.0-preview.1```n`n*December 5, 2026*`n`n- A change.`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.0.0-preview.2', '--', 'CHANGELOG.md'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+            $next = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $env:CANDIDATE_PASSED = ''
+            $later = & $candidate '1.0.0-preview.2' ''
+
+            if ($LASTEXITCODE -ne 0 -or (& $remoteCandidate) -cne $next) { "a later candidate didn't move candidate from $dev to ${next}: $later" }
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+    }
+
+    'a repository whose default isn''t main differs, and -Apply switches it to main before the rulesets, where the repository has a main' = {
+        $definitions = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion')
+        $repository = 'repos/sample-org/sample'
+
+        # The Gate and Promotion rulesets as they were first defined, on the default branch, in a repository whose
+        # default is dev.
+        $copied = foreach ($name in 'Gate', 'Promotion') {
+            $ruleset = ($definitions | Where-Object { $_['name'] -ceq $name }) | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+            $ruleset['conditions']['ref_name']['include'] = @(@('~DEFAULT_BRANCH') + @(if ($name -ceq 'Gate') { 'refs/heads/dev' }))
+            $ruleset
+        }
+
+        $responses = @{
+            "GET $repository" = '{"owner":{"type":"Organization"},"default_branch":"dev"}'
+            "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(
+                    @{ id = 1; name = 'Gate'; source_type = 'Repository'; source = 'sample-org/sample' }
+                    @{ id = 2; name = 'Promotion'; source_type = 'Repository'; source = 'sample-org/sample' }
+                ) | ConvertTo-Json -Depth 5 -AsArray)
+            "GET $repository/rulesets/1" = $copied[0] | ConvertTo-Json -Depth 20
+            "GET $repository/rulesets/2" = $copied[1] | ConvertTo-Json -Depth 20
+        }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate'; PromotionCheck = 'Promotion' }
+
+        $compared = Invoke-SetRuleset -Responses $responses -Parameters $parameters
+        $text = $compared.Log -join "`n"
+
+        $coversOf = { param($Run) @($Run.Calls | Where-Object { $_.Call -like 'PUT *' } | ForEach-Object { $body = $_.Body | ConvertFrom-Json; "$($body.name): $(@($body.conditions.ref_name.include | Sort-Object) -join ',')" } | Sort-Object) -join '; ' }
+
+        if ($compared.Code -ne 1) { "a repository whose default is dev exited $($compared.Code)" }
+        if (@($compared.Calls | Where-Object { $_.Call -notlike 'GET *' }).Count -gt 0) { "a comparison wrote: $(@($compared.Calls | Where-Object { $_.Call -notlike 'GET *' }).Call -join ', ')" }
+        foreach ($expected in 'Default branch Differs: dev rather than main; -Apply switches it to main', 'Gate       Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here), refs/heads/dev rather than refs/heads/dev, refs/heads/main, refs/heads/release/*', 'Promotion  Differs, as it applies to ~DEFAULT_BRANCH (refs/heads/dev here) rather than refs/heads/main') {
+            if (-not $text.Contains($expected)) { "the comparison didn't say '$expected': $text" }
+        }
+
+        # Without a main, -Apply leaves the default, names why, and holds the rulesets to the branches as they stand.
+        $noMain = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true })
+        if (@($noMain.Calls | Where-Object { $_.Call -like 'PATCH *' }).Count -gt 0) { '-Apply switched the default branch of a repository with no main' }
+        if (-not ($noMain.Log -join "`n").Contains('Default branch Differs: dev rather than main, and the repository has no main for -Apply to switch it to')) { "-Apply without a main didn't name it: $($noMain.Log -join ' | ')" }
+        if ((& $coversOf $noMain) -cne 'Gate: refs/heads/dev,refs/heads/main,refs/heads/release/*; Promotion: refs/heads/main') { "-Apply without a main updated the rulesets to cover $(& $coversOf $noMain)" }
+        if ($noMain.Code -ne 1) { "-Apply exited $($noMain.Code) with the default branch still dev" }
+
+        # With a main, -Apply switches the default first, so ~DEFAULT_BRANCH reads as main and Promotion holds.
+        $responses["GET $repository/branches/main"] = '{"name":"main"}'
+        $applied = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true })
+        $writes = @($applied.Calls | Where-Object { $_.Call -notlike 'GET *' })
+
+        if ($writes.Count -eq 0 -or $writes[0].Call -cne "PATCH $repository" -or ($writes[0].Body | ConvertFrom-Json).default_branch -cne 'main') { "-Apply didn't switch the default branch to main before the rulesets: $($writes.Call -join ', ')" }
+        if (@($writes | Where-Object { $_.Call -like 'PATCH *' }).Count -ne 1) { "-Apply patched $(@($writes | Where-Object { $_.Call -like 'PATCH *' }).Count) times" }
+        if (-not ($applied.Log -join "`n").Contains('Default branch Switched from dev to main')) { "-Apply didn't say it switched the default branch: $($applied.Log -join ' | ')" }
+        if ((& $coversOf $applied) -cne 'Gate: refs/heads/dev,refs/heads/main,refs/heads/release/*') { "-Apply after the switch updated the rulesets to cover $(& $coversOf $applied)" }
+        if ($applied.Code -ne 0) { "-Apply exited $($applied.Code) after switching the default branch: $($applied.Log -join ' | ')" }
+
+        $described = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true; WhatIf = $true }) -Separately
+        if (@($described.Calls | Where-Object { $_.Call -notlike 'GET *' }).Count -gt 0) { "a described -Apply wrote: $(@($described.Calls | Where-Object { $_.Call -notlike 'GET *' }).Call -join ', ')" }
+        if (-not ($described.Log -match 'What if: .*Switch it from dev to main')) { "a described -Apply didn't describe switching the default branch: $($described.Log -join ' | ')" }
+    }
+
+    'the rulesets command holds a repository to the definitions -DefinitionsDirectory names, and refuses a folder that isn''t there' = {
+        $folder = Join-Path $scratch "definitions-$([guid]::NewGuid().ToString('N'))"
+        $null = New-Item -ItemType Directory -Path $folder
+        Copy-Item -Path (Join-Path $root 'rulesets' '*.json') -Destination $folder
+        $gate = Get-Content -LiteralPath (Join-Path $folder 'gate.json') -Raw | ConvertFrom-Json -AsHashtable
+        $gate['conditions']['ref_name']['include'] = @($gate['conditions']['ref_name']['include']) + 'refs/heads/marker/*'
+        [System.IO.File]::WriteAllText((Join-Path $folder 'gate.json'), ($gate | ConvertTo-Json -Depth 20))
+        $repository = 'repos/sample-org/sample'
+        $responses = @{
+            "GET $repository" = '{"owner":{"type":"Organization"},"default_branch":"main"}'
+            "GET $repository/rulesets?includes_parents=true&per_page=100" = '[]'
+        }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate'; PromotionCheck = 'Promotion'; Apply = $true }
+        $gateOf = { param($Run) $made = $Run.Calls | Where-Object { $_.Call -ceq "POST $repository/rulesets" -and ($_.Body | ConvertFrom-Json).name -ceq 'Gate' } | Select-Object -First 1; if ($made) { @(($made.Body | ConvertFrom-Json).conditions.ref_name.include | Sort-Object) -join ', ' } }
+
+        $given = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ DefinitionsDirectory = $folder })
+        if ($given.Code -ne 0) { "-Apply with a folder of definitions exited $($given.Code): $($given.Log -join ' | ')" }
+        if ((& $gateOf $given) -cne 'refs/heads/dev, refs/heads/main, refs/heads/marker/*, refs/heads/release/*') { "the Gate ruleset was made to cover $(& $gateOf $given), rather than the folder's definition" }
+
+        $own = Invoke-SetRuleset -Responses $responses -Parameters $parameters
+        if ((& $gateOf $own) -cne 'refs/heads/dev, refs/heads/main, refs/heads/release/*') { "without a folder, the Gate ruleset was made to cover $(& $gateOf $own)" }
+
+        $absent = Join-Path $folder 'absent'
+        $refusal = try { $null = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ DefinitionsDirectory = $absent }); '' } catch { $_.Exception.Message }
+        if ($refusal -cne "The ruleset definitions' folder $absent doesn't exist.") { "a folder that isn't there was answered with '$refusal'" }
+    }
+
+    'the SDK taker''s App bypasses each ruleset that asks dev for a pull request, where -TakerApp names it' = {
+        $plain = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion')
+        $taking = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion' -TakerApp 4242)
+        $bypassOf = { param($Definitions, $Name) @(($Definitions | Where-Object { $_['name'] -ceq $Name })['bypass_actors'] | ForEach-Object { "$($_['actor_type']):$($_['actor_id']):$($_['bypass_mode'])" } | Sort-Object) -join ',' }
+
+        if ((& $bypassOf $taking 'Pull requests') -cne 'Integration:4242:always,OrganizationAdmin::always') { "the Pull requests ruleset is bypassed by $(& $bypassOf $taking 'Pull requests')" }
+
+        foreach ($name in @($plain | ForEach-Object { $_['name'] } | Where-Object { $_ -cne 'Pull requests' })) {
+            if ((& $bypassOf $taking $name) -cne (& $bypassOf $plain $name)) { "the $name ruleset is bypassed by $(& $bypassOf $taking $name)" }
+        }
+
+        # The organization's Pull requests ruleset, with the App among its bypass actors.
+        $held = ($taking | Where-Object { $_['name'] -ceq 'Pull requests' }) | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $held['id'] = 9
+        $repository = 'repos/sample-org/sample'
+        $responses = @{
+            "GET $repository" = '{"owner":{"type":"Organization"},"default_branch":"main"}'
+            "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(@{ id = 9; name = 'Pull requests'; source_type = 'Organization'; source = 'sample-org' }) | ConvertTo-Json -Depth 5 -AsArray)
+            "GET $repository/rulesets/9?includes_parents=true" = $held | ConvertTo-Json -Depth 20
+        }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'Gate'; PromotionCheck = 'Promotion' }
+
+        $withApp = (Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ TakerApp = 4242 })).Log -join "`n"
+        $withoutApp = (Invoke-SetRuleset -Responses $responses -Parameters $parameters).Log -join "`n"
+
+        if (-not $withApp.Contains("Pull requests Holds, as sample-org's ruleset")) { "the ruleset bypassed by the App named didn't hold: $withApp" }
+        if ($withApp.Contains('also lets through')) { "the App -TakerApp names was named as beyond the definition: $withApp" }
+        if (-not $withoutApp.Contains("Pull requests Holds, as sample-org's ruleset, which also lets through the App 4242")) { "an organization's ruleset letting an App through didn't hold, naming it, without -TakerApp: $withoutApp" }
+
+        # Beyond an App, an organization's ruleset holds to its definition, and a repository's own ruleset to the App -TakerApp names.
+        $loosened = $held | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $loosened['bypass_actors'] = @($loosened['bypass_actors']) + @{ actor_id = 5; actor_type = 'RepositoryRole'; bypass_mode = 'always' }
+        $responses["GET $repository/rulesets/9?includes_parents=true"] = $loosened | ConvertTo-Json -Depth 20
+        $loosenedText = (Invoke-SetRuleset -Responses $responses -Parameters $parameters).Log -join "`n"
+        if (-not $loosenedText.Contains("sample-org's ruleset, which also lets through the App 4242, differs, as it's bypassed by")) { "an organization's ruleset bypassed by a role beyond its definition held: $loosenedText" }
+
+        $ownResponses = @{
+            "GET $repository" = $responses["GET $repository"]
+            "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(@{ id = 9; name = 'Pull requests'; source_type = 'Repository'; source = 'sample-org/sample' }) | ConvertTo-Json -Depth 5 -AsArray)
+            "GET $repository/rulesets/9" = $held | ConvertTo-Json -Depth 20
+        }
+        $ownText = (Invoke-SetRuleset -Responses $ownResponses -Parameters $parameters).Log -join "`n"
+        if (-not $ownText.Contains('Pull requests Differs, as it''s bypassed by Integration:4242:always, OrganizationAdmin::always rather than OrganizationAdmin::always')) { "a repository's own ruleset letting an App through held without -TakerApp: $ownText" }
+        $responses["GET $repository/rulesets/9?includes_parents=true"] = $held | ConvertTo-Json -Depth 20
+
+        # Rulesets the definitions don't hold: each that asks dev for a pull request holds only where the App bypasses it.
+        $extra = {
+            param($Name, $Include, $Bypass, $Enforcement = 'active', $Exclude = @())
+            @{
+                name = $Name; target = 'branch'; enforcement = $Enforcement; bypass_actors = @($Bypass)
+                conditions = @{ ref_name = @{ include = @($Include); exclude = @($Exclude) } }
+                rules = @(@{ type = 'pull_request'; parameters = @{ required_approving_review_count = 0 } })
+            }
+        }
+        $app = @{ actor_id = 4242; actor_type = 'Integration'; bypass_mode = 'always' }
+        $admins = @{ actor_id = $null; actor_type = 'OrganizationAdmin'; bypass_mode = 'always' }
+        $responses["GET $repository/rulesets?includes_parents=true&per_page=100"] = (@(
+                @{ id = 9; name = 'Pull requests'; source_type = 'Organization'; source = 'sample-org' }
+                @{ id = 10; name = 'Pull requests into dev'; source_type = 'Repository'; source = 'sample-org/sample' }
+                @{ id = 11; name = 'Reviews everywhere'; source_type = 'Organization'; source = 'sample-org' }
+                @{ id = 12; name = 'Main reviews'; source_type = 'Repository'; source = 'sample-org/sample' }
+                @{ id = 13; name = 'Trial reviews'; source_type = 'Repository'; source = 'sample-org/sample' }
+                @{ id = 14; name = 'Reviewed with the App'; source_type = 'Repository'; source = 'sample-org/sample' }
+                @{ id = 15; name = 'The App by pull request'; source_type = 'Repository'; source = 'sample-org/sample' }
+            ) | ConvertTo-Json -Depth 5 -AsArray)
+        $responses["GET $repository/rulesets/10"] = (& $extra 'Pull requests into dev' 'refs/heads/dev' @($admins)) | ConvertTo-Json -Depth 10
+        $responses["GET $repository/rulesets/11?includes_parents=true"] = (& $extra 'Reviews everywhere' '~ALL' @($admins)) | ConvertTo-Json -Depth 10
+        $responses["GET $repository/rulesets/12"] = (& $extra 'Main reviews' 'refs/heads/main' @($admins)) | ConvertTo-Json -Depth 10
+        $responses["GET $repository/rulesets/13"] = (& $extra 'Trial reviews' 'refs/heads/*' @($admins) 'evaluate') | ConvertTo-Json -Depth 10
+        $responses["GET $repository/rulesets/14"] = (& $extra 'Reviewed with the App' 'refs/heads/*' @($admins, $app)) | ConvertTo-Json -Depth 10
+        $byPullRequest = @{ actor_id = 4242; actor_type = 'Integration'; bypass_mode = 'pull_request' }
+        $responses["GET $repository/rulesets/15"] = (& $extra 'The App by pull request' 'refs/heads/dev' @($byPullRequest)) | ConvertTo-Json -Depth 10
+
+        $checked = (Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ TakerApp = 4242 })).Log -join "`n"
+        $unchecked = (Invoke-SetRuleset -Responses $responses -Parameters $parameters).Log -join "`n"
+        $blocking = "Asks dev for a pull request, and the taker's App 4242 doesn't bypass it always; -Apply leaves it, as the definitions hold no ruleset of its name, and it's changed in"
+
+        foreach ($expected in "Pull requests into dev $blocking the repository's settings", "Reviews everywhere $blocking sample-org's settings", "The App by pull request $blocking the repository's settings", 'Main reviews Kept', 'Trial reviews Kept', 'Reviewed with the App Kept') {
+            if (-not $checked.Contains($expected)) { "the rulesets beyond the definitions didn't read '$expected' with -TakerApp: $checked" }
+        }
+
+        if ($unchecked.Contains('Asks dev') -or $unchecked.Contains('Reviews everywhere') -or -not $unchecked.Contains('Pull requests into dev Kept')) { "the rulesets beyond the definitions were held to the App without -TakerApp: $unchecked" }
+
+        $onDefault = & $extra 'On the default' '~DEFAULT_BRANCH' @()
+        $leavingDev = & $extra 'Leaving dev out' 'refs/heads/**' @() -Exclude 'refs/heads/dev'
+        if (-not (Test-PullRequestToDev -Ruleset $onDefault -DefaultBranch 'dev')) { 'a ruleset on the default branch didn''t ask dev, the default, for a pull request' }
+        if (Test-PullRequestToDev -Ruleset $onDefault -DefaultBranch 'main') { 'a ruleset on the default branch asked dev, which isn''t the default, for a pull request' }
+        if (Test-PullRequestToDev -Ruleset $leavingDev) { 'a ruleset leaving dev out asked dev for a pull request' }
+    }
+
+    'a repository''s rulesets are compared without a change, and -Apply creates and updates them but never deletes one' = {
+        $definitions = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion')
+        $definitionOf = { param($Name) $definitions | Where-Object { $_['name'] -ceq $Name } }
+        $asHeld = { param($Name, $Id) $ruleset = (& $definitionOf $Name) | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable; $ruleset['id'] = $Id; $ruleset }
+        $history = & $asHeld 'Branch history' 2
+        $history['conditions']['ref_name']['include'] = @('refs/heads/dev', 'refs/heads/main')
+        $repository = 'repos/sample-org/sample'
+        $responses = @{
+            "GET $repository" = '{"owner":{"type":"Organization"},"default_branch":"main"}'
+            "GET $repository/rulesets?includes_parents=true&per_page=100" = (@(
+                    @{ id = 1; name = 'Gate'; source_type = 'Repository'; source = 'sample-org/sample' }
+                    @{ id = 2; name = 'Branch history'; source_type = 'Repository'; source = 'sample-org/sample' }
+                    @{ id = 3; name = 'Custom'; source_type = 'Repository'; source = 'sample-org/sample' }
+                    @{ id = 4; name = 'Release tags'; source_type = 'Organization'; source = 'sample-org' }
+                ) | ConvertTo-Json -Depth 5 -AsArray)
+            "GET $repository/rulesets/1" = (& $asHeld 'Gate' 1) | ConvertTo-Json -Depth 20
+            "GET $repository/rulesets/2" = $history | ConvertTo-Json -Depth 20
+            "GET $repository/rulesets/4?includes_parents=true" = (& $asHeld 'Release tags' 4) | ConvertTo-Json -Depth 20
+        }
+        $parameters = @{ Repository = 'sample-org/sample'; GateCheck = 'CI / gate'; PromotionCheck = 'promotion' }
+
+        $compared = Invoke-SetRuleset -Responses $responses -Parameters $parameters
+        $written = @($compared.Calls | Where-Object { $_.Call -notlike 'GET *' })
+        $text = $compared.Log -join "`n"
+
+        if ($compared.Code -ne 1) { "a comparison with differences exited $($compared.Code)" }
+        if ($written.Count -gt 0) { "a comparison wrote: $($written.Call -join ', ')" }
+        foreach ($expected in 'Gate       Holds', "Release tags Holds, as sample-org's ruleset", 'Branch history Differs, as it applies to refs/heads/dev, refs/heads/main rather than refs/heads/candidate, refs/heads/dev, refs/heads/main, refs/heads/release/*', 'Promotion  Missing; -Apply creates it', 'Custom     Kept') {
+            if (-not $text.Contains($expected)) { "the comparison didn't say '$expected': $text" }
+        }
+
+        $applied = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true })
+        $created = @($applied.Calls | Where-Object { $_.Call -ceq "POST $repository/rulesets" } | ForEach-Object { ($_.Body | ConvertFrom-Json).name } | Sort-Object)
+        $updated = @($applied.Calls | Where-Object { $_.Call -like 'PUT *' } | ForEach-Object { $_.Call })
+        $promotion = $applied.Calls | Where-Object { $_.Call -ceq "POST $repository/rulesets" -and ($_.Body | ConvertFrom-Json).name -ceq 'Promotion' } | Select-Object -First 1
+
+        if ($applied.Code -ne 0) { "-Apply exited $($applied.Code): $($applied.Log -join ' | ')" }
+        if (($created -join ',') -cne 'Promotion,Pull requests,Release tag creation') { "-Apply created $($created -join ', ')" }
+        elseif (($promotion.Body | ConvertFrom-Json).rules[0].parameters.required_status_checks[0].context -cne 'promotion') { 'the Promotion ruleset was created without the project''s check' }
+        if (($updated -join ',') -cne "PUT $repository/rulesets/2") { "-Apply updated $($updated -join ', ')" }
+        if (@($applied.Calls | Where-Object { $_.Call -notlike 'GET *' -and ($_.Call -like 'DELETE *' -or $_.Call -match '/rulesets/(3|4)(\?|$)') }).Count -gt 0) { '-Apply touched a ruleset it doesn''t define, or the organization''s' }
+
+        $described = Invoke-SetRuleset -Responses $responses -Parameters ($parameters + @{ Apply = $true; WhatIf = $true }) -Separately
+        $describedWrites = @($described.Calls | Where-Object { $_.Call -notlike 'GET *' })
+
+        if ($describedWrites.Count -gt 0) { "a described -Apply wrote: $($describedWrites.Call -join ', ')" }
+        if (-not ($described.Log -match 'What if: .*Create Promotion')) { "a described -Apply didn't describe creating Promotion: $($described.Log -join ' | ')" }
+    }
+}
+
+try {
+    foreach ($name in $cases.Keys) {
+        # A case that throws reports what it threw, and the cases after it still run.
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        $problems = @(try { & $cases[$name] } catch { "it threw: $($_.Exception.Message)" })
+        $seconds = $watch.Elapsed.TotalSeconds.ToString('0.0', [cultureinfo]::InvariantCulture)
+        Write-Host ('  {0} {1} ({2} s)' -f $(if ($problems.Count -eq 0) { 'ok  ' } else { 'FAIL' }), $name, $seconds)
+
+        foreach ($problem in $problems) {
+            Write-Host "        $problem"
+            "$name`: $problem"
+        }
+    }
+}
+finally {
+    foreach ($name in $gitEnvironment.Keys) { Set-Item -Path "env:$name" -Value $gitEnvironment[$name] }
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+}

@@ -60,7 +60,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'DevWorkflows.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 $declared = (& ([scriptblock]::Create($VersionCommand)) | Out-String).Trim()
 $version = Get-DailyVersion -Version $declared -Date $Date -Number $Number

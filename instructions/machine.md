@@ -53,9 +53,9 @@ full.
 ## The tooling
 
 A project that pins a release imports that release's tooling, as its project rules say. Elsewhere, the tooling's
-commands are in the module `actions/DevWorkflows.psm1` of the Dev-Workflows checkout these rules were installed from,
+commands are in the module `modules/Dev-Workflows.psd1` of the Dev-Workflows checkout these rules were installed from,
 which `dev-workflows.json` beside them names as `checkout`:
 
 ```powershell
-Import-Module (Join-Path (Get-Content ~/.claude/dev-workflows.json -Raw | ConvertFrom-Json).checkout 'actions' 'DevWorkflows.psm1')
+Import-Module (Join-Path (Get-Content ~/.claude/dev-workflows.json -Raw | ConvertFrom-Json).checkout 'modules' 'Dev-Workflows.psd1')
 ```

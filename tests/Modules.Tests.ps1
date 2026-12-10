@@ -1,0 +1,1191 @@
+#!/usr/bin/env pwsh
+#Requires -Version 7
+
+<#
+.SYNOPSIS
+Runs the cases of the Dev-Workflows module's functions.
+
+.DESCRIPTION
+Each case runs its subject for real against values or files made for it, and names what it found wrong. The script
+writes each case's result and returns one line for each problem, so the gate can fail on them.
+#>
+
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..' 'modules' 'Dev-Workflows.psd1') -Force
+
+$root = Split-Path -Parent $PSScriptRoot
+$scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString('N'))"
+$null = New-Item -ItemType Directory -Force -Path $scratch
+$module = Join-Path $root 'modules' 'Dev-Workflows.psd1'
+$pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+# Waits for a state the case reads, and fails once it hasn't come in a minute, naming what didn't happen; the minute
+# guards against a stall alone.
+function Wait-State {
+    param([Parameter(Mandatory)] [scriptblock] $Condition, [Parameter(Mandatory)] [string] $What)
+
+    $deadline = [datetime]::UtcNow.AddMinutes(1)
+
+    while (-not (& $Condition)) {
+        if ([datetime]::UtcNow -gt $deadline) {
+            throw "$What didn't happen in a minute."
+        }
+
+        Start-Sleep -Milliseconds 50
+    }
+}
+
+# Starts a PowerShell of its own, without a window, running a command.
+function Start-PowerShell {
+    param([Parameter(Mandatory)] [string] $Command)
+
+    $info = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+    foreach ($argument in '-NoProfile', '-NonInteractive', '-Command', $Command) { $info.ArgumentList.Add($argument) }
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    [System.Diagnostics.Process]::Start($info)
+}
+
+# Defines the gh command the integration cases read CI through: the full workflow passed on a push of each commit
+# $global:IntegrationPassed lists, in a run numbered 7.
+$useIntegrationGh = {
+    function global:gh {
+        $global:LASTEXITCODE = 0
+        $commit = if ("$($args[1])" -match 'head_sha=([0-9a-f]+)') { $Matches[1] } else { '' }
+        $runs = @(if ($global:IntegrationPassed -ccontains $commit) { @{ id = 7; head_sha = $commit; status = 'completed'; conclusion = 'success' } })
+        @{ workflow_runs = $runs } | ConvertTo-Json -Depth 5 -Compress
+    }
+}
+# Writes a NuGet package holding only its nuspec, of an id and a version, and returns its path.
+function New-TestNuGetPackage {
+    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Id, [Parameter(Mandatory)] [string] $Version)
+
+    $null = New-Item -ItemType Directory -Force -Path $Directory
+    $path = Join-Path $Directory "$Id.$Version.nupkg"
+    $archive = [System.IO.Compression.ZipFile]::Open($path, 'Create')
+
+    try {
+        $writer = [System.IO.StreamWriter]::new($archive.CreateEntry("$Id.nuspec").Open())
+        $writer.Write("<?xml version=`"1.0`"?><package xmlns=`"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd`"><metadata><id>$Id</id><version>$Version</version></metadata></package>")
+        $writer.Dispose()
+    }
+    finally {
+        $archive.Dispose()
+    }
+
+    $path
+}
+# Runs git in a repository the cases made, and fails the case where git fails.
+function Invoke-TestGit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
+
+    $output = & git -C $Path @Arguments 2>&1
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "git $($Arguments -join ' ') failed: $($output -join "`n")"
+    }
+
+    (($output | ForEach-Object { "$_" }) -join "`n").Trim()
+}
+
+# Makes a commit of one new file in a repository, and returns its id.
+function New-TestCommit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Name)
+
+    [System.IO.File]::WriteAllText((Join-Path $Path "$Name.txt"), $Name)
+    $null = Invoke-TestGit -Path $Path -Arguments 'add', '--', "$Name.txt"
+    $null = Invoke-TestGit -Path $Path -Arguments 'commit', '--quiet', '-m', $Name
+    Invoke-TestGit -Path $Path -Arguments 'rev-parse', 'HEAD'
+}
+
+# A remote with dev at a first commit, and a clone of it.
+function New-TestRepository {
+    param([Parameter(Mandatory)] [string] $Name)
+
+    $directory = Join-Path $scratch $Name
+    $remote = Join-Path $directory 'remote.git'
+    $clone = Join-Path $directory 'clone'
+    $null = New-Item -ItemType Directory -Path $remote, $clone
+    $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=dev'
+    $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=dev'
+    $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+    $first = New-TestCommit -Path $clone -Name 'first'
+    $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+
+    [pscustomobject]@{ Directory = $directory; Remote = $remote; Clone = $clone; First = $first }
+}
+# The cases' git reads a configuration of their own, rather than the machine's.
+$gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
+$env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
+$env:GIT_CONFIG_NOSYSTEM = '1'
+# Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
+[System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
+$cases = [ordered]@{
+    'a version the version rules allow passes, and any other fails' = {
+        foreach ($version in '1.0.0', '1.0.0-preview.1', '1.0.0-rc.10', '10.20.30', '2.0.0-preview.12') {
+            if (-not (Test-VersionRule -Version $version)) { "$version was refused" }
+        }
+
+        foreach ($version in '', '1.0', '01.0.0', 'v1.0.0', '1.0.0-beta.1', '1.0.0-preview10', '1.0.0-preview.0', '1.0.0-Preview.1', '1.0.0-preview.1+build') {
+            if (Test-VersionRule -Version $version) { "$version was allowed" }
+        }
+    }
+
+    'versions compare by Semantic Versioning precedence' = {
+        $ascending = '1.0.0-alpha', '1.0.0-alpha.1', '1.0.0-alpha.beta', '1.0.0-beta', '1.0.0-beta.2', '1.0.0-beta.11',
+        '1.0.0-preview.1', '1.0.0-preview.9', '1.0.0-preview.10', '1.0.0-rc.1', '1.0.0', '1.0.1', '1.1.0', '2.0.0-preview.1', '2.0.0'
+
+        for ($index = 0; $index -lt $ascending.Count - 1; $index++) {
+            $lower = $ascending[$index]
+            $higher = $ascending[$index + 1]
+
+            if ((Compare-Version -Left $lower -Right $higher) -ne -1) { "$lower didn't compare below $higher" }
+            if ((Compare-Version -Left $higher -Right $lower) -ne 1) { "$higher didn't compare above $lower" }
+        }
+
+        if ((Compare-Version -Left '1.0.0-preview.1' -Right '1.0.0-preview.1') -ne 0) { 'a version didn''t compare equal to itself' }
+        if ((Compare-Version -Left '1.0.0+build.5' -Right '1.0.0') -ne 0) { 'build metadata took part in precedence' }
+    }
+
+    'the highest of a set of versions is found, and an empty set has none' = {
+        $highest = Get-HighestVersion -Version '1.0.0-preview.9', '1.0.0-preview.10', '1.0.0-beta.2'
+
+        if ($highest -cne '1.0.0-preview.10') { "the highest was $highest" }
+        if ($null -ne (Get-HighestVersion -Version @())) { 'an empty set had a highest version' }
+    }
+
+    'a changelog entry is found, and it''s dated only by a date' = {
+        $path = Join-Path $scratch 'CHANGELOG.md'
+        $text = @(
+            '# Changelog', '', '<a id="v1-0-0-preview-3"></a>', '', '## `1.0.0-preview.3`', '',
+            '*November 4, 2026 · language `1.0.0-preview.2` · definition format 38*', '', '- A change.', '',
+            '## `1.0.0-preview.2`', '', '*Unreleased*', '', '## `1.0.0-preview.1`', '', '*November 5, 2026*', ''
+        ) -join "`n"
+        [System.IO.File]::WriteAllText($path, $text)
+
+        $suffixed = Get-ChangelogEntry -Path $path -Version '1.0.0-preview.3'
+        $unreleased = Get-ChangelogEntry -Path $path -Version '1.0.0-preview.2'
+        $dated = Get-ChangelogEntry -Path $path -Version '1.0.0-preview.1'
+        $missing = Get-ChangelogEntry -Path $path -Version '1.0.0-rc.1'
+
+        if (-not ($suffixed.Found -and $suffixed.Dated)) { 'an entry dated before the versions it names wasn''t dated' }
+        if (-not $unreleased.Found -or $unreleased.Dated) { 'an unreleased entry was dated' }
+        if (-not ($dated.Found -and $dated.Dated)) { 'a dated entry wasn''t dated' }
+        if ($missing.Found) { 'a version the changelog lacks was found' }
+        if ((Get-ChangelogEntry -Path (Join-Path $scratch 'none.md') -Version '1.0.0').Found) { 'a missing changelog held an entry' }
+    }
+
+    'a directory''s packages are read from the packages themselves' = {
+        $directory = Join-Path $scratch 'packages'
+        $null = New-Item -ItemType Directory -Path $directory
+
+        $nuspec = '<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">' +
+            '<metadata><id>Sample.Package</id><version>1.0.0-preview.1</version><dependencies><group targetFramework="net11.0">' +
+            '<dependency id="Sample.Core" version="[1.0.0-preview.1]" /><dependency id="Other.Library" version="2.0.0" />' +
+            '</group></dependencies></metadata></package>'
+        $nupkg = Join-Path $directory 'Sample.Package.1.0.0-preview.1.nupkg'
+        $archive = [System.IO.Compression.ZipFile]::Open($nupkg, 'Create')
+
+        try {
+            $writer = [System.IO.StreamWriter]::new($archive.CreateEntry('Sample.Package.nuspec').Open())
+            $writer.Write($nuspec)
+            $writer.Dispose()
+        }
+        finally {
+            $archive.Dispose()
+        }
+
+        $tarball = [System.IO.File]::Create((Join-Path $directory 'sample-package-1.0.0-preview.1.tgz'))
+        $gzip = [System.IO.Compression.GZipStream]::new($tarball, [System.IO.Compression.CompressionMode]::Compress)
+        $tar = [System.Formats.Tar.TarWriter]::new($gzip)
+
+        try {
+            $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, 'package/package.json')
+            $entry.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('{ "name": "@sample/package", "version": "1.0.0-preview.1" }'))
+            $tar.WriteEntry($entry)
+        }
+        finally {
+            $tar.Dispose()
+            $gzip.Dispose()
+            $tarball.Dispose()
+        }
+        [System.IO.File]::WriteAllText((Join-Path $directory 'Sample.Package.1.0.0-preview.1.snupkg'), 'symbols')
+
+        $packages = @(Get-PackageInventory -Directory $directory)
+
+        if ($packages.Count -ne 2) { "$($packages.Count) packages were read" }
+        $nuget = $packages | Where-Object { $_.Ecosystem -ceq 'NuGet' -and $_.Id -ceq 'Sample.Package' -and $_.Version -ceq '1.0.0-preview.1' }
+        $npm = $packages | Where-Object { $_.Ecosystem -ceq 'npm' -and $_.Id -ceq '@sample/package' -and $_.Version -ceq '1.0.0-preview.1' }
+
+        if (-not $nuget) { 'the NuGet package wasn''t read' }
+        elseif (($nuget.Dependencies -join ',') -cne 'Other.Library,Sample.Core') { "the NuGet package's dependencies were read as $($nuget.Dependencies -join ',')" }
+        if (-not $npm) { 'the npm package wasn''t read' }
+        elseif ($npm.Dependencies.Count -ne 0) { "the npm package without dependencies was read with $($npm.Dependencies.Count)" }
+    }
+
+    'packages publish after the packages of the release they depend on, and a cycle is refused' = {
+        $package = { param($Ecosystem, $Id, [string[]] $Dependencies) [pscustomobject]@{ Ecosystem = $Ecosystem; Id = $Id; Dependencies = @($Dependencies) } }
+        $order = @(Get-PublicationOrder -Package @(
+                (& $package NuGet 'Sample.Ui' 'sample.core.culture', 'Sample.Core', 'Microsoft.JSInterop'),
+                (& $package NuGet 'Sample.Core.Culture' 'Sample.Core'),
+                (& $package NuGet 'Sample.Core' @()),
+                (& $package npm '@sample/ui' '@sample/core'),
+                (& $package npm '@sample/core' @())
+            ) | ForEach-Object { $_.Id })
+
+        foreach ($pair in @('Sample.Core', 'Sample.Core.Culture'), @('Sample.Core.Culture', 'Sample.Ui'), @('@sample/core', '@sample/ui')) {
+            if ([array]::IndexOf($order, $pair[0]) -gt [array]::IndexOf($order, $pair[1])) { "$($pair[1]) published before $($pair[0]), which it depends on: $($order -join ', ')" }
+        }
+
+        if ($order.Count -ne 5) { "$($order.Count) packages were ordered" }
+
+        $cycle = $null
+
+        try {
+            $null = Get-PublicationOrder -Package @((& $package NuGet 'A' 'B'), (& $package NuGet 'B' 'A'))
+        }
+        catch {
+            $cycle = $_.Exception.Message
+        }
+
+        if (-not $cycle) { 'packages depending on each other in a cycle were ordered' }
+    }
+
+    'the release check''s settings are read as text from a release workflow, a block scalar''s lines kept' = {
+        $workflow = Join-Path $scratch 'release.yml'
+        [System.IO.File]::WriteAllText($workflow, @'
+jobs:
+  release:
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Hold the tag to the release check
+        id: check
+        uses: AlonSoft-net/Dev-Workflows/actions/release-check@0123456789abcdef0123456789abcdef01234567 # v1.0.0-preview.4
+        with:
+          gate-workflow: full.yml
+          # The packages the gate kept.
+          packages-artifact: 'packages'
+          version-command: |
+            $properties = [xml](Get-Content Directory.Build.props -Raw)
+
+            if ($properties) { 'x' }
+
+      - name: Attach the packages
+        with:
+          changelog: elsewhere.md
+'@)
+        $inputs = Get-ReleaseCheckInput -Path $workflow
+
+        if (-not $inputs) { 'no settings were read' }
+        elseif ($inputs['gate-workflow'] -cne 'full.yml') { "the gate workflow read as '$($inputs['gate-workflow'])'" }
+        elseif ($inputs['packages-artifact'] -cne 'packages') { "a quoted scalar read as '$($inputs['packages-artifact'])'" }
+        elseif ($inputs['version-command'] -cne "`$properties = [xml](Get-Content Directory.Build.props -Raw)`n`nif (`$properties) { 'x' }") { "the block scalar read as '$($inputs['version-command'])'" }
+        elseif ($inputs.Contains('changelog')) { 'a later step''s setting was read as the release check''s' }
+
+        $own = Join-Path $scratch 'own.yml'
+        [System.IO.File]::WriteAllText($own, "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          version-command: (Get-Content VERSION -Raw).Trim()`n")
+        $ownInputs = Get-ReleaseCheckInput -Path $own
+
+        if (-not $ownInputs -or $ownInputs['gate-workflow'] -cne 'ci.yml' -or $ownInputs['version-command'] -cne '(Get-Content VERSION -Raw).Trim()') { 'a step opening with uses read wrong' }
+
+        $none = Join-Path $scratch 'none.yml'
+        [System.IO.File]::WriteAllText($none, "jobs:`n  build:`n    steps:`n      - run: echo`n")
+
+        if ($null -ne (Get-ReleaseCheckInput -Path $none)) { 'a workflow calling no release check gave settings' }
+    }
+
+    'a changelog''s versions are read newest first' = {
+        $changelog = Join-Path $scratch 'versions.md'
+        [System.IO.File]::WriteAllText($changelog, "# Changelog`n`n## ``1.0.0-preview.2```n`n*Unreleased*`n`n## ``1.0.0-preview.1```n`n*November 5, 2026*`n")
+        $versions = @(Get-ChangelogVersion -Path $changelog)
+
+        if (($versions -join ',') -cne '1.0.0-preview.2,1.0.0-preview.1') { "the versions read as '$($versions -join ',')'" }
+    }
+
+    'a release''s steps follow from where main and the tag stand' = {
+        $candidate = 'c' * 40
+        $main = 'm' * 40
+        $other = 'o' * 40
+        $states = @(
+            @{ Name = 'a fresh release'; Main = $main; Behind = $true; Pushed = ''; Cloned = ''; Steps = 'Sign,Promote,Push'; Problem = $false }
+            @{ Name = 'a release signed but not pushed'; Main = $main; Behind = $true; Pushed = ''; Cloned = $candidate; Steps = 'Promote,Push'; Problem = $false }
+            @{ Name = 'a release with main promoted and the tag unpushed'; Main = $candidate; Behind = $true; Pushed = ''; Cloned = ''; Steps = 'Sign,Push'; Problem = $false }
+            @{ Name = 'a release done'; Main = $candidate; Behind = $true; Pushed = $candidate; Cloned = $candidate; Steps = ''; Problem = $false }
+            @{ Name = 'a tag pushed for another commit'; Main = $main; Behind = $true; Pushed = $other; Cloned = ''; Steps = ''; Problem = $true }
+            @{ Name = 'main ahead of the candidate'; Main = $main; Behind = $false; Pushed = ''; Cloned = ''; Steps = ''; Problem = $true }
+            @{ Name = 'a cloned tag for another commit'; Main = $main; Behind = $true; Pushed = ''; Cloned = $other; Steps = ''; Problem = $true }
+        )
+
+        foreach ($state in $states) {
+            $step = Get-ReleaseStep -Candidate $candidate -Main $state.Main -MainIsBehind $state.Behind -PushedTag $state.Pushed -ClonedTag $state.Cloned
+
+            if (($step.Steps -join ',') -cne $state.Steps) { "$($state.Name) took the steps '$($step.Steps -join ',')'" }
+            if ([bool]$step.Problem -ne $state.Problem) { "$($state.Name) $(if ($state.Problem) { 'went on' } else { "stopped: $($step.Problem)" })" }
+        }
+    }
+
+    'a changelog entry reading Unreleased is dated, keeping its line''s rest, and a dated one is left' = {
+        $date = [datetime]::new(2026, 12, 4)
+        $text = "# Changelog`n`n## ``1.0.0-preview.2```n`n*Unreleased · language ``1.0.0``*`n`n- A change.`n`n## ``1.0.0-preview.1```n`n*Unreleased*`n"
+        $dated = Set-ChangelogDate -Text $text -Version '1.0.0-preview.2' -Date $date
+        $again = Set-ChangelogDate -Text $dated -Version '1.0.0-preview.2' -Date ([datetime]::new(2027, 1, 1))
+        $windows = Set-ChangelogDate -Text ($text -replace "`n", "`r`n") -Version '1.0.0-preview.2' -Date $date
+
+        if ($dated -notmatch '(?m)^\*December 4, 2026 · language `1\.0\.0`\*$') { 'the entry wasn''t dated with its line''s rest kept' }
+        if ($dated -notmatch '(?m)^\*Unreleased\*$') { 'another entry was dated' }
+        if ($again -cne $dated) { 'a dated entry was dated again' }
+        if ($windows -notmatch "December 4, 2026" -or $windows -match "[^`r]`n") { 'a changelog with Windows line endings lost them' }
+
+        foreach ($refused in @(
+                @{ Text = $text; Version = '2.0.0' }
+                @{ Text = "## ``1.0.0```n`n- A change without a date line.`n"; Version = '1.0.0' }
+            )) {
+            try {
+                $null = Set-ChangelogDate -Text $refused.Text -Version $refused.Version -Date $date
+                "the entry for $($refused.Version) was dated where it should be refused"
+            }
+            catch { }
+        }
+    }
+
+    'a gate run counts once the run itself says it completed with success, whatever GitHub''s status filter lists' = {
+        $commit = 'a' * 40
+        $global:GateRunsListed = @()
+        $global:GateRunPaths = [System.Collections.Generic.List[string]]::new()
+        function global:gh {
+            $global:LASTEXITCODE = 0
+            $global:GateRunPaths.Add("$($args[1])")
+            @{ workflow_runs = @($global:GateRunsListed) } | ConvertTo-Json -Depth 5 -Compress
+        }
+
+        try {
+            $global:GateRunsListed = @(
+                @{ id = 4; head_sha = $commit; status = 'in_progress'; conclusion = $null }
+                @{ id = 3; head_sha = $commit; status = 'completed'; conclusion = 'failure' }
+                @{ id = 9; head_sha = 'b' * 40; status = 'completed'; conclusion = 'success' }
+            )
+            $none = Find-GateRun -Repository 'sample-org/sample' -Workflow 'ci.yml' -Commit $commit
+            $global:GateRunsListed += @(@{ id = 5; head_sha = $commit; status = 'completed'; conclusion = 'success' })
+            $found = Find-GateRun -Repository 'sample-org/sample' -Workflow 'ci.yml' -Commit $commit
+        }
+        finally {
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            Remove-Variable -Name GateRunsListed -Scope Global -ErrorAction SilentlyContinue
+        }
+
+        if ($null -ne $none) { "a run that failed, ran still or ran another commit counted, as run $($none.id)" }
+        if (-not $found -or $found.id -ne 5) { 'the run that passed on the commit wasn''t found' }
+        if (@($global:GateRunPaths | Where-Object { $_ -match '[?&]status=' }).Count -gt 0) { "the runs were asked for through GitHub's status filter: $($global:GateRunPaths[0])" }
+        if (@($global:GateRunPaths | Where-Object { $_ -notmatch "branch=candidate&event=push&head_sha=$commit" }).Count -gt 0) { "the runs were asked for as $($global:GateRunPaths[0])" }
+        Remove-Variable -Name GateRunPaths -Scope Global -ErrorAction SilentlyContinue
+    }
+
+    'a candidate''s steps follow from where dev, candidate and the promotion stand' = {
+        $dev = 'd' * 40
+        $candidate = 'c' * 40
+        $states = @(
+            @{ Name = 'an undated entry'; Candidate = $candidate; Behind = $true; Newest = $true; Dated = $false; Gate = $false; Pull = $false; Steps = 'Date,Move'; Waits = $true; Problem = $false }
+            @{ Name = 'a dated entry, candidate behind'; Candidate = $candidate; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = 'Move'; Waits = $true; Problem = $false }
+            @{ Name = 'an undated entry, no candidate yet'; Candidate = ''; Behind = $true; Newest = $true; Dated = $false; Gate = $false; Pull = $false; Steps = 'Date,Move'; Waits = $true; Problem = $false }
+            @{ Name = 'a dated entry, no candidate yet'; Candidate = ''; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = 'Move'; Waits = $true; Problem = $false }
+            @{ Name = 'candidate at dev, its gate running'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = ''; Waits = $true; Problem = $false }
+            @{ Name = 'candidate passed, no promotion yet'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $true; Pull = $false; Steps = 'Open'; Waits = $false; Problem = $false }
+            @{ Name = 'the promotion open'; Candidate = $dev; Behind = $true; Newest = $true; Dated = $true; Gate = $true; Pull = $true; Steps = ''; Waits = $false; Problem = $false }
+            @{ Name = 'another version newest'; Candidate = $candidate; Behind = $true; Newest = $false; Dated = $false; Gate = $false; Pull = $false; Steps = ''; Waits = $false; Problem = $true }
+            @{ Name = 'candidate ahead of dev'; Candidate = $candidate; Behind = $false; Newest = $true; Dated = $true; Gate = $false; Pull = $false; Steps = ''; Waits = $false; Problem = $true }
+        )
+
+        foreach ($state in $states) {
+            $step = Get-CandidateStep -Dev $dev -Candidate $state.Candidate -CandidateIsBehind $state.Behind -IsNewestEntry $state.Newest -IsDated $state.Dated -GatePassed $state.Gate -PullIsOpen $state.Pull
+
+            if (($step.Steps -join ',') -cne $state.Steps) { "$($state.Name) took the steps '$($step.Steps -join ',')'" }
+            if ($step.WaitsForGate -ne $state.Waits) { "$($state.Name) $(if ($state.Waits) { 'didn''t wait' } else { 'waited' }) for the gate" }
+            if ([bool]$step.Problem -ne $state.Problem) { "$($state.Name) $(if ($state.Problem) { 'went on' } else { "stopped: $($step.Problem)" })" }
+        }
+    }
+
+    'a digests file names every package, and a changed, missing or unlisted one is found' = {
+        $directory = Join-Path $scratch 'digests'
+        $null = New-Item -ItemType Directory -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'a.nupkg'), 'a')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'b.tgz'), 'b')
+        New-DigestFile -Directory $directory -Path (Join-Path $directory 'SHA256SUMS')
+
+        $whole = @(Test-DigestFile -Directory $directory)
+        if ($whole.Count -gt 0) { "the packages as written failed: $($whole -join '; ')" }
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'a.nupkg'), 'changed')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'c.nupkg'), 'c')
+        Remove-Item -LiteralPath (Join-Path $directory 'b.tgz')
+        $found = @(Test-DigestFile -Directory $directory)
+
+        if (-not ($found -ccontains "a.nupkg doesn't match its digest")) { 'a changed package wasn''t found' }
+        if (-not ($found -ccontains 'b.tgz is missing')) { 'a missing package wasn''t found' }
+        if (-not ($found -ccontains "c.nupkg isn't in SHA256SUMS")) { 'an unlisted package wasn''t found' }
+    }
+
+    'a visible run keeps its output in the log and its exit code beside it, in place of what a run before it left' = {
+        $directory = Join-Path $scratch 'visible'
+        $failingLog = Join-Path $directory 'failing.log'
+        $passingLog = Join-Path $directory 'passing.log'
+        $null = New-Item -ItemType Directory -Path $directory
+        [System.IO.File]::WriteAllText($passingLog, 'left by an earlier run')
+        [System.IO.File]::WriteAllText("$passingLog.exit", '7')
+
+        $failing = Start-VisibleRun -Hidden -Title 'A failing run' -Command "Write-Output 'from the failing run'; exit 3" -Log $failingLog -WorkingDirectory $scratch
+        $passing = Start-VisibleRun -Hidden -Title 'A passing run' -Command 'Write-Output "in $((Get-Location).Path) with $((Get-Command Start-VisibleRun).Source)"' -Log $passingLog -WorkingDirectory $scratch
+        Wait-Process -Id $failing.ProcessId, $passing.ProcessId -Timeout 120
+
+        $failingCode = Get-Content -LiteralPath $failing.ExitPath -Raw
+        $failingText = Get-Content -LiteralPath $failingLog -Raw
+        $passingCode = Get-Content -LiteralPath $passing.ExitPath -Raw
+        $passingText = Get-Content -LiteralPath $passingLog -Raw
+
+        if ($failingCode -cne '3') { "the failing run's exit code read as '$failingCode'" }
+        if ($failingText -cnotmatch 'from the failing run') { "the failing run's log didn't hold its output: $failingText" }
+        if ($failingText -cnotmatch '== A failing run: failed \(3\) after \d\d:\d\d:\d\d') { "the failing run's log didn't close with its result: $failingText" }
+        if ($passingCode -cne '0') { "the passing run's exit code read as '$passingCode'" }
+        if (-not $passingText.Contains("in $scratch with Dev-Workflows")) { "the passing run didn't run in its directory with the module: $passingText" }
+        if ($passingText -cmatch 'earlier run') { 'the passing run''s log kept what an earlier run left' }
+        if ($passingText -cnotmatch '== A passing run: passed after') { "the passing run's log didn't close with its result: $passingText" }
+    }
+
+    'a visible run''s exit code is its command''s own: a native command''s, inside a heavy run too, or a terminating error''s' = {
+        $directory = Join-Path $scratch 'visible-codes'
+        $slots = Join-Path $directory 'slots'
+        $null = New-Item -ItemType Directory -Path $directory
+        $pwshLiteral = "'" + ($pwsh -replace "'", "''") + "'"
+        $native = "& $pwshLiteral -NoProfile -NonInteractive -Command 'exit 3'"
+        $cases = [ordered]@{
+            'a native command last'                   = @{ Command = $native; Code = '3' }
+            'a native command in a heavy run'         = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }"; Code = '3' }
+            'a heavy run that exits with its code'    = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }; exit `$LASTEXITCODE"; Code = '3' }
+            'a terminating error'                     = @{ Command = "throw 'stopped'"; Code = '1' }
+            'a failing statement after a native pass' = @{ Command = "& $pwshLiteral -NoProfile -NonInteractive -Command 'exit 0'; Write-Error 'failed'"; Code = '1' }
+        }
+
+        $number = 0
+        $runs = foreach ($name in $cases.Keys) {
+            $number++
+            [pscustomobject]@{ Name = $name; Run = (Start-VisibleRun -Hidden -Title $name -Command $cases[$name].Command -Log (Join-Path $directory "$number.log") -WorkingDirectory $directory) }
+        }
+
+        Wait-Process -Id ($runs | ForEach-Object { $_.Run.ProcessId }) -Timeout 120
+
+        foreach ($run in $runs) {
+            $code = Get-Content -LiteralPath $run.Run.ExitPath -Raw
+            if ($code -cne $cases[$run.Name].Code) { "$($run.Name) wrote '$code', where its command's code is $($cases[$run.Name].Code)" }
+        }
+    }
+
+    'the module imported from a release''s folder elsewhere reads that release''s rulesets, and its visible runs import its manifest' = {
+        $elsewhere = Join-Path $scratch 'elsewhere'
+        $copy = Join-Path $elsewhere 'release'
+        $work = Join-Path $elsewhere 'project'
+        $log = Join-Path $elsewhere 'visible.log'
+        $null = New-Item -ItemType Directory -Path (Join-Path $copy 'rulesets'), $work
+        Copy-Item -LiteralPath (Join-Path $root 'modules') -Destination $copy -Recurse
+        $definition = Get-Content -LiteralPath (Join-Path $root 'rulesets' 'branch-history.json') -Raw | ConvertFrom-Json -AsHashtable
+        $definition['name'] = 'The release''s own'
+        [System.IO.File]::WriteAllText((Join-Path $copy 'rulesets' 'own.json'), ($definition | ConvertTo-Json -Depth 20))
+        $manifest = Join-Path $copy 'modules' 'Dev-Workflows.psd1'
+        $quote = { param($Text) "'" + ($Text -replace "'", "''") + "'" }
+
+        # A PowerShell of its own, in a project's folder, imports the release's manifest as a project's session does.
+        $session = @(
+            "Set-Location -LiteralPath $(& $quote $work)"
+            "Import-Module $(& $quote $manifest)"
+            "@(Get-RulesetDefinition -GateCheck 'gate' -PromotionCheck 'promotion' | ForEach-Object { `$_['name'] }) -join ','"
+            "`$null = Start-VisibleRun -Hidden -Title 'From the release' -Command 'Write-Output ""with `$((Get-Module Dev-Workflows).Path) and `$((Get-Command Invoke-HeavyRun).Source)""' -Log $(& $quote $log)"
+        ) -join "`n"
+        $names = @(& $pwsh -NoProfile -NonInteractive -Command $session)
+
+        if ($LASTEXITCODE -ne 0) { return "the session ended with $LASTEXITCODE`: $($names -join ' | ')" }
+        if (($names -join ',') -cne 'The release''s own') { "the release's module read the rulesets $($names -join ',')" }
+
+        Wait-State -What 'The visible run ending' -Condition { Test-Path -LiteralPath "$log.exit" }
+        $logText = Get-Content -LiteralPath $log -Raw
+
+        if ((Get-Content -LiteralPath "$log.exit" -Raw) -cne '0') { "the visible run failed: $logText" }
+        if (-not $logText.Contains("with $manifest and Dev-Workflows")) { "the visible run didn't import the release's manifest: $logText" }
+    }
+
+    'a heavy run holds a run slot while it runs, naming its holder, and frees it when it ends' = {
+        $slots = Join-Path $scratch 'slots'
+        $during = @(Invoke-HeavyRun -Directory $slots { Get-RunSlot -Directory $slots } 6>$null)
+        $after = @(Get-RunSlot -Directory $slots)
+
+        if ($during.Count -ne 2) { "$($during.Count) slots were listed" }
+        elseif (-not $during[0].Held -or $during[0].ProcessId -ne $PID -or $during[0].Directory -cne (Get-Location).Path) { "slot 1 read as $($during[0] | ConvertTo-Json -Compress) while the run held it" }
+        elseif ($during[1].Held) { 'slot 2 was held as well' }
+        if (@($after | Where-Object Held).Count -ne 0) { 'a slot stayed held after the run' }
+    }
+
+    'a heavy run waits while every run slot is held, and takes the first one freed' = {
+        $slots = Join-Path $scratch 'busy-slots'
+        $null = New-Item -ItemType Directory -Path $slots
+        $locks = foreach ($number in 1, 2) {
+            [System.IO.FileStream]::new((Join-Path $slots "slot-$number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        }
+
+        $job = Start-ThreadJob -ArgumentList $module, $slots -ScriptBlock {
+            param($Module, $Slots)
+            Import-Module $Module
+            Invoke-HeavyRun -Directory $Slots { 'it ran' }
+        }
+
+        try {
+            $isWaiting = { @($job.Information | Where-Object { "$_" -like 'Every run slot is held*' }).Count -gt 0 }
+            Wait-State -What 'The run saying it waits, or ending' -Condition { (& $isWaiting) -or $job.State -in 'Completed', 'Failed', 'Stopped' }
+
+            if (@($job.Output).Count -gt 0 -or -not (& $isWaiting)) {
+                return 'the run went on while both slots were held'
+            }
+
+            $locks[1].Dispose()
+            $null = Wait-Job -Job $job -Timeout 60
+            $output = @(Receive-Job -Job $job -Keep 6>$null)
+
+            if (($output -join ',') -cne 'it ran') { "the run gave '$($output -join ',')' once slot 2 was freed" }
+            if (-not ($job.Information | Where-Object { "$_" -ceq 'Holding run slot 2.' })) { 'the run didn''t take slot 2, the one freed' }
+        }
+        finally {
+            $locks | ForEach-Object { $_.Dispose() }
+            Remove-Job -Job $job -Force
+        }
+    }
+
+    'a run slot whose holder ended without freeing it is free' = {
+        $slots = Join-Path $scratch 'abandoned-slots'
+        $ready = Join-Path $scratch 'abandoned-ready'
+        $holder = Start-PowerShell "Import-Module '$module'; Invoke-HeavyRun -Directory '$slots' { Set-Content -LiteralPath '$ready' -Value 'held'; Start-Sleep -Seconds 600 }"
+
+        try {
+            Wait-State -What 'The holder taking its slot' -Condition { Test-Path -LiteralPath $ready }
+            $held = @(Get-RunSlot -Directory $slots)[0]
+
+            if (-not $held.Held -or $held.ProcessId -ne $holder.Id) { "slot 1 read as $($held | ConvertTo-Json -Compress) while its holder ran" }
+        }
+        finally {
+            $holder.Kill()
+            $holder.WaitForExit()
+        }
+
+        $freed = @(Get-RunSlot -Directory $slots)[0]
+        $taken = Invoke-HeavyRun -Directory $slots { @(Get-RunSlot -Directory $slots)[0].ProcessId } 6>$null
+
+        if ($freed.Held) { 'slot 1 stayed held after its holder ended' }
+        if ($taken -ne $PID) { "the next run didn't take slot 1: its holder read as $taken" }
+    }
+
+    'an integration branch starts at dev''s tip, takes agents'' work, and lands where CI''s full workflow passed on its pushed tip' = {
+        $repository = New-TestRepository -Name 'integration'
+        $started = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
+
+        if ($started.Branch -cne 'integration/work' -or $started.Commit -cne $repository.First) { "the branch started as $($started | ConvertTo-Json -Compress)" }
+
+        $again = try { $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone } catch { $_.Exception.Message }
+        if (-not $again) { 'a second integration branch of the same name was started' }
+
+        $agent = Join-Path $repository.Directory 'agent'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '-b', 'feature/item', $agent, 'integration/work'
+        $item = New-TestCommit -Path $agent -Name 'item'
+        $null = Invoke-TestGit -Path $agent -Arguments 'push', '--quiet', '.', 'HEAD:integration/work'
+        $land = { try { $null = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone; $null } catch { $_.Exception.Message } }
+
+        try {
+            . $useIntegrationGh
+            $global:IntegrationPassed = @($item)
+            $unpushed = & $land
+
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
+            $global:IntegrationPassed = @($repository.First)
+            $unpassed = & $land
+
+            $global:IntegrationPassed = @($item)
+            $landed = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone
+        }
+        finally {
+            $global:IntegrationPassed = @()
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+        }
+
+        $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+        $branches = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'integration/*'
+        $remoteBranches = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--list', 'integration/*'
+
+        if ($unpushed -notmatch "isn't pushed") { "a branch CI never saw landed, or was refused as: $unpushed" }
+        if ($unpassed -notmatch "full.yml hasn't passed") { "a tip the full workflow didn't pass on landed, or was refused as: $unpassed" }
+        if ($dev -cne $item -or $landed.Commit -cne $item -or $landed.Previous -cne $repository.First -or $landed.Run -ne 7) { "dev is at $dev after landing $item, which was reported as $($landed | ConvertTo-Json -Compress)" }
+        if ($branches -or $remoteBranches) { "the integration branch stayed: $branches $remoteBranches" }
+    }
+
+    'an integration branch doesn''t land where its pushed tip isn''t its own, or once dev has moved past where it started' = {
+        $repository = New-TestRepository -Name 'integration-moved'
+        $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'integration/work'
+        $item = New-TestCommit -Path $repository.Clone -Name 'item'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
+        $later = New-TestCommit -Path $repository.Clone -Name 'later'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach', 'dev'
+        $land = { try { $null = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone; $null } catch { $_.Exception.Message } }
+
+        try {
+            . $useIntegrationGh
+            $global:IntegrationPassed = @($item, $later)
+            $behind = & $land
+
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
+            $other = Join-Path $repository.Directory 'other'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
+            $moved = New-TestCommit -Path $other -Name 'moved'
+            $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
+            $refused = & $land
+        }
+        finally {
+            $global:IntegrationPassed = @()
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+        }
+
+        $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+
+        if ($behind -notmatch 'and the local one at') { "a local branch past its pushed tip landed, or was refused as: $behind" }
+        if ($refused -notmatch 'rebase the branch onto dev') { "a branch over a dev that had moved landed, or was refused as: $refused" }
+        if ($dev -cne $moved) { "dev is at $dev rather than where it moved, $moved" }
+    }
+
+    'the machine check finds a process left running and a volume short of space, and passes a clear machine' = {
+        $left = Start-PowerShell 'Start-Sleep -Seconds 600'
+
+        try {
+            $busy = @(Test-Machine -ClockReference '' -Process 'pwsh' -MinimumFreeSpace ([long]::MaxValue) -Path $scratch)
+            $clear = @(Test-Machine -ClockReference '' -Process "dev-workflows-absent-$($left.Id)" -MinimumFreeSpace 1 -Path $scratch)
+        }
+        finally {
+            $left.Kill()
+            $left.WaitForExit()
+        }
+
+        $busyChecks = ($busy | ForEach-Object { "$($_.Check):$($_.Holds)" }) -join ','
+        $clearChecks = ($clear | ForEach-Object { "$($_.Check):$($_.Holds)" }) -join ','
+
+        if ($busyChecks -cne 'Disk:False,Processes:False') { "the busy machine's checks read $busyChecks" }
+        elseif (-not $busy[1].Detail.Contains("pwsh ($($left.Id))")) { "the process left running wasn't named: $($busy[1].Detail)" }
+        if ($clearChecks -cne 'Disk:True,Processes:True') { "the clear machine's checks read $clearChecks" }
+    }
+
+    'the machine check reads the machine''s clock against a server''s Date, allowing for its second' = {
+        $servers = foreach ($skew in 0, 3600, -3600) {
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+            $listener.Start()
+            $job = Start-ThreadJob -ArgumentList $listener, $skew -ScriptBlock {
+                param($Listener, $Skew)
+
+                # The server answers until its listener stops, which ends the wait for the next client.
+                while ($true) {
+                    try {
+                        $client = $Listener.AcceptTcpClient()
+                    }
+                    catch {
+                        break
+                    }
+
+                    try {
+                        $stream = $client.GetStream()
+                        $reader = [System.IO.StreamReader]::new($stream)
+                        while ($reader.ReadLine()) { }
+                        $date = [DateTimeOffset]::UtcNow.AddSeconds($Skew).ToString('r', [cultureinfo]::InvariantCulture)
+                        $answer = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nDate: $date`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
+                        $stream.Write($answer, 0, $answer.Length)
+                    }
+                    finally {
+                        $client.Dispose()
+                    }
+                }
+            }
+
+            [pscustomobject]@{ Skew = $skew; Listener = $listener; Job = $job; Address = "http://127.0.0.1:$($listener.LocalEndpoint.Port)/" }
+        }
+
+        try {
+            foreach ($server in $servers) {
+                $clock = @(Test-Machine -ClockReference $server.Address -MinimumFreeSpace 1 -Path $scratch) | Where-Object Check -ceq 'Clock'
+                $expected = switch ($server.Skew) { 0 { 'within' } 3600 { 'behind' } -3600 { 'ahead of' } }
+
+                if (-not $clock) { "a server $($server.Skew) s off gave no clock result" }
+                elseif ($clock.Holds -ne ($server.Skew -eq 0) -or -not $clock.Detail.Contains($expected)) { "a server $($server.Skew) s off read as: $($clock.Detail)" }
+            }
+        }
+        finally {
+            foreach ($server in $servers) {
+                $server.Listener.Stop()
+                $null = Wait-Job -Job $server.Job -Timeout 60
+                Remove-Job -Job $server.Job -Force
+            }
+        }
+    }
+
+    'the machine check reads Docker''s clock and the containers earlier runs left' = {
+        $global:DevWorkflowsDocker = @{ Answers = $true; Skew = 0; Names = @('app-test-1', 'app-other') }
+
+        # Docker, as the cases make it answer.
+        function global:docker {
+            $global:LASTEXITCODE = 0
+
+            if (-not $global:DevWorkflowsDocker.Answers) {
+                $global:LASTEXITCODE = 1
+                return 'Cannot connect to the Docker daemon.'
+            }
+
+            if ($args[0] -ceq 'info') {
+                [DateTimeOffset]::UtcNow.AddSeconds($global:DevWorkflowsDocker.Skew).ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff", [cultureinfo]::InvariantCulture) + '89Z'
+            }
+            elseif ($args[0] -ceq 'ps') {
+                $global:DevWorkflowsDocker.Names
+            }
+        }
+
+        $read = { (@(Test-Machine -ClockReference '' -Container 'app-test-*' -MinimumFreeSpace 1 -Path $scratch) | Where-Object Check -cne 'Disk' | ForEach-Object { "$($_.Check):$($_.Holds):$($_.Detail)" }) -join ' | ' }
+
+        try {
+            $left = & $read
+            $global:DevWorkflowsDocker.Names = @('app-other')
+            $clear = & $read
+            $global:DevWorkflowsDocker.Skew = -3600
+            $behind = & $read
+            $global:DevWorkflowsDocker.Answers = $false
+            $down = & $read
+        }
+        finally {
+            Remove-Item -LiteralPath 'function:global:docker'
+            Remove-Variable -Name DevWorkflowsDocker -Scope Global
+        }
+
+        if ($left -notlike 'Docker:True:*Containers:False:Left: app-test-1') { "containers left read as: $left" }
+        if ($clear -notlike 'Docker:True:*Containers:True:*') { "no containers left read as: $clear" }
+        if ($behind -notlike "Docker:False:Docker's clock is 36*s behind the machine's*") { "Docker's clock an hour behind read as: $behind" }
+        if ($down -notlike "Docker:False:Docker's engine doesn't answer*" -or $down -like '*Containers*') { "Docker not answering read as: $down" }
+    }
+
+    'the CI watcher check holds for a successful run within a day, and fails for an older one, none, or runs it can''t read' = {
+        $now = [datetimeoffset]::new(2026, 12, 10, 12, 0, 0, [timespan]::Zero)
+        $global:WatcherCheck = [pscustomobject]@{ Runs = @(); Refused = $false; Paths = [System.Collections.Generic.List[string]]::new() }
+
+        # The gh command, answering the watcher's runs list with the runs $global:WatcherCheck holds.
+        function global:gh {
+            $global:WatcherCheck.Paths.Add("$($args[1])")
+
+            if ($global:WatcherCheck.Refused) {
+                $global:LASTEXITCODE = 1
+                return 'gh: Not Found (HTTP 404)'
+            }
+
+            $global:LASTEXITCODE = 0
+            @{ total_count = $global:WatcherCheck.Runs.Count; workflow_runs = @($global:WatcherCheck.Runs) } | ConvertTo-Json -Depth 5 -Compress
+        }
+
+        $successAgo = { param([double] $Hours) @{ id = 5; status = 'completed'; conclusion = 'success'; run_started_at = $now.AddHours(-$Hours).ToString('o'); html_url = 'https://github.com/owner/automation/actions/runs/5' } }
+        $absentRecord = Join-Path $scratch 'no-sync-record' 'last-run.json'
+        $read = { param([hashtable] $Arguments = @{}) @(Test-CIWatcher -Now $now -SyncRecord $absentRecord @Arguments) }
+
+        try {
+            $global:WatcherCheck.Runs = @(& $successAgo 23)
+            $recent = & $read
+            $global:WatcherCheck.Runs = @(& $successAgo 25)
+            $old = & $read
+            $failures = Write-CheckResult -Title 'The CI watcher' -Result $old 6>$null
+            $global:WatcherCheck.Runs = @()
+            $none = & $read
+            $global:WatcherCheck.Refused = $true
+            $refused = & $read
+            $global:WatcherCheck.Refused = $false
+            $global:WatcherCheck.Runs = @(& $successAgo 1)
+            $elsewhere = & $read @{ Repository = 'sample-org/scheduler'; Workflow = 'watch.yml' }
+        }
+        finally {
+            $paths = @($global:WatcherCheck.Paths)
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            Remove-Variable -Name WatcherCheck -Scope Global -ErrorAction SilentlyContinue
+        }
+
+        $describe = { param($Result) ($Result | ForEach-Object { "$($_.Check):$($_.Holds):$($_.Detail)" }) -join ' | ' }
+
+        if ((& $describe $recent) -cne 'CI watcher:True:Its latest successful run started at 2026-12-09 13:00 UTC, 23.0 hours ago: https://github.com/owner/automation/actions/runs/5') { "a success 23 hours old read as: $(& $describe $recent)" }
+        if ((& $describe $old) -cne 'CI watcher:False:Its latest successful run started at 2026-12-09 11:00 UTC, 25.0 hours ago, more than a day: https://github.com/owner/automation/actions/runs/5') { "a success 25 hours old read as: $(& $describe $old)" }
+        if ($failures -ne 1) { "Write-CheckResult counted $failures failures in a success more than a day old" }
+        if ((& $describe $none) -cne 'CI watcher:False:watch-ci.yml in AlonSoft-net/automation has no successful run') { "a watcher with no success read as: $(& $describe $none)" }
+        if ((& $describe $refused) -notlike "CI watcher:False:The runs of watch-ci.yml in AlonSoft-net/automation couldn't be read: *HTTP 404*") { "runs gh couldn't read read as: $(& $describe $refused)" }
+        if (-not (& $describe $elsewhere).StartsWith('CI watcher:True:')) { "a recent success of another watcher read as: $(& $describe $elsewhere)" }
+
+        $expected = @('repos/AlonSoft-net/automation/actions/workflows/watch-ci.yml/runs?status=success&per_page=1') * 4 + @('repos/sample-org/scheduler/actions/workflows/watch.yml/runs?status=success&per_page=1')
+        if (($paths -join ' ') -cne ($expected -join ' ')) { "the watcher's runs were read as $($paths -join ', ')" }
+
+        # The automation sync command's record, where this machine keeps one, adds a result of its own.
+        $records = Join-Path $scratch 'sync-records'
+        $null = New-Item -ItemType Directory -Force -Path $records
+        $readRecord = {
+            param([string] $Text)
+            $path = Join-Path $records "$([guid]::NewGuid().ToString('N')).json"
+            [System.IO.File]::WriteAllText($path, $Text)
+            function global:gh { $global:LASTEXITCODE = 0; @{ workflow_runs = @(@{ id = 5; status = 'completed'; conclusion = 'success'; run_started_at = $now.AddHours(-1).ToString('o'); html_url = 'https://github.com/owner/automation/actions/runs/5' }) } | ConvertTo-Json -Depth 5 -Compress }
+            try { $result = @(Test-CIWatcher -Now $now -SyncRecord $path) } finally { Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue }
+            ($result | Select-Object -Skip 1 | ForEach-Object { "$($_.Check):$($_.Holds):$($_.Detail)" }) -join ' | '
+        }
+        $passedRecent = & $readRecord '{ "finishedAt": "2026-12-10T06:31:00+00:00", "passed": true, "changes": [], "problems": [] }'
+        $failedRecent = & $readRecord '{ "finishedAt": "2026-12-10T06:31:00+00:00", "passed": false, "changes": [], "problems": ["One thing failed.", "Another did."] }'
+        $passedOld = & $readRecord '{ "finishedAt": "2026-12-08T06:31:00+00:00", "passed": true, "changes": [], "problems": [] }'
+        $unreadable = & $readRecord '{ "finishedAt": "yesterday", "passed": true }'
+
+        if ($passedRecent -cne 'Automation sync:True:Its last run passed, finished at 2026-12-10 06:31 UTC') { "a recent sync run that passed read as: $passedRecent" }
+        if ($failedRecent -cne 'Automation sync:False:Its last run, finished at 2026-12-10 06:31 UTC, failed: One thing failed. Another did.') { "a recent sync run that failed read as: $failedRecent" }
+        if ($passedOld -notlike 'Automation sync:False:Its last run finished at 2026-12-08 06:31 UTC, more than two days ago, so its daily run stopped: *') { "a sync run older than two days read as: $passedOld" }
+        if ($unreadable -notlike 'Automation sync:False:Its record * can''t be read: *') { "an unreadable sync record read as: $unreadable" }
+        if (@($recent).Count -ne 1) { "a machine without a sync record had $(@($recent).Count) results" }
+    }
+
+    'a project''s dev-workflows.json enables the jobs it names with their settings, and a file of any other shape is refused' = {
+        $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }, { "workflow": "canary.yaml", "period": "30m" }], "minutesBudget": 3000 }, "sdkTaker": {}, "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+        $watcherOnly = ConvertFrom-ProjectFile -Repository 'sample-org/watched' -Text '{ "watcher": {} }'
+        $nothing = ConvertFrom-ProjectFile -Repository 'sample-org/idle' -Text '{}'
+        $rulesetsOnly = ConvertFrom-ProjectFile -Repository 'sample-org/ruled' -Text '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+
+        if ($full.Repository -cne 'sample-org/sample' -or $full.Owner -cne 'sample-org' -or $full.Name -cne 'sample' -or -not $full.Enrolled) { "the full file read as $($full | ConvertTo-Json -Compress -Depth 4)" }
+        if ((($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',') -cne 'ci.yml@1.00:00:00,canary.yaml@00:30:00') { "the schedules read as $(($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',')" }
+        if ($full.Watcher.MinutesBudget -ne 3000) { "the budget read as $($full.Watcher.MinutesBudget)" }
+        if ($null -eq $full.SdkTaker) { 'sdkTaker read as off' }
+        if ($full.Rulesets.GateCheck -cne 'Gate' -or $full.Rulesets.PromotionCheck -cne 'Promotion') { "the rulesets read as $($full.Rulesets | ConvertTo-Json -Compress)" }
+        if (-not $watcherOnly.Enrolled -or $null -eq $watcherOnly.Watcher -or $watcherOnly.Watcher.Schedules.Count -ne 0 -or $null -ne $watcherOnly.Watcher.MinutesBudget) { "a watcher with no settings read as $($watcherOnly.Watcher | ConvertTo-Json -Compress)" }
+        if ($null -ne $watcherOnly.SdkTaker -or $null -ne $watcherOnly.Rulesets) { 'a file naming the watcher alone enabled another job' }
+        if ($nothing.Enrolled) { 'a file enabling no job read as enrolled' }
+        if ($rulesetsOnly.Enrolled -or $null -eq $rulesetsOnly.Rulesets) { 'a file enabling the rulesets alone read as enrolled in the App, or without its rulesets' }
+
+        $refusals = [ordered]@{
+            'not JSON'                  = @('{ watcher', "isn't JSON")
+            'a list'                    = @('[]', "isn't an object")
+            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker and rulesets')
+            'a job that is no object'   = @('{ "sdkTaker": true }', 'gives sdkTaker as something other than an object')
+            'an unknown watcher key'    = @('{ "watcher": { "period": "1d" } }', 'gives watcher period, where it takes schedules and minutesBudget')
+            'a budget of no minutes'    = @('{ "watcher": { "minutesBudget": 0 } }', "gives watcher a minutesBudget that isn't a count of minutes")
+            'a budget as text'          = @('{ "watcher": { "minutesBudget": "3000" } }', "gives watcher a minutesBudget that isn't a count of minutes")
+            'schedules as an object'    = @('{ "watcher": { "schedules": {} } }', "gives watcher schedules that aren't a list")
+            'a period without a unit'   = @('{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "6" }] } }', "names a schedule that isn't a workflow file and its period")
+            'a workflow that is no file' = @('{ "watcher": { "schedules": [{ "workflow": "ci", "period": "6h" }] } }', "names a schedule that isn't a workflow file and its period")
+            'a taker setting'           = @('{ "sdkTaker": { "branch": "dev" } }', 'gives sdkTaker branch, where it takes no setting')
+            'a ruleset without a gate'  = @('{ "rulesets": { "promotionCheck": "Promotion" } }', 'gives rulesets no gateCheck, the name of the check')
+        }
+
+        foreach ($case in $refusals.Keys) {
+            $text, $expected = $refusals[$case]
+
+            try {
+                $null = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text $text
+                "$case was read"
+            }
+            catch {
+                if (-not $_.Exception.Message.StartsWith("sample-org/sample's dev-workflows.json ") -or -not $_.Exception.Message.Contains($expected)) { "$case was refused as: $($_.Exception.Message)" }
+            }
+        }
+    }
+
+    'a repository''s dev-workflows.json is read from dev where it has that branch, else from its default branch, and a branch without one reads as nothing' = {
+        $encode = { param([string] $Text) [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Text)) }
+        $global:ProjectFiles = [pscustomobject]@{
+            Branches = @{ 'sample-org/with-dev' = 'dev'; 'sample-org/absent' = 'dev'; 'sample-org/folder' = 'dev' }
+            Defaults = @{ 'sample-org/no-dev' = 'trunk' }
+            Files    = @{
+                'sample-org/with-dev@dev'  = @{ type = 'file'; path = 'dev-workflows.json'; content = (& $encode "$([char] 0xFEFF){ `"watcher`": {} }`n") }
+                'sample-org/no-dev@trunk'  = @{ type = 'file'; path = 'dev-workflows.json'; content = (& $encode '{ "sdkTaker": {} }') }
+                'sample-org/given@main'    = @{ type = 'file'; path = 'dev-workflows.json'; content = (& $encode '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }') }
+                'sample-org/folder@dev'    = @(@{ type = 'file'; path = 'dev-workflows.json/a.json'; name = 'a.json' })
+            }
+            Paths    = [System.Collections.Generic.List[string]]::new()
+        }
+
+        # The gh command, answering the branches, the repositories and the files $global:ProjectFiles holds, and Not Found
+        # for anything else.
+        function global:gh {
+            $path = "$($args[1])"
+            $global:ProjectFiles.Paths.Add($path)
+            $global:LASTEXITCODE = 0
+
+            if ($path -match '^repos/([^/]+/[^/]+)/branches/(.+)$' -and $global:ProjectFiles.Branches[$Matches[1]] -ceq $Matches[2]) { return "{`"name`":`"$($Matches[2])`"}" }
+            if ($path -match '^repos/([^/]+/[^/]+)$' -and $global:ProjectFiles.Defaults.ContainsKey($Matches[1])) { return "{`"default_branch`":`"$($global:ProjectFiles.Defaults[$Matches[1]])`"}" }
+            if ($path -match '^repos/([^/]+/[^/]+)/contents/dev-workflows\.json\?ref=(.+)$' -and $global:ProjectFiles.Files.ContainsKey("$($Matches[1])@$($Matches[2])")) {
+                return ConvertTo-Json -InputObject $global:ProjectFiles.Files["$($Matches[1])@$($Matches[2])"] -Compress -Depth 4
+            }
+
+            $global:LASTEXITCODE = 1
+            'gh: Not Found (HTTP 404)'
+        }
+
+        try {
+            $onDev = Read-ProjectFile -Repository 'sample-org/with-dev'
+            $onDefault = Read-ProjectFile -Repository 'sample-org/no-dev'
+            $given = Read-ProjectFile -Repository 'sample-org/given' -DefaultBranch 'main'
+            $absent = @(Read-ProjectFile -Repository 'sample-org/absent')
+            $folder = try { $null = Read-ProjectFile -Repository 'sample-org/folder'; $null } catch { $_.Exception.Message }
+        }
+        finally {
+            $paths = @($global:ProjectFiles.Paths)
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            Remove-Variable -Name ProjectFiles -Scope Global -ErrorAction SilentlyContinue
+        }
+
+        if ($onDev.Ref -cne 'dev' -or $null -eq $onDev.Watcher -or $onDev.Repository -cne 'sample-org/with-dev') { "a file on dev, after a byte order mark, read as $($onDev | ConvertTo-Json -Compress -Depth 4)" }
+        if ($onDefault.Ref -cne 'trunk' -or $null -eq $onDefault.SdkTaker) { "a file on the default branch of a repository without dev read as $($onDefault | ConvertTo-Json -Compress -Depth 4)" }
+        if ($given.Ref -cne 'main' -or $null -eq $given.Rulesets) { "a file on a default branch given read as $($given | ConvertTo-Json -Compress -Depth 4)" }
+        if ($absent.Count -ne 0) { "a branch without the file read as $($absent | ConvertTo-Json -Compress -Depth 4)" }
+        if ($folder -cne "sample-org/folder's dev-workflows.json on dev isn't a file.") { "a folder of the file's name was read as: $folder" }
+        if ($paths -ccontains 'repos/sample-org/given') { 'the default branch was read from GitHub where it was given' }
+        if (-not ($paths -ccontains 'repos/sample-org/no-dev')) { 'the default branch wasn''t read from GitHub where it wasn''t given' }
+    }
+
+    'a branch matches a pattern as GitHub''s branch filters do, * within a name''s segment and ** across them' = {
+        $cases = @(
+            @{ Branch = 'candidate'; Pattern = 'candidate'; Matches = $true }
+            @{ Branch = 'candidates'; Pattern = 'candidate'; Matches = $false }
+            @{ Branch = 'integration/work'; Pattern = 'integration/**'; Matches = $true }
+            @{ Branch = 'integration/team/work'; Pattern = 'integration/**'; Matches = $true }
+            @{ Branch = 'integration'; Pattern = 'integration/**'; Matches = $false }
+            @{ Branch = 'integrations/work'; Pattern = 'integration/**'; Matches = $false }
+            @{ Branch = 'feature/integration/work'; Pattern = 'integration/**'; Matches = $false }
+            @{ Branch = 'release/1.4'; Pattern = 'release/*'; Matches = $true }
+            @{ Branch = 'release/1.4/fix'; Pattern = 'release/*'; Matches = $false }
+        )
+
+        foreach ($case in $cases) {
+            if ((Test-BranchPattern -Branch $case.Branch -Pattern $case.Pattern) -ne $case.Matches) { "$($case.Branch) $(if ($case.Matches) { 'didn''t match' } else { 'matched' }) $($case.Pattern)" }
+        }
+    }
+
+    'a workflow''s parts are read one a line, and a line that isn''t a part is refused' = {
+        $parts = Read-ReachPart -Text "# the parts`n`ndocuments: docs/* *.md`ncode:src/*  tests/*"
+
+        if (($parts.Keys -join ',') -cne 'documents,code') { "the parts read as $($parts.Keys -join ',')" }
+        elseif (($parts['code'] -join ',') -cne 'src/*,tests/*') { "a part's patterns read as $($parts['code'] -join ',')" }
+
+        foreach ($text in 'documents', "code: src/*`ncode: tests/*", '# no part', ': src/*') {
+            $refused = try { $null = Read-ReachPart -Text $text } catch { $_.Exception.Message }
+            if (-not $refused) { "'$text' was read as parts" }
+        }
+
+        $reached = Get-ReachedPart -Parts $parts -File 'src/deep/folder/file.cs', 'README.md'
+        $missed = Get-ReachedPart -Parts $parts -File 'SRC/file.cs', 'build/out.txt'
+
+        if (-not $reached['code'] -or -not $reached['documents']) { 'a pattern''s * didn''t cross folders' }
+        if ($missed['code'] -or $missed['documents']) { 'a file reached a part its patterns don''t match, as their case differs' }
+    }
+
+    'a daily build''s version follows the release in development and the run, below its every pre-release and release' = {
+        $date = [datetimeoffset]::new(2026, 12, 5, 23, 30, 0, [timespan]::FromHours(-3))
+
+        foreach ($declared in '1.3.0', '1.3.0-preview.2', '1.3.0-rc.1') {
+            $daily = Get-DailyVersion -Version $declared -Date $date -Number 17
+            if ($daily -cne '1.3.0-daily.20261206.17') { "$declared's daily build read as $daily, where the UTC date is the 6th and the run the 17th" }
+        }
+
+        $ascending = '1.2.9', '1.3.0-daily.20261205.9', '1.3.0-daily.20261205.10', '1.3.0-daily.20261206.1', '1.3.0-preview.1', '1.3.0-rc.1', '1.3.0'
+
+        for ($index = 0; $index -lt $ascending.Count - 1; $index++) {
+            if ((Compare-Version -Left $ascending[$index] -Right $ascending[$index + 1]) -ne -1) { "$($ascending[$index]) didn't sort below $($ascending[$index + 1])" }
+        }
+
+        $refused = try { $null = Get-DailyVersion -Version '1.3' -Date $date -Number 17 } catch { $_.Exception.Message }
+        if (-not $refused) { 'a daily build followed a version the version rules refuse' }
+
+        $directory = Join-Path $scratch 'daily-packages'
+        $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Core' -Version '1.3.0-daily.20261206.17'
+
+        if (@(Test-DailyPackage -Directory $directory -Version '1.3.0-daily.20261206.17').Count -gt 0) { 'a package at the daily version was refused' }
+
+        $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Ui' -Version '1.3.0'
+        $problems = @(Test-DailyPackage -Directory $directory -Version '1.3.0-daily.20261206.17')
+
+        if (($problems -join '; ') -cne 'Sample.Ui is 1.3.0, not the daily version 1.3.0-daily.20261206.17') { "a package at a release's version read as: $($problems -join '; ')" }
+    }
+
+    'a long-term line''s patch follows every release of its line, and nothing else does' = {
+        $released = '1.4.0', '1.4.1', '1.5.0', '1.6.0-preview.1'
+
+        if (Test-LineVersion -Version '1.4.2' -Released $released) { "1.4.2 didn't follow 1.4.1: $(Test-LineVersion -Version '1.4.2' -Released $released)" }
+
+        foreach ($version in '1.4.1', '1.4.0', '1.4.2-rc.1', '1.7.1') {
+            if (-not (Test-LineVersion -Version $version -Released $released)) { "$version was taken as a patch of its line" }
+        }
+    }
+
+    'every document''s links and anchors resolve, a broken one is named, and a pinned document links at its release alone' = {
+        $directory = Join-Path $scratch 'documents'
+        $fence = '`' * 3
+
+        foreach ($folder in 'docs', 'instructions', (Join-Path 'node_modules' 'package')) {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), "# Guide`n`n## Using it`n`n## Using it`n`n<a id=`"kept`"></a>`n")
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
+                    '[a](guide.md#using-it) [b](guide.md#using-it-1) [c](guide.md#kept) [d](docs) [e](https://example.com/x)'
+                    '[f](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#using-it) [g](https://github.com/sample-org/sample/blob/main/guide.md#kept)'
+                    'An example, `[x](nothing.md)`, is text.'
+                    $fence, '[y](nothing.md)', $fence
+                    '[broken](missing.md) [anchor](guide.md#no-such) [release](https://github.com/sample-org/sample/blob/v1.0.0/missing.md)'
+                ) -join "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $directory 'instructions' 'rules.md'), '[older](https://github.com/sample-org/sample/blob/v0.9.0/guide.md) [held](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#kept)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'node_modules' 'package' 'notes.md'), '[elsewhere](nothing.md)')
+
+        $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample' -Release 'v1.0.0' -PinnedPath 'instructions'
+        $expected = @(
+            'README.md links to missing.md, and missing.md doesn''t exist'
+            'README.md links to guide.md#no-such, and its document doesn''t have a heading or id #no-such'
+            'README.md links to https://github.com/sample-org/sample/blob/v1.0.0/missing.md, and missing.md doesn''t exist'
+            'instructions/rules.md links to https://github.com/sample-org/sample/blob/v0.9.0/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
+        )
+
+        if ($result.Documents -ne 3) { "$($result.Documents) documents were checked, where node_modules' is left out of three" }
+        if ($result.Links -ne 12) { "$($result.Links) links were counted, where twelve outside code are given" }
+
+        foreach ($problem in $expected) {
+            if ($result.Problems -cnotcontains $problem) { "the problem wasn't named: $problem" }
+        }
+
+        foreach ($problem in $result.Problems) {
+            if ($expected -cnotcontains $problem) { "a link that resolves was named: $problem" }
+        }
+    }
+
+    'a document under a folder whose name starts with a dot is checked on every platform, and .git''s is left out' = {
+        $directory = Join-Path $scratch 'dot-folders'
+
+        foreach ($folder in (Join-Path '.claude' 'skills' 'sample'), (Join-Path '.github' 'docs'), '.git') {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '# Sample')
+        [System.IO.File]::WriteAllText((Join-Path $directory '.claude' 'skills' 'sample' 'SKILL.md'), '[broken](missing.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory '.github' 'docs' 'notes.md'), '[readme](../../README.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory '.git' 'notes.md'), '[elsewhere](nothing.md)')
+
+        $result = Test-DocumentLink -Root $directory
+        $expected = '.claude/skills/sample/SKILL.md links to missing.md, and missing.md doesn''t exist'
+
+        if ($result.Documents -ne 3) { "$($result.Documents) documents were checked, where three are given outside .git" }
+        if ((@($result.Problems) -join ' | ') -cne $expected) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
+    'a link into the repository at a branch is checked as this commit holds it, and at a tag or a commit as its history holds it' = {
+        $clone = (New-TestRepository -Name 'document-history').Clone
+        [System.IO.File]::WriteAllText((Join-Path $clone 'old.md'), "# Old`n`n## Kept`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'old.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'old'
+        $old = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $null = Invoke-TestGit -Path $clone -Arguments 'tag', 'v0.9.0'
+        $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', 'old.md'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'removed'
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs')
+        [System.IO.File]::WriteAllText((Join-Path $clone 'docs' 'guide.md'), "# Guide`n`n## Using it`n")
+        $address = 'https://github.com/sample-org/sample'
+        [System.IO.File]::WriteAllText((Join-Path $clone 'README.md'), (@(
+                    "[a]($address/blob/main/docs/guide.md#using-it) [b]($address/tree/main/docs) [c]($address/blob/v0.9.0/old.md#kept) [d]($address/blob/$old/old.md)"
+                    "[e]($address/blob/main/old.md) [f]($address/blob/main/docs/guide.md#no-such) [g]($address/tree/main/missing)"
+                    "[h]($address/blob/v0.9.0/docs/guide.md) [i]($address/blob/v0.9.0/old.md#gone) [j]($address/blob/v0.8.0/old.md)"
+                ) -join "`n"))
+
+        $result = Test-DocumentLink -Root $clone -Repository 'sample-org/sample'
+        $expected = @(
+            "README.md links to $address/blob/main/old.md, and old.md doesn't exist"
+            "README.md links to $address/blob/main/docs/guide.md#no-such, and its document doesn't have a heading or id #no-such"
+            "README.md links to $address/tree/main/missing, and missing doesn't exist"
+            "README.md links to $address/blob/v0.9.0/docs/guide.md, and docs/guide.md doesn't exist at v0.9.0"
+            "README.md links to $address/blob/v0.9.0/old.md#gone, and its document at v0.9.0 doesn't have a heading or id #gone"
+            "README.md links to $address/blob/v0.8.0/old.md, and the repository's history doesn't hold v0.8.0"
+        )
+
+        foreach ($problem in $expected) {
+            if ($result.Problems -cnotcontains $problem) { "the problem wasn't named: $problem" }
+        }
+
+        foreach ($problem in $result.Problems) {
+            if ($expected -cnotcontains $problem) { "a link that resolves was named: $problem" }
+        }
+    }
+
+    'the ruleset definitions require the project''s own checks, and a repository under a user is bypassed by its admins' = {
+        $organization = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion')
+        $user = @(Get-RulesetDefinition -GateCheck 'CI / gate' -PromotionCheck 'promotion' -OwnerType User)
+        $checkOf = { param($Definitions, $Name) ($Definitions | Where-Object { $_['name'] -ceq $Name })['rules'][0]['parameters']['required_status_checks'][0]['context'] }
+        $bypassOf = { param($Definitions) @($Definitions | ForEach-Object { $_['bypass_actors'] } | ForEach-Object { "$($_['actor_type']):$($_['actor_id'])" } | Sort-Object -Unique) -join ',' }
+
+        if ((@($organization | ForEach-Object { $_['name'] }) -join ',') -cne 'Branch history,Gate,Promotion,Pull requests,Release tag creation,Release tags') { "the definitions read as $(@($organization | ForEach-Object { $_['name'] }) -join ', ')" }
+        if ((& $checkOf $organization 'Gate') -cne 'CI / gate' -or (& $checkOf $organization 'Promotion') -cne 'promotion') { 'a definition didn''t require the project''s own check' }
+        if ((& $bypassOf $organization) -cne 'OrganizationAdmin:') { "an organization's repository is bypassed by $(& $bypassOf $organization)" }
+        if ((& $bypassOf $user) -cne 'RepositoryRole:5') { "a user's repository is bypassed by $(& $bypassOf $user)" }
+
+        # A definition names its branches, so it means the same branches whatever a repository's default is.
+        $refsOf = { param($Name) @(($organization | Where-Object { $_['name'] -ceq $Name })['conditions']['ref_name']['include'] | Sort-Object) -join ',' }
+        $leaning = @($organization | Where-Object { @($_['conditions']['ref_name']['include']) -match '^~' })
+
+        if ($leaning.Count -gt 0) { "a definition leans on a repository's setting: $(@($leaning | ForEach-Object { $_['name'] }) -join ', ')" }
+        if ((& $refsOf 'Gate') -cne 'refs/heads/dev,refs/heads/main,refs/heads/release/*') { "the Gate ruleset covers $(& $refsOf 'Gate')" }
+        if ((& $refsOf 'Promotion') -cne 'refs/heads/main') { "the Promotion ruleset covers $(& $refsOf 'Promotion')" }
+    }
+
+    'a ruleset naming the default branch holds only where the default is the branch its definition names' = {
+        $definition = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion') | Where-Object { $_['name'] -ceq 'Promotion' }
+        $held = $definition | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $held['conditions']['ref_name']['include'] = @('~DEFAULT_BRANCH')
+        $actual = $held | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+
+        $onMain = @(Compare-Ruleset -Definition $definition -Actual $actual -DefaultBranch 'main')
+        $onDev = @(Compare-Ruleset -Definition $definition -Actual $actual -DefaultBranch 'dev')
+
+        if ($onMain.Count -gt 0) { "~DEFAULT_BRANCH differed where the default is main: $($onMain -join '; ')" }
+        if (($onDev -join '; ') -cne 'it applies to ~DEFAULT_BRANCH (refs/heads/dev here) rather than refs/heads/main') { "~DEFAULT_BRANCH where the default is dev read as: $($onDev -join '; ')" }
+    }
+
+    'a ruleset as its definition states it holds, past what GitHub adds, and each difference is named' = {
+        $definition = @(Get-RulesetDefinition -GateCheck 'Gate' -PromotionCheck 'Promotion') | Where-Object { $_['name'] -ceq 'Pull requests' }
+        $held = $definition | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+        $held['id'] = 7
+        $held['rules'][0]['parameters']['require_extra_approval_for_unattributed_changes'] = $true
+        $held['bypass_actors'][0]['actor_id'] = 1
+
+        $holds = @(Compare-Ruleset -Definition $definition -Actual ($held | ConvertTo-Json -Depth 20 | ConvertFrom-Json))
+        if ($holds.Count -gt 0) { "a ruleset as defined differed: $($holds -join '; ')" }
+
+        $held['conditions']['ref_name']['include'] = @('refs/heads/main')
+        $held['rules'][0]['parameters']['allowed_merge_methods'] = @('merge', 'rebase')
+        $held['rules'] += @{ type = 'creation' }
+        $held['bypass_actors'] = @()
+        $differences = @(Compare-Ruleset -Definition $definition -Actual ($held | ConvertTo-Json -Depth 20 | ConvertFrom-Json))
+
+        foreach ($expected in 'applies to refs/heads/main rather than refs/heads/dev, refs/heads/main, refs/heads/release/*', 'allowed_merge_methods is merge, rebase rather than rebase', 'holds the rule creation', 'bypassed by nobody rather than OrganizationAdmin::always') {
+            if (-not ($differences | Where-Object { $_.Contains($expected) })) { "the difference '$expected' wasn't named: $($differences -join '; ')" }
+        }
+
+        if ($differences.Count -ne 4) { "$($differences.Count) differences were named: $($differences -join '; ')" }
+    }
+}
+
+try {
+    foreach ($name in $cases.Keys) {
+        # A case that throws reports what it threw, and the cases after it still run.
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        $problems = @(try { & $cases[$name] } catch { "it threw: $($_.Exception.Message)" })
+        $seconds = $watch.Elapsed.TotalSeconds.ToString('0.0', [cultureinfo]::InvariantCulture)
+        Write-Host ('  {0} {1} ({2} s)' -f $(if ($problems.Count -eq 0) { 'ok  ' } else { 'FAIL' }), $name, $seconds)
+
+        foreach ($problem in $problems) {
+            Write-Host "        $problem"
+            "$name`: $problem"
+        }
+    }
+}
+finally {
+    foreach ($name in $gitEnvironment.Keys) { Set-Item -Path "env:$name" -Value $gitEnvironment[$name] }
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+}

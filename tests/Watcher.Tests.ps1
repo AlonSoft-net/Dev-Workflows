@@ -15,7 +15,7 @@ param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'watcher' 'Watcher.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' 'automation' 'watcher' 'Watcher.psm1') -Force
 
 $root = Split-Path -Parent $PSScriptRoot
 $now = [datetimeoffset]::new(2026, 12, 4, 12, 0, 0, [timespan]::Zero)
@@ -267,7 +267,7 @@ function Invoke-Watcher {
 
     try {
         $global:LASTEXITCODE = 0
-        $log = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' -Now $now @Arguments *>&1 | ForEach-Object { "$_" })
+        $log = @(& (Join-Path $root 'automation' 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' -Now $now @Arguments *>&1 | ForEach-Object { "$_" })
         $code = $global:LASTEXITCODE
     }
     finally {

@@ -3,10 +3,10 @@ run-name: ${{ inputs.reason }}
 
 # Once a day, as GitHub fires its schedule, takes each new patch of the .NET SDK a project pins into the project's dev,
 # through an integration run, in each repository the App is installed in whose dev-workflows.json on dev enables
-# sdkTaker, as Dev-Workflows' README's "The SDK taker" sets out. It runs the taker's scripts from the Dev-Workflows commit
-# pinned below, which Dev-Workflows' setup command writes, so a taker fix goes live when that pin moves. Its answer
-# changes without a commit here, so it runs on its schedule whether or not this repository moved. It runs once the App
-# is set up.
+# sdkTaker, as Dev-Workflows' README's "The SDK taker" sets out. It runs the taker's scripts from the Dev-Workflows
+# commit pinned below, which Dev-Workflows' automation sync command writes, so a taker fix goes live when that pin
+# moves. Its answer changes without a commit here, so it runs on its schedule whether or not this repository moved. It
+# runs once the App is set up.
 #
 # Each owner the App is installed on takes three jobs, which hand their work on through the run's artifacts:
 # - Read, with a token that reads the owner's repositories, exports dev's tip of each repository whose take needs a new
@@ -61,7 +61,7 @@ jobs:
         env:
           TAKER_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
           TAKER_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-        run: ./dev-workflows/taker/Get-TakerOwner.ps1
+        run: ./dev-workflows/automation/taker/Get-TakerOwner.ps1
 
   read:
     name: Read
@@ -97,7 +97,7 @@ jobs:
           TAKER_OWNER: ${{ matrix.owner }}
           TAKER_APP: ${{ steps.token.outputs.app-slug }}
         run: >-
-          ./dev-workflows/taker/Export-SdkSource.ps1 -Owner $env:TAKER_OWNER -AppSlug $env:TAKER_APP
+          ./dev-workflows/automation/taker/Export-SdkSource.ps1 -Owner $env:TAKER_OWNER -AppSlug $env:TAKER_APP
           -OutputPath (Join-Path $env:RUNNER_TEMP 'sources')
 
       - name: Keep the sources
@@ -156,7 +156,7 @@ jobs:
       - name: Restore with the new SDKs
         shell: pwsh
         run: >-
-          ./dev-workflows/taker/Restore-SdkLock.ps1 -SourcePath (Join-Path $env:RUNNER_TEMP 'sources')
+          ./dev-workflows/automation/taker/Restore-SdkLock.ps1 -SourcePath (Join-Path $env:RUNNER_TEMP 'sources')
           -OutputPath (Join-Path $env:RUNNER_TEMP 'locks')
 
       - name: Keep the moved lock files
@@ -209,5 +209,5 @@ jobs:
           TAKER_OWNER: ${{ matrix.owner }}
           TAKER_APP: ${{ steps.token.outputs.app-slug }}
         run: >-
-          ./dev-workflows/taker/Take-Sdk.ps1 -Owner $env:TAKER_OWNER -AppSlug $env:TAKER_APP
+          ./dev-workflows/automation/taker/Take-Sdk.ps1 -Owner $env:TAKER_OWNER -AppSlug $env:TAKER_APP
           -RestoredPath (Join-Path $env:RUNNER_TEMP 'locks')

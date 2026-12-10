@@ -80,7 +80,7 @@ jobs:
         run: ./build.ps1 -Part Documents
 
   module:
-    name: Module
+    name: Modules, actions and commands
     needs: plan
     if: needs.plan.outputs.runs == 'true'
     runs-on: ubuntu-24.04
@@ -89,9 +89,9 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.commit }}
 
-      - name: Run the module's cases
+      - name: Run the cases of the modules, actions and commands
         shell: pwsh
-        run: ./build.ps1 -Part Module
+        run: ./build.ps1 -Part Modules,Actions,Commands
 
   watcher:
     name: Watcher

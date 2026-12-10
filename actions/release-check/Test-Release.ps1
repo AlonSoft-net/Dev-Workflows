@@ -50,7 +50,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'DevWorkflows.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 $results = [System.Collections.Generic.List[object]]::new()
 $tagVersion = if ($Tag -cmatch '^v(.+)$') { $Matches[1] } else { '' }

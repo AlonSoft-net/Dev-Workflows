@@ -31,7 +31,7 @@ The folder Export-SdkSource.ps1 wrote: takes.json and each take's archive.
 The folder the moved lock files and restored.json are written into.
 
 .EXAMPLE
-./taker/Restore-SdkLock.ps1 -SourcePath ./sources -OutputPath ./locks
+./automation/taker/Restore-SdkLock.ps1 -SourcePath ./sources -OutputPath ./locks
 #>
 
 [CmdletBinding()]

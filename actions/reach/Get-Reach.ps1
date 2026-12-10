@@ -71,7 +71,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'DevWorkflows.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 $partSet = Read-ReachPart -Text $Parts
 $branch = if ($Ref -like 'refs/heads/*') { $Ref.Substring('refs/heads/'.Length) } else { '' }

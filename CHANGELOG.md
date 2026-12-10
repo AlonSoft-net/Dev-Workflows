@@ -21,16 +21,15 @@ is cut, and reads *Unreleased* until then.
   takes each in its [`dev-workflows.json`](README.md#a-projects-dev-workflowsjson) at its repository's root. A project that takes SDK
   patches replaces `.github/sdk-taker.json` on `dev` with `{ "sdkTaker": {} }` in `dev-workflows.json`, and a watched
   project adds `watcher`, with the scheduled workflows and the minutes budget the watch list held until now.
-- The [setup command](README.md#the-setup-command) keeps the default branch and the rulesets of each project whose
-  file names its checks, and the automation repository's workflows and settings, in step with the projects' files,
-  and names each project an installation on selected repositories misses. It signs in to the App as the maintainer through GitHub's device flow, runs daily
-  once registered, and moves the automation's pin when given a commit, so a fix to the automation goes live without a
-  release. It holds each project to the rulesets of the Dev-Workflows release the project's
-  `.claude/dev-workflows.json` records.
-- Dev-Workflows writes its name with its hyphen everywhere, as its repository does, and a project writes it the same
-  way in its own documents. The setup command registers its daily run as the task `Dev-Workflows automation`, so a
-  machine that registered `Dev Workflows automation` unregisters that task and runs the command with `-Register`
-  again.
+- The [automation sync command](README.md#set-up-automation) keeps the default branch and the rulesets of each project
+  whose file names its checks, and the automation repository's workflows and settings, in step with the projects' files,
+  and names each project an installation on selected repositories misses. It signs in to the App as the maintainer
+  through GitHub's device flow, runs daily once registered, and moves the automation's pin when given a commit, so a fix
+  to the automation goes live without a release. It holds each project to the rulesets of the Dev-Workflows release the
+  project's `.claude/dev-workflows.json` records.
+- Dev-Workflows writes its name with its hyphen everywhere, as its repository does, and a project writes it the same way
+  in its own documents. The automation sync command registers its daily run as the task `Dev-Workflows automation`, so a
+  machine that registered `Dev Workflows automation` unregisters that task and runs the command with `-Register` again.
 - The [rulesets command's](README.md#the-rulesets-command) `-Apply` switches a repository's default branch to `main`,
   where the repository has one, before it writes the rulesets. `-DefinitionsDirectory` holds a repository to the
   definitions in another folder, such as another release's `rulesets/`.
@@ -42,11 +41,17 @@ is cut, and reads *Unreleased* until then.
 - The SDK taker restores with the new SDK in a job that holds no token, and its one commit carries the pins and the
   lock files the patch moves. [`actions/sdk-locks`](README.md#the-checks) stays as the check that holds a project's
   lock files in step on every branch, and finds the taker's current.
-- `Test-CIWatcher` checks the watcher as a session starts, and the [project rules](instructions/project.md) call it.
-  It reports a watcher whose latest success is more than a day old, and, where the machine runs the setup command, a
-  last run of it that failed or is more than two days old, as a failed run is reported.
+- `Test-CIWatcher` checks the watcher as a session starts, and the [project rules](instructions/project.md) call it. It
+  reports a watcher whose latest success is more than a day old, and, where the machine runs the automation sync
+  command, a last run of it that failed or is more than two days old, as a failed run is reported.
 - A project's scripts import the tooling of the release its `.claude/dev-workflows.json` records, never the checkout
   the machine rules name, as [The tooling](README.md#the-tooling) says.
+- [The module](README.md#the-tooling) is `modules/Dev-Workflows.psd1`, a manifest that loads a component module for each
+  area, and it exports the commands `actions/DevWorkflows.psm1` exported. A project that takes this release imports
+  `modules/Dev-Workflows.psd1` in place of `actions/DevWorkflows.psm1`, in its scripts and wherever its documents give
+  the import, and a call it qualifies by the module's name, as `DevWorkflows\Get-RunSlot`, names `Dev-Workflows`. The
+  [install command](README.md#installing-them) writes each release's own import in the project rules, and the machine
+  rules import the manifest of the checkout they were installed from. The actions keep their paths.
 
 ## `1.0.0-preview.18`
 

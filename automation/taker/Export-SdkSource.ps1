@@ -34,7 +34,7 @@ GitHub's API.
 Microsoft's release feed for a channel, {channel} standing for the channel, as 11.0.
 
 .EXAMPLE
-./taker/Export-SdkSource.ps1 -Owner sample-org -AppSlug sample-taker -OutputPath ./sources
+./automation/taker/Export-SdkSource.ps1 -Owner sample-org -AppSlug sample-taker -OutputPath ./sources
 #>
 
 [CmdletBinding()]

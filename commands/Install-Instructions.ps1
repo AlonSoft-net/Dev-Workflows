@@ -18,8 +18,10 @@ dev-workflows/rules.md, which the project's CLAUDE.md imports with the line @.cl
 skill in skills. The release is this checkout's, or the one -Release names, read from its checkout in the Dev-Workflows
 home. A release from before 1.0.0-preview.18 ships its working rules as instructions/CLAUDE.md and its skills in
 instructions/skills, and they're installed the same way. The rules' tooling section is written for the release
-installed, so the project's sessions import that release's module. The command warns where the project's CLAUDE.md
-lacks the import or names another release, and leaves CLAUDE.md as it is.
+installed, so the project's sessions import that release's module: modules/Dev-Workflows.psd1, or
+actions/DevWorkflows.psm1 in a release whose checkout has no modules/Dev-Workflows.psd1, one from before
+1.0.0-preview.19. The command warns where the project's CLAUDE.md lacks the import or names another release, and leaves
+CLAUDE.md as it is.
 
 Beside the files it installs, it writes dev-workflows.json, which names the release installed, the checkout it came
 from at the user level, and the digest of each file it installed, and it reports each file's outcome:
@@ -70,7 +72,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 if ($Path -and $Project) {
     throw '-Path names where the machine rules go and -Project the project the project rules go in; give one.'
@@ -118,10 +120,10 @@ function New-Outcome {
     [pscustomobject]@{ File = $File; Action = $Action; Detail = $Detail }
 }
 
-# Project rules with their tooling section written for the release installed, in place of the section they ship with,
-# or after them where they ship none.
+# Project rules with their tooling section written for the release installed, importing the module at its path in the
+# release's checkout, in place of the section they ship with, or after them where they ship none.
 function Set-ToolingSection {
-    param([Parameter(Mandatory)] [string] $Text, [Parameter(Mandatory)] [string] $Tag)
+    param([Parameter(Mandatory)] [string] $Text, [Parameter(Mandatory)] [string] $Tag, [Parameter(Mandatory)] [string] $Module)
 
     $newline = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $lines = [System.Collections.Generic.List[string]]::new([string[]] ($Text -split '\r?\n'))
@@ -129,11 +131,11 @@ function Set-ToolingSection {
     $section = @(
         '## The tooling'
         ''
-        "The tooling's commands are in the module ``actions/DevWorkflows.psm1`` of the checkout of ``$Tag``, the release"
-        "this project follows, in the machine's Dev-Workflows home:"
+        "The tooling's commands are in the module ``$Module`` of the checkout of ``$Tag``, the release this project"
+        "follows, in the machine's Dev-Workflows home:"
         ''
         '```powershell'
-        "Import-Module ~/.dev-workflows/$Tag/actions/DevWorkflows.psm1"
+        "Import-Module ~/.dev-workflows/$Tag/$Module"
         '```'
         ''
         'Where the checkout is missing, this makes it:'
@@ -187,7 +189,10 @@ else {
         throw "$source ships no project rules, as instructions/project.md or, before 1.0.0-preview.18, instructions/CLAUDE.md."
     }
 
-    $text = Set-ToolingSection -Text ([System.IO.File]::ReadAllText($layout.Rules)) -Tag $tag
+    # The release's module: its manifest, or the one module of a release from before 1.0.0-preview.19.
+    $manifest = Join-Path $source 'modules' 'Dev-Workflows.psd1'
+    $module = if (Test-Path -LiteralPath $manifest -PathType Leaf) { 'modules/Dev-Workflows.psd1' } else { 'actions/DevWorkflows.psm1' }
+    $text = Set-ToolingSection -Text ([System.IO.File]::ReadAllText($layout.Rules)) -Tag $tag -Module $module
     $planned['dev-workflows/rules.md'] = $utf8.GetBytes($text)
 
     if (Test-Path -LiteralPath $layout.Skills) {

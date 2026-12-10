@@ -1,7 +1,7 @@
 #Requires -Version 7
 
 Set-StrictMode -Version Latest
-Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1')
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1')
 
 # The SDK version a global.json's text pins, or nothing where it pins none. A pin that isn't an SDK version is refused.
 function Get-SdkPin {

@@ -9,7 +9,7 @@ Dev-Workflows follows its own rules from this working tree, rather than from a r
 - **Import the tooling from this working tree:**
 
   ```powershell
-  Import-Module ./actions/DevWorkflows.psm1
+  Import-Module ./modules/Dev-Workflows.psd1
   ```
 
 - **The candidate, release and install commands run from a released checkout** in the machine's Dev-Workflows home,

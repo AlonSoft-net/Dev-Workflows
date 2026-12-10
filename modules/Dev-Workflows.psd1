@@ -1,0 +1,36 @@
+# The Dev-Workflows module: the functions the checks, the release's packages and the release command share, and the
+# commands a session runs while it works. Each component module imports the components it calls.
+@{
+    ModuleVersion = '1.0.0'
+    GUID = '95dcfa3b-0893-4fb3-85e4-19a119889f27'
+    Description = 'The functions Dev-Workflows'' checks and commands share, and the commands a session runs.'
+    PowerShellVersion = '7.0'
+    NestedModules = @(
+        'Versions.psm1'
+        'GitHub.psm1'
+        'Releases.psm1'
+        'Packages.psm1'
+        'Reach.psm1'
+        'Rulesets.psm1'
+        'Documents.psm1'
+        'Machine.psm1'
+        'Checks.psm1'
+        'Integration.psm1'
+        'ProjectFile.psm1'
+    )
+    FunctionsToExport = @(
+        'Test-VersionRule', 'Compare-Version', 'Invoke-GitHubApi', 'Get-ReleaseVersion', 'Get-HighestVersion',
+        'Get-ChangelogEntry', 'Get-ChangelogVersion', 'Find-GateRun', 'Get-RunArtifact', 'Save-RunArtifact',
+        'Get-PackageInventory', 'Get-PublicationOrder', 'Test-DuplicatePush', 'Test-FeedVersion', 'New-DigestFile',
+        'Test-DigestFile', 'Get-ReleaseCheckInput', 'Get-ReleaseStep', 'Set-ChangelogDate', 'Get-CandidateStep',
+        'Invoke-GitCommand', 'New-CheckResult', 'Write-CheckResult', 'Start-VisibleRun', 'Get-RunSlot',
+        'Invoke-HeavyRun', 'Start-IntegrationBranch', 'Complete-IntegrationBranch', 'Test-Machine', 'Test-CIWatcher',
+        'ConvertFrom-ProjectFile', 'Read-ProjectFile', 'Read-ReachPart', 'Test-BranchPattern', 'Find-ReachBase',
+        'Find-EarlierCheck', 'Test-InfrastructureFailure', 'Get-ChangedFile', 'Get-ReachedPart',
+        'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',
+        'Test-DocumentLink', 'Get-DailyVersion', 'Test-DailyPackage', 'Test-LineVersion'
+    )
+    CmdletsToExport = @()
+    VariablesToExport = @()
+    AliasesToExport = @()
+}

@@ -1,0 +1,486 @@
+#!/usr/bin/env pwsh
+#Requires -Version 7
+
+<#
+.SYNOPSIS
+Runs the cases of the actions' scripts.
+
+.DESCRIPTION
+Each case runs its subject for real against values or files made for it, and names what it found wrong. The script
+writes each case's result and returns one line for each problem, so the gate can fail on them.
+#>
+
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$root = Split-Path -Parent $PSScriptRoot
+$scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString('N'))"
+$null = New-Item -ItemType Directory -Force -Path $scratch
+$pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+$release = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+# Writes a NuGet package holding only its nuspec, of an id and a version, and returns its path.
+function New-TestNuGetPackage {
+    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Id, [Parameter(Mandatory)] [string] $Version)
+
+    $null = New-Item -ItemType Directory -Force -Path $Directory
+    $path = Join-Path $Directory "$Id.$Version.nupkg"
+    $archive = [System.IO.Compression.ZipFile]::Open($path, 'Create')
+
+    try {
+        $writer = [System.IO.StreamWriter]::new($archive.CreateEntry("$Id.nuspec").Open())
+        $writer.Write("<?xml version=`"1.0`"?><package xmlns=`"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd`"><metadata><id>$Id</id><version>$Version</version></metadata></package>")
+        $writer.Dispose()
+    }
+    finally {
+        $archive.Dispose()
+    }
+
+    $path
+}
+# Writes an npm package holding only its package.json, of a name and a version, and returns its path, named as npm pack
+# names it.
+function New-TestNpmPackage {
+    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Id, [Parameter(Mandatory)] [string] $Version)
+
+    $null = New-Item -ItemType Directory -Force -Path $Directory
+    $path = Join-Path $Directory "$($Id.TrimStart('@').Replace('/', '-'))-$Version.tgz"
+    $tarball = [System.IO.File]::Create($path)
+    $gzip = [System.IO.Compression.GZipStream]::new($tarball, [System.IO.Compression.CompressionMode]::Compress)
+    $tar = [System.Formats.Tar.TarWriter]::new($gzip)
+
+    try {
+        $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, 'package/package.json')
+        $entry.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes("{ `"name`": `"$Id`", `"version`": `"$Version`" }"))
+        $tar.WriteEntry($entry)
+    }
+    finally {
+        $tar.Dispose()
+        $gzip.Dispose()
+        $tarball.Dispose()
+    }
+
+    $path
+}
+# Runs git in a repository the cases made, and fails the case where git fails.
+function Invoke-TestGit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
+
+    $output = & git -C $Path @Arguments 2>&1
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "git $($Arguments -join ' ') failed: $($output -join "`n")"
+    }
+
+    (($output | ForEach-Object { "$_" }) -join "`n").Trim()
+}
+
+# Makes a commit of one new file in a repository, and returns its id.
+function New-TestCommit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Name)
+
+    [System.IO.File]::WriteAllText((Join-Path $Path "$Name.txt"), $Name)
+    $null = Invoke-TestGit -Path $Path -Arguments 'add', '--', "$Name.txt"
+    $null = Invoke-TestGit -Path $Path -Arguments 'commit', '--quiet', '-m', $Name
+    Invoke-TestGit -Path $Path -Arguments 'rev-parse', 'HEAD'
+}
+
+# A remote with dev at a first commit, and a clone of it.
+function New-TestRepository {
+    param([Parameter(Mandatory)] [string] $Name)
+
+    $directory = Join-Path $scratch $Name
+    $remote = Join-Path $directory 'remote.git'
+    $clone = Join-Path $directory 'clone'
+    $null = New-Item -ItemType Directory -Path $remote, $clone
+    $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=dev'
+    $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=dev'
+    $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+    $first = New-TestCommit -Path $clone -Name 'first'
+    $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+
+    [pscustomobject]@{ Directory = $directory; Remote = $remote; Clone = $clone; First = $first }
+}
+
+# Runs the reach action's script in a clone for an event, with gh answering the workflow's runs from $global:ReachRuns,
+# each run's reach artifact from $global:ReachRecords and each run's jobs from $global:ReachJobs, and returns the commit
+# it counted from, the parts it reached and the file it recorded the commit it checked in.
+function Invoke-Reach {
+    param([string] $Clone, [string] $EventName, [string] $Ref, [string] $Commit, [string] $RunCommit = $Commit)
+
+    function global:gh {
+        $global:LASTEXITCODE = 0
+
+        if ($args[0] -ceq 'api' -and "$($args[1])" -match '/actions/runs/(?<run>\d+)/jobs') {
+            return @{ jobs = @($global:ReachJobs[$Matches['run']] | Where-Object { $_ }) } | ConvertTo-Json -Depth 5 -Compress
+        }
+
+        if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+            $directory = $args[[array]::IndexOf($args, '--dir') + 1]
+
+            if (-not $global:ReachRecords.ContainsKey("$($args[2])")) {
+                $global:LASTEXITCODE = 1
+                return 'no valid artifacts found to download'
+            }
+
+            $null = New-Item -ItemType Directory -Force -Path $directory
+            [System.IO.File]::WriteAllText((Join-Path $directory 'reach-commit.txt'), $global:ReachRecords["$($args[2])"])
+            return
+        }
+
+        @{ workflow_runs = @($global:ReachRuns) } | ConvertTo-Json -Depth 5 -Compress
+    }
+
+    foreach ($name in 'ReachRecords', 'ReachJobs') {
+        if (-not (Test-Path -LiteralPath "variable:global:$name")) {
+            Set-Variable -Scope Global -Name $name -Value @{}
+        }
+    }
+
+    $outputPath = Join-Path $scratch "reach-$([guid]::NewGuid().ToString('N'))"
+    $saved = @{ GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
+    $env:GITHUB_OUTPUT = $outputPath
+    $env:GITHUB_STEP_SUMMARY = $null
+    $env:RUNNER_TEMP = $scratch
+    Push-Location -LiteralPath $Clone
+
+    try {
+        $null = & (Join-Path $root 'actions' 'reach' 'Get-Reach.ps1') -Parts "documents: docs/* *.md`ncode: src/*`nbuild: build/*" -Repository 'sample-org/Sample' -Workflow 'ci.yml' -EventName $EventName -Ref $Ref -Commit $Commit -RunCommit $RunCommit 6>$null
+    }
+    finally {
+        Pop-Location
+        Remove-Item -Path Function:\gh
+
+        foreach ($name in $saved.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+        }
+    }
+
+    $values = @{}
+
+    foreach ($line in [System.IO.File]::ReadAllLines($outputPath)) {
+        $key, $value = $line -split '=', 2
+        $values[$key] = $value
+    }
+
+    [pscustomobject]@{ Base = $values['base']; Parts = ($values['parts'] | ConvertFrom-Json -AsHashtable); Record = $values['record'] }
+}
+
+# Runs the nightly-issues action's script for a run's jobs and their results, with gh answering the repository's
+# labels and its open issues from those given, and failing the call that starts with -Failing, and returns each call
+# gh took.
+function Invoke-NightlyIssue {
+    param([Parameter(Mandatory)] [string] $Results, [hashtable[]] $Open = @(), [string[]] $Labels = @(), [string] $Failing = '')
+
+    $global:NightlyCalls = [System.Collections.Generic.List[string]]::new()
+    $global:NightlyAnswers = @{ Open = $Open; Labels = $Labels; Failing = $Failing }
+    $savedCode = $global:LASTEXITCODE
+
+    function global:gh {
+        $call = ($args | ForEach-Object { "$_" }) -join ' '
+        $global:NightlyCalls.Add($call)
+        $global:LASTEXITCODE = 0
+
+        if ($global:NightlyAnswers.Failing -and $call.StartsWith($global:NightlyAnswers.Failing)) { $global:LASTEXITCODE = 1; return 'gh: HTTP 403' }
+        if ($call.StartsWith('label list')) { return ConvertTo-Json -InputObject @($global:NightlyAnswers.Labels | ForEach-Object { @{ name = $_ } }) -Compress }
+        if ($call.StartsWith('issue list')) { return ConvertTo-Json -InputObject @($global:NightlyAnswers.Open) -Compress }
+    }
+
+    try {
+        $null = & (Join-Path $root 'actions' 'nightly-issues' 'Submit-NightlyIssue.ps1') -Results $Results -Commit '0123abc' -Run 'https://github.com/sample-org/sample/actions/runs/7' 6>$null
+    }
+    finally {
+        Remove-Item -Path Function:\gh
+        $global:LASTEXITCODE = $savedCode
+    }
+
+    $global:NightlyCalls
+}
+# The cases' git reads a configuration of their own, rather than the machine's.
+$gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
+$env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
+$env:GIT_CONFIG_NOSYSTEM = '1'
+# Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
+[System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
+$cases = [ordered]@{
+    'a change reaches the parts its files match, counted from the newest commit the workflow passed on that it holds' = {
+        $repository = New-TestRepository -Name 'reach'
+        $clone = $repository.Clone
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src')
+        $passed = New-TestCommit -Path $clone -Name 'docs/old'
+        $failed = New-TestCommit -Path $clone -Name 'src/code'
+        $latest = New-TestCommit -Path $clone -Name 'docs/new'
+        $at = { param($Minutes) [datetimeoffset]::new(2026, 12, 5, 12, 0, 0, [timespan]::Zero).AddMinutes($Minutes).ToString('o') }
+        $run = { param($Commit, $Conclusion, $Event, $Minutes) [pscustomobject]@{ id = $Minutes; head_sha = $Commit; conclusion = $Conclusion; event = $Event; created_at = (& $at $Minutes) } }
+
+        # A run the repository holds no commit of, a pull request's run on the latest commit, and a failed run, newer
+        # than the commit the workflow last passed on.
+        $global:ReachRuns = @(
+            (& $run ('f' * 40) 'success' 'push' 40)
+            (& $run $latest 'success' 'pull_request' 30)
+            (& $run $failed 'failure' 'push' 20)
+            (& $run $passed 'success' 'push' 10)
+        )
+        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $latest
+
+        if ($answer.Base -cne $passed) { "the change was counted from $($answer.Base), where $passed was the newest commit passed on" }
+        if (($answer.Parts.Keys | ForEach-Object { "${_}:$($answer.Parts[$_])" }) -join ',' -cne 'documents:True,code:True,build:False') { "the parts reached read as $($answer.Parts | ConvertTo-Json -Compress)" }
+
+        $global:ReachRuns = @((& $run $failed 'success' 'push' 20), (& $run $passed 'success' 'push' 10))
+        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $latest
+
+        if ($answer.Base -cne $failed -or $answer.Parts['code'] -or -not $answer.Parts['documents']) { "a change of documents alone read as $($answer.Parts | ConvertTo-Json -Compress), from $($answer.Base)" }
+    }
+
+    'a scheduled run checking dev counts from the commit the last passing run checked, and records the one it checks' = {
+        $repository = New-TestRepository -Name 'reach-schedule'
+        $clone = $repository.Clone
+        $release = $repository.First
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src')
+        $checked = New-TestCommit -Path $clone -Name 'src/code'
+        $latest = New-TestCommit -Path $clone -Name 'docs/new'
+
+        # A scheduled run carries the default branch's commit, the release, and recorded the dev commit it checked.
+        $global:ReachRuns = @([pscustomobject]@{ id = 41; head_sha = $release; conclusion = 'success'; event = 'schedule'; created_at = '2026-12-05T02:00:00Z' })
+        $global:ReachRecords = @{ '41' = $checked }
+
+        try {
+            $answer = Invoke-Reach -Clone $clone -EventName 'schedule' -Ref 'refs/heads/dev' -Commit $latest -RunCommit $release
+        }
+        finally {
+            $global:ReachRecords = @{}
+        }
+
+        if ($answer.Base -cne $checked) { "the scheduled run counted from $($answer.Base), where the last passing run checked $checked" }
+        if ($answer.Parts['code'] -or -not $answer.Parts['documents']) { "the scheduled run reached $($answer.Parts | ConvertTo-Json -Compress), where dev changed only documents since the commit last checked" }
+        if (-not $answer.Record -or -not (Test-Path -LiteralPath $answer.Record) -or (Get-Content -LiteralPath $answer.Record -Raw).Trim() -cne $latest) { "the run didn't record the commit it checked, $latest" }
+
+        $own = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $latest
+        if ($own.Record) { 'a run checking its own commit recorded it' }
+    }
+
+    'a scheduled run skips a commit scheduled runs checked without passing on it, retries one left without a verdict once, and counts a newer commit from the last that passed' = {
+        $repository = New-TestRepository -Name 'reach-checked'
+        $clone = $repository.Clone
+        $release = $repository.First
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src')
+        $passed = New-TestCommit -Path $clone -Name 'docs/old'
+        $failed = New-TestCommit -Path $clone -Name 'src/code'
+        $latest = New-TestCommit -Path $clone -Name 'docs/new'
+        $at = { param($Minutes) [datetimeoffset]::new(2026, 12, 5, 2, 0, 0, [timespan]::Zero).AddMinutes($Minutes).ToString('o') }
+        $run = { param($Id, $Conclusion) [pscustomobject]@{ id = $Id; head_sha = $release; conclusion = $Conclusion; event = 'schedule'; created_at = (& $at $Id) } }
+        $step = { param($Name, $Conclusion) [pscustomobject]@{ name = $Name; conclusion = $Conclusion } }
+
+        # A check that failed, a runner lost partway through a check while the gate failed on its result, and a job whose
+        # setup failed before its first step.
+        $checkFailed = @([pscustomobject]@{ conclusion = 'failure'; steps = @((& $step 'Set up job' 'success'), (& $step 'Run the cases' 'failure')) })
+        $runnerLost = @(
+            [pscustomobject]@{ conclusion = 'failure'; steps = @((& $step 'Set up job' 'success'), (& $step 'Run the cases' 'cancelled')) }
+            [pscustomobject]@{ conclusion = 'failure'; steps = @((& $step 'Set up job' 'success'), (& $step 'Hold the run to its jobs' 'failure')) }
+        )
+        $setupFailed = @([pscustomobject]@{ conclusion = 'failure'; steps = @(& $step 'Set up job' 'failure') })
+        $earlier = @{ Runs = @(& $run 10 'success'); Records = @{ '10' = $passed } }
+
+        $cases = @(
+            @{ Name = 'a commit a run failed on'; Commit = $failed; Runs = @(& $run 20 'failure'); Records = @{ '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $true }
+            @{ Name = 'a commit a run skipped'; Commit = $failed; Runs = @((& $run 30 'success'), (& $run 20 'failure')); Records = @{ '30' = "$failed`nskipped`n$passed"; '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $true }
+            @{ Name = 'a commit two runs left without a verdict'; Commit = $failed; Runs = @((& $run 30 'cancelled'), (& $run 20 'failure')); Records = @{ '30' = $failed; '20' = $failed }; Jobs = @{ '20' = $runnerLost }; Skips = $true }
+            @{ Name = 'a commit a run was cancelled on'; Commit = $failed; Runs = @(& $run 20 'cancelled'); Records = @{ '20' = $failed }; Jobs = @{}; Skips = $false }
+            @{ Name = 'a commit a run lost its runner on'; Commit = $failed; Runs = @(& $run 20 'failure'); Records = @{ '20' = $failed }; Jobs = @{ '20' = $runnerLost }; Skips = $false }
+            @{ Name = 'a commit a run failed to set up on'; Commit = $failed; Runs = @(& $run 20 'failure'); Records = @{ '20' = $failed }; Jobs = @{ '20' = $setupFailed }; Skips = $false }
+            @{ Name = 'a newer commit past a run that skipped without recording a commit passed on'; Commit = $latest; Runs = @((& $run 30 'success'), (& $run 20 'failure')); Records = @{ '30' = "$failed`nskipped"; '20' = $failed }; Jobs = @{ '20' = $checkFailed }; Skips = $false }
+        )
+
+        try {
+            foreach ($case in $cases) {
+                $global:ReachRuns = @($case.Runs) + $earlier.Runs
+                $global:ReachRecords = $case.Records + $earlier.Records
+                $global:ReachJobs = $case.Jobs
+                $answer = Invoke-Reach -Clone $clone -EventName 'schedule' -Ref 'refs/heads/dev' -Commit $case.Commit -RunCommit $release
+                $reached = ($answer.Parts.Keys | ForEach-Object { "${_}:$($answer.Parts[$_])" }) -join ','
+                $recorded = @(if ($answer.Record) { Get-Content -LiteralPath $answer.Record }) -join ','
+
+                if ($case.Skips) {
+                    if ($reached -cne 'documents:False,code:False,build:False' -or $answer.Base) { "$($case.Name) reached $reached, counted from $($answer.Base), where it's checked already" }
+                    if ($recorded -cne "$($case.Commit),skipped,$passed") { "$($case.Name) was recorded as $recorded, where the run skipped it" }
+                }
+                else {
+                    $expected = if ($case.Commit -ceq $latest) { 'documents:True,code:True,build:False' } else { 'documents:False,code:True,build:False' }
+
+                    if ($answer.Base -cne $passed) { "$($case.Name) was counted from $($answer.Base), where $passed was the last commit passed on" }
+                    if ($reached -cne $expected) { "$($case.Name) reached $reached, where $expected was its change since $passed" }
+                    if ($recorded -cne $case.Commit) { "$($case.Name) was recorded as $recorded, where the run checked it" }
+                }
+            }
+
+            $global:ReachRuns = $earlier.Runs
+            $global:ReachRecords = $earlier.Records
+            $global:ReachJobs = @{}
+            $answer = Invoke-Reach -Clone $clone -EventName 'schedule' -Ref 'refs/heads/dev' -Commit $passed -RunCommit $release
+            $recorded = @(if ($answer.Record) { Get-Content -LiteralPath $answer.Record }) -join ','
+
+            if ($answer.Base -cne $passed -or @($answer.Parts.Values | Where-Object { $_ }).Count -gt 0) { "a commit a run passed on reached $($answer.Parts | ConvertTo-Json -Compress), counted from $($answer.Base)" }
+            if ($recorded -cne $passed) { "a commit a run passed on was recorded as $recorded, where the run checked it" }
+
+            # Runs that skipped the failed commit stand where the last passing run fell out of the runs read, so only
+            # their records give the commit passed on.
+            $global:ReachRuns = @((& $run 50 'success'), (& $run 40 'success'), (& $run 30 'success'), (& $run 20 'failure'))
+            $global:ReachRecords = @{ '50' = "$failed`nskipped`n$passed"; '40' = "$failed`nskipped`n$passed"; '30' = "$failed`nskipped`n$passed"; '20' = $failed }
+            $global:ReachJobs = @{ '20' = $checkFailed }
+            $answer = Invoke-Reach -Clone $clone -EventName 'schedule' -Ref 'refs/heads/dev' -Commit $latest -RunCommit $release
+            $reached = ($answer.Parts.Keys | ForEach-Object { "${_}:$($answer.Parts[$_])" }) -join ','
+
+            if ($answer.Base -cne $passed -or $reached -cne 'documents:True,code:True,build:False') { "a newer commit past runs that skipped reached $reached, counted from $($answer.Base), where they recorded $passed as passed on" }
+        }
+        finally {
+            $global:ReachRecords = @{}
+            $global:ReachJobs = @{}
+        }
+    }
+
+    'a run reaches every part where dispatched, on a full branch, with no commit passed on, or with its workflow changed; a schedule on one reaches none' = {
+        $repository = New-TestRepository -Name 'reach-all'
+        $clone = $repository.Clone
+        $passed = $repository.First
+        $global:ReachRuns = @([pscustomobject]@{ id = 1; head_sha = $passed; conclusion = 'success'; event = 'push'; created_at = '2026-12-05T12:00:00Z' })
+
+        foreach ($case in @(
+                @{ Name = 'a dispatched run'; Event = 'workflow_dispatch'; Ref = 'refs/heads/dev'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push to candidate'; Event = 'push'; Ref = 'refs/heads/candidate'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push of an integration branch'; Event = 'push'; Ref = 'refs/heads/integration/work'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push to a long-term line''s branch'; Event = 'push'; Ref = 'refs/heads/release/1.4'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push to a feature branch on the commit the workflow passed on'; Event = 'push'; Ref = 'refs/heads/feature/integration/work'; Runs = $global:ReachRuns; All = $false }
+                @{ Name = 'a push to a branch the workflow never passed on'; Event = 'push'; Ref = 'refs/heads/dev'; Runs = @(); All = $true }
+                @{ Name = 'a scheduled run on the commit it passed on'; Event = 'schedule'; Ref = 'refs/heads/dev'; Runs = $global:ReachRuns; All = $false }
+            )) {
+            $global:ReachRuns = $case.Runs
+            $answer = Invoke-Reach -Clone $clone -EventName $case.Event -Ref $case.Ref -Commit $passed
+            $values = @($answer.Parts.Values | Sort-Object -Unique)
+
+            if ($values.Count -ne 1 -or $values[0] -ne $case.All) { "$($case.Name) reached $($answer.Parts | ConvertTo-Json -Compress)" }
+            if ($case.All -and $answer.Base) { "$($case.Name) was counted from $($answer.Base)" }
+        }
+
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'ci.yml'), 'name: CI')
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/ci.yml'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'workflow'
+        $workflowChange = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $workflowChange
+
+        if (@($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0 -or $answer.Base) { "a change to the workflow's own file reached $($answer.Parts | ConvertTo-Json -Compress)" }
+    }
+
+    'a daily build publishes its own version alone, to the owner''s GitHub feed' = {
+        $directory = Join-Path $scratch 'daily-build'
+        $daily = New-TestNuGetPackage -Directory (Join-Path $directory 'daily') -Id 'Sample.Core' -Version '1.3.0-daily.20261205.17'
+        $release = New-TestNuGetPackage -Directory (Join-Path $directory 'release') -Id 'Sample.Core' -Version '1.3.0'
+        $script = Join-Path $root 'actions' 'daily-build' 'Publish-DailyBuild.ps1'
+        $savedTemp = $env:RUNNER_TEMP
+        $env:RUNNER_TEMP = $directory
+
+        try {
+            $published = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$daily'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            $publishedCode = $LASTEXITCODE
+            $refused = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$release'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            $refusedCode = $LASTEXITCODE
+        }
+        finally {
+            $env:RUNNER_TEMP = $savedTemp
+        }
+
+        if ($publishedCode -ne 0) { "the daily build failed: $published" }
+        elseif ($published -notmatch 'Push Sample\.Core 1\.3\.0-daily\.20261205\.17.*https://nuget\.pkg\.github\.com/sample-org/index\.json') { "the daily build didn't describe pushing its package to the owner's feed: $published" }
+        if ($published -match 'nuget\.org|registry\.npmjs\.org') { 'the daily build named a public registry' }
+        if ($refusedCode -eq 0 -or $refused -notmatch 'Refused: The daily build 1\.3\.0-daily\.20261205\.17 publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
+    }
+
+    'a daily build reports a package the feed already held as skipped, and a run that published nothing new says so' = {
+        $directory = Join-Path $scratch 'daily-held'
+        $packed = Join-Path $directory 'packed'
+        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Core' -Version '1.3.0-daily.20261205.17'
+        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Ui' -Version '1.3.0-daily.20261205.17'
+        $null = New-TestNpmPackage -Directory $packed -Id '@sample/web' -Version '1.3.0-daily.20261205.17'
+        $script = Join-Path $root 'actions' 'daily-build' 'Publish-DailyBuild.ps1'
+
+        # The feeds, as a PowerShell of its own reads them: each package DAILY_HELD names is held already, and a push of
+        # it answers as each feed answers a version it holds.
+        $feeds = @'
+function global:dotnet {
+    $global:LASTEXITCODE = 0
+    if ($env:DAILY_HELD -split ',' -ccontains [System.IO.Path]::GetFileName($args[2])) { 'warn : Response status code does not indicate success: 409 (Conflict).' } else { 'Your package was pushed.' }
+}
+function global:npm {
+    $global:LASTEXITCODE = 0
+    if ($env:DAILY_HELD -split ',' -ccontains [System.IO.Path]::GetFileName($args[1])) { $global:LASTEXITCODE = 1; 'npm error 409 Conflict - PUT https://npm.pkg.github.com/@sample%2fweb - Cannot publish over existing version' } else { '+ @sample/web@1.3.0-daily.20261205.17' }
+}
+'@ + "`n& '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -Path ''$packed/*'' -Destination `$env:DAILY_PACKAGES' -Token none -Npm:`$true -Date 2026-12-05T12:00:00Z -Number 17; exit `$LASTEXITCODE"
+        $saved = @{ RUNNER_TEMP = $env:RUNNER_TEMP; DAILY_HELD = $env:DAILY_HELD }
+        $env:RUNNER_TEMP = $directory
+
+        try {
+            $env:DAILY_HELD = 'Sample.Core.1.3.0-daily.20261205.17.nupkg'
+            $some = (& $pwsh -NoProfile -NonInteractive -Command $feeds 2>&1) -join "`n"
+            $someCode = $LASTEXITCODE
+            $env:DAILY_HELD = 'Sample.Core.1.3.0-daily.20261205.17.nupkg,Sample.Ui.1.3.0-daily.20261205.17.nupkg,sample-web-1.3.0-daily.20261205.17.tgz'
+            $none = (& $pwsh -NoProfile -NonInteractive -Command $feeds 2>&1) -join "`n"
+            $noneCode = $LASTEXITCODE
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+
+        if ($someCode -ne 0) { "a build the feed held part of failed: $some" }
+        if ($some -notmatch 'Skipped Sample\.Core 1\.3\.0-daily\.20261205\.17: https://nuget\.pkg\.github\.com/sample-org/index\.json already holds it' -or $some -match 'Pushed Sample\.Core') { "a package the feed held wasn't reported as skipped: $some" }
+        if ($some -notmatch 'Pushed Sample\.Ui 1\.3\.0-daily\.20261205\.17' -or $some -notmatch 'Published @sample/web 1\.3\.0-daily\.20261205\.17') { "a package the feed lacked wasn't reported as published: $some" }
+        if ($some -notmatch 'The daily build 1\.3\.0-daily\.20261205\.17 published 2 new packages, and skipped 1 the feeds already held') { "the build didn't say what it published: $some" }
+        if ($noneCode -ne 0) { "a build the feed held whole failed: $none" }
+        if ($none -match 'Pushed |Published @' -or $none -notmatch 'Skipped @sample/web 1\.3\.0-daily\.20261205\.17: https://npm\.pkg\.github\.com already holds it') { "a build the feed held whole reported a package as published: $none" }
+        if ($none -notmatch 'The daily build 1\.3\.0-daily\.20261205\.17 published nothing new: the feeds already held all 3 of its packages') { "a build that published nothing new didn't say so: $none" }
+    }
+
+    'the nightly run files each job that failed as an issue labeled nightly, or adds the night to the one open for it' = {
+        $results = '{"plan":{"result":"success"},"documents":{"result":"failure"},"module":{"result":"skipped"},"watcher":{"result":"failure"}}'
+        $calls = @(Invoke-NightlyIssue -Results $results -Open @(@{ number = 4; title = 'The nightly run fails in watcher' }; @{ number = 5; title = 'The nightly run fails in module' }))
+        $written = @($calls | Where-Object { $_ -notmatch '^(label|issue) list' })
+        $run = 'https://github.com/sample-org/sample/actions/runs/7'
+
+        if ($written.Count -ne 3) { "the run wrote $($written.Count) times: $($written -join ' | ')" }
+        if (-not ($written -match '^label create nightly ')) { "the label nightly wasn't created where the repository lacked it: $($written -join ' | ')" }
+        if (-not ($written -clike "issue create --title The nightly run fails in documents --body The nightly run failed in documents on dev's commit 0123abc, in $run. --label nightly")) { "documents' failure wasn't filed as an issue labeled nightly: $($written -join ' | ')" }
+        if (-not ($written -clike "issue comment 4 --body The nightly run failed in watcher on dev's commit 0123abc, in $run.")) { "watcher's failure wasn't added to the issue open for it: $($written -join ' | ')" }
+        if ($written -match 'module|plan') { "a job that didn't fail was filed: $($written -join ' | ')" }
+        if (-not ($calls -match '^issue list .*--label nightly')) { "the open issues weren't read by their label: $($calls -join ' | ')" }
+    }
+
+    'a nightly run without a failure files nothing, and one that can''t file a failure fails, naming it' = {
+        $quiet = @(Invoke-NightlyIssue -Results '{"plan":{"result":"success"},"documents":{"result":"skipped"}}')
+        if ($quiet.Count -gt 0) { "a run without a failure called gh: $($quiet -join ' | ')" }
+
+        $refused = try { $null = Invoke-NightlyIssue -Results '{"documents":{"result":"failure"}}' -Labels 'nightly' -Failing 'issue create'; 'nothing' } catch { $_.Exception.Message }
+        if ($refused -cne 'Opening an issue for the failure of documents failed: gh: HTTP 403') { "a failure to open the issue gave: $refused" }
+    }
+}
+
+try {
+    foreach ($name in $cases.Keys) {
+        # A case that throws reports what it threw, and the cases after it still run.
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        $problems = @(try { & $cases[$name] } catch { "it threw: $($_.Exception.Message)" })
+        $seconds = $watch.Elapsed.TotalSeconds.ToString('0.0', [cultureinfo]::InvariantCulture)
+        Write-Host ('  {0} {1} ({2} s)' -f $(if ($problems.Count -eq 0) { 'ok  ' } else { 'FAIL' }), $name, $seconds)
+
+        foreach ($problem in $problems) {
+            Write-Host "        $problem"
+            "$name`: $problem"
+        }
+    }
+}
+finally {
+    foreach ($name in $gitEnvironment.Keys) { Set-Item -Path "env:$name" -Value $gitEnvironment[$name] }
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+}

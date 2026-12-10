@@ -2,11 +2,11 @@ name: Watch CI
 run-name: ${{ inputs.reason }}
 
 # Every six hours, as GitHub fires the schedule, reads the CI runs of each repository the App's installations reach
-# whose dev-workflows.json enables the watcher, over a window of 72 hours, and reports each incident once, in an issue in
-# that repository: a failure, an overdue schedule, and in its first run of each UTC day, a month of CI past its minutes
-# budget. A late run catches up through its window. It runs the watcher's scripts from the Dev-Workflows commit pinned
-# below, which Dev-Workflows' setup command writes, so a watcher fix goes live when that pin moves. A session's start
-# check reads this workflow's latest successful run, and reports one more than a day old.
+# whose dev-workflows.json enables the watcher, over a window of 72 hours, and reports each incident once, in an issue
+# in that repository: a failure, an overdue schedule, and in its first run of each UTC day, a month of CI past its
+# minutes budget. A late run catches up through its window. It runs the watcher's scripts from the Dev-Workflows commit
+# pinned below, which Dev-Workflows' automation sync command writes, so a watcher fix goes live when that pin moves. A
+# session's start check reads this workflow's latest successful run, and reports one more than a day old.
 on:
   schedule:
     - cron: '41 */6 * * *'
@@ -59,7 +59,7 @@ jobs:
         env:
           TAKER_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
           TAKER_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-        run: ./dev-workflows/taker/Get-TakerOwner.ps1
+        run: ./dev-workflows/automation/taker/Get-TakerOwner.ps1
 
       # When the watcher's latest run that passed started, empty where none has, which tells the watcher whether its run
       # is the first of its UTC day.
@@ -108,5 +108,5 @@ jobs:
           PREVIOUS_RUN_AT: ${{ needs.owners.outputs.previous-run-at }}
           CHECK_BUDGETS: ${{ inputs.budgets }}
         run: >-
-          ./dev-workflows/watcher/Watch-Runs.ps1 -Owner $env:WATCH_OWNER
+          ./dev-workflows/automation/watcher/Watch-Runs.ps1 -Owner $env:WATCH_OWNER
           -PreviousRunAt $env:PREVIOUS_RUN_AT -CheckBudgets:($env:CHECK_BUDGETS -eq 'true')

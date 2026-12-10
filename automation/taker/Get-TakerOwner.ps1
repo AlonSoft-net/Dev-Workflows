@@ -16,7 +16,7 @@ installation gives an empty list.
 GitHub's API.
 
 .EXAMPLE
-./taker/Get-TakerOwner.ps1
+./automation/taker/Get-TakerOwner.ps1
 #>
 
 [CmdletBinding()]

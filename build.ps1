@@ -9,8 +9,10 @@ Runs Dev-Workflows' gate.
 Runs the gate's parts, each problem they find listed, and any problem failing the gate:
 
 - Documents: every link and anchor the repository's documents give resolves, and VERSION declares a version by the
-  version rules, the one the changelog's newest entry names.
-- Module: the cases of the module's functions.
+  version rules, the one the changelog's newest entry names, whose X.Y.Z the module's manifest gives.
+- Modules: the cases of the Dev-Workflows module's functions.
+- Actions: the cases of the actions' scripts.
+- Commands: the cases of the commands.
 - Watcher: the cases of the CI watcher.
 - Taker: the cases of the SDK taker.
 
@@ -26,7 +28,8 @@ The parts it runs; every part unless named.
 
 [CmdletBinding()]
 param(
-    [ValidateSet('Documents', 'Module', 'Watcher', 'Taker')] [string[]] $Part = @('Documents', 'Module', 'Watcher', 'Taker')
+    [ValidateSet('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker')]
+    [string[]] $Part = @('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker')
 )
 
 Set-StrictMode -Version Latest
@@ -34,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = $PSScriptRoot
 $problems = [System.Collections.Generic.List[string]]::new()
-Import-Module (Join-Path $root 'actions' 'DevWorkflows.psm1') -Force
+Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
 
 $versionPath = Join-Path $root 'VERSION'
 $changelogPath = Join-Path $root 'CHANGELOG.md'
@@ -64,13 +67,35 @@ if ($Part -contains 'Documents') {
         $problems.Add("The changelog's newest entry is $newest, and VERSION declares $version")
     }
 
+    $manifestVersion = (Import-PowerShellDataFile -LiteralPath (Join-Path $root 'modules' 'Dev-Workflows.psd1')).ModuleVersion
+
+    if ($version -and $manifestVersion -cne ($version -replace '-.*$', '')) {
+        $problems.Add("The module's manifest gives the version $manifestVersion, and VERSION declares $version")
+    }
+
     Write-Host "Checked $($documentCheck.Documents) documents and the $($documentCheck.Links) links they give, and VERSION, $version."
 }
 
-if ($Part -contains 'Module') {
-    Write-Host 'The cases of the module''s functions:'
+if ($Part -contains 'Modules') {
+    Write-Host 'The cases of the Dev-Workflows module''s functions:'
 
-    foreach ($problem in @(& (Join-Path $root 'tests' 'DevWorkflows.Tests.ps1'))) {
+    foreach ($problem in @(& (Join-Path $root 'tests' 'Modules.Tests.ps1'))) {
+        $problems.Add($problem)
+    }
+}
+
+if ($Part -contains 'Actions') {
+    Write-Host 'The cases of the actions'' scripts:'
+
+    foreach ($problem in @(& (Join-Path $root 'tests' 'Actions.Tests.ps1'))) {
+        $problems.Add($problem)
+    }
+}
+
+if ($Part -contains 'Commands') {
+    Write-Host 'The cases of the commands:'
+
+    foreach ($problem in @(& (Join-Path $root 'tests' 'Commands.Tests.ps1'))) {
         $problems.Add($problem)
     }
 }

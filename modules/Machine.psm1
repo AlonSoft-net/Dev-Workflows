@@ -1,0 +1,451 @@
+# The machine a session works on: its check, the runs shown in windows of their own, and the run slots heavy runs
+# share.
+
+Set-StrictMode -Version Latest
+
+Import-Module (Join-Path $PSScriptRoot 'Checks.psm1')
+
+$manifestFile = Join-Path $PSScriptRoot 'Dev-Workflows.psd1'
+
+# Text quoted as a PowerShell string literal.
+function ConvertTo-QuotedLiteral {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    "'" + ($Text -replace "'", "''") + "'"
+}
+
+function Start-VisibleRun {
+    <#
+    .SYNOPSIS
+    Runs a long command in a window of its own, titled with what it is, so its progress shows as it happens.
+
+    .DESCRIPTION
+    Opens a PowerShell window that runs the command in the working directory, shows its output live and keeps a copy
+    of it in the log. When the command ends, the window adds a closing line to the log, writes the command's exit code
+    to the log's path with .exit added, and closes. The caller waits for the exit file rather than for the window.
+
+    The command's exit code is the one it exits with; otherwise $LASTEXITCODE as the command left it, the code of the
+    last native command or script it ran, where that isn't 0; otherwise 1 where its last statement failed or a
+    terminating error stopped it, and 0 where it succeeded.
+
+    The command runs in a PowerShell of its own with the Dev-Workflows module imported, so it can hold one of the
+    machine's run slots through Invoke-HeavyRun. Starting a run removes the log and the exit file an earlier run left.
+    On a platform without console windows, and with -Hidden, the run goes on in the background, its output in the log
+    alone.
+
+    .PARAMETER Title
+    What the run is, shown as the window's title and in the log's closing line.
+
+    .PARAMETER Command
+    The PowerShell command to run.
+
+    .PARAMETER Log
+    The file the run's output is kept in.
+
+    .PARAMETER WorkingDirectory
+    The directory the command runs in.
+
+    .PARAMETER Hidden
+    Runs the command without a window.
+
+    .EXAMPLE
+    Start-VisibleRun -Title 'Gate on 4d36708e' -Command 'Invoke-HeavyRun { ./build.ps1 }' -Log .sandbox/logs/gate.log
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [string] $Title,
+        [Parameter(Mandatory)] [string] $Command,
+        [Parameter(Mandatory)] [string] $Log,
+        [string] $WorkingDirectory = (Get-Location).Path,
+        [switch] $Hidden
+    )
+
+    $logPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Log)
+    $exitPath = "$logPath.exit"
+    $directory = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($WorkingDirectory)
+
+    if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+        throw "The working directory $directory doesn't exist."
+    }
+
+    if (-not $PSCmdlet.ShouldProcess($directory, "Run '$Command' in a window titled '$Title', its output kept in $logPath")) {
+        return
+    }
+
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath)
+    Remove-Item -LiteralPath $logPath, $exitPath -Force -ErrorAction SilentlyContinue
+
+    # The command runs in a PowerShell of its own, so an exit or a terminating error in it ends that PowerShell alone
+    # and gives the run its exit code. Otherwise that PowerShell exits with the command's $LASTEXITCODE, or with 1 where
+    # its last statement failed.
+    $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+    $inner = @"
+Import-Module $(ConvertTo-QuotedLiteral $manifestFile)
+`$global:LASTEXITCODE = 0
+$Command
+`$commandSucceeded = `$?
+exit `$(if (`$global:LASTEXITCODE) { `$global:LASTEXITCODE } elseif (`$commandSucceeded) { 0 } else { 1 })
+"@
+    $innerEncoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($inner))
+    $logLiteral = ConvertTo-QuotedLiteral $logPath
+    $titleLiteral = ConvertTo-QuotedLiteral $Title
+    $exitPartLiteral = ConvertTo-QuotedLiteral "$exitPath.part"
+
+    $script = @"
+try { `$Host.UI.RawUI.WindowTitle = $titleLiteral } catch { }
+Set-Location -LiteralPath $(ConvertTo-QuotedLiteral $directory)
+`$started = [datetime]::UtcNow
+`$global:LASTEXITCODE = 0
+
+try {
+    & $(ConvertTo-QuotedLiteral $pwsh) -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $innerEncoded *>&1 | Tee-Object -FilePath $logLiteral
+    `$code = `$LASTEXITCODE
+}
+catch {
+    `$_ | Out-String | Tee-Object -FilePath $logLiteral -Append
+    `$code = 1
+}
+
+`$outcome = if (`$code -eq 0) { 'passed' } else { "failed (`$code)" }
+'== {0}: {1} after {2:hh\:mm\:ss}' -f $titleLiteral, `$outcome, ([datetime]::UtcNow - `$started) | Tee-Object -FilePath $logLiteral -Append
+[System.IO.File]::WriteAllText($exitPartLiteral, "`$code")
+Move-Item -LiteralPath $exitPartLiteral -Destination $(ConvertTo-QuotedLiteral $exitPath) -Force
+"@
+
+    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script))
+    $arguments = '-NoProfile', '-EncodedCommand', $encoded
+
+    $process = if ($IsWindows) {
+        Start-Process -FilePath $pwsh -ArgumentList $arguments -WindowStyle $(if ($Hidden) { 'Hidden' } else { 'Normal' }) -PassThru
+    }
+    else {
+        Start-Process -FilePath $pwsh -ArgumentList $arguments -RedirectStandardOutput '/dev/null' -PassThru
+    }
+
+    [pscustomobject]@{ Log = $logPath; ExitPath = $exitPath; ProcessId = $process.Id }
+}
+
+# Takes the first free run slot: its number, the lock held open on it and the file naming its holder, or nothing while
+# every slot is held.
+function Enter-RunSlot {
+    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [int] $Count)
+
+    for ($number = 1; $number -le $Count; $number++) {
+        $lockPath = Join-Path $Directory "slot-$number.lock"
+
+        try {
+            $lock = [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        }
+        catch [System.IO.IOException] {
+            continue
+        }
+
+        $holderPath = Join-Path $Directory "slot-$number.json"
+        $holder = [ordered]@{ ProcessId = $PID; Directory = (Get-Location).Path; Started = [datetime]::UtcNow.ToString('o') }
+        [System.IO.File]::WriteAllText($holderPath, ($holder | ConvertTo-Json -Compress))
+
+        return [pscustomobject]@{ Number = $number; Lock = $lock; HolderPath = $holderPath }
+    }
+}
+
+# Frees a run slot taken with Enter-RunSlot.
+function Exit-RunSlot {
+    param([Parameter(Mandatory)] [object] $Slot)
+
+    Remove-Item -LiteralPath $Slot.HolderPath -Force -ErrorAction SilentlyContinue
+    $Slot.Lock.Dispose()
+}
+
+function Get-RunSlot {
+    <#
+    .SYNOPSIS
+    Lists the machine's run slots: whether each is held, and by which process, from which directory, since when.
+
+    .PARAMETER Count
+    The machine's number of run slots.
+
+    .PARAMETER Directory
+    The folder the machine's run slots are in.
+
+    .EXAMPLE
+    Get-RunSlot
+    #>
+    [CmdletBinding()]
+    param(
+        [ValidateRange(1, 64)] [int] $Count = 2,
+        [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
+    )
+
+    for ($number = 1; $number -le $Count; $number++) {
+        $lockPath = Join-Path $Directory "slot-$number.lock"
+        $isHeld = $false
+
+        if (Test-Path -LiteralPath $lockPath) {
+            try {
+                [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None).Dispose()
+            }
+            catch [System.IO.IOException] {
+                $isHeld = $true
+            }
+        }
+
+        # A slot's holder file is read only while its lock is held, since a holder that ended without freeing it
+        # leaves the file behind.
+        $holder = $null
+
+        if ($isHeld) {
+            try {
+                $holder = [System.IO.File]::ReadAllText((Join-Path $Directory "slot-$number.json")) | ConvertFrom-Json
+            }
+            catch {
+                $holder = $null
+            }
+        }
+
+        [pscustomobject]@{
+            Slot      = $number
+            Held      = $isHeld
+            ProcessId = if ($holder) { $holder.ProcessId } else { $null }
+            Directory = if ($holder) { $holder.Directory } else { $null }
+            Started   = if ($holder) { $holder.Started } else { $null }
+        }
+    }
+}
+
+function Invoke-HeavyRun {
+    <#
+    .SYNOPSIS
+    Runs a heavy run once one of the machine's run slots is free, holding the slot until the run ends.
+
+    .DESCRIPTION
+    A heavy run is one that loads the machine: a gate, a whole test project, a browser suite, or anything that starts
+    database servers, browsers or an emulator. Every project on the machine takes its slots in one folder, so no more
+    heavy runs go at once than the machine has slots. A slot is a lock file the run holds open, which the system frees
+    however the run ends. While every slot is held, the run waits, and says once what holds them.
+
+    The run's output is the command's, and $LASTEXITCODE is left as the command left it.
+
+    .PARAMETER Command
+    The run.
+
+    .PARAMETER Count
+    The machine's number of run slots.
+
+    .PARAMETER Directory
+    The folder the machine's run slots are in.
+
+    .EXAMPLE
+    Invoke-HeavyRun { ./build.ps1 }
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, Position = 0)] [scriptblock] $Command,
+        [ValidateRange(1, 64)] [int] $Count = 2,
+        [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
+    )
+
+    $null = New-Item -ItemType Directory -Force -Path $Directory
+    $slot = Enter-RunSlot -Directory $Directory -Count $Count
+
+    if (-not $slot) {
+        $holders = foreach ($held in Get-RunSlot -Count $Count -Directory $Directory | Where-Object Held) {
+            if ($held.ProcessId) { "slot $($held.Slot) by process $($held.ProcessId) in $($held.Directory)" } else { "slot $($held.Slot)" }
+        }
+
+        Write-Host "Every run slot is held, so this run waits for one: $($holders -join '; ')."
+    }
+
+    while (-not $slot) {
+        Start-Sleep -Seconds 1
+        $slot = Enter-RunSlot -Directory $Directory -Count $Count
+    }
+
+    Write-Host "Holding run slot $($slot.Number)."
+
+    try {
+        & $Command
+    }
+    finally {
+        Exit-RunSlot -Slot $slot
+    }
+}
+
+# A number of seconds as the checks write it, with one decimal, whatever the machine's culture.
+function Format-Second {
+    param([Parameter(Mandatory)] [double] $Seconds)
+
+    [Math]::Abs($Seconds).ToString('0.0', [cultureinfo]::InvariantCulture)
+}
+
+function Test-Machine {
+    <#
+    .SYNOPSIS
+    Checks the machine before a gate: its clock, its free disk, and the processes and containers earlier runs left.
+
+    .DESCRIPTION
+    Returns one result for each check, which Write-CheckResult writes, so a fault of the machine is found before the
+    gate rather than hunted as a bug in it:
+
+    - Clock: the machine's clock against a server's, read from the Date its HTTP answer carries.
+    - Docker: with -Docker or -Container, that Docker's engine answers, and its clock against the machine's.
+    - Disk: the space free on the volume the path is on.
+    - Processes: with -Process, that no process of those names runs.
+    - Containers: with -Container, that no Docker container of those names exists, running or stopped.
+
+    A clock reading allows for how long the reading took, and a server's Date for the second it's rounded to, so a
+    clock fails only where it's certainly further off than the skew allowed.
+
+    .PARAMETER Process
+    The names of the processes the project's runs start, which a gate needs gone; wildcards match.
+
+    .PARAMETER Container
+    The names of the Docker containers the project's runs make; wildcards match.
+
+    .PARAMETER Docker
+    Checks Docker's engine and its clock, for a project whose runs use Docker.
+
+    .PARAMETER Path
+    A path on the volume the gate writes to.
+
+    .PARAMETER MinimumFreeSpace
+    The free space, in bytes, the gate needs on that volume.
+
+    .PARAMETER MaximumClockSkew
+    How far apart, in seconds, a clock may be from the machine's.
+
+    .PARAMETER ClockReference
+    The server the machine's clock is read against; empty leaves the machine's clock unchecked.
+
+    .EXAMPLE
+    Write-CheckResult -Title 'The machine' -Result (Test-Machine -Process 'MyApp.Host' -Container 'myapp-test-*')
+    #>
+    [CmdletBinding()]
+    param(
+        [string[]] $Process = @(),
+        [string[]] $Container = @(),
+        [switch] $Docker,
+        [string] $Path = (Get-Location).Path,
+        [long] $MinimumFreeSpace = 10GB,
+        [double] $MaximumClockSkew = 1,
+        [AllowEmptyString()] [string] $ClockReference = 'https://www.google.com'
+    )
+
+    if ($ClockReference) {
+        $server = ([uri] $ClockReference).Host
+        $lowest = [double]::MinValue
+        $highest = [double]::MinValue
+        $problem = $null
+
+        # Each reading bounds how far the server's clock is from the machine's, allowing for the time the reading took
+        # and the second the server's Date is rounded down to. A cache's Date only lags the server's clock, so the
+        # bounds are the highest any reading gives.
+        foreach ($reading in 1..3) {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $before = [DateTimeOffset]::UtcNow
+
+            try {
+                $response = Invoke-WebRequest -Uri $ClockReference -Method Head -SkipHttpErrorCheck -TimeoutSec 30 -ErrorAction Stop
+            }
+            catch {
+                $problem = "$server's time couldn't be read: $($_.Exception.Message)"
+                break
+            }
+
+            $half = $watch.Elapsed.TotalSeconds / 2
+            $date = @($response.Headers['Date'])[0]
+
+            if (-not $date) {
+                $problem = "$server answered without a Date"
+                break
+            }
+
+            $offset = ([DateTimeOffset]::ParseExact($date, 'r', [cultureinfo]::InvariantCulture) - $before.AddSeconds($half)).TotalSeconds
+            $lowest = [Math]::Max($lowest, $offset - $half)
+            $highest = [Math]::Max($highest, $offset + 1 + $half)
+        }
+
+        if ($problem) {
+            New-CheckResult -Check 'Clock' -Holds $false -Detail $problem
+        }
+        elseif ($lowest -gt $MaximumClockSkew) {
+            New-CheckResult -Check 'Clock' -Holds $false -Detail "The machine's clock is at least $(Format-Second $lowest) s behind $server's"
+        }
+        elseif ($highest -lt -$MaximumClockSkew) {
+            New-CheckResult -Check 'Clock' -Holds $false -Detail "The machine's clock is at least $(Format-Second $highest) s ahead of $server's"
+        }
+        else {
+            New-CheckResult -Check 'Clock' -Holds $true -Detail "The machine's clock is within $(Format-Second $MaximumClockSkew) s of $server's"
+        }
+    }
+
+    $dockerAnswers = $false
+
+    if ($Docker -or $Container) {
+        if (-not (Get-Command -Name docker -ErrorAction SilentlyContinue)) {
+            New-CheckResult -Check 'Docker' -Holds $false -Detail "Docker isn't installed"
+        }
+        else {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $before = [DateTimeOffset]::UtcNow
+            $output = & docker info --format '{{.SystemTime}}' 2>&1
+            $code = $LASTEXITCODE
+            $half = $watch.Elapsed.TotalSeconds / 2
+            $text = (($output | ForEach-Object { "$_" }) -join "`n").Trim()
+            $time = [DateTimeOffset]::MinValue
+            $isTime = $code -eq 0 -and [DateTimeOffset]::TryParse($text, [cultureinfo]::InvariantCulture,
+                [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref] $time)
+
+            if (-not $isTime) {
+                New-CheckResult -Check 'Docker' -Holds $false -Detail "Docker's engine doesn't answer: $text"
+            }
+            else {
+                $dockerAnswers = $true
+                $offset = ($time - $before.AddSeconds($half)).TotalSeconds
+
+                if ([Math]::Abs($offset) - $half -gt $MaximumClockSkew) {
+                    $direction = if ($offset -gt 0) { 'ahead of' } else { 'behind' }
+                    New-CheckResult -Check 'Docker' -Holds $false -Detail "Docker's clock is $(Format-Second $offset) s $direction the machine's"
+                }
+                else {
+                    New-CheckResult -Check 'Docker' -Holds $true -Detail "Docker's engine answers, its clock within $(Format-Second $MaximumClockSkew) s of the machine's"
+                }
+            }
+        }
+    }
+
+    $fullPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    $comparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    $volume = [System.IO.DriveInfo]::GetDrives() | Where-Object { $fullPath.StartsWith($_.RootDirectory.FullName, $comparison) -and $_.IsReady } |
+        Sort-Object -Property { $_.RootDirectory.FullName.Length } -Descending | Select-Object -First 1
+
+    if (-not $volume) {
+        New-CheckResult -Check 'Disk' -Holds $false -Detail "The volume $fullPath is on couldn't be read"
+    }
+    else {
+        $free = ($volume.AvailableFreeSpace / 1GB).ToString('0.0', [cultureinfo]::InvariantCulture)
+        $needed = ($MinimumFreeSpace / 1GB).ToString('0.0', [cultureinfo]::InvariantCulture)
+        New-CheckResult -Check 'Disk' -Holds ($volume.AvailableFreeSpace -ge $MinimumFreeSpace) -Detail "$free GB free on $($volume.RootDirectory.FullName), of the $needed GB a gate needs"
+    }
+
+    if ($Process) {
+        $running = @(Get-Process -Name $Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID } | Sort-Object -Property Id)
+        $detail = if ($running) { "Running: $(($running | ForEach-Object { "$($_.ProcessName) ($($_.Id))" }) -join ', ')" } else { "None of $($Process -join ', ') runs" }
+        New-CheckResult -Check 'Processes' -Holds ($running.Count -eq 0) -Detail $detail
+    }
+
+    if ($Container -and $dockerAnswers) {
+        $output = & docker ps --all --format '{{.Names}}' 2>&1
+        $names = @($output | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+
+        if ($LASTEXITCODE -ne 0) {
+            New-CheckResult -Check 'Containers' -Holds $false -Detail "Docker's containers couldn't be listed: $($names -join ' ')"
+        }
+        else {
+            $left = @($names | Where-Object { $name = $_; @($Container | Where-Object { $name -like $_ }).Count -gt 0 } | Sort-Object)
+            $detail = if ($left) { "Left: $($left -join ', ')" } else { "None of $($Container -join ', ') exists" }
+            New-CheckResult -Check 'Containers' -Holds ($left.Count -eq 0) -Detail $detail
+        }
+    }
+}
+
+Export-ModuleMember -Function Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Test-Machine
