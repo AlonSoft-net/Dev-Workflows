@@ -13,6 +13,9 @@ is cut, and reads *Unreleased* until then.
   out. A run dispatched on `candidate` cancelled the push run there until now, so the release found neither the full
   gate passed on the push nor the packages it keeps. A project moves each workflow that cancels the run in progress
   to the new group, which also replaces the scheduled run's group of its own.
+- The [install command](README.md#installing-them) writes `dev-workflows.json` with LF line endings on every
+  platform, as it's stored. On Windows it wrote the file's lines with CRLF until now, and Git warned as it staged
+  the file.
 
 ## `1.0.0-preview.18`
 
