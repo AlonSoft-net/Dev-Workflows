@@ -1999,11 +1999,161 @@ function Test-CIWatcher {
     New-CheckResult -Check 'CI watcher' -Holds $true -Detail "Its latest successful run started at $at UTC, $hours hours ago: $($latest.html_url)"
 }
 
+function ConvertFrom-ProjectFile {
+    <#
+    .SYNOPSIS
+    Reads a project's dev-workflows.json: the jobs of Dev Workflows' automation the project enables, and their settings.
+
+    .DESCRIPTION
+    Reads the text of the file a project keeps at its repository's root, and returns the jobs it enables, or throws,
+    naming the repository and what's wrong, where the text isn't such a file. Each job is a property of the file's
+    object, and a job the file leaves out is off:
+
+    - watcher: the CI watcher watches the repository's runs. Its schedules each name a workflow file and the period it
+      runs at, as 30m, 6h or 1d, and minutesBudget is the count of CI minutes a month the repository keeps within.
+    - sdkTaker: the SDK taker takes each new patch of the .NET SDK the project pins.
+    - rulesets: the setup command keeps the repository's rulesets as Set-Rulesets defines them, with the names of the
+      gate's and the promotion's checks as gateCheck and promotionCheck.
+
+    The result's Enrolled holds where the file enables at least one job.
+
+    .PARAMETER Text
+    The file's text.
+
+    .PARAMETER Repository
+    The repository the file is read from, as owner/name, which a refusal names.
+
+    .EXAMPLE
+    ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }] }, "sdkTaker": {} }'
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Text,
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository
+    )
+
+    $name = "$Repository's dev-workflows.json"
+
+    try {
+        $file = $Text | ConvertFrom-Json -AsHashtable
+    }
+    catch {
+        throw "$name isn't JSON: $($_.Exception.Message)"
+    }
+
+    if ($file -isnot [System.Collections.IDictionary]) {
+        throw "$name isn't an object."
+    }
+
+    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets' })
+
+    if ($unknown.Count -gt 0) {
+        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker and rulesets."
+    }
+
+    foreach ($job in $file.Keys) {
+        if ($file[$job] -isnot [System.Collections.IDictionary]) {
+            throw "$name gives $job as something other than an object."
+        }
+    }
+
+    $watcher = $null
+
+    if ($file.Contains('watcher')) {
+        $settings = $file['watcher']
+        $unknown = @($settings.Keys | Where-Object { $_ -cnotin 'schedules', 'minutesBudget' })
+
+        if ($unknown.Count -gt 0) {
+            throw "$name gives watcher $($unknown -join ', '), where it takes schedules and minutesBudget."
+        }
+
+        $budget = $null
+
+        if ($settings.Contains('minutesBudget')) {
+            if (($settings['minutesBudget'] -isnot [long] -and $settings['minutesBudget'] -isnot [int]) -or $settings['minutesBudget'] -lt 1) {
+                throw "$name gives watcher a minutesBudget that isn't a count of minutes."
+            }
+
+            $budget = [int] $settings['minutesBudget']
+        }
+
+        $listed = @()
+
+        if ($settings.Contains('schedules')) {
+            if ($settings['schedules'] -isnot [System.Collections.IList]) {
+                throw "$name gives watcher schedules that aren't a list."
+            }
+
+            $listed = $settings['schedules']
+        }
+
+        $schedules = foreach ($schedule in $listed) {
+            if ($schedule -isnot [System.Collections.IDictionary] -or @($schedule.Keys | Where-Object { $_ -cnotin 'workflow', 'period' }).Count -gt 0 -or
+                $schedule['workflow'] -isnot [string] -or $schedule['workflow'] -notmatch '^[\w.-]+\.ya?ml$' -or
+                $schedule['period'] -isnot [string] -or $schedule['period'] -notmatch '^([1-9]\d*)([mhd])$') {
+                throw "$name names a schedule that isn't a workflow file and its period, as {`"workflow`": `"ci.yml`", `"period`": `"6h`"}."
+            }
+
+            $count = [int] $Matches[1]
+            $period = switch -CaseSensitive ($Matches[2]) {
+                'm' { [timespan]::FromMinutes($count) }
+                'h' { [timespan]::FromHours($count) }
+                'd' { [timespan]::FromDays($count) }
+            }
+
+            [pscustomobject]@{ Workflow = $schedule['workflow']; Period = $period }
+        }
+
+        $watcher = [pscustomobject]@{ Schedules = @($schedules); MinutesBudget = $budget }
+    }
+
+    $sdkTaker = $null
+
+    if ($file.Contains('sdkTaker')) {
+        if ($file['sdkTaker'].Count -gt 0) {
+            throw "$name gives sdkTaker $(@($file['sdkTaker'].Keys) -join ', '), where it takes no setting."
+        }
+
+        $sdkTaker = [pscustomobject]@{}
+    }
+
+    $rulesets = $null
+
+    if ($file.Contains('rulesets')) {
+        $settings = $file['rulesets']
+        $unknown = @($settings.Keys | Where-Object { $_ -cnotin 'gateCheck', 'promotionCheck' })
+
+        if ($unknown.Count -gt 0) {
+            throw "$name gives rulesets $($unknown -join ', '), where it takes gateCheck and promotionCheck."
+        }
+
+        foreach ($check in 'gateCheck', 'promotionCheck') {
+            if ($settings[$check] -isnot [string] -or -not $settings[$check].Trim()) {
+                throw "$name gives rulesets no $check, the name of the check."
+            }
+        }
+
+        $rulesets = [pscustomobject]@{ GateCheck = $settings['gateCheck']; PromotionCheck = $settings['promotionCheck'] }
+    }
+
+    $owner, $repositoryName = $Repository.Split('/')
+
+    [pscustomobject]@{
+        Repository = $Repository
+        Owner      = $owner
+        Name       = $repositoryName
+        Watcher    = $watcher
+        SdkTaker   = $sdkTaker
+        Rulesets   = $rulesets
+        Enrolled   = [bool] ($watcher -or $sdkTaker -or $rulesets)
+    }
+}
+
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
     Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput,
     Get-ReleaseStep, Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult,
     Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine,
-    Test-CIWatcher, Read-ReachPart, Test-BranchPattern, Find-ReachBase, Find-EarlierCheck, Test-InfrastructureFailure, Get-ChangedFile,
+    Test-CIWatcher, ConvertFrom-ProjectFile, Read-ReachPart, Test-BranchPattern, Find-ReachBase, Find-EarlierCheck, Test-InfrastructureFailure, Get-ChangedFile,
     Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset, Test-PullRequestToDev, Test-DocumentLink,
     Get-DailyVersion, Test-DailyPackage, Test-LineVersion

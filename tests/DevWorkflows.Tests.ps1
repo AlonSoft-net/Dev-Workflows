@@ -980,6 +980,48 @@ jobs:
         if (($paths -join ' ') -cne ($expected -join ' ')) { "the watcher's runs were read as $($paths -join ', ')" }
     }
 
+    'a project''s dev-workflows.json enables the jobs it names with their settings, and a file of any other shape is refused' = {
+        $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }, { "workflow": "canary.yaml", "period": "30m" }], "minutesBudget": 3000 }, "sdkTaker": {}, "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
+        $watcherOnly = ConvertFrom-ProjectFile -Repository 'sample-org/watched' -Text '{ "watcher": {} }'
+        $nothing = ConvertFrom-ProjectFile -Repository 'sample-org/idle' -Text '{}'
+
+        if ($full.Repository -cne 'sample-org/sample' -or $full.Owner -cne 'sample-org' -or $full.Name -cne 'sample' -or -not $full.Enrolled) { "the full file read as $($full | ConvertTo-Json -Compress -Depth 4)" }
+        if ((($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',') -cne 'ci.yml@1.00:00:00,canary.yaml@00:30:00') { "the schedules read as $(($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',')" }
+        if ($full.Watcher.MinutesBudget -ne 3000) { "the budget read as $($full.Watcher.MinutesBudget)" }
+        if ($null -eq $full.SdkTaker) { 'sdkTaker read as off' }
+        if ($full.Rulesets.GateCheck -cne 'Gate' -or $full.Rulesets.PromotionCheck -cne 'Promotion') { "the rulesets read as $($full.Rulesets | ConvertTo-Json -Compress)" }
+        if (-not $watcherOnly.Enrolled -or $null -eq $watcherOnly.Watcher -or $watcherOnly.Watcher.Schedules.Count -ne 0 -or $null -ne $watcherOnly.Watcher.MinutesBudget) { "a watcher with no settings read as $($watcherOnly.Watcher | ConvertTo-Json -Compress)" }
+        if ($null -ne $watcherOnly.SdkTaker -or $null -ne $watcherOnly.Rulesets) { 'a file naming the watcher alone enabled another job' }
+        if ($nothing.Enrolled) { 'a file enabling no job read as enrolled' }
+
+        $refusals = [ordered]@{
+            'not JSON'                  = @('{ watcher', "isn't JSON")
+            'a list'                    = @('[]', "isn't an object")
+            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker and rulesets')
+            'a job that is no object'   = @('{ "sdkTaker": true }', 'gives sdkTaker as something other than an object')
+            'an unknown watcher key'    = @('{ "watcher": { "period": "1d" } }', 'gives watcher period, where it takes schedules and minutesBudget')
+            'a budget of no minutes'    = @('{ "watcher": { "minutesBudget": 0 } }', "gives watcher a minutesBudget that isn't a count of minutes")
+            'a budget as text'          = @('{ "watcher": { "minutesBudget": "3000" } }', "gives watcher a minutesBudget that isn't a count of minutes")
+            'schedules as an object'    = @('{ "watcher": { "schedules": {} } }', "gives watcher schedules that aren't a list")
+            'a period without a unit'   = @('{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "6" }] } }', "names a schedule that isn't a workflow file and its period")
+            'a workflow that is no file' = @('{ "watcher": { "schedules": [{ "workflow": "ci", "period": "6h" }] } }', "names a schedule that isn't a workflow file and its period")
+            'a taker setting'           = @('{ "sdkTaker": { "branch": "dev" } }', 'gives sdkTaker branch, where it takes no setting')
+            'a ruleset without a gate'  = @('{ "rulesets": { "promotionCheck": "Promotion" } }', 'gives rulesets no gateCheck, the name of the check')
+        }
+
+        foreach ($case in $refusals.Keys) {
+            $text, $expected = $refusals[$case]
+
+            try {
+                $null = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text $text
+                "$case was read"
+            }
+            catch {
+                if (-not $_.Exception.Message.StartsWith("sample-org/sample's dev-workflows.json ") -or -not $_.Exception.Message.Contains($expected)) { "$case was refused as: $($_.Exception.Message)" }
+            }
+        }
+    }
+
     'the machine rules install with a record of their release, and a described install changes nothing' = {
         $target = Join-Path $scratch 'instructions-fresh'
         # A described install writes what it would do to the host, so it runs in a PowerShell of its own.
