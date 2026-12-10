@@ -849,7 +849,8 @@ function global:gh {
         $env:CANDIDATE_PULL = ''
         $env:CANDIDATE_PROMOTION = ''
         [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
-        $candidate = { param([string] $Version, [string] $Switches) (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version $Version -Path '$clone' -Date 2026-12-05 $Switches; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        # A refusal is written as its message alone, which the console would wrap to its width and color.
+        $candidate = { param([string] $Version, [string] $Switches) (& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version $Version -Path '$clone' -Date 2026-12-05 $Switches } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1) -join "`n" }
         $remoteCandidate = { (& git -C $remote rev-parse --verify --quiet refs/heads/candidate) -join '' }
 
         try {
@@ -909,12 +910,11 @@ function global:gh {
             # A check that failed after its gate passed fails for a cause of its own, so it's named rather than run again.
             $env:CANDIDATE_PROMOTION = 'completed failure 12:00:00'
             [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
-            # A thrown message is wrapped to the console's width, each line after the first led by a bar.
-            $failed = (& $candidate '1.0.0-preview.1' '') -replace '\s*\n\s*\|\s*', ' '
+            $failed = & $candidate '1.0.0-preview.1' ''
             $failedCode = $LASTEXITCODE
             $calls = Get-Content -LiteralPath $env:CANDIDATE_CALLS
 
-            if ($failedCode -eq 0 -or $failed -notmatch 'failed on candidate at [0-9a-f]{40} after its gate passed: https://github\.com/sample-org/sample/actions/runs/31') { "a promotion check that failed after its gate passed wasn't named as failing: $failed" }
+            if ($failedCode -eq 0 -or $failed -notmatch 'Refused: The promotion check of 1\.0\.0-preview\.1 failed on candidate at [0-9a-f]{40} after its gate passed: https://github\.com/sample-org/sample/actions/runs/31') { "a promotion check that failed after its gate passed wasn't named as failing: $failed" }
             if ($calls -match '/rerun') { 'a promotion check that failed after its gate passed ran again' }
 
             $env:CANDIDATE_PROMOTION = 'in_progress  12:00:00'
@@ -923,9 +923,9 @@ function global:gh {
             if ($LASTEXITCODE -ne 0 -or $running -notmatch 'The promotion check of 1\.0\.0-preview\.1 is running on candidate at [0-9a-f]{40}: https://github\.com/sample-org/sample/actions/runs/31') { "a running promotion check wasn't said to be running: $running" }
 
             $env:CANDIDATE_PROMOTION = ''
-            $unchecked = (& $candidate '1.0.0-preview.1' '') -replace '\s*\n\s*\|\s*', ' '
+            $unchecked = & $candidate '1.0.0-preview.1' ''
 
-            if ($LASTEXITCODE -eq 0 -or $unchecked -notmatch 'no run of promotion\.yml has checked it') { "a promotion no check ran on wasn't named: $unchecked" }
+            if ($LASTEXITCODE -eq 0 -or $unchecked -notmatch 'Refused: The promotion of 1\.0\.0-preview\.1 is open with candidate at [0-9a-f]{40}, and no run of promotion\.yml has checked it\.') { "a promotion no check ran on wasn't named: $unchecked" }
 
             $env:CANDIDATE_PROMOTION = 'completed success 12:00:00'
             $passed = & $candidate '1.0.0-preview.1' ''
