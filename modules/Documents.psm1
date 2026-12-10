@@ -64,7 +64,8 @@ function Test-DocumentLink {
     - Any other address is left alone.
 
     Where the root is in a git working tree, the documents it reads are those git doesn't ignore: each one git tracks,
-    and each untracked one it doesn't ignore.
+    and each untracked one it doesn't ignore. A root its repository ignores is read as a folder of its own, and a root
+    holding no Markdown document is a problem.
 
     .PARAMETER Root
     The repository's root.
@@ -124,6 +125,17 @@ function Test-DocumentLink {
 
     $inWorkTree = $answerCode -eq 0 -and ($answer -join '') -ceq 'true'
 
+    # A root its repository ignores, such as a copy under an ignored folder, is read as a folder of its own.
+    if ($inWorkTree) {
+        $ignoredAnswer = @(& git -C $rootPath check-ignore -q -- . 2>&1 | ForEach-Object { "$_" })
+
+        switch ($LASTEXITCODE) {
+            0 { $inWorkTree = $false }
+            1 { }
+            default { throw "git couldn't tell whether its repository ignores ${rootPath}: $($ignoredAnswer -join ' ')" }
+        }
+    }
+
     $found = if ($inWorkTree) {
         # git writes the paths as UTF-8, which the console's own code page would misread.
         $encoding = [Console]::OutputEncoding
@@ -176,6 +188,10 @@ function Test-DocumentLink {
     }
 
     $documents = @($found | Sort-Object -Property FullName)
+
+    if ($documents.Count -eq 0) {
+        $problems.Add("$rootPath holds no Markdown document to check")
+    }
 
     foreach ($document in $documents) {
         $name = [System.IO.Path]::GetRelativePath($rootPath, $document.FullName).Replace('\', '/')

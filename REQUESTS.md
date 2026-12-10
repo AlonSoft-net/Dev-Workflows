@@ -15,7 +15,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   untracked ones it doesn't ignore, so it reads what a commit of the checkout would hold. Meanwhile a project can name
   the folder in its `-Exclude`, which matches a folder's name, such as `worktrees`, and skips every folder of that name.
 - **Answer:** where the root is in a git working tree, `Test-DocumentLink` reads the documents `git ls-files` lists,
-  tracked and untracked alike, past what git ignores, and still past the folders `-Exclude` names.
+  tracked and untracked alike, past what git ignores, and still past the folders `-Exclude` names. A root its
+  repository ignores is read as a folder of its own, and a root that holds no Markdown document fails the check.
 
 ## 11. A dispatched run leaves a candidate's push run to finish
 

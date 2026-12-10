@@ -1112,6 +1112,28 @@ jobs:
         if ($refused -notlike "git couldn't tell whether $directory is in a working tree: *bad config*") { "a working tree git couldn't read gave: $refused" }
     }
 
+    'a root its repository ignores is read as a folder of its own, and a root holding no document fails the check' = {
+        $directory = Join-Path $scratch 'ignored-root'
+        $copy = Join-Path $directory 'copies' 'plain'
+        $empty = Join-Path $directory 'empty'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $copy 'docs'), $empty
+        $null = Invoke-TestGit -Path $directory -Arguments 'init', '--quiet', '--initial-branch=dev'
+        [System.IO.File]::WriteAllText((Join-Path $directory '.gitignore'), "copies/`n")
+        [System.IO.File]::WriteAllText((Join-Path $copy 'README.md'), '[a](docs/a.md)')
+        [System.IO.File]::WriteAllText((Join-Path $copy 'docs' 'a.md'), '[broken](nowhere.md)')
+
+        $result = Test-DocumentLink -Root $copy
+        $expected = 'docs/a.md links to nowhere.md, and nowhere.md doesn''t exist'
+
+        if ($result.Documents -ne 2) { "$($result.Documents) documents were checked in a copy its repository ignores, where it holds two" }
+        if ((@($result.Problems) -join ' | ') -cne $expected) { "the copy's problems named were: $(@($result.Problems) -join ' | ')" }
+
+        $result = Test-DocumentLink -Root $empty
+        $expected = "$empty holds no Markdown document to check"
+
+        if ((@($result.Problems) -join ' | ') -cne $expected) { "a root holding no document gave: $(@($result.Problems) -join ' | ')" }
+    }
+
     'a link into the repository at a branch is checked as this commit holds it, and at a tag or a commit as its history holds it' = {
         $clone = (New-TestRepository -Name 'document-history').Clone
         [System.IO.File]::WriteAllText((Join-Path $clone 'old.md'), "# Old`n`n## Kept`n")

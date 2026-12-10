@@ -11,7 +11,8 @@ is cut, and reads *Unreleased* until then.
   git working tree, only the documents git doesn't ignore: each one it tracks, and each untracked one it doesn't
   ignore. They read every document the file system held under the root until now, so a folder git ignores, such as an
   agent's worktree under `.claude/worktrees/`, was read too, and a stale copy's broken link failed the check. A project
-  that named such a folder in `-Exclude` for this alone can remove it.
+  that named such a folder in `-Exclude` for this alone can remove it. A root its repository ignores, such as a copy
+  under an ignored folder, is read as a folder of its own, and a root that holds no Markdown document fails the check.
 - A project others take is released as soon as the work planned for the release has landed, with every fix known by
   then, as [When a release is cut](docs/releases.md#when-a-release-is-cut) sets out, rather than at most once a week.
   Whatever a consumer's pre-test finds goes into the same release, whether the candidate caused it or not.
