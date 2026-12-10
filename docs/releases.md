@@ -11,18 +11,18 @@ released when its publication or its deployment fails, and either runs again for
 The maintainer plans each release and decides when its candidate is cut. The producer's
 [record of requests](requests.md#filing-a-request) marks each request a release is planned to answer.
 
-A project others take releases a batch of changes, at most once a week. Changes collect on `dev`, and a candidate
-is cut once the work planned for the release has landed and something worth releasing waits there. It's promoted
-a week or more after the release before it. Only a security fix, or a consumer blocked with no way around the gap,
-is released sooner. Each release costs every consumer that takes it a move, so a fix waits on `dev` for the next
-release rather than becoming a release of its own.
+A project others take releases a batch of changes: every fix and change known when its candidate is cut. Changes
+collect on `dev`, and a candidate is cut as soon as the work planned for the release has landed, and promoted as soon
+as its pre-tests pass. A consumer takes a release only when it needs one, so a release costs only the consumers that
+need it, and a fix reaches them as soon as it's ready.
 
 A project nobody takes, such as an application whose release is its deployment, is released when its maintainer
 decides, for a single fix as for a batch.
 
 Before it's promoted, a candidate is tested by each known consumer that uses what it changes, and each new feature
-it carries is used for real by a consumer, as [Requests](requests.md#pre-testing-a-candidate) sets out. The fix for
-a failure a consumer finds goes into the same release.
+it carries is used for real by a consumer, as [Requests](requests.md#pre-testing-a-candidate) sets out. Whatever a
+consumer finds goes into the same release, whether the candidate caused it or not, so no release is tagged with a fix
+already known.
 
 ## Promotion
 

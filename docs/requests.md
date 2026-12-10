@@ -36,10 +36,10 @@ request it answers, each whose use it breaks, and each other that uses what it c
 3. Each answers before the producer promotes the candidate, since a fix found after the release's tag is the next
    version.
 
-A failure a consumer finds is fixed on the producer's `dev`, and the consumer tests the corrected candidate again,
-until a round finds nothing new. A consumer that hasn't answered by the time given is named to the maintainer, who
-decides whether the candidate waits for it, and a finding the producer disputes goes to the maintainer with the
-producer's reasoning.
+Whatever a consumer finds is fixed on the producer's `dev`, in the same release whether the candidate caused it or
+not, and the consumer tests the corrected candidate again, until a round finds nothing new. A consumer that hasn't
+answered by the time given is named to the maintainer, who decides whether the candidate waits for it, and a finding
+the producer disputes goes to the maintainer with the producer's reasoning.
 
 A new feature, such as a new Action, a new input or a new behavior of a command, is used for real before it's
 released. At least one consumer that will use it runs it on the candidate, in the work it's for, the way that
