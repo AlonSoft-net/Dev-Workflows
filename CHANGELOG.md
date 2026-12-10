@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.19`
 
-*Unreleased*
+*December 10, 2026*
 
 - Answers request 11: a workflow's run cancels only the run in progress of the same event on the same ref, through the
   concurrency group `${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`, as
