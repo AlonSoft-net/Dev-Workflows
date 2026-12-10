@@ -1946,11 +1946,64 @@ function Test-Machine {
     }
 }
 
+function Test-CIWatcher {
+    <#
+    .SYNOPSIS
+    Checks the CI watcher: that its latest successful run started within the last day.
+
+    .DESCRIPTION
+    Reads the latest successful run of the CI watcher's workflow through gh, and returns one result, which
+    Write-CheckResult writes. It holds where that run started within the last day, and fails where it started earlier,
+    where the workflow has no successful run, or where its runs can't be read.
+
+    .PARAMETER Repository
+    The repository the watcher's workflow runs in, as owner/name.
+
+    .PARAMETER Workflow
+    The file name of the watcher's workflow.
+
+    .PARAMETER Now
+    The time the run's age is read from.
+
+    .EXAMPLE
+    Write-CheckResult -Title 'The CI watcher' -Result (Test-CIWatcher)
+    #>
+    [CmdletBinding()]
+    param(
+        [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository = 'AlonSoft-net/automation',
+        [ValidatePattern('^[\w.-]+\.ya?ml$')] [string] $Workflow = 'watch-ci.yml',
+        [datetimeoffset] $Now = [datetimeoffset]::UtcNow
+    )
+
+    try {
+        $runs = Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?status=success&per_page=1"
+    }
+    catch {
+        return New-CheckResult -Check 'CI watcher' -Holds $false -Detail "The runs of $Workflow in $Repository couldn't be read: $($_.Exception.Message)"
+    }
+
+    $latest = @($runs.workflow_runs) | Select-Object -First 1
+
+    if (-not $latest) {
+        return New-CheckResult -Check 'CI watcher' -Holds $false -Detail "$Workflow in $Repository has no successful run"
+    }
+
+    $started = [datetimeoffset] $latest.run_started_at
+    $hours = ($Now - $started).TotalHours.ToString('0.0', [cultureinfo]::InvariantCulture)
+    $at = $started.UtcDateTime.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
+
+    if ($started -lt $Now.AddDays(-1)) {
+        return New-CheckResult -Check 'CI watcher' -Holds $false -Detail "Its latest successful run started at $at UTC, $hours hours ago, more than a day: $($latest.html_url)"
+    }
+
+    New-CheckResult -Check 'CI watcher' -Holds $true -Detail "Its latest successful run started at $at UTC, $hours hours ago: $($latest.html_url)"
+}
+
 Export-ModuleMember -Function Test-VersionRule, Compare-Version, Invoke-GitHubApi, Get-ReleaseVersion, Get-HighestVersion,
     Get-ChangelogEntry, Get-ChangelogVersion, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Get-PackageInventory,
     Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion, New-DigestFile, Test-DigestFile, Get-ReleaseCheckInput,
     Get-ReleaseStep, Set-ChangelogDate, Get-CandidateStep, Invoke-GitCommand, New-CheckResult, Write-CheckResult,
     Start-VisibleRun, Get-RunSlot, Invoke-HeavyRun, Start-IntegrationBranch, Complete-IntegrationBranch, Test-Machine,
-    Read-ReachPart, Test-BranchPattern, Find-ReachBase, Find-EarlierCheck, Test-InfrastructureFailure, Get-ChangedFile,
+    Test-CIWatcher, Read-ReachPart, Test-BranchPattern, Find-ReachBase, Find-EarlierCheck, Test-InfrastructureFailure, Get-ChangedFile,
     Get-ReachedPart, Get-RulesetDefinition, Format-RulesetSummary, Compare-Ruleset, Test-PullRequestToDev, Test-DocumentLink,
     Get-DailyVersion, Test-DailyPackage, Test-LineVersion

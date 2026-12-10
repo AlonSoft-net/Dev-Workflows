@@ -926,6 +926,59 @@ jobs:
         if ($down -notlike "Docker:False:Docker's engine doesn't answer*" -or $down -like '*Containers*') { "Docker not answering read as: $down" }
     }
 
+    'the CI watcher check holds for a successful run within a day, and fails for an older one, none, or runs it can''t read' = {
+        $now = [datetimeoffset]::new(2026, 12, 10, 12, 0, 0, [timespan]::Zero)
+        $global:WatcherCheck = [pscustomobject]@{ Runs = @(); Refused = $false; Paths = [System.Collections.Generic.List[string]]::new() }
+
+        # The gh command, answering the watcher's runs list with the runs $global:WatcherCheck holds.
+        function global:gh {
+            $global:WatcherCheck.Paths.Add("$($args[1])")
+
+            if ($global:WatcherCheck.Refused) {
+                $global:LASTEXITCODE = 1
+                return 'gh: Not Found (HTTP 404)'
+            }
+
+            $global:LASTEXITCODE = 0
+            @{ total_count = $global:WatcherCheck.Runs.Count; workflow_runs = @($global:WatcherCheck.Runs) } | ConvertTo-Json -Depth 5 -Compress
+        }
+
+        $successAgo = { param([double] $Hours) @{ id = 5; status = 'completed'; conclusion = 'success'; run_started_at = $now.AddHours(-$Hours).ToString('o'); html_url = 'https://github.com/owner/automation/actions/runs/5' } }
+        $read = { param([hashtable] $Arguments = @{}) @(Test-CIWatcher -Now $now @Arguments) }
+
+        try {
+            $global:WatcherCheck.Runs = @(& $successAgo 23)
+            $recent = & $read
+            $global:WatcherCheck.Runs = @(& $successAgo 25)
+            $old = & $read
+            $failures = Write-CheckResult -Title 'The CI watcher' -Result $old 6>$null
+            $global:WatcherCheck.Runs = @()
+            $none = & $read
+            $global:WatcherCheck.Refused = $true
+            $refused = & $read
+            $global:WatcherCheck.Refused = $false
+            $global:WatcherCheck.Runs = @(& $successAgo 1)
+            $elsewhere = & $read @{ Repository = 'sample-org/scheduler'; Workflow = 'watch.yml' }
+        }
+        finally {
+            $paths = @($global:WatcherCheck.Paths)
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            Remove-Variable -Name WatcherCheck -Scope Global -ErrorAction SilentlyContinue
+        }
+
+        $describe = { param($Result) ($Result | ForEach-Object { "$($_.Check):$($_.Holds):$($_.Detail)" }) -join ' | ' }
+
+        if ((& $describe $recent) -cne 'CI watcher:True:Its latest successful run started at 2026-12-09 13:00 UTC, 23.0 hours ago: https://github.com/owner/automation/actions/runs/5') { "a success 23 hours old read as: $(& $describe $recent)" }
+        if ((& $describe $old) -cne 'CI watcher:False:Its latest successful run started at 2026-12-09 11:00 UTC, 25.0 hours ago, more than a day: https://github.com/owner/automation/actions/runs/5') { "a success 25 hours old read as: $(& $describe $old)" }
+        if ($failures -ne 1) { "Write-CheckResult counted $failures failures in a success more than a day old" }
+        if ((& $describe $none) -cne 'CI watcher:False:watch-ci.yml in AlonSoft-net/automation has no successful run') { "a watcher with no success read as: $(& $describe $none)" }
+        if ((& $describe $refused) -notlike "CI watcher:False:The runs of watch-ci.yml in AlonSoft-net/automation couldn't be read: *HTTP 404*") { "runs gh couldn't read read as: $(& $describe $refused)" }
+        if (-not (& $describe $elsewhere).StartsWith('CI watcher:True:')) { "a recent success of another watcher read as: $(& $describe $elsewhere)" }
+
+        $expected = @('repos/AlonSoft-net/automation/actions/workflows/watch-ci.yml/runs?status=success&per_page=1') * 4 + @('repos/sample-org/scheduler/actions/workflows/watch.yml/runs?status=success&per_page=1')
+        if (($paths -join ' ') -cne ($expected -join ' ')) { "the watcher's runs were read as $($paths -join ', ')" }
+    }
+
     'the machine rules install with a record of their release, and a described install changes nothing' = {
         $target = Join-Path $scratch 'instructions-fresh'
         # A described install writes what it would do to the host, so it runs in a PowerShell of its own.
