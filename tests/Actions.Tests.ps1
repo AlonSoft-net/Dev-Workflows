@@ -701,6 +701,80 @@ function global:gh {
         }
     }
 
+    'a publication that stopped after NuGet resumes and publishes the same files to npm, past what each feed holds' = {
+        $directory = Join-Path $scratch 'publish-packages'
+        $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Core' -Version '1.2.0-preview.3'
+        $npm = New-TestNpmPackage -Directory $directory -Id '@sample/web' -Version '1.2.0-preview.3'
+        New-DigestFile -Directory $directory -Path (Join-Path $directory 'SHA256SUMS')
+        $recorded = ([System.IO.File]::ReadAllLines((Join-Path $directory 'SHA256SUMS')) | Where-Object { $_ -like '* sample-web-1.2.0-preview.3.tgz' }) -replace '  .*$', ''
+        $script = Join-Path $root 'actions' 'publish-packages' 'Publish-ReleasePackage.ps1'
+
+        # The feeds: NuGet answers a push it holds with a conflict, as --skip-duplicate turns it into a warning; npm
+        # fails a publish where Fails says so; and the npm registry lists the versions it holds, or answers 404 for a
+        # package it holds no version of.
+        $global:PublishFeeds = @{ NuGet = [System.Collections.Generic.List[string]]::new(); NpmVersions = [System.Collections.Generic.List[string]]::new(); NpmPublished = [System.Collections.Generic.List[string]]::new(); Fails = $false; Calls = [System.Collections.Generic.List[string]]::new() }
+
+        function global:dotnet {
+            $global:LASTEXITCODE = 0
+            $global:PublishFeeds.Calls.Add("dotnet $($args -join ' ')")
+            $name = Split-Path -Leaf $args[2]
+            if ($global:PublishFeeds.NuGet -contains $name) { return 'warn : Conflict - The feed already has this package and version.' }
+            $global:PublishFeeds.NuGet.Add($name)
+            'Your package was pushed.'
+        }
+
+        function global:npm {
+            $global:LASTEXITCODE = 0
+            $global:PublishFeeds.Calls.Add("npm $($args -join ' ')")
+            if ($global:PublishFeeds.Fails) { $global:LASTEXITCODE = 1; return 'npm ERR! code E503' }
+            $global:PublishFeeds.NpmPublished.Add("$((Get-FileHash -LiteralPath $args[1] -Algorithm SHA256).Hash.ToLowerInvariant()) $($args[3])")
+            $global:PublishFeeds.NpmVersions.Add('1.2.0-preview.3')
+            '+ @sample/web@1.2.0-preview.3'
+        }
+
+        function global:Invoke-RestMethod {
+            if ($global:PublishFeeds.NpmVersions.Count -eq 0) {
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
+            }
+
+            $versions = [ordered]@{}
+            foreach ($version in $global:PublishFeeds.NpmVersions) { $versions[$version] = @{} }
+            [pscustomobject]@{ versions = [pscustomobject]$versions }
+        }
+
+        $publish = { try { (& $script -Directory $directory -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>&1 | ForEach-Object { "$_" }) -join "`n" } catch { "Refused: $($_.Exception.Message)" } }
+
+        try {
+            # The first run pushes to NuGet, and npm fails.
+            $global:PublishFeeds.Fails = $true
+            $stopped = & $publish
+            if ($stopped -notmatch 'Refused: Publishing @sample/web 1\.2\.0-preview\.3 to the npm registry failed: npm ERR! code E503') { "a failed npm publish wasn't named: $stopped" }
+            if ($global:PublishFeeds.NuGet -notcontains 'Sample.Core.1.2.0-preview.3.nupkg') { 'the first run pushed nothing to NuGet' }
+
+            # The run again finds NuGet holding its package, and publishes the same file to npm under its stage's tag.
+            $global:PublishFeeds.Fails = $false
+            $resumed = & $publish
+            if ($resumed -match '^Refused') { "the resumed run failed: $resumed" }
+            if ($resumed -notmatch 'https://nuget\.example/v3/index\.json already holds Sample\.Core 1\.2\.0-preview\.3') { "the resumed run didn't report NuGet holding its package: $resumed" }
+            if ($resumed -notmatch 'Published @sample/web 1\.2\.0-preview\.3 to the npm registry under preview') { "the resumed run didn't publish to npm under preview: $resumed" }
+            if (($global:PublishFeeds.NpmPublished -join ', ') -cne "$recorded preview") { "npm received $($global:PublishFeeds.NpmPublished -join ', '), not the file of digest $recorded" }
+
+            # A run once both feeds hold the release publishes nothing more.
+            $done = & $publish
+            if ($done -notmatch 'The npm registry already holds @sample/web 1\.2\.0-preview\.3' -or $global:PublishFeeds.NpmPublished.Count -ne 1) { "a run after the release was published published again: $done" }
+
+            # A package that differs from its digest stops the run before any feed is called.
+            $global:PublishFeeds.Calls.Clear()
+            [System.IO.File]::AppendAllText($npm, 'changed')
+            $changed = & $publish
+            if ($changed -notmatch "Refused: The packages in .* don't match their digests: sample-web-1\.2\.0-preview\.3\.tgz doesn't match its digest") { "a changed package wasn't refused: $changed" }
+            if ($global:PublishFeeds.Calls.Count -gt 0) { "a changed package reached the feeds: $($global:PublishFeeds.Calls -join ' | ')" }
+        }
+        finally {
+            Remove-Item -Path Function:\dotnet, Function:\npm, Function:\Invoke-RestMethod
+            Remove-Variable -Scope Global -Name PublishFeeds
+        }
+    }
 }
 
 try {
