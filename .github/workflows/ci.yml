@@ -68,9 +68,11 @@ jobs:
     if: needs.plan.outputs.runs == 'true'
     runs-on: ubuntu-24.04
     steps:
+      # The check reads each link at a tag or a commit from the history, so the checkout holds all of it, tags included.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
 
       - name: Check the documents
         shell: pwsh
