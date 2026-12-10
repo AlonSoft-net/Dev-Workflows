@@ -16,6 +16,11 @@ is cut, and reads *Unreleased* until then.
 - A project others take is released as soon as the work planned for the release has landed, with every fix known by
   then, as [When a release is cut](docs/releases.md#when-a-release-is-cut) sets out, rather than at most once a week.
   Whatever a consumer's pre-test finds goes into the same release, whether the candidate caused it or not.
+- The [candidate command](README.md#the-candidate-command), run again once the full gate has passed on a candidate
+  that moved under an open promotion, runs the promotion check again where it failed before that gate passed. The
+  check runs as `candidate` moves, so it failed there until now, and waited for someone to run it again by hand. It
+  names a check that failed after the gate passed, and takes the promotion workflow's file name as
+  `-PromotionWorkflow`, `promotion.yml` where none is given.
 
 ## `1.0.0-preview.19`
 

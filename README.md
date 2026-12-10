@@ -240,6 +240,10 @@ pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository <owner>/
   on it. Where the remote has no `candidate` yet, as before a project's first release, that push creates it.
 - **Run again once the full gate has passed,** it opens the promotion pull request from `candidate` into `main`, which
   [the release command](#the-release-command) then releases.
+- **Where the promotion is open already,** as when `candidate` moves to take a fix, the promotion check runs as
+  `candidate` moves and fails, since the gate it reads hasn't passed yet. Run again once the gate has passed, the
+  command runs that check again. It names a check that failed after the gate passed, which fails for a cause of its
+  own.
 - **A session runs it only when the maintainer started the release,** since moving `candidate` and opening the
   promotion are theirs to start, as [Permissions](docs/permissions.md) sets out.
 

@@ -805,7 +805,7 @@ function global:gh {
         if ($refusedCode -eq 0 -or $refused -notmatch "doesn't follow 1\.4\.1") { "a patch its line had released already wasn't refused: $refused" }
     }
 
-    'a first candidate creates candidate at dev''s tip where the remote has none, opens the promotion once its gate passed, and a later one moves it' = {
+    'a first candidate creates candidate at dev''s tip where the remote has none, opens the promotion once its gate passed, a moved one runs its promotion check again where it failed before its gate, and a later one moves it' = {
         # A remote whose address names github.com, as the candidate command's clone check reads it, with main and dev and
         # no candidate.
         $directory = Join-Path $scratch 'first-candidate' 'github.com' 'sample-org'
@@ -822,23 +822,32 @@ function global:gh {
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'first'
         $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', 'dev:main'
 
-        # GitHub, as a PowerShell of its own reads it: no promotion open, the full gate passed on candidate at the commit
-        # CANDIDATE_PASSED names, and a promotion opened as asked, each call recorded in CANDIDATE_CALLS.
+        # GitHub, as a PowerShell of its own reads it: a promotion open where CANDIDATE_PULL says so, the full gate passed
+        # at 11:00 on candidate at the commit CANDIDATE_PASSED names, the promotion check's run on that commit as
+        # CANDIDATE_PROMOTION describes it, and a promotion opened as asked, each call recorded in CANDIDATE_CALLS.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
     [System.IO.File]::AppendAllText($env:CANDIDATE_CALLS, "$($args -join ' ')`n")
     $path = "$($args[1])"
     if ($args[0] -ceq 'pr' -and $args[1] -ceq 'create') { 'https://github.com/sample-org/sample/pull/1'; return }
-    if ($path -like '*/pulls?*') { '[]'; return }
-    if ($env:CANDIDATE_PASSED -and $path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:CANDIDATE_PASSED + '","status":"completed","conclusion":"success"}]}'; return }
+    if ($path -like '*/pulls?*') { if ($env:CANDIDATE_PULL) { '[{"number":1}]' } else { '[]' }; return }
+    if ($path -like '*/actions/runs/*/rerun') { return }
+    if ($env:CANDIDATE_PASSED -and $path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:CANDIDATE_PASSED + '","status":"completed","conclusion":"success","updated_at":"2026-12-05T11:00:00Z"}]}'; return }
+    if ($env:CANDIDATE_PROMOTION -and $path -like '*/actions/workflows/promotion.yml/runs*' -and $path -like "*head_sha=$env:CANDIDATE_PASSED*") {
+        $status, $conclusion, $time = $env:CANDIDATE_PROMOTION -split ' '
+        '{"workflow_runs":[{"id":31,"head_sha":"' + $env:CANDIDATE_PASSED + '","status":"' + $status + '","conclusion":"' + $conclusion + '","updated_at":"2026-12-05T' + $time + 'Z","html_url":"https://github.com/sample-org/sample/actions/runs/31"}]}'
+        return
+    }
     '{"workflow_runs":[]}'
 }
 '@
         $command = Join-Path $root 'commands' 'New-Candidate.ps1'
-        $saved = @{ CANDIDATE_CALLS = $env:CANDIDATE_CALLS; CANDIDATE_PASSED = $env:CANDIDATE_PASSED }
+        $saved = @{ CANDIDATE_CALLS = $env:CANDIDATE_CALLS; CANDIDATE_PASSED = $env:CANDIDATE_PASSED; CANDIDATE_PULL = $env:CANDIDATE_PULL; CANDIDATE_PROMOTION = $env:CANDIDATE_PROMOTION }
         $env:CANDIDATE_CALLS = Join-Path $scratch 'first-candidate' 'calls.log'
         $env:CANDIDATE_PASSED = ''
+        $env:CANDIDATE_PULL = ''
+        $env:CANDIDATE_PROMOTION = ''
         [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
         $candidate = { param([string] $Version, [string] $Switches) (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version $Version -Path '$clone' -Date 2026-12-05 $Switches; exit `$LASTEXITCODE" 2>&1) -join "`n" }
         $remoteCandidate = { (& git -C $remote rev-parse --verify --quiet refs/heads/candidate) -join '' }
@@ -872,7 +881,61 @@ function global:gh {
             if ($openedCode -ne 0 -or $opened -notmatch 'The promotion is open: https://github\.com/sample-org/sample/pull/1') { "the first candidate's promotion wasn't opened once its gate passed: $opened" }
             if (-not ($calls -match '^pr create --repo sample-org/sample --base main --head candidate --title Release 1\.0\.0-preview\.1')) { "the promotion wasn't opened from candidate into main: $($calls -join ' | ')" }
 
+            # A fix lands on dev under the open promotion, and candidate moves to take it.
+            $env:CANDIDATE_PULL = '1'
+            $env:CANDIDATE_PASSED = ''
+            [System.IO.File]::WriteAllText((Join-Path $clone 'fix.txt'), "A fix.`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'fix.txt'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'fix: a fix'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+            $fixed = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $recut = & $candidate '1.0.0-preview.1' ''
+
+            if ($LASTEXITCODE -ne 0 -or (& $remoteCandidate) -cne $fixed) { "a candidate under an open promotion didn't move from $dev to ${fixed}: $recut" }
+            elseif ($recut -notmatch 'Run this again once ci\.yml has passed on candidate at [0-9a-f]{40}, and it runs the promotion check again') { "a candidate under an open promotion didn't say its check runs again once its gate passed: $recut" }
+
+            # The promotion check ran as candidate moved, at 10:00, before its gate passed at 11:00, and failed.
+            $env:CANDIDATE_PASSED = $fixed
+            $env:CANDIDATE_PROMOTION = 'completed failure 10:00:00'
+            [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
+            $rerun = & $candidate '1.0.0-preview.1' ''
+            $rerunCode = $LASTEXITCODE
+            $calls = Get-Content -LiteralPath $env:CANDIDATE_CALLS
+
+            if ($rerunCode -ne 0 -or $rerun -notmatch 'before its gate passed, and runs again: https://github\.com/sample-org/sample/actions/runs/31') { "a promotion check that failed before its gate passed wasn't said to run again: $rerun" }
+            if (-not ($calls -match '^api repos/sample-org/sample/actions/runs/31/rerun -X POST$')) { "a promotion check that failed before its gate passed didn't run again: $($calls -join ' | ')" }
+            if ($calls -match '^pr create') { 'a candidate under an open promotion opened another' }
+
+            # A check that failed after its gate passed fails for a cause of its own, so it's named rather than run again.
+            $env:CANDIDATE_PROMOTION = 'completed failure 12:00:00'
+            [System.IO.File]::WriteAllText($env:CANDIDATE_CALLS, '')
+            # A thrown message is wrapped to the console's width, each line after the first led by a bar.
+            $failed = (& $candidate '1.0.0-preview.1' '') -replace '\s*\n\s*\|\s*', ' '
+            $failedCode = $LASTEXITCODE
+            $calls = Get-Content -LiteralPath $env:CANDIDATE_CALLS
+
+            if ($failedCode -eq 0 -or $failed -notmatch 'failed on candidate at [0-9a-f]{40} after its gate passed: https://github\.com/sample-org/sample/actions/runs/31') { "a promotion check that failed after its gate passed wasn't named as failing: $failed" }
+            if ($calls -match '/rerun') { 'a promotion check that failed after its gate passed ran again' }
+
+            $env:CANDIDATE_PROMOTION = 'in_progress  12:00:00'
+            $running = & $candidate '1.0.0-preview.1' ''
+
+            if ($LASTEXITCODE -ne 0 -or $running -notmatch 'The promotion check of 1\.0\.0-preview\.1 is running on candidate at [0-9a-f]{40}: https://github\.com/sample-org/sample/actions/runs/31') { "a running promotion check wasn't said to be running: $running" }
+
+            $env:CANDIDATE_PROMOTION = ''
+            $unchecked = (& $candidate '1.0.0-preview.1' '') -replace '\s*\n\s*\|\s*', ' '
+
+            if ($LASTEXITCODE -eq 0 -or $unchecked -notmatch 'no run of promotion\.yml has checked it') { "a promotion no check ran on wasn't named: $unchecked" }
+
+            $env:CANDIDATE_PROMOTION = 'completed success 12:00:00'
+            $passed = & $candidate '1.0.0-preview.1' ''
+
+            if ($LASTEXITCODE -ne 0 -or $passed -notmatch 'The promotion check of 1\.0\.0-preview\.1 passed on candidate at [0-9a-f]{40}\. Release it with New-Release\.ps1') { "a passed promotion check wasn't said to have passed: $passed" }
+
             # The next release finds candidate on the remote, and moves it.
+            $env:CANDIDATE_PULL = ''
+            $env:CANDIDATE_PROMOTION = ''
+            $dev = $fixed
             [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0-preview.2```n`n*December 6, 2026*`n`n- Another change.`n`n## ``1.0.0-preview.1```n`n*December 5, 2026*`n`n- A change.`n")
             $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.0.0-preview.2', '--', 'CHANGELOG.md'
             $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'

@@ -21,9 +21,12 @@ names the version. Then, from where dev, candidate and the promotion stand:
   Where the remote has no candidate yet, as before a project's first release, the push creates it there.
 - Once the full gate has passed on candidate, the promotion pull request from candidate into main is opened, where none
   is open.
+- Where the promotion is open already, as when candidate moves to take a fix, the promotion check runs as candidate
+  moves, before its gate has passed, and fails. Once the gate has passed, that failed check runs again.
 
 The full gate takes its time, so the command stops once candidate has moved and says so; run again once the gate has
-passed, it opens the promotion. New-Release.ps1 then releases the candidate once the promotion check has passed.
+passed, it opens the promotion, or runs its failed check again. New-Release.ps1 then releases the candidate once the
+promotion check has passed.
 
 .PARAMETER Repository
 The project's repository, as owner/name.
@@ -40,6 +43,9 @@ The release's date, the entry's date; today where none is given.
 .PARAMETER ReleaseWorkflow
 The file name of the project's release workflow, which names the full-gate workflow and the changelog.
 
+.PARAMETER PromotionWorkflow
+The file name of the project's promotion workflow, which runs the promotion check on the pull request.
+
 .EXAMPLE
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.20/commands/New-Candidate.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 #>
@@ -50,7 +56,8 @@ param(
     [Parameter(Mandatory)] [string] $Version,
     [string] $Path = (Get-Location).Path,
     [datetime] $Date = (Get-Date),
-    [string] $ReleaseWorkflow = 'release.yml'
+    [string] $ReleaseWorkflow = 'release.yml',
+    [string] $PromotionWorkflow = 'promotion.yml'
 )
 
 Set-StrictMode -Version Latest
@@ -151,7 +158,8 @@ $changelog = if ($inputs.Contains('changelog') -and $inputs['changelog']) { $inp
 $changelogPath = Join-Path $Path $changelog
 $newest = @(Get-ChangelogVersion -Path $changelogPath) | Select-Object -First 1
 $entry = Get-ChangelogEntry -Path $changelogPath -Version $Version
-$gatePassed = $candidate -ceq $dev -and [bool](Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $dev)
+$gateRun = if ($candidate -ceq $dev) { Find-GateRun -Repository $Repository -Workflow $gateWorkflow -Commit $dev }
+$gatePassed = [bool]$gateRun
 $owner = ($Repository -split '/')[0]
 $pullIsOpen = [bool](@(Invoke-GitHubApi -Path "repos/$Repository/pulls?state=open&base=main&head=$($owner):candidate&per_page=10") | Select-Object -First 1)
 $step = Get-CandidateStep -Dev $dev -Candidate $candidate -CandidateIsBehind $candidateIsBehind -IsNewestEntry ($newest -ceq $Version) `
@@ -190,7 +198,8 @@ if ($step.Steps -contains 'Move') {
 }
 
 if ($step.WaitsForGate) {
-    Write-Host "Run this again once $gateWorkflow has passed on candidate at $dev, and it opens the promotion."
+    $next = if ($pullIsOpen) { "runs the promotion check again where it failed before the gate passed" } else { 'opens the promotion' }
+    Write-Host "Run this again once $gateWorkflow has passed on candidate at $dev, and it $next."
     return
 }
 
@@ -209,4 +218,29 @@ if ($step.Steps -contains 'Open') {
     return
 }
 
-Write-Host "The promotion of $Version is open with candidate at $dev. Release it with New-Release.ps1 once its check passes."
+# The promotion check runs as candidate moves, so under an open promotion it ran before the gate it reads had passed.
+$runs = (Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$PromotionWorkflow/runs?event=pull_request&head_sha=$dev&per_page=100").workflow_runs
+$promotion = @($runs | Where-Object { $_.head_sha -ceq $dev } | Sort-Object -Property id -Descending) | Select-Object -First 1
+
+if (-not $promotion) {
+    throw "The promotion of $Version is open with candidate at $dev, and no run of $PromotionWorkflow has checked it."
+}
+
+if ($promotion.status -cne 'completed') {
+    Write-Host "The promotion check of $Version is running on candidate at $dev`: $($promotion.html_url). Release it with New-Release.ps1 once it passes."
+    return
+}
+
+if ($promotion.conclusion -ceq 'success') {
+    Write-Host "The promotion check of $Version passed on candidate at $dev. Release it with New-Release.ps1."
+    return
+}
+
+if ([datetimeoffset]$promotion.updated_at -ge [datetimeoffset]$gateRun.updated_at) {
+    throw "The promotion check of $Version failed on candidate at $dev after its gate passed: $($promotion.html_url)"
+}
+
+if ($PSCmdlet.ShouldProcess($Repository, "Run the promotion check on $dev again, which failed before its gate passed")) {
+    $null = Invoke-GitHubApi -Path "repos/$Repository/actions/runs/$($promotion.id)/rerun" -Method POST
+    Write-Host "The promotion check of $Version ran on candidate at $dev before its gate passed, and runs again: $($promotion.html_url). Release it with New-Release.ps1 once it passes."
+}
