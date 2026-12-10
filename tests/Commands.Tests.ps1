@@ -815,6 +815,7 @@ function global:gh {
             }
         }
 
+        if ($described -notmatch "holds\s+Record\s+Run 11's record names $tip and 1\.4\.1, and the run holds no package") { "the patch's record of no package wasn't named: $described" }
         if ($described -notmatch 'release/1\.4 points at [0-9a-f]{40}, the commit the consumers tested') { "the patch wasn't held to its line's branch: $described" }
         if ($described -notmatch "What if: .*Push refs/tags/v1\.4\.1 in one atomic push") { "the release didn't describe pushing the tag: $described" }
         if ($described -match 'refs/heads/main') { 'the release of a long-term patch moved main' }
@@ -858,8 +859,12 @@ function global:gh {
             $archive.Dispose()
         }
 
+        # Its symbols package, a file of the release beside the package.
+        $symbols = Join-Path $built 'Sample.1.0.0.snupkg'
+        [System.IO.File]::WriteAllBytes($symbols, [byte[]](1, 2, 3))
+        $symbolsDigest = (Get-FileHash -LiteralPath $symbols -Algorithm SHA256).Hash.ToLowerInvariant()
         $digest = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
-        $record = { param([string] $Digest) '{ "commit": "' + $tested + '", "version": "1.0.0", "packages": [{ "name": "Sample.1.0.0.nupkg", "sha256": "' + $Digest + '" }] }' }
+        $record = { param([string] $Digest) '{ "commit": "' + $tested + '", "version": "1.0.0", "packages": [{ "name": "Sample.1.0.0.nupkg", "sha256": "' + $Digest + '" }, { "name": "Sample.1.0.0.snupkg", "sha256": "' + $symbolsDigest + '" }] }' }
 
         # GitHub and the feeds, as a PowerShell of its own reads them: the release 0.9.0, the full gate passed on a push
         # of candidate at the tested commit, keeping the package and the record RELEASE_RECORD holds, where it holds one,
@@ -875,7 +880,7 @@ function global:gh {
     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
         $directory = $args[$args.IndexOf('--dir') + 1]
         $null = New-Item -ItemType Directory -Force -Path $directory -WhatIf:$false
-        if ($args[$args.IndexOf('--name') + 1] -ceq 'packages') { Copy-Item -LiteralPath $env:RELEASE_PACKAGE -Destination $directory -WhatIf:$false }
+        if ($args[$args.IndexOf('--name') + 1] -ceq 'packages') { Copy-Item -LiteralPath ($env:RELEASE_PACKAGE -split ';') -Destination $directory -WhatIf:$false }
         else { [System.IO.File]::WriteAllText((Join-Path $directory 'gate-record.json'), $env:RELEASE_RECORD) }
         return
     }
@@ -886,7 +891,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
         $command = Join-Path $root 'commands' 'New-Release.ps1'
         $saved = @{ RELEASE_TESTED = $env:RELEASE_TESTED; RELEASE_RECORD = $env:RELEASE_RECORD; RELEASE_PACKAGE = $env:RELEASE_PACKAGE; RELEASE_FEED = $env:RELEASE_FEED }
         $env:RELEASE_TESTED = $tested
-        $env:RELEASE_PACKAGE = $package
+        $env:RELEASE_PACKAGE = "$package;$symbols"
         $env:RELEASE_FEED = '0.9.0'
         # A refusal is written as its message alone, which the console would wrap to its width and color.
         $release = { (& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version 1.0.0 -Commit $tested -Path '$clone' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1) -join "`n" }
@@ -904,6 +909,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
             }
 
             if ($described -notmatch "What if: .*Push ${tested}:refs/heads/main and refs/tags/v1\.0\.0 in one atomic push") { "the release didn't describe pushing main and the tag at the tested commit: $described" }
+            if ($described -notmatch "holds\s+Record\s+Run 21's record names $tested, 1\.0\.0 and each of the 2 files of the packages the run holds, by digest") { "the record's files weren't counted: $described" }
             if ($described -match $later) { "the release reached for dev's later commit: $described" }
 
             $env:RELEASE_RECORD = & $record ('0' * 64)

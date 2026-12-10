@@ -248,7 +248,10 @@ try {
         }
     }
 
-    $recordDetail = if ($recordProblems.Count -gt 0) { $recordProblems -join '; ' } else { "Run $($run.id)'s record names $Commit, $Version and the $($packages.Count) packages the run holds" }
+    # The record names each file of the packages, a symbols package beside its package included, and each is checked.
+    $recordDetail = if ($recordProblems.Count -gt 0) { $recordProblems -join '; ' }
+    elseif (@($record.packages).Count -eq 0) { "Run $($run.id)'s record names $Commit and $Version, and the run holds no package" }
+    else { "Run $($run.id)'s record names $Commit, $Version and each of the $(@($record.packages).Count) files of the packages the run holds, by digest" }
     $results.Add((New-CheckResult -Check 'Record' -Holds ($recordProblems.Count -eq 0) -Detail $recordDetail))
 
     # A long-term line's patch follows every release of its line; anything else is higher than every release. The
