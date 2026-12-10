@@ -3,8 +3,8 @@
 
 <#
 .SYNOPSIS
-Keeps Dev Workflows' automation in step with the projects' dev-workflows.json files: the App's installations, the
-projects' default branches and rulesets, and the automation repository.
+Keeps Dev Workflows' automation in step with the projects' dev-workflows.json files: the projects' default branches and
+rulesets, and the automation repository, and checks that the App's installations reach the projects.
 
 .DESCRIPTION
 The maintainer runs it, as an owner of each account the App is installed on, from a released checkout. Each run:
@@ -17,10 +17,10 @@ The maintainer runs it, as an owner of each account the App is installed on, fro
 2. Reads the App's installations the maintainer can reach, and in each one's account, every repository but an archived
    one, through gh, with the maintainer's own sign-in, and each repository's dev-workflows.json, as Read-ProjectFile
    does.
-3. Keeps each installation's repositories in step: it adds each repository whose file enables a job the App runs, the
-   watcher or the SDK taker, and removes each repository whose file is gone or enables neither. A repository whose
-   file it can't read is left as it is. An installation on every repository of its account is left as it is, and
-   named.
+3. Checks that each installation reaches the repositories whose files enable a job the App runs, the watcher or the
+   SDK taker. An installation on all repositories reaches them all. GitHub lets no script add a repository to an
+   installation on selected repositories, so each repository such an installation misses fails the run, named with
+   the installation's settings page.
 4. Holds the default branch and the rulesets of each repository whose file names its checks to the definitions,
    through Set-Rulesets.ps1 -Apply, with the App as the SDK taker's where the file enables sdkTaker. The definitions
    are those of the Dev Workflows release the repository's .claude/dev-workflows.json records, from that release's
@@ -381,14 +381,12 @@ try {
             }
 
             $wanted = [ordered]@{}
-            $unread = [System.Collections.Generic.HashSet[long]]::new()
 
             foreach ($candidate in @(Read-Listing -Path $listing | Where-Object { -not $_.archived })) {
                 try {
                     $project = Read-ProjectFile -Repository $candidate.full_name -DefaultBranch $candidate.default_branch
                 }
                 catch {
-                    $null = $unread.Add([long] $candidate.id)
                     $problems.Add($_.Exception.Message)
                     continue
                 }
@@ -406,32 +404,18 @@ try {
                 }
             }
 
+            # An installation on all repositories reaches every project. GitHub refuses a script's add to an installation on
+            # selected repositories, an owner's included, so each project such an installation misses is named.
             if ("$($installation.repository_selection)" -cne 'selected') {
-                Write-Host "The App's installation on $account reaches every repository there, so the command leaves it. Choose Only select repositories in its settings, and the command keeps the selection in step."
                 continue
             }
 
-            $target = "the App's installation on $account"
             $current = @(Read-Listing -Path "user/installations/$($installation.id)/repositories" -Property 'repositories' -AsAppUser)
             $currentIds = @($current | ForEach-Object { [string] $_.id })
+            $settings = if ("$($installation.account.type)" -ceq 'Organization') { "$WebUri/organizations/$account/settings/installations/$($installation.id)" } else { "$WebUri/settings/installations/$($installation.id)" }
 
             foreach ($id in @($wanted.Keys | Where-Object { $currentIds -cnotcontains $_ })) {
-                try {
-                    Invoke-Change -Target $target -Action "Add $($wanted[$id])" -Change { $null = Invoke-AppUserApi -Path "user/installations/$($installation.id)/repositories/$id" -Method PUT }
-                }
-                catch {
-                    $problems.Add("$target couldn't add $($wanted[$id]): $($_.Exception.Message)")
-                }
-            }
-
-            foreach ($candidate in @($current | Where-Object { -not $wanted.Contains([string] $_.id) -and -not $unread.Contains([long] $_.id) })) {
-                try {
-                    Invoke-Change -Target $target -Action "Remove $($candidate.full_name)" -Change { $null = Invoke-AppUserApi -Path "user/installations/$($installation.id)/repositories/$($candidate.id)" -Method DELETE }
-                }
-                catch {
-                    $last = if ($_.Exception.Message -match 'HTTP 422') { ' GitHub keeps at least one repository in an installation on selected repositories, so uninstall the App from the account in its settings, or enable a job in a repository there.' } else { '' }
-                    $problems.Add("$target couldn't remove $($candidate.full_name): $($_.Exception.Message)$last")
-                }
+                $problems.Add("$($wanted[$id]) takes a job of the App, which its installation on $account doesn't reach. GitHub lets no script add a repository to an installation on selected repositories, so choose All repositories, or add $($wanted[$id]), at $settings.")
             }
         }
         catch {

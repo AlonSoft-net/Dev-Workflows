@@ -345,8 +345,8 @@ record of the instructions the [install command](#installing-them) wrote.
 - **The file is read whole,** and a file with any part wrong is refused: a property it doesn't take, a setting of the
   wrong type, a period without its unit. The run that reads a refused file fails, naming the repository and what's
   wrong.
-- **Committing the file is all a project does to join.** The setup command's next run enrolls it, and deleting the
-  file, or a job in it, opts the project out.
+- **Committing the file is all a project does to join.** Each job reads it on its next run, and the setup command's
+  next run holds the rulesets it names. Deleting the file, or a job in it, opts the project out.
 
 ### The App
 
@@ -355,8 +355,10 @@ The jobs act through one GitHub App, which the maintainer creates and installs b
 1. **Create the App,** owned by AlonSoft-net, with no webhook, installable on any account, with these repository
    permissions: Actions, read; Contents, read and write; Issues, read and write; Metadata, read. Enable Device Flow in
    its settings, which the setup command signs in through.
-2. **Install it** on each account whose repositories take a job, on selected repositories. GitHub asks for one; any
-   will do, since the setup command keeps the selection in step from then on.
+2. **Install it** on each account whose repositories take a job, on all repositories, so it reaches each new project
+   as its file lands. Each job acts only on the repositories whose files turn it on. GitHub lets no script add a
+   repository to an installation on selected repositories, an owner's included, so such an installation takes each
+   project by hand in its settings.
 3. **Generate a private key** in its settings, for the setup command's first run to store.
 
 Each job asks the App's installation on an account for the narrowest token its work needs:
@@ -383,9 +385,9 @@ Each run:
    runs refresh it.
 2. **Reads every repository** of each account the App is installed on, except an archived one, and its
    `dev-workflows.json`.
-3. **Keeps each installation's repositories in step:** it adds a repository whose file turns on the watcher or the SDK
-   taker, and removes one whose file is gone or turns neither on. It leaves a repository whose file it can't read as
-   it is, and an installation on every repository of its account.
+3. **Checks that each installation reaches its projects:** an installation on all repositories reaches every one, and
+   each repository whose file turns on the watcher or the SDK taker that an installation on selected repositories
+   misses fails the run, named with the installation's settings page.
 4. **Holds the default branch and the rulesets** of each repository whose file names its checks, through the
    rulesets command with `-Apply`, with the App as the SDK taker's where the file turns the taker on. The definitions
    are those of the Dev Workflows release the repository's `.claude/dev-workflows.json` records, from that release's
@@ -407,7 +409,7 @@ Each run:
 - **A fix to the watcher or the taker goes live** when the command runs with `-Commit` naming the fix's commit on
   GitHub, which moves the automation repository's pin: no release, and nothing in any project. The daily run keeps the
   pin, and moving it deploys the automation, which waits for the maintainer's word.
-- **It changes repository settings,** the App's selection, the default branch and the rulesets, so a session runs it
+- **It changes repository settings,** the default branch and the rulesets, so a session runs it
   only on the maintainer's word, as [Permissions](docs/permissions.md#after-asking-the-maintainer) sets out.
 
 The scripts take their tokens and settings as input, and GitHub's own parts are in this command and the workflow

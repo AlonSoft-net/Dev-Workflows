@@ -1100,7 +1100,7 @@ jobs:
         if (-not ($paths -ccontains 'repos/sample-org/no-dev')) { 'the default branch wasn''t read from GitHub where it wasn''t given' }
     }
 
-    'the setup command keeps the App''s installations, the rulesets and the automation repository in step with the projects'' files, goes on past each step GitHub refuses, and a run with nothing to change changes nothing' = {
+    'the setup command keeps the rulesets and the automation repository in step with the projects'' files, names each project an installation on selected repositories misses, goes on past each step GitHub refuses, and a run with nothing to change changes nothing' = {
         # GitHub as a PowerShell of its own reads it: gh and the sign-in endpoints answer from the state in the file
         # SYNC_STATE names, keep what each write changes there, and record each call there, so each run of the command
         # sees what the runs before it changed. A call with a token other than the App's latest refuses.
@@ -1157,14 +1157,6 @@ function global:gh {
         }
         '^GET user/installations/(\d+)/repositories$' {
             if ($asApp) { $held = @($state.installed[$Matches[1]]); $answer = @{ total_count = $held.Count; repositories = @(if ($firstPage) { $all | Where-Object { $held -contains $_.id } }) } }
-            break
-        }
-        '^PUT user/installations/(\d+)/repositories/(\d+)$' { if ($asApp) { $state.installed[$Matches[1]] = @($state.installed[$Matches[1]]) + [long] $Matches[2]; $answer = '' }; break }
-        '^DELETE user/installations/(\d+)/repositories/(\d+)$' {
-            if ($asApp) {
-                $left = @($state.installed[$Matches[1]] | Where-Object { $_ -ne [long] $Matches[2] })
-                if ($left.Count -eq 0) { $status = 422 } else { $state.installed[$Matches[1]] = $left; $answer = '' }
-            }
             break
         }
         '^GET repos/([^/]+/[^/]+)/branches/main$' { $answer = @{ name = 'main' }; break }
@@ -1255,7 +1247,7 @@ function global:Invoke-RestMethod {
         $pinnedGate['conditions']['ref_name']['include'] = @($pinnedGate['conditions']['ref_name']['include']) + 'refs/heads/marker/*'
         [System.IO.File]::WriteAllText((Join-Path $pinnedRulesets 'gate.json'), ($pinnedGate | ConvertTo-Json -Depth 20))
         $repository = { param([long] $Id, [string] $Name, [string] $Owner = 'sample-org', [switch] $Archived, [string] $DefaultBranch = 'main') @{ id = $Id; full_name = "$Owner/$Name"; name = $Name; default_branch = $DefaultBranch; archived = [bool] $Archived; owner = @{ login = $Owner } } }
-        $refused = @('GET orgs/third-org/repos', 'GET repos/sample-org/Broken.App', 'PUT user/installations/11/repositories/14')
+        $refused = @('GET orgs/third-org/repos', 'GET repos/sample-org/Broken.App')
         $state = @{
             installations = @(
                 @{ id = 15; app_id = 77; account = @{ login = 'third-org'; type = 'Organization' }; repository_selection = 'selected'; suspended_at = $null }
@@ -1264,7 +1256,7 @@ function global:Invoke-RestMethod {
             )
             installed     = @{ '11' = @(1, 2, 3) }
             repositories  = @{
-                'sample-org' = @((& $repository 1 'Kept.App'), (& $repository 2 'Dropped.App'), (& $repository 3 'Unread.App'), (& $repository 14 'Refused.App'), (& $repository 4 'New.App'), (& $repository 5 'Bare.App'), (& $repository 13 'Broken.App'), (& $repository 6 'Ruled.App' -DefaultBranch 'trunk'), (& $repository 7 'Old.App' -Archived), (& $repository 9 'Pinned.App'), (& $repository 10 'Stale.App'))
+                'sample-org' = @((& $repository 1 'Kept.App'), (& $repository 2 'Dropped.App'), (& $repository 3 'Unread.App'), (& $repository 4 'New.App'), (& $repository 5 'Bare.App'), (& $repository 13 'Broken.App'), (& $repository 6 'Ruled.App' -DefaultBranch 'trunk'), (& $repository 7 'Old.App' -Archived), (& $repository 9 'Pinned.App'), (& $repository 10 'Stale.App'))
                 'other-org'  = @((& $repository 8 'Wide.App' -Owner 'other-org'))
             }
             branches      = @('sample-org/Kept.App', 'sample-org/Dropped.App', 'sample-org/Unread.App', 'sample-org/New.App', 'other-org/Wide.App')
@@ -1272,7 +1264,6 @@ function global:Invoke-RestMethod {
                 'sample-org/Kept.App@dev'     = '{ "watcher": {} }'
                 'sample-org/Unread.App@dev'   = '{ "watcher": { "period": "1d" } }'
                 'sample-org/New.App@dev'      = '{ "watcher": {} }'
-                'sample-org/Refused.App@main' = '{ "watcher": {} }'
                 'sample-org/Broken.App@main'  = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
                 'sample-org/Ruled.App@trunk'  = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
                 'sample-org/Ruled.App@main'   = '{ "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
@@ -1283,9 +1274,8 @@ function global:Invoke-RestMethod {
             }
             # The Dev Workflows release each repository's .claude/dev-workflows.json records.
             releases      = @{ 'sample-org/Pinned.App@main' = '{ "release": "9.9.9", "files": {} }'; 'sample-org/Stale.App@main' = '{ "release": "0.0.1", "files": {} }' }
-            # The calls GitHub refuses: listing the first installation's account, adding a repository to the next
-            # installation, and reading a repository the rulesets command holds. The run records each as a problem and goes
-            # on to the steps after it.
+            # The calls GitHub refuses: listing the first installation's account, and reading a repository the rulesets
+            # command holds. The run records each as a problem and goes on to the steps after it.
             refused       = $refused
             rulesets      = @{}
             nextRuleset   = 900
@@ -1357,7 +1347,7 @@ function global:Invoke-RestMethod {
         $unread = "Failed: sample-org/Unread.App's dev-workflows.json gives watcher period, where it takes schedules and minutesBudget."
         $stale = "Failed: sample-org/Stale.App follows Dev Workflows 0.0.1, whose checkout $(Join-Path $devWorkflowsHome 'v0.0.1') isn't on this machine, so its default branch and rulesets were left as they are. Install that release there, as the README's Dev Workflows home section says."
         $unlisted = "Failed: The App's installation on third-org couldn't be kept in step: gh api GET orgs/third-org/repos?type=all&per_page=100&page=1 failed: gh: the stand-in refused GET orgs/third-org/repos?type=all&per_page=100&page=1 (HTTP 403)"
-        $refusedAdd = "Failed: the App's installation on sample-org couldn't add sample-org/Refused.App: gh api PUT user/installations/11/repositories/14 failed: gh: the stand-in refused PUT user/installations/11/repositories/14 (HTTP 403)"
+        $missing = "Failed: sample-org/New.App takes a job of the App, which its installation on sample-org doesn't reach. GitHub lets no script add a repository to an installation on selected repositories, so choose All repositories, or add sample-org/New.App, at https://web.example/organizations/sample-org/settings/installations/11."
         $broken = "Failed: sample-org/Broken.App's default branch and rulesets couldn't be held: gh api GET repos/sample-org/Broken.App failed: gh: the stand-in refused GET repos/sample-org/Broken.App (HTTP 403)"
         $failedLines = { param($Run) @($Run.Text -split "`n" | Where-Object { $_ -like 'Failed: *' }) -join ' | ' }
         $gateOf = { param($State, $Name) $made = @($State.rulesets[$Name]) | Where-Object { $_ -and $_.body.name -ceq 'Gate' } | Select-Object -First 1; if ($made) { @($made.body.conditions.ref_name.include | Sort-Object) -join ', ' } }
@@ -1366,19 +1356,19 @@ function global:Invoke-RestMethod {
         if ($described.Writes.Count -gt 0) { "the described run wrote: $($described.Writes -join ', ')" }
         if (-not $described.Text.Contains('Sign in to the App as the maintainer: open https://github.com/login/device and enter the code ABCD-1234.')) { "the described run didn't show the sign-in's code: $($described.Text)" }
         if (-not $described.Text.Contains("GitHub's sign-in at login/oauth/access_token answered 503 (Service Unavailable). The command asks again while the code lasts.")) { "the described run didn't wait past GitHub's unavailable sign-in, naming it: $($described.Text)" }
-        foreach ($action in 'Add sample-org/New.App', 'Remove sample-org/Dropped.App', 'Write .github/workflows/take-sdk.yml', 'Write .github/workflows/watch-ci.yml', 'Create the variable APP_CLIENT_ID', 'Set the secret APP_PRIVATE_KEY', 'Switch it from trunk to main') {
+        foreach ($action in 'Write .github/workflows/take-sdk.yml', 'Write .github/workflows/watch-ci.yml', 'Create the variable APP_CLIENT_ID', 'Set the secret APP_PRIVATE_KEY', 'Switch it from trunk to main') {
             if (-not $described.Text.Contains($action)) { "the described run didn't describe '$action': $($described.Text)" }
         }
-        if ((& $failedLines $described) -cne "$unlisted | $unread | $broken | $stale") { "the described run failed for more than the account it couldn't list, the file it couldn't read, the repository it couldn't read and the release missing from the home: $(& $failedLines $described)" }
+        if ((& $failedLines $described) -cne "$unlisted | $unread | $missing | $broken | $stale") { "the described run failed for more than the account it couldn't list, the file it couldn't read, the project the installation misses, the repository it couldn't read and the release missing from the home: $(& $failedLines $described)" }
         if ($IsWindows -and -not $described.Text.Contains('Register a daily run at 06:30')) { "the described run didn't describe registering the daily run: $($described.Text)" }
         if (-not $keptAfterDescribed -or -not $keyAfterDescribed -or $recordAfterDescribed) { "after the described run, the sign-in was kept: $keptAfterDescribed, the key was kept: $keyAfterDescribed, a record was written: $recordAfterDescribed" }
 
-        # The applied run refreshes the kept sign-in, enrolls and removes as the files say, and sets the rest up.
-        # Each refused step is named, and the run goes on: sample-org's installation is kept after third-org's, New.App is
-        # added after Refused.App, and Ruled.App and Pinned.App are held after Broken.App.
-        if ($applied.Code -ne 1 -or (& $failedLines $applied) -cne "$unlisted | $unread | $refusedAdd | $broken | $stale") { "the applied run didn't fail on the file it couldn't read, the refused steps and the release missing from the home alone, ending with $($applied.Code): $(& $failedLines $applied)" }
+        # The applied run refreshes the kept sign-in, names the project the installation on selected repositories misses,
+        # and sets the rest up. Each refused step is named, and the run goes on: sample-org's installation is read after
+        # third-org's, and Ruled.App and Pinned.App are held after Broken.App.
+        if ($applied.Code -ne 1 -or (& $failedLines $applied) -cne "$unlisted | $unread | $missing | $broken | $stale") { "the applied run didn't fail on the file it couldn't read, the project the installation misses, the refused steps and the release missing from the home alone, ending with $($applied.Code): $(& $failedLines $applied)" }
         if (@($applied.Calls | Where-Object { $_ -like 'SIGN-IN * https://web.example/login/device/code*' }).Count -gt 0) { 'the applied run signed in afresh where it kept a sign-in' }
-        if ((@($afterApplied.installed['11'] | Sort-Object) -join ',') -cne '1,3,4') { "the installation holds $(@($afterApplied.installed['11'] | Sort-Object) -join ','), where it should hold the repositories enabling a job of the App and the one whose file wasn't read" }
+        if (@($described.Calls + $applied.Calls + $again.Calls | Where-Object { $_ -match '^(PUT|DELETE) user/installations' }).Count -gt 0) { "a run changed an installation's repositories: $(@($described.Calls + $applied.Calls + $again.Calls | Where-Object { $_ -match '^(PUT|DELETE) user/installations' }) -join ', ')" }
         if (@($afterApplied.rulesets['sample-org/Ruled.App']).Count -ne 6) { "$(@($afterApplied.rulesets['sample-org/Ruled.App']).Count) rulesets were made for the repository whose file names its checks" }
         if ((@($afterApplied.rulesets.Keys | Sort-Object) -join ', ') -cne 'sample-org/Pinned.App, sample-org/Ruled.App') { "rulesets were made for $(@($afterApplied.rulesets.Keys) -join ', ')" }
 
@@ -1397,11 +1387,12 @@ function global:Invoke-RestMethod {
         if ($afterApplied.variables['APP_CLIENT_ID'] -cne 'Iv-sample') { "APP_CLIENT_ID holds '$($afterApplied.variables['APP_CLIENT_ID'])'" }
         if ($afterApplied.secrets['APP_PRIVATE_KEY'].Trim() -cne $pem.Trim()) { 'APP_PRIVATE_KEY doesn''t hold the App''s key' }
         if (Test-Path -LiteralPath $keyPath) { 'the key''s file was kept after it was stored' }
-        if (-not $applied.Text.Contains("The App's installation on other-org reaches every repository there, so the command leaves it.")) { "an installation on every repository wasn't named: $($applied.Text)" }
+        if (@($applied.Calls | Where-Object { $_ -like '* user/installations/12/*' }).Count -gt 0) { "the installation on all repositories was read or changed: $(@($applied.Calls | Where-Object { $_ -like '* user/installations/12/*' }) -join ', ')" }
+        if (@($applied.Calls | Where-Object { $_ -like 'GET repos/other-org/Wide.App/contents/dev-workflows.json*' }).Count -eq 0) { 'the files of the installation on all repositories weren''t read' }
         if (@($applied.Calls | Where-Object { $_ -match 'Old\.App' }).Count -gt 0) { 'the archived repository was read' }
         if (@($applied.Calls | Where-Object { ($_ -match '^\w+ user/installations') -xor ($_ -like '* as the App') }).Count -gt 0) { "a call took the wrong sign-in: $(@($applied.Calls | Where-Object { ($_ -match '^\w+ user/installations') -xor ($_ -like '* as the App') }) -join ', ')" }
         if ($null -eq $appliedRecord) { "the applied run wrote no record: $($applied.Text)" }
-        elseif ($appliedRecord.passed -or @($appliedRecord.changes).Count -ne 19 -or @($appliedRecord.problems).Count -ne 5) { "the applied run's record read as $($appliedRecord | ConvertTo-Json -Compress)" }
+        elseif ($appliedRecord.passed -or @($appliedRecord.changes).Count -ne 17 -or @($appliedRecord.problems).Count -ne 5) { "the applied run's record read as $($appliedRecord | ConvertTo-Json -Compress)" }
         elseif (@($appliedRecord.changes) -cnotcontains "sample-org/Ruled.App's default branch switched from trunk to main") { "the applied run didn't record switching the default branch: $($appliedRecord.changes -join ' | ')" }
         $ruledDefault = (@($afterApplied.repositories['sample-org']) | Where-Object { $_.name -ceq 'Ruled.App' }).default_branch
         if ($ruledDefault -cne 'main') { "the repository whose file names its checks kept $ruledDefault as its default branch" }

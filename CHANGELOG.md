@@ -17,13 +17,13 @@ is cut, and reads *Unreleased* until then.
   platform, as it's stored. On Windows it wrote the file's lines with CRLF until now, and Git warned as it staged
   the file.
 - The [CI watcher](README.md#the-ci-watcher) and the [SDK taker](README.md#the-sdk-taker) run in the maintainer's
-  private automation repository, through one GitHub App, and a project takes each in its
-  [`dev-workflows.json`](README.md#a-projects-dev-workflowsjson) at its repository's root. A project that takes SDK
+  private automation repository, through one GitHub App installed on all of each account's repositories, and a project
+  takes each in its [`dev-workflows.json`](README.md#a-projects-dev-workflowsjson) at its repository's root. A project that takes SDK
   patches replaces `.github/sdk-taker.json` on `dev` with `{ "sdkTaker": {} }` in `dev-workflows.json`, and a watched
   project adds `watcher`, with the scheduled workflows and the minutes budget the watch list held until now.
-- The [setup command](README.md#the-setup-command) keeps the App's installations, the default branch and the
-  rulesets of each project whose file names its checks, and the automation repository's workflows and settings in
-  step with the projects' files. It signs in to the App as the maintainer through GitHub's device flow, runs daily
+- The [setup command](README.md#the-setup-command) keeps the default branch and the rulesets of each project whose
+  file names its checks, and the automation repository's workflows and settings, in step with the projects' files,
+  and names each project an installation on selected repositories misses. It signs in to the App as the maintainer through GitHub's device flow, runs daily
   once registered, and moves the automation's pin when given a commit, so a fix to the automation goes live without a
   release. It holds each project to the rulesets of the Dev Workflows release the project's
   `.claude/dev-workflows.json` records.

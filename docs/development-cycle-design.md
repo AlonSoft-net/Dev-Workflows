@@ -82,10 +82,10 @@ Two scheduled jobs keep projects current and watched: the [SDK taker](../README.
 - **A project states the jobs it takes in a file of its own,** `dev-workflows.json` at its repository's root, read
   from `dev`. It's the one place a project's part in the automation is stated, so joining takes one commit in the
   project and no visit to the host's settings.
-- **The setup command derives every other setting from the files:** the App's selected repositories, the default
-  branch and the rulesets of a repository whose file names its checks, held to the definitions of the Dev Workflows
-  release the repository follows, and the automation repository's workflows, variable and key. An owner runs it,
-  daily, on the owner's machine, since adding a repository to an installation takes an owner's own sign-in to the App.
+- **The setup command derives every other setting from the files:** the default branch and the rulesets of a
+  repository whose file names its checks, held to the definitions of the Dev Workflows release the repository follows,
+  and the automation repository's workflows, variable and key. An owner runs it, daily, on the owner's machine, since
+  holding a repository's rulesets takes an owner's rights.
 - **A run that finds everything in step changes nothing.** A file it can't read leaves its repository as it is, and
   fails the run. Any other step that fails is named, fails the run, and the run goes on to the next step.
 - **The host's own parts sit in the setup command and the workflow templates.** A move to another host replaces those,
@@ -93,8 +93,9 @@ Two scheduled jobs keep projects current and watched: the [SDK taker](../README.
 
 ### One GitHub App
 
-Both jobs use the SDK taker's App. It's installed on selected repositories, and the setup command keeps the selection
-to the repositories whose files take a job of the App. Each job asks for the narrowest token its work needs:
+Both jobs use the SDK taker's App. It's installed on all of each account's repositories, so it reaches each new project
+as its file lands, since GitHub lets no script add a repository to an installation on selected repositories. Each job
+acts only on the repositories whose files take it, and asks for the narrowest token its work needs:
 
 | Job | Token |
 | --- | --- |
