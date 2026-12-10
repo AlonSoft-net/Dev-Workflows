@@ -1,6 +1,6 @@
 name: Release
 
-# The release check on every release tag's push. Versioning publishes no package, so the check is the whole release,
+# The release check on every release tag's push. Dev-Workflows publishes no package, so the check is the whole release,
 # and it runs the actions the tagged commit holds.
 on:
   push:
