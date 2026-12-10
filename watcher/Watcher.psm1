@@ -4,97 +4,56 @@
 Set-StrictMode -Version Latest
 
 $failedConclusions = 'failure', 'startup_failure', 'timed_out'
-$entryProperties = 'repository', 'schedules', 'minutesBudget'
-$scheduleProperties = 'workflow', 'period'
+Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1')
 
-# The repositories the watcher reads, from the watch list's JSON file: an object whose repositories list each as
-# owner/name, with its scheduled workflows, each a workflow file and its period in minutes, hours or days, as
-# {"workflow": "ci.yml", "period": "6h"}, and its monthly budget of CI minutes as minutesBudget. A file it can't read is
-# refused by its path, and an entry by its number alone, so the refusal never names a repository.
-function Read-WatchList {
-    param([Parameter(Mandatory)] [string] $Path)
+# The repositories the watcher reads: each repository of the owner that the App's installation reaches through the
+# token in GH_TOKEN, unless it's archived, whose dev-workflows.json enables the watcher, as Read-ProjectFile reads it, as
+# Repositories, and how many files couldn't be read, as UnreadCount. Each repository is numbered by its place in the
+# installation's list. It masks the name of every repository the installation reaches before it prints anything, and
+# names a repository whose file it can't read by its number alone, with what went wrong.
+function Get-WatchedRepository {
+    param([Parameter(Mandatory)] [string] $Owner)
 
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        throw "The watch list $Path doesn't exist."
+    $reached = @(Read-WatchPage -Path 'installation/repositories' -Property 'repositories' | Where-Object { $null -ne $_ })
+
+    foreach ($repository in $reached) {
+        Write-Host "::add-mask::$($repository.full_name)"
+        Write-Host "::add-mask::$($repository.name)"
     }
 
-    try {
-        $list = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
+    $watched = [System.Collections.Generic.List[object]]::new()
+    $unreadCount = 0
+
+    for ($index = 0; $index -lt $reached.Count; $index++) {
+        $repository = $reached[$index]
+
+        if ("$($repository.owner.login)" -ine $Owner -or $repository.archived) {
+            continue
+        }
+
+        try {
+            $project = Read-ProjectFile -Repository $repository.full_name -DefaultBranch $repository.default_branch
+        }
+        catch {
+            $unreadCount++
+            $message = $_.Exception.Message.Replace($repository.full_name, '<repository>').Replace($repository.name, '<repository>')
+            Write-Host "Repository $($index + 1) of the installation couldn't be read: $message"
+            continue
+        }
+
+        if ($null -ne $project -and $null -ne $project.Watcher) {
+            $watched.Add([pscustomobject]@{
+                    Number        = $index + 1
+                    Repository    = $project.Repository
+                    Owner         = $project.Owner
+                    Name          = $project.Name
+                    Schedules     = @($project.Watcher.Schedules)
+                    MinutesBudget = $project.Watcher.MinutesBudget
+                })
+        }
     }
-    catch {
-        throw "The watch list $Path isn't JSON."
-    }
 
-    if ($list -isnot [System.Collections.IDictionary] -or @($list.Keys | Where-Object { $_ -cne 'repositories' }).Count -gt 0 -or $list['repositories'] -isnot [System.Collections.IList]) {
-        throw "The watch list $Path isn't an object holding the list repositories alone."
-    }
-
-    $number = 0
-    $read = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-
-    foreach ($entry in $list['repositories']) {
-        $number++
-
-        if ($entry -isnot [System.Collections.IDictionary]) {
-            throw "Entry $number of the watch list isn't an object."
-        }
-
-        $unknown = @($entry.Keys | Where-Object { $_ -cnotin $entryProperties })
-
-        if ($unknown.Count -gt 0) {
-            throw "Entry $number of the watch list holds $($unknown -join ', '), where it takes repository, schedules and minutesBudget."
-        }
-
-        if ($entry['repository'] -isnot [string] -or $entry['repository'] -notmatch '^([\w.-]+)/([\w.-]+)$') {
-            throw "Entry $number of the watch list doesn't name its repository as owner/name."
-        }
-
-        $owner = $Matches[1]
-        $name = $Matches[2]
-
-        if (-not $read.Add($entry['repository'])) {
-            throw "Entry $number of the watch list names a repository an earlier entry names."
-        }
-
-        $budget = $null
-
-        if ($entry.Contains('minutesBudget')) {
-            if (($entry['minutesBudget'] -isnot [long] -and $entry['minutesBudget'] -isnot [int]) -or $entry['minutesBudget'] -lt 1) {
-                throw "Entry $number of the watch list gives a minutesBudget that isn't a count of minutes."
-            }
-
-            $budget = [int] $entry['minutesBudget']
-        }
-
-        $listed = @()
-
-        if ($entry.Contains('schedules')) {
-            if ($entry['schedules'] -isnot [System.Collections.IList]) {
-                throw "Entry $number of the watch list gives schedules that aren't a list."
-            }
-
-            $listed = $entry['schedules']
-        }
-
-        $schedules = foreach ($schedule in $listed) {
-            if ($schedule -isnot [System.Collections.IDictionary] -or @($schedule.Keys | Where-Object { $_ -cnotin $scheduleProperties }).Count -gt 0 -or
-                $schedule['workflow'] -isnot [string] -or $schedule['workflow'] -notmatch '^[\w.-]+\.ya?ml$' -or
-                $schedule['period'] -isnot [string] -or $schedule['period'] -notmatch '^([1-9]\d*)([mhd])$') {
-                throw "Entry $number of the watch list names a schedule that isn't a workflow file and its period, as {`"workflow`": `"ci.yml`", `"period`": `"6h`"}."
-            }
-
-            $count = [int] $Matches[1]
-            $period = switch -CaseSensitive ($Matches[2]) {
-                'm' { [timespan]::FromMinutes($count) }
-                'h' { [timespan]::FromHours($count) }
-                'd' { [timespan]::FromDays($count) }
-            }
-
-            [pscustomobject]@{ Workflow = $schedule['workflow']; Period = $period }
-        }
-
-        [pscustomobject]@{ Number = $number; Repository = $entry['repository']; Owner = $owner; Name = $name; Schedules = @($schedules); MinutesBudget = $budget }
-    }
+    [pscustomobject]@{ Repositories = @($watched); UnreadCount = $unreadCount }
 }
 
 # The runs that need a look: of each workflow on each branch, the latest run that finished, where it failed, timed out
@@ -402,6 +361,6 @@ function Test-IncidentReported {
     $found.total_count -gt 0
 }
 
-Export-ModuleMember -Function Read-WatchList, Find-FailedRun, Find-LastSuccess, ConvertTo-IncidentToken, New-RunFinding,
+Export-ModuleMember -Function Get-WatchedRepository, Find-FailedRun, Find-LastSuccess, ConvertTo-IncidentToken, New-RunFinding,
     Test-ScheduleOverdue, Test-FirstRunOfDay, New-OverdueFinding, Get-BillableMinute, New-BudgetFinding, Format-WatchReport,
     Format-WatchSummary, Invoke-WatchApi, Read-WatchPage, Read-WindowRun, Read-LastSuccess, Test-IncidentReported

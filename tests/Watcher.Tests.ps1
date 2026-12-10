@@ -58,14 +58,28 @@ function New-Job {
     [pscustomobject]@{ name = $Name; status = 'completed'; conclusion = $Conclusion; started_at = $null; completed_at = $null; labels = @('ubuntu-24.04') }
 }
 
-# Writes a watch list of the entries given into the case's folder, and returns its path.
-function New-WatchListFile {
-    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entries, [string] $Text)
+# A repository as the installation's list gives it.
+function New-Repository {
+    param([Parameter(Mandatory)] [string] $FullName, [string] $DefaultBranch = 'main', [switch] $Archived)
 
-    $path = Join-Path $scratch "watch-list-$([guid]::NewGuid().ToString('N')).json"
-    $content = if ($PSBoundParameters.ContainsKey('Text')) { $Text } else { @{ repositories = @($Entries) } | ConvertTo-Json -Depth 6 }
-    [System.IO.File]::WriteAllText($path, $content)
-    $path
+    $owner, $name = $FullName.Split('/')
+    [pscustomobject]@{ full_name = $FullName; name = $name; owner = [pscustomobject]@{ login = $owner }; default_branch = $DefaultBranch; archived = [bool] $Archived }
+}
+
+# Puts a repository in the installation's list of the GitHub $global:Fake holds, with dev-workflows.json holding the text
+# given on the branch named, and dev where the branch is dev.
+function Add-FakeRepository {
+    param([Parameter(Mandatory)] [string] $FullName, [string] $Text, [string] $Branch = 'dev', [switch] $Archived)
+
+    $global:Fake.Installed += New-Repository -FullName $FullName -Archived:$Archived
+
+    if ($Branch -ceq 'dev') {
+        $global:Fake.DevBranches += $FullName
+    }
+
+    if ($PSBoundParameters.ContainsKey('Text')) {
+        $global:Fake.Files["$FullName@$Branch"] = $Text
+    }
 }
 
 # The created filter of a runs list, as GitHub reads it, applied to a run's start.
@@ -97,15 +111,36 @@ function Use-FakeGitHub {
     function global:gh {
         $global:LASTEXITCODE = 0
         $fake = $global:Fake
-        $method = $args[2]
-        $path = $args[3]
+        $method = 'GET'
+        $path = $null
         $query = @{}
 
-        for ($index = 4; $index -lt $args.Count; $index++) {
-            if ("$($args[$index])" -ceq '-f') {
+        # Both shapes of call: gh api -X GET <path> -f key=value, and gh api <path>?key=value.
+        for ($index = 1; $index -lt $args.Count; $index++) {
+            $argument = "$($args[$index])"
+
+            if ($argument -ceq '-X') {
+                $method = "$($args[$index + 1])"
+                $index++
+            }
+            elseif ($argument -ceq '-f') {
                 $pair = "$($args[$index + 1])"
                 $query[$pair.Substring(0, $pair.IndexOf('='))] = $pair.Substring($pair.IndexOf('=') + 1)
                 $index++
+            }
+            elseif ($argument -ceq '--input') {
+                $index++
+            }
+            elseif ($null -eq $path) {
+                $path = $argument
+            }
+        }
+
+        if ($path -match '^([^?]*)\?(.*)$') {
+            $path = $Matches[1]
+
+            foreach ($pair in $Matches[2] -split '&') {
+                $query[$pair.Substring(0, $pair.IndexOf('='))] = [uri]::UnescapeDataString($pair.Substring($pair.IndexOf('=') + 1))
             }
         }
 
@@ -119,6 +154,25 @@ function Use-FakeGitHub {
         $byCreated = { param($Runs) @($Runs | Sort-Object -Property { [datetimeoffset] $_.created_at } -Descending) }
 
         switch -Regex ($path) {
+            '^installation/repositories$' {
+                return @{ total_count = @($fake.Installed).Count; repositories = @(Select-Page -Items @($fake.Installed) -Query $query) } | ConvertTo-Json -Depth 6 -Compress
+            }
+            '^repos/([^/]+/[^/]+)/branches/dev$' {
+                if ($fake.DevBranches -contains $Matches[1]) { return '{"name":"dev"}' }
+                $global:LASTEXITCODE = 1
+                return 'gh: Branch not found (HTTP 404)'
+            }
+            '^repos/([^/]+/[^/]+)/contents/dev-workflows\.json$' {
+                $key = "$($Matches[1])@$($query['ref'])"
+
+                if ($fake.Files.ContainsKey($key)) {
+                    $content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($fake.Files[$key]))
+                    return @{ type = 'file'; path = 'dev-workflows.json'; content = $content } | ConvertTo-Json -Compress
+                }
+
+                $global:LASTEXITCODE = 1
+                return 'gh: Not Found (HTTP 404)'
+            }
             '^repos/[^/]+/[^/]+/actions/runs$' {
                 $runs = @(& $byCreated @($fake.Runs | Where-Object { Test-CreatedFilter -Filter $query['created'] -CreatedAt $_.created_at }))
                 return @{ total_count = $runs.Count; workflow_runs = @(Select-Page -Items $runs -Query $query) } | ConvertTo-Json -Depth 6 -Compress
@@ -169,9 +223,13 @@ function Use-FakeGitHub {
     }
 }
 
-# A GitHub of one repository with nothing in it, which a case fills.
+# A GitHub of one repository with nothing in it, which a case fills: its runs, scheduled runs, jobs, issues and labels,
+# and the repositories the App's installation reaches, their dev branches and their dev-workflows.json files.
 function New-FakeGitHub {
     $global:Fake = [pscustomobject]@{
+        Installed   = @()
+        DevBranches = @()
+        Files       = @{}
         Repository = $repository
         Runs       = @()
         Earlier    = @()
@@ -185,19 +243,31 @@ function New-FakeGitHub {
     }
 }
 
-# Runs the watcher for sample-org against the stand-in for gh, with the watch list's entries and the arguments given:
-# its log, its exit code, and the calls it made.
+# Runs the watcher for sample-org against the stand-in for gh, with the arguments given and the entries' repositories in
+# the installation's list, each with dev, whose dev-workflows.json enables the watcher with the entry's schedules and
+# minutesBudget: its log, its exit code, and the calls it made.
 function Invoke-Watcher {
     param([object[]] $Entries = @(@{ repository = $repository }), [hashtable] $Arguments = @{}, [string] $Token = 'a-token')
 
-    $list = New-WatchListFile -Entries $Entries
+    foreach ($entry in $Entries) {
+        $settings = [ordered]@{}
+
+        foreach ($setting in 'schedules', 'minutesBudget') {
+            if ($entry.ContainsKey($setting)) {
+                $settings[$setting] = $entry[$setting]
+            }
+        }
+
+        Add-FakeRepository -FullName $entry.repository -Text (@{ watcher = $settings } | ConvertTo-Json -Depth 6)
+    }
+
     $saved = @{ WATCH_TOKEN = $env:WATCH_TOKEN; GH_TOKEN = $env:GH_TOKEN }
     $env:WATCH_TOKEN = $Token
     Use-FakeGitHub
 
     try {
         $global:LASTEXITCODE = 0
-        $log = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' -WatchList $list -Now $now @Arguments *>&1 | ForEach-Object { "$_" })
+        $log = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' -Now $now @Arguments *>&1 | ForEach-Object { "$_" })
         $code = $global:LASTEXITCODE
     }
     finally {
@@ -226,47 +296,41 @@ function Get-RunToken {
 }
 
 $cases = [ordered]@{
-    'a watch list is read from its JSON file, and an entry it can''t read is refused by its number alone' = {
-        $path = New-WatchListFile -Entries @(
-            @{ repository = 'sample-org/Sample.App' }
-            @{ repository = 'other-org/Hidden.App'; schedules = @(@{ workflow = 'ci.yml'; period = '6h' }, @{ workflow = 'nightly.yaml'; period = '1d' }); minutesBudget = 3000 }
-        )
-        $entries = @(Read-WatchList -Path $path)
+    'the watcher reads each repository of its owner the installation reaches whose dev-workflows.json enables it, and one whose file it can''t read by its number alone' = {
+        New-FakeGitHub
+        Add-FakeRepository -FullName 'sample-org/OnDev.App' -Text '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "6h" }, { "workflow": "nightly.yaml", "period": "1d" }], "minutesBudget": 3000 } }'
+        Add-FakeRepository -FullName 'sample-org/OnMain.App' -Branch 'main' -Text '{ "watcher": {} }'
+        Add-FakeRepository -FullName 'sample-org/Taker.App' -Text '{ "sdkTaker": {} }'
+        Add-FakeRepository -FullName 'sample-org/Bare.App'
+        Add-FakeRepository -FullName 'sample-org/Archived.App' -Archived -Text '{ "watcher": {} }'
+        Add-FakeRepository -FullName 'sample-org/Broken.App' -Text '{ "watcher": { "period": "1d" } }'
+        Add-FakeRepository -FullName 'other-org/Elsewhere.App' -Text '{ "watcher": {} }'
+        $saved = $env:GH_TOKEN
+        $env:GH_TOKEN = 'a-token'
+        Use-FakeGitHub
 
-        if ($entries.Count -ne 2) { "$($entries.Count) entries were read" }
-        elseif ($entries[1].Owner -cne 'other-org' -or $entries[1].Name -cne 'Hidden.App' -or $entries[1].Number -ne 2) { 'an entry''s owner, name and number weren''t read' }
-        elseif ($entries[1].MinutesBudget -ne 3000 -or $null -ne $entries[0].MinutesBudget) { 'an entry''s budget wasn''t read' }
-        elseif ($entries[1].Schedules.Count -ne 2 -or $entries[1].Schedules[0].Period -ne [timespan]::FromHours(6) -or $entries[1].Schedules[1].Period -ne [timespan]::FromDays(1) -or $entries[0].Schedules.Count -ne 0) {
-            'an entry''s schedules weren''t read'
+        try {
+            $log = @(Get-WatchedRepository -Owner 'sample-org' 6>&1 | Where-Object { $_ -is [System.Management.Automation.InformationRecord] } | ForEach-Object { "$_" })
+            $found = Get-WatchedRepository -Owner 'sample-org' 6>$null
+        }
+        finally {
+            $env:GH_TOKEN = $saved
+            Remove-Item -Path Function:\gh
         }
 
-        $refused = @(
-            @{ Name = 'a repository without its owner'; Entries = @(@{ repository = 'Hidden.App' }) }
-            @{ Name = 'a schedule without its period'; Entries = @(@{ repository = 'other-org/Hidden.App'; schedules = @(@{ workflow = 'ci.yml' }) }) }
-            @{ Name = 'a period of nothing'; Entries = @(@{ repository = 'other-org/Hidden.App'; schedules = @(@{ workflow = 'ci.yml'; period = '0h' }) }) }
-            @{ Name = 'a budget of nothing'; Entries = @(@{ repository = 'other-org/Hidden.App'; minutesBudget = 0 }) }
-            @{ Name = 'a budget as text'; Entries = @(@{ repository = 'other-org/Hidden.App'; minutesBudget = '3000' }) }
-            @{ Name = 'a property it doesn''t take'; Entries = @(@{ repository = 'other-org/Hidden.App'; minuteBudget = 3000 }) }
-            @{ Name = 'a repository listed twice'; Entries = @(@{ repository = 'other-org/Hidden.App' }, @{ repository = 'Other-Org/hidden.app' }) }
-            @{ Name = 'a list that isn''t JSON'; Text = 'other-org/Hidden.App ci.yml=6h' }
-            @{ Name = 'a list beside another property'; Text = '{"repositories": [], "owners": ["other-org"]}' }
-        )
+        $watched = @($found.Repositories)
+        $read = @($global:Fake.Calls | Where-Object { $_.Path -match '/(branches|contents)/' } | ForEach-Object { $_.Path -replace '^repos/([^/]+/[^/]+)/.*$', '$1' } | Sort-Object -Unique)
+        $named = @($log | Where-Object { $_ -match '\.App' -and -not $_.StartsWith('::add-mask::') })
+        $masks = @($log | Where-Object { $_.StartsWith('::add-mask::') })
 
-        foreach ($case in $refused) {
-            $file = if ($case.ContainsKey('Text')) { New-WatchListFile -Entries @() -Text $case.Text } else { New-WatchListFile -Entries $case.Entries }
-
-            try {
-                $null = Read-WatchList -Path $file
-                "$($case.Name) was read"
-            }
-            catch {
-                if ($_.Exception.Message -match 'Hidden') { "the refusal of $($case.Name) named the repository: $($_.Exception.Message)" }
-            }
-        }
-
-        $missing = Join-Path $scratch 'absent.json'
-        $refusal = try { $null = Read-WatchList -Path $missing; $null } catch { $_.Exception.Message }
-        if (-not $refusal -or -not $refusal.Contains($missing)) { "a watch list that doesn't exist wasn't refused by its path: $refusal" }
+        if (($watched | ForEach-Object { "$($_.Number):$($_.Repository)" }) -join ',' -cne '1:sample-org/OnDev.App,2:sample-org/OnMain.App') { "the watched repositories read as $(($watched | ForEach-Object { "$($_.Number):$($_.Repository)" }) -join ',')" }
+        elseif ($watched[0].Owner -cne 'sample-org' -or $watched[0].Name -cne 'OnDev.App' -or $watched[0].MinutesBudget -ne 3000 -or $null -ne $watched[1].MinutesBudget) { 'a repository''s owner, name or budget wasn''t read' }
+        elseif ($watched[0].Schedules.Count -ne 2 -or $watched[0].Schedules[0].Period -ne [timespan]::FromHours(6) -or $watched[0].Schedules[1].Period -ne [timespan]::FromDays(1) -or $watched[1].Schedules.Count -ne 0) { 'a repository''s schedules weren''t read' }
+        if ($found.UnreadCount -ne 1) { "$($found.UnreadCount) files were counted unread" }
+        if (-not ($log -ccontains "Repository 6 of the installation couldn't be read: <repository>'s dev-workflows.json gives watcher period, where it takes schedules and minutesBudget.")) { "the file it couldn't read wasn't named by its number and what was wrong: $($log -join ' | ')" }
+        if ($named.Count -gt 0) { "the log named a repository: $($named -join ' | ')" }
+        if ($masks.Count -ne 14) { "$($masks.Count) names were masked, where the installation reaches 7 repositories" }
+        if ($read -contains 'sample-org/Archived.App' -or $read -contains 'other-org/Elsewhere.App') { "the watcher read an archived repository or another owner's: $($read -join ', ')" }
     }
 
     'the latest finished run of each workflow on each branch is reported where it failed or never started' = {
@@ -548,7 +612,7 @@ $cases = [ordered]@{
         $named = @($result.Log | Where-Object { $_ -match 'Hidden|First' -and -not $_.StartsWith('::add-mask::') })
 
         if ($result.Code -ne 1) { "the watcher's run ended with $($result.Code)" }
-        if (-not ($result.Log -ccontains 'Entry 2 of the watch list couldn''t be read: GitHub refused the watcher''s GET repos/<repository>/actions/runs, with 500.')) { "the refusal didn't name the entry and the call: $($result.Log -join ' | ')" }
+        if (-not ($result.Log -ccontains 'Repository 2 of the installation couldn''t be read: GitHub refused the watcher''s GET repos/<repository>/actions/runs, with 500.')) { "the refusal didn't name the repository's number and the call: $($result.Log -join ' | ')" }
         if ($named.Count -gt 0) { "the log named a repository: $($named -join ' | ')" }
     }
 

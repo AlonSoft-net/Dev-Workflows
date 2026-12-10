@@ -6,8 +6,9 @@
 Reads the CI runs of an owner's watched repositories, and reports each incident once, in an issue in its repository.
 
 .DESCRIPTION
-The watcher reads the owner's repositories among those the watch list names, as Read-WatchList sets out, with the token
-WATCH_TOKEN holds for that owner's repositories. For each one it finds its incidents:
+The watcher reads the owner's repositories that the App's installation reaches and whose dev-workflows.json enables the
+watcher, as Get-WatchedRepository sets out, with the token WATCH_TOKEN holds for that installation. For each one it finds
+its incidents:
 
 - a failure: the latest completed run of a workflow on a branch, within the window, failed, timed out or never
   started. Its key is the repository, the workflow, the branch, and the last run of the workflow on the branch that
@@ -16,22 +17,19 @@ WATCH_TOKEN holds for that owner's repositories. For each one it finds its incid
 - an overdue schedule: a scheduled workflow whose latest scheduled run started more than its period and a day ago,
   keyed by that run, so the next scheduled run ends it.
 - in its first run of each UTC day, as PreviousRunAt tells it, a month whose CI minutes so far passed the budget the
-  list gives, keyed by the month.
+  repository's file gives, keyed by the month.
 
 Each key is written into the report as a token, which GitHub's issue search finds. The watcher searches the
 repository's issues, open and closed, whatever their age, for each incident's token, and reports the incidents it
 doesn't find in the open issue labeled ci-watch, or a new one. Closing an issue acknowledges what it reports, so an
 incident it holds isn't reported again.
 
-The watcher masks the name of every repository the list holds before it prints anything, and prints counts alone: what
-it found goes only into the watched repository's issue. A repository it can't read fails the run, named by its entry's
-number in the list alone, with what went wrong.
+The watcher masks the name of every repository the installation reaches before it prints anything, and prints counts
+alone: what it found goes only into the watched repository's issue. A repository it can't read fails the run, named by
+its number in the installation's list alone, with what went wrong.
 
 .PARAMETER Owner
-The owner whose repositories it reads, as the watch list names it.
-
-.PARAMETER WatchList
-The path of the watch list's JSON file.
+The owner whose repositories it reads, the account the App's installation is on.
 
 .PARAMETER WindowHours
 How far back it reads each repository's runs.
@@ -48,14 +46,13 @@ Counts the month's CI minutes against each budget whichever run of the day it is
 The time the watcher reads its window and the month from.
 
 .EXAMPLE
-$env:WATCH_TOKEN = '<a token that reads the owner''s Actions and writes its issues>'
-./watcher/Watch-Runs.ps1 -Owner sample-org -WatchList ./watch-list.json
+$env:WATCH_TOKEN = '<a token of the App''s installation that reads its contents and Actions and writes its issues>'
+./watcher/Watch-Runs.ps1 -Owner sample-org
 #>
 
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+$')] [string] $Owner,
-    [Parameter(Mandatory)] [string] $WatchList,
     [ValidateRange(1, 168)] [int] $WindowHours = 72,
     [AllowEmptyString()] [string] $PreviousRunAt,
     [switch] $CheckBudgets,
@@ -67,19 +64,14 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Watcher.psm1') -Force
 
 $label = 'ci-watch'
-$listed = @(Read-WatchList -Path $WatchList)
-
-foreach ($entry in $listed) {
-    Write-Host "::add-mask::$($entry.Repository)"
-    Write-Host "::add-mask::$($entry.Name)"
-}
 
 if (-not $env:WATCH_TOKEN) {
     throw 'WATCH_TOKEN holds no token for the owner''s repositories.'
 }
 
 $env:GH_TOKEN = $env:WATCH_TOKEN
-$entries = @($listed | Where-Object { $_.Owner -ieq $Owner })
+$watched = Get-WatchedRepository -Owner $Owner
+$entries = @($watched.Repositories)
 
 $now = $Now.ToUniversalTime()
 $windowStart = $now.AddHours(-$WindowHours)
@@ -104,7 +96,7 @@ function Get-MonthMinute {
 
 $findingCount = 0
 $issueCount = 0
-$unreadCount = 0
+$unreadCount = $watched.UnreadCount
 
 foreach ($entry in $entries) {
     $repository = $entry.Repository
@@ -179,7 +171,7 @@ foreach ($entry in $entries) {
     }
     catch {
         $unreadCount++
-        Write-Host "Entry $($entry.Number) of the watch list couldn't be read: $($_.Exception.Message)"
+        Write-Host "Repository $($entry.Number) of the installation couldn't be read: $($_.Exception.Message)"
     }
 }
 
