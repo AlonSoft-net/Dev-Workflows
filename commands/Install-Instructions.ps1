@@ -53,10 +53,10 @@ Replaces the files a user changed, keeping each one's copy beside it, and instal
 installed.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Install-Instructions.ps1 -WhatIf
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
 #>
 
 [CmdletBinding(SupportsShouldProcess)]

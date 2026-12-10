@@ -114,10 +114,10 @@ and installs the machine rules, or with `-Project` a release's project rules and
 being the one `-Release` names, or its own:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-preview.18 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.18
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1 -WhatIf
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
+git clone --quiet --depth 1 --branch v1.0.0-preview.19 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.19
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Install-Instructions.ps1
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
 ```
 
 - **The machine rules are the newest release's** any project on the machine follows, compatible with the projects
@@ -152,7 +152,7 @@ commands a session runs while it works. A project's scripts and its sessions imp
 the project follows:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-preview.18/actions/DevWorkflows.psm1
+Import-Module ~/.dev-workflows/v1.0.0-preview.19/actions/DevWorkflows.psm1
 ```
 
 | Command | What it does |
@@ -196,7 +196,7 @@ and the steps that attach and publish a release's packages, as GitHub Actions. A
 follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.18
+- uses: AlonSoft-net/Dev-Workflows/actions/promotion-check@<full commit SHA> # v1.0.0-preview.19
 ```
 
 | Action | Where a project calls it | What it does |
@@ -428,7 +428,7 @@ fails the step: under `bash -e`, a command that fails inside another command's a
   with:
     dotnet-version: ${{ steps.pin.outputs.version }}
 
-- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-preview.18
+- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-preview.19
   with:
     restore: MyProject.slnx
 ```

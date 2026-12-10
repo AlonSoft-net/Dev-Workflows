@@ -43,10 +43,10 @@ that asks dev for a pull request, the definitions' and every other that applies 
 Creates each ruleset that's missing, and updates each of the repository's own that differs.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion -Apply -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -PromotionCheck Promotion -Apply -WhatIf
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
