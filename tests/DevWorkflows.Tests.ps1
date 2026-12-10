@@ -941,6 +941,7 @@ jobs:
 
         if (($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',' -cne 'CLAUDE.md:Added') { "the install read as $(($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',')" }
         if ($marker['release'] -cne $release -or $marker['checkout'] -cne $root.Replace('\', '/')) { "the marker read as release $($marker['release']), checkout $($marker['checkout'])" }
+        if ([System.IO.File]::ReadAllText((Join-Path $target 'dev-workflows.json')).Contains("`r")) { 'the marker was written with a carriage return' }
         if ((Get-FileHash -LiteralPath $installedRules).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root 'instructions' 'machine.md')).Hash) { 'CLAUDE.md wasn''t installed as the machine rules' }
         elseif ($marker['files']['CLAUDE.md'] -cne (Get-FileHash -LiteralPath $installedRules -Algorithm SHA256).Hash.ToLowerInvariant()) { 'CLAUDE.md''s digest wasn''t recorded' }
         if (@($marker['files'].Keys).Count -ne 1) { "the marker recorded $(@($marker['files'].Keys) -join ', ')" }
@@ -1020,6 +1021,8 @@ jobs:
         $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
         $rules = Get-Content -LiteralPath (Join-Path $target 'dev-workflows' 'rules.md') -Raw
         $source = Get-Content -LiteralPath (Join-Path $root 'instructions' 'project.md') -Raw
+
+        if ([System.IO.File]::ReadAllText((Join-Path $target 'dev-workflows.json')).Contains("`r")) { 'the marker was written with a carriage return' }
 
         if (($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',' -cne (($projectFiles | ForEach-Object { "${_}:Added" }) -join ',')) { "the install read as $(($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',')" }
         if ($marker['release'] -cne $release -or $marker.Contains('checkout')) { "the project's marker read as release $($marker['release']), with a checkout: $($marker.Contains('checkout'))" }

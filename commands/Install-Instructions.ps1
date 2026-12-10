@@ -325,7 +325,8 @@ foreach ($file in @($installed.files.Keys | Where-Object { -not $planned.Contain
 if ($PSCmdlet.ShouldProcess($markerPath, "Record $version's instructions as installed")) {
     $null = New-Item -ItemType Directory -Force -Path $target
     $marker = if ($inProject) { [ordered]@{ release = $version; files = $record } } else { [ordered]@{ release = $version; checkout = $checkout.Replace('\', '/'); files = $record } }
-    [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json) + "`n")
+    # Written with LF alone, as it's stored, since ConvertTo-Json joins its lines with the platform's newline.
+    [System.IO.File]::WriteAllText($markerPath, (($marker | ConvertTo-Json) -replace '\r\n', "`n") + "`n")
 }
 
 if ($inProject) {
