@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.22`
 
-*Unreleased*
+*December 10, 2026*
 
 - Answers request 13: [the rulesets command](README.md#the-rulesets-command) reads a boolean rule parameter GitHub
   leaves out as false, GitHub's default, so a ruleset its `-Apply` made holds. It read the parameter as unset until
