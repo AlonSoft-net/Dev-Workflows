@@ -7,7 +7,7 @@ Takes each new patch of the .NET SDK a repository pins into its dev, through an 
 an owner that the SDK taker's GitHub App is installed in and that opts in, with the lock files a restore moved.
 
 .DESCRIPTION
-A repository opts in by holding the file .github/sdk-taker.json on dev; the taker reads only that the file is there.
+A repository opts in where its dev-workflows.json on dev enables sdkTaker, as Get-TakerRepository reads it.
 For each repository the token GH_TOKEN reaches that opts in, and whose global.json files on dev, at any depth, pin a
 released SDK, the taker reads Microsoft's release feed for the pinned channel, and finds the newest patch of the pinned
 feature band, as Select-SdkPatch does. Files that pin different released versions fail the repository's take, and so

@@ -51,7 +51,7 @@ function global:gh {
 
     switch -Regex ("$method $path") {
         '^GET installation/repositories\?per_page=100&page=1$' {
-            return '{"repositories":[{"full_name":"sample-org/Hidden.App","name":"Hidden.App","owner":{"login":"sample-org"}}]}'
+            return '{"repositories":[{"full_name":"sample-org/Hidden.App","name":"Hidden.App","owner":{"login":"sample-org"},"default_branch":"main"}]}'
         }
         '^GET installation/repositories' { return '{"repositories":[]}' }
         "^GET $repository/git/ref/heads/dev$" { return (@{ object = @{ sha = $state.Dev } } | ConvertTo-Json -Compress) }
@@ -69,9 +69,17 @@ function global:gh {
         "^GET $repository/git/blobs/blob(?<index>\d+)$" {
             return (@{ content = (& $encode @($state.Files.Values)[[int] $Matches['index']]); encoding = 'base64' } | ConvertTo-Json -Compress)
         }
-        "^GET $repository/contents/\.github/sdk-taker\.json\?ref=dev$" {
+        "^GET $repository/branches/dev$" {
+            if ($state.OptIn -ceq 'no-dev') { return (& $notFound) }
+            return '{"name":"dev"}'
+        }
+        "^GET $repository/contents/dev-workflows\.json\?ref=(?<ref>.+)$" {
+            $file = { param($Text) @{ type = 'file'; path = 'dev-workflows.json'; content = (& $encode $Text) } | ConvertTo-Json -Compress }
+
             switch ($state.OptIn) {
-                'file' { return (@{ type = 'file'; name = 'sdk-taker.json'; content = (& $encode "{}`n") } | ConvertTo-Json -Compress) }
+                'file' { return (& $file "{ `"sdkTaker`": {} }`n") }
+                'no-dev' { return (& $file "{ `"sdkTaker`": {} }`n") }
+                'watcher' { return (& $file "{ `"watcher`": {} }`n") }
                 'none' { return (& $notFound) }
                 default { $global:LASTEXITCODE = 1; return 'gh: Resource not accessible by integration (HTTP 403)' }
             }
@@ -258,7 +266,7 @@ function Set-TakeState {
         [string[]] $RunStates = @('success'),
         [bool] $DevMovesWhileRunning = $false,
         [bool] $Signed = $true,
-        [ValidateSet('file', 'none', 'unreadable')] [string] $OptIn = 'file',
+        [ValidateSet('file', 'none', 'watcher', 'no-dev', 'unreadable')] [string] $OptIn = 'file',
         [bool] $ArchiveRefused = $false,
         [string[]] $FeedVersions = @('11.0.100', '11.0.101', '11.0.102', '11.0.200', '11.0.103-rc.1.26600.1', '12.0.100')
     )
@@ -340,7 +348,7 @@ function Invoke-Taker {
         [string[]] $RunStates = @('success'),
         [bool] $DevMovesWhileRunning = $false,
         [bool] $Signed = $true,
-        [ValidateSet('file', 'none', 'unreadable')] [string] $OptIn = 'file',
+        [ValidateSet('file', 'none', 'watcher', 'no-dev', 'unreadable')] [string] $OptIn = 'file',
         [hashtable[]] $Restore = @(@{}),
         [string] $RestoredPath = '',
         [switch] $KeepState,
@@ -696,14 +704,20 @@ $cases = [ordered]@{
         if ($argument.ExitCode -ne 0 -or $argument.State.Dev -cne 'take1') { "an image reading its tag from global.json held the take: $($argument.Log -join ' | ')" }
     }
 
-    'the taker reads a repository only where its dev holds .github/sdk-taker.json, and fails one whose opt-in it can''t read' = {
+    'the taker reads a repository only where its dev-workflows.json on dev enables it, and fails one whose opt-in it can''t read or that has no dev' = {
+        $reads = { param($Result) @($Result.State.Calls | Where-Object { $_.Path -notlike 'installation/*' -and $_.Path -notlike '*/branches/dev' -and $_.Path -notlike '*/contents/dev-workflows.json*' }).Count + $global:TakeFeedAsked.Count }
         $absent = Invoke-Taker -OptIn 'none'
-        $absentReads = @($absent.State.Calls | Where-Object { $_.Path -notlike 'installation/*' -and $_.Path -notlike '*/contents/.github/sdk-taker.json*' }).Count + $global:TakeFeedAsked.Count
+        $absentReads = & $reads $absent
+        $watcherOnly = Invoke-Taker -OptIn 'watcher'
+        $watcherOnlyReads = & $reads $watcherOnly
         $unreadable = Invoke-Taker -OptIn 'unreadable'
+        $noDev = Invoke-Taker -OptIn 'no-dev'
         $present = Invoke-Taker
 
         if ($absent.ExitCode -ne 0 -or $absent.Summary -notlike 'Read 0 repositories:*' -or $absent.Writes.Count -ne 0) { "a repository without the file was taken: $($absent.Summary)" }
         if ($absentReads -gt 0) { "the taker read $absentReads more things of a repository without the file" }
+        if ($watcherOnly.ExitCode -ne 0 -or $watcherOnly.Summary -notlike 'Read 0 repositories:*' -or $watcherOnly.Writes.Count -ne 0 -or $watcherOnlyReads -gt 0) { "a repository whose file enables the watcher alone was read or taken: $($watcherOnly.Summary)" }
+        if ($noDev.ExitCode -eq 0 -or $noDev.Summary -notmatch '^Read 0 repositories:.*1 unread' -or -not ($noDev.Log -match '^A repository''s opt-in couldn''t be read: <repository>''s dev-workflows\.json enables sdkTaker, and the repository has no dev to take into\.$')) { "a repository enabling the taker without dev didn't fail the run: $($noDev.Summary) | $($noDev.Log -join ' | ')" }
         if ($unreadable.ExitCode -eq 0 -or $unreadable.Summary -notmatch '^Read 0 repositories:.*1 unread') { "an opt-in it couldn't read didn't fail the run: $($unreadable.Summary)" }
         if (-not ($unreadable.Log -match '^A repository''s opt-in couldn''t be read: .*HTTP 403')) { "the unreadable opt-in wasn't told: $($unreadable.Log -join ' | ')" }
         if (@($unreadable.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the failure named the repository' }

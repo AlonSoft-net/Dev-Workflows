@@ -299,9 +299,10 @@ function Test-OwnCommit {
     $null -ne $Commit.author -and "$($Commit.author.login)" -ceq $Bot
 }
 
-# The repositories of an owner that the token GH_TOKEN reaches and that opt in by holding .github/sdk-taker.json on dev,
-# as Repositories, and how many opt-ins couldn't be read, as UnreadCount. It masks the name of every repository the token
-# reaches before it prints anything, and names none in what it prints.
+# The repositories of an owner that the token GH_TOKEN reaches and whose dev-workflows.json on dev enables the SDK taker,
+# as Read-ProjectFile reads it, as Repositories, and how many opt-ins couldn't be read, as UnreadCount. A file enabling
+# the taker in a repository without dev counts as unread, since the taker takes into dev. It masks the name of every
+# repository the token reaches before it prints anything, and names none in what it prints.
 function Get-TakerRepository {
     param([Parameter(Mandatory)] [string] $Owner)
 
@@ -327,10 +328,13 @@ function Get-TakerRepository {
     $optedIn = [System.Collections.Generic.List[object]]::new()
     $unreadCount = 0
 
-    # A repository without dev can't hold the opt-in.
     foreach ($repository in $reached) {
         try {
-            $optIn = Invoke-GitHubApi -Path "repos/$($repository.full_name)/contents/.github/sdk-taker.json?ref=dev" -AllowNotFound
+            $project = Read-ProjectFile -Repository $repository.full_name -DefaultBranch $repository.default_branch
+
+            if ($null -ne $project -and $null -ne $project.SdkTaker -and $project.Ref -cne 'dev') {
+                throw "$($repository.full_name)'s dev-workflows.json enables sdkTaker, and the repository has no dev to take into."
+            }
         }
         catch {
             $unreadCount++
@@ -338,7 +342,7 @@ function Get-TakerRepository {
             continue
         }
 
-        if ($optIn -and "$($optIn.type)" -ceq 'file') {
+        if ($null -ne $project -and $null -ne $project.SdkTaker) {
             $optedIn.Add($repository)
         }
     }
