@@ -32,6 +32,10 @@ from at the user level, and the digest of each file it installed, and it reports
 - Removed: an earlier release installed the file, unchanged since, and this release doesn't ship it there.
 - Moved: a skill an earlier release installed at the user level, changed since, is moved beside its place.
 
+The rules themselves are never kept beside another release's skills: where the rules in place were changed since they
+were installed, or weren't installed by Dev Workflows, the install stops before it changes anything, and -Force
+installs them, keeping the copy beside them.
+
 .PARAMETER Path
 The folder the machine rules are installed in.
 
@@ -210,10 +214,10 @@ $record = [ordered]@{}
 $verbs = @{ Added = 'Add'; Updated = 'Update'; Replaced = 'Replace' }
 $stamp = [datetime]::UtcNow.ToString('yyyyMMddHHmmss')
 
-foreach ($file in $planned.Keys) {
-    $bytes = $planned[$file]
+# Each file's outcome, decided before anything is written.
+$steps = foreach ($file in $planned.Keys) {
     $to = Join-Path $target $file
-    $digest = Get-Digest -Bytes $bytes
+    $digest = Get-Digest -Bytes $planned[$file]
     $recorded = if ($installed.files.Contains($file)) { $installed.files[$file] } else { $null }
     $current = if (Test-Path -LiteralPath $to) { Get-Digest -Bytes ([System.IO.File]::ReadAllBytes($to)) } else { $null }
     $backup = $null
@@ -236,25 +240,41 @@ foreach ($file in $planned.Keys) {
         New-Outcome -File $file -Action 'Kept' -Detail "$why; -Force replaces it, keeping your copy beside it"
     }
 
-    if ($outcome.Action -in 'Added', 'Updated', 'Replaced' -and $PSCmdlet.ShouldProcess($to, "$($verbs[$outcome.Action]) it with $version's $file")) {
+    [pscustomobject]@{ Outcome = $outcome; To = $to; Digest = $digest; Recorded = $recorded; Backup = $backup }
+}
+
+# The rules name the skills and the tooling they go with, so an install that keeps changed rules installs nothing
+# beside them, and the instructions in place stay as they are, whole.
+$rulesFile = if ($inProject) { 'dev-workflows/rules.md' } else { 'CLAUDE.md' }
+$keptRules = $steps | Where-Object { $_.Outcome.File -ceq $rulesFile -and $_.Outcome.Action -ceq 'Kept' }
+
+if ($keptRules) {
+    throw "$($keptRules.To): $($keptRules.Outcome.Detail.Split(';')[0]), so $version's rules can't replace it, and the install changes nothing. -Force installs them, keeping your copy beside them."
+}
+
+foreach ($step in $steps) {
+    $outcome = $step.Outcome
+    $to = $step.To
+
+    if ($outcome.Action -in 'Added', 'Updated', 'Replaced' -and $PSCmdlet.ShouldProcess($to, "$($verbs[$outcome.Action]) it with $version's $($outcome.File)")) {
         $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to)
 
-        if ($backup) {
-            Copy-Item -LiteralPath $to -Destination $backup
+        if ($step.Backup) {
+            Copy-Item -LiteralPath $to -Destination $step.Backup
         }
 
-        [System.IO.File]::WriteAllBytes($to, $bytes)
+        [System.IO.File]::WriteAllBytes($to, $planned[$outcome.File])
     }
 
     # A file kept stays recorded as it was installed, so a later install still finds it changed.
     if ($outcome.Action -ne 'Kept') {
-        $record[$file] = $digest
+        $record[$outcome.File] = $step.Digest
     }
     else {
         Write-Warning "${to}: $($outcome.Detail)"
 
-        if ($recorded) {
-            $record[$file] = $recorded
+        if ($step.Recorded) {
+            $record[$outcome.File] = $step.Recorded
         }
     }
 

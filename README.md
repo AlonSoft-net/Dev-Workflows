@@ -133,6 +133,9 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.18/commands/Install-Instru
 - **A file the user changed is kept,** and the command says so: `-Force` replaces it and keeps the user's copy beside
   it. A skill the command didn't install is left alone, and one an earlier release installed in the project and this
   release doesn't ship is removed, unless the user changed it.
+- **Rules the user changed stop the install** before it changes anything, since the rules name the skills and the
+  tooling they go with: the instructions in place stay whole, and `-Force` installs the release's rules, keeping the
+  user's copy beside them.
 - **The project's `CLAUDE.md` stays the project's:** the command warns where it doesn't import the rules or names
   another release.
 - **`-Path`** installs the machine rules in another folder, **`-DevWorkflowsHome`** reads the releases' checkouts from

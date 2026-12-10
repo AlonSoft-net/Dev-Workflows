@@ -973,6 +973,42 @@ jobs:
         if (@($after['files'].Keys | Where-Object { $_ -like 'skills/*' }).Count -gt 0) { 'a user-level skill stayed recorded as installed' }
     }
 
+    'a machine install that would keep changed machine rules changes nothing, and -Force completes it' = {
+        $target = Join-Path $scratch 'instructions-machine-kept'
+        $null = & $installer -Path $target 6>$null
+        $rules = Join-Path $target 'CLAUDE.md'
+        $skill = Join-Path $target 'skills' 'dev-workflows-earlier' 'SKILL.md'
+        $markerPath = Join-Path $target 'dev-workflows.json'
+
+        # An earlier release's skill at the user level, unchanged, and the user's own line in the rules beside it.
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $skill)
+        [System.IO.File]::WriteAllText($skill, 'The earlier skill.')
+        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+        $marker['release'] = '1.0.0-preview.1'
+        $marker['files']['skills/dev-workflows-earlier/SKILL.md'] = (Get-FileHash -LiteralPath $skill -Algorithm SHA256).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
+        [System.IO.File]::AppendAllText($rules, "`nThe user's own rule.`n")
+
+        $stopped = try { $null = & $installer -Path $target 6>$null 3>$null; $null } catch { $_.Exception.Message }
+        $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        if (-not $stopped) { 'a machine install that keeps changed rules went on' }
+        elseif (-not $stopped.Contains('-Force')) { "the stopped install didn't name -Force: $stopped" }
+        if (-not (Test-Path -LiteralPath $skill)) { 'the stopped install removed the skill the rules name' }
+        if ($after['release'] -cne '1.0.0-preview.1') { "the stopped install recorded $($after['release'])" }
+        if (-not (Get-Content -LiteralPath $rules -Raw).Contains("The user's own rule.")) { 'the stopped install lost the user''s rule' }
+
+        $forced = @(& $installer -Path $target -Force 6>$null 3>$null)
+        $copies = @(Get-ChildItem -LiteralPath $target -Filter 'CLAUDE.md.*.bak')
+        $completed = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        if (($forced | Where-Object File -ceq 'CLAUDE.md').Action -cne 'Replaced') { "-Force left the changed rules $(($forced | Where-Object File -ceq 'CLAUDE.md').Action)" }
+        elseif ($copies.Count -ne 1 -or -not (Get-Content -LiteralPath $copies[0].FullName -Raw).Contains("The user's own rule.")) { 'the user''s copy of the rules wasn''t kept beside them' }
+        elseif ((Get-FileHash -LiteralPath $rules).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root 'instructions' 'machine.md')).Hash) { '-Force didn''t install the machine rules' }
+        if (($forced | Where-Object File -ceq 'skills/dev-workflows-earlier/SKILL.md').Action -cne 'Removed') { '-Force didn''t remove the user-level skill' }
+        if ($completed['release'] -cne $release) { "-Force recorded $($completed['release'])" }
+    }
+
     'a project install writes the release''s rules with their tooling, its skills and a record, and names what CLAUDE.md lacks' = {
         $project = Join-Path $scratch 'instructions-project'
         $null = New-Item -ItemType Directory -Path $project
@@ -1034,7 +1070,7 @@ jobs:
         if ((Get-Content -LiteralPath (Join-Path $target 'skills' 'dev-workflows-older' 'SKILL.md') -Raw) -cne 'The older skill.') { 'the older release''s skill wasn''t installed' }
     }
 
-    'a project install updates what an earlier release installed, keeps what the user changed, and replaces it only with -Force' = {
+    'a project install updates what an earlier release installed and keeps a skill the user changed, and changed rules stop it until -Force' = {
         $project = Join-Path $scratch 'instructions-again'
         $reference = Join-Path $scratch 'instructions-reference'
         $null = New-Item -ItemType Directory -Path $project, $reference
@@ -1042,25 +1078,44 @@ jobs:
         $null = & $installer -Project $reference 3>$null 6>$null
         $target = Join-Path $project '.claude'
         $rules = Join-Path $target 'dev-workflows' 'rules.md'
-        $skill = $projectFiles | Where-Object { $_ -like 'skills/*' } | Select-Object -First 1
-        $skillPath = Join-Path $target $skill
+        $skills = @($projectFiles | Where-Object { $_ -like 'skills/*' })
+        $earlier = $skills[0]
+        $changed = $skills[1]
+        $earlierPath = Join-Path $target $earlier
+        $changedPath = Join-Path $target $changed
         $markerPath = Join-Path $target 'dev-workflows.json'
-
-        # The user's own line in the project rules, and a skill as an earlier release installed it.
-        [System.IO.File]::AppendAllText($rules, "`nThe user's own rule.`n")
-        [System.IO.File]::WriteAllText($skillPath, 'As an earlier release shipped it.')
-        $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
-        $marker['release'] = '1.0.0-preview.1'
-        $marker['files'][$skill] = (Get-FileHash -LiteralPath $skillPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
-
-        $again = @(& $installer -Project $project 6>$null 3>$null)
         $actionOf = { param($Outcomes, $File) ($Outcomes | Where-Object File -ceq $File).Action }
 
-        if ((& $actionOf $again 'dev-workflows/rules.md') -cne 'Kept') { "the changed project rules were $(& $actionOf $again 'dev-workflows/rules.md')" }
-        elseif (-not (Get-Content -LiteralPath $rules -Raw).Contains("The user's own rule.")) { 'the changed project rules lost the user''s line' }
-        if ((& $actionOf $again $skill) -cne 'Updated') { "the earlier release's skill was $(& $actionOf $again $skill)" }
-        elseif ((Get-FileHash -LiteralPath $skillPath).Hash -cne (Get-FileHash -LiteralPath (Join-Path $skillSource $skill.Substring('skills/'.Length))).Hash) { 'the earlier release''s skill wasn''t replaced' }
+        # A skill as an earlier release installed it, recorded as installed, and the release recorded as that one.
+        $setEarlier = {
+            [System.IO.File]::WriteAllText($earlierPath, 'As an earlier release shipped it.')
+            $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+            $marker['release'] = '1.0.0-preview.1'
+            $marker['files'][$earlier] = (Get-FileHash -LiteralPath $earlierPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
+        }
+
+        & $setEarlier
+        [System.IO.File]::AppendAllText($changedPath, "`nThe user's own line.`n")
+        $again = @(& $installer -Project $project 6>$null 3>$null)
+
+        if ((& $actionOf $again 'dev-workflows/rules.md') -cne 'Unchanged') { "the project rules were $(& $actionOf $again 'dev-workflows/rules.md')" }
+        if ((& $actionOf $again $earlier) -cne 'Updated') { "the earlier release's skill was $(& $actionOf $again $earlier)" }
+        elseif ((Get-FileHash -LiteralPath $earlierPath).Hash -cne (Get-FileHash -LiteralPath (Join-Path $skillSource $earlier.Substring('skills/'.Length))).Hash) { 'the earlier release''s skill wasn''t replaced' }
+        if ((& $actionOf $again $changed) -cne 'Kept') { "the skill the user changed was $(& $actionOf $again $changed)" }
+        elseif (-not (Get-Content -LiteralPath $changedPath -Raw).Contains("The user's own line.")) { 'the skill the user changed lost the user''s line' }
+
+        # Rules the user changed stop the install before it changes anything.
+        & $setEarlier
+        [System.IO.File]::AppendAllText($rules, "`nThe user's own rule.`n")
+        $stopped = try { $null = & $installer -Project $project 6>$null 3>$null; $null } catch { $_.Exception.Message }
+        $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
+
+        if (-not $stopped) { 'an install that keeps changed project rules went on' }
+        elseif (-not $stopped.Contains('-Force')) { "the stopped install didn't name -Force: $stopped" }
+        if ((Get-Content -LiteralPath $earlierPath -Raw) -cne 'As an earlier release shipped it.') { 'the stopped install changed a skill' }
+        if ($after['release'] -cne '1.0.0-preview.1') { "the stopped install recorded $($after['release'])" }
+        if (-not (Get-Content -LiteralPath $rules -Raw).Contains("The user's own rule.")) { 'the stopped install lost the user''s rule' }
 
         $forced = @(& $installer -Project $project -Force 6>$null 3>$null)
         $copies = @(Get-ChildItem -LiteralPath (Split-Path -Parent $rules) -Filter 'rules.md.*.bak')
@@ -1068,6 +1123,8 @@ jobs:
         if ((& $actionOf $forced 'dev-workflows/rules.md') -cne 'Replaced') { "-Force left the changed project rules $(& $actionOf $forced 'dev-workflows/rules.md')" }
         elseif ($copies.Count -ne 1 -or -not (Get-Content -LiteralPath $copies[0].FullName -Raw).Contains("The user's own rule.")) { 'the user''s copy of the project rules wasn''t kept beside them' }
         elseif ((Get-FileHash -LiteralPath $rules).Hash -cne (Get-FileHash -LiteralPath (Join-Path $reference '.claude' 'dev-workflows' 'rules.md')).Hash) { '-Force didn''t install the release''s project rules' }
+        if ((& $actionOf $forced $earlier) -cne 'Updated') { "-Force left the earlier release's skill $(& $actionOf $forced $earlier)" }
+        if ((& $actionOf $forced $changed) -cne 'Replaced') { "-Force left the skill the user changed $(& $actionOf $forced $changed)" }
     }
 
     'a project install removes a skill an earlier release shipped and this one doesn''t, unless the user changed it' = {

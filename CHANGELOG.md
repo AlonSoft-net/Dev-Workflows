@@ -26,7 +26,8 @@ is cut, and reads *Unreleased* until then.
      `Install-Instructions.ps1 -Project <project> -Release <tag>`, add the line `@.claude/dev-workflows/rules.md` to
      its `CLAUDE.md`, and commit them in a commit of their own.
   2. Install the machine rules, `Install-Instructions.ps1`, which removes the Dev Workflows skills installed at the
-     user level.
+     user level. Where `~/.claude/CLAUDE.md` was changed since it was installed, the install stops before it changes
+     anything, and `-Force` installs the machine rules, keeping the changed copy beside them.
   3. Restart every running session, which keeps the instructions it started with.
 
   A project that takes this release installs its instructions the same way, without `-Release`.
