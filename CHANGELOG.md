@@ -70,7 +70,9 @@ is cut, and reads *Unreleased* until then.
   change to the checks reaches the nightly run before its release. A project moves the jobs that check a commit into a
   workflow of their own, called with `workflow_call` and given the commit, and a job that files nightly issues moves
   with them. Its workflow calls that workflow from its own commit on every other occasion, and at `dev` on the
-  schedule.
+  schedule. The project pushes the new workflow to `dev` in a commit of its own before the workflow that calls it,
+  since GitHub loads a workflow each job calls even where the job's condition skips it, and a run that calls one `dev`
+  lacks fails before any job starts.
 - [The module](README.md#the-tooling) is `modules/Dev-Workflows.psd1`, a manifest that loads a component module for each
   area, and it exports the commands `actions/DevWorkflows.psm1` exported. A project that takes this release imports
   `modules/Dev-Workflows.psd1` in place of `actions/DevWorkflows.psm1`, in its scripts and wherever its documents give

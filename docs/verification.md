@@ -234,6 +234,11 @@ from the same commit, and a change to the checks, such as a part of the build re
 it's released. The default branch's workflow keeps what decides whether the run checks anything, and the status the
 rulesets require.
 
+The checks' workflow lands on the branch before any run of a workflow that calls it there. GitHub loads every workflow
+a run calls as it loads the run's workflow, a job its condition skips included, so a run that calls a workflow the
+branch lacks fails at once and starts no job. A project moving its checks into a workflow of their own pushes that
+workflow to `dev` in a commit of its own first, then the workflow that calls it.
+
 A scheduled run's checks are reported on the commit GitHub gave it, too, so a nightly run that failed on `dev` shows
 a failed check on `main`'s tip, the commit last released. The mark blocks nothing, since no ruleset requires a
 scheduled run's checks, and the issue [the nightly run](#the-nightly-run) files names the commit of `dev` that failed.
