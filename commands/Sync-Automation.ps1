@@ -102,6 +102,13 @@ if (-not $TokenPath) {
     $TokenPath = Join-Path $HOME '.dev-workflows' 'automation' "$ClientId.token"
 }
 
+# .NET reads a relative path from the process's directory, so each file is resolved from PowerShell's location.
+$TokenPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($TokenPath)
+
+if ($PrivateKeyPath) {
+    $PrivateKeyPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($PrivateKeyPath)
+}
+
 $command = $PSCmdlet
 $folder = Split-Path -Parent $TokenPath
 $changes = [System.Collections.Generic.List[string]]::new()

@@ -309,6 +309,37 @@ jobs:
         if (($versions -join ',') -cne '1.0.0-preview.2,1.0.0-preview.1') { "the versions read as '$($versions -join ',')'" }
     }
 
+    'a changelog, a release workflow and a digests file named relative to PowerShell''s location are read and written there, where the process''s own directory differs' = {
+        $location = Join-Path $scratch 'relative-location'
+        $elsewhere = Join-Path $scratch 'relative-elsewhere'
+        $null = New-Item -ItemType Directory -Path $location, $elsewhere
+        [System.IO.File]::WriteAllText((Join-Path $location 'CHANGELOG.md'), "# Changelog`n`n## ``2.0.0```n`n*December 5, 2026*`n")
+        [System.IO.File]::WriteAllText((Join-Path $location 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: full.yml`n")
+        [System.IO.File]::WriteAllText((Join-Path $location 'package.txt'), 'package')
+        # .NET resolves a relative path against the process's directory, which PowerShell's location doesn't move.
+        $processDirectory = [Environment]::CurrentDirectory
+        Push-Location -LiteralPath $location
+
+        try {
+            [Environment]::CurrentDirectory = $elsewhere
+            $versions = @(try { Get-ChangelogVersion -Path 'CHANGELOG.md' } catch { "it threw: $($_.Exception.Message)" })
+            $entry = try { Get-ChangelogEntry -Path 'CHANGELOG.md' -Version '2.0.0' } catch { [pscustomobject]@{ Found = $false; Dated = $false; Line = "it threw: $($_.Exception.Message)" } }
+            $inputs = try { Get-ReleaseCheckInput -Path 'release.yml' } catch { @{ 'gate-workflow' = "it threw: $($_.Exception.Message)" } }
+            $digests = try { New-DigestFile -Directory '.' -Path 'SHA256SUMS'; '' } catch { "it threw: $($_.Exception.Message)" }
+        }
+        finally {
+            [Environment]::CurrentDirectory = $processDirectory
+            Pop-Location
+        }
+
+        if (($versions -join ',') -cne '2.0.0') { "the changelog's versions read as '$($versions -join ',')'" }
+        if (-not $entry.Found -or -not $entry.Dated) { "the changelog's entry read as $($entry | ConvertTo-Json -Compress)" }
+        if ($null -eq $inputs -or $inputs['gate-workflow'] -cne 'full.yml') { "the release workflow's inputs read as $($inputs | ConvertTo-Json -Compress)" }
+        if ($digests) { "the digests file wasn't written: $digests" }
+        elseif (-not (Test-Path -LiteralPath (Join-Path $location 'SHA256SUMS'))) { "the digests file was written beside $(@(Get-ChildItem -LiteralPath $elsewhere).Name -join ', ') rather than in PowerShell's location" }
+        elseif (@([System.IO.File]::ReadAllLines((Join-Path $location 'SHA256SUMS')) | Where-Object { $_ -match 'SHA256SUMS' }).Count -gt 0) { 'the digests file listed itself' }
+    }
+
     'a release''s steps follow from where main and the tag stand' = {
         $candidate = 'c' * 40
         $main = 'm' * 40

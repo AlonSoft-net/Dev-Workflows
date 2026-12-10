@@ -92,6 +92,9 @@ function Read-DevFile {
     }
 }
 
+# .NET reads a relative path from the process's directory, so the clone is resolved from PowerShell's location.
+$Path = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+
 if (-not (Test-VersionRule -Version $Version)) {
     throw "$Version isn't a version by the version rules."
 }

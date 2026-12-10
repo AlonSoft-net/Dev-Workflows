@@ -148,6 +148,8 @@ function Test-FeedVersion {
 function New-DigestFile {
     param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Path)
 
+    # .NET reads a relative path from the process's directory, so the path is resolved from PowerShell's location.
+    $Path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
     $files = @(Get-ChildItem -LiteralPath $Directory -File -Recurse | Where-Object { $_.FullName -ne $Path } | Sort-Object -Property Name)
     $duplicate = $files | Group-Object -Property Name | Where-Object { $_.Count -gt 1 } | Select-Object -First 1
 

@@ -36,7 +36,7 @@ function Get-ChangelogEntry {
         return $entry
     }
 
-    $lines = [System.IO.File]::ReadAllLines($Path)
+    $lines = [System.IO.File]::ReadAllLines((Convert-Path -LiteralPath $Path))
     $heading = "## ``$Version``"
 
     for ($index = 0; $index -lt $lines.Count; $index++) {
@@ -63,7 +63,7 @@ function Get-ReleaseCheckInput {
         return $null
     }
 
-    $lines = [System.IO.File]::ReadAllLines($Path)
+    $lines = [System.IO.File]::ReadAllLines((Convert-Path -LiteralPath $Path))
     $indentOf = { param($line) $line.Length - $line.TrimStart().Length }
     $use = -1
 
@@ -163,7 +163,7 @@ function Get-ChangelogVersion {
         return
     }
 
-    foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    foreach ($line in [System.IO.File]::ReadAllLines((Convert-Path -LiteralPath $Path))) {
         if ($line.TrimEnd() -cmatch '^## `(?<version>[^`]+)`$') {
             $Matches['version']
         }

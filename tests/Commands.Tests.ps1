@@ -256,6 +256,8 @@ function global:Invoke-RestMethod {
         $statePath = Join-Path $directory 'state.json'
         $tokenPath = Join-Path $directory 'automation' 'Iv-sample.token'
         $keyPath = Join-Path $directory 'app.private-key.pem'
+        $elsewhere = Join-Path $directory 'elsewhere'
+        $null = New-Item -ItemType Directory -Path $elsewhere
         $rsa = [System.Security.Cryptography.RSA]::Create(2048)
         $pem = $rsa.ExportRSAPrivateKeyPem()
         $rsa.Dispose()
@@ -322,7 +324,8 @@ function global:Invoke-RestMethod {
         $sync = {
             param([string] $Switches)
             $before = @((& $readState).calls).Count
-            $log = @(& $pwsh -NoProfile -NonInteractive -Command "$fake`n& '$command' -Repository sample-org/automation -ClientId Iv-sample -TokenPath '$tokenPath' -DevWorkflowsHome '$devWorkflowsHome' -ApiUri https://api.example -WebUri https://web.example $Switches; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            # The token and the key are named relative to PowerShell's location, which the process's own directory isn't.
+            $log = @(& $pwsh -NoProfile -NonInteractive -Command "$fake`n[Environment]::CurrentDirectory = '$elsewhere'`nSet-Location -LiteralPath '$directory'`n& '$command' -Repository sample-org/automation -ClientId Iv-sample -TokenPath $(Join-Path 'automation' 'Iv-sample.token') -DevWorkflowsHome '$devWorkflowsHome' -ApiUri https://api.example -WebUri https://web.example $Switches; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
             $code = $LASTEXITCODE
             $calls = @(@((& $readState).calls) | Select-Object -Skip $before)
             [pscustomobject]@{ Text = $log -join "`n"; Code = $code; Calls = $calls; Writes = @($calls | Where-Object { $_ -match '^(PUT|POST|PATCH|DELETE|SECRET) ' -and $refused -cnotcontains ($_ -replace ' as the App$', '') }) }
@@ -337,7 +340,7 @@ function global:Invoke-RestMethod {
             $keptAfterDescribed = Test-Path -LiteralPath $tokenPath
             $keyAfterDescribed = Test-Path -LiteralPath $keyPath
             $recordAfterDescribed = Test-Path -LiteralPath $lastRun
-            $applied = & $sync "-PrivateKeyPath '$keyPath'"
+            $applied = & $sync "-PrivateKeyPath 'app.private-key.pem'"
             $afterApplied = & $readState
             $appliedRecord = if (Test-Path -LiteralPath $lastRun) { Get-Content -LiteralPath $lastRun -Raw | ConvertFrom-Json } else { $null }
             $tokenText = if (Test-Path -LiteralPath $tokenPath) { [System.IO.File]::ReadAllText($tokenPath) } else { '' }
@@ -974,6 +977,12 @@ function global:gh {
             if ($describedCode -ne 0) { "a described first candidate failed: $described" }
             elseif ($described -notmatch 'What if: .*Date the entry for 1\.0\.0-preview\.1' -or $described -notmatch 'What if: .*Push dev and candidate at [0-9a-f]{40} in one atomic push') { "a described first candidate didn't describe dating the entry and creating candidate: $described" }
             if (& $remoteCandidate) { 'a described first candidate created candidate' }
+
+            # A relative path is read from PowerShell's location, which the process's own directory isn't.
+            $elsewhere = Join-Path $scratch 'first-candidate' 'elsewhere'
+            $null = New-Item -ItemType Directory -Path $elsewhere
+            $relative = (& $pwsh -NoProfile -NonInteractive -Command "$gh`n[Environment]::CurrentDirectory = '$elsewhere'`nSet-Location -LiteralPath '$clone'`ntry { & '$command' -Repository sample-org/sample -Version 1.0.0-preview.1 -Path . -Date 2026-12-05 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1) -join "`n"
+            if ($LASTEXITCODE -ne 0 -or $relative -notmatch 'What if: .*Date the entry for 1\.0\.0-preview\.1') { "a clone given relative to PowerShell's location wasn't read there: $relative" }
 
             # The entry dated as the command dates it, in a commit of the case's own, which the command would sign.
             [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0-preview.1```n`n*December 5, 2026*`n`n- A change.`n")

@@ -30,7 +30,9 @@ is cut, and reads *Unreleased* until then.
 - The [release check](docs/releases.md#the-release-check) holds a tag to the full gate's record of its commit and
   version, in place of a merged promotion pull request. `actions/promotion-check` is removed.
 - The rulesets command takes `-PromotionCheck`, and a project's `dev-workflows.json` names `promotionCheck`, only
-  for an earlier release's definitions, whose Promotion ruleset requires that check.
+  for an earlier release's definitions, whose Promotion ruleset requires that check.- The candidate command, the automation sync command, the release check and the tooling's changelog, workflow and
+  digest readers read a path given relative to PowerShell's location from there. .NET read it from the process's own
+  directory until now, which `Set-Location` doesn't move, so a relative path could name another file or none.
 
 ## `1.0.0-preview.20`
 

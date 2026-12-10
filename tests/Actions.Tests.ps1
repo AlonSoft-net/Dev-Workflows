@@ -545,7 +545,11 @@ function global:gh {
 }
 '@
         $record = { param([string] $Commit, [string] $Version) '{ "commit": "' + $Commit + '", "version": "' + $Version + '", "packages": [] }' }
-        $check = { (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$script' -Repository sample-org/sample -Tag v1.2.0 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()' -Changelog '$clone\CHANGELOG.md'; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        # The check reads the changelog relative to the checkout PowerShell stands in, which the process's own directory
+        # isn't.
+        $elsewhere = Join-Path $repository.Directory 'elsewhere'
+        $null = New-Item -ItemType Directory -Path $elsewhere
+        $check = { (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n[Environment]::CurrentDirectory = '$elsewhere'`n& '$script' -Repository sample-org/sample -Tag v1.2.0 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'; exit `$LASTEXITCODE" 2>&1) -join "`n" }
         # The check writes the step's outputs and summary where a runner names them, so a case run in CI names none.
         $saved = @{ CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_RECORD = $env:CHECK_RECORD; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
         $env:CHECK_COMMIT = $commit
