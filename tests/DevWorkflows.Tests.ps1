@@ -1292,7 +1292,7 @@ function global:Invoke-RestMethod {
             $afterApplied = & $readState
             $appliedRecord = if (Test-Path -LiteralPath $lastRun) { Get-Content -LiteralPath $lastRun -Raw | ConvertFrom-Json } else { $null }
             $tokenText = if (Test-Path -LiteralPath $tokenPath) { [System.IO.File]::ReadAllText($tokenPath) } else { '' }
-            $tokenMode = if ($IsWindows -or -not (Test-Path -LiteralPath $tokenPath)) { $null } else { "$((Get-Item -LiteralPath $tokenPath).UnixFileMode)" }
+            $tokenMode = if ($IsWindows -or -not (Test-Path -LiteralPath $tokenPath)) { $null } else { (Get-Item -LiteralPath $tokenPath).UnixFileMode }
             $again = & $sync '-Unattended'
             $againRecord = if (Test-Path -LiteralPath $lastRun) { Get-Content -LiteralPath $lastRun -Raw | ConvertFrom-Json } else { $null }
             $other = 'abcdef0123456789abcdef0123456789abcdef01'
@@ -1341,7 +1341,7 @@ function global:Invoke-RestMethod {
         if ($null -eq $appliedRecord) { "the applied run wrote no record: $($applied.Text)" }
         elseif ($appliedRecord.passed -or @($appliedRecord.changes).Count -ne 12 -or @($appliedRecord.problems).Count -ne 1) { "the applied run's record read as $($appliedRecord | ConvertTo-Json -Compress)" }
         if ($tokenText.Contains('refresh-token-')) { if ($IsWindows) { 'the kept sign-in wasn''t protected' } }
-        if ($null -ne $tokenMode -and $tokenMode -cne 'UserRead, UserWrite') { "the kept sign-in's file mode is $tokenMode" }
+        if ($null -ne $tokenMode -and $tokenMode -ne ([System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite)) { "the kept sign-in's file mode is $tokenMode, where its owner alone reads and writes it" }
 
         # A run with nothing to change changes nothing, and says so.
         if ($again.Writes.Count -gt 0) { "the run with nothing to change wrote: $($again.Writes -join ', ')" }
