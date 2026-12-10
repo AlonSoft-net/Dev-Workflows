@@ -582,6 +582,125 @@ function global:gh {
             }
         }
     }
+
+    'a release''s packages are attached to its GitHub release with their digests once, and a later run takes the attached files rather than the gate run''s' = {
+        $directory = Join-Path $scratch 'release-packages'
+        $gate = Join-Path $directory 'gate'
+        $assets = Join-Path $directory 'assets'
+        $runner = Join-Path $directory 'runner'
+        $null = New-Item -ItemType Directory -Path $assets, $runner
+        $nuget = New-TestNuGetPackage -Directory $gate -Id 'Sample.Core' -Version '1.2.0-preview.3'
+        $npm = New-TestNpmPackage -Directory $gate -Id '@sample/web' -Version '1.2.0-preview.3'
+        $script = Join-Path $root 'actions' 'release-packages' 'Save-ReleasePackage.ps1'
+        $digestsOf = { param($Folder) @(Get-ChildItem -LiteralPath $Folder -File | Where-Object { $_.Name -cne 'SHA256SUMS' } | Sort-Object -Property Name | ForEach-Object { "$($_.Name)=$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }) -join ', ' }
+
+        # GitHub, as gh answers it: the gate run's artifact in gate, and the GitHub release, once created, holding the
+        # files in assets, each under the ID its upload gave it.
+        $global:ReleaseState = @{ Created = $false; Gate = $gate; Assets = $assets; Ids = @{}; Next = 0 }
+        $global:ReleaseCalls = [System.Collections.Generic.List[string]]::new()
+
+        function global:gh {
+            $global:LASTEXITCODE = 0
+            $call = ($args | ForEach-Object { "$_" }) -join ' '
+            $global:ReleaseCalls.Add($call)
+            $state = $global:ReleaseState
+
+            if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
+                if (-not $state.Created) { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
+                return @{ assets = @(Get-ChildItem -LiteralPath $state.Assets -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name } }) } | ConvertTo-Json -Depth 5 -Compress
+            }
+
+            if ($args[0] -ceq 'api' -and $args[1] -ceq '--method' -and $args[2] -ceq 'DELETE') {
+                $id = [int]("$($args[3])" -replace '^.*/', '')
+                $name = @($state.Ids.Keys | Where-Object { $state.Ids[$_] -eq $id })[0]
+                Remove-Item -LiteralPath (Join-Path $state.Assets $name)
+                return
+            }
+
+            if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+                $target = $args[[array]::IndexOf($args, '--dir') + 1]
+                $state.Staged = $target
+                $null = New-Item -ItemType Directory -Force -Path $target
+                Copy-Item -Path (Join-Path $state.Gate '*') -Destination $target
+                return
+            }
+
+            if ($args[0] -ceq 'release' -and $args[1] -ceq 'create') { $state.Created = $true; return }
+
+            if ($args[0] -ceq 'release' -and $args[1] -ceq 'upload') {
+                foreach ($file in @($args | Select-Object -Skip 5)) {
+                    Copy-Item -LiteralPath $file -Destination $state.Assets
+                    $state.Next++
+                    $state.Ids[(Split-Path -Leaf $file)] = $state.Next
+                }
+
+                return
+            }
+
+            if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
+                Copy-Item -Path (Join-Path $state.Assets '*') -Destination $args[[array]::IndexOf($args, '--dir') + 1] -Force
+                return
+            }
+
+            $global:LASTEXITCODE = 1
+            "the stand-in has no answer for gh $call"
+        }
+
+        # The step writes its output where a runner names one, and stages the run's packages in the runner's folder.
+        $saved = @{ GITHUB_OUTPUT = $env:GITHUB_OUTPUT; RUNNER_TEMP = $env:RUNNER_TEMP }
+        $env:GITHUB_OUTPUT = $null
+        $env:RUNNER_TEMP = $runner
+        $save = { param($Target) try { & $script -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateRunId 41 -PackagesArtifact packages -Directory $Target -Name Sample 6>$null; '' } catch { $_.Exception.Message } }
+
+        try {
+            $first = Join-Path $directory 'first'
+            $firstRefusal = & $save $first
+            $firstCalls = @($global:ReleaseCalls)
+
+            if ($firstRefusal) { "the first run failed: $firstRefusal" }
+            elseif ((& $digestsOf $first) -cne (& $digestsOf $gate)) { "the first run saved $(& $digestsOf $first), not the gate run's $(& $digestsOf $gate)" }
+            if (-not ($firstCalls -match '^release create v1\.2\.0-preview\.3 .*--prerelease')) { "the first run didn't create the release as a pre-release: $($firstCalls -join ' | ')" }
+            if (-not (Test-Path -LiteralPath (Join-Path $assets 'SHA256SUMS'))) { 'the first run attached no digests' }
+            if (-not "$($global:ReleaseState.Staged)".StartsWith($runner)) { "the first run staged the gate run's packages in $($global:ReleaseState.Staged), outside the runner's folder" }
+            if (@(Get-ChildItem -LiteralPath $runner).Count -gt 0) { "the first run left $(@(Get-ChildItem -LiteralPath $runner).Name -join ', ') in the runner's folder" }
+
+            # The gate run's artifact now differs, and a later run of the release takes what the release holds.
+            [System.IO.File]::AppendAllText($nuget, 'rebuilt')
+            $global:ReleaseCalls.Clear()
+            $later = Join-Path $directory 'later'
+            $laterRefusal = & $save $later
+
+            if ($laterRefusal) { "the later run failed: $laterRefusal" }
+            elseif ((& $digestsOf $later) -cne (& $digestsOf $first)) { "the later run saved $(& $digestsOf $later), not the attached $(& $digestsOf $first)" }
+            if ($global:ReleaseCalls -match '^(run download|release create|release upload)') { "the later run read the gate run or attached again: $($global:ReleaseCalls -join ' | ')" }
+
+            # A release whose digests were never attached published nothing, so its files are attached again.
+            Remove-Item -Path (Join-Path $assets '*')
+            Copy-Item -LiteralPath $npm -Destination $assets
+            $global:ReleaseState.Ids = @{ (Split-Path -Leaf $npm) = 7 }
+            $global:ReleaseCalls.Clear()
+            $again = Join-Path $directory 'again'
+            $againRefusal = & $save $again
+
+            if ($againRefusal) { "the run after an unfinished attach failed: $againRefusal" }
+            elseif ((& $digestsOf $again) -cne (& $digestsOf $gate)) { "the run after an unfinished attach saved $(& $digestsOf $again), not the gate run's $(& $digestsOf $gate)" }
+            if (-not ($global:ReleaseCalls -ceq 'api --method DELETE repos/sample-org/sample/releases/assets/7')) { "the unfinished attach's file wasn't removed: $($global:ReleaseCalls -join ' | ')" }
+
+            # A file the release holds that differs from its digest is refused.
+            [System.IO.File]::AppendAllText((Join-Path $assets (Split-Path -Leaf $npm)), 'changed')
+            $changed = & $save (Join-Path $directory 'changed')
+            if ($changed -notmatch "The packages attached to v1\.2\.0-preview\.3 don't match their digests: sample-web-1\.2\.0-preview\.3\.tgz doesn't match its digest") { "a changed attached file wasn't refused: '$changed'" }
+        }
+        finally {
+            Remove-Item -Path Function:\gh
+            Remove-Variable -Scope Global -Name ReleaseState, ReleaseCalls
+
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+    }
+
 }
 
 try {

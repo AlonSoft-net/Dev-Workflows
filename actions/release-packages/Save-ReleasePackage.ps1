@@ -67,31 +67,38 @@ $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$Tag" -AllowN
 $attached = $release -and @($release.assets | ForEach-Object { $_.name }) -ccontains 'SHA256SUMS'
 
 if (-not $attached) {
-    $staging = Join-Path ([System.IO.Path]::GetTempPath()) "release-packages-$([guid]::NewGuid().ToString('N'))"
-    Save-RunArtifact -Repository $Repository -RunId $GateRunId -Name $PackagesArtifact -Directory $staging
-    $files = @(Get-ChildItem -LiteralPath $staging -File -Recurse)
+    # The run's packages are staged in the runner's temporary folder, or the checkout's ignored .sandbox off a runner.
+    $staging = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $PSScriptRoot '..' '..' '.sandbox' }) "release-packages-$([guid]::NewGuid().ToString('N'))"
 
-    if ($files.Count -eq 0) {
-        throw "The artifact $PackagesArtifact of run $GateRunId holds no file."
-    }
+    try {
+        Save-RunArtifact -Repository $Repository -RunId $GateRunId -Name $PackagesArtifact -Directory $staging
+        $files = @(Get-ChildItem -LiteralPath $staging -File -Recurse)
 
-    $digests = Join-Path $staging 'SHA256SUMS'
-    New-DigestFile -Directory $staging -Path $digests
-
-    if (-not $release) {
-        $notes = "What $Name $version changed is in the [changelog](https://github.com/$Repository/blob/$Tag/$Changelog)."
-        $prerelease = if ($version.Contains('-')) { '--prerelease' } else { '--latest' }
-        Invoke-GitHubCli -Argument 'release', 'create', $Tag, '--repo', $Repository, '--verify-tag', '--title', "$Name $version", '--notes', $notes, $prerelease
-    }
-    else {
-        # A release whose digests were never attached published nothing, so what it holds is attached again.
-        foreach ($asset in $release.assets) {
-            Invoke-GitHubCli -Argument 'api', '--method', 'DELETE', "repos/$Repository/releases/assets/$($asset.id)"
+        if ($files.Count -eq 0) {
+            throw "The artifact $PackagesArtifact of run $GateRunId holds no file."
         }
-    }
 
-    Invoke-GitHubCli -Argument (@('release', 'upload', $Tag, '--repo', $Repository) + $files.FullName)
-    Invoke-GitHubCli -Argument 'release', 'upload', $Tag, '--repo', $Repository, $digests
+        $digests = Join-Path $staging 'SHA256SUMS'
+        New-DigestFile -Directory $staging -Path $digests
+
+        if (-not $release) {
+            $notes = "What $Name $version changed is in the [changelog](https://github.com/$Repository/blob/$Tag/$Changelog)."
+            $prerelease = if ($version.Contains('-')) { '--prerelease' } else { '--latest' }
+            Invoke-GitHubCli -Argument 'release', 'create', $Tag, '--repo', $Repository, '--verify-tag', '--title', "$Name $version", '--notes', $notes, $prerelease
+        }
+        else {
+            # A release whose digests were never attached published nothing, so what it holds is attached again.
+            foreach ($asset in $release.assets) {
+                Invoke-GitHubCli -Argument 'api', '--method', 'DELETE', "repos/$Repository/releases/assets/$($asset.id)"
+            }
+        }
+
+        Invoke-GitHubCli -Argument (@('release', 'upload', $Tag, '--repo', $Repository) + $files.FullName)
+        Invoke-GitHubCli -Argument 'release', 'upload', $Tag, '--repo', $Repository, $digests
+    }
+    finally {
+        Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 $null = New-Item -ItemType Directory -Path $Directory -Force
