@@ -585,6 +585,4 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   `Watcher` and `Taker`, each run alone with `-Part`, and `ci.yml` runs them all on each occasion CI runs, through
   `checks.yml`: the nightly run only where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
 - **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
-  `actions/gate-record`, and `release.yml` runs the release check from the tagged commit. Its `promotion.yml` runs the
-  promotion check of `1.0.0-preview.20` for the release of `1.0.0-preview.21` alone, which that release's command
-  reads.
+  `actions/gate-record`, and `release.yml` runs the release check from the tagged commit.
