@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.18`
 
-*Unreleased*
+*December 10, 2026*
 
 - [Releases](docs/releases.md#when-a-release-is-cut) go out at most once a week, a batch of what collected on `dev`, and
   only a security fix or a consumer blocked with no way around the gap goes out sooner. A consumer takes a release when
