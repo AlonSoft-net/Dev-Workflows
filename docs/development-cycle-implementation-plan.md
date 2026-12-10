@@ -65,14 +65,13 @@ project can drop from its workflows ships in the release that follows.
    the watch list. Its workflows run the scripts from a pinned Dev-Workflows commit. Departs from the design as first
    written: each project's own `dev-workflows.json` replaces the watch list, and the automation sync command writes the
    workflows, the client ID and the key, as [A project's file and the automation sync
-   command](development-cycle-design.md#a-projects-file-and-the-automation-sync-command) sets out. The repository
-   exists; the rest waits for the automation sync command's first run.
+   command](development-cycle-design.md#a-projects-file-and-the-automation-sync-command) sets out. Done.
 3. An owner of each organization adds Issues write to the App, and keeps its installation on selected repositories: each
    project that pins a release, and the test repository. Departs: each installation is on all repositories, and each job
    acts only where a file takes it. GitHub refused the automation sync command's add to an installation on selected
    repositories, both through the App's device-flow sign-in and through an owner's own token, so the command names a
-   project such an installation misses instead. Issues write is added.
-4. The watcher moves to the shared App, with its narrower token, and the watcher's own App is deleted.
+   project such an installation misses instead. Done.
+4. The watcher moves to the shared App, with its narrower token, and the watcher's own App is deleted. Done.
 5. The SDK taker restores with the new SDK in a job that holds no secret, and commits the pins and the lock files in
    one commit. Its second commit for moved lock files goes. Done.
 6. The watcher keys incidents as the design sets out, finds earlier reports through the issue search, reads a window
