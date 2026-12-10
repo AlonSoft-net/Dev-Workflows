@@ -73,15 +73,17 @@ project can drop from its workflows ships in the release that follows.
    the watcher's latest successful run, and the project rules' start check calls it.
 7. `take-sdk.yml` and `watch-ci.yml` leave Dev Workflows' repository. The README's [CI watcher](../README.md#the-ci-watcher)
    and [SDK taker](../README.md#the-sdk-taker) describe the new home and the App's selected repositories, and the
-   changelog says a project no longer needs `actions/sdk-locks` or `actions/nightly-issues`.
+   changelog says a project no longer needs `actions/nightly-issues`, and needs `actions/sdk-locks` only as the check
+   that holds its lock files in step on its own branches, which request 10 made it. The taker no longer needs it on its
+   branch.
 
 ### How earlier pins keep working
 
 The SDK taker's requirements of a project, and the App each ruleset lets through, stay as they are. A project keeps
-`actions/sdk-locks` and `actions/nightly-issues` until it removes them, an edit to its own workflow that takes no
-release:
+`actions/sdk-locks` as its lock-file check, and `actions/nightly-issues` until it removes it, an edit to its own
+workflow that takes no release:
 
-- `actions/sdk-locks` finds the lock files current and passes.
+- On the taker's branch, `actions/sdk-locks` finds current the lock files the taker's one commit carries, and passes.
 - A nightly failure in a project still running `actions/nightly-issues` is reported both there and by the watcher,
   until the project removes the step.
 
