@@ -188,7 +188,8 @@ A machine keeps what Dev Workflows needs beside its projects in one folder under
 `~/.dev-workflows/`, its Dev Workflows home:
 
 - **a checkout of each release its projects follow,** as `~/.dev-workflows/<tag>`, which the install command, the
-  release command and the projects' scripts and sessions run from;
+  release command and the projects' scripts and sessions run from, and whose rulesets the setup command holds each
+  project to;
 - **the machine's run slots,** in `~/.dev-workflows/slots`, which every session of every project on the machine
   counts, as [Agents](docs/agents.md#the-machines-budget) sets out.
 
@@ -287,6 +288,8 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 
 - **The check names are the project's own,** as its workflows report them, given as `-GateCheck` and
   `-PromotionCheck`.
+- **The definitions are the checkout's own,** in its `rulesets/`, or those in the folder `-DefinitionsDirectory`
+  names, such as another release's `rulesets/`.
 - **It compares first.** Each ruleset holds, is missing or differs, each difference named, and a ruleset the
   repository's organization applies counts where it holds. A ruleset naming `~DEFAULT_BRANCH` is read as the
   repository's default branch. It fails while a difference remains, so it checks a repository's settings as well as
@@ -337,7 +340,7 @@ record of the instructions the [install command](#installing-them) wrote.
 | --- | --- |
 | `watcher` | The [CI watcher](#the-ci-watcher) watches the repository's runs. `schedules` lists each scheduled workflow, by its file, with the period it runs at, as `30m`, `6h` or `1d`. `minutesBudget` is the monthly [budget](docs/verification.md#a-private-projects-minutes) of CI minutes a private repository keeps within |
 | `sdkTaker` | The [SDK taker](#the-sdk-taker) takes each new patch of the .NET SDK the project pins. It takes no setting, and the project needs `dev` |
-| `rulesets` | The setup command holds the repository's default branch and rulesets to the [rulesets command's](#the-rulesets-command) definitions, with the names of the project's gate check and promotion check |
+| `rulesets` | The setup command holds the repository's default branch and rulesets to the [rulesets command's](#the-rulesets-command) definitions of the release the project follows, with the names of the project's gate check and promotion check |
 
 - **The file is read whole,** and a file with any part wrong is refused: a property it doesn't take, a setting of the
   wrong type, a period without its unit. The run that reads a refused file fails, naming the repository and what's
@@ -384,7 +387,11 @@ Each run:
    taker, and removes one whose file is gone or turns neither on. It leaves a repository whose file it can't read as
    it is, and an installation on every repository of its account.
 4. **Holds the default branch and the rulesets** of each repository whose file names its checks, through the
-   rulesets command with `-Apply`, with the App as the SDK taker's where the file turns the taker on.
+   rulesets command with `-Apply`, with the App as the SDK taker's where the file turns the taker on. The definitions
+   are those of the Dev Workflows release the repository's `.claude/dev-workflows.json` records, from that release's
+   checkout in the [Dev Workflows home](#the-dev-workflows-home), or in the folder `-DevWorkflowsHome` names. A
+   repository that records no release is held to the checkout's own definitions. One whose release isn't installed on
+   the machine is left as it is, and named.
 5. **Keeps the automation repository:** its workflows are the templates in [`automation/workflows`](automation/workflows)
    of the Dev Workflows commit they pin, read from GitHub at that commit; its variable `APP_CLIENT_ID` holds the App's
    client ID; and with `-PrivateKeyPath`, its secret `APP_PRIVATE_KEY` holds the App's private key, which the command

@@ -25,9 +25,11 @@ is cut, and reads *Unreleased* until then.
   rulesets of each project whose file names its checks, and the automation repository's workflows and settings in
   step with the projects' files. It signs in to the App as the maintainer through GitHub's device flow, runs daily
   once registered, and moves the automation's pin when given a commit, so a fix to the automation goes live without a
-  release.
+  release. It holds each project to the rulesets of the Dev Workflows release the project's
+  `.claude/dev-workflows.json` records.
 - The [rulesets command's](README.md#the-rulesets-command) `-Apply` switches a repository's default branch to `main`,
-  where the repository has one, before it writes the rulesets.
+  where the repository has one, before it writes the rulesets. `-DefinitionsDirectory` holds a repository to the
+  definitions in another folder, such as another release's `rulesets/`.
 - The CI watcher reads a window of 72 hours every six hours, and reports each incident once, keyed as its section sets
   out, finding earlier reports in open and closed issues alike through GitHub's issue search. It names a nightly run's
   failed jobs, so a project can remove `actions/nightly-issues` from its workflow.

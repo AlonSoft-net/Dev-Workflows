@@ -22,7 +22,10 @@ The maintainer runs it, as an owner of each account the App is installed on, fro
    file it can't read is left as it is. An installation on every repository of its account is left as it is, and
    named.
 4. Holds the default branch and the rulesets of each repository whose file names its checks to the definitions,
-   through Set-Rulesets.ps1 -Apply, with the App as the SDK taker's where the file enables sdkTaker.
+   through Set-Rulesets.ps1 -Apply, with the App as the SDK taker's where the file enables sdkTaker. The definitions
+   are those of the Dev Workflows release the repository's .claude/dev-workflows.json records, from that release's
+   checkout in DevWorkflowsHome, or this checkout's where it records none. A release missing from DevWorkflowsHome
+   leaves the repository as it is, and fails the run, named.
 5. Keeps the automation repository: its workflows are the templates in automation/workflows of the Dev Workflows commit
    they pin, read from GitHub at that commit and pinned to it; its variable APP_CLIENT_ID holds ClientId; and with
    PrivateKeyPath, its secret APP_PRIVATE_KEY holds the App's private key, checked against the App, and the key's file
@@ -57,6 +60,9 @@ Fails where the App's sign-in can't be refreshed, rather than signing in through
 Registers a daily run of the command, with -Unattended and the same Repository and ClientId, in Windows' Task
 Scheduler as the task Dev Workflows automation, writing its output to sync.log beside TokenPath, before it runs.
 
+.PARAMETER DevWorkflowsHome
+The machine's Dev Workflows home, which holds each release's checkout as a folder named for its tag.
+
 .PARAMETER ApiUri
 GitHub's API.
 
@@ -79,6 +85,7 @@ param(
     [string] $TokenPath,
     [switch] $Unattended,
     [switch] $Register,
+    [string] $DevWorkflowsHome = (Join-Path $HOME '.dev-workflows'),
     [string] $ApiUri = 'https://api.github.com',
     [string] $WebUri = 'https://github.com'
 )
@@ -233,6 +240,35 @@ function Get-UserAccessToken {
     throw 'The sign-in''s code expired before it was entered. Run the command again to get a new one.'
 }
 
+# The Dev Workflows release a repository follows, as its .claude/dev-workflows.json records it on Ref, or nothing where
+# the repository records none.
+function Read-FollowedRelease {
+    param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $Ref)
+
+    # The contents API answers a folder with the list of its entries, which a single entry leaves unwrapped.
+    $listed = @(Invoke-GitHubApi -Path "repos/$Repository/contents/.claude/dev-workflows.json?ref=$([uri]::EscapeDataString($Ref))" -AllowNotFound | Where-Object { $null -ne $_ })
+
+    if ($listed.Count -eq 0) {
+        return
+    }
+
+    $file = $listed[0]
+
+    if ($listed.Count -ne 1 -or "$($file.type)" -cne 'file' -or "$($file.path)" -cne '.claude/dev-workflows.json' -or $null -eq $file.PSObject.Properties['content']) {
+        throw "$Repository's .claude/dev-workflows.json on $Ref isn't a file."
+    }
+
+    $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($file.content)" -replace '\s', ''))).TrimStart([char] 0xFEFF)
+    $record = try { $text | ConvertFrom-Json } catch { $null }
+    $release = if ($null -ne $record -and $record.PSObject.Properties['release']) { "$($record.release)" } else { '' }
+
+    if ($release -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+        throw "$Repository's .claude/dev-workflows.json on $Ref records no release, as `"release`": `"1.0.0-preview.19`"."
+    }
+
+    $release
+}
+
 # A GitHub API call with the App's user token in place of gh's own sign-in.
 function Invoke-AppUserApi {
     param([Parameter(Mandatory)] [string] $Path, [string] $Method = 'GET', [switch] $AllowNotFound)
@@ -331,65 +367,75 @@ try {
     $ruled = [System.Collections.Generic.List[object]]::new()
 
     foreach ($installation in $installations) {
-        $account = "$($installation.account.login)"
-        $listing = if ("$($installation.account.type)" -ceq 'Organization') {
-            "orgs/$account/repos?type=all"
-        }
-        elseif ($account -ieq $maintainer) {
-            'user/repos?affiliation=owner'
-        }
-        else {
-            $problems.Add("The App is installed on $account, a user other than the maintainer, $maintainer, whose repositories the command can't list.")
-            continue
-        }
-
-        $wanted = [ordered]@{}
-        $unread = [System.Collections.Generic.HashSet[long]]::new()
-
-        foreach ($candidate in @(Read-Listing -Path $listing | Where-Object { -not $_.archived })) {
-            try {
-                $project = Read-ProjectFile -Repository $candidate.full_name -DefaultBranch $candidate.default_branch
+        try {
+            $account = "$($installation.account.login)"
+            $listing = if ("$($installation.account.type)" -ceq 'Organization') {
+                "orgs/$account/repos?type=all"
             }
-            catch {
-                $null = $unread.Add([long] $candidate.id)
-                $problems.Add($_.Exception.Message)
+            elseif ($account -ieq $maintainer) {
+                'user/repos?affiliation=owner'
+            }
+            else {
+                $problems.Add("The App is installed on $account, a user other than the maintainer, $maintainer, whose repositories the command can't list.")
                 continue
             }
 
-            if ($null -eq $project) {
+            $wanted = [ordered]@{}
+            $unread = [System.Collections.Generic.HashSet[long]]::new()
+
+            foreach ($candidate in @(Read-Listing -Path $listing | Where-Object { -not $_.archived })) {
+                try {
+                    $project = Read-ProjectFile -Repository $candidate.full_name -DefaultBranch $candidate.default_branch
+                }
+                catch {
+                    $null = $unread.Add([long] $candidate.id)
+                    $problems.Add($_.Exception.Message)
+                    continue
+                }
+
+                if ($null -eq $project) {
+                    continue
+                }
+
+                if ($project.Enrolled) {
+                    $wanted[[string] $candidate.id] = $candidate.full_name
+                }
+
+                if ($null -ne $project.Rulesets) {
+                    $ruled.Add([pscustomobject]@{ Project = $project; AppId = [long] $installation.app_id })
+                }
+            }
+
+            if ("$($installation.repository_selection)" -cne 'selected') {
+                Write-Host "The App's installation on $account reaches every repository there, so the command leaves it. Choose Only select repositories in its settings, and the command keeps the selection in step."
                 continue
             }
 
-            if ($project.Enrolled) {
-                $wanted[[string] $candidate.id] = $candidate.full_name
+            $target = "the App's installation on $account"
+            $current = @(Read-Listing -Path "user/installations/$($installation.id)/repositories" -Property 'repositories' -AsAppUser)
+            $currentIds = @($current | ForEach-Object { [string] $_.id })
+
+            foreach ($id in @($wanted.Keys | Where-Object { $currentIds -cnotcontains $_ })) {
+                try {
+                    Invoke-Change -Target $target -Action "Add $($wanted[$id])" -Change { $null = Invoke-AppUserApi -Path "user/installations/$($installation.id)/repositories/$id" -Method PUT }
+                }
+                catch {
+                    $problems.Add("$target couldn't add $($wanted[$id]): $($_.Exception.Message)")
+                }
             }
 
-            if ($null -ne $project.Rulesets) {
-                $ruled.Add([pscustomobject]@{ Project = $project; AppId = [long] $installation.app_id })
+            foreach ($candidate in @($current | Where-Object { -not $wanted.Contains([string] $_.id) -and -not $unread.Contains([long] $_.id) })) {
+                try {
+                    Invoke-Change -Target $target -Action "Remove $($candidate.full_name)" -Change { $null = Invoke-AppUserApi -Path "user/installations/$($installation.id)/repositories/$($candidate.id)" -Method DELETE }
+                }
+                catch {
+                    $last = if ($_.Exception.Message -match 'HTTP 422') { ' GitHub keeps at least one repository in an installation on selected repositories, so uninstall the App from the account in its settings, or enable a job in a repository there.' } else { '' }
+                    $problems.Add("$target couldn't remove $($candidate.full_name): $($_.Exception.Message)$last")
+                }
             }
         }
-
-        if ("$($installation.repository_selection)" -cne 'selected') {
-            Write-Host "The App's installation on $account reaches every repository there, so the command leaves it. Choose Only select repositories in its settings, and the command keeps the selection in step."
-            continue
-        }
-
-        $target = "the App's installation on $account"
-        $current = @(Read-Listing -Path "user/installations/$($installation.id)/repositories" -Property 'repositories' -AsAppUser)
-        $currentIds = @($current | ForEach-Object { [string] $_.id })
-
-        foreach ($id in @($wanted.Keys | Where-Object { $currentIds -cnotcontains $_ })) {
-            Invoke-Change -Target $target -Action "Add $($wanted[$id])" -Change { $null = Invoke-AppUserApi -Path "user/installations/$($installation.id)/repositories/$id" -Method PUT }
-        }
-
-        foreach ($candidate in @($current | Where-Object { -not $wanted.Contains([string] $_.id) -and -not $unread.Contains([long] $_.id) })) {
-            try {
-                Invoke-Change -Target $target -Action "Remove $($candidate.full_name)" -Change { $null = Invoke-AppUserApi -Path "user/installations/$($installation.id)/repositories/$($candidate.id)" -Method DELETE }
-            }
-            catch {
-                $last = if ($_.Exception.Message -match 'HTTP 422') { ' GitHub keeps at least one repository in an installation on selected repositories, so uninstall the App from the account in its settings, or enable a job in a repository there.' } else { '' }
-                $problems.Add("$target couldn't remove $($candidate.full_name): $($_.Exception.Message)$last")
-            }
+        catch {
+            $problems.Add("The App's installation on $($installation.account.login) couldn't be kept in step: $($_.Exception.Message)")
         }
     }
 
@@ -401,8 +447,39 @@ try {
             $arguments['TakerApp'] = $entry.AppId
         }
 
+        try {
+            $release = Read-FollowedRelease -Repository $project.Repository -Ref $project.Ref
+        }
+        catch {
+            $problems.Add("$($_.Exception.Message) Its default branch and rulesets were left as they are.")
+            continue
+        }
+
+        if ($release) {
+            $checkout = Join-Path $DevWorkflowsHome "v$release"
+
+            if (-not (Test-Path -LiteralPath (Join-Path $checkout 'rulesets') -PathType Container)) {
+                $problems.Add("$($project.Repository) follows Dev Workflows $release, whose checkout $checkout isn't on this machine, so its default branch and rulesets were left as they are. Install that release there, as the README's Dev Workflows home section says.")
+                continue
+            }
+
+            $arguments['DefinitionsDirectory'] = Join-Path $checkout 'rulesets'
+            Write-Host "$($project.Repository) follows Dev Workflows $release, so it's held to that release's rulesets."
+        }
+        else {
+            Write-Host "$($project.Repository) records no Dev Workflows release, so it's held to this checkout's rulesets."
+        }
+
         $global:LASTEXITCODE = 0
-        $output = @(& (Join-Path $PSScriptRoot 'Set-Rulesets.ps1') @arguments *>&1 | ForEach-Object { "$_" })
+
+        try {
+            $output = @(& (Join-Path $PSScriptRoot 'Set-Rulesets.ps1') @arguments *>&1 | ForEach-Object { "$_" })
+        }
+        catch {
+            $problems.Add("$($project.Repository)'s default branch and rulesets couldn't be held: $($_.Exception.Message)")
+            continue
+        }
+
         $code = $global:LASTEXITCODE
         $output | ForEach-Object { Write-Host $_ }
 
@@ -423,38 +500,55 @@ try {
     }
 
     $target = "the automation repository $Repository"
+    $templates = @()
 
-    $templates = @(Invoke-GitHubApi -Path "repos/$devWorkflows/contents/automation/workflows?ref=$pin" | Where-Object { $null -ne $_ -and "$($_.type)" -ceq 'file' -and "$($_.name)" -match '\.ya?ml$' } | Sort-Object -Property name)
+    try {
+        $templates = @(Invoke-GitHubApi -Path "repos/$devWorkflows/contents/automation/workflows?ref=$pin" | Where-Object { $null -ne $_ -and "$($_.type)" -ceq 'file' -and "$($_.name)" -match '\.ya?ml$' } | Sort-Object -Property name)
 
-    if ($templates.Count -eq 0) {
-        throw "Dev Workflows' commit $pin holds no workflow templates in automation/workflows."
+        if ($templates.Count -eq 0) {
+            throw "Dev Workflows' commit $pin holds no workflow templates in automation/workflows."
+        }
+    }
+    catch {
+        $problems.Add("$target's workflows couldn't be kept: $($_.Exception.Message)")
     }
 
     foreach ($template in $templates) {
-        $source = Invoke-GitHubApi -Path "repos/$devWorkflows/contents/$($template.path)?ref=$pin"
-        $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($source.content)" -replace '\s', ''))).Replace("`r`n", "`n").Replace('PINNED_DEV_WORKFLOWS_COMMIT', $pin)
         $path = ".github/workflows/$($template.name)"
-        $held = Invoke-GitHubApi -Path "repos/$Repository/contents/$path" -AllowNotFound
-        $heldText = if ($null -ne $held) { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($held.content)" -replace '\s', ''))) } else { $null }
 
-        if ($heldText -cne $text) {
-            $body = @{ message = "ci: run Dev Workflows at $($pin.Substring(0, 7))"; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)) }
+        try {
+            $source = Invoke-GitHubApi -Path "repos/$devWorkflows/contents/$($template.path)?ref=$pin"
+            $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($source.content)" -replace '\s', ''))).Replace("`r`n", "`n").Replace('PINNED_DEV_WORKFLOWS_COMMIT', $pin)
+            $held = Invoke-GitHubApi -Path "repos/$Repository/contents/$path" -AllowNotFound
+            $heldText = if ($null -ne $held) { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($held.content)" -replace '\s', ''))) } else { $null }
 
-            if ($null -ne $held) {
-                $body['sha'] = $held.sha
+            if ($heldText -cne $text) {
+                $body = @{ message = "ci: run Dev Workflows at $($pin.Substring(0, 7))"; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)) }
+
+                if ($null -ne $held) {
+                    $body['sha'] = $held.sha
+                }
+
+                Invoke-Change -Target $target -Action "Write $path at Dev Workflows' $($pin.Substring(0, 7))" -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/contents/$path" -Method PUT -Body $body }
             }
-
-            Invoke-Change -Target $target -Action "Write $path at Dev Workflows' $($pin.Substring(0, 7))" -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/contents/$path" -Method PUT -Body $body }
+        }
+        catch {
+            $problems.Add("$target couldn't keep $path`: $($_.Exception.Message)")
         }
     }
 
-    $variable = Invoke-GitHubApi -Path "repos/$Repository/actions/variables/APP_CLIENT_ID" -AllowNotFound
+    try {
+        $variable = Invoke-GitHubApi -Path "repos/$Repository/actions/variables/APP_CLIENT_ID" -AllowNotFound
 
-    if ($null -eq $variable) {
-        Invoke-Change -Target $target -Action 'Create the variable APP_CLIENT_ID' -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/actions/variables" -Method POST -Body @{ name = 'APP_CLIENT_ID'; value = $ClientId } }
+        if ($null -eq $variable) {
+            Invoke-Change -Target $target -Action 'Create the variable APP_CLIENT_ID' -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/actions/variables" -Method POST -Body @{ name = 'APP_CLIENT_ID'; value = $ClientId } }
+        }
+        elseif ("$($variable.value)" -cne $ClientId) {
+            Invoke-Change -Target $target -Action 'Set the variable APP_CLIENT_ID to the App''s client ID' -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/actions/variables/APP_CLIENT_ID" -Method PATCH -Body @{ name = 'APP_CLIENT_ID'; value = $ClientId } }
+        }
     }
-    elseif ("$($variable.value)" -cne $ClientId) {
-        Invoke-Change -Target $target -Action 'Set the variable APP_CLIENT_ID to the App''s client ID' -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/actions/variables/APP_CLIENT_ID" -Method PATCH -Body @{ name = 'APP_CLIENT_ID'; value = $ClientId } }
+    catch {
+        $problems.Add("$target couldn't keep its variable APP_CLIENT_ID: $($_.Exception.Message)")
     }
 
     if ($PrivateKeyPath) {

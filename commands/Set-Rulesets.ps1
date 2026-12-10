@@ -39,6 +39,10 @@ The name of the status check the project's promotion check reports, which the Pr
 The ID of the SDK taker's GitHub App, where the project takes SDK patches through it, which then bypasses each ruleset
 that asks dev for a pull request, the definitions' and every other that applies to the repository.
 
+.PARAMETER DefinitionsDirectory
+The folder of ruleset definitions the repository is held to, as rulesets/ holds them in a Dev Workflows release's
+checkout: this checkout's rulesets/ unless given.
+
 .PARAMETER Apply
 Switches the default branch to main where the repository has one, before the rulesets, so a ruleset naming
 ~DEFAULT_BRANCH applies to main. Creates each ruleset that's missing, and updates each of the repository's own that
@@ -57,6 +61,7 @@ param(
     [Parameter(Mandatory)] [string] $GateCheck,
     [Parameter(Mandatory)] [string] $PromotionCheck,
     [ValidateRange(0, [long]::MaxValue)] [long] $TakerApp = 0,
+    [string] $DefinitionsDirectory = (Join-Path $PSScriptRoot '..' 'rulesets'),
     [switch] $Apply
 )
 
@@ -64,9 +69,13 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' 'actions' 'DevWorkflows.psm1') -Force
 
+if (-not (Test-Path -LiteralPath $DefinitionsDirectory -PathType Container)) {
+    throw "The ruleset definitions' folder $DefinitionsDirectory doesn't exist."
+}
+
 $details = Invoke-GitHubApi -Path "repos/$Repository"
 $defaultBranch = $details.default_branch
-$definitions = @(Get-RulesetDefinition -GateCheck $GateCheck -PromotionCheck $PromotionCheck -OwnerType $details.owner.type -TakerApp $TakerApp)
+$definitions = @(Get-RulesetDefinition -GateCheck $GateCheck -PromotionCheck $PromotionCheck -OwnerType $details.owner.type -TakerApp $TakerApp -Directory $DefinitionsDirectory)
 $listed = @(Invoke-GitHubApi -Path "repos/$Repository/rulesets?includes_parents=true&per_page=100")
 $results = [System.Collections.Generic.List[object]]::new()
 $remaining = 0
