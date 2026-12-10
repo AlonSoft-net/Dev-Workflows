@@ -159,7 +159,13 @@ function Read-UserToken {
 function Invoke-SignInApi {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [hashtable] $Body)
 
-    Invoke-RestMethod -Method POST -Uri "$WebUri/$Path" -Headers @{ Accept = 'application/json' } -Body $Body
+    try {
+        Invoke-RestMethod -Method POST -Uri "$WebUri/$Path" -Headers @{ Accept = 'application/json' } -Body $Body
+    }
+    catch [Microsoft.PowerShell.Commands.HttpResponseException] {
+        $response = $_.Exception.Response
+        throw [System.Net.Http.HttpRequestException]::new("GitHub's sign-in at $Path answered $([int] $response.StatusCode) ($($response.ReasonPhrase)).", $_.Exception, $response.StatusCode)
+    }
 }
 
 # A user access token of the App for the maintainer: the kept one refreshed, or a new sign-in through the device flow.
@@ -198,7 +204,19 @@ function Get-UserAccessToken {
     while ([datetimeoffset]::UtcNow -lt $deadline) {
         # GitHub's device flow asks a client to wait this interval between its polls.
         Start-Sleep -Seconds $interval
-        $answer = Invoke-SignInApi -Path 'login/oauth/access_token' -Body @{ client_id = $ClientId; device_code = $code.device_code; grant_type = 'urn:ietf:params:oauth:grant-type:device_code' }
+
+        try {
+            $answer = Invoke-SignInApi -Path 'login/oauth/access_token' -Body @{ client_id = $ClientId; device_code = $code.device_code; grant_type = 'urn:ietf:params:oauth:grant-type:device_code' }
+        }
+        catch [System.Net.Http.HttpRequestException] {
+            # A server's error leaves the code waiting for its user, so the wait goes on while the code lasts.
+            if ($null -eq $_.Exception.StatusCode -or [int] $_.Exception.StatusCode -lt 500) {
+                throw
+            }
+
+            Write-Host "$($_.Exception.Message) The command asks again while the code lasts."
+            continue
+        }
 
         if (-not $answer.PSObject.Properties['error']) {
             Save-UserToken -Answer $answer

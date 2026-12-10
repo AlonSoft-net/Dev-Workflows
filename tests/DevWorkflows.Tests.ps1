@@ -1201,6 +1201,10 @@ function global:Invoke-RestMethod {
 
         if ($Uri -ceq 'https://web.example/login/oauth/access_token' -and $Body['client_id'] -ceq 'Iv-sample') {
             if ($Body['grant_type'] -ceq 'urn:ietf:params:oauth:grant-type:device_code' -and $Body['device_code'] -ceq 'device-1') {
+                if ($state.unavailable -gt 0) {
+                    $state.unavailable--
+                    throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 503 (Service Unavailable).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::ServiceUnavailable))
+                }
                 if ($state.pending -gt 0) { $state.pending--; return [pscustomobject]@{ error = 'authorization_pending' } }
             }
             elseif ($Body['grant_type'] -ceq 'refresh_token') {
@@ -1265,6 +1269,7 @@ function global:Invoke-RestMethod {
             variables     = @{}
             secrets       = @{}
             calls         = @()
+            unavailable   = 1
             pending       = 1
             issued        = 0
             access        = ''
@@ -1316,6 +1321,7 @@ function global:Invoke-RestMethod {
         # The described run signs in and keeps the sign-in, and changes nothing else.
         if ($described.Writes.Count -gt 0) { "the described run wrote: $($described.Writes -join ', ')" }
         if (-not $described.Text.Contains('Sign in to the App as the maintainer: open https://github.com/login/device and enter the code ABCD-1234.')) { "the described run didn't show the sign-in's code: $($described.Text)" }
+        if (-not $described.Text.Contains("GitHub's sign-in at login/oauth/access_token answered 503 (Service Unavailable). The command asks again while the code lasts.")) { "the described run didn't wait past GitHub's unavailable sign-in, naming it: $($described.Text)" }
         foreach ($action in 'Add sample-org/New.App', 'Remove sample-org/Dropped.App', 'Write .github/workflows/take-sdk.yml', 'Write .github/workflows/watch-ci.yml', 'Create the variable APP_CLIENT_ID', 'Set the secret APP_PRIVATE_KEY', 'Switch it from trunk to main') {
             if (-not $described.Text.Contains($action)) { "the described run didn't describe '$action': $($described.Text)" }
         }
