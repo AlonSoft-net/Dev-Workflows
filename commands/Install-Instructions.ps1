@@ -3,19 +3,19 @@
 
 <#
 .SYNOPSIS
-Installs Dev Workflows' instructions: the machine rules at the user level, or a release's project rules and skills
+Installs Dev-Workflows' instructions: the machine rules at the user level, or a release's project rules and skills
 in a project.
 
 .DESCRIPTION
-Without -Project, it installs the machine rules of the Dev Workflows checkout it runs from at the user level:
+Without -Project, it installs the machine rules of the Dev-Workflows checkout it runs from at the user level:
 instructions/machine.md as CLAUDE.md. Every session on the machine reads them, so the release installed is the newest
-any project on the machine follows, and the command refuses an older one unless -Force. A Dev Workflows skill an
+any project on the machine follows, and the command refuses an older one unless -Force. A Dev-Workflows skill an
 earlier release installed at the user level is removed, since Claude Code runs a user-level skill over a project's
 skill of the same name; one the user changed is kept beside its place, as its copy.
 
 With -Project, it installs a release's project rules and skills in the project's .claude folder: the rules as
 dev-workflows/rules.md, which the project's CLAUDE.md imports with the line @.claude/dev-workflows/rules.md, and each
-skill in skills. The release is this checkout's, or the one -Release names, read from its checkout in the Dev Workflows
+skill in skills. The release is this checkout's, or the one -Release names, read from its checkout in the Dev-Workflows
 home. A release from before 1.0.0-preview.18 ships its working rules as instructions/CLAUDE.md and its skills in
 instructions/skills, and they're installed the same way. The rules' tooling section is written for the release
 installed, so the project's sessions import that release's module. The command warns where the project's CLAUDE.md
@@ -27,13 +27,13 @@ from at the user level, and the digest of each file it installed, and it reports
 - Added: the file wasn't there.
 - Updated: the file was as an earlier release installed it, and this release's replaced it.
 - Unchanged: the file already holds this release's.
-- Kept: the file was changed since it was installed, or wasn't installed by Dev Workflows, so it stays as it is.
+- Kept: the file was changed since it was installed, or wasn't installed by Dev-Workflows, so it stays as it is.
 - Replaced: with -Force, a file kept otherwise is replaced, and its copy is kept beside it.
 - Removed: an earlier release installed the file, unchanged since, and this release doesn't ship it there.
 - Moved: a skill an earlier release installed at the user level, changed since, is moved beside its place.
 
 The rules themselves are never kept beside another release's skills: where the rules in place were changed since they
-were installed, or weren't installed by Dev Workflows, the install stops before it changes anything, and -Force
+were installed, or weren't installed by Dev-Workflows, the install stops before it changes anything, and -Force
 installs them, keeping the copy beside them.
 
 .PARAMETER Path
@@ -46,7 +46,7 @@ The project the release's project rules and skills are installed in.
 The release installed in the project, as its tag, such as v1.0.0-preview.17; this checkout's where none is given.
 
 .PARAMETER DevWorkflowsHome
-The machine's Dev Workflows home, which holds each release's checkout as a folder named for its tag.
+The machine's Dev-Workflows home, which holds each release's checkout as a folder named for its tag.
 
 .PARAMETER Force
 Replaces the files a user changed, keeping each one's copy beside it, and installs a release older than the one
@@ -130,7 +130,7 @@ function Set-ToolingSection {
         '## The tooling'
         ''
         "The tooling's commands are in the module ``actions/DevWorkflows.psm1`` of the checkout of ``$Tag``, the release"
-        "this project follows, in the machine's Dev Workflows home:"
+        "this project follows, in the machine's Dev-Workflows home:"
         ''
         '```powershell'
         "Import-Module ~/.dev-workflows/$Tag/actions/DevWorkflows.psm1"
@@ -351,4 +351,4 @@ if ($inProject) {
 $previous = if ($installed.release -and $installed.release -cne $version) { ", in place of $($installed.release)" } else { '' }
 $state = if ($WhatIfPreference) { 'would be' } else { 'are' }
 $what = if ($inProject) { 'project rules and skills' } else { 'machine rules' }
-Write-Host "Dev Workflows' $what $version $state installed in $target$previous."
+Write-Host "Dev-Workflows' $what $version $state installed in $target$previous."

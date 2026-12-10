@@ -1,9 +1,9 @@
-# Dev Workflows
+# Dev-Workflows
 
-How a project that follows Dev Workflows works: how it versions, branches and releases its work, how it verifies a
+How a project that follows Dev-Workflows works: how it versions, branches and releases its work, how it verifies a
 change, how agents work on it, what it records, how it asks another project for a change, how its sessions report to
 the maintainer, and what a session does on its own. It covers libraries and applications alike. A project follows one
-release of Dev Workflows at a time, and states in its own documentation only what's particular to it.
+release of Dev-Workflows at a time, and states in its own documentation only what's particular to it.
 
 ## What a release carries
 
@@ -50,7 +50,7 @@ retries the same tag.
 
 ## Adopting a release
 
-A project adopts one release of Dev Workflows at a time:
+A project adopts one release of Dev-Workflows at a time:
 
 1. Its `CLAUDE.md` names the release and links to these documents at the release's tag, as
    `https://github.com/AlonSoft-net/Dev-Workflows/blob/<tag>/README.md`, imports the release's project rules with the
@@ -67,7 +67,7 @@ A project takes a later release when it needs something in it, in a change of it
 
 Each project states, in its own documentation:
 
-- the Dev Workflows release it follows, in its `CLAUDE.md`;
+- the Dev-Workflows release it follows, in its `CLAUDE.md`;
 - its public contract, which the stages' promises cover;
 - the declaration of each of its versions;
 - its fast gate and its full gate, and the workflow that runs the full gate on a candidate;
@@ -91,7 +91,7 @@ The rules a session reads, at two scopes:
   rules as `.claude/dev-workflows/rules.md`, which the project's `CLAUDE.md` imports with the line
   `@.claude/dev-workflows/rules.md`, and the skills in `.claude/skills/`, beside the project's own.
 
-No Dev Workflows skill is installed at the user level, since Claude Code runs a user-level skill over a project's
+No Dev-Workflows skill is installed at the user level, since Claude Code runs a user-level skill over a project's
 skill of the same name. A folder that pins no release reads the machine rules alone.
 
 | Instruction | Scope | What it holds |
@@ -104,13 +104,13 @@ skill of the same name. A folder that pins no release reads the machine rules al
 | [`dev-workflows-requesting`](.claude/skills/dev-workflows-requesting/SKILL.md) | A project | How to ask another project for a change, answer one, pre-test a candidate and take a release |
 
 The rules themselves are the documents above, which the instructions link to at their release's tag rather than
-restate. Dev Workflows itself reads its project rules and skills from its working tree, through its own
+restate. Dev-Workflows itself reads its project rules and skills from its working tree, through its own
 [`CLAUDE.md`](CLAUDE.md).
 
 ### Installing them
 
 The install command copies a release's instructions from a checkout of its tag, which a machine keeps in its
-[Dev Workflows home](#the-dev-workflows-home), as `~/.dev-workflows/<tag>`. It runs from the newest release's checkout,
+[Dev-Workflows home](#the-dev-workflows-home), as `~/.dev-workflows/<tag>`. It runs from the newest release's checkout,
 and installs the machine rules, or with `-Project` a release's project rules and skills in a project, that release's
 being the one `-Release` names, or its own:
 
@@ -122,9 +122,9 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.19/commands/Install-Instru
 ```
 
 - **The machine rules are the newest release's** any project on the machine follows, compatible with the projects
-  following an earlier release as [Dev Workflows' releases](#dev-workflows-releases) sets out. The command refuses to
+  following an earlier release as [Dev-Workflows' releases](#dev-workflows-releases) sets out. The command refuses to
   install a release older than the one installed, unless `-Force`, at either scope. Installing the machine rules
-  removes the Dev Workflows skills an earlier release installed at the user level, and moves one the user changed
+  removes the Dev-Workflows skills an earlier release installed at the user level, and moves one the user changed
   beside its place, as its copy.
 - **A project's rules carry their release's tooling:** their tooling section imports the module of that release's
   checkout. A release from before `1.0.0-preview.18` shipped its working rules for the user level, and they're
@@ -170,7 +170,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.19/actions/DevWorkflows.psm1
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, once the project's full workflow passed on it, as read from CI, and the branch holds `dev`, and removes the branch |
 
 - **The machine's run slots** are two lock files in `~/.dev-workflows/slots`, in the machine's
-  [Dev Workflows home](#the-dev-workflows-home), which every project on the machine shares. A run holds its slot's
+  [Dev-Workflows home](#the-dev-workflows-home), which every project on the machine shares. A run holds its slot's
   file open, and the system frees it however the run ends.
 - **A run in a window imports the module,** so the two compose, and a heavy run shows its wait for a slot in its
   window:
@@ -182,10 +182,10 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.19/actions/DevWorkflows.psm1
 
 - **Each command's help** gives its parameters and an example: `Get-Help Start-VisibleRun -Full`.
 
-### The Dev Workflows home
+### The Dev-Workflows home
 
-A machine keeps what Dev Workflows needs beside its projects in one folder under the user's profile,
-`~/.dev-workflows/`, its Dev Workflows home:
+A machine keeps what Dev-Workflows needs beside its projects in one folder under the user's profile,
+`~/.dev-workflows/`, its Dev-Workflows home:
 
 - **a checkout of each release its projects follow,** as `~/.dev-workflows/<tag>`, which the install command, the
   release command and the projects' scripts and sessions run from, and whose rulesets the setup command holds each
@@ -195,9 +195,9 @@ A machine keeps what Dev Workflows needs beside its projects in one folder under
 
 ## The checks
 
-Dev Workflows ships the step that works out what a change reaches, the documents' check, the daily build, the
+Dev-Workflows ships the step that works out what a change reaches, the documents' check, the daily build, the
 nightly run's issues, the step that finds the lock files an SDK patch moves, the promotion check, the release check,
-and the steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev Workflows release it
+and the steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the full commit SHA of the Dev-Workflows release it
 follows, with the version in a comment beside it:
 
 ```yaml
@@ -253,7 +253,7 @@ verifies the signature, then pushes `main` and the tag in one atomic push, so bo
 pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Path <clone>
 ```
 
-- **It runs from a checkout of a released Dev Workflows tag,** outside the project's clone, so what's being released
+- **It runs from a checkout of a released Dev-Workflows tag,** outside the project's clone, so what's being released
   can't change what the command does. It reads the candidate as text and runs none of its code.
 - **It reads the release check's settings** from the project's release workflow at the candidate's commit, so a
   project states them once.
@@ -315,7 +315,7 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 
 Two scheduled jobs keep the projects watched and current: the [CI watcher](#the-ci-watcher) and the
 [SDK taker](#the-sdk-taker). They run in the maintainer's private automation repository, through one GitHub App, from
-the scripts of the Dev Workflows commit that repository pins. A project takes a job by naming it in a file of its own,
+the scripts of the Dev-Workflows commit that repository pins. A project takes a job by naming it in a file of its own,
 and the [setup command](#the-setup-command) keeps every setting in step with those files, so joining takes one commit
 in the project and no visit to GitHub's settings.
 
@@ -390,12 +390,12 @@ Each run:
    misses fails the run, named with the installation's settings page.
 4. **Holds the default branch and the rulesets** of each repository whose file names its checks, through the
    rulesets command with `-Apply`, with the App as the SDK taker's where the file turns the taker on. The definitions
-   are those of the Dev Workflows release the repository's `.claude/dev-workflows.json` records, from that release's
-   checkout in the [Dev Workflows home](#the-dev-workflows-home), or in the folder `-DevWorkflowsHome` names. A
+   are those of the Dev-Workflows release the repository's `.claude/dev-workflows.json` records, from that release's
+   checkout in the [Dev-Workflows home](#the-dev-workflows-home), or in the folder `-DevWorkflowsHome` names. A
    repository that records no release is held to the checkout's own definitions. One whose release isn't installed on
    the machine is left as it is, and named.
 5. **Keeps the automation repository:** its workflows are the templates in [`automation/workflows`](automation/workflows)
-   of the Dev Workflows commit they pin, read from GitHub at that commit; its variable `APP_CLIENT_ID` holds the App's
+   of the Dev-Workflows commit they pin, read from GitHub at that commit; its variable `APP_CLIENT_ID` holds the App's
    client ID; and with `-PrivateKeyPath`, its secret `APP_PRIVATE_KEY` holds the App's private key, which the command
    checks against the App and then deletes. The pin is the commit `-Commit` names, or else the one the workflows pin
    already, or on the first run the checkout's own.
@@ -545,9 +545,9 @@ restores with no token, and one that writes with a token that runs no project co
 name before it prints anything, and prints counts alone. A repository it can't read or write, a commit GitHub didn't
 sign, and a branch the full workflow never ran on each fail its owner's job.
 
-## Dev Workflows' releases
+## Dev-Workflows' releases
 
-Dev Workflows follows its own rules, and states here what they leave to a project:
+Dev-Workflows follows its own rules, and states here what they leave to a project:
 
 - **Its public contract** is these rules: what a project following a release does, and what the checks hold it to.
   A change that leaves a project following the release before it out of compliance, or makes a check refuse what it
@@ -564,8 +564,8 @@ Dev Workflows follows its own rules, and states here what they leave to a projec
   while it's built.
 - **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves and that `VERSION`
   and the changelog's newest entry agree, and runs the cases of the module's functions, the CI watcher and the SDK
-  taker. A link into Dev Workflows at the release being made is checked as a relative one is, and the instructions
-  link into Dev Workflows at that release alone, since they're read where they're installed. It's both its fast and
+  taker. A link into Dev-Workflows at the release being made is checked as a relative one is, and the instructions
+  link into Dev-Workflows at that release alone, since they're read where they're installed. It's both its fast and
   its full gate. Its parts, the documents, the module's cases, the watcher's and the taker's, run alone with `-Part`,
   and `ci.yml` runs them all on each occasion CI runs, the nightly run only where `dev` moved since they last passed
   on it.

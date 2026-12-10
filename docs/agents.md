@@ -10,7 +10,7 @@ A session reads two sets of instructions, as [the instructions](../README.md#the
 
 - **The machine rules hold in every folder:** the standing permissions, what keeps the shared machine safe, and the
   maintainer's conventions, installed at the user level from the newest release any project on the machine follows.
-- **A project's rules are its pinned release's:** the project rules and skills of the Dev Workflows release the
+- **A project's rules are its pinned release's:** the project rules and skills of the Dev-Workflows release the
   project's `CLAUDE.md` names, installed in the project, and that release's documents, at its tag. A newer release on
   the machine changes nothing in a project until the project takes it.
 
@@ -86,7 +86,7 @@ At most two heavy runs share the machine at once, across every project on it. A 
 - anything that starts database servers, browsers or an emulator.
 
 A heavy run takes a slot through the [tooling's](../README.md#the-tooling) slot command, which holds the machine's
-slots in `~/.dev-workflows/slots`, in the machine's [Dev Workflows home](../README.md#the-dev-workflows-home), so
+slots in `~/.dev-workflows/slots`, in the machine's [Dev-Workflows home](../README.md#the-dev-workflows-home), so
 every session of every project counts the same two. A run that finds both taken waits for one to free. A run of a
 few filtered checks against warm hosts takes no slot.
 

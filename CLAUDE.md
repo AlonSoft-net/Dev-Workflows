@@ -1,6 +1,6 @@
-# Dev Workflows
+# Dev-Workflows
 
-Dev Workflows follows its own rules from this working tree, rather than from a release:
+Dev-Workflows follows its own rules from this working tree, rather than from a release:
 
 @instructions/project.md
 
@@ -12,5 +12,5 @@ Dev Workflows follows its own rules from this working tree, rather than from a r
   Import-Module ./actions/DevWorkflows.psm1
   ```
 
-- **The candidate, release and install commands run from a released checkout** in the machine's Dev Workflows home,
+- **The candidate, release and install commands run from a released checkout** in the machine's Dev-Workflows home,
   so what's being changed can't change what they do.

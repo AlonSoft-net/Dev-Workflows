@@ -16,19 +16,19 @@ Ships in `1.0.0-preview.18`, so a project can stay on the release it pins.
 
 ### What changes
 
-1. The four skills' sources move to Dev Workflows' `.claude/skills/`, and the README's table of instructions links
+1. The four skills' sources move to Dev-Workflows' `.claude/skills/`, and the README's table of instructions links
    them there. Done.
 2. The working rules split into the machine rules and the project rules, by the design's
    [rule](development-cycle-design.md#the-machine-rules). The permission that names `candidate` and `main` becomes the
    design's branch-neutral wording, and the project rules name `dev`, `candidate` and `main`. Done.
-3. Dev Workflows gains its own `CLAUDE.md`, which imports its working tree's project rules. Done.
+3. Dev-Workflows gains its own `CLAUDE.md`, which imports its working tree's project rules. Done.
 4. The install command installs the machine rules at the user level, and a release's project rules and skills into a
    project, from that release's checkout. Given a release from before this one, it installs that release's working
    rules as the project's rules, with their tooling section pointed at that release's checkout. It removes the
-   user-level Dev Workflows skills an earlier release installed, keeping a copy the user changed beside it, as
+   user-level Dev-Workflows skills an earlier release installed, keeping a copy the user changed beside it, as
    `-Force` does. Done.
 5. The README's [Adopting a release](../README.md#adopting-a-release), [The instructions](../README.md#the-instructions),
-   [Installing them](../README.md#installing-them) and [Dev Workflows' releases](../README.md#dev-workflows-releases),
+   [Installing them](../README.md#installing-them) and [Dev-Workflows' releases](../README.md#dev-workflows-releases),
    whose compatibility line stops asking each project to take every preview, change to match. So do Agents'
    [The rules and the instructions](agents.md#the-rules-and-the-instructions) and [Permissions](permissions.md), and
    the changelog says how a project moves. Done.
@@ -47,11 +47,11 @@ stay as they are. Every release's tooling counts the same two run slots.
 
 ### Done when
 
-- Fresh sessions in a project moved to `1.0.0-preview.18`, and in one left on `1.0.0-preview.17`, each run a Dev
-  Workflows skill and import the tooling, and the skill that runs and the module that loads are its own pin's.
+- Fresh sessions in a project moved to `1.0.0-preview.18`, and in one left on `1.0.0-preview.17`, each run a
+  Dev-Workflows skill and import the tooling, and the skill that runs and the module that loads are its own pin's.
 - A heavy run in each of the two waits on the same two run slots.
-- A Dev Workflows session reads its working tree's rules.
-- A session in a folder that pins no release reads the machine rules and finds no Dev Workflows skill.
+- A Dev-Workflows session reads its working tree's rules.
+- A session in a folder that pins no release reads the machine rules and finds no Dev-Workflows skill.
 
 ## Phase 2: one App and a private home for the automation
 
@@ -62,7 +62,7 @@ project can drop from its workflows ships in the release that follows.
 
 1. Until this phase lands, the SDK taker takes no new feature, and a request about it is answered here.
 2. The maintainer creates the private automation repository: the scheduled workflows, the App's client ID and key, and
-   the watch list. Its workflows run the scripts from a pinned Dev Workflows commit. Departs from the design as first
+   the watch list. Its workflows run the scripts from a pinned Dev-Workflows commit. Departs from the design as first
    written: each project's own `dev-workflows.json` replaces the watch list, and the setup command writes the
    workflows, the client ID and the key, as [A project's file and the setup command](development-cycle-design.md#a-projects-file-and-the-setup-command)
    sets out. The repository exists; the rest waits for the setup command's first run.
@@ -77,7 +77,7 @@ project can drop from its workflows ships in the release that follows.
 6. The watcher keys incidents as the design sets out, finds earlier reports through the issue search, reads a window
    of 72 hours, pages through runs, issues and comments, and reports nightly failures. A command of the module reads
    the watcher's latest successful run, and the project rules' start check calls it. Done.
-7. `take-sdk.yml` and `watch-ci.yml` leave Dev Workflows' repository. The README's [CI watcher](../README.md#the-ci-watcher)
+7. `take-sdk.yml` and `watch-ci.yml` leave Dev-Workflows' repository. The README's [CI watcher](../README.md#the-ci-watcher)
    and [SDK taker](../README.md#the-sdk-taker) describe the new home and the App's selected repositories, and the
    changelog says a project no longer needs `actions/nightly-issues`, and needs `actions/sdk-locks` only as the check
    that holds its lock files in step on its own branches, which request 10 made it. The taker no longer needs it on its
@@ -100,7 +100,7 @@ workflow that takes no release:
 - A failure that lasts past 72 hours, its issue closed as acknowledged, is reported once. A recovery and then a new
   failure are reported once more.
 - A schedule that stops is reported once.
-- A watcher fix goes live by moving the automation repository's pin, with no Dev Workflows release and no change in
+- A watcher fix goes live by moving the automation repository's pin, with no Dev-Workflows release and no change in
   any project.
 - A session's start check reports a watcher whose latest success is more than a day old.
 - A probe first shows the issue search finding the watcher's key in a comment on a closed issue.

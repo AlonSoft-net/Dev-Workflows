@@ -8,7 +8,7 @@ promotion pull request once the candidate's full gate has passed.
 
 .DESCRIPTION
 The maintainer runs it once they've decided to release dev's tip, in a clone of the project on dev with nothing
-uncommitted, from a checkout of a released Dev Workflows tag. A session runs it only when the maintainer started the
+uncommitted, from a checkout of a released Dev-Workflows tag. A session runs it only when the maintainer started the
 release, since moving candidate and opening the promotion are theirs to start, as Permissions sets out; once started,
 the release runs to its end without asking at each step. It reads the project's files as text and runs none of its
 code.

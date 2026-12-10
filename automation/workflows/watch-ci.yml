@@ -4,8 +4,8 @@ run-name: ${{ inputs.reason }}
 # Every six hours, as GitHub fires the schedule, reads the CI runs of each repository the App's installations reach
 # whose dev-workflows.json enables the watcher, over a window of 72 hours, and reports each incident once, in an issue in
 # that repository: a failure, an overdue schedule, and in its first run of each UTC day, a month of CI past its minutes
-# budget. A late run catches up through its window. It runs the watcher's scripts from the Dev Workflows commit pinned
-# below, which Dev Workflows' setup command writes, so a watcher fix goes live when that pin moves. A session's start
+# budget. A late run catches up through its window. It runs the watcher's scripts from the Dev-Workflows commit pinned
+# below, which Dev-Workflows' setup command writes, so a watcher fix goes live when that pin moves. A session's start
 # check reads this workflow's latest successful run, and reports one more than a day old.
 on:
   schedule:
@@ -31,7 +31,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
-# The Dev Workflows commit whose watcher scripts run.
+# The Dev-Workflows commit whose watcher scripts run.
 env:
   DEV_WORKFLOWS_COMMIT: PINNED_DEV_WORKFLOWS_COMMIT
 

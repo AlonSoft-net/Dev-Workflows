@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Runs Dev Workflows' gate.
+Runs Dev-Workflows' gate.
 
 .DESCRIPTION
 Runs the gate's parts, each problem they find listed, and any problem failing the gate:
@@ -41,7 +41,7 @@ $changelogPath = Join-Path $root 'CHANGELOG.md'
 $version = if (Test-Path -LiteralPath $versionPath) { (Get-Content -LiteralPath $versionPath -Raw).Trim() } else { $null }
 
 if ($Part -contains 'Documents') {
-    # The instructions are read where they're installed, so they link into Dev Workflows at their release alone.
+    # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone.
     $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills'
 
     foreach ($problem in $documentCheck.Problems) {

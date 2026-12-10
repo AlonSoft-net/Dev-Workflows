@@ -7,7 +7,7 @@ Releases a project's candidate: promotes it to main and pushes its signed releas
 
 .DESCRIPTION
 The maintainer runs it once they've decided to release, in a clone of the project, from a checkout of a released
-Dev Workflows tag outside that clone, so what's being released can't change what the command does. It reads nothing from
+Dev-Workflows tag outside that clone, so what's being released can't change what the command does. It reads nothing from
 the candidate but text, and runs none of its code.
 
 Before anything is pushed, it holds the release to every rule:

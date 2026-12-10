@@ -1,7 +1,7 @@
 # Project rules
 
 These rules govern how a session works in a project that follows this release of
-[Dev Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/README.md), beside the machine
+[Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/README.md), beside the machine
 rules every session reads. Its documents, linked below, state each rule in full. The project's own `CLAUDE.md` names
 the release and imports these rules, as
 [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/agents.md#the-rules-and-the-instructions)

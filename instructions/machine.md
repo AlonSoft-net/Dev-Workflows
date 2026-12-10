@@ -1,8 +1,8 @@
 # Machine rules
 
 These rules hold for every session on this machine, in every folder. They come from a release of
-[Dev Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/README.md). A project that pins
-a release of Dev Workflows adds that release's project rules, which its `CLAUDE.md` imports, and its skills, in its
+[Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/README.md). A project that pins
+a release of Dev-Workflows adds that release's project rules, which its `CLAUDE.md` imports, and its skills, in its
 `.claude/skills/`, as
 [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.19/docs/agents.md#the-rules-and-the-instructions)
 sets out.
@@ -53,7 +53,7 @@ full.
 ## The tooling
 
 A project that pins a release imports that release's tooling, as its project rules say. Elsewhere, the tooling's
-commands are in the module `actions/DevWorkflows.psm1` of the Dev Workflows checkout these rules were installed from,
+commands are in the module `actions/DevWorkflows.psm1` of the Dev-Workflows checkout these rules were installed from,
 which `dev-workflows.json` beside them names as `checkout`:
 
 ```powershell

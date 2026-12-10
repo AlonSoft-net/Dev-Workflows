@@ -194,7 +194,7 @@ formatting, and a project with documents has such a check.
   is checked.
 - **Some runs reach every job:** the integration run, a push to `candidate` or to a long-term line's branch, a run a
   person dispatches, and a change to the workflow itself.
-- **Dev Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
+- **Dev-Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
   job its answer.
 
 ### A schedule runs where its branch moved
@@ -345,7 +345,7 @@ moved to a commit not yet checked, as [a schedule](#a-schedule-runs-where-its-br
 [daily build](versions.md#daily), where the project makes them. The [CI watcher](../README.md#the-ci-watcher)
 reports a nightly run that failed, naming the jobs that failed, and a failure that comes back on a later night joins
 the incident already reported. A project may also file each job that failed as an issue labeled `nightly`, through
-Dev Workflows' [`actions/nightly-issues`](../README.md#the-checks). An issue reporting a nightly failure is closed only
+Dev-Workflows' [`actions/nightly-issues`](../README.md#the-checks). An issue reporting a nightly failure is closed only
 with the failure's cause, its fix and the evidence: the probe that failed before the fix and passes after it.
 
 ## Keeping the checks fast

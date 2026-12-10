@@ -820,7 +820,7 @@ function Get-ReachedPart {
     $reached
 }
 
-# The rulesets Dev Workflows defines, read from rulesets/, with the project's own names for its gate's and its
+# The rulesets Dev-Workflows defines, read from rulesets/, with the project's own names for its gate's and its
 # promotion's status checks in place of {gate} and {promotion}. A repository under a user, where an organization's
 # admins can't be named, is bypassed by its own admins instead. Where the project takes SDK patches through the SDK
 # taker, the taker's App, by its ID, also bypasses each ruleset that asks dev for a pull request.
@@ -2042,7 +2042,7 @@ function Test-CIWatcher {
 function ConvertFrom-ProjectFile {
     <#
     .SYNOPSIS
-    Reads a project's dev-workflows.json: the jobs of Dev Workflows' automation the project enables, and their settings.
+    Reads a project's dev-workflows.json: the jobs of Dev-Workflows' automation the project enables, and their settings.
 
     .DESCRIPTION
     Reads the text of the file a project keeps at its repository's root, and returns the jobs it enables, or throws,

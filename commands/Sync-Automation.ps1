@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Keeps Dev Workflows' automation in step with the projects' dev-workflows.json files: the projects' default branches and
+Keeps Dev-Workflows' automation in step with the projects' dev-workflows.json files: the projects' default branches and
 rulesets, and the automation repository, and checks that the App's installations reach the projects.
 
 .DESCRIPTION
@@ -23,10 +23,10 @@ The maintainer runs it, as an owner of each account the App is installed on, fro
    the installation's settings page.
 4. Holds the default branch and the rulesets of each repository whose file names its checks to the definitions,
    through Set-Rulesets.ps1 -Apply, with the App as the SDK taker's where the file enables sdkTaker. The definitions
-   are those of the Dev Workflows release the repository's .claude/dev-workflows.json records, from that release's
+   are those of the Dev-Workflows release the repository's .claude/dev-workflows.json records, from that release's
    checkout in DevWorkflowsHome, or this checkout's where it records none. A release missing from DevWorkflowsHome
    leaves the repository as it is, and fails the run, named.
-5. Keeps the automation repository: its workflows are the templates in automation/workflows of the Dev Workflows commit
+5. Keeps the automation repository: its workflows are the templates in automation/workflows of the Dev-Workflows commit
    they pin, read from GitHub at that commit and pinned to it; its variable APP_CLIENT_ID holds ClientId; and with
    PrivateKeyPath, its secret APP_PRIVATE_KEY holds the App's private key, checked against the App, and the key's file
    is deleted. The pin is the commit Commit names, or else the one the automation repository's workflows pin, or else,
@@ -44,7 +44,7 @@ The automation repository, as owner/name, whose workflows run the watcher and th
 The App's client ID.
 
 .PARAMETER Commit
-The Dev Workflows commit the automation repository's workflows are to run the watcher's and the taker's scripts from,
+The Dev-Workflows commit the automation repository's workflows are to run the watcher's and the taker's scripts from,
 which moves the pin, so a fix goes live.
 
 .PARAMETER PrivateKeyPath
@@ -58,10 +58,10 @@ Fails where the App's sign-in can't be refreshed, rather than signing in through
 
 .PARAMETER Register
 Registers a daily run of the command, with -Unattended and the same Repository and ClientId, in Windows' Task
-Scheduler as the task Dev Workflows automation, writing its output to sync.log beside TokenPath, before it runs.
+Scheduler as the task Dev-Workflows automation, writing its output to sync.log beside TokenPath, before it runs.
 
 .PARAMETER DevWorkflowsHome
-The machine's Dev Workflows home, which holds each release's checkout as a folder named for its tag.
+The machine's Dev-Workflows home, which holds each release's checkout as a folder named for its tag.
 
 .PARAMETER ApiUri
 GitHub's API.
@@ -240,7 +240,7 @@ function Get-UserAccessToken {
     throw 'The sign-in''s code expired before it was entered. Run the command again to get a new one.'
 }
 
-# The Dev Workflows release a repository follows, as its .claude/dev-workflows.json records it on Ref, or nothing where
+# The Dev-Workflows release a repository follows, as its .claude/dev-workflows.json records it on Ref, or nothing where
 # the repository records none.
 function Read-FollowedRelease {
     param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [string] $Ref)
@@ -310,12 +310,12 @@ if ($Register) {
     $log = Join-Path $folder 'sync.log'
     $arguments = "-NoProfile -NonInteractive -Command `"& '$PSCommandPath' -Repository '$Repository' -ClientId '$ClientId' -Unattended *> '$log'`""
 
-    if ($command.ShouldProcess("the scheduled task Dev Workflows automation", "Register a daily run at 06:30 of pwsh $arguments")) {
+    if ($command.ShouldProcess("the scheduled task Dev-Workflows automation", "Register a daily run at 06:30 of pwsh $arguments")) {
         $null = New-Item -ItemType Directory -Force -Path $folder
         $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument $arguments
         $trigger = New-ScheduledTaskTrigger -Daily -At '06:30'
         $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
-        $null = Register-ScheduledTask -TaskName 'Dev Workflows automation' -Action $action -Trigger $trigger -Settings $settings -Force
+        $null = Register-ScheduledTask -TaskName 'Dev-Workflows automation' -Action $action -Trigger $trigger -Settings $settings -Force
         Write-Host "Registered the daily run, writing its output to $log."
     }
 }
@@ -331,7 +331,7 @@ try {
 
     $devWorkflows = $Matches[1]
 
-    # The commit the automation's workflows run Dev Workflows' scripts from, which they check out from GitHub: the one
+    # The commit the automation's workflows run Dev-Workflows' scripts from, which they check out from GitHub: the one
     # given, else the one they pin, else this checkout's.
     $pin = $Commit
     $pinnedBy = 'the commit given'
@@ -443,15 +443,15 @@ try {
             $checkout = Join-Path $DevWorkflowsHome "v$release"
 
             if (-not (Test-Path -LiteralPath (Join-Path $checkout 'rulesets') -PathType Container)) {
-                $problems.Add("$($project.Repository) follows Dev Workflows $release, whose checkout $checkout isn't on this machine, so its default branch and rulesets were left as they are. Install that release there, as the README's Dev Workflows home section says.")
+                $problems.Add("$($project.Repository) follows Dev-Workflows $release, whose checkout $checkout isn't on this machine, so its default branch and rulesets were left as they are. Install that release there, as the README's Dev-Workflows home section says.")
                 continue
             }
 
             $arguments['DefinitionsDirectory'] = Join-Path $checkout 'rulesets'
-            Write-Host "$($project.Repository) follows Dev Workflows $release, so it's held to that release's rulesets."
+            Write-Host "$($project.Repository) follows Dev-Workflows $release, so it's held to that release's rulesets."
         }
         else {
-            Write-Host "$($project.Repository) records no Dev Workflows release, so it's held to this checkout's rulesets."
+            Write-Host "$($project.Repository) records no Dev-Workflows release, so it's held to this checkout's rulesets."
         }
 
         $global:LASTEXITCODE = 0
@@ -490,7 +490,7 @@ try {
         $templates = @(Invoke-GitHubApi -Path "repos/$devWorkflows/contents/automation/workflows?ref=$pin" | Where-Object { $null -ne $_ -and "$($_.type)" -ceq 'file' -and "$($_.name)" -match '\.ya?ml$' } | Sort-Object -Property name)
 
         if ($templates.Count -eq 0) {
-            throw "Dev Workflows' commit $pin holds no workflow templates in automation/workflows."
+            throw "Dev-Workflows' commit $pin holds no workflow templates in automation/workflows."
         }
     }
     catch {
@@ -507,13 +507,13 @@ try {
             $heldText = if ($null -ne $held) { [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$($held.content)" -replace '\s', ''))) } else { $null }
 
             if ($heldText -cne $text) {
-                $body = @{ message = "ci: run Dev Workflows at $($pin.Substring(0, 7))"; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)) }
+                $body = @{ message = "ci: run Dev-Workflows at $($pin.Substring(0, 7))"; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)) }
 
                 if ($null -ne $held) {
                     $body['sha'] = $held.sha
                 }
 
-                Invoke-Change -Target $target -Action "Write $path at Dev Workflows' $($pin.Substring(0, 7))" -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/contents/$path" -Method PUT -Body $body }
+                Invoke-Change -Target $target -Action "Write $path at Dev-Workflows' $($pin.Substring(0, 7))" -Change { $null = Invoke-GitHubApi -Path "repos/$Repository/contents/$path" -Method PUT -Body $body }
             }
         }
         catch {

@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Holds a repository's default branch and rulesets to Dev Workflows' definitions, and with -Apply makes them so.
+Holds a repository's default branch and rulesets to Dev-Workflows' definitions, and with -Apply makes them so.
 
 .DESCRIPTION
 Holds the repository's default branch to main, as the branches rules set it. Where it differs, -Apply switches it to
@@ -40,7 +40,7 @@ The ID of the SDK taker's GitHub App, where the project takes SDK patches throug
 that asks dev for a pull request, the definitions' and every other that applies to the repository.
 
 .PARAMETER DefinitionsDirectory
-The folder of ruleset definitions the repository is held to, as rulesets/ holds them in a Dev Workflows release's
+The folder of ruleset definitions the repository is held to, as rulesets/ holds them in a Dev-Workflows release's
 checkout: this checkout's rulesets/ unless given.
 
 .PARAMETER Apply

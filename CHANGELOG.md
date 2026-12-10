@@ -1,6 +1,6 @@
 # Changelog
 
-Each release of Dev Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
+Each release of Dev-Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
 is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.19`
@@ -25,8 +25,12 @@ is cut, and reads *Unreleased* until then.
   file names its checks, and the automation repository's workflows and settings, in step with the projects' files,
   and names each project an installation on selected repositories misses. It signs in to the App as the maintainer through GitHub's device flow, runs daily
   once registered, and moves the automation's pin when given a commit, so a fix to the automation goes live without a
-  release. It holds each project to the rulesets of the Dev Workflows release the project's
+  release. It holds each project to the rulesets of the Dev-Workflows release the project's
   `.claude/dev-workflows.json` records.
+- Dev-Workflows writes its name with its hyphen everywhere, as its repository does, and a project writes it the same
+  way in its own documents. The setup command registers its daily run as the task `Dev-Workflows automation`, so a
+  machine that registered `Dev Workflows automation` unregisters that task and runs the command with `-Register`
+  again.
 - The [rulesets command's](README.md#the-rulesets-command) `-Apply` switches a repository's default branch to `main`,
   where the repository has one, before it writes the rulesets. `-DefinitionsDirectory` holds a repository to the
   definitions in another folder, such as another release's `rulesets/`.
@@ -59,14 +63,14 @@ is cut, and reads *Unreleased* until then.
   reserves for releases, waits for the maintainer's word. A project's rules and skills are those of the release it
   pins, installed in the project as `.claude/dev-workflows/rules.md`, which its `CLAUDE.md` imports, and in
   `.claude/skills/`, and they import that release's tooling. A project stays on its release until it needs a later
-  one, and [Dev Workflows' releases](README.md#dev-workflows-releases) no longer asks each project to take each
+  one, and [Dev-Workflows' releases](README.md#dev-workflows-releases) no longer asks each project to take each
   preview.
 - A machine moves to the two scopes in three steps, with the [install command](README.md#installing-them) of this
   release's checkout:
   1. In each project that follows a release, install the instructions of the release it already pins,
      `Install-Instructions.ps1 -Project <project> -Release <tag>`, add the line `@.claude/dev-workflows/rules.md` to
      its `CLAUDE.md`, and commit them in a commit of their own.
-  2. Install the machine rules, `Install-Instructions.ps1`, which removes the Dev Workflows skills installed at the
+  2. Install the machine rules, `Install-Instructions.ps1`, which removes the Dev-Workflows skills installed at the
      user level. Where `~/.claude/CLAUDE.md` was changed since it was installed, the install stops before it changes
      anything, and `-Force` installs the machine rules, keeping the changed copy beside them.
   3. Restart every running session, which keeps the instructions it started with.
@@ -124,8 +128,8 @@ is cut, and reads *Unreleased* until then.
   it has landed, or sooner where a consumer is blocked with no way around the gap. A project nobody takes is released
   when its maintainer decides.
 - [Requests](docs/requests.md) has a producer's known consumers declare themselves: each project on the maintainer's
-  machine whose own instructions say it takes the producer's releases, as a project's `CLAUDE.md` names the Dev
-  Workflows release, beside each project with an open request, so no public record names a private one. The producer
+  machine whose own instructions say it takes the producer's releases, as a project's `CLAUDE.md` names the
+  Dev-Workflows release, beside each project with an open request, so no public record names a private one. The producer
   asks them before building a change, and each that uses what a candidate changes tests it before it's promoted, within
   a time the producer gives, until a round finds nothing new. Each tests a candidate the way it takes the producer's
   releases: a package from a local feed, a GitHub Action pinned at the candidate's commit on a branch of its own, or its
@@ -334,7 +338,7 @@ is cut, and reads *Unreleased* until then.
 
 *December 4, 2026*
 
-- Versioning is now [Dev Workflows](README.md), at `AlonSoft-net/Dev-Workflows`: how every project works, libraries
+- Versioning is now [Dev-Workflows](README.md), at `AlonSoft-net/Dev-Workflows`: how every project works, libraries
   and applications alike. A release carries the rules, the instructions every session reads and the tooling, and a
   project [adopts](README.md#adopting-a-release) all three from one release. A project following an earlier release
   moves by pointing its `CLAUDE.md` at `https://github.com/AlonSoft-net/Dev-Workflows/blob/<tag>/README.md`, and
@@ -400,12 +404,12 @@ is cut, and reads *Unreleased* until then.
   session works, and the documents of the release a project follows govern its rules, as
   [Agents](docs/agents.md#the-rules-and-the-instructions) sets out.
 - `commands/Install-Instructions.ps1` installs a release's instructions at the user level, from a checkout in the
-  machine's [Dev Workflows home](README.md#the-dev-workflows-home), `~/.dev-workflows/`, and records the release in
+  machine's [Dev-Workflows home](README.md#the-dev-workflows-home), `~/.dev-workflows/`, and records the release in
   `dev-workflows.json` beside them. It keeps a file the user changed unless `-Force`, and refuses a release older
   than the one installed.
 - A machine installs the instructions of the newest release any of its projects follows. Until `1.0.0`, from which
   a release stays compatible within its major version, a project takes each preview promptly, in a change of its
-  own, as [Dev Workflows' releases](README.md#dev-workflows-releases) sets out.
+  own, as [Dev-Workflows' releases](README.md#dev-workflows-releases) sets out.
 
 ## `1.0.0-preview.5`
 

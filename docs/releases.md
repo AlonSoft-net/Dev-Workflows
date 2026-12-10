@@ -55,7 +55,7 @@ command and the release check alone until the first line is cut.
 
 ## Daily builds
 
-A [daily build](versions.md#daily) is published by the project's nightly workflow, through Dev Workflows'
+A [daily build](versions.md#daily) is published by the project's nightly workflow, through Dev-Workflows'
 `actions/daily-build`, once the nightly run passed where `dev` moved. It's packed from the commit the run checked, at
 its daily version, published to the project's GitHub feed alone, and never tagged or promoted. The action refuses to
 publish a package at any other version, so a daily build never publishes a release's.

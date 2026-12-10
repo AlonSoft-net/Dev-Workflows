@@ -1,13 +1,13 @@
 # Development cycle design
 
-How Dev Workflows reaches the projects that follow it: the instructions each session reads, the automation that
+How Dev-Workflows reaches the projects that follow it: the instructions each session reads, the automation that
 keeps projects current and watched, and the step that turns a project's candidate into a release. It's written for
-whoever changes Dev Workflows' instructions, tooling, automation or release commands. The
+whoever changes Dev-Workflows' instructions, tooling, automation or release commands. The
 [implementation plan](development-cycle-implementation-plan.md) carries the steps that build it.
 
 ## The rules a change keeps
 
-- **A project changes only when it takes a release.** A Dev Workflows release asks nothing of a project that doesn't
+- **A project changes only when it takes a release.** A Dev-Workflows release asks nothing of a project that doesn't
   take it. A project takes one when it needs something in it, in a commit of its own, as
   [Requests](requests.md#taking-a-release) sets out.
 - **A fix to the automation reaches every project without a release,** and without a change in any project.
@@ -23,7 +23,7 @@ Each instruction belongs to one of three scopes.
 | --- | --- | --- |
 | The machine | The machine rules | Every session on the machine, in every folder |
 | A project | The project rules and the four skills of the release the project pins | The project's sessions |
-| Dev Workflows itself | The project rules and the skills of its working tree | Dev Workflows' sessions |
+| Dev-Workflows itself | The project rules and the skills of its working tree | Dev-Workflows' sessions |
 
 ### The machine rules
 
@@ -49,16 +49,16 @@ machine pins. A folder that pins no release reads the machine rules alone.
 
 - **A project's `CLAUDE.md` names the release it follows and imports the project rules** from a file the install
   command owns, so the project's own text stays the project's.
-- **The four Dev Workflows skills sit in the project's `.claude/skills/`,** beside the project's own skills.
+- **The four Dev-Workflows skills sit in the project's `.claude/skills/`,** beside the project's own skills.
 - **Both come from the pinned release's checkout,** and only the commit that takes a later release replaces them.
-- **No Dev Workflows skill is installed at the user level.** Claude Code runs a personal skill over a project skill of
+- **No Dev-Workflows skill is installed at the user level.** Claude Code runs a personal skill over a project skill of
   the same name, so a user-level copy would hide the project's pinned one.
 - **A project's sessions import the tooling from its pinned release's checkout,** in the machine's
-  [Dev Workflows home](../README.md#the-dev-workflows-home).
+  [Dev-Workflows home](../README.md#the-dev-workflows-home).
 
-### Dev Workflows itself
+### Dev-Workflows itself
 
-Dev Workflows' own `CLAUDE.md` imports the project rules from its working tree. The skills' sources sit in its
+Dev-Workflows' own `CLAUDE.md` imports the project rules from its working tree. The skills' sources sit in its
 `.claude/skills/`, where its sessions load them and the install command copies them from. The candidate and release
 commands run from a released checkout, so what's being changed can't change what signs a release.
 
@@ -70,9 +70,9 @@ Two scheduled jobs keep projects current and watched: the [SDK taker](../README.
 ### Where it runs
 
 - **A private automation repository runs both schedules.** It holds the scheduled workflows and the GitHub App's key.
-- **It runs the jobs' scripts from a Dev Workflows commit it pins.** Deploying a fix moves that pin, which the setup
+- **It runs the jobs' scripts from a Dev-Workflows commit it pins.** Deploying a fix moves that pin, which the setup
   command writes: no release, and nothing in any project.
-- **The scripts stay in Dev Workflows,** where its gate tests them. They take their token and settings as input, so
+- **The scripts stay in Dev-Workflows,** where its gate tests them. They take their token and settings as input, so
   another scheduler could run them.
 - **A private repository keeps its schedules running** however long it goes without a commit. GitHub turns off a
   public repository's schedules after 60 days without activity.
@@ -83,7 +83,7 @@ Two scheduled jobs keep projects current and watched: the [SDK taker](../README.
   from `dev`. It's the one place a project's part in the automation is stated, so joining takes one commit in the
   project and no visit to the host's settings.
 - **The setup command derives every other setting from the files:** the default branch and the rulesets of a
-  repository whose file names its checks, held to the definitions of the Dev Workflows release the repository follows,
+  repository whose file names its checks, held to the definitions of the Dev-Workflows release the repository follows,
   and the automation repository's workflows, variable and key. An owner runs it, daily, on the owner's machine, since
   holding a repository's rulesets takes an owner's rights.
 - **A run that finds everything in step changes nothing.** A file it can't read leaves its repository as it is, and

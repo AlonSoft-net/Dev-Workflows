@@ -311,7 +311,7 @@ $gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSY
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
 $env:GIT_CONFIG_NOSYSTEM = '1'
 # Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
-[System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
+[System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 $cases = [ordered]@{
     'a version the version rules allow passes, and any other fails' = {
         foreach ($version in '1.0.0', '1.0.0-preview.1', '1.0.0-rc.10', '10.20.30', '2.0.0-preview.12') {
@@ -1238,7 +1238,7 @@ function global:Invoke-RestMethod {
         $pem = $rsa.ExportRSAPrivateKeyPem()
         $rsa.Dispose()
         [System.IO.File]::WriteAllText($keyPath, $pem)
-        # A Dev Workflows home holding release 9.9.9 alone, whose Gate definition also covers marker/* branches.
+        # A Dev-Workflows home holding release 9.9.9 alone, whose Gate definition also covers marker/* branches.
         $devWorkflowsHome = Join-Path $directory 'home'
         $pinnedRulesets = Join-Path $devWorkflowsHome 'v9.9.9' 'rulesets'
         $null = New-Item -ItemType Directory -Force -Path $pinnedRulesets
@@ -1272,7 +1272,7 @@ function global:Invoke-RestMethod {
                 'sample-org/Old.App@main'     = '{ "watcher": {} }'
                 'other-org/Wide.App@dev'      = '{ "sdkTaker": {} }'
             }
-            # The Dev Workflows release each repository's .claude/dev-workflows.json records.
+            # The Dev-Workflows release each repository's .claude/dev-workflows.json records.
             releases      = @{ 'sample-org/Pinned.App@main' = '{ "release": "9.9.9", "files": {} }'; 'sample-org/Stale.App@main' = '{ "release": "0.0.1", "files": {} }' }
             # The calls GitHub refuses: listing the first installation's account, and reading a repository the rulesets
             # command holds. The run records each as a problem and goes on to the steps after it.
@@ -1345,7 +1345,7 @@ function global:Invoke-RestMethod {
         }
 
         $unread = "Failed: sample-org/Unread.App's dev-workflows.json gives watcher period, where it takes schedules and minutesBudget."
-        $stale = "Failed: sample-org/Stale.App follows Dev Workflows 0.0.1, whose checkout $(Join-Path $devWorkflowsHome 'v0.0.1') isn't on this machine, so its default branch and rulesets were left as they are. Install that release there, as the README's Dev Workflows home section says."
+        $stale = "Failed: sample-org/Stale.App follows Dev-Workflows 0.0.1, whose checkout $(Join-Path $devWorkflowsHome 'v0.0.1') isn't on this machine, so its default branch and rulesets were left as they are. Install that release there, as the README's Dev-Workflows home section says."
         $unlisted = "Failed: The App's installation on third-org couldn't be kept in step: gh api GET orgs/third-org/repos?type=all&per_page=100&page=1 failed: gh: the stand-in refused GET orgs/third-org/repos?type=all&per_page=100&page=1 (HTTP 403)"
         $missing = "Failed: sample-org/New.App takes a job of the App, which its installation on sample-org doesn't reach. GitHub lets no script add a repository to an installation on selected repositories, so choose All repositories, or add sample-org/New.App, at https://web.example/organizations/sample-org/settings/installations/11."
         $broken = "Failed: sample-org/Broken.App's default branch and rulesets couldn't be held: gh api GET repos/sample-org/Broken.App failed: gh: the stand-in refused GET repos/sample-org/Broken.App (HTTP 403)"
@@ -1375,7 +1375,7 @@ function global:Invoke-RestMethod {
         # A repository's rulesets follow the release its .claude/dev-workflows.json records, or this checkout's where it records none.
         if ((& $gateOf $afterApplied 'sample-org/Pinned.App') -cne 'refs/heads/dev, refs/heads/main, refs/heads/marker/*, refs/heads/release/*') { "the repository following 9.9.9 got a Gate ruleset covering $(& $gateOf $afterApplied 'sample-org/Pinned.App'), rather than 9.9.9's" }
         if ((& $gateOf $afterApplied 'sample-org/Ruled.App') -cne 'refs/heads/dev, refs/heads/main, refs/heads/release/*') { "the repository recording no release got a Gate ruleset covering $(& $gateOf $afterApplied 'sample-org/Ruled.App'), rather than this checkout's" }
-        foreach ($line in "sample-org/Pinned.App follows Dev Workflows 9.9.9, so it's held to that release's rulesets.", "sample-org/Ruled.App records no Dev Workflows release, so it's held to this checkout's rulesets.") {
+        foreach ($line in "sample-org/Pinned.App follows Dev-Workflows 9.9.9, so it's held to that release's rulesets.", "sample-org/Ruled.App records no Dev-Workflows release, so it's held to this checkout's rulesets.") {
             if (-not $applied.Text.Contains($line)) { "the applied run didn't say '$line': $($applied.Text)" }
         }
         foreach ($name in 'take-sdk.yml', 'watch-ci.yml') {
@@ -1520,7 +1520,7 @@ function global:Invoke-RestMethod {
     'a project install writes the release''s rules with their tooling, its skills and a record, and names what CLAUDE.md lacks' = {
         $project = Join-Path $scratch 'instructions-project'
         $null = New-Item -ItemType Directory -Path $project
-        [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v0.1.0/README.md).`n")
+        [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v0.1.0/README.md).`n")
         $output = @(& $installer -Project $project 3>&1 6>$null)
         $outcomes = @($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })
         $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
@@ -1547,7 +1547,7 @@ function global:Invoke-RestMethod {
         if (-not ($warnings -match "doesn't import the rules")) { "a CLAUDE.md without the import went unnamed: $($warnings -join ' | ')" }
         if (-not ($warnings -match "names v0\.1\.0, and v$([regex]::Escape($release))'s instructions are installed")) { "a CLAUDE.md naming another release went unnamed: $($warnings -join ' | ')" }
 
-        [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v$release/README.md).`n`n@.claude/dev-workflows/rules.md`n")
+        [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v$release/README.md).`n`n@.claude/dev-workflows/rules.md`n")
         $again = @(& $installer -Project $project 3>&1 6>$null)
 
         if (@($again | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count -gt 0) { "a CLAUDE.md that imports the rules and names the release drew: $(($again | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Message -join ' | ')" }
