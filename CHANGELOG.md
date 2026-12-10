@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.21`
 
-*Unreleased*
+*December 10, 2026*
 
 - A project releases the commit its known consumers tested, with no promotion pull request, as
   [Releasing a candidate](docs/releases.md#releasing-a-candidate) sets out. `dev` keeps moving while a candidate is
