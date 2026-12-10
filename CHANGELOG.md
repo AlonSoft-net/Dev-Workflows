@@ -32,7 +32,9 @@ is cut, and reads *Unreleased* until then.
   definitions in another folder, such as another release's `rulesets/`.
 - The CI watcher reads a window of 72 hours every six hours, and reports each incident once, keyed as its section sets
   out, finding earlier reports in open and closed issues alike through GitHub's issue search. It names a nightly run's
-  failed jobs, so a project can remove `actions/nightly-issues` from its workflow.
+  failed jobs, so a project can remove `actions/nightly-issues` from its workflow, as
+  [the nightly run](docs/verification.md#the-nightly-run) sets out. A schedule that hasn't reached the default branch
+  yet is reported as never run, until the release that carries it.
 - The SDK taker restores with the new SDK in a job that holds no token, and its one commit carries the pins and the
   lock files the patch moves. [`actions/sdk-locks`](README.md#the-checks) stays as the check that holds a project's
   lock files in step on every branch, and finds the taker's current.
