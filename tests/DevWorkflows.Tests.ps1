@@ -310,7 +310,8 @@ function Invoke-NightlyIssue {
 $gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
 $env:GIT_CONFIG_NOSYSTEM = '1'
-[System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n")
+# Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
+[System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 $cases = [ordered]@{
     'a version the version rules allow passes, and any other fails' = {
         foreach ($version in '1.0.0', '1.0.0-preview.1', '1.0.0-rc.10', '10.20.30', '2.0.0-preview.12') {
