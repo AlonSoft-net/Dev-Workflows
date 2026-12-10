@@ -20,8 +20,9 @@ Read the matching skill before starting that kind of work.
 
 ## Reporting
 
-- **Report a failure at once:** a failed gate, a failed CI run, a run that didn't start. Read the project's latest CI
-  runs as you start and after each push.
+- **Report a failure at once:** a failed gate, a failed CI run, a run that didn't start, a CI watcher whose latest
+  success is more than a day old. Read the project's latest CI runs as you start and after each push, and check the CI
+  watcher as you start, through the tooling's `Test-CIWatcher`.
 - **Let a long run show its own progress** in a window of its own, through the tooling's `Start-VisibleRun`, and give
   one notice when it ends. Never relay its milestones.
 - **Carry an approved list out to its end** without asking before each item. Ask only for a decision the maintainer
