@@ -19,17 +19,31 @@ Import-Module (Join-Path $PSScriptRoot '..' 'watcher' 'Watcher.psm1') -Force
 
 $root = Split-Path -Parent $PSScriptRoot
 $now = [datetimeoffset]::new(2026, 12, 4, 12, 0, 0, [timespan]::Zero)
+$scratch = Join-Path $root '.sandbox' 'tmp' "watcher-tests-$([guid]::NewGuid().ToString('N'))"
+$null = New-Item -ItemType Directory -Force -Path $scratch
+$repository = 'sample-org/Hidden.App'
 
 # A workflow run as GitHub's API gives it.
 function New-Run {
-    param([long] $Id, [string] $Path, [string] $Branch, [string] $Conclusion, [int] $HoursAgo, [string] $Status = 'completed', [string] $Name = 'CI')
+    param(
+        [long] $Id,
+        [string] $Path = '.github/workflows/ci.yml',
+        [string] $Branch = 'dev',
+        [string] $Conclusion,
+        [double] $HoursAgo,
+        [string] $Status = 'completed',
+        [string] $Name = 'CI',
+        [string] $Event = 'push',
+        [long] $WorkflowId = 11
+    )
 
     [pscustomobject]@{
         id          = $Id
         name        = $Name
         path        = $Path
+        workflow_id = $WorkflowId
         head_branch = $Branch
-        event       = 'push'
+        event       = $Event
         status      = $Status
         conclusion  = $Conclusion
         created_at  = $now.AddHours(-$HoursAgo).ToString('o')
@@ -37,28 +51,223 @@ function New-Run {
     }
 }
 
+# A job of a run as GitHub's API gives it.
+function New-Job {
+    param([string] $Name, [string] $Conclusion)
+
+    [pscustomobject]@{ name = $Name; status = 'completed'; conclusion = $Conclusion; started_at = $null; completed_at = $null; labels = @('ubuntu-24.04') }
+}
+
+# Writes a watch list of the entries given into the case's folder, and returns its path.
+function New-WatchListFile {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Entries, [string] $Text)
+
+    $path = Join-Path $scratch "watch-list-$([guid]::NewGuid().ToString('N')).json"
+    $content = if ($PSBoundParameters.ContainsKey('Text')) { $Text } else { @{ repositories = @($Entries) } | ConvertTo-Json -Depth 6 }
+    [System.IO.File]::WriteAllText($path, $content)
+    $path
+}
+
+# The created filter of a runs list, as GitHub reads it, applied to a run's start.
+function Test-CreatedFilter {
+    param([string] $Filter, [object] $CreatedAt)
+
+    $created = [datetimeoffset] $CreatedAt
+
+    if (-not $Filter) { return $true }
+    if ($Filter -match '^(.+)\.\.(.+)$') { return $created -ge [datetimeoffset] $Matches[1] -and $created -le [datetimeoffset] $Matches[2] }
+    if ($Filter -match '^<(.+)$') { return $created -lt [datetimeoffset] $Matches[1] }
+    if ($Filter -match '^>=(.+)$') { return $created -ge [datetimeoffset] $Matches[1] }
+    if ($Filter -match '^\d{4}-\d{2}-\d{2}$') { return $created.UtcDateTime.ToString('yyyy-MM-dd') -ceq $Filter }
+    throw "The stand-in for gh can't read the created filter $Filter."
+}
+
+# The page of a listing a query asks for, as GitHub serves it: at most a thousand items for one search.
+function Select-Page {
+    param([object[]] $Items, [hashtable] $Query)
+
+    $size = if ($Query['per_page']) { [int] $Query['per_page'] } else { 30 }
+    $page = if ($Query['page']) { [int] $Query['page'] } else { 1 }
+    @($Items | Select-Object -First 1000 | Select-Object -Skip (($page - 1) * $size) -First $size)
+}
+
+# Defines the gh command the watcher's cases run it against: GitHub as $global:Fake holds it, one repository's runs,
+# scheduled runs, jobs, issues and labels, each call recorded in $global:Fake.Calls.
+function Use-FakeGitHub {
+    function global:gh {
+        $global:LASTEXITCODE = 0
+        $fake = $global:Fake
+        $method = $args[2]
+        $path = $args[3]
+        $query = @{}
+
+        for ($index = 4; $index -lt $args.Count; $index++) {
+            if ("$($args[$index])" -ceq '-f') {
+                $pair = "$($args[$index + 1])"
+                $query[$pair.Substring(0, $pair.IndexOf('='))] = $pair.Substring($pair.IndexOf('=') + 1)
+                $index++
+            }
+        }
+
+        $fake.Calls.Add([pscustomobject]@{ Method = $method; Path = $path; Query = $query; Token = $env:GH_TOKEN; Body = (@($input) -join '') })
+
+        if ($fake.Refuse -and $path -match $fake.Refuse) {
+            $global:LASTEXITCODE = 1
+            return "gh: Server Error naming $path (HTTP 500)"
+        }
+
+        $byCreated = { param($Runs) @($Runs | Sort-Object -Property { [datetimeoffset] $_.created_at } -Descending) }
+
+        switch -Regex ($path) {
+            '^repos/[^/]+/[^/]+/actions/runs$' {
+                $runs = @(& $byCreated @($fake.Runs | Where-Object { Test-CreatedFilter -Filter $query['created'] -CreatedAt $_.created_at }))
+                return @{ total_count = $runs.Count; workflow_runs = @(Select-Page -Items $runs -Query $query) } | ConvertTo-Json -Depth 6 -Compress
+            }
+            '^repos/[^/]+/[^/]+/actions/runs/(\d+)/jobs$' {
+                $jobs = @(if ($fake.Jobs.ContainsKey($Matches[1])) { $fake.Jobs[$Matches[1]] })
+                return @{ total_count = $jobs.Count; jobs = @(Select-Page -Items $jobs -Query $query) } | ConvertTo-Json -Depth 6 -Compress
+            }
+            '^repos/[^/]+/[^/]+/actions/workflows/([^/]+)/runs$' {
+                $workflow = $Matches[1]
+                $runs = @(if ($query['event'] -ceq 'schedule') {
+                        & $byCreated @(if ($fake.Scheduled.ContainsKey($workflow)) { $fake.Scheduled[$workflow] })
+                    }
+                    else {
+                        & $byCreated @(($fake.Runs + $fake.Earlier) | Where-Object {
+                                "$($_.workflow_id)" -ceq $workflow -and (-not $query['branch'] -or $_.head_branch -ceq $query['branch']) -and
+                                (-not $query['status'] -or $_.conclusion -ceq $query['status']) -and (Test-CreatedFilter -Filter $query['created'] -CreatedAt $_.created_at) })
+                    })
+
+                return @{ total_count = $runs.Count; workflow_runs = @(Select-Page -Items $runs -Query $query) } | ConvertTo-Json -Depth 6 -Compress
+            }
+            '^search/issues$' {
+                # GitHub's issue search: a phrase in quotes, found in the title, body and comments of open and closed
+                # issues unless the query narrows it.
+                $q = $query['q']
+                $phrase = if ($q -match '"([^"]+)"') { $Matches[1] } else { '' }
+                $found = @($fake.Reported | Where-Object {
+                        $_.Token -ceq $phrase -and $q -match "repo:$([regex]::Escape($fake.Repository))( |$)" -and
+                        ($q -notmatch 'is:open' -or $_.State -ceq 'open') -and ($q -notmatch 'is:closed' -or $_.State -ceq 'closed') -and
+                        ($q -notmatch 'in:(\S+)' -or $Matches[1] -split ',' -contains $_.Place) })
+                return @{ total_count = $found.Count; items = @($found | ForEach-Object { @{ number = $_.Number } }) } | ConvertTo-Json -Depth 6 -Compress
+            }
+            '^repos/[^/]+/[^/]+/issues$' {
+                if ($method -eq 'GET') { return ConvertTo-Json -InputObject @(Select-Page -Items @($fake.OpenIssues) -Query $query) -Depth 6 -Compress }
+                return '{"number":41}'
+            }
+            '^repos/[^/]+/[^/]+/issues/\d+/comments$' { return '{"id":1}' }
+            '^repos/[^/]+/[^/]+/labels/(.+)$' {
+                if ($fake.Labels -ccontains $Matches[1]) { return "{`"name`":`"$($Matches[1])`"}" }
+                $global:LASTEXITCODE = 1
+                return 'gh: Not Found (HTTP 404)'
+            }
+            '^repos/[^/]+/[^/]+/labels$' { return '{"name":"ci-watch"}' }
+        }
+
+        $global:LASTEXITCODE = 1
+        "gh: the stand-in has no answer for $method $path (HTTP 404)"
+    }
+}
+
+# A GitHub of one repository with nothing in it, which a case fills.
+function New-FakeGitHub {
+    $global:Fake = [pscustomobject]@{
+        Repository = $repository
+        Runs       = @()
+        Earlier    = @()
+        Scheduled  = @{}
+        Jobs       = @{}
+        Reported   = @()
+        OpenIssues = @()
+        Labels     = @('ci-watch')
+        Refuse     = ''
+        Calls      = [System.Collections.Generic.List[object]]::new()
+    }
+}
+
+# Runs the watcher for sample-org against the stand-in for gh, with the watch list's entries and the arguments given:
+# its log, its exit code, and the calls it made.
+function Invoke-Watcher {
+    param([object[]] $Entries = @(@{ repository = $repository }), [hashtable] $Arguments = @{}, [string] $Token = 'a-token')
+
+    $list = New-WatchListFile -Entries $Entries
+    $saved = @{ WATCH_TOKEN = $env:WATCH_TOKEN; GH_TOKEN = $env:GH_TOKEN }
+    $env:WATCH_TOKEN = $Token
+    Use-FakeGitHub
+
+    try {
+        $global:LASTEXITCODE = 0
+        $log = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' -WatchList $list -Now $now @Arguments *>&1 | ForEach-Object { "$_" })
+        $code = $global:LASTEXITCODE
+    }
+    finally {
+        foreach ($name in $saved.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $saved[$name])
+        }
+
+        Remove-Item -Path Function:\gh
+    }
+
+    [pscustomobject]@{ Log = $log; Code = $code; Calls = @($global:Fake.Calls) }
+}
+
+# The issues and comments a run of the watcher filed.
+function Get-Filed {
+    param([Parameter(Mandatory)] [object] $Result)
+
+    @($Result.Calls | Where-Object { $_.Method -eq 'POST' -and $_.Path -match '/issues(/\d+/comments)?$' })
+}
+
+# The token of a run's incident, keyed as the design sets out.
+function Get-RunToken {
+    param([string] $Path = '.github/workflows/ci.yml', [string] $Branch = 'dev', [string] $Since)
+
+    ConvertTo-IncidentToken -Key "run|$($repository.ToLowerInvariant())|$Path|$Branch|$Since"
+}
+
 $cases = [ordered]@{
-    'a watch list is read, and a line it can''t read is refused by its number alone' = {
-        $entries = @(Read-WatchList -Text "# watched`n`nsample-org/Sample.App`nother-org/Hidden.App ci.yml=6h minutes=3000 nightly.yaml=1d")
+    'a watch list is read from its JSON file, and an entry it can''t read is refused by its number alone' = {
+        $path = New-WatchListFile -Entries @(
+            @{ repository = 'sample-org/Sample.App' }
+            @{ repository = 'other-org/Hidden.App'; schedules = @(@{ workflow = 'ci.yml'; period = '6h' }, @{ workflow = 'nightly.yaml'; period = '1d' }); minutesBudget = 3000 }
+        )
+        $entries = @(Read-WatchList -Path $path)
 
         if ($entries.Count -ne 2) { "$($entries.Count) entries were read" }
-        if ($entries[1].Owner -cne 'other-org' -or $entries[1].Name -cne 'Hidden.App') { 'an entry''s owner and name weren''t read' }
-        if ($entries[1].MinutesBudget -ne 3000 -or $null -ne $entries[0].MinutesBudget) { 'an entry''s budget wasn''t read' }
-        if ($entries[1].Schedules.Count -ne 2 -or $entries[1].Schedules[0].Period -ne [timespan]::FromHours(6) -or $entries[1].Schedules[1].Period -ne [timespan]::FromDays(1)) {
+        elseif ($entries[1].Owner -cne 'other-org' -or $entries[1].Name -cne 'Hidden.App' -or $entries[1].Number -ne 2) { 'an entry''s owner, name and number weren''t read' }
+        elseif ($entries[1].MinutesBudget -ne 3000 -or $null -ne $entries[0].MinutesBudget) { 'an entry''s budget wasn''t read' }
+        elseif ($entries[1].Schedules.Count -ne 2 -or $entries[1].Schedules[0].Period -ne [timespan]::FromHours(6) -or $entries[1].Schedules[1].Period -ne [timespan]::FromDays(1) -or $entries[0].Schedules.Count -ne 0) {
             'an entry''s schedules weren''t read'
         }
 
-        foreach ($text in 'Hidden.App', 'other-org/Hidden.App ci.yml', 'other-org/Hidden.App ci.yml=0h', 'other-org/Hidden.App minutes=0', 'other-org/Hidden.App minutes=5 minutes=6') {
+        $refused = @(
+            @{ Name = 'a repository without its owner'; Entries = @(@{ repository = 'Hidden.App' }) }
+            @{ Name = 'a schedule without its period'; Entries = @(@{ repository = 'other-org/Hidden.App'; schedules = @(@{ workflow = 'ci.yml' }) }) }
+            @{ Name = 'a period of nothing'; Entries = @(@{ repository = 'other-org/Hidden.App'; schedules = @(@{ workflow = 'ci.yml'; period = '0h' }) }) }
+            @{ Name = 'a budget of nothing'; Entries = @(@{ repository = 'other-org/Hidden.App'; minutesBudget = 0 }) }
+            @{ Name = 'a budget as text'; Entries = @(@{ repository = 'other-org/Hidden.App'; minutesBudget = '3000' }) }
+            @{ Name = 'a property it doesn''t take'; Entries = @(@{ repository = 'other-org/Hidden.App'; minuteBudget = 3000 }) }
+            @{ Name = 'a repository listed twice'; Entries = @(@{ repository = 'other-org/Hidden.App' }, @{ repository = 'Other-Org/hidden.app' }) }
+            @{ Name = 'a list that isn''t JSON'; Text = 'other-org/Hidden.App ci.yml=6h' }
+            @{ Name = 'a list beside another property'; Text = '{"repositories": [], "owners": ["other-org"]}' }
+        )
+
+        foreach ($case in $refused) {
+            $file = if ($case.ContainsKey('Text')) { New-WatchListFile -Entries @() -Text $case.Text } else { New-WatchListFile -Entries $case.Entries }
+
             try {
-                $null = Read-WatchList -Text $text
-                "'$text' was read"
+                $null = Read-WatchList -Path $file
+                "$($case.Name) was read"
             }
             catch {
-                if ($_.Exception.Message -match 'Hidden') { "the refusal of '$text' named the repository" }
+                if ($_.Exception.Message -match 'Hidden') { "the refusal of $($case.Name) named the repository: $($_.Exception.Message)" }
             }
         }
-    }
 
+        $missing = Join-Path $scratch 'absent.json'
+        $refusal = try { $null = Read-WatchList -Path $missing; $null } catch { $_.Exception.Message }
+        if (-not $refusal -or -not $refusal.Contains($missing)) { "a watch list that doesn't exist wasn't refused by its path: $refusal" }
+    }
 
     'the latest finished run of each workflow on each branch is reported where it failed or never started' = {
         $runs = @(
@@ -76,21 +285,54 @@ $cases = [ordered]@{
         if (($found -join ',') -ne '3,5,6') { "the runs reported were $($found -join ', '), where 3, 5 and 6 were due" }
         if (@(Find-FailedRun -Runs @()).Count -ne 0) { 'no runs reported a failure' }
 
-        $neverStarted = New-RunFinding -Run $runs[4]
-        if ($neverStarted.Key -cne 'run:5' -or $neverStarted.Text -notmatch 'never started') { 'a run that never started wasn''t told so' }
+        $neverStarted = New-RunFinding -Repository $repository -Run $runs[4] -LastSuccess $null
+        if ($neverStarted.Text -notmatch 'never started') { 'a run that never started wasn''t told so' }
     }
 
-    'a scheduled workflow is overdue past its period and a day, or with no scheduled run' = {
+    'a failure''s incident is keyed by the last success before it: later failures share the key, and a failure after a success starts a new one' = {
+        $history = [System.Collections.Generic.List[object]]::new()
+        $keyNow = {
+            $failed = @(Find-FailedRun -Runs @($history)) | Select-Object -First 1
+            if ($failed) { (New-RunFinding -Repository $repository -Run $failed -LastSuccess (Find-LastSuccess -Runs @($history) -Failed $failed)).Key }
+        }
+
+        $history.Add((New-Run -Id 10 -Conclusion 'failure' -HoursAgo 12))
+        $never = & $keyNow
+        $history.Add((New-Run -Id 11 -Conclusion 'success' -HoursAgo 10))
+        $history.Add((New-Run -Id 12 -Path '.github/workflows/other.yml' -Conclusion 'success' -HoursAgo 9))
+        $history.Add((New-Run -Id 13 -Conclusion 'failure' -HoursAgo 8))
+        $first = & $keyNow
+        $history.Add((New-Run -Id 14 -Conclusion 'failure' -HoursAgo 6))
+        $later = & $keyNow
+        $history.Add((New-Run -Id 15 -Conclusion 'success' -HoursAgo 4))
+        $ended = & $keyNow
+        $history.Add((New-Run -Id 16 -Conclusion 'failure' -HoursAgo 2))
+        $next = & $keyNow
+
+        if ($never -cne 'run|sample-org/hidden.app|.github/workflows/ci.yml|dev|no-prior-success') { "a workflow that never passed was keyed $never" }
+        if ($first -cne 'run|sample-org/hidden.app|.github/workflows/ci.yml|dev|11') { "a failure was keyed $first, where its repository, workflow, branch and last success were due" }
+        if ($later -cne $first) { "a later failure was keyed $later, apart from the $first it shares" }
+        if ($null -ne $ended) { "a success left the incident $ended" }
+        if ($next -cne 'run|sample-org/hidden.app|.github/workflows/ci.yml|dev|15') { "a failure after a success was keyed $next" }
+
+        $token = ConvertTo-IncidentToken -Key $first
+        if ($token -cnotmatch '^ci-watch-[0-9a-f]{32}$' -or $token -cne (ConvertTo-IncidentToken -Key $first) -or $token -ceq (ConvertTo-IncidentToken -Key $next)) { "the incident's token was $token" }
+        if ((New-RunFinding -Repository $repository -Run $history[6] -LastSuccess $history[5]).Text -cnotmatch "Incident ``$([regex]::Escape((Get-RunToken -Since 15)))``\.$") { 'the report didn''t write the incident''s token' }
+    }
+
+    'a scheduled workflow is overdue past its period and a day, keyed by its latest scheduled run, which the next one ends' = {
         $period = [timespan]::FromHours(6)
 
         if (Test-ScheduleOverdue -Period $period -LatestStartedAt $now.AddHours(-29) -Now $now) { 'a run within its period and a day was overdue' }
         if (-not (Test-ScheduleOverdue -Period $period -LatestStartedAt $now.AddHours(-31) -Now $now)) { 'a run past its period and a day wasn''t overdue' }
         if (-not (Test-ScheduleOverdue -Period $period -LatestStartedAt $null -Now $now)) { 'a workflow with no scheduled run wasn''t overdue' }
 
-        $never = New-OverdueFinding -Workflow 'ci.yml' -Period $period -LatestRun $null
-        $lapsed = New-OverdueFinding -Workflow 'ci.yml' -Period $period -LatestRun (New-Run -Id 9 -Path 'ci.yml' -Branch 'main' -Conclusion 'success' -HoursAgo 20)
+        $never = New-OverdueFinding -Repository $repository -Workflow 'ci.yml' -Period $period -LatestRun $null
+        $lapsed = New-OverdueFinding -Repository $repository -Workflow 'ci.yml' -Period $period -LatestRun (New-Run -Id 9 -Branch 'main' -Conclusion 'success' -HoursAgo 40)
+        $lapsedAgain = New-OverdueFinding -Repository $repository -Workflow 'ci.yml' -Period $period -LatestRun (New-Run -Id 21 -Branch 'main' -Conclusion 'success' -HoursAgo 31)
 
-        if ($never.Key -cne 'overdue:ci.yml:none' -or $lapsed.Key -cne 'overdue:ci.yml:9') { 'an overdue workflow''s keys were wrong' }
+        if ($never.Key -cne 'overdue|sample-org/hidden.app|ci.yml|none' -or $lapsed.Key -cne 'overdue|sample-org/hidden.app|ci.yml|9') { "an overdue workflow was keyed $($never.Key) and $($lapsed.Key)" }
+        if ($lapsedAgain.Token -ceq $lapsed.Token) { 'a schedule that lapsed again after its next run kept the incident it ended' }
     }
 
     'a run is the first of its UTC day where the watcher''s previous run that passed started on an earlier day, or none has' = {
@@ -128,167 +370,211 @@ $cases = [ordered]@{
     }
 
     'the watcher counts the month''s CI minutes against a budget in the first run of the day or when asked, and reports a month past it once' = {
-        $global:WatcherCalls = [System.Collections.Generic.List[object]]::new()
-        $global:WatcherToday = $now.ToString('yyyy-MM-dd')
-
-        # The gh command, answering a repository whose one run today took a macOS job of a minute and a half.
-        function global:gh {
-            $global:LASTEXITCODE = 0
-            $method = $args[2]
-            $path = $args[3]
-            $created = @($args | Where-Object { "$_" -like 'created=*' } | ForEach-Object { "$_".Substring(8) }) | Select-Object -First 1
-            $global:WatcherCalls.Add([pscustomobject]@{ Method = $method; Path = $path; Arguments = @($args | ForEach-Object { "$_" }); Body = (@($input) -join '') })
-
-            switch -Regex ($path) {
-                '/actions/runs/7/jobs$' {
-                    $started = [datetimeoffset]::UtcNow.AddMinutes(-2)
-                    @{ jobs = @(@{ started_at = $started.ToString('o'); completed_at = $started.AddSeconds(90).ToString('o'); labels = @('macos-15') }) } | ConvertTo-Json -Depth 5 -Compress
-                }
-                '/actions/runs$' { if ($created -ceq $global:WatcherToday) { '{"workflow_runs":[{"id":7}]}' } else { '{"workflow_runs":[]}' } }
-                '/actions/workflows/.+/runs$' { '{"workflow_runs":[]}' }
-                '/issues$' { if ($method -eq 'GET') { '[]' } else { '{"number":1}' } }
-                default { '{}' }
-            }
-        }
-
-        $saved = @{ WATCHED_REPOSITORIES = $env:WATCHED_REPOSITORIES; WATCH_TOKEN = $env:WATCH_TOKEN; GH_TOKEN = $env:GH_TOKEN }
-        $env:WATCHED_REPOSITORIES = 'sample-org/Hidden.App minutes=15'
-        $env:WATCH_TOKEN = 'a-token'
+        $entries = @(@{ repository = $repository; minutesBudget = 15 })
         $earlierToday = $now.AddHours(-1).ToString('o')
+        $budgetToken = ConvertTo-IncidentToken -Key "budget|sample-org/hidden.app|$($now.ToString('yyyy-MM'))"
 
-        # The watcher's run with the arguments given, and the number of runs whose jobs it read to count their minutes.
-        $runWatcher = {
-            param([hashtable] $Arguments)
-
-            $global:WatcherCalls.Clear()
-            $output = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' -Now $now @Arguments *>&1 | ForEach-Object { "$_" })
-            [pscustomobject]@{ Log = $output; Counted = @($global:WatcherCalls | Where-Object { $_.Path -like '*/jobs' }).Count }
+        # A repository whose one run today, 7, took a macOS job of a minute and a half, and whose jobs list 100 jobs
+        # that never ran before it.
+        $useRepository = {
+            New-FakeGitHub
+            $started = $now.AddHours(-2)
+            $global:Fake.Runs = @(New-Run -Id 7 -Conclusion 'success' -HoursAgo 2)
+            $global:Fake.Jobs['7'] = @(1..100 | ForEach-Object { New-Job -Name "skipped-$_" -Conclusion 'skipped' }) +
+                @([pscustomobject]@{ name = 'build'; conclusion = 'success'; started_at = $started.ToString('o'); completed_at = $started.AddSeconds(90).ToString('o'); labels = @('macos-15') })
         }
 
-        try {
-            $later = & $runWatcher @{ PreviousRunAt = $earlierToday }
-            $asked = & $runWatcher @{ PreviousRunAt = $earlierToday; CheckBudgets = $true }
-            $log = (& $runWatcher @{ PreviousRunAt = $now.AddDays(-1).ToString('o') }).Log
-        }
-        finally {
-            foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
-            }
+        & $useRepository
+        $later = Invoke-Watcher -Entries $entries -Arguments @{ PreviousRunAt = $earlierToday }
+        & $useRepository
+        $asked = Invoke-Watcher -Entries $entries -Arguments @{ PreviousRunAt = $earlierToday; CheckBudgets = $true }
+        & $useRepository
+        $first = Invoke-Watcher -Entries $entries -Arguments @{ PreviousRunAt = $now.AddDays(-1).ToString('o') }
+        & $useRepository
+        $global:Fake.Reported = @([pscustomobject]@{ Token = $budgetToken; State = 'closed'; Place = 'body'; Number = 3 })
+        $again = Invoke-Watcher -Entries $entries -Arguments @{ CheckBudgets = $true }
 
-            Remove-Item -Path Function:\gh
-        }
+        $counted = { param($Result) @($Result.Calls | Where-Object { $_.Path -like '*/jobs' }).Count }
+        if ((& $counted $later) -ne 0) { "a later run of the day counted the month's minutes: $($later.Log -join ' | ')" }
+        if ((& $counted $asked) -eq 0) { "a run asked to count the month's minutes didn't: $($asked.Log -join ' | ')" }
 
-        if ($later.Counted -ne 0) { "a later run of the day counted the month's minutes: $($later.Log -join ' | ')" }
-        if ($asked.Counted -eq 0) { "a run asked to count the month's minutes didn't: $($asked.Log -join ' | ')" }
-
-        $month = $now.ToString('yyyy-MM')
-        $opened = @($global:WatcherCalls | Where-Object { $_.Method -eq 'POST' -and $_.Path -eq 'repos/sample-org/Hidden.App/issues' })
-        $read = @($global:WatcherCalls | Where-Object { $_.Method -eq 'GET' -and $_.Path -eq 'repos/sample-org/Hidden.App/issues' })
-
-        if ($opened.Count -ne 1) { "$($opened.Count) issues were opened, where a month past its budget was due: $($log -join ' | ')" }
-        elseif ($opened[0].Body -notmatch "ci-watch: budget:$month" -or $opened[0].Body -notmatch 'used 20 minutes') { "the issue didn't report 20 minutes past the budget: $($opened[0].Body)" }
-        if ($read.Count -ne 1 -or -not ($read[0].Arguments -ccontains "since=$month-01T00:00:00Z")) { 'the issues weren''t read back to the month''s start' }
-        if (@($log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the log named the repository' }
+        $filed = @(Get-Filed $first)
+        if ($filed.Count -ne 1) { "$($filed.Count) issues were filed, where a month past its budget was due: $($first.Log -join ' | ')" }
+        elseif (-not $filed[0].Body.Contains($budgetToken) -or $filed[0].Body -notmatch 'used 20 minutes') { "the issue didn't report 20 minutes past the budget, with the month's token: $($filed[0].Body)" }
+        if (@(Get-Filed $again).Count -ne 0) { 'a month reported already was reported again' }
+        if (@($first.Log | Where-Object { $_ -match 'Hidden' -and -not $_.StartsWith('::add-mask::') }).Count -gt 0) { 'the log named the repository' }
     }
 
-    'a finding reported already is found in the report''s text' = {
-        $findings = @(
-            [pscustomobject]@{ Key = 'run:3'; Text = '- A run failed.' }
-            [pscustomobject]@{ Key = 'overdue:ci.yml:9'; Text = '- A schedule lapsed.' }
-        )
-        $report = Format-WatchReport -Findings $findings
-        $keys = @(Get-ReportedKey -Text 'an unrelated comment', $report)
+    'the watcher reads its window of 72 hours, through every page of runs' = {
+        New-FakeGitHub
+        $global:Fake.Runs = @(1..150 | ForEach-Object { New-Run -Id (100 + $_) -Path '.github/workflows/other.yml' -WorkflowId 12 -Conclusion 'success' -HoursAgo (0.1 * $_) }) +
+            @(New-Run -Id 50 -Conclusion 'success' -HoursAgo 71) + @(New-Run -Id 51 -Conclusion 'failure' -HoursAgo 70) +
+            @(New-Run -Id 60 -Branch 'main' -Conclusion 'failure' -HoursAgo 74)
+        $result = Invoke-Watcher
 
-        if (($keys -join ',') -cne 'run:3,overdue:ci.yml:9') { "the keys read back were $($keys -join ', ')" }
-        if (@(Get-ReportedKey -Text @()).Count -ne 0) { 'no texts held a key' }
+        $listed = @($result.Calls | Where-Object { $_.Path -eq "repos/$repository/actions/runs" })
+        $expected = '{0}..{1}' -f $now.AddHours(-72).ToString('yyyy-MM-ddTHH:mm:ssZ'), $now.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $filed = @(Get-Filed $result)
+
+        if (@($listed | Where-Object { $_.Query['created'] -cne $expected }).Count -gt 0) { "the runs were read as created $($listed[0].Query['created']), where $expected was due" }
+        if ($filed.Count -ne 1) { "$($filed.Count) issues were filed: $($result.Log -join ' | ')" }
+        elseif (-not $filed[0].Body.Contains((Get-RunToken -Since 50))) { "the failure on the runs' second page wasn't reported: $($filed[0].Body)" }
+        elseif ($filed[0].Body.Contains('runs/60')) { 'a failure before the window was reported' }
     }
+
+    'the watcher reads a window GitHub lists more than a thousand runs in as halves' = {
+        New-FakeGitHub
+        $global:Fake.Runs = @(1..1200 | ForEach-Object { New-Run -Id (1000 + $_) -Path '.github/workflows/other.yml' -WorkflowId 12 -Conclusion 'success' -HoursAgo (0.05 * $_) }) +
+            @(New-Run -Id 70 -Conclusion 'success' -HoursAgo 62) + @(New-Run -Id 71 -Conclusion 'failure' -HoursAgo 61)
+        $result = Invoke-Watcher
+        $filed = @(Get-Filed $result)
+
+        if ($filed.Count -ne 1 -or -not $filed[0].Body.Contains((Get-RunToken -Since 70))) { "a failure past GitHub's thousand runs wasn't reported: $($result.Log -join ' | ')" }
+    }
+
+    'a failure that started before the window is keyed by the last success GitHub lists before it' = {
+        New-FakeGitHub
+        $global:Fake.Earlier = @(New-Run -Id 30 -Conclusion 'success' -HoursAgo 200) + @(New-Run -Id 31 -Conclusion 'failure' -HoursAgo 100) + @(New-Run -Id 32 -Branch 'main' -Conclusion 'success' -HoursAgo 90)
+        $global:Fake.Runs = @(New-Run -Id 33 -Conclusion 'failure' -HoursAgo 5) + @(New-Run -Id 34 -Branch 'feature' -Conclusion 'failure' -HoursAgo 4)
+        $result = Invoke-Watcher
+        $filed = @(Get-Filed $result)
+        $asked = @($result.Calls | Where-Object { $_.Path -eq "repos/$repository/actions/workflows/11/runs" -and $_.Query['branch'] -ceq 'dev' })
+
+        if ($asked.Count -ne 1 -or $asked[0].Query['status'] -cne 'success' -or $asked[0].Query['created'] -cne "<$($now.AddHours(-5).ToString('yyyy-MM-ddTHH:mm:ssZ'))") {
+            "the last success wasn't asked for before the failure, on its workflow and branch: $(($asked | ForEach-Object { $_.Query | ConvertTo-Json -Compress }) -join ' | ')"
+        }
+
+        if ($filed.Count -ne 1) { "$($filed.Count) issues were filed: $($result.Log -join ' | ')" }
+        else {
+            if (-not $filed[0].Body.Contains((Get-RunToken -Since 30))) { "the failure wasn't keyed by the success before the window: $($filed[0].Body)" }
+            if (-not $filed[0].Body.Contains('runs/30)')) { 'the report didn''t link the last success' }
+            if (-not $filed[0].Body.Contains((Get-RunToken -Branch 'feature' -Since 'no-prior-success'))) { "a branch that never passed wasn't keyed no-prior-success: $($filed[0].Body)" }
+        }
+    }
+
+    'an incident is reported once: the issue search finds it in a closed issue''s comment past the window, and a recovery and a new failure are reported again' = {
+        $longToken = Get-RunToken -Since 30
+
+        New-FakeGitHub
+        $global:Fake.Earlier = @(New-Run -Id 30 -Conclusion 'success' -HoursAgo 200) + @(New-Run -Id 31 -Conclusion 'failure' -HoursAgo 100)
+        $global:Fake.Runs = @(New-Run -Id 35 -Conclusion 'failure' -HoursAgo 5)
+        $global:Fake.Reported = @([pscustomobject]@{ Token = $longToken; State = 'closed'; Place = 'comments'; Number = 2 })
+        $lasting = Invoke-Watcher
+
+        New-FakeGitHub
+        $global:Fake.Earlier = @(New-Run -Id 30 -Conclusion 'success' -HoursAgo 200) + @(New-Run -Id 31 -Conclusion 'failure' -HoursAgo 100)
+        $global:Fake.Runs = @(New-Run -Id 36 -Conclusion 'success' -HoursAgo 3) + @(New-Run -Id 37 -Conclusion 'failure' -HoursAgo 1)
+        $global:Fake.Reported = @([pscustomobject]@{ Token = $longToken; State = 'closed'; Place = 'comments'; Number = 2 })
+        $recurred = Invoke-Watcher
+
+        $searches = @($lasting.Calls | Where-Object { $_.Path -eq 'search/issues' })
+        if ($searches.Count -ne 1 -or $searches[0].Query['q'] -cne "repo:$repository is:issue `"$longToken`"") { "the issues weren't searched for the incident's token alone: $(($searches | ForEach-Object { $_.Query['q'] }) -join ' | ')" }
+        if (@(Get-Filed $lasting).Count -ne 0) { "an incident a closed issue reports was reported again: $($lasting.Log -join ' | ')" }
+
+        $filed = @(Get-Filed $recurred)
+        if ($filed.Count -ne 1 -or -not $filed[0].Body.Contains((Get-RunToken -Since 36))) { "a failure after a recovery wasn't reported once: $($recurred.Log -join ' | ')" }
+    }
+
+    'a nightly run''s failure is reported with the jobs that failed, read through every page' = {
+        New-FakeGitHub
+        $nightly = New-Run -Id 40 -Path '.github/workflows/nightly.yml' -Name 'Nightly' -WorkflowId 13 -Branch 'main' -Event 'schedule' -Conclusion 'failure' -HoursAgo 9
+        $global:Fake.Runs = @(New-Run -Id 39 -Path '.github/workflows/nightly.yml' -Name 'Nightly' -WorkflowId 13 -Branch 'main' -Event 'schedule' -Conclusion 'success' -HoursAgo 33) + @($nightly)
+        $global:Fake.Scheduled['nightly.yml'] = @($nightly)
+        $global:Fake.Jobs['40'] = @(1..100 | ForEach-Object { New-Job -Name "check-$_" -Conclusion 'success' }) + @(New-Job -Name 'tests' -Conclusion 'failure') + @(New-Job -Name 'docs' -Conclusion 'timed_out') + @(New-Job -Name 'pack' -Conclusion 'skipped')
+        $result = Invoke-Watcher -Entries @(@{ repository = $repository; schedules = @(@{ workflow = 'nightly.yml'; period = '1d' }) })
+        $filed = @(Get-Filed $result)
+
+        if ($filed.Count -ne 1) { "$($filed.Count) issues were filed: $($result.Log -join ' | ')" }
+        elseif (-not $filed[0].Body.Contains('Nightly on `main`') -or -not $filed[0].Body.Contains('The jobs that failed: `tests`, `docs`.')) { "the nightly run's failure wasn't reported with its failed jobs: $($filed[0].Body)" }
+        elseif (-not $filed[0].Body.Contains((Get-RunToken -Path '.github/workflows/nightly.yml' -Branch 'main' -Since 39))) { "the nightly run's failure wasn't keyed by its last success: $($filed[0].Body)" }
+    }
+
+    'a report goes into the open ci-watch issue, found through every page, and a new issue takes the label, made where it''s missing' = {
+        $pullRequests = @(1..100 | ForEach-Object { [pscustomobject]@{ number = 100 + $_; state = 'open'; pull_request = @{ url = 'x' } } })
+
+        New-FakeGitHub
+        $global:Fake.Runs = @(New-Run -Id 51 -Conclusion 'failure' -HoursAgo 2)
+        $global:Fake.OpenIssues = $pullRequests + @([pscustomobject]@{ number = 7; state = 'open' })
+        $commented = Invoke-Watcher
+
+        New-FakeGitHub
+        $global:Fake.Runs = @(New-Run -Id 51 -Conclusion 'failure' -HoursAgo 2)
+        $labeled = Invoke-Watcher
+
+        New-FakeGitHub
+        $global:Fake.Runs = @(New-Run -Id 51 -Conclusion 'failure' -HoursAgo 2)
+        $global:Fake.Labels = @()
+        $unlabeled = Invoke-Watcher
+
+        $filed = @(Get-Filed $commented)
+        if ($filed.Count -ne 1 -or $filed[0].Path -cne "repos/$repository/issues/7/comments") { "the report didn't go into the open issue on the issues' second page: $(($filed | ForEach-Object Path) -join ', ')" }
+
+        $opened = @(Get-Filed $labeled)
+        $labelsMade = { param($Result) @($Result.Calls | Where-Object { $_.Method -eq 'POST' -and $_.Path -eq "repos/$repository/labels" }).Count }
+        if ($opened.Count -ne 1 -or $opened[0].Path -cne "repos/$repository/issues" -or ($opened[0].Body | ConvertFrom-Json).labels -cne 'ci-watch') { 'a new issue wasn''t opened with the label' }
+        if ((& $labelsMade $labeled) -ne 0) { 'the label was made where the repository holds it' }
+        if ((& $labelsMade $unlabeled) -ne 1) { 'the label wasn''t made where the repository lacks it' }    }
 
     'the watcher reports in its owner''s watched repositories alone, with its token, and its log names no repository' = {
-        $global:WatcherCalls = [System.Collections.Generic.List[object]]::new()
-        $global:WatcherRuns = @(New-Run -Id 3 -Path '.github/workflows/ci.yml' -Branch 'main' -Conclusion 'failure' -HoursAgo 2)
-        $global:WatcherScheduled = @(New-Run -Id 9 -Path '.github/workflows/ci.yml' -Branch 'main' -Conclusion 'success' -HoursAgo 20)
+        New-FakeGitHub
+        $global:Fake.Runs = @(New-Run -Id 3 -Branch 'main' -Conclusion 'failure' -HoursAgo 2)
+        $global:Fake.Scheduled['ci.yml'] = @(New-Run -Id 9 -Branch 'main' -Conclusion 'success' -HoursAgo 40)
+        $result = Invoke-Watcher -Entries @(
+            @{ repository = $repository; schedules = @(@{ workflow = 'ci.yml'; period = '6h' }) }
+            @{ repository = 'other-org/Elsewhere.App'; schedules = @(@{ workflow = 'ci.yml'; period = '6h' }) }
+        )
 
-        # The gh command, answering each call the watcher makes as GitHub would for a repository with one failed run.
-        function global:gh {
-            $global:LASTEXITCODE = 0
-            $method = $args[2]
-            $path = $args[3]
-            $global:WatcherCalls.Add([pscustomobject]@{ Method = $method; Path = $path; Token = $env:GH_TOKEN; Body = (@($input) -join '') })
-
-            switch -Regex ($path) {
-                '/actions/runs$' { @{ workflow_runs = $global:WatcherRuns } | ConvertTo-Json -Depth 5 -Compress }
-                '/actions/workflows/.+/runs$' { @{ workflow_runs = $global:WatcherScheduled } | ConvertTo-Json -Depth 5 -Compress }
-                '/issues$' { if ($method -eq 'GET') { '[]' } else { '{"number":1}' } }
-                default { '{}' }
-            }
-        }
-
-        $saved = @{ WATCHED_REPOSITORIES = $env:WATCHED_REPOSITORIES; WATCH_TOKEN = $env:WATCH_TOKEN; GH_TOKEN = $env:GH_TOKEN }
-        $env:WATCHED_REPOSITORIES = "sample-org/Hidden.App ci.yml=6h`nother-org/Elsewhere.App ci.yml=6h"
-        $env:WATCH_TOKEN = 'a-token'
-
-        try {
-            $log = @(& (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' *>&1 | ForEach-Object { "$_" })
-        }
-        finally {
-            foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
-            }
-
-            Remove-Item -Path Function:\gh
-        }
-
-        $named = @($log | Where-Object { $_ -match 'Hidden|Elsewhere' -and -not $_.StartsWith('::add-mask::') })
-        $masked = @($log | Where-Object { $_ -ceq '::add-mask::other-org/Elsewhere.App' })
-        $opened = @($global:WatcherCalls | Where-Object { $_.Method -eq 'POST' -and $_.Path -eq 'repos/sample-org/Hidden.App/issues' })
-        $elsewhere = @($global:WatcherCalls | Where-Object { $_.Path -match 'other-org' })
-        $tokens = @($global:WatcherCalls | ForEach-Object Token | Sort-Object -Unique)
+        $named = @($result.Log | Where-Object { $_ -match 'Hidden|Elsewhere' -and -not $_.StartsWith('::add-mask::') })
+        $masked = @($result.Log | Where-Object { $_ -ceq '::add-mask::other-org/Elsewhere.App' })
+        $filed = @(Get-Filed $result)
+        $elsewhere = @($result.Calls | Where-Object { $_.Path -match 'other-org' -or "$($_.Query['q'])" -match 'other-org' })
+        $tokens = @($result.Calls | ForEach-Object Token | Sort-Object -Unique)
 
         if ($named.Count -gt 0) { "the log named a repository: $($named -join ' | ')" }
         if ($masked.Count -ne 1) { 'another owner''s repository wasn''t masked' }
         if ($elsewhere.Count -gt 0) { "the watcher read another owner's repository: $($elsewhere.Path -join ', ')" }
         if (($tokens -join ',') -cne 'a-token') { "the watcher called GitHub with the tokens '$($tokens -join ',')'" }
-        if ($opened.Count -ne 1) { "$($opened.Count) issues were opened in the watched repository" }
-        elseif ($opened[0].Body -notmatch 'ci-watch: run:3' -or $opened[0].Body -notmatch 'ci-watch: overdue:ci\.yml:9') { 'the issue didn''t report the failed run and the overdue schedule' }
-        if (-not ($log -match '^Watched 1 repository: 2 new findings, reported in 1 repository\.$')) { "the summary wasn't the counts: $($log -join ' | ')" }
+        if ($filed.Count -ne 1) { "$($filed.Count) issues were filed in the watched repository" }
+        elseif (-not $filed[0].Body.Contains((Get-RunToken -Branch 'main' -Since 'no-prior-success')) -or -not $filed[0].Body.Contains((ConvertTo-IncidentToken -Key 'overdue|sample-org/hidden.app|ci.yml|9'))) {
+            "the issue didn't report the failed run and the overdue schedule: $($filed[0].Body)"
+        }
+        if (-not ($result.Log -match '^Watched 1 repository: 2 new findings, reported in 1 repository\.$')) { "the summary wasn't the counts: $($result.Log -join ' | ')" }
+    }
+
+    'a repository the watcher can''t read fails its run, named by its entry''s number and what GitHub refused' = {
+        New-FakeGitHub
+        $global:Fake.Refuse = '/actions/runs$'
+        $result = Invoke-Watcher -Entries @(@{ repository = 'sample-org/First.App' }, @{ repository = $repository })
+        $named = @($result.Log | Where-Object { $_ -match 'Hidden|First' -and -not $_.StartsWith('::add-mask::') })
+
+        if ($result.Code -ne 1) { "the watcher's run ended with $($result.Code)" }
+        if (-not ($result.Log -ccontains 'Entry 2 of the watch list couldn''t be read: GitHub refused the watcher''s GET repos/<repository>/actions/runs, with 500.')) { "the refusal didn't name the entry and the call: $($result.Log -join ' | ')" }
+        if ($named.Count -gt 0) { "the log named a repository: $($named -join ' | ')" }
     }
 
     'the watcher without a token reads nothing, and its refusal names no repository' = {
-        $global:WatcherCalls = [System.Collections.Generic.List[object]]::new()
-
-        function global:gh {
-            $global:LASTEXITCODE = 0
-            $global:WatcherCalls.Add($args[3])
-            '{}'
-        }
-
-        $saved = @{ WATCHED_REPOSITORIES = $env:WATCHED_REPOSITORIES; WATCH_TOKEN = $env:WATCH_TOKEN; GH_TOKEN = $env:GH_TOKEN }
-        $env:WATCHED_REPOSITORIES = 'sample-org/Hidden.App ci.yml=6h'
-        $env:WATCH_TOKEN = $null
-
-        try {
-            $refusal = try { $null = & (Join-Path $root 'watcher' 'Watch-Runs.ps1') -Owner 'sample-org' 6>$null; $null } catch { $_.Exception.Message }
-        }
-        finally {
-            foreach ($name in $saved.Keys) {
-                [Environment]::SetEnvironmentVariable($name, $saved[$name])
-            }
-
-            Remove-Item -Path Function:\gh
-        }
+        New-FakeGitHub
+        $refusal = try { $null = Invoke-Watcher -Token ''; $null } catch { $_.Exception.Message }
 
         if (-not $refusal) { 'the watcher ran without a token' }
         elseif ($refusal -match 'Hidden') { "the refusal named the repository: $refusal" }
-        if ($global:WatcherCalls.Count -gt 0) { "the watcher called GitHub $($global:WatcherCalls.Count) times without a token" }
+        if ($global:Fake.Calls.Count -gt 0) { "the watcher called GitHub $($global:Fake.Calls.Count) times without a token" }
     }
 }
 
-foreach ($name in $cases.Keys) {
-    $problems = @(& $cases[$name])
-    Write-Host ('  {0} {1}' -f $(if ($problems.Count -eq 0) { 'ok  ' } else { 'FAIL' }), $name)
+try {
+    foreach ($name in $cases.Keys) {
+        # A case that throws reports what it threw, and the cases after it still run.
+        $problems = @(try { & $cases[$name] } catch { "it threw: $($_.Exception.Message)" })
+        Write-Host ('  {0} {1}' -f $(if ($problems.Count -eq 0) { 'ok  ' } else { 'FAIL' }), $name)
 
-    foreach ($problem in $problems) {
-        Write-Host "        $problem"
-        "$name`: $problem"
+        foreach ($problem in $problems) {
+            Write-Host "        $problem"
+            "$name`: $problem"
+        }
     }
+}
+finally {
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Variable -Name Fake -Scope Global -ErrorAction SilentlyContinue
 }
