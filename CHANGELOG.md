@@ -10,11 +10,14 @@ is cut, and reads *Unreleased* until then.
 - A project releases the commit its known consumers tested, with no promotion pull request, as
   [Releasing a candidate](docs/releases.md#releasing-a-candidate) sets out. `dev` keeps moving while a candidate is
   tested, since the release takes that commit and nothing later, so
-  [Stabilizing a candidate](docs/branches.md#stabilizing-a-candidate) no longer pauses it. A project moves as it takes
-  this release:
+  [Stabilizing a candidate](docs/branches.md#stabilizing-a-candidate) no longer pauses it. A project takes this release
+  with no candidate in flight, since a candidate cut before it keeps no gate record for this release's release command
+  to read, and releases one in flight with its earlier release's commands first. It moves as it takes this release:
   1. Its full-gate workflow runs [`actions/gate-record`](README.md#the-checks) on a push to `candidate` and to each
      long-term line's branch, once the packages are built, so the run records the commit it checked, the version that
-     commit declares and each package's file name and digest.
+     commit declares and each package's file name and digest. Its `packages` input names the folder the run uploads
+     as its packages artifact, holding those files alone, since the release command holds the record to that artifact
+     file by file.
   2. It applies this release's rulesets with the [rulesets command](README.md#the-rulesets-command): Promotion lets the
      admins alone update `main`, in place of the promotion check it required.
   3. It removes `promotion.yml`, drops `promotionCheck` from its
@@ -30,7 +33,8 @@ is cut, and reads *Unreleased* until then.
 - The [release check](docs/releases.md#the-release-check) holds a tag to the full gate's record of its commit and
   version, in place of a merged promotion pull request. `actions/promotion-check` is removed.
 - The rulesets command takes `-PromotionCheck`, and a project's `dev-workflows.json` names `promotionCheck`, only
-  for an earlier release's definitions, whose Promotion ruleset requires that check.- The candidate command, the automation sync command, the release check and the tooling's changelog, workflow and
+  for an earlier release's definitions, whose Promotion ruleset requires that check.
+- The candidate command, the automation sync command, the release check and the tooling's changelog, workflow and
   digest readers read a path given relative to PowerShell's location from there. .NET read it from the process's own
   directory until now, which `Set-Location` doesn't move, so a relative path could name another file or none.
 

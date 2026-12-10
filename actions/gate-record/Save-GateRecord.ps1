@@ -18,7 +18,7 @@ The commit the run checked, which the workflow has checked out.
 PowerShell that prints the package version the checked-out commit declares.
 
 .PARAMETER Packages
-The directory holding the packages the run keeps, as the run uploads them; empty for a project that publishes none.
+The directory the run uploads as its packages artifact, holding those files alone; empty for a project that publishes none.
 
 .PARAMETER Path
 The file the record is written to.
