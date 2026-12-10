@@ -7,6 +7,12 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Answers request 12: [`actions/documents`](README.md#the-checks) and `Test-DocumentLink` read, where the root is in a
+  git working tree, only the documents git doesn't ignore: each one it tracks, and each untracked one it doesn't
+  ignore. They read every document the file system held under the root until now, so a folder git ignores, such as an
+  agent's worktree under `.claude/worktrees/`, was read too, and a stale copy's broken link failed the check. A project
+  that named such a folder in `-Exclude` for this alone can remove it.
+
 ## `1.0.0-preview.19`
 
 *December 10, 2026*

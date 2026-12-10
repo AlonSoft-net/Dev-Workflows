@@ -118,10 +118,12 @@ function New-TestRepository {
 
     [pscustomobject]@{ Directory = $directory; Remote = $remote; Clone = $clone; First = $first }
 }
-# The cases' git reads a configuration of their own, rather than the machine's.
-$gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
+# The cases' git reads a configuration of their own, rather than the machine's, and finds no repository above the
+# scratch folder, so a case's folder is a repository only where the case makes it one.
+$gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM; GIT_CEILING_DIRECTORIES = $env:GIT_CEILING_DIRECTORIES }
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
 $env:GIT_CONFIG_NOSYSTEM = '1'
+$env:GIT_CEILING_DIRECTORIES = $scratch
 # Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
 [System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 $cases = [ordered]@{
@@ -1075,6 +1077,39 @@ jobs:
 
         if ($result.Documents -ne 3) { "$($result.Documents) documents were checked, where three are given outside .git" }
         if ((@($result.Problems) -join ' | ') -cne $expected) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
+    'a root in a git working tree is read as git holds it, past an ignored folder, an excluded one and a deleted document, and one git can''t read is named' = {
+        $directory = Join-Path $scratch 'ignored-documents'
+
+        foreach ($folder in 'docs', (Join-Path '.claude' 'worktrees' 'agent'), 'build', (Join-Path 'node_modules' 'package')) {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        $null = Invoke-TestGit -Path $directory -Arguments 'init', '--quiet', '--initial-branch=dev'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory '.git' 'info')
+        [System.IO.File]::AppendAllText((Join-Path $directory '.git' 'info' 'exclude'), "`n.claude/worktrees/`n")
+        [System.IO.File]::WriteAllText((Join-Path $directory '.gitignore'), "build/`n")
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '[guide](docs/guide.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'gone.md'), '[elsewhere](nothing.md)')
+        $null = Invoke-TestGit -Path $directory -Arguments 'add', '--', '.gitignore', 'README.md', 'gone.md'
+        $null = Invoke-TestGit -Path $directory -Arguments 'commit', '--quiet', '-m', 'documents'
+        Remove-Item -LiteralPath (Join-Path $directory 'gone.md')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'docs' 'guide.md'), '[broken](missing.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory '.claude' 'worktrees' 'agent' 'README.md'), '[stale](nothing.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'build' 'notes.md'), '[built](nothing.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'node_modules' 'package' 'notes.md'), '[elsewhere](nothing.md)')
+
+        $result = Test-DocumentLink -Root $directory
+        $expected = 'docs/guide.md links to missing.md, and missing.md doesn''t exist'
+
+        if ($result.Documents -ne 2) { "$($result.Documents) documents were checked, where git holds two outside node_modules: the tracked README.md and the untracked docs/guide.md" }
+        if ((@($result.Problems) -join ' | ') -cne $expected) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+
+        [System.IO.File]::WriteAllText((Join-Path $directory '.git' 'config'), "[core`nbroken")
+        $refused = try { $null = Test-DocumentLink -Root $directory; 'nothing' } catch { $_.Exception.Message }
+
+        if ($refused -notlike "git couldn't tell whether $directory is in a working tree: *bad config*") { "a working tree git couldn't read gave: $refused" }
     }
 
     'a link into the repository at a branch is checked as this commit holds it, and at a tag or a commit as its history holds it' = {

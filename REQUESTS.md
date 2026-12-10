@@ -5,15 +5,17 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 12. The documents' check reads only what git doesn't ignore
 
-*Open*
+*Answered in `1.0.0-preview.20`*
 
 - **Needed:** `Test-DocumentLink`, and so [`actions/documents`](README.md#the-checks), reads each Markdown document
   the file system holds under the root, past the folders its `-Exclude` names, so it enters a folder git ignores that
   `-Exclude` doesn't name. In a project's own checkout, it reads an agent's worktree that `.git/info/exclude` ignores,
   such as one under `.claude/worktrees/`, and counts that worktree's documents beside the project's: a stale
   worktree's broken link fails the project's documents check. The check reads the documents git tracks, and the
-  untracked ones it doesn't ignore, so it reads what a commit of the checkout would hold. Meanwhile a project adds the folder
-  to its `-Exclude`.
+  untracked ones it doesn't ignore, so it reads what a commit of the checkout would hold. Meanwhile a project adds the
+  folder to its `-Exclude`.
+- **Answer:** where the root is in a git working tree, `Test-DocumentLink` reads the documents `git ls-files` lists,
+  tracked and untracked alike, past what git ignores, and still past the folders `-Exclude` names.
 
 ## 11. A dispatched run leaves a candidate's push run to finish
 

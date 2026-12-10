@@ -10,7 +10,8 @@ Checks each Markdown document under the root, as Test-DocumentLink sets out: eac
 exists, each anchor names a heading or an id its document holds, and each link into the repository at the release
 given or at a branch named resolves as a relative link does, and each one at another ref, a tag or a commit, as the
 repository's history holds it. A document in a pinned folder links into the repository at that release alone. It
-reads folders whose names start with a dot too. Every problem is listed, and any problem fails the check.
+reads folders whose names start with a dot too, and in a git working tree only the documents git doesn't ignore. Every
+problem is listed, and any problem fails the check.
 
 .PARAMETER Root
 The repository's root.

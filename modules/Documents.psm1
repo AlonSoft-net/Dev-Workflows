@@ -63,6 +63,9 @@ function Test-DocumentLink {
       repository at the release alone.
     - Any other address is left alone.
 
+    Where the root is in a git working tree, the documents it reads are those git doesn't ignore: each one git tracks,
+    and each untracked one it doesn't ignore.
+
     .PARAMETER Root
     The repository's root.
 
@@ -103,19 +106,71 @@ function Test-DocumentLink {
     $pinned = @($PinnedPath | ForEach-Object { $_.Replace('\', '/').TrimEnd('/') + '/' })
     $ownPattern = if ($Repository) { '^https://github\.com/' + [regex]::Escape($Repository) + '/(?:blob|tree)/(?<ref>[^/#]+)/?(?<path>[^#]*)(?:#(?<fragment>.*))?$' }
 
-    # Each folder is listed with -Force, since PowerShell hides a name starting with a dot on Linux without it, and an
-    # excluded folder is never entered.
-    $folders = [System.Collections.Generic.Stack[string]]::new()
-    $folders.Push($rootPath)
-    $found = while ($folders.Count -gt 0) {
-        foreach ($entry in Get-ChildItem -LiteralPath $folders.Pop() -Force) {
-            if ($entry.PSIsContainer) {
-                if ($Exclude -notcontains $entry.Name -and -not $entry.LinkType) {
-                    $folders.Push($entry.FullName)
-                }
+    # git names a folder outside any working tree in its own words, which it writes in English where LC_ALL is C.
+    $language = $env:LC_ALL
+    $env:LC_ALL = 'C'
+
+    try {
+        $answer = @(& git -C $rootPath rev-parse --is-inside-work-tree 2>&1 | ForEach-Object { "$_" })
+        $answerCode = $LASTEXITCODE
+    }
+    finally {
+        $env:LC_ALL = $language
+    }
+
+    if ($answerCode -ne 0 -and ($answer -join ' ') -notmatch 'not a git repository') {
+        throw "git couldn't tell whether $rootPath is in a working tree: $($answer -join ' ')"
+    }
+
+    $inWorkTree = $answerCode -eq 0 -and ($answer -join '') -ceq 'true'
+
+    $found = if ($inWorkTree) {
+        # git writes the paths as UTF-8, which the console's own code page would misread.
+        $encoding = [Console]::OutputEncoding
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
+        try {
+            $output = @(& git -C $rootPath ls-files -z --cached --others --exclude-standard 2>&1)
+            $code = $LASTEXITCODE
+        }
+        finally {
+            [Console]::OutputEncoding = $encoding
+        }
+
+        $written = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+        $listed = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
+
+        if ($code -ne 0) {
+            throw "git couldn't list the files under ${rootPath}: $($written -join ' ')"
+        }
+
+        # A tracked document deleted from the working tree is listed too, and left out.
+        foreach ($relative in ($listed -join "`n").Split([char] 0, [System.StringSplitOptions]::RemoveEmptyEntries)) {
+            $folderNames = @($relative.Split('/') | Select-Object -SkipLast 1)
+            $path = Join-Path $rootPath $relative
+
+            if ([System.IO.Path]::GetExtension($relative) -eq '.md' -and -not @($folderNames | Where-Object { $Exclude -contains $_ }) -and
+                (Test-Path -LiteralPath $path -PathType Leaf)) {
+                Get-Item -LiteralPath $path -Force
             }
-            elseif ($entry.Extension -eq '.md') {
-                $entry
+        }
+    }
+    else {
+        # Each folder is listed with -Force, since PowerShell hides a name starting with a dot on Linux without it, and
+        # an excluded folder is never entered.
+        $folders = [System.Collections.Generic.Stack[string]]::new()
+        $folders.Push($rootPath)
+
+        while ($folders.Count -gt 0) {
+            foreach ($entry in Get-ChildItem -LiteralPath $folders.Pop() -Force) {
+                if ($entry.PSIsContainer) {
+                    if ($Exclude -notcontains $entry.Name -and -not $entry.LinkType) {
+                        $folders.Push($entry.FullName)
+                    }
+                }
+                elseif ($entry.Extension -eq '.md') {
+                    $entry
+                }
             }
         }
     }

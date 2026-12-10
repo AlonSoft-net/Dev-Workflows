@@ -1,5 +1,5 @@
 name: Documents
-description: Checks that every Markdown document's relative links and anchors resolve, in folders whose names start with a dot too, and each link into the repository, at the release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it, which a checkout with fetch-depth 0 gives.
+description: Checks that every Markdown document's relative links and anchors resolve, in folders whose names start with a dot too, reading in a git working tree the documents git doesn't ignore, and each link into the repository, at the release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it, which a checkout with fetch-depth 0 gives.
 
 inputs:
   release:
