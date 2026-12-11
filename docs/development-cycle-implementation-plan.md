@@ -130,7 +130,9 @@ carries this phase.
    changelog says how a project moves: it adds `actions/gate-record` to its full gate, removes `promotion.yml` and
    applies the rulesets. Departs: Dev-Workflows' own `promotion.yml` stayed for `1.0.0-preview.21`, the release that
    carries this phase, which `1.0.0-preview.20`'s commands released, and went once it was out. Done.
-7. Nexo takes the release in a commit of its own and releases its next version this way.
+7. Nexo takes the release in a commit of its own and releases its next version this way. Nexo took
+   `1.0.0-preview.21` and released `1.0.0-preview.5` with no promotion pull request, and a consumer's pre-test finding
+   replaced its first candidate through `-Replace`. Done.
 
 ### How earlier pins keep working
 
