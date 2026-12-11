@@ -6,6 +6,9 @@ whoever changes Dev-Workflows' instructions, tooling, automation or release comm
 
 ## The rules a change keeps
 
+- **Every project follows the same rules, patterns and cycle.** A change to Dev-Workflows serves every project alike,
+  and never adjusts Dev-Workflows to one project: a need one project shows is met for every project, or not at all.
+  A project's own rules add only what's particular to it.
 - **A project changes only when it takes a release.** A Dev-Workflows release asks nothing of a project that doesn't
   take it. A project takes one when it needs something in it, in a commit of its own, as
   [Requests](requests.md#taking-a-release) sets out.
