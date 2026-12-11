@@ -2,8 +2,7 @@
 
 How Dev-Workflows reaches the projects that follow it: the instructions each session reads, the automation that
 keeps projects current and watched, and the step that turns a project's candidate into a release. It's written for
-whoever changes Dev-Workflows' instructions, tooling, automation or release commands. The
-[implementation plan](development-cycle-implementation-plan.md) carries the steps that build it.
+whoever changes Dev-Workflows' instructions, tooling, automation or release commands.
 
 ## The rules a change keeps
 
@@ -142,8 +141,9 @@ the runs, issues and comments it reads.
 `candidate` once, and the full gate on it records, beside the packages it keeps, the commit it checked, the version
 that commit declares, and each package's name and digest.
 
-`dev` keeps moving while a candidate is tested, since the release command releases the commit the consumers tested
-and nothing later. A candidate that needs a fix is replaced: the candidate command shows what landed on `dev` since
+`dev` keeps moving while a candidate is tested. Most candidates pass on their first cut, so a pause would hold `dev`
+for nothing, and the release command releases the commit the consumers tested and nothing later, so nothing reaches a
+release untested. A candidate that needs a fix is replaced: the candidate command shows what landed on `dev` since
 the candidate's commit, the maintainer selects `dev`'s new tip, and the replacement runs its own full gate and its
 own round of consumers' tests.
 
