@@ -34,6 +34,7 @@ consumers' tests again. Failed publication retries the same tag.
 
 | Document | What it sets out |
 | --- | --- |
+| [The development cycle](docs/development-cycle.md) | The whole cycle at a glance: each step from a change to a consumer taking its release, who acts at it, and the document that sets its rule |
 | [Versions](docs/versions.md) | What carries a version, the stages a version passes through and what each promises, and how a version advances |
 | [Branches](docs/branches.md) | The three permanent branches, how each change reaches `dev` as soon as it's finished, and how a candidate is stabilized |
 | [Releases](docs/releases.md) | When a release is cut, and how a candidate becomes one: the release command, the tag, the checks before each step, publication or deployment, and the release record |

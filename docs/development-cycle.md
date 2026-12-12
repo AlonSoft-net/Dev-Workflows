@@ -1,0 +1,135 @@
+# The development cycle
+
+The whole path a change takes in a project that follows Dev-Workflows: from the session that makes it, through `dev`,
+a candidate and a release, to the projects that take that release. It names who acts at each step, and links each
+step to the document that sets its rule. Every project follows this same cycle.
+
+## The cycle at a glance
+
+```mermaid
+flowchart TD
+    request["A consumer files a request"] -.->|"answered by a release"| plan
+    plan["The maintainer plans the release"]:::maintainer --> change
+    change["A session makes a change on fix/* or feature/*,<br/>checks it as it works, and proves each fix by a probe"]
+    change -->|"affected set passes · fast-forward"| dev(["dev"]):::branch
+    agents["Several agents' work"] -->|"integration run passes"| dev
+    taker["The SDK taker's patch"] -->|"integration run passes"| dev
+    dev -->|"nightly, where dev moved"| nightly["CI: the full gate, then a daily build"]
+    dev --> cut["The maintainer opens the version<br/>and runs the candidate command"]:::maintainer
+    cut --> candidate(["candidate"]):::branch
+    candidate --> gate["CI: the full gate on the candidate's commit,<br/>recording its version and packages"]
+    gate --> pretest["The known consumers pre-test the candidate"]
+    pretest -.->|"a finding: fixed on dev, then the candidate is replaced"| dev
+    pretest -->|"every consumer passes"| release["The maintainer runs the release command:<br/>five checks, a signed tag, main and the tag in one push"]:::maintainer
+    release --> main(["main and its tag"]):::branch
+    main --> check["CI: the release check on the tag"]
+    check --> publish["CI: publication through trusted publishing"]
+    check --> deploy["The maintainer deploys an application"]:::maintainer
+    publish --> notes["The producer tells the consumers the release concerns"]
+    notes --> take["A consumer takes the release when it needs it,<br/>in a commit of its own"]
+
+    classDef maintainer fill:#f9c784,stroke:#c97b1a,color:#000
+    classDef branch fill:#bcd7f5,stroke:#3a78c2,color:#000
+```
+
+Orange steps wait for the maintainer's word. Blue ones are the branches a change moves through. A dotted line is the
+way a request or a consumer's finding comes back to the work.
+
+## Who acts
+
+| Who | What they do | Their rules |
+| --- | --- | --- |
+| Sessions and agents | Make each change, check it, land it on `dev`, and carry a release the maintainer started to its end | [Agents](agents.md), [Verification](verification.md), [Permissions](permissions.md#on-its-own) |
+| The maintainer | Plans each release and decides when it's cut and released, and approves what waits for their word: a version, a ruleset or a setting, a deployment, anything sent outside | [Permissions](permissions.md#after-asking-the-maintainer), [Releases](releases.md) |
+| CI | Runs on four occasions alone: the integration branch, a candidate, the nightly run where `dev` moved, and a dispatch | [What CI runs, and when](verification.md#what-ci-runs-and-when) |
+| Consumers | Ask for a change, pre-test the candidate that carries it, and take a release when they need one | [Requests](requests.md) |
+| The automation | Keeps each project's settings in step, takes .NET SDK patches, and watches CI between sessions | [The automation](../README.md#the-automation) |
+
+## 1. Adopting a release and starting a session
+
+- **A project adopts one release at a time:** its `CLAUDE.md` names the release, the release's project rules and
+  skills are installed in it, its workflows pin the release's actions by commit SHA, and its `dev-workflows.json`
+  states the automation's jobs it takes, as [Adopting a release](../README.md#adopting-a-release) sets out.
+- **A session starts from its rules:** the machine rules, its project's rules and its project's skills, as
+  [The rules and the instructions](agents.md#the-rules-and-the-instructions) sets out.
+- **It reads the project's latest CI runs and checks the CI watcher as it starts,** and reports a failure at once, as
+  [A failure is reported at once](reporting.md#a-failure-is-reported-at-once) sets out.
+
+## 2. Making a change
+
+- **A change a consumer asked for starts from its request:** the producer records it, and asks the known consumers
+  the change reaches before building it, as [Filing a request](requests.md#filing-a-request) sets out.
+- **A change is made on `dev` or on a branch of its own,** `fix/<name>` or `feature/<name>`, as
+  [Landing work](branches.md#landing-work) sets out.
+- **It's checked in seconds while it's made,** by the narrowest check that can show it wrong, and a fix is proven by
+  the probe that fails before it and passes after it, as [The inner loop](verification.md#the-inner-loop) and
+  [A fix runs in minutes](verification.md#a-fix-runs-in-minutes) set out.
+- **Each commit has one purpose:** signed, made by pathspec, its message a Conventional Commit, and carrying the
+  documents and the changelog line the change calls for, as [Commits](commits.md) sets out.
+
+## 3. Landing on `dev`
+
+- **A change lands once its affected set passes:** the checks of everything it reaches, run on a snapshot, as
+  [The affected set](verification.md#the-affected-set) sets out.
+- **`dev` fast-forwards to it,** and a push to `dev` runs nothing in CI, as [Landing work](branches.md#landing-work)
+  sets out.
+- **Several agents' work lands through an integration branch,** whose integration run passes in CI before `dev`
+  moves, as [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
+- **A .NET SDK patch lands the same way,** through the SDK taker's integration branch, as
+  [The SDK taker](../README.md#the-sdk-taker) sets out.
+- **The nightly run checks `dev` where it moved,** and publishes the daily build where the project makes one, as
+  [The nightly run](verification.md#the-nightly-run) sets out.
+
+## 4. Cutting a candidate
+
+- **The maintainer plans each release,** and cuts its candidate as soon as the work planned for it has landed, as
+  [When a release is cut](releases.md#when-a-release-is-cut) sets out.
+- **The release's version and its changelog entry are set on `dev`,** and the candidate command dates the entry and
+  moves `dev` and `candidate` to it in one push, as [The candidate command](../README.md#the-candidate-command) sets
+  out.
+- **The full gate runs on the candidate's exact commit,** and records the commit, the version and each package's
+  digest, as [Releasing a candidate](releases.md#releasing-a-candidate) sets out.
+
+## 5. Pre-testing it
+
+- **Each known consumer that uses what the candidate changes tests it** the way it takes the producer's releases, and
+  answers before the release, as [Pre-testing a candidate](requests.md#pre-testing-a-candidate) sets out.
+- **A finding is fixed on `dev`, in the same release,** and `dev`'s tip replaces the candidate, with a full gate and a
+  round of tests of its own. `dev` keeps moving meanwhile, since the release takes the commit the consumers tested, as
+  [Stabilizing a candidate](branches.md#stabilizing-a-candidate) sets out.
+
+## 6. Releasing it
+
+- **The release command releases the commit the consumers tested:** it holds the release to five checks, signs the
+  tag, and pushes `main` and the tag in one push, as [Releasing a candidate](releases.md#releasing-a-candidate) sets
+  out.
+- **The release check holds the tag** before anything is published, as
+  [The release check](releases.md#the-release-check) sets out.
+- **A long-term line's patch is released from the line's own branch,** `release/X.Y`, as
+  [Long-term patches](releases.md#long-term-patches) sets out.
+
+## 7. Publishing and taking it
+
+- **A library's release workflow publishes the packages the full gate built and verified,** through trusted
+  publishing, and a rerun publishes what each feed lacks, as [Publication](releases.md#publication) sets out.
+- **An application's release is deployed instead,** climbing its environments one rung at a time, at the
+  maintainer's word, as [Deployment](releases.md#deployment) sets out.
+- **The producer tells the consumers a release concerns,** and why, as [Release notes](requests.md#release-notes)
+  sets out.
+- **A consumer takes a release when it needs it,** at an exact pin restored from a lock file, in a commit of its own
+  that closes its requests, as [Taking a release](requests.md#taking-a-release) sets out.
+
+## Around the cycle
+
+- **The rulesets hold the branches:** `dev`, `candidate` and `main` only fast-forward, signed and linear, and only the
+  maintainer moves `main`, as [Landing work](branches.md#landing-work) and
+  [the rulesets command](../README.md#the-rulesets-command) set out.
+- **Heavy runs share the machine's two run slots,** across every project on it, as
+  [The machine's budget](agents.md#the-machines-budget) sets out.
+- **The automation sync command keeps each project's settings in step** with its `dev-workflows.json`, daily, as
+  [Set up automation](../README.md#set-up-automation) sets out.
+- **The CI watcher reports a failed or missing run between sessions,** once per incident, as
+  [Watching CI](verification.md#watching-ci) sets out.
+- **A session ends each task with a report,** and records what outlives it, as
+  [When a task ends](reporting.md#when-a-task-ends) and
+  [What outlives a session](records.md#what-outlives-a-session) set out.
