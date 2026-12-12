@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.23`
 
-*Unreleased*
+*December 12, 2026*
 
 - [The development cycle](docs/development-cycle.md) shows the whole cycle in one place: each step from a change to a
   consumer taking its release, who acts at it, and the document that sets its rule.
