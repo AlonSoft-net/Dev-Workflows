@@ -115,10 +115,10 @@ and installs the machine rules, or with `-Project` a release's project rules and
 being the one `-Release` names, or its own:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-preview.22 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.22
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.22/commands/Install-Instructions.ps1 -WhatIf
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.22/commands/Install-Instructions.ps1
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.22/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
+git clone --quiet --depth 1 --branch v1.0.0-preview.23 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.23
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.23/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.23/commands/Install-Instructions.ps1
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.23/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
 ```
 
 - **The machine rules are the newest release's** any project on the machine follows, compatible with the projects
@@ -155,7 +155,7 @@ sessions import it from the checkout of the release the project follows, the one
 records, never the checkout the machine rules name, which serves folders that pin no release:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-preview.22/modules/Dev-Workflows.psd1
+Import-Module ~/.dev-workflows/v1.0.0-preview.23/modules/Dev-Workflows.psd1
 ```
 
 | Command | What it does |
@@ -201,7 +201,7 @@ and the steps that attach and publish a release's packages, as GitHub Actions. A
 full commit SHA of the Dev-Workflows release it follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0-preview.22
+- uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0-preview.23
 ```
 
 | Action | Where a project calls it | What it does |
@@ -385,7 +385,7 @@ step with the projects' files. The maintainer runs it from a released checkout, 
 installed on, once by hand, and from then on daily, as `-Register` schedules it:
 
 ```powershell
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.22/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.23/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
 ```
 
 Each run:
@@ -546,7 +546,7 @@ fails the step: under `bash -e`, a command that fails inside another command's a
   with:
     dotnet-version: ${{ steps.pin.outputs.version }}
 
-- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-preview.22
+- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-preview.23
   with:
     restore: MyProject.slnx
 ```

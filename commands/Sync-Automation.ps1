@@ -72,10 +72,10 @@ GitHub's API.
 GitHub's web address, where the App's sign-in is made.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.22/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <client ID> -PrivateKeyPath ~/Downloads/<app>.private-key.pem -Register
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.23/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <client ID> -PrivateKeyPath ~/Downloads/<app>.private-key.pem -Register
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.22/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <client ID> -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.23/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <client ID> -WhatIf
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
