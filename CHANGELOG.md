@@ -7,6 +7,9 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Every commit passes the fast gate before it's pushed. A previous successful run on the same commit, inputs and
+  configuration satisfies this, and so does a broader verification that includes every fast-gate check, as
+  [The gates](docs/verification.md#the-gates) sets out.
 - The documents, the project and machine rules and the skills read more easily, with every rule kept: each section
   leads with its rule, sentences are shorter, and lists carry what were long inline enumerations. A rule has one
   home, stated in full there and in a sentence with a link elsewhere, while the instructions and skills keep a short

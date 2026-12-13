@@ -6,6 +6,20 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Every commit passes the fast gate before it's pushed, and a pass that covers it counts
+
+*December 14, 2026, by the maintainer*
+
+- **Decided:** every commit passes the fast gate before it's pushed. A previous successful run satisfies this where
+  it covered the same commit, inputs and configuration, and so does a broader verification that includes every
+  fast-gate check. The affected set and the full gate keep their own rules, as
+  [The gates](docs/verification.md#the-gates) sets out.
+- **Why:** "it runs before every push, where a change reaches everything" read as if the fast gate ran before a push
+  only where a change reached everything, though every commit passes it. Running it again where a pass already
+  covers the commit repeats work that has been verified, against the guiding principle.
+- **Turned down:** the reading that a change reaching less than everything skips the fast gate; and running it again
+  where a pass already covers the commit.
+
 ## A rule has one home, and the documents are written for a first reading
 
 *December 13, 2026, by a session, and approved by the maintainer the same day*

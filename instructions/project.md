@@ -100,6 +100,10 @@ in full.
 - **Check in tiers:** the narrowest check while you work, the change's
   [affected set](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#the-affected-set)
   before it lands, on a snapshot while you go on working, and the full gate in CI.
+- **Pass the
+  [fast gate](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#the-gates)
+  on every commit before it's pushed.** A previous pass on the same commit, inputs and configuration counts, and so
+  does a broader run that includes every fast-gate check.
 - **Review a change before it lands:** your own diff before each commit, and an independent reviewer for a
   [risky change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#reviewing-a-change).
   A risky change adds a feature, changes a public contract, touches security, migrates data or changes how an area is

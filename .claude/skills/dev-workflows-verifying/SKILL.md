@@ -22,6 +22,8 @@ the commands that run them.
   failure, fix it, pass that stage, and go on from there.
 - **Let the change's reach decide how far it goes.** A fix to a service is proven in the one host it runs in. A change
   to how a page behaves goes on, one at a time, to every runtime and platform it reaches.
+- **Pass the fast gate on every commit before it's pushed.** A previous pass on the same commit, inputs and
+  configuration counts, and so does a broader run that includes every fast-gate check.
 - **Count an earlier pass only where it ran on the same inputs:** the same built artifacts and configuration. A check
   whose own code is unchanged still reads what may have moved beneath it.
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.

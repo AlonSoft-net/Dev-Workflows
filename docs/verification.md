@@ -56,10 +56,11 @@ Anything else includes the machine's load, its clock, its language and what an e
 A project has two gates, and states each in its own documentation with what it runs.
 
 - **The fast gate** builds what the unit and component suites need once, and runs them on that build. It also runs
-  the project's other quick checks, such as its script tests. It returns in minutes, so it runs before every push,
-  where a change reaches everything, and every commit passes it, as [Commits](commits.md#what-a-commit-holds) asks.
-  CI runs it on an outside contributor's pull request alone, as [What CI runs, and when](#what-ci-runs-and-when) sets
-  out.
+  the project's other quick checks, such as its script tests, and returns in minutes. In CI, it runs on an outside
+  contributor's pull request alone, as [What CI runs, and when](#what-ci-runs-and-when) sets out.
+- **Every commit passes the fast gate before it's pushed,** as [Commits](commits.md#what-a-commit-holds) asks. A
+  previous successful run satisfies this where it covered the same commit, inputs and configuration, and so does a
+  broader verification that includes every fast-gate check.
 - **The full gate** runs every check the project has: packaging, integration, and every browser, runtime and
   platform the machine can host, naming each one it can't.
 

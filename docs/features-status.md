@@ -50,11 +50,6 @@ None.
 
 ## Decisions open
 
-- **The fast gate's clause "where a change reaches everything".** [The gates](verification.md#the-gates) says the
-  fast gate "runs before every push, where a change reaches everything, and every commit passes it". Read one way,
-  it runs before a push only where the change reaches everything. But every commit passes it, and the affected set of
-  a change that reaches everything is the full gate. Proposal: drop the clause, so the fast gate runs before every
-  push.
 - **"Say what a thing can do where the code allows either"** in the `dev-workflows-documenting` skill's doc comments
   reads two ways. Proposal: "Where the code allows two cases, such as an optional parameter, say what the member
   does in each: "the entries the menu renders, where any are given", never the general case alone." The maintainer
