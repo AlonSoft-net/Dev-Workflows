@@ -40,8 +40,12 @@ other branch is a fix branch, a feature branch or an integration branch.
 - **`candidate` and `main` only ever fast-forward.** Neither takes a commit of its own, a merge commit, a force push or
   a deletion.
 - **The rules that keep a permanent branch's history bind everyone:** its signatures, its linear history and the bans
-  on force pushes and deletion. The maintainer may push past only the rule that work reaches `dev` and `main`
-  through a pull request, and so may the SDK taker's App, to land on `dev` a patch its integration run passed.
+  on force pushes and deletion, so every permanent branch only fast-forwards.
+- **The admins, the maintainer among them, may push past the rest:** the pull request and the gate's check that
+  `dev`, `main` and `release/X.Y` ask for. A direct push to `dev` lands through that bypass, since CI runs nothing on
+  it. Only the admins update `main`, which moves only through the release command, at the maintainer's word.
+- **The SDK taker's App may push past the pull request alone,** where the project takes its patches through the SDK
+  taker, to land on `dev` a patch its integration run passed. The patch meets the gate through that run.
 - **These rules are the repository's rulesets,** which Dev-Workflows defines and its
   [rulesets command](../README.md#the-rulesets-command) checks and applies. A project's settings then follow the
   release it follows, rather than a copy made by hand.
