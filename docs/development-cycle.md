@@ -17,18 +17,18 @@ flowchart TD
         request["A consumer asks for a change"]:::consumer
         plan["👤 Plans the release"]:::maintainer
         approve{{"👤 Approves the task"}}:::maintainer
-        design{{"👤 Approves the design<br/>of a new or rebuilt area"}}:::maintainer
+        design{{"👤 Approves the design of a new or rebuilt area"}}:::maintainer
     end
 
     %% The spaces after the title keep the arrow entering this phase clear of it.
     subgraph building ["Build and review · §2–3#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;"]
-        change["A session, or agents,<br/>make the change"]:::session
-        decision{{"👤 Takes a decision, or<br/>reviews the session's own,<br/>for the decision record"}}:::maintainer
-        review["Each diff reviewed;<br/>a risky one by a reviewer"]:::session
+        change["A session, or agents, make the change"]:::session
+        decision{{"👤 Takes a decision, or reviews the session's own, for the decision record"}}:::maintainer
+        review["Each diff reviewed; a risky one by a reviewer"]:::session
     end
 
     subgraph integrating ["Integrate · §3"]
-        walk{{"👤 Watches the browser<br/>walk, where a browser<br/>runs the change"}}:::maintainer
+        walk{{"👤 Watches the browser walk, where a browser runs the change"}}:::maintainer
         taker["The SDK taker's patch"]:::automation
         dev(["dev"]):::branch
         report{{"👤 Reads the task's report"}}:::maintainer
@@ -63,13 +63,13 @@ flowchart TD
     dev(["dev"]):::branch
 
     subgraph releasing ["Verify and release · §4–6"]
-        carries{{"👤 Reads what the<br/>release carries"}}:::maintainer
+        carries{{"👤 Reads what the release carries"}}:::maintainer
         cut["👤 Cuts the candidate"]:::maintainer
         candidate(["candidate"]):::branch
         gate["CI: the full gate"]:::ci
         pretest["Consumers pre-test it"]:::consumer
         fix["A session fixes it on dev"]:::session
-        decide{{"👤 Decides whether<br/>it waits"}}:::maintainer
+        decide{{"👤 Decides whether it waits"}}:::maintainer
         release["👤 Releases it"]:::maintainer
         main(["main + tag"]):::branch
     end
@@ -78,9 +78,9 @@ flowchart TD
     subgraph shipping ["Publish and deploy · §7#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;"]
         check["CI: the release check"]:::ci
         publish["CI: trusted publishing"]:::ci
-        notes["The producer tells every<br/>known consumer"]:::session
-        take["A consumer it concerns<br/>takes it when needed"]:::consumer
-        standin["A session deploys<br/>to the stand-in"]:::session
+        notes["The producer tells every known consumer"]:::session
+        take["A consumer it concerns takes it when needed"]:::consumer
+        standin["A session deploys to the stand-in"]:::session
         testing{{"👤 Promotes to testing"}}:::maintainer
         production{{"👤 Promotes to production"}}:::maintainer
     end
