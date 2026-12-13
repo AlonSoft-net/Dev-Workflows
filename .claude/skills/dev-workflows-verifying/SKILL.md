@@ -178,6 +178,9 @@ sets out.
 ## A check, and the scripts that run it
 
 - **Prove a new or changed check by planting the failure it exists to catch,** and seeing it caught.
+- **Propose a check you make by hand, again and again, as a tool** where its answer is the same for every reader,
+  as [A check made by hand becomes a tool](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#a-check-made-by-hand-becomes-a-tool)
+  sets out. Keep a check that needs judgment in review.
 - **Run a script's step for real against a tree made for it.** Describing a run, as `-WhatIf` does, shows which steps
   run, never what they do, and a step that quietly ran nothing looks exactly like a step that passed.
 - **Give a build or task script a test case for each argument or step you add,** and refuse an argument a step would

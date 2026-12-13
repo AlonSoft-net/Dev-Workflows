@@ -6,6 +6,18 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A check made by hand becomes a tool
+
+*December 13, 2026, by the maintainer*
+
+- **Decided:** a check a session repeats by hand, whose answer is the same for every reader, is proposed as a tool:
+  in the project's own scripts where only it needs the check, and in the shared tooling where every project would run
+  it. A check that needs judgment stays in review, as
+  [A check made by hand becomes a tool](docs/verification.md#a-check-made-by-hand-becomes-a-tool) sets out.
+- **Why:** a check made by hand is skipped or made differently by each session, and a tool makes it the same way in
+  every project, on the machine and in CI. The Mermaid check in the documents' check began as a parse run by hand.
+- **Turned down:** leaving such a check to each session's diligence.
+
 ## A release starts only on the maintainer's word that names it
 
 *December 13, 2026, by the maintainer*

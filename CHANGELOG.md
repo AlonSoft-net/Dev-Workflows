@@ -26,6 +26,9 @@ is cut, and reads *Unreleased* until then.
   diagram installs it.
 - `dev-workflows-documenting` asks for a look at a diagram you changed, rendered at the width it's read at, in a
   light and a dark theme.
+- A check a session repeats by hand, whose answer is the same for every reader, is proposed as a tool: in the
+  project's own scripts, or in the shared tooling through a request where every project would run it, as
+  [A check made by hand becomes a tool](docs/verification.md#a-check-made-by-hand-becomes-a-tool) sets out.
 - [The development cycle](docs/development-cycle.md) is drawn in two halves that meet at `dev`, at a size GitHub shows
   without zooming: its phases name the sections that set out their steps, each actor has a color, the main path is
   drawn thick, and a candidate that fails its gate or its pre-test goes back through a fix on `dev` to a new candidate,

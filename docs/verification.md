@@ -7,6 +7,8 @@ another has done, and none is weakened to save time.
 - [Determinism](#determinism): what makes a failure mean a bug, and how a failure is reproduced and fixed
 - [The gates](#the-gates) and [the tiers](#the-tiers): what runs, when, and within what budget
 - [Reviewing a change](#reviewing-a-change): who reads a change before it lands, by its risk
+- [A check made by hand becomes a tool](#a-check-made-by-hand-becomes-a-tool): where a deterministic check a session
+  repeats goes
 - [A fix runs in minutes](#a-fix-runs-in-minutes): the loop a fix takes, from its probe to the batch's broad run
 - [What CI runs, and when](#what-ci-runs-and-when): each workflow's jobs, its schedule, its concurrency and its
   minutes
@@ -162,6 +164,22 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   finding, as [When a task ends](reporting.md#when-a-task-ends) sets out.
 - **The maintainer reviews any change's code whenever they choose,** and reads what a release carries, its changelog
   entry and the changes behind it, before its candidate is cut.
+
+## A check made by hand becomes a tool
+
+A check a session makes by hand, again and again, whose answer is the same for every reader, is proposed as a tool,
+so every project runs it the same way, on the machine and in CI.
+
+- **A check of this kind reads the change and answers pass or fail,** naming where it failed, as whether a document's
+  diagram parses. A check that needs judgment, as whether that diagram reads well, stays in review.
+- **The tool goes where the check applies:** the project's own scripts where only that project needs it, and the
+  shared tooling, through a [request](requests.md#filing-a-request) to Dev-Workflows, where every project would run
+  it.
+- **The session proposes it to the maintainer,** with the check, what it catches and what it costs, since a new tool
+  adds scope, and builds it once it's approved as any feature: its tests and its changelog line, and, in the shared
+  tooling, a consumer's pre-test before its release.
+- **The tool runs in the gate the check belongs to,** from the same code on the machine and in CI, and costs nothing
+  in a project that holds nothing for it to check.
 
 ## A fix runs in minutes
 
