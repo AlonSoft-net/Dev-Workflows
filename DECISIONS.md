@@ -237,6 +237,76 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Why:** each name says what its folder holds, and the whole layout was settled before anything moved.
 - **Turned down:** nothing else was proposed.
 
+## A scheduled run takes its checks from the branch it checks
+
+*December 10, 2026, by the maintainer*
+
+- **Decided:** the nightly run calls the checks' workflow at `dev`, so the jobs that check `dev` and the code they run
+  come from the same commit, as
+  [A schedule runs where its branch moved](docs/verification.md#a-schedule-runs-where-its-branch-moved) sets out.
+- **Why:** a scheduled run runs the default branch's workflow, so `main`'s jobs checked `dev`'s code, and a part of
+  the build renamed on `dev` failed every nightly run until the next release.
+- **Turned down:** keeping `main`'s checks, with a temporary alias in the build for each renamed part until its
+  release.
+
+## A repository's rulesets follow the release it pins
+
+*December 10, 2026, by the maintainer*
+
+- **Decided:** the automation sync command holds each repository's rulesets to the definitions of the release its
+  `.claude/dev-workflows.json` records, from that release's checkout. A repository whose release isn't installed on
+  the machine is left as it is, and named, as [Set up automation](README.md#set-up-automation) sets out.
+- **Why:** held to the checkout the command runs from, a release that changes the rulesets would reach every project
+  at once, whatever release it follows.
+- **Turned down:** holding every repository to the definitions of the checkout the command runs from.
+
+## A repository's default branch is `main`, and applying the rulesets switches it
+
+*December 10, 2026, by the maintainer*
+
+- **Decided:** `-Apply` on the rulesets command switches a default branch other than `main` to `main` before it
+  writes the rulesets, and the automation sync command does the same where it applies them. A repository with no
+  `main` yet keeps its default, and is named, as [The rulesets command](README.md#the-rulesets-command) sets out.
+- **Why:** GitHub fires a schedule from the default branch, a ruleset naming the default branch applies to it, and a
+  fresh clone gets it, so the default branch is the release's.
+- **Turned down:** naming the repository every day and leaving the switch to its settings.
+
+## The automation runs from a private repository, at a Dev-Workflows commit it pins
+
+*December 10, 2026, by the maintainer*
+
+- **Decided:** a private automation repository runs the CI watcher's and the SDK taker's schedules, from the scripts
+  of a Dev-Workflows commit it pins. Each release moves the pin to itself, and a fix goes live early by moving the pin
+  to it, as [Where it runs](docs/development-cycle-design.md#where-it-runs) sets out.
+- **Why:** a fix to the automation reaches every project without a release and without a change in any project, a
+  private repository keeps its schedules running however long it goes without a commit, and the scripts stay where
+  Dev-Workflows' gate tests them.
+- **Turned down:** the schedules in Dev-Workflows' own repository, where a scheduled run takes the default branch's
+  workflow, so each fix to a job waited for a release.
+
+## The SDK taker's restore holds no secret, and its write runs no project code
+
+*December 10, 2026, by the maintainer*
+
+- **Decided:** the taker restores with the new SDK in a job that holds no token and no secret. The job that holds the
+  write token commits the pins and the moved lock files in one commit, and runs none of the project's code, as
+  [The SDK taker](docs/development-cycle-design.md#the-sdk-taker) sets out.
+- **Why:** a restore runs the project's own code, so it never runs beside a token that writes to the repositories the
+  App reaches.
+- **Turned down:** a restore beside the write token; and a second commit carrying the lock files the project's own CI
+  found, as `1.0.0-preview.15` to `1.0.0-preview.18` made it.
+
+## The command that signs a release runs none of the candidate's code
+
+*December 10, 2026, by the maintainer*
+
+- **Decided:** the release command runs from a released Dev-Workflows checkout, outside the project's clone, and reads
+  the commit and the gate's record as data, as
+  [The rules a change keeps](docs/development-cycle-design.md#the-rules-a-change-keeps) and
+  [The release command](README.md#the-release-command) set out.
+- **Why:** what's being released can't change what signs it.
+- **Turned down:** nothing else is recorded.
+
 ## A consumer takes a release only when it needs it
 
 *December 9, 2026, by the maintainer*
@@ -269,6 +339,84 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Why:** the taker writes to another project's `dev`, so each project chooses it.
 - **Turned down:** archiving the test repository once the taker ran live.
 
+## `actions/sdk-locks` holds lock files to the pin on every branch
+
+*December 9, 2026, by the maintainer*
+
+- **Decided:** in a project that keeps lock files and takes its SDK patches through the SDK taker,
+  `actions/sdk-locks` fails a run on any branch where a restore with the pinned SDK, evaluating every package afresh,
+  moves a lock file. It stays the lock-file check now that the taker restores for itself, as
+  [The checks](README.md#the-checks) sets out.
+- **Why:** a commit that leaves the lock files out of step fails where it's made, so the taker's commit carries only
+  what the patch moves.
+- **Turned down:** a rule in the README alone, which a commit that forgets it would pass.
+
+## A new feature is used for real before it's released
+
+*December 9, 2026, by the maintainer*
+
+- **Decided:** at least one consumer that will use a new feature runs it on the candidate, in the work it's for, as
+  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
+- **Why:** the fixes after each release came from features released before anyone used them for real.
+- **Turned down:** a pre-test alone, in a mode that only reads.
+
+## A producer's known consumers declare themselves
+
+*December 9, 2026, by the maintainer*
+
+- **Decided:** a producer's known consumers are the projects on the maintainer's machine whose own instructions say
+  they take its releases, and each project with an open request. No list of them is kept, as
+  [Filing a request](docs/requests.md#filing-a-request) sets out.
+- **Why:** a public producer can't name a private consumer, so a list in its records would leave those consumers
+  unasked and untested.
+- **Turned down:** a private list of consumers, on the machine or in a private repository.
+
+## A consumer tests a candidate the way it takes the release
+
+*December 9, 2026, by the maintainer*
+
+- **Decided:** each consumer tests a candidate the way it takes the producer's releases: a package from a local feed,
+  an Action pinned at the candidate's commit on a branch of its own, and a command or a rule from the candidate's
+  checkout. An Action that only a release or a publication runs is never started for a test, as
+  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
+- **Why:** an Action runs only in CI, so a package's way can't test it, and starting a release's workflow would
+  release.
+- **Turned down:** a package's way alone; and leaving such Actions to the producer's own CI.
+
+## The maintainer plans each release in the record of requests
+
+*December 9, 2026, by the maintainer*
+
+- **Decided:** the maintainer plans each release and decides when its candidate is cut. The record of requests marks
+  the release each request is planned for, as [When a release is cut](docs/releases.md#when-a-release-is-cut) sets
+  out.
+- **Why:** the rule "once the planned work has landed" said neither who plans a release nor where the plan is written.
+- **Turned down:** a plan written nowhere.
+
+## The producer asks before building, and its consumers pre-test each candidate
+
+*December 9, 2026, by the maintainer*
+
+- **Decided:** the producer asks the known consumers a change reaches how they use what it touches, before building
+  it. Each consumer that uses what a candidate changes tests it by a time the producer gives, until a round finds
+  nothing new, and a consumer that hasn't answered by then is named to the maintainer, as
+  [Requests](docs/requests.md) sets out.
+- **Why:** fixes were released one at a time, each moved every project, and another fix followed.
+- **Turned down:** following it from a session's memory with the documents unchanged; and releasing each fix as it's
+  built.
+
+## Each SDK patch lands through the SDK taker's integration run
+
+*December 9, 2026, by the maintainer*
+
+- **Decided:** a daily job commits each new patch of a project's pinned SDK on `integration/sdk-<version>`, through
+  GitHub's API, which signs it. The project's full workflow runs there, and `dev` fast-forwards to the commit once it
+  passes, as [The SDK taker](README.md#the-sdk-taker) sets out.
+- **Why:** it lands a patch the way the projects land their work, within their rulesets for signed commits and a
+  linear history.
+- **Turned down:** Dependabot's pull requests into `dev`, which would need squash merges and a change to the
+  rulesets; and taking each patch by hand.
+
 ## A session finishes its work without loose ends
 
 *December 8, 2026, by the maintainer*
@@ -281,3 +429,54 @@ approved work](#a-session-carries-out-its-own-recommendations-within-the-approve
   with a recommendation, as [Asking](docs/reporting.md#asking) sets out.
 - **Why:** the maintainer reads an open item with a recommendation as work left undone.
 - **Turned down:** ending a task with recommendations the session could carry out itself.
+
+## CI runs on four occasions alone
+
+*December 5, 2026, released in `1.0.0-preview.9`, by a decider the maintainer is to confirm*
+
+- **Decided:** CI runs on the integration branch, a push to `candidate` or to a long-term line's branch, the schedule
+  where `dev` moved, and a dispatch with its reason. An outside contributor's pull request runs the fast gate, as
+  [CI runs on four occasions](docs/verification.md#ci-runs-on-four-occasions) sets out.
+- **Why:** on a private repository even a small job costs minutes on every push, and the gate a change ran before its
+  push is its check.
+- **Turned down:** CI on every push, as `1.0.0-preview.8` ran it.
+
+## Several agents' work is integrated in CI, never on the machine
+
+*December 5, 2026, released in `1.0.0-preview.9`, by a decider the maintainer is to confirm*
+
+- **Decided:** the integration run is the project's full workflow on the pushed integration branch, in CI, and `dev`
+  moves only once it passes, as [The integration run](docs/verification.md#the-integration-run) sets out.
+- **Why:** a broad run on the machine would hold the machine every agent needs.
+- **Turned down:** the integration run on the machine, as releases before `1.0.0-preview.9` ran it.
+
+## Dev-Workflows defines each repository's rulesets
+
+*December 5, 2026, released in `1.0.0-preview.8`, by a decider the maintainer is to confirm*
+
+- **Decided:** the branch rules are rulesets defined in Dev-Workflows' `rulesets/`. The rulesets command checks and
+  applies them, never deletes one, and leaves an organization's rulesets to its settings, as
+  [Landing work](docs/branches.md#landing-work) and [The rulesets command](README.md#the-rulesets-command) set out.
+- **Why:** a project's settings then follow the release it follows.
+- **Turned down:** rulesets copied into each repository by hand.
+
+## Nothing public names a private consumer
+
+*December 4, 2026, released in `1.0.0-preview.7`, by a decider the maintainer is to confirm*
+
+- **Decided:** Dev-Workflows' documents, records, commits, examples and logs never name a private consumer or its
+  repository. Examples use placeholders, and the automation masks repository names in its logs, as
+  [Filing a request](docs/requests.md#filing-a-request) sets out.
+- **Why:** Dev-Workflows' repository and its logs are public, and some consumers' repositories are private.
+- **Turned down:** a list in the README of the projects that follow Dev-Workflows.
+
+## A release tag's signature is verified through GitHub
+
+*November 5, 2026, released in `1.0.0-preview.3`, by a decider the maintainer is to confirm*
+
+- **Decided:** the maintainer signs each release tag with a key their GitHub account holds, under an email it has
+  verified, and the release check accepts the tag once GitHub verifies its signature, as
+  [The tag](docs/releases.md#the-tag) sets out.
+- **Why:** the maintainer can then sign with any key their account holds.
+- **Turned down:** a table of the release signers' key fingerprints in the rules, which the check verified tags
+  against.
