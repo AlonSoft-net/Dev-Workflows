@@ -25,9 +25,12 @@ among [the documents](#the-documents) below, and states where it keeps each one.
 - **A task's report names each decision it recorded,** so the maintainer reviews it as written, as
   [When a task ends](reporting.md#when-a-task-ends) sets out. A session's own decision holds unless the maintainer
   changes it.
-- **The maintainer's review of an entry is recorded on the entry:** beside who took the decision, the approval, or
-  who took it confirmed, and a condition the review adds, as a bullet of its own. A review that changes what was
-  decided supersedes the entry.
+- **The maintainer's review of an entry is recorded on the entry, beside who took the decision, never in its place.**
+  The line under the entry's heading gives its date, who took the decision, or that no record shows who did, and the
+  review, an approval or a confirmation, with its date:
+  `December 5, 2026. Introduced in 1.0.0-preview.9. Original decision-maker unrecorded. Confirmed by the maintainer on
+  December 13, 2026.` A condition the review adds is a bullet of its own, and so is a correction of a fact the entry
+  got wrong, such as the release that introduced it. A review that changes what was decided supersedes the entry.
 - **An open decision carries a proposal** until the maintainer takes it.
 - **A request** filed with another project, or answered for one, is recorded as [Requests](requests.md) sets out.
 - **Work agreed in a conversation is written into the roadmap or the features status** in the same session.

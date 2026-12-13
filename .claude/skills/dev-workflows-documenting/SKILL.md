@@ -160,9 +160,10 @@ not happen, internals the reader didn't come for.
 - **A decision that changes keeps its entry:** under its date, a line marks it superseded, with the date and a link to
   the entry that replaces it. The replacement opens with what it supersedes, linked, and its why says why the earlier
   decision no longer holds. An entry is never edited to say something new, nor removed.
-- **The maintainer's review of an entry goes on the entry:** its line of who took the decision names the review, an
-  approval or who took it confirmed, and a condition the review adds is a bullet of its own. A review that changes
-  what was decided supersedes the entry.
+- **The maintainer's review of an entry goes on the entry, beside who took the decision, never in its place:** an
+  entry whose decider no record shows says the original decision-maker is unrecorded, and the review adds who
+  approved or confirmed it, and when. A condition the review adds is a bullet of its own, and so is a correction of a
+  fact the entry got wrong. A review that changes what was decided supersedes the entry.
 - **A gap between a design and the code is recorded in the features status until it closes,** or in the implementation
   plan while one stands. The design goes on stating the design, never the code's shortfall.
 - **The changelog's newest entry gains a line in the commit that makes the change,** for each change a consumer can

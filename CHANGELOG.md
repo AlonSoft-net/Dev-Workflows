@@ -9,8 +9,8 @@ is cut, and reads *Unreleased* until then.
 
 - A decision that changes is superseded, never rewritten: its entry stays, marked superseded and linked to the entry
   that replaces it, which says why the earlier decision no longer holds. The maintainer's review of an entry is
-  recorded on it, with any condition the review adds, as
-  [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
+  recorded on it, beside who took the decision, never in its place, with any condition or correction the review adds,
+  as [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
 - A session carries out its own recommendations only within the approved scope of its work and its permissions. One
   that adds scope, changes an approved design, reverses a recorded decision or needs a permission it lacks goes to
   the maintainer, with its reasoning and the solution it proposes, as [Asking](docs/reporting.md#asking) sets out.
