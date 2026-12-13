@@ -39,10 +39,12 @@ Each document says what its title promises.
 | A README | What its project is, what it's useful for, and how to use it | How the project works inside |
 | An instruction | How to work: a practice or a decision rule, true whatever the project around it | A project's structure and names, and the incident that prompted the rule |
 
-- **An area that needs a design is built only from a design the maintainer approved.** An area needs one where a
-  change adds an area, changes a public contract, or changes how an area is built. The session proposes the design,
-  the maintainer reviews and approves it, and it's written into the area's design, with its implementation plan
-  beside it, before the first change that builds it. The approval is a decision, recorded as
+- **An area that needs a design is built only from a design the maintainer approved.** A change needs one where it
+  adds an area, a part of the project with concepts of its own, or changes how an area is built. A feature within an
+  area needs one only where it changes how the area is built, and a change to a contract the project already states,
+  such as a rule or a parameter, is approved as its task and reviewed as a risky change. The session proposes the
+  design, the maintainer reviews and approves it, and it's written into the area's design, with its implementation
+  plan beside it, before the first change that builds it. The approval is a decision, recorded as
   [What outlives a session](#what-outlives-a-session) sets out.
 - **An area that needs a design has two documents while it's built:** its design and, beside it, its implementation
   plan. A design outlives its plan: once every step has landed, or nobody is building the steps that remain, the plan

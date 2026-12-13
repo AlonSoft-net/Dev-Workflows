@@ -13,9 +13,9 @@ is cut, and reads *Unreleased* until then.
   recorded, for the maintainer to review, as [What outlives a session](docs/records.md#what-outlives-a-session) sets
   out. A project that takes this release creates its decision record, states where it keeps it beside its other
   records, and writes into it the decisions in force that a later session must keep.
-- An area that needs a design, a new area, a change to a public contract or to how an area is built, is built only
-  from a design the maintainer approved, written into its design document before the first change that builds it, as
-  [The documents](docs/records.md#the-documents) sets out.
+- A new area, a part of a project with concepts of its own, or a change to how an area is built starts from a design
+  the maintainer has approved, written into its design document before the first change that builds it, and the
+  approval goes into the decision record, as [The documents](docs/records.md#the-documents) sets out.
 - A change is reviewed before it lands, once its checks pass, as
   [Reviewing a change](docs/verification.md#reviewing-a-change) sets out, and `dev-workflows-verifying` says how:
   - the session reviews its own diff before each commit, which the machine rules now ask too;

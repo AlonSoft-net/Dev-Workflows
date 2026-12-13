@@ -30,6 +30,19 @@ it. A session's own decision stands until the maintainer reviews it in the sessi
 - **Turned down:** reviewing the SDK taker's patch, since it carries no change a reviewer could weigh beyond its
   version and lock files, which its integration run checks.
 
+## A new area, or a change to how an area is built, needs a design
+
+*December 13, 2026, by a session, for the maintainer to review*
+
+- **Decided:** a change needs a design where it adds an area, a part of the project with concepts of its own, or
+  changes how an area is built. A feature within an area needs one only where it changes how the area is built, and a
+  change to a contract the project already states, such as a rule or a parameter, is approved as its task and
+  reviewed as a risky change, as [The documents](docs/records.md#the-documents) sets out.
+- **Why:** the review of the rules that asked for designs found that "a change to a public contract" would ask for a
+  design before every change to a project whose rules are its contract, Dev-Workflows' own included, and that "a new
+  feature" and "a new area" left a session unsure which one needed a design.
+- **Turned down:** a design for every change to a public contract.
+
 ## A change is reviewed before it lands, by its risk
 
 *December 13, 2026, by the maintainer*
@@ -49,9 +62,8 @@ it. A session's own decision stands until the maintainer reviews it in the sessi
 
 *December 13, 2026, by the maintainer*
 
-- **Decided:** a new area, a change to a public contract, or a change to how an area is built starts from a design
-  the maintainer approved, written into its design document before the first change that builds it, as
-  [The documents](docs/records.md#the-documents) sets out.
+- **Decided:** an area that needs a design starts from a design the maintainer approved, written into its design
+  document before the first change that builds it, as [The documents](docs/records.md#the-documents) sets out.
 - **Why:** the rules kept each design as a document, but let its implementation start before the maintainer had
   approved it.
 - **Turned down:** nothing else was proposed.

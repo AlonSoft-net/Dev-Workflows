@@ -47,9 +47,9 @@ full.
   every place it can reach, and a gap you can name and fix is work, never a report item.
 - **Keep a change minimal and on its scope:** what the task and the cause it fixes reach, and nothing beside them.
 - **Don't retrofit a new convention** onto existing code unless asked; it applies to what's written from then on.
-- **Build an area that needs a design only from a design the maintainer approved:** a new area, a change to a public
-  contract, or a change to how an area is built. Propose the design, and write it into the design document once it's
-  approved, before the first change that builds it, as
+- **Build an area that needs a design only from a design the maintainer approved:** a new area, a part of the project
+  with concepts of its own, or a change to how an area is built. Propose the design, and write it into the design
+  document once it's approved, before the first change that builds it, as
   [Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/records.md#the-documents) sets
   out.
 - **Follow the rule an authoritative file sets,** the project's instructions, its design documents or its editor

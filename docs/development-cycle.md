@@ -11,7 +11,7 @@ flowchart TD
     request["A consumer files a request"] -.->|"answered by a release"| plan
     plan["The maintainer plans the release"]:::maintainer --> approve
     approve{{"The maintainer approves the task"}}:::maintainer --> design
-    design{{"Where the task needs a design,<br/>the maintainer approves the design before it's built"}}:::maintainer --> change
+    design{{"Where the task adds an area or changes how one is built,<br/>the maintainer approves its design before it's built,<br/>and the approval goes into the decision record"}}:::maintainer --> change
     design --> agents["Several agents' work"]
     change["A session makes a change on fix/* or feature/*,<br/>checks it as it works, and proves each fix by a probe"]
     change -.->|"a decision a later session must keep"| decision{{"The maintainer takes the decision, or reviews<br/>the session's own, and it's written into the decision record"}}:::maintainer
@@ -75,9 +75,10 @@ decision the work raises, a consumer's finding, or what a task's report leaves o
   the change reaches before building it, as [Filing a request](requests.md#filing-a-request) sets out.
 - **A session starts a change once the maintainer has approved its task,** and commits it on its own once its checks
   pass and it has reviewed its diff, as [On its own](permissions.md#on-its-own) sets out.
-- **An area that needs a design is built only from a design the maintainer approved:** a new area, a change to a
-  public contract, or a change to how an area is built. The design is written into its design document before the
-  first change that builds it, as [The documents](records.md#the-documents) sets out.
+- **An area that needs a design is built only from a design the maintainer approved:** a new area, a part of the
+  project with concepts of its own, or a change to how an area is built. The design is written into its design
+  document before the first change that builds it, and its approval into the decision record, as
+  [The documents](records.md#the-documents) sets out.
 - **Each decision a later session must keep is written into the decision record:** one the maintainer has to take
   goes to them with a recommendation, and a session's own choice between approaches goes to them in its report, for
   review. Each entry says who decided, why and what was turned down, and a session reads the decisions recorded for

@@ -128,7 +128,7 @@ not happen, internals the reader didn't come for.
 
 ## Designs, plans and specifications
 
-- **A design is written once the maintainer approved it,** before the first change that builds its area: proposed in
+- **A design is written once the maintainer has approved it,** before the first change that builds its area: proposed in
   the conversation, then written into the design document, with its implementation plan beside it.
 - **A design states the design as it's meant to be:** the concepts, their names, how they relate, and the rules a
   change to the area keeps, with a code sketch only where the shape itself is the design. It changes when the design
