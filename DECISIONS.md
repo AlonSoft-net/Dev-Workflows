@@ -36,8 +36,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   accepts, what happens when an optional one is given and when it's omitted, and its default. Return documentation
   says what the member returns under each condition that applies. Remarks hold further behavior, constraints and
   non-trivial mechanisms, and an inline comment holds an important constraint the code can't express clearly. A
-  summary states a condition or a default only where the member's purpose can't be understood without it, as the
-  `dev-workflows-documenting` skill's
+  summary states a condition only where the member's purpose can't be understood without it, and never a default, as
+  the `dev-workflows-documenting` skill's
   [Doc comments and comments](.claude/skills/dev-workflows-documenting/SKILL.md#doc-comments-and-comments) sets out.
 - **Why:** "say what a thing can do where the code allows either" read two ways, and the ban on a clause about
   conditions or defaults left open whether it covered a summary or every comment, while an inline comment may state

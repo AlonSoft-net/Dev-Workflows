@@ -11,7 +11,7 @@ the documents a project keeps and the one standard they're written to. This skil
 
 | Prose | Says | Never says |
 | --- | --- | --- |
-| A doc comment, a summary or an inline comment | What the thing is or does | How it does it, why it was chosen, what came before, what it doesn't do, what may happen, how it's to be used |
+| A doc comment, a summary or an inline comment | What its part says, as [Doc comments and comments](#doc-comments-and-comments) lists | How it does it, why it was chosen, what came before, what it doesn't do, what may happen, how it's to be used |
 | A remarks block | How a non-trivial thing works | Why it was designed that way, what was tried |
 | A specification | A language, format or protocol: its syntax, semantics, validity rules and guarantees, with examples that make the contract precise | Implementation architecture, delivery, usage walkthroughs |
 | A design | The design | The state of the code, what has been built, what changed since |
@@ -134,9 +134,9 @@ Each part of a member's documentation has its own purpose:
 
 - **Document every public type and member** with a one-line summary. Let an override inherit its base's
   documentation, as `<inheritdoc />` does in C#, rather than restate it.
-- **Keep a summary to what the member represents or does.** It never says how the member works. It states a condition
-  or a default only where the member's purpose can't be understood without it, and the parameter, return and remarks
-  documentation hold the rest.
+- **Keep a summary to what the member represents or does.** It never says how the member works, and never a default,
+  which the parameter documentation holds. It states a condition only where the member's purpose can't be understood
+  without it, and the parameter, return and remarks documentation hold the rest.
 - **Write an inline comment only where the code can't express an important constraint,** and keep it to one line.
 - **Put a non-trivial mechanism in a remarks block** under the summary, where a reader couldn't recover it from the
   code: a traversal order that decides which of two matches wins, a value held so racing callers share one load. The
