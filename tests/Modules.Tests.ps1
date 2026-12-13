@@ -1259,6 +1259,31 @@ jobs:
         if ($links.Links -ne 1 -or @($links.Problems).Count -gt 0) { "the link after the blocks gave $($links.Links) links and: $(@($links.Problems) -join ' | ')" }
     }
 
+    'a diagram is read in a list or a quote, and a fence indented as code or as a paragraph''s text is none' = {
+        $directory = Join-Path $scratch 'diagram-containers'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path $directory
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'containers.md'), (@(
+                    '- A step:', '', "  ${fence}mermaid", '  flowchart LR', '    a --> [broken', "  $fence", ''
+                    "> ${fence}mermaid", '> notADiagram', "> $fence", ''
+                    'A paragraph', "    ${fence}mermaid", '    notADiagram', "    $fence", ''
+                    "    ${fence}mermaid", '    notADiagram', "    $fence", ''
+                    "   ${fence}mermaid", '   flowchart LR', '     a --> [broken', "   $fence"
+                ) -join "`n"))
+
+        $result = Test-DocumentDiagram -Root $directory -ToolRoot (Join-Path $root '.sandbox' 'tools')
+        $flowchart = "Expecting 'AMP', 'COLON', 'PIPE', 'TESTSTR', 'DOWN', 'DEFAULT', 'NUM', 'COMMA', 'NODE_STRING', 'BRKT', 'MINUS', 'MULT', 'UNICODE_TEXT', got 'SQS'"
+        $expected = @(
+            "containers.md holds a Mermaid diagram that doesn't parse, at line 5: $flowchart"
+            "containers.md holds a Mermaid diagram that doesn't parse, at line 9: No diagram type detected matching given configuration for text: notADiagram"
+            "containers.md holds a Mermaid diagram that doesn't parse, at line 23: $flowchart"
+        )
+
+        if ($result.Diagrams -ne 3) { "$($result.Diagrams) diagrams were found, where three are given in a list, a quote and at three spaces" }
+        if ((@($result.Problems) -join ' | ') -cne ($expected -join ' | ')) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
     'a diagram error is named at the line of its document, past what Mermaid removes before it parses' = {
         $directory = Join-Path $scratch 'diagram-lines'
         $fence = '`' * 3

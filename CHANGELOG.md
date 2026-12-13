@@ -26,6 +26,9 @@ is cut, and reads *Unreleased* until then.
   parser, 20.19 or later in 20, 22.13 or later in 22, or 24 or later, and npm installs it into the project's
   `.sandbox/tools` only where a document holds a diagram, so a project without one needs neither. A project whose
   runner or machine lacks such a Node.js and holds a diagram installs one.
+- The documents' check reads code blocks as CommonMark does, through Markdig, the Markdown parser PowerShell ships: a
+  fence in a list or a quote, a fence indented as a list item's content, and an indented code block. A link in a code
+  block isn't checked, and a diagram in a list or a quote is.
 - `dev-workflows-documenting` asks for a look at a diagram you changed, rendered where it's read, at that width, in
   a light and a dark theme.
 - Only the SDK taker's automated patch, a newer patch of the pinned feature band and the lock files its restore moved,

@@ -3,60 +3,68 @@
 
 Set-StrictMode -Version Latest
 
-# The fenced code blocks of a Markdown document's lines: each with the index of its opening fence, the index of its
-# closing fence, the first word of its info string, and the lines it holds. A fence is three or more backticks or
-# tildes, and a backtick fence's info string holds no backtick. A block closes only at a fence of its own character,
-# at least as long as its opening, with nothing after it, and one left open runs to the document's end, its closing
-# index one past its last line.
-function Get-FencedBlock {
+# The code blocks of a Markdown document's lines, fenced and indented, at any depth of lists and quotes, as Markdig
+# reads them: the CommonMark parser PowerShell ships. Each with the indexes of its first and last lines, the first word
+# of a fenced block's info string, and each line it holds, with its index and its text past the markers of the lists
+# and quotes it's in.
+function Get-CodeBlock {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
-    $block = $null
+    if (-not ('Markdig.Markdown' -as [type])) {
+        $markdig = Join-Path $PSHOME 'Markdig.Signed.dll'
 
-    for ($index = 0; $index -lt $Line.Count; $index++) {
-        $text = $Line[$index]
+        if (-not (Test-Path -LiteralPath $markdig -PathType Leaf)) {
+            throw "Markdig, the Markdown parser PowerShell ships, isn't at $markdig, and it reads the documents' code blocks"
+        }
 
-        if ($null -eq $block) {
-            if ($text -match '^\s*(?<fence>`{3,}|~{3,})(?<info>.*)$' -and -not ($Matches.fence[0] -eq '`' -and $Matches.info.Contains('`'))) {
-                $block = [pscustomobject]@{
-                    Opening   = $index
-                    Closing   = $Line.Count
-                    Language  = @($Matches.info.Trim() -split '\s+')[0]
-                    Character = $Matches.fence[0]
-                    Length    = $Matches.fence.Length
-                    Lines     = [System.Collections.Generic.List[string]]::new()
-                }
-            }
-        }
-        elseif ($text -match '^\s*(?<fence>`{3,}|~{3,})\s*$' -and $Matches.fence[0] -eq $block.Character -and $Matches.fence.Length -ge $block.Length) {
-            $block.Closing = $index
-            $block
-            $block = $null
-        }
-        else {
-            $block.Lines.Add($text)
-        }
+        Add-Type -LiteralPath $markdig
     }
 
-    if ($null -ne $block) {
-        $block
+    # The offset each line starts at in the text parsed, which holds the lines joined.
+    $starts = [System.Collections.Generic.List[int]]::new()
+    $offset = 0
+
+    foreach ($text in $Line) {
+        $starts.Add($offset)
+        $offset += $text.Length + 1
+    }
+
+    $document = [Markdig.Markdown]::Parse($Line -join "`n")
+
+    foreach ($block in [Markdig.Syntax.MarkdownObjectExtensions]::Descendants($document)) {
+        if ($block -isnot [Markdig.Syntax.CodeBlock]) {
+            continue
+        }
+
+        $last = $starts.BinarySearch($block.Span.End)
+
+        if ($last -lt 0) {
+            $last = (-bnot $last) - 1
+        }
+
+        [pscustomobject]@{
+            Opening  = $block.Line
+            Closing  = $last
+            Language = if ($block -is [Markdig.Syntax.FencedCodeBlock] -and $block.Info) { $block.Info } else { '' }
+            Lines    = @($block.Lines.Lines | Select-Object -First $block.Lines.Count | ForEach-Object { [pscustomobject]@{ Index = $_.Line; Text = $_.Slice.ToString() } })
+        }
     }
 }
 
-# The lines of a Markdown document outside its fenced code blocks, which hold neither headings nor links.
+# The lines of a Markdown document outside its code blocks, which hold neither headings nor links.
 function Get-ProseLine {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
-    $fenced = [bool[]]::new($Line.Count)
+    $code = [bool[]]::new($Line.Count)
 
-    foreach ($block in Get-FencedBlock -Line $Line) {
+    foreach ($block in Get-CodeBlock -Line $Line) {
         for ($index = $block.Opening; $index -le $block.Closing -and $index -lt $Line.Count; $index++) {
-            $fenced[$index] = $true
+            $code[$index] = $true
         }
     }
 
     for ($index = 0; $index -lt $Line.Count; $index++) {
-        if (-not $fenced[$index]) {
+        if (-not $code[$index]) {
             $Line[$index]
         }
     }
@@ -187,7 +195,8 @@ function Test-DocumentLink {
 
     .DESCRIPTION
     Reads each Markdown document under the root, past the folders excluded, in folders whose names start with a dot
-    too, outside its fenced code blocks and its inline code, and checks each link it gives:
+    too, outside its code blocks and its inline code, as Markdig, the CommonMark parser PowerShell ships, reads its
+    code blocks, and checks each link it gives:
 
     - A relative link names a file or a folder that exists, and an anchor in it names a heading or an id its
       document holds, as GitHub gives them.
@@ -367,13 +376,14 @@ function Test-HistoryLink {
 }
 
 # The Mermaid diagrams a Markdown document's lines hold: each fenced code block whose info string's first word is
-# mermaid, with its source and the line that source starts on, counted from 1.
+# mermaid, in a list or a quote too, with its source and the line that source starts on, counted from 1.
 function Get-MermaidBlock {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
-    foreach ($block in Get-FencedBlock -Line $Line) {
+    foreach ($block in Get-CodeBlock -Line $Line) {
         if ($block.Language -eq 'mermaid') {
-            [pscustomobject]@{ Line = $block.Opening + 2; Source = $block.Lines -join "`n" }
+            $first = if ($block.Lines.Count -gt 0) { $block.Lines[0].Index } else { $block.Opening + 1 }
+            [pscustomobject]@{ Line = $first + 1; Source = @($block.Lines | ForEach-Object { $_.Text }) -join "`n" }
         }
     }
 }
@@ -514,8 +524,8 @@ function Test-DocumentDiagram {
     they hold, and each problem.
 
     .DESCRIPTION
-    Reads the documents Test-DocumentLink reads, and parses each fenced code block whose info string is mermaid with
-    Mermaid's own parser, at the versions the lock in the module's mermaid folder pins, run by Node.js. A diagram that
+    Reads the documents Test-DocumentLink reads, and parses each fenced code block whose info string's first word is
+    mermaid, in a list or a quote too, with Mermaid's own parser, at the versions the lock in the module's mermaid folder pins, run by Node.js. A diagram that
     doesn't parse is named by its document, the line of its error, and Mermaid's message.
 
     The parser is installed only where a document holds a diagram: by npm, into a folder under -ToolRoot named for the
