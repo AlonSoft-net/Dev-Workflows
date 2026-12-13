@@ -6,49 +6,108 @@ step to the document that sets its rule. Every project follows this same cycle.
 
 ## The cycle at a glance
 
+The cycle turns on `dev`: each change is planned, built and reviewed, and lands there, and each release is
+verified, released and published from it. Each phase names the numbered sections below that set out its steps.
+
+### From a task to `dev`
+
 ```mermaid
 flowchart TD
-    request["A consumer files a request"] -.->|"answered by a release"| plan
-    plan["The maintainer plans the release"]:::maintainer --> approve
-    approve{{"The maintainer approves the task"}}:::maintainer --> design
-    design{{"Where the task adds an area or changes how one is built,<br/>the maintainer approves its design before it's built,<br/>and the approval goes into the decision record"}}:::maintainer --> change
-    design --> agents["Several agents' work"]
-    change["A session makes a change on fix/* or feature/*,<br/>checks it as it works, and proves each fix by a probe"]
-    change -.->|"a decision a later session must keep"| decision{{"The maintainer takes the decision, or reviews<br/>the session's own, and it's written into the decision record"}}:::maintainer
-    decision -.-> change
-    change --> review["The session reviews its own diff;<br/>a risky change also gets an independent reviewer"]
-    review --> walk{{"Where the change reaches what a browser runs,<br/>the maintainer watches its browser walk"}}:::maintainer
-    walk -->|"affected set passes · fast-forward"| dev(["dev"]):::branch
-    agents -->|"reviewed · integration run passes"| dev
-    taker["The SDK taker's patch"] -->|"integration run passes"| dev
-    dev --> report{{"The maintainer reads the task's report: the review's findings,<br/>the decisions recorded, and what it leaves open"}}:::maintainer
-    report -.->|"what's open becomes the next task"| approve
-    dev -->|"nightly, where dev moved"| nightly["CI: the full gate, then a daily build"]
-    dev --> carries{{"The maintainer reads what the release carries:<br/>its changelog entry and the changes behind it"}}:::maintainer
-    carries --> cut["The maintainer opens the version<br/>and runs the candidate command"]:::maintainer
-    cut --> candidate(["candidate"]):::branch
-    candidate --> gate["CI: the full gate on the candidate's commit,<br/>recording its version and packages"]
-    gate --> pretest["The known consumers pre-test the candidate"]
-    pretest -.->|"a finding: fixed on dev, then the candidate is replaced"| dev
-    pretest -->|"every consumer passes"| release["The maintainer runs the release command:<br/>five checks, a signed tag, main and the tag in one push"]:::maintainer
-    pretest -->|"a consumer hasn't answered, a finding is disputed,<br/>or a new feature no consumer used for real"| decide{{"The maintainer decides<br/>whether the release waits"}}:::maintainer
-    decide -->|"it doesn't wait"| release
-    release --> main(["main and its tag"]):::branch
-    main --> check["CI: the release check on the tag"]
-    check --> publish["CI: publication through trusted publishing"]
-    check --> standin["A session deploys an application to the stand-in"]
-    standin --> testing{{"The maintainer promotes it to the testing site"}}:::maintainer
-    testing --> production{{"The maintainer promotes it to production"}}:::maintainer
-    publish --> notes["The producer tells every known consumer,<br/>naming those the release concerns"]
-    notes --> take["A consumer takes the release when it needs it,<br/>in a commit of its own"]
+    subgraph planning ["Plan · §2"]
+        request["A consumer asks for a change"]:::consumer
+        plan["👤 Plans the release"]:::maintainer
+        approve{{"👤 Approves the task"}}:::maintainer
+        design{{"👤 Approves the design<br/>of a new or rebuilt area"}}:::maintainer
+    end
 
-    classDef maintainer fill:#f9c784,stroke:#c97b1a,color:#000
-    classDef branch fill:#bcd7f5,stroke:#3a78c2,color:#000
+    subgraph building ["Build and review · §2–3#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;"]
+        change["A session, or agents,<br/>make the change"]:::session
+        decision{{"👤 Takes a decision, or<br/>reviews the session's own,<br/>for the decision record"}}:::maintainer
+        review["Each diff reviewed;<br/>a risky one by a reviewer"]:::session
+    end
+
+    subgraph integrating ["Integrate · §3"]
+        walk{{"👤 Watches the browser walk"}}:::maintainer
+        taker["The SDK taker's patch"]:::automation
+        dev(["dev"]):::branch
+        report{{"👤 Reads the task's report"}}:::maintainer
+        nightly["CI: the nightly full gate"]:::ci
+    end
+
+    request -.->|answered by a release| plan
+    plan ==> approve ==> design ==> change
+    change -.->|a decision to keep| decision
+    decision -.-> change
+    change ==> review ==> walk ==>|affected set passes, or<br/>the agents' integration run| dev
+    taker -->|integration run passes| dev
+    dev --> report
+    report -.->|what's open| approve
+    dev --> nightly
+
+    classDef maintainer fill:#ffd8a8,stroke:#e8590c,stroke-width:2px,color:#000
+    classDef session fill:#c3fae8,stroke:#0ca678,stroke-width:2px,color:#000
+    classDef ci fill:#d0ebff,stroke:#1c7ed6,stroke-width:2px,color:#000
+    classDef automation fill:#e9ecef,stroke:#868e96,stroke-width:2px,color:#000
+    classDef consumer fill:#e5dbff,stroke:#7048e8,stroke-width:2px,color:#000
+    classDef branch fill:#343a40,stroke:#f8f9fa,stroke-width:3px,color:#fff,font-weight:bold,font-size:18px
+    style planning fill:#fab0050d,stroke:#fab00566
+    style building fill:#12b8860d,stroke:#12b88666
+    style integrating fill:#4dabf70d,stroke:#4dabf766
 ```
 
-Orange steps are the maintainer's: a box is a step they take, and a hexagon a point where they review the work. Blue
-ones are the branches a change moves through. A dotted line is the way work comes back into the cycle: a request, a
-decision the work raises, a consumer's finding, or what a task's report leaves open.
+### From `dev` to a release
+
+```mermaid
+flowchart TD
+    dev(["dev"]):::branch
+
+    subgraph releasing ["Verify and release · §4–6"]
+        carries{{"👤 Reads what the<br/>release carries"}}:::maintainer
+        cut["👤 Cuts the candidate"]:::maintainer
+        candidate(["candidate"]):::branch
+        gate["CI: the full gate"]:::ci
+        pretest["Consumers pre-test it"]:::consumer
+        fix["A session fixes it on dev"]:::session
+        decide{{"👤 Decides whether<br/>it waits"}}:::maintainer
+        release["👤 Releases it"]:::maintainer
+        main(["main + tag"]):::branch
+    end
+
+    subgraph shipping ["Publish and deploy · §7#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;"]
+        check["CI: the release check"]:::ci
+        publish["CI: trusted publishing"]:::ci
+        notes["The producer tells every<br/>known consumer"]:::session
+        take["A consumer it concerns<br/>takes it when needed"]:::consumer
+        standin["A session deploys<br/>to the stand-in"]:::session
+        testing{{"👤 Promotes to testing"}}:::maintainer
+        production{{"👤 Promotes to production"}}:::maintainer
+    end
+
+    dev ==> carries ==> cut ==> candidate ==> gate ==> pretest
+    gate -.->|fails| fix
+    pretest -.->|a finding| fix
+    fix -.->|a new candidate,<br/>verified again| cut
+    pretest ==>|every consumer passes| release
+    pretest -->|a decision is needed| decide -->|it doesn't wait| release
+    release ==> main ==> check
+    check ==> publish ==> notes ==> take
+    check --> standin --> testing --> production
+
+    classDef maintainer fill:#ffd8a8,stroke:#e8590c,stroke-width:2px,color:#000
+    classDef session fill:#c3fae8,stroke:#0ca678,stroke-width:2px,color:#000
+    classDef ci fill:#d0ebff,stroke:#1c7ed6,stroke-width:2px,color:#000
+    classDef consumer fill:#e5dbff,stroke:#7048e8,stroke-width:2px,color:#000
+    classDef branch fill:#343a40,stroke:#f8f9fa,stroke-width:3px,color:#fff,font-weight:bold,font-size:18px
+    style releasing fill:#7950f20d,stroke:#7950f266
+    style shipping fill:#f065760d,stroke:#f0657666
+```
+
+Each color is an actor, as [Who acts](#who-acts) sets out: orange is the maintainer, green the sessions and agents,
+blue CI, purple the consumers, and gray the automation. A 👤 marks the maintainer's steps: a box is a step they take,
+and a hexagon a point where they review the work. The dark pills are the branches a change moves through. A thick line
+is the main path. A dotted one is the way work comes back: a request, a decision the work raises, what a task's report
+leaves open, and a candidate whose full gate fails or whose pre-test finds a problem, which is fixed on `dev` and
+replaced by a new candidate, verified again.
 
 ## Who acts
 

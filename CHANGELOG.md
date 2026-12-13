@@ -15,6 +15,10 @@ is cut, and reads *Unreleased* until then.
   diagram installs it.
 - `dev-workflows-documenting` asks for a look at a diagram you changed, rendered at the width it's read at, in a
   light and a dark theme.
+- [The development cycle](docs/development-cycle.md) is drawn in two halves that meet at `dev`, at a size GitHub shows
+  without zooming: its phases name the sections that set out their steps, each actor has a color, the main path is
+  drawn thick, and a candidate that fails its gate or its pre-test goes back through a fix on `dev` to a new candidate,
+  verified again.
 
 ## `1.0.0-preview.25`
 
