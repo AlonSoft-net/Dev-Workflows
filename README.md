@@ -347,30 +347,32 @@ pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository <owner>/
 
 - **It dates the version's changelog entry** where it reads *Unreleased*, in a signed commit on `dev` of the changelog
   alone.
-- **It moves `candidate` to `dev`'s tip,** pushed with `dev` in one atomic push, and stops there while the full gate runs
-  on it. Where the remote has no `candidate` yet, as before a project's first release, that push creates it.
+- **It moves `candidate` to `dev`'s tip,** pushed with `dev` in one atomic push, and stops there while the full gate
+  runs on it. Where the remote has no `candidate` yet, as before a project's first release, that push creates it.
 - **Run again, it says whether the full gate has passed** on `candidate`. Once it has, the known consumers test that
   commit, and [the release command](#the-release-command) releases it.
 - **A candidate cut already is replaced only at the maintainer's selection.** `dev` keeps moving while the consumers
-  test, so given a candidate `main` hasn't taken and a `dev` that moved past it, the command lists what landed on
-  `dev` since and moves nothing. Run again with `-Replace` and `dev`'s tip, it moves `candidate` there, and the
-  replacement runs its own full gate and its own round of consumers' tests.
+  test. Given a candidate `main` hasn't taken, and a `dev` that moved past it, the command lists what landed on `dev`
+  since and moves nothing. Run again with `-Replace` and `dev`'s tip, it moves `candidate` there. The replacement runs
+  its own full gate and its own round of consumers' tests.
 - **A session runs it only when the maintainer started the release,** since moving `candidate` is theirs to start, as
   [Permissions](docs/permissions.md) sets out.
 
 ## The release command
 
 [`commands/New-Release.ps1`](commands/New-Release.ps1) releases the commit a project's consumers tested once the
-maintainer has decided to release it. It holds the release to the rules before anything is pushed, signs the tag in
-the project's clone and verifies the signature, then pushes `main` and the tag in one atomic push, so both land or
-neither does:
+maintainer has decided to release it:
 
 ```powershell
 pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Commit <the tested commit> -Path <clone>
 ```
 
-- **It takes the commit the consumers tested,** in full, as `-Commit`, and refuses once `candidate` has moved off it,
-  so `dev` moves on meanwhile and the commit released is the one tested. It holds the release to the
+1. **It holds the release to the rules** before anything is pushed.
+2. **It signs the tag** in the project's clone and verifies the signature.
+3. **It pushes `main` and the tag in one atomic push,** so both land or neither does.
+
+- **It takes the commit the consumers tested,** in full, as `-Commit`. It refuses once `candidate` has moved off that
+  commit, so `dev` moves on meanwhile and the commit released is the one tested. It holds the release to the
   [checks](docs/releases.md#releasing-a-candidate): the candidate, the gate, the gate's record, the version and the
   changelog.
 - **It runs from a checkout of a released Dev-Workflows tag,** outside the project's clone, so what's being released
@@ -380,19 +382,20 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<r
   them once.
 - **It resumes a release that stopped partway:** a signed tag the clone holds for the commit is pushed as it is, and
   `main` already at the commit isn't pushed again.
-- **It releases a long-term line's patch from the line's branch,** `release/X.Y`, where the repository has one: it
+- **It releases a long-term line's patch from the line's branch,** `release/X.Y`, where the repository has one. It
   holds the patch to its line and to the full gate on the branch's tip, and pushes the tag alone, as
   [Releases](docs/releases.md#long-term-patches) sets out.
 - **A standing permission can name it alone,** for an agent that releases at the maintainer's word: what the
   permission allows is what the command checks, not any push to `main`.
-- **An application's release ends in its deployment:** given the project's deployment command with `-Deploy`, `{tag}`
-  standing for the tag, it names that command for the tag once the release has landed, and never runs it.
+- **An application's release ends in its deployment, which the command names and never runs.** Given the project's
+  deployment command with `-Deploy`, `{tag}` standing for the tag, it names that command for the tag once the release
+  has landed.
 
 ## The rulesets command
 
 [`commands/Set-Rulesets.ps1`](commands/Set-Rulesets.ps1) holds a repository's default branch and rulesets to the
-definitions in [`rulesets/`](rulesets), which state the rules [Branches](docs/branches.md#landing-work) sets out, and
-with `-Apply` makes them so:
+definitions in [`rulesets/`](rulesets), which state the rules [Branches](docs/branches.md#landing-work) sets out. With
+`-Apply`, it makes them so:
 
 ```powershell
 pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate
@@ -407,25 +410,27 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 | Release tag creation | The admins alone create a release tag, `v*` |
 | Release tags | A release tag never moves and is never deleted, by anyone |
 
-- **The check names are the project's own,** as its workflows report them, given as `-GateCheck`, and as
-  `-PromotionCheck` for an earlier release's definitions, whose Promotion ruleset requires the promotion check.
+- **The check names are the project's own,** as its workflows report them, given as `-GateCheck`. An earlier
+  release's definitions also take `-PromotionCheck`, since their Promotion ruleset requires the promotion check.
 - **The definitions are the checkout's own,** in its `rulesets/`, or those in the folder `-DefinitionsDirectory`
   names, such as another release's `rulesets/`.
-- **It compares first.** Each ruleset holds, is missing or differs, each difference named, and a ruleset the
+- **It compares first:** each ruleset holds, is missing or differs, with each difference named. A ruleset the
   repository's organization applies counts where it holds. A ruleset naming `~DEFAULT_BRANCH` is read as the
-  repository's default branch. It fails while a difference remains, so it checks a repository's settings as well as
-  setting them.
+  repository's default branch. The command fails while a difference remains, so it checks a repository's settings as
+  well as setting them.
 - **It holds the default branch to `main`,** as [Branches](docs/branches.md) sets it. `-Apply` switches a repository
   on another default branch to `main` before it writes the rulesets, so a ruleset naming `~DEFAULT_BRANCH` applies to
   `main`. A repository with no `main` yet keeps its default, and is named.
-- **With `-Apply`** it creates each ruleset that's missing and updates each of the repository's own that differs, and
+- **With `-Apply`, it creates each ruleset that's missing** and updates each of the repository's own that differs.
   `-WhatIf` describes that. It never deletes a ruleset, and leaves an organization's rulesets to the organization's
-  settings. An organization's ruleset serves every repository it covers, so an App it lets through that the
-  definitions don't name, such as the SDK taker's, is named in its result rather than counted as a difference.
+  settings.
+- **An App an organization's ruleset lets through, which the definitions don't name,** such as the SDK taker's, is
+  named in the command's result rather than counted as a difference. An organization's ruleset serves every
+  repository it covers.
 - **The admins** are the organization's, or the repository's own where a user owns it.
 - **The SDK taker's App, given by its ID as `-TakerApp`,** also bypasses Pull requests, where the project takes its
   SDK patches through the [SDK taker](#the-sdk-taker). Every other ruleset that asks `dev` for a pull request, the
-  repository's own or its organization's, is held to the App's bypass too, and one that lacks it is named with the
+  repository's own or its organization's, is held to the App's bypass too. One that lacks the bypass is named with the
   settings it's changed in, since `-Apply` changes only the rulesets the definitions hold.
 - **Gate on `dev` is met** through the admins' bypass for a direct push, since CI doesn't run on a push to `dev`, and
   by the pull-request run of an outside contribution.
