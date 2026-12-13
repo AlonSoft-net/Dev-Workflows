@@ -13,8 +13,9 @@ is cut, and reads *Unreleased* until then.
 - A session carries out its own recommendations only within the approved scope of its work and its permissions. One
   that adds scope, changes an approved design, reverses a recorded decision or needs a permission it lacks goes to
   the maintainer, with its reasoning and the solution it proposes, as [Asking](docs/reporting.md#asking) sets out.
-- A candidate that changes the machine rules is checked by every known consumer, each staying on the release it pins
-  and reading the candidate's machine rules beside that release's project rules and skills, as
+- A candidate that changes what the machine rules say, beyond the release their links name, is checked by every known
+  consumer, each staying on the release it pins and reading the candidate's machine rules beside that release's
+  project rules and skills, as
   [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
 - A release starts only on the maintainer's word that names it: approving the work a release carries approves the work
   alone, as [After asking the maintainer](docs/permissions.md#after-asking-the-maintainer) sets out.

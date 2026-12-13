@@ -34,8 +34,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 13, 2026, by the maintainer*
 
-- **Decided:** a candidate that changes the machine rules is checked by every known consumer before it's released.
-  Each stays on the release it pins and reads the candidate's machine rules beside that release's project rules and
+- **Decided:** a candidate that changes what the machine rules say, beyond the release their links name, is checked
+  by every known consumer before it's released. Each stays on the release it pins and reads the candidate's machine rules beside that release's project rules and
   skills. A candidate that changes only project rules, skills or tooling is tested by the consumers that use what it
   changes, as [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
 - **Why:** a machine installs the newest release's machine rules, so they reach every project on it whatever release

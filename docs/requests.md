@@ -41,8 +41,9 @@ not, and the consumer tests the corrected candidate again, until a round finds n
 answered by the time given is named to the maintainer, who decides whether the candidate waits for it, and a finding
 the producer disputes goes to the maintainer with the producer's reasoning.
 
-A candidate that changes the machine rules is checked by every known consumer, whatever it uses, since a machine
-installs the newest release's machine rules and they reach every project on it at once. Each consumer stays on the
+A candidate that changes what the machine rules say is checked by every known consumer, whatever it uses, since a
+machine installs the newest release's machine rules and they reach every project on it at once. A change to the
+release their links name alone, which every release makes, says nothing new. Each consumer stays on the
 release it pins, reads the candidate's machine rules beside that release's project rules and skills, and answers
 whether they hold together, naming each rule that conflicts. A conflict is fixed in the candidate, since the machine
 rules stay compatible with every release a project on the machine follows. A candidate that changes only a release's

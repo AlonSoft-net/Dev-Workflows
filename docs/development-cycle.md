@@ -189,8 +189,8 @@ replaced by a new candidate, verified again.
 ## 5. Pre-testing it
 
 - **Each known consumer that uses what the candidate changes tests it** the way it takes the producer's releases, and
-  answers before the release. A candidate that changes the machine rules is checked by every known consumer, each
-  against the release it pins, as [Pre-testing a candidate](requests.md#pre-testing-a-candidate) sets out.
+  answers before the release. A candidate that changes what the machine rules say is checked by every known consumer,
+  each against the release it pins, as [Pre-testing a candidate](requests.md#pre-testing-a-candidate) sets out.
 - **A finding is fixed on `dev`, in the same release,** and `dev`'s tip replaces the candidate, with a full gate and a
   round of tests of its own. `dev` keeps moving meanwhile, since the release takes the commit the consumers tested, as
   [Stabilizing a candidate](branches.md#stabilizing-a-candidate) sets out.
