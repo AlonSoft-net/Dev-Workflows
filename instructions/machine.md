@@ -21,6 +21,7 @@ Once authorized, carry that release through its approved steps.
 
 Ask the maintainer first, and act only on their word, to:
 
+- land an outside contributor's pull request;
 - change a version, a ruleset or a repository setting;
 - reset, restore or stash, or check out a path;
 - deploy, except where the project's rules let a session deploy on its own, as to a stand-in;
