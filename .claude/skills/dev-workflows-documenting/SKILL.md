@@ -156,6 +156,9 @@ not happen, internals the reader didn't come for.
   states the decision, its date and who took it, then why and what was turned down, each in a sentence or two. It
   never retells the discussion, and where the decision changed a rule or a design, it links the document that states
   it.
+- **A decision that changes keeps its entry:** under its date, a line marks it superseded, with the date and a link to
+  the entry that replaces it. The replacement opens with what it supersedes, linked, and its why says why the earlier
+  decision no longer holds. An entry is never edited to say something new, nor removed.
 - **A gap between a design and the code is recorded in the features status until it closes,** or in the implementation
   plan while one stands. The design goes on stating the design, never the code's shortfall.
 - **The changelog's newest entry gains a line in the commit that makes the change,** for each change a consumer can

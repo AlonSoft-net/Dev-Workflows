@@ -18,6 +18,10 @@ among [the documents](#the-documents) below, and states where it keeps each one.
   release go ahead or a deployment climb a rung.
 - **A session reads the decisions recorded for an area before it changes the area,** so it neither reopens a decision
   nor reverses one unaware. A change that would reverse a recorded decision is raised with the maintainer first.
+- **A decision that changes is superseded, never rewritten or removed:** its entry stays, marked superseded on its
+  date and linked to the entry that replaces it. The replacement says why the earlier decision no longer holds, and
+  links back to it. Only an entry that isn't superseded is in force, so the record never holds two decisions that
+  contradict each other.
 - **A task's report names each decision it recorded,** so the maintainer reviews it as written, as
   [When a task ends](reporting.md#when-a-task-ends) sets out. A session's own decision holds unless the maintainer
   changes it.

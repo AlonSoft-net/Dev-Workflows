@@ -7,6 +7,9 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- A decision that changes is superseded, never rewritten: its entry stays, marked superseded and linked to the entry
+  that replaces it, which says why the earlier decision no longer holds, as
+  [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
 - The documents' check parses every Mermaid diagram the documents hold, by Mermaid's own parser at the versions
   Dev-Workflows pins, and names each one that doesn't parse by its document, the line of its error and Mermaid's
   message, as `Test-DocumentDiagram` and [`actions/documents`](actions/documents/action.yml) run it. Node.js 20.19 or

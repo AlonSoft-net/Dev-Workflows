@@ -61,8 +61,8 @@ full.
   disagrees, and the document is corrected. State what you observed, as far as what you checked.
 - **Write each decision a later session must keep into the project's decision record** as it's taken, the
   maintainer's or your own: what was decided, who decided it, why, and what was turned down, never left in a
-  conversation or a session's memory. Read the decisions recorded for an area before you change it. Record before the
-  session ends what was agreed or asked, as
+  conversation or a session's memory. Read the decisions recorded for an area before you change it, and supersede a
+  decision that changes rather than rewriting it. Record before the session ends what was agreed or asked, as
   [Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/records.md#what-outlives-a-session)
   sets out. While a point is under discussion, propose in the conversation; change a document once the maintainer
   decides.

@@ -3,7 +3,19 @@
 The decisions a later session must keep for Dev-Workflows, newest first, as
 [What outlives a session](docs/records.md#what-outlives-a-session) sets out: each with what was decided, who decided
 it, why, and what was turned down. Where a decision set a rule or a design, its entry links the document that states
-it. A session's own decision holds unless the maintainer changes it on reviewing the session's report.
+it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
+that changes keeps its entry, marked superseded and linked to the entry that replaces it.
+
+## A decision that changes is superseded, never rewritten
+
+*December 13, 2026, by the maintainer*
+
+- **Decided:** an entry stays once it's written. A decision that changes is marked superseded on its date and linked
+  to the entry that replaces it, and the replacement says why the earlier decision no longer holds, as
+  [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
+- **Why:** a growing record that rewrote its entries would lose why the project moved, and one that kept both
+  without marks would hold instructions that contradict each other.
+- **Turned down:** editing an entry in place, and removing one that no longer holds.
 
 ## The decision record holds what a later session must keep
 
