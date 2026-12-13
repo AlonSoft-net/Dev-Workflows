@@ -7,6 +7,11 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Every decision the maintainer takes is written into the project's decision record in the session that takes it,
+  with why and what was turned down, and the task's report names it for the maintainer to review, as
+  [What outlives a session](docs/records.md#what-outlives-a-session) sets out. A project that takes this release
+  states where it keeps its decision record, beside its other records.
+
 ## `1.0.0-preview.24`
 
 *December 13, 2026*

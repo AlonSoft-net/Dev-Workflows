@@ -42,5 +42,6 @@ browser.
 
 ## When a task ends
 
-A task ends with a report: what changed, what the checks said, and what's still open, each open question with its
-recommendation. It covers the work, and leaves out how the session went about it.
+A task ends with a report: what changed, what the checks said, each decision it wrote into the
+[decision record](records.md#what-outlives-a-session), for the maintainer to review as written, and what's still
+open, each open question with its recommendation. It covers the work, and leaves out how the session went about it.

@@ -7,14 +7,17 @@ written to.
 
 Every record is in the project's repository, committed. A conversation, a session's memory and the `.sandbox` end
 with the session that held them, so what a session decided, agreed or was asked is written into a record before it
-ends. A project keeps its decisions, its requests, its roadmap and its features status, the last two among
-[the documents](#the-documents) below, and states where it keeps each one.
+ends. A project keeps its decision record, its requests, its roadmap and its features status, all but its requests
+among [the documents](#the-documents) below, and states where it keeps each one.
 
-- **A decision is recorded with what was decided, why, and what was turned down,** so a later session neither
-  reopens it nor reverses it unaware. A change that would reverse a recorded decision is raised with the maintainer
-  first.
-- **An open decision carries a proposal,** and once the maintainer takes it, it's recorded where the project keeps
-  its decisions, or in the document it changes.
+- **Every decision the maintainer takes is written into the decision record** in the session that takes it: what was
+  decided, why, and what was turned down. A decision that changes a document changes that document too, in the same
+  commit.
+- **A session reads the decisions recorded for an area before it changes the area,** so it neither reopens a decision
+  nor reverses one unaware. A change that would reverse a recorded decision is raised with the maintainer first.
+- **A task's report names each decision it recorded,** so the maintainer reviews it as written, as
+  [When a task ends](reporting.md#when-a-task-ends) sets out.
+- **An open decision carries a proposal** until the maintainer takes it.
 - **A request** filed with another project, or answered for one, is recorded as [Requests](requests.md) sets out.
 - **Work agreed in a conversation is written into the roadmap or the features status** in the same session.
 
@@ -28,6 +31,7 @@ Each document says what its title promises.
 | An implementation plan | The steps that carry out a design, what landed at each, where it departed from the design, and what's open | The design itself, which it refers to |
 | The features status | Where the project stands: each feature with its state, the work that remains, and the decisions open | The design, the steps of a plan under way |
 | The roadmap | The work still to do, in order, a line for each | Technical design, and work already done |
+| The decision record | Each decision the maintainer took, newest first: what was decided, why, what was turned down, and when | The discussion that led to it, and the rule or design it changed, which that document states |
 | The changelog | What each release changed for a consumer, newest first, and how to migrate from what it breaks | Work not yet landed, how a change was made, and a fix that changed nothing a consumer relies on |
 | A README | What its project is, what it's useful for, and how to use it | How the project works inside |
 | An instruction | How to work: a practice or a decision rule, true whatever the project around it | A project's structure and names, and the incident that prompted the rule |

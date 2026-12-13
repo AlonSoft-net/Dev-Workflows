@@ -80,7 +80,7 @@ Each project states, in its own documentation:
   and how a release is deployed;
 - its changelog, and the history of each contract it defines;
 - the jobs of the [automation](#the-automation) it takes, in its [`dev-workflows.json`](#a-projects-dev-workflowsjson);
-- where it keeps its other records: its decisions, its requests, its roadmap and its features status.
+- where it keeps its other records: its decision record, its requests, its roadmap and its features status.
 
 ## The instructions
 

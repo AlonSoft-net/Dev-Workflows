@@ -1,6 +1,6 @@
 ---
 name: dev-workflows-documenting
-description: How to write prose that does its one job, for its reader. Each kind of prose says one thing (a doc comment what a thing is, a design the design, an implementation plan the steps and what landed, the features status where the project stands, the changelog what each release changed, a README what its project is and how to use it, an instruction the rule), organized around the reader's questions, in the form each part needs, in manageable sentences, self-contained, without history it doesn't serve, and reviewed before it's finished. Use when writing, restructuring or reviewing any document, record, README, changelog entry, instruction, doc comment or remarks block, and when deciding whether a code change touches any prose at all.
+description: How to write prose that does its one job, for its reader. Each kind of prose says one thing (a doc comment what a thing is, a design the design, an implementation plan the steps and what landed, the features status where the project stands, the decision record each decision taken, the changelog what each release changed, a README what its project is and how to use it, an instruction the rule), organized around the reader's questions, in the form each part needs, in manageable sentences, self-contained, without history it doesn't serve, and reviewed before it's finished. Use when writing, restructuring or reviewing any document, record, README, changelog entry, instruction, doc comment or remarks block, and when deciding whether a code change touches any prose at all.
 ---
 
 # Documenting
@@ -20,6 +20,7 @@ skill says how to write them.
 | A catalog | What exists, one line each | Parameters, approach, technical design, anything not started |
 | A roadmap | What's still to build, in order, one line each | Technical design, anything already built |
 | The features status | Where the project stands: each feature's state, the work that remains, the open decisions | The design, the steps of a plan under way |
+| The decision record | Each decision the maintainer took, newest first: what was decided, why, what was turned down, and when | The discussion that led to it, the rule or design it changed |
 | The changelog | What each release changed for a consumer, newest first, and how to migrate from what it breaks | Work not yet landed, how a change was made, a fix nothing relied on |
 | A README | What its project is, what it's useful for, and how to use it | Who consumes it, how it works inside, what may happen |
 | An instruction, a skill or a project's working rules | How to work | The project's structure and names, the change that prompted the rule |
@@ -140,13 +141,16 @@ not happen, internals the reader didn't come for.
 - **Neither carries what belongs in the code:** signatures, member lists, file names, test names, counts or commit
   references.
 
-## Catalogs, roadmaps, the features status and the changelog
+## Catalogs, roadmaps, the features status, the decision record and the changelog
 
 - **A catalog and a roadmap** keep each entry to its name and one line of what it is, refer to an entry by name, never
   by number or position, and move an entry from the roadmap to the catalog when it's built.
 - **The features status changes in the change that changes what it records:** a feature landing or changing state, a
   step landing, a decision opened or taken, work deferred or taken up. Every open decision carries a proposal, and a
-  decision taken moves into the document it changes.
+  decision taken moves into the decision record and into the document it changes.
+- **A decision record's entry is written in the session that takes the decision,** newest first: a heading that
+  states the decision, its date, then why and what was turned down, each in a sentence or two. It never retells the
+  discussion, and it links the document that states the rule or design the decision changed.
 - **A gap between a design and the code is recorded in the features status until it closes,** or in the implementation
   plan while one stands. The design goes on stating the design, never the code's shortfall.
 - **The changelog's newest entry gains a line in the commit that makes the change,** for each change a consumer can

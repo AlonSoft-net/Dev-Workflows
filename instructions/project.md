@@ -29,8 +29,8 @@ Read the matching skill before starting that kind of work.
   has to take: once, every open question together, each with a recommendation. Never end on "Shall I…?"; take the
   next step.
 - **Raise a concern with a proposal** for what to do about it.
-- **End a task with a report:** what changed, its commits, what the checks said, and what's open, each with a
-  recommendation. Leave out how the work went, and trivia that changes nothing.
+- **End a task with a report:** what changed, its commits, what the checks said, each decision you recorded, and
+  what's open, each with a recommendation. Leave out how the work went, and trivia that changes nothing.
 
 [Reporting](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/reporting.md) sets this out in
 full.
@@ -51,7 +51,9 @@ full.
   for that alone.
 - **Verify a claim before stating it:** read it from the code, the file or the run. The source wins where a document
   disagrees, and the document is corrected. State what you observed, as far as what you checked.
-- **Record before the session ends** what was decided, agreed or asked, as
+- **Write each decision into the project's decision record as the maintainer takes it:** what was decided, why, and
+  what was turned down, never left in a conversation or a session's memory. Read the decisions recorded for an area
+  before you change it. Record before the session ends what was agreed or asked, as
   [Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/records.md#what-outlives-a-session)
   sets out. While a point is under discussion, propose in the conversation; change a document once the maintainer
   decides.
