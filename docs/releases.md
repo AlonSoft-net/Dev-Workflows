@@ -8,8 +8,9 @@ released when its publication or its deployment fails, and either runs again for
 
 ## When a release is cut
 
-The maintainer plans each release and decides when its candidate is cut. The producer's
-[record of requests](requests.md#filing-a-request) marks each request a release is planned to answer.
+The maintainer plans each release and decides when its candidate is cut, once they've read what the release carries:
+its changelog entry and the changes behind it, as [Reviewing a change](verification.md#reviewing-a-change) sets out.
+The producer's [record of requests](requests.md#filing-a-request) marks each request a release is planned to answer.
 
 A project others take releases a batch of changes: every fix and change known when its candidate is cut. Changes
 collect on `dev`, and a candidate is cut as soon as the work planned for the release has landed, and released as soon

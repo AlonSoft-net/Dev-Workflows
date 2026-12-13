@@ -24,7 +24,8 @@ flowchart TD
     dev --> report{{"The maintainer reads the task's report: the review's findings,<br/>the decisions recorded, and what it leaves open"}}:::maintainer
     report -.->|"what's open becomes the next task"| approve
     dev -->|"nightly, where dev moved"| nightly["CI: the full gate, then a daily build"]
-    dev --> cut["The maintainer reads what the release carries,<br/>opens the version and runs the candidate command"]:::maintainer
+    dev --> carries{{"The maintainer reads what the release carries:<br/>its changelog entry and the changes behind it"}}:::maintainer
+    carries --> cut["The maintainer opens the version<br/>and runs the candidate command"]:::maintainer
     cut --> candidate(["candidate"]):::branch
     candidate --> gate["CI: the full gate on the candidate's commit,<br/>recording its version and packages"]
     gate --> pretest["The known consumers pre-test the candidate"]
@@ -119,7 +120,7 @@ decision the work raises, a consumer's finding, or what a task's report leaves o
 - **The maintainer plans each release,** and cuts its candidate as soon as the work planned for it has landed, as
   [When a release is cut](releases.md#when-a-release-is-cut) sets out.
 - **The maintainer reads what the release carries before cutting it:** its changelog entry and the changes behind
-  it, as [Reviewing a change](verification.md#reviewing-a-change) sets out.
+  it, as [When a release is cut](releases.md#when-a-release-is-cut) sets out.
 - **The release's version and its changelog entry are set on `dev`,** and the candidate command dates the entry and
   moves `dev` and `candidate` to it in one push, as [The candidate command](../README.md#the-candidate-command) sets
   out.
