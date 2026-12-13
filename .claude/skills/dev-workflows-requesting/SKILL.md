@@ -82,8 +82,9 @@ open request it answers, each whose use it breaks, and each other that uses what
    - **A command or a rule,** from the candidate's checkout. The consumer runs each changed command against its
      repository in a mode that only reads, and reads each changed rule against how it works.
    - **A change to what the machine rules say,** beyond the release their links name, by every known consumer,
-     whatever it uses, since the machine rules reach every project on the machine once they're installed. The consumer stays on its pin, reads the candidate's machine rules
-     beside its pinned release's project rules and skills, and names each rule that conflicts.
+     whatever it uses, since the machine rules reach every project on the machine once they're installed. The
+     consumer stays on its pin, reads the candidate's machine rules beside its pinned release's project rules and
+     skills, and names each rule that conflicts.
 4. **A new feature is used for real** by at least one consumer that will use it, on the candidate, in the work it's
    for, the way that consumer takes the producer's releases, such as adopting a new Action on a branch with the
    candidate's commit pinned. Reading it, or running it in a mode that only reads, tests a fix to an existing
