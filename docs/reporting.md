@@ -22,11 +22,14 @@ project's CI runs as [Verification](verification.md#watching-ci) sets out.
   the work together, each with its recommendation.
 - **A concern arrives with a proposal.** A risk, a criticism or a trade-off a session raises comes with what it
   proposes to do about it.
-- **A session that knows its next step takes it,** never asking "Shall I…?". A question such as "what next?" starts
-  the recommended step.
-- **A session carries out its own recommendations** rather than leaving them open, and builds a follow-up that
-  something else triggers so that it carries itself out, such as a check that fails in the commit where a temporary
-  step has to go. Only a decision that's the maintainer's stays open.
+- **A session that knows its next step within the approved work takes it,** never asking "Shall I…?". A question
+  such as "what next?" starts the recommended step.
+- **A session carries out its own recommendations where they fall within the approved scope of its work and its
+  permissions,** rather than leaving them open, and builds a follow-up that something else triggers so that it
+  carries itself out, such as a check that fails in the commit where a temporary step has to go.
+- **A recommendation beyond that goes to the maintainer,** with its reasoning and the solution the session proposes:
+  one that adds scope, changes an approved design, reverses a recorded decision, or needs a permission the session
+  lacks. It's asked with the work's other open questions, as a decision the maintainer takes.
 
 ## Blockers
 

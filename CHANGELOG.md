@@ -10,6 +10,9 @@ is cut, and reads *Unreleased* until then.
 - A decision that changes is superseded, never rewritten: its entry stays, marked superseded and linked to the entry
   that replaces it, which says why the earlier decision no longer holds, as
   [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
+- A session carries out its own recommendations only within the approved scope of its work and its permissions. One
+  that adds scope, changes an approved design, reverses a recorded decision or needs a permission it lacks goes to
+  the maintainer, with its reasoning and the solution it proposes, as [Asking](docs/reporting.md#asking) sets out.
 - The documents' check parses every Mermaid diagram the documents hold, by Mermaid's own parser at the versions
   Dev-Workflows pins, and names each one that doesn't parse by its document, the line of its error and Mermaid's
   message, as `Test-DocumentDiagram` and [`actions/documents`](actions/documents/action.yml) run it. Node.js 20.19 or

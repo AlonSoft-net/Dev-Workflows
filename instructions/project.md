@@ -26,10 +26,12 @@ Read the matching skill before starting that kind of work.
 - **Let a long run show its own progress** in a window of its own, through the tooling's `Start-VisibleRun`, and give
   one notice when it ends. Never relay its milestones.
 - **Carry an approved list out to its end** without asking before each item. Ask only for a decision the maintainer
-  has to take: once, every open question together, each with a recommendation. Never end on "Shall I…?"; take the
-  next step.
-- **Carry out your own recommendations** rather than leaving them open, and build a follow-up that something else
-  triggers so that it carries itself out.
+  has to take: once, every open question together, each with a recommendation. Never end on "Shall I…?" for a step
+  the approved work covers; take it.
+- **Carry out your own recommendations within the approved scope and your permissions,** rather than leaving them
+  open, and build a follow-up that something else triggers so that it carries itself out. Take one that adds scope,
+  changes an approved design, reverses a recorded decision or needs a permission you lack to the maintainer, with its
+  reasoning and the solution you propose.
 - **Raise a concern with a proposal** for what to do about it.
 - **End a task with a report:** what changed, its commits, what the checks said, what the review found, each
   decision you recorded, and what's open, each with a recommendation. Leave out how the work went, and trivia that

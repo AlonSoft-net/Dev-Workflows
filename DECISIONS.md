@@ -6,6 +6,19 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A session carries out its own recommendations within the approved work
+
+*December 13, 2026, by the maintainer*
+
+- **Supersedes:** [A session finishes its work without loose ends](#a-session-finishes-its-work-without-loose-ends).
+- **Decided:** a session carries out its own recommendations where they fall within the approved scope of its work
+  and its permissions. One that adds scope, changes an approved design, reverses a recorded decision or needs a
+  permission the session lacks goes to the maintainer, with its reasoning and the solution it proposes, as
+  [Asking](docs/reporting.md#asking) sets out.
+- **Why:** the earlier decision had a session carry out every recommendation, which would let it widen its own scope
+  unchecked. The limit keeps a session's autonomy within its work, and the project's direction with the maintainer.
+- **Turned down:** carrying out every recommendation, and leaving every recommendation to the maintainer.
+
 ## A decision that changes is superseded, never rewritten
 
 *December 13, 2026, by the maintainer*
@@ -221,6 +234,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 ## A session finishes its work without loose ends
 
 *December 8, 2026, by the maintainer*
+
+*Superseded on December 13, 2026, by [A session carries out its own recommendations within the
+approved work](#a-session-carries-out-its-own-recommendations-within-the-approved-work).*
 
 - **Decided:** a session carries out its own recommendations rather than listing them, and builds a follow-up that
   something else triggers so that it carries itself out. Only a decision that's the maintainer's stays open, asked once
