@@ -35,7 +35,7 @@ Read the matching skill before starting that kind of work.
 - **Raise a concern with a proposal** for what to do about it.
 - **End a task with a report:** what changed, its commits, what the checks said, what the review found, each
   decision you recorded, and what's open, each with a recommendation. Leave out how the work went, and trivia that
-  changes nothing.
+  changes nothing. The maintainer's answer to what's open becomes the next task.
 
 [Reporting](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/reporting.md) sets this out in
 full.
