@@ -1310,7 +1310,7 @@ jobs:
                 $scripts = @{ 'git' = "#!/bin/sh`nexec '$git' `"`$@`"`n" }
 
                 if ($Version) {
-                    $scripts['node'] = "#!/bin/sh`nif [ `"`$1`" = --version ]; then echo $Version; exit 0; fi`ncat > /dev/null`necho the parser broke >&2`nexit 3`n"
+                    $scripts['node'] = "#!/bin/sh`nif [ `"`$1`" = --version ]; then echo $Version; exit 0; fi`n/bin/cat > /dev/null`necho the parser broke >&2`nexit 3`n"
                     $scripts['npm'] = "#!/bin/sh`necho npm broke >&2`nexit $NpmExit`n"
                 }
             }
