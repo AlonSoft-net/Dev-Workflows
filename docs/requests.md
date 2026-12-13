@@ -82,9 +82,9 @@ pinned.
 
 **A consumer tests a candidate the way it takes the producer's releases,** and commits none of it to its own line.
 
-- **A package** is packed by the producer into a local feed, a folder on the machine. For that run alone, the
-  consumer overrides its pinned version and adds the local feed as a source. It runs its
-  [fast gate](verification.md#the-gates) against the packed candidate and walks the screens the change touches.
+- **A package** is packed by the producer into a local feed, a folder on the machine. The consumer runs its
+  [fast gate](verification.md#the-gates) against the packed candidate and walks the screens the change touches. For
+  that run alone, it overrides its pinned version and adds the local feed as a source.
 
   The consumer restores the candidate into a package cache of its own for the run. The candidate carries the version
   its release will publish, so a cached copy of it would stand in for the published one afterwards.
@@ -103,7 +103,7 @@ pinned.
   - the consumer checks the inputs its workflow gives against the candidate's `action.yml`;
   - the producer tests the rest on a test repository of its own;
   - the consumer names what it couldn't test, for the maintainer to decide.
-- **A command or a rule** is run or read from the producer's checkout. The consumer tests it from a checkout of the
+- **A command or a rule** is taken from the producer's checkout, so the consumer tests it from a checkout of the
   candidate the producer names. It runs each changed command against its repository in a mode that only reads, and
   reads each changed rule against how it works.
 
