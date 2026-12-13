@@ -24,7 +24,7 @@ another has done, and none is weakened to save time.
 ## Determinism
 
 A check fails only for a bug or a change. A check that fails for anything else is itself a bug, and is fixed like one.
-Anything else covers the machine's load, its clock, its language and what an earlier run left behind.
+Anything else includes the machine's load, its clock, its language and what an earlier run left behind.
 
 - **A test waits on order, never on the clock.** It waits on the completion it controls: an event, a signal or a
   state it reads.
@@ -87,9 +87,9 @@ While a change is made, it's checked in seconds, by the narrowest check that can
 
 - **The narrowest check first.** A change is checked first by the tests of the code it changes, run alone, on the
   build already on disk. A suite that shows it wrong is run again alone, never the gate around it.
-- **A check runs against a warm host.** A check that needs a running host, a server, a browser or a database, runs
-  against one kept running between runs. The host restarts when what it runs has changed. A run's time then goes to
-  its checks rather than to starting what they need.
+- **A check that needs a host runs against a warm one.** The host, a server, a browser or a database, is kept running
+  between runs, and restarts when what it runs has changed. A run's time then goes to its checks rather than to
+  starting what they need.
 - **One configuration while iterating.** A check that runs in several runtimes, browsers or platforms runs in one of
   them while the change is made. It runs in all of them once the change is otherwise done.
 - **A new test helper is proved on one case** before a suite runs on it, since a helper's mistake fails every case
@@ -104,10 +104,10 @@ Before a change lands on `dev`, the checks of everything it reaches pass, in min
 
 - **What a change reaches is computed, never guessed:** the parts it changed and everything that depends on them,
   shared foundations included. Where what it reaches can't be determined reliably, the set widens until it can be
-  trusted. A change to what everything rests on reaches everything: the build, the hosts or code every part shares.
-  Its affected set is the full gate.
-- **It runs on a snapshot,** never on the tree being edited: a worktree or an export of the commit, with its own build
-  output. The next change is made while it runs.
+  trusted. A change to what everything rests on, such as the build, the hosts or code every part shares, reaches
+  everything. Its affected set is the full gate.
+- **It runs on a snapshot,** a worktree or an export of the commit with its own build output, and never on the tree
+  being edited, so the next change is made while it runs.
 - **Its checks run in stages, the cheapest first, and stop at the first failure.** The failure is fixed, the fix
   passes that stage, and the stages go on from there.
 - **A change split into commits runs its wider checks once, on its final state.** These are the browser checks for
@@ -157,15 +157,13 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   - the project's rules;
   - the documents the change touches;
   - the decisions recorded for the area.
-- **Each reader weighs what the change costs to keep against what it saves.** The reader weighs:
+- **Each reader weighs what the change costs to keep against what it saves.** Complexity must justify its ongoing
+  cost, wherever that cost is incurred, with correctness, quality and reliability kept. For a change to Dev-Workflows
+  itself, [the guiding principle](../README.md#the-guiding-principle) names whose work it weighs. The reader weighs:
   - the work it removes, simplifies or automates;
   - the work it adds, and for whom;
   - how that work grows as the project does;
   - whether less complexity reaches the same outcome.
-
-  Complexity must justify its ongoing cost, wherever that cost is incurred, with correctness, quality and reliability
-  kept. For a change to Dev-Workflows itself, [the guiding principle](../README.md#the-guiding-principle) names whose
-  work it weighs.
 - **The session fixes what holds up of the reviewer's findings,** and checks each fix as any change. A finding it
   disputes goes to the maintainer with its reasoning, and the maintainer decides it. An answer a later session must
   keep goes into the decision record, as [Records](records.md#what-outlives-a-session) sets out.
@@ -176,7 +174,7 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   - An outside contributor's pull request gets the independent review a risky change gets, and lands only on the
     maintainer's word.
   - The [SDK taker](../README.md#the-sdk-taker)'s automated patch lands on its integration run alone. The patch moves
-    only the pinned SDK to a newer patch of its feature band, and the lock files its restore moved.
+    only the pinned SDK to a newer patch of its feature band and the lock files its restore moved.
   - Any other change, automated or not, is reviewed by its risk.
 - **The task's report names the review:** who reviewed the change, what they found, and what was done about each
   finding, as [When a task ends](reporting.md#when-a-task-ends) sets out.
@@ -224,8 +222,10 @@ check is still a bug, as [Determinism](#determinism) sets out.
 
 ## What CI runs, and when
 
-CI runs on four occasions, and nothing else starts it. On a private repository, even a small job costs minutes on
-every push. The gate a change ran before its push is already that change's check.
+CI runs on four occasions, and nothing else starts it, because:
+
+- on a private repository, even a small job costs minutes on every push;
+- the gate a change ran before its push is that change's check.
 
 ### CI runs on four occasions
 
@@ -282,7 +282,8 @@ job that finds it.
   workflow passed on. A failing commit then runs once, rather than on every schedule until the branch moves.
 - **A run without a verdict gives its commit one retry.** A run has no verdict when it was cancelled, or failed in the
   infrastructure. A run failed in the infrastructure when a job of it failed without a step of its own failing, as
-  when its runner was lost or its setup failed before its first step. A second such run on the commit settles it.
+  when its runner was lost or its setup failed before its first step. A second run without a verdict on the commit
+  settles it.
 - **A newer commit counts from the last that passed.** Once the branch moves past a failed commit, the next run
   counts from the newest commit the workflow passed on. The new commit then runs again what failed. A run that skips
   a commit records it as skipped, with that newest commit passed on. A later run then counts from the commit that
@@ -319,7 +320,8 @@ own pushes that workflow to `dev` first, in a commit of its own, and then the wo
 
 A scheduled run's checks are also reported on the commit GitHub gave it. A nightly run that failed on `dev` then shows
 a failed check on `main`'s tip, the commit last released. The mark blocks nothing, since no ruleset requires a
-scheduled run's checks. The issue [the nightly run](#the-nightly-run) files names the commit of `dev` that failed.
+scheduled run's checks. The CI watcher's report of [the nightly run](#the-nightly-run) links the failed run. An issue
+`actions/nightly-issues` files names the commit of `dev` that failed.
 
 ### Repetition is by hand
 
@@ -381,9 +383,9 @@ four minutes.
 ## Platforms
 
 The platforms a project runs on are tiers too. A project developed on one platform and run on another has a tier
-for the other platform, which the developer runs locally. A project developed on Windows and deployed on Linux, for
-example, runs its checks in a Linux container. A failure that only one platform shows is then found in minutes,
-rather than by CI.
+for the other platform, and the developer runs that tier locally. A project developed on Windows and deployed on
+Linux, for example, runs its checks in a Linux container. A failure that only one platform shows is then found in
+minutes, rather than by CI.
 
 A project states the platforms it runs on, and how each one's tier is run.
 
@@ -401,8 +403,8 @@ A run's resources are budgeted, since CI's runner is smaller than a developer's 
 ## The machine, before a gate
 
 The machine is checked before a gate runs: its clock, its free disk, and the containers and processes earlier runs
-left behind. A fault found there is settled before the gate runs, so it's never hunted as a bug. The session clears
-it where [Permissions](permissions.md) lets the session clear it, and reports it otherwise.
+left behind. Before the gate runs, the session clears a fault found there where [Permissions](permissions.md) lets
+it, and reports it otherwise, so it's never hunted as a bug.
 
 ## The browser walk
 
@@ -421,8 +423,8 @@ hours between sessions.
   reads each watched project's runs.** It reads the last 72 hours of runs through GitHub's API. It reports each
   incident once, in an issue in the project's own repository: a run that failed or didn't start, and a scheduled
   workflow that's overdue.
-- **The watcher reads as often as GitHub fires its schedule of every six hours.** GitHub's load decides that: at
-  times hours late, or not at all. A late run catches up through its 72-hour window.
+- **The watcher reads as often as GitHub fires its schedule of every six hours.** GitHub's load decides that,
+  and the schedule can fire hours late, or not at all. A late run catches up through its 72-hour window.
 - **Each session checks the watcher as it starts,** and reports one whose latest success is more than a day old, as
   it reports a failed run.
 - **The sessions' reading is the backstop outside Actions.** The next session reads what a late watcher hasn't read
