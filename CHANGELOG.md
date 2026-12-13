@@ -8,8 +8,8 @@ is cut, and reads *Unreleased* until then.
 *Unreleased*
 
 - One table lists every trigger that starts CI and the gate each runs, in
-  [When CI runs each gate](docs/verification.md#when-ci-runs-each-gate), the section that was "What CI runs, and
-  when": the full gate on an integration branch, `candidate`, a long-term line's branch and the schedule where `dev`
+  [When CI runs each gate](docs/verification.md#when-ci-runs-each-gate), the subsection that was "CI runs on four
+  occasions": the full gate on an integration branch, `candidate`, a long-term line's branch and the schedule where `dev`
   moved; what a dispatch asks for; the fast gate on an outside contributor's pull request; the release check on a
   release tag's push; and a check of its own on the schedule of a check whose input changes outside the repository.
   The rules link to it and name no count of occasions.
@@ -409,7 +409,7 @@ is cut, and reads *Unreleased* until then.
   newest one the workflow passed on, as [a schedule](docs/verification.md#a-schedule-runs-where-its-branch-moved)
   runs. A run that skips a commit records it as skipped, with the newest commit the workflow passed on for a later run
   to count from. A project takes it by moving its pin of the action, with nothing else to change.
-- Answers request 3: [What CI runs, and when](docs/verification.md#when-ci-runs-each-gate) states that each project
+- Answers request 3: [What CI runs, and when](docs/verification.md#what-ci-runs-and-when) states that each project
   sets its schedule's period, nightly by default, and that a check whose input changes outside the repository keeps
   a schedule of its own. A failure is reproduced on the machine before CI is dispatched for it, and a run is
   dispatched again only for an intermittent failure or one in the infrastructure. A private project measures a run's
@@ -511,7 +511,7 @@ is cut, and reads *Unreleased* until then.
   `rulesets/`, with the project's own check names, and with `-Apply` creates or updates them, never deleting one. A
   project following an earlier release checks its rulesets with it, and takes them from the release it follows rather
   than a copy made by hand.
-- [What CI runs, and when](docs/verification.md#when-ci-runs-each-gate) sets out what a project's CI runs: each job
+- [What CI runs, and when](docs/verification.md#what-ci-runs-and-when) sets out what a project's CI runs: each job
   where a change reaches it, a schedule only where its branch moved, repetition only by hand, a newer run cancelling
   the one it supersedes, a dispatched run's reason, and a private project's Linux runners and monthly budget of
   minutes. A project following an earlier release moves each workflow's path filter into its jobs, through

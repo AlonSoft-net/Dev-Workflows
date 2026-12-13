@@ -55,7 +55,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   [The gates](docs/verification.md#the-gates) sets out.
 - **Why:** "it runs before every push, where a change reaches everything" read as if the fast gate ran before a push
   only where a change reached everything, though every commit passes it. Running it again where a pass already
-  covers the commit repeats work that has been verified, against the guiding principle.
+  covers the commit repeats work that has been verified, against
+  [the guiding principle](README.md#the-guiding-principle).
 - **Turned down:** the reading that a change reaching less than everything skips the fast gate; and running it again
   where a pass already covers the commit.
 
@@ -624,7 +625,7 @@ lists](#ci-runs-each-gate-on-the-triggers-one-table-lists).*
 
 - **Decided:** CI runs on the integration branch, a push to `candidate` or to a long-term line's branch, the schedule
   where `dev` moved, and a dispatch with its reason. An outside contributor's pull request runs the fast gate, as
-  [When CI runs each gate](docs/verification.md#when-ci-runs-each-gate) sets out.
+  [CI runs on four occasions](docs/verification.md#when-ci-runs-each-gate) sets out.
 - **Why:** on a private repository even a small job costs minutes on every push, and the gate a change ran before its
   push is its check.
 - **Turned down:** CI on every push, as `1.0.0-preview.8` ran it.

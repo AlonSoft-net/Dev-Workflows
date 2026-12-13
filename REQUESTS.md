@@ -152,7 +152,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     counts from the last that passed. The nightly run counted from the last commit it passed on, so a failing commit
     ran again every night until `dev` moved. A cancelled run, or one that failed in the infrastructure, may be
     retried once.
-  - [What CI runs, and when](docs/verification.md#when-ci-runs-each-gate) states these rules:
+  - [What CI runs, and when](docs/verification.md#what-ci-runs-and-when) states these rules:
     - a check whose input changes outside the repository keeps a schedule of its own;
     - each project sets its schedule's period, nightly by default;
     - a failure is reproduced on the machine before CI is dispatched for it, and a dispatch is repeated only for an

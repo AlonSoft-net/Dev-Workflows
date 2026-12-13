@@ -10,7 +10,7 @@ another has done, and none is weakened to save time.
 - [A check made by hand becomes a tool](#a-check-made-by-hand-becomes-a-tool): where a deterministic check a session
   repeats goes
 - [A fix runs in minutes](#a-fix-runs-in-minutes): the loop a fix takes, from its probe to the batch's broad run
-- [When CI runs each gate](#when-ci-runs-each-gate): each gate's triggers, each workflow's jobs, its schedule, its
+- [What CI runs, and when](#what-ci-runs-and-when): when CI runs each gate, each workflow's jobs, its schedule, its
   concurrency and its minutes
 - [Platforms](#platforms), [resources](#resources) and [the machine](#the-machine-before-a-gate): what a run depends
   on beyond the code
@@ -57,7 +57,7 @@ A project has two gates, and states each in its own documentation with what it r
 
 - **The fast gate** builds what the unit and component suites need once, and runs them on that build. It also runs
   the project's other quick checks, such as its script tests, and returns in minutes. In CI, it runs on an outside
-  contributor's pull request alone, as [When CI runs each gate](#when-ci-runs-each-gate) sets out.
+  contributor's pull request, as [When CI runs each gate](#when-ci-runs-each-gate) sets out.
 - **Every commit passes the fast gate before it's pushed,** as [Commits](commits.md#what-a-commit-holds) asks. A
   previous successful run satisfies this where it covered the same commit, inputs and configuration, and so does a
   broader verification that includes every fast-gate check.
@@ -215,14 +215,17 @@ broad repetition around it.
 The loop changes how fast a fix moves, never what proves it: a fix is proven by the failure it removes, and a flaky
 check is still a bug, as [Determinism](#determinism) sets out.
 
-## When CI runs each gate
+## What CI runs, and when
 
-CI runs each gate on the triggers this table lists, and nothing else starts it, because:
+CI runs each gate on the triggers [When CI runs each gate](#when-ci-runs-each-gate) lists, and nothing else starts
+it, because:
 
 - on a private repository, even a small job costs minutes on every push;
 - the gate a change ran before its push is that change's check.
 
-| Trigger | What runs |
+### When CI runs each gate
+
+| Trigger | Verification |
 | --- | --- |
 | A push to an integration branch, `integration/<name>`, once its agents' work is on it | The full gate, sharded: [the integration run](#the-integration-run), after which `dev` moves |
 | A push to `candidate` | The full gate, which a release requires on the exact commit it releases, as [Branches](branches.md#stabilizing-a-candidate) sets out |
