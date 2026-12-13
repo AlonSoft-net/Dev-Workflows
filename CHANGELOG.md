@@ -11,6 +11,9 @@ is cut, and reads *Unreleased* until then.
   with why and what was turned down, and the task's report names it for the maintainer to review, as
   [What outlives a session](docs/records.md#what-outlives-a-session) sets out. A project that takes this release
   states where it keeps its decision record, beside its other records.
+- An area that needs a design, a new area, a change to a public contract or to how an area is built, is built only
+  from a design the maintainer approved, written into its design document before the first change that builds it, as
+  [The documents](docs/records.md#the-documents) sets out.
 
 ## `1.0.0-preview.24`
 
