@@ -6,6 +6,25 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A rule has one home, and the documents are written for a first reading
+
+*December 13, 2026, by a session, and approved by the maintainer the same day*
+
+- **Decided:** Dev-Workflows' documents, its project and machine rules and its skills are written so a reader finds
+  each rule fast and understands it on a first reading. Each section leads with its rule, then its reason, then its
+  exceptions; sentences are short, with one point each; and lists carry parallel items. A rule has one home, the
+  document whose topic it is, stated in full there and in a sentence with a link elsewhere. The instructions and the
+  skills keep a short statement of each rule they carry, and the development cycle keeps a bullet for each step, as
+  [The writing standard](docs/records.md#the-writing-standard) sets out. A rewrite for readability keeps every
+  obligation at its strength, every heading's text and every link, and an independent reviewer compares what the
+  text requires before and after. The rewrite of every document went into `1.0.0-preview.26`, the machine rules
+  included, at the maintainer's word.
+- **Why:** the documents stated the rules correctly but read densely, with an average sentence of 19 words and 116
+  sentences over 35. A reader's time is the cost [the guiding principle](README.md#the-guiding-principle) reduces,
+  and a rule restated at length in several places costs every edit a search for its copies.
+- **Turned down:** holding the rewrite for the next release; and leaving the machine rules as they were, which would
+  have spared every known consumer a check of the candidate's machine rules.
+
 ## Dev-Workflows makes managing any number of projects feel as close as possible to managing one
 
 *December 13, 2026, by the maintainer*

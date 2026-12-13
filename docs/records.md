@@ -95,6 +95,9 @@ Every document is written to one standard.
   would leave the reader guessing.
 - **Rules rather than rosters.** A document states the rule that decides each case, rather than a list of today's
   cases that goes stale.
+- **One home to a rule.** A rule is stated in full in the document whose topic it is. Another document that needs it
+  gives it a sentence and a link. The instructions and skills a session reads keep a short statement of each rule they
+  carry, since a session reads them and not the documents behind them.
 - **What a thing is,** rather than what it isn't.
 - **What holds now.** How it came about belongs in the decision record or the changelog, never in a design, a README
   or an instruction.

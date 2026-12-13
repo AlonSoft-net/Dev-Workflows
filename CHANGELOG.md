@@ -8,9 +8,11 @@ is cut, and reads *Unreleased* until then.
 *Unreleased*
 
 - The documents, the project and machine rules and the skills read more easily, with every rule kept: each section
-  leads with its rule, sentences are shorter, and lists carry what were long inline enumerations. The README opens
-  with a map of how the parts fit together, in [How it fits together](README.md#how-it-fits-together). The machine
-  rules' list of what waits for the maintainer names landing an outside contributor's pull request, as
+  leads with its rule, sentences are shorter, and lists carry what were long inline enumerations. A rule has one
+  home, stated in full there and in a sentence with a link elsewhere, while the instructions and skills keep a short
+  statement of each rule they carry, as [The writing standard](docs/records.md#the-writing-standard) sets out. The
+  README opens with a map of how the parts fit together, in [How it fits together](README.md#how-it-fits-together).
+  The machine rules' list of what waits for the maintainer names landing an outside contributor's pull request, as
   [After asking the maintainer](docs/permissions.md#after-asking-the-maintainer) already did. Where a document
   contradicted the code, it now states what the code does, such as what the SDK taker requires of a project in
   [The SDK taker](README.md#the-sdk-taker).

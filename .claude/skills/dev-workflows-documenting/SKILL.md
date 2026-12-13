@@ -71,6 +71,9 @@ subsection, and related sentences stay together as a paragraph.
   essential step.
 - Repeat a fact from elsewhere where it makes the explanation clearer, and keep every copy consistent. Duplication is
   acceptable; a contradiction is a defect.
+- State a rule in full in its home, the document whose topic it is, and elsewhere in a sentence with a link. An
+  instruction or a skill keeps a short statement of each rule it carries, since a session reads it and not the
+  documents behind it.
 - A document that ships outside its repository, such as a package's README or an installed instruction, links
   absolutely, at the release it ships with.
 
