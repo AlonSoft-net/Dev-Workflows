@@ -1,19 +1,63 @@
-# The links and anchors a repository's documents give, and whether each resolves.
+# The links and anchors a repository's documents give, and whether each resolves, and whether each Mermaid diagram
+# they hold parses.
 
 Set-StrictMode -Version Latest
+
+# The fenced code blocks of a Markdown document's lines: each with the index of its opening fence, the index of its
+# closing fence, the first word of its info string, and the lines it holds. A fence is three or more backticks or
+# tildes, and a backtick fence's info string holds no backtick. A block closes only at a fence of its own character,
+# at least as long as its opening, with nothing after it, and one left open runs to the document's end, its closing
+# index one past its last line.
+function Get-FencedBlock {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $block = $null
+
+    for ($index = 0; $index -lt $Line.Count; $index++) {
+        $text = $Line[$index]
+
+        if ($null -eq $block) {
+            if ($text -match '^\s*(?<fence>`{3,}|~{3,})(?<info>.*)$' -and -not ($Matches.fence[0] -eq '`' -and $Matches.info.Contains('`'))) {
+                $block = [pscustomobject]@{
+                    Opening   = $index
+                    Closing   = $Line.Count
+                    Language  = @($Matches.info.Trim() -split '\s+')[0]
+                    Character = $Matches.fence[0]
+                    Length    = $Matches.fence.Length
+                    Lines     = [System.Collections.Generic.List[string]]::new()
+                }
+            }
+        }
+        elseif ($text -match '^\s*(?<fence>`{3,}|~{3,})\s*$' -and $Matches.fence[0] -eq $block.Character -and $Matches.fence.Length -ge $block.Length) {
+            $block.Closing = $index
+            $block
+            $block = $null
+        }
+        else {
+            $block.Lines.Add($text)
+        }
+    }
+
+    if ($null -ne $block) {
+        $block
+    }
+}
 
 # The lines of a Markdown document outside its fenced code blocks, which hold neither headings nor links.
 function Get-ProseLine {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
-    $fenced = $false
+    $fenced = [bool[]]::new($Line.Count)
 
-    foreach ($text in $Line) {
-        if ($text -match '^\s*(```|~~~)') {
-            $fenced = -not $fenced
+    foreach ($block in Get-FencedBlock -Line $Line) {
+        for ($index = $block.Opening; $index -le $block.Closing -and $index -lt $Line.Count; $index++) {
+            $fenced[$index] = $true
         }
-        elseif (-not $fenced) {
-            $text
+    }
+
+    for ($index = 0; $index -lt $Line.Count; $index++) {
+        if (-not $fenced[$index]) {
+            $Line[$index]
         }
     }
 }
@@ -322,39 +366,15 @@ function Test-HistoryLink {
     }
 }
 
-# The Mermaid diagrams a Markdown document's lines hold: each fenced code block whose info string is mermaid, with its
-# source and the line that source starts on, counted from 1. A block left open runs to the document's end, as GitHub
-# renders it.
+# The Mermaid diagrams a Markdown document's lines hold: each fenced code block whose info string's first word is
+# mermaid, with its source and the line that source starts on, counted from 1.
 function Get-MermaidBlock {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
-    $fenced = $false
-    $source = $null
-    $start = 0
-
-    for ($index = 0; $index -lt $Line.Count; $index++) {
-        $text = $Line[$index]
-
-        if ($text -match '^\s*(```|~~~)') {
-            if ($fenced -and $null -ne $source) {
-                [pscustomobject]@{ Line = $start; Source = $source -join "`n" }
-            }
-
-            $fenced = -not $fenced
-            $source = $null
-
-            if ($fenced -and $text -match '^\s*(```|~~~)\s*mermaid\s*$') {
-                $source = [System.Collections.Generic.List[string]]::new()
-                $start = $index + 2
-            }
+    foreach ($block in Get-FencedBlock -Line $Line) {
+        if ($block.Language -eq 'mermaid') {
+            [pscustomobject]@{ Line = $block.Opening + 2; Source = $block.Lines -join "`n" }
         }
-        elseif ($null -ne $source) {
-            $source.Add($text)
-        }
-    }
-
-    if ($null -ne $source) {
-        [pscustomobject]@{ Line = $start; Source = $source -join "`n" }
     }
 }
 

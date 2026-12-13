@@ -1233,6 +1233,32 @@ jobs:
         if ((@($result.Problems) -join ' | ') -cne ($expected -join ' | ')) { "the problems named were: $(@($result.Problems) -join ' | ')" }
     }
 
+    'a code fence closes only at a fence of its own character and length, and a diagram''s info string can say more after mermaid' = {
+        $directory = Join-Path $scratch 'diagram-fences'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path $directory
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'fences.md'), (@(
+                    "$('`' * 4)mermaid", 'flowchart LR', '  a --> [broken', ('`' * 4), ''
+                    "${fence}text", 'An example, not a diagram:', '~~~', "${fence}mermaid", 'notADiagram', $fence, ''
+                    "${fence}mermaid title", 'notADiagram', $fence, ''
+                    '## After [the blocks](#after-the-blocks)'
+                ) -join "`n"))
+
+        $result = Test-DocumentDiagram -Root $directory -ToolRoot (Join-Path $root '.sandbox' 'tools')
+        $expected = @(
+            "fences.md holds a Mermaid diagram that doesn't parse, at line 3: Expecting 'AMP', 'COLON', 'PIPE', 'TESTSTR', 'DOWN', 'DEFAULT', 'NUM', 'COMMA', 'NODE_STRING', 'BRKT', 'MINUS', 'MULT', 'UNICODE_TEXT', got 'SQS'"
+            "fences.md holds a Mermaid diagram that doesn't parse, at line 14: No diagram type detected matching given configuration for text: notADiagram"
+        )
+
+        if ($result.Diagrams -ne 2) { "$($result.Diagrams) diagrams were found, where two are given outside a text block" }
+        if ((@($result.Problems) -join ' | ') -cne ($expected -join ' | ')) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+
+        $links = Test-DocumentLink -Root $directory
+
+        if ($links.Links -ne 1 -or @($links.Problems).Count -gt 0) { "the link after the blocks gave $($links.Links) links and: $(@($links.Problems) -join ' | ')" }
+    }
+
     'documents holding no Mermaid diagram install no parser' = {
         $directory = Join-Path $scratch 'no-diagrams'
         $tools = Join-Path $scratch 'no-diagram-tools'
