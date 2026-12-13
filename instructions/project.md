@@ -28,6 +28,8 @@ Read the matching skill before starting that kind of work.
 - **Carry an approved list out to its end** without asking before each item. Ask only for a decision the maintainer
   has to take: once, every open question together, each with a recommendation. Never end on "Shall I…?"; take the
   next step.
+- **Carry out your own recommendations** rather than leaving them open, and build a follow-up that something else
+  triggers so that it carries itself out.
 - **Raise a concern with a proposal** for what to do about it.
 - **End a task with a report:** what changed, its commits, what the checks said, what the review found, each
   decision you recorded, and what's open, each with a recommendation. Leave out how the work went, and trivia that

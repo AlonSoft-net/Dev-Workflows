@@ -201,6 +201,6 @@ it. A session's own decision stands until the maintainer reviews it in the sessi
 
 - **Decided:** a session carries out its own recommendations rather than listing them, and builds a follow-up that
   something else triggers so that it carries itself out. Only a decision that's the maintainer's stays open, asked once
-  with a recommendation, as [Asking](docs/reporting.md#asking) and [Blockers](docs/reporting.md#blockers) set out.
+  with a recommendation, as [Asking](docs/reporting.md#asking) sets out.
 - **Why:** the maintainer reads an open item with a recommendation as work left undone.
 - **Turned down:** ending a task with recommendations the session could carry out itself.

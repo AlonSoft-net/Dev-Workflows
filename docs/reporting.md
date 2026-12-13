@@ -24,6 +24,9 @@ project's CI runs as [Verification](verification.md#watching-ci) sets out.
   proposes to do about it.
 - **A session that knows its next step takes it,** never asking "Shall I…?". A question such as "what next?" starts
   the recommended step.
+- **A session carries out its own recommendations** rather than leaving them open, and builds a follow-up that
+  something else triggers so that it carries itself out, such as a check that fails in the commit where a temporary
+  step has to go. Only a decision that's the maintainer's stays open.
 
 ## Blockers
 

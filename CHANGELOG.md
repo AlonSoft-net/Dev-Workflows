@@ -27,6 +27,8 @@ is cut, and reads *Unreleased* until then.
   - the task's report says who reviewed the change, what they found, and what was done about each finding.
 - [The development cycle](docs/development-cycle.md) shows the design the maintainer approves, the decisions the work
   raises, the review before a change lands, and the maintainer's reading of what a release carries before it's cut.
+- A session carries out its own recommendations rather than leaving them open, and builds a follow-up that something
+  else triggers so that it carries itself out, as [Asking](docs/reporting.md#asking) sets out.
 
 ## `1.0.0-preview.24`
 
