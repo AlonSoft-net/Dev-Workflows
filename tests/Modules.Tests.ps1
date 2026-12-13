@@ -1283,6 +1283,90 @@ jobs:
         if ((@($result.Problems) -join ' | ') -cne ($expected -join ' | ')) { "the problems named were: $(@($result.Problems) -join ' | ')" }
     }
 
+    'the diagram check stops, naming what''s wrong, where Node.js is missing or too old, npm fails, or the parser fails' = {
+        $directory = Join-Path $scratch 'diagram-failures'
+        $bin = Join-Path $scratch 'diagram-failures-bin'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path $directory, $bin
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@("${fence}mermaid", 'flowchart LR', '  a --> b', $fence) -join "`n"))
+
+        # The path holds git alone, which reads the documents, and where a version is given, stand-ins for Node.js and
+        # npm: node gives that version and fails on a script, and npm succeeds or fails as asked, installing nothing.
+        $git = (Get-Command -Name git -CommandType Application | Select-Object -First 1).Source
+        $set = {
+            param([string] $Version, [int] $NpmExit)
+
+            Get-ChildItem -LiteralPath $bin | Remove-Item -Force
+
+            if ($IsWindows) {
+                $scripts = @{ 'git.cmd' = "@`"$git`" %*`r`n" }
+
+                if ($Version) {
+                    $scripts['node.cmd'] = "@echo off`r`nif `"%1`"==`"--version`" (echo $Version& exit /b 0)`r`n`"%SystemRoot%\System32\findstr.exe`" `"^`" > nul`r`n1>&2 echo the parser broke`r`nexit /b 3`r`n"
+                    $scripts['npm.cmd'] = "@echo off`r`n1>&2 echo npm broke`r`nexit /b $NpmExit`r`n"
+                }
+            }
+            else {
+                $scripts = @{ 'git' = "#!/bin/sh`nexec '$git' `"`$@`"`n" }
+
+                if ($Version) {
+                    $scripts['node'] = "#!/bin/sh`nif [ `"`$1`" = --version ]; then echo $Version; exit 0; fi`ncat > /dev/null`necho the parser broke >&2`nexit 3`n"
+                    $scripts['npm'] = "#!/bin/sh`necho npm broke >&2`nexit $NpmExit`n"
+                }
+            }
+
+            foreach ($name in $scripts.Keys) {
+                [System.IO.File]::WriteAllText((Join-Path $bin $name), $scripts[$name])
+
+                if (-not $IsWindows) {
+                    [System.IO.File]::SetUnixFileMode((Join-Path $bin $name), [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+                }
+            }
+        }
+
+        $failure = {
+            param([string] $Tools)
+
+            try {
+                $null = Test-DocumentDiagram -Root $directory -ToolRoot $Tools
+                'nothing'
+            }
+            catch {
+                "$_"
+            }
+        }
+
+        $path = $env:PATH
+
+        try {
+            $env:PATH = $bin
+            & $set '' 0
+            $message = & $failure (Join-Path $scratch 'diagram-failures-tools-1')
+
+            if ($message -cne "Node.js isn't installed, and it runs the parser of the documents' Mermaid diagrams: install Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later") { "without Node.js, the check gave: $message" }
+
+            & $set 'v18.20.0' 0
+            $message = & $failure (Join-Path $scratch 'diagram-failures-tools-2')
+
+            if ($message -cne "Node.js v18.20.0 is installed, and the parser of the documents' Mermaid diagrams needs 20.19 or later in 20, 22.13 or later in 22, or 24 or later") { "with Node.js 18, the check gave: $message" }
+
+            & $set 'v22.13.0' 1
+            $tools = Join-Path $scratch 'diagram-failures-tools-3'
+            $message = & $failure $tools
+
+            if ($message -notlike "npm couldn't install the parser of the documents' Mermaid diagrams into *: npm broke") { "with npm failing, the check gave: $message" }
+            if (@(Get-ChildItem -LiteralPath $tools -Force).Count -gt 0) { "a failed install left $(@(Get-ChildItem -LiteralPath $tools -Force).Name -join ', ') in $tools" }
+
+            & $set 'v22.13.0' 0
+            $message = & $failure (Join-Path $scratch 'diagram-failures-tools-4')
+
+            if ($message -cne "The parser of the documents' Mermaid diagrams failed: the parser broke") { "with the parser failing, the check gave: $message" }
+        }
+        finally {
+            $env:PATH = $path
+        }
+    }
+
     'documents holding no Mermaid diagram install no parser' = {
         $directory = Join-Path $scratch 'no-diagrams'
         $tools = Join-Path $scratch 'no-diagram-tools'

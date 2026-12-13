@@ -447,12 +447,14 @@ function Install-MermaidParser {
 
             $null = New-Item -ItemType File -Path (Join-Path $staging '.installed')
 
-            if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
-                if (Test-Path -LiteralPath $folder) {
-                    Remove-Item -LiteralPath $folder -Recurse -Force
+            try {
+                [System.IO.Directory]::Move($staging, $folder)
+            }
+            catch {
+                # A run beside this one moved its own complete install into place first, which serves this run too.
+                if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
+                    throw
                 }
-
-                Move-Item -LiteralPath $staging -Destination $folder
             }
         }
         finally {
