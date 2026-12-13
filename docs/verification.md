@@ -1,7 +1,7 @@
 # Verification
 
-A change is checked as it's made, by the narrowest check that can show it wrong, and checked whole and reviewed
-before it lands. A check fails only for a bug or a change, and costs what it must and no more: none repeats work
+A change is checked as it's made, by the narrowest check that can show it wrong. Before it lands, it's checked whole
+and reviewed. A check fails only for a bug or a change. It costs what it must and no more: no check repeats work
 another has done, and none is weakened to save time.
 
 - [Determinism](#determinism): what makes a failure mean a bug, and how a failure is reproduced and fixed
@@ -23,15 +23,15 @@ another has done, and none is weakened to save time.
 
 ## Determinism
 
-A check fails only for a bug or a change. A check that fails for anything else, the machine's load, its clock, its
-language or what an earlier run left behind, is itself a bug, and is fixed like one.
+A check fails only for a bug or a change. A check that fails for anything else is itself a bug, and is fixed like one.
+Anything else covers the machine's load, its clock, its language and what an earlier run left behind.
 
-- **Order, not time.** A test waits on the completion it controls, an event, a signal or a state it reads, never
-  on the clock.
-- **A race is forced, never sampled.** A test of a race holds one side until the other has run, so every run takes
+- **A test waits on order, never on the clock.** It waits on the completion it controls: an event, a signal or a
+  state it reads.
+- **A race is forced, never sampled.** A test of a race holds one side until the other has run. Every run then takes
   the interleaving it tests, rather than repeating in the hope of meeting it.
-- **A deadline only guards a stall.** It ends a run that stopped making progress, set well past the slowest run that
-  finishes, and never decides whether something was fast enough.
+- **A deadline only guards a stall.** It ends a run that stopped making progress, and it's set well past the slowest
+  run that finishes. It never decides whether something was fast enough.
 - **A failure says what was lost:** what was expected, what was found, and where, so it can be read without running
   it again.
 - **A test leaves nothing behind.** The files, processes, containers, databases and connections it creates end with
@@ -44,8 +44,8 @@ language or what an earlier run left behind, is itself a bug, and is fixed like 
 ### A failure
 
 - **A failure is reproduced before it's fixed,** in a small probe that shows it: the one test, a loop or a timed
-  run, on a quiet machine. It's never studied by rerunning a whole suite on a loaded machine, where each run says
-  something different.
+  run, on a quiet machine. The failure is never studied by rerunning a whole suite on a loaded machine, where each
+  run says something different.
 - **A fix is proven by the failure it removes:** the probe fails before the fix and passes after it. A fix for a
   failure under load is proven by repeating the test while something else loads the machine.
 - **A change to a check proves the check still fails where it must:** the failure it exists to catch is planted,
@@ -55,10 +55,11 @@ language or what an earlier run left behind, is itself a bug, and is fixed like 
 
 A project has two gates, and states each in its own documentation with what it runs.
 
-- **The fast gate** builds what the unit and component suites need once, runs them on that build, and runs the
-  project's other quick checks, such as its script tests. It returns in minutes, so it runs before every push, where
-  a change reaches everything, and every commit passes it, as [Commits](commits.md#what-a-commit-holds) asks. CI runs
-  it on an outside contributor's pull request alone, as [What CI runs, and when](#what-ci-runs-and-when) sets out.
+- **The fast gate** builds what the unit and component suites need once, and runs them on that build. It also runs
+  the project's other quick checks, such as its script tests. It returns in minutes, so it runs before every push,
+  where a change reaches everything, and every commit passes it, as [Commits](commits.md#what-a-commit-holds) asks.
+  CI runs it on an outside contributor's pull request alone, as [What CI runs, and when](#what-ci-runs-and-when) sets
+  out.
 - **The full gate** runs every check the project has: packaging, integration, and every browser, runtime and
   platform the machine can host, naming each one it can't.
 
@@ -77,8 +78,8 @@ A session working alone lands each change on `dev` once its affected set passes 
 [review](#reviewing-a-change) is done. The integration run belongs only to
 [merging several agents' work](agents.md#landing-several-agents-work).
 
-A tier that outgrows its budget is sped up, the longest step first, as
-[keeping the checks fast](#keeping-the-checks-fast) sets out, and never by leaving a check out.
+A tier that outgrows its budget is sped up, the longest step first, and never by leaving a check out, as
+[keeping the checks fast](#keeping-the-checks-fast) sets out.
 
 ### The inner loop
 
@@ -86,15 +87,15 @@ While a change is made, it's checked in seconds, by the narrowest check that can
 
 - **The narrowest check first.** A change is checked first by the tests of the code it changes, run alone, on the
   build already on disk. A suite that shows it wrong is run again alone, never the gate around it.
-- **Warm hosts.** A check that needs a running host, a server, a browser or a database, runs against one kept running
-  between runs, restarted when what it runs has changed, so a run's time goes to its checks rather than to starting
-  what they need.
-- **One configuration while iterating.** A check that runs in several runtimes, browsers or platforms runs in one
-  while the change is made, and in all of them once the change is otherwise done.
+- **A check runs against a warm host.** A check that needs a running host, a server, a browser or a database, runs
+  against one kept running between runs. The host restarts when what it runs has changed. A run's time then goes to
+  its checks rather than to starting what they need.
+- **One configuration while iterating.** A check that runs in several runtimes, browsers or platforms runs in one of
+  them while the change is made. It runs in all of them once the change is otherwise done.
 - **A new test helper is proved on one case** before a suite runs on it, since a helper's mistake fails every case
   that uses it.
 - **A filtered run builds what its checks read.** A run narrowed to some checks builds, packs and publishes only
-  what those checks need, and publishes into the output the last run left, unless a selected check counts what that
+  what those checks need. It publishes into the output the last run left, unless a selected check counts what that
   output holds. An unfiltered run builds everything afresh.
 
 ### The affected set
@@ -103,14 +104,14 @@ Before a change lands on `dev`, the checks of everything it reaches pass, in min
 
 - **What a change reaches is computed, never guessed:** the parts it changed and everything that depends on them,
   shared foundations included. Where what it reaches can't be determined reliably, the set widens until it can be
-  trusted. A change to what everything rests on, the build, the hosts or code every part shares, reaches everything,
-  and its affected set is the full gate.
-- **It runs on a snapshot,** a worktree or an export of the commit with its own build output, never on the tree
-  being edited, so the next change is made while it runs.
+  trusted. A change to what everything rests on reaches everything: the build, the hosts or code every part shares.
+  Its affected set is the full gate.
+- **It runs on a snapshot,** never on the tree being edited: a worktree or an export of the commit, with its own build
+  output. The next change is made while it runs.
 - **Its checks run in stages, the cheapest first, and stop at the first failure.** The failure is fixed, the fix
   passes that stage, and the stages go on from there.
-- **A change split into commits runs its wider checks once, on its final state:** the browser checks for what it
-  touches, the format check, and the full gate where its reach calls for it, while each of its commits passes the
+- **A change split into commits runs its wider checks once, on its final state.** These are the browser checks for
+  what it touches, the format check, and the full gate where its reach calls for it. Each of its commits passes the
   [fast gate](#the-gates).
 
 ### The integration run
@@ -141,51 +142,62 @@ shard:
 
 A change is reviewed before it lands, once its checks pass, and its risk decides who reads it.
 
-- **The session reviews its own diff before each commit,** as a reader would: the change does what its task asked
-  and nothing beside it, each fix has the probe that fails before it and passes after it, its tests keep the rules of
-  [Determinism](#determinism), its names keep the project's naming rules, and it carries the documents and the
-  changelog line it makes false.
-- **A risky change also gets an independent reviewer before it lands:** a change that adds a feature, changes a
-  public contract, touches security, migrates data, or changes how an area is built. The reviewer is an agent given
-  the change's diff, its task as the maintainer approved it, the project's rules, the documents the change touches
-  and the decisions recorded for the area, and never the session's reasoning or the conclusion it expects, so its
-  reading isn't anchored on the session's.
-- **Each reader weighs what the change costs to keep against what it saves:** the work it removes, simplifies or
-  automates, the work it adds and for whom, how that work grows as the project does, and whether less complexity
-  reaches the same outcome. Complexity must justify its ongoing cost, wherever that cost is incurred, with
-  correctness, quality and reliability kept. For a change to Dev-Workflows itself,
-  [the guiding principle](../README.md#the-guiding-principle) names whose work it weighs.
+- **The session reviews its own diff before each commit,** as a reader would. It checks that:
+  - the change does what its task asked, and nothing beside it;
+  - each fix has the probe that fails before it and passes after it;
+  - its tests keep the rules of [Determinism](#determinism);
+  - its names keep the project's naming rules;
+  - it carries the documents and the changelog line it makes false.
+- **A risky change also gets an independent reviewer before it lands.** A risky change is one that adds a feature,
+  changes a public contract, touches security, migrates data, or changes how an area is built.
+- **The independent reviewer is an agent that never gets the session's reasoning or the conclusion it expects,** so
+  its reading isn't anchored on the session's. It gets:
+  - the change's diff;
+  - its task, as the maintainer approved it;
+  - the project's rules;
+  - the documents the change touches;
+  - the decisions recorded for the area.
+- **Each reader weighs what the change costs to keep against what it saves.** The reader weighs:
+  - the work it removes, simplifies or automates;
+  - the work it adds, and for whom;
+  - how that work grows as the project does;
+  - whether less complexity reaches the same outcome.
+
+  Complexity must justify its ongoing cost, wherever that cost is incurred, with correctness, quality and reliability
+  kept. For a change to Dev-Workflows itself, [the guiding principle](../README.md#the-guiding-principle) names whose
+  work it weighs.
 - **The session fixes what holds up of the reviewer's findings,** and checks each fix as any change. A finding it
   disputes goes to the maintainer with its reasoning, and the maintainer decides it. An answer a later session must
   keep goes into the decision record, as [Records](records.md#what-outlives-a-session) sets out.
-- **Several agents' work is reviewed before it reaches the integration branch:** each agent reviews its own diff
+- **Several agents' work is reviewed before it reaches the integration branch.** Each agent reviews its own diff
   before each commit, and the orchestrator starts the independent reviewer for a risky item, as
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
-- **A change no session makes gets a check of its own where it lands.** An outside contributor's pull request gets the
-  independent review a risky change gets, and lands only on the maintainer's word. The
-  [SDK taker](../README.md#the-sdk-taker)'s automated patch, which moves only the pinned SDK to a newer patch of its
-  feature band and the lock files its restore moved, lands on its integration run alone. Any other change, automated
-  or not, is reviewed by its risk.
+- **A change no session makes gets a check of its own where it lands:**
+  - An outside contributor's pull request gets the independent review a risky change gets, and lands only on the
+    maintainer's word.
+  - The [SDK taker](../README.md#the-sdk-taker)'s automated patch lands on its integration run alone. The patch moves
+    only the pinned SDK to a newer patch of its feature band, and the lock files its restore moved.
+  - Any other change, automated or not, is reviewed by its risk.
 - **The task's report names the review:** who reviewed the change, what they found, and what was done about each
   finding, as [When a task ends](reporting.md#when-a-task-ends) sets out.
-- **The maintainer reviews any change's code whenever they choose,** and reads what a release carries, its changelog
-  entry and the changes behind it, before its candidate is cut.
+- **The maintainer reviews any change's code whenever they choose.** Before a release's candidate is cut, the
+  maintainer reads what the release carries: its changelog entry and the changes behind it.
 
 ## A check made by hand becomes a tool
 
-A check a session makes by hand, again and again, whose answer is the same for every reader, is proposed as a tool,
-so every project runs it the same way, on the machine and in CI.
+A check a session repeats by hand, whose answer is the same for every reader, is proposed as a tool. Every project
+then runs it the same way, on the machine and in CI.
 
-- **A check of this kind reads the change and answers pass or fail,** naming where it failed, as whether a document's
-  diagram parses. A check that needs judgment, as whether that diagram reads well, stays in review.
-- **The tool goes where the check applies:** the project's own scripts where only that project needs it, and the
-  shared tooling, through a [request](requests.md#filing-a-request) to Dev-Workflows, where every project would run
-  it.
-- **The session proposes it to the maintainer,** with the check, what it catches and what it costs, since a new tool
-  adds scope, and builds it once it's approved as any feature: its tests and its changelog line, and, in the shared
-  tooling, a consumer's pre-test before its release.
-- **The tool runs in the gate the check belongs to,** from the same code on the machine and in CI, and costs nothing
-  in a project that holds nothing for it to check.
+- **A check of this kind reads the change and answers pass or fail,** naming where it failed, such as whether a
+  document's diagram parses. A check that needs judgment, such as whether that diagram reads well, stays in review.
+- **The tool goes where the check applies.** Where only one project needs it, it goes in that project's own scripts.
+  Where every project would run it, it goes in the shared tooling, through a [request](requests.md#filing-a-request)
+  to Dev-Workflows.
+- **The session proposes the tool to the maintainer,** since a new tool adds scope. The proposal names the check, what
+  it catches and what it costs. Once it's approved, the session builds it as any feature: its tests and its changelog
+  line, and, in the shared tooling, a consumer's pre-test before its release.
+- **The tool runs in the gate the check belongs to,** from the same code on the machine and in CI. It costs nothing in
+  a project that holds nothing for it to check.
 
 ## A fix runs in minutes
 
