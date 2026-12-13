@@ -1,15 +1,42 @@
 # Decisions
 
-The decisions the maintainer took for Dev-Workflows, newest first, as
-[What outlives a session](docs/records.md#what-outlives-a-session) sets out: each with what was decided, why, and
-what was turned down. The document each one links to states the rule or the design it set.
+The decisions a later session must keep for Dev-Workflows, newest first, as
+[What outlives a session](docs/records.md#what-outlives-a-session) sets out: each with what was decided, who decided
+it, why, and what was turned down. Where a decision set a rule or a design, its entry links the document that states
+it. A session's own decision stands until the maintainer reviews it in the session's report.
+
+## The decision record holds what a later session must keep
+
+*December 13, 2026, by a session, for the maintainer to review*
+
+- **Decided:** the record holds each rule, design, policy or trade-off the maintainer set, and each choice between
+  approaches a session made that the code and the documents don't explain. A decision about one piece of work alone,
+  approving a task, granting a permission, or letting a release go ahead or a deployment climb a rung, gets no entry,
+  as [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
+- **Why:** the review of the rules that asked for the record found "every decision" without a scope: read literally,
+  it would record every task's approval and every release's go-ahead, and bury the decisions a later session needs.
+- **Turned down:** recording the maintainer's decisions alone, which would leave out the choices sessions make in
+  design, testing and implementation.
+
+## A change no session makes is reviewed where it lands
+
+*December 13, 2026, by a session, for the maintainer to review*
+
+- **Decided:** an outside contributor's pull request gets the independent review a risky change gets, and lands only
+  on the maintainer's word. The SDK taker's patch, which moves only the pinned SDK and the lock files its restore
+  moved, lands on its integration run alone, as [Reviewing a change](docs/verification.md#reviewing-a-change) sets
+  out.
+- **Why:** the review rule covered the changes sessions make, and left these two undecided.
+- **Turned down:** reviewing the SDK taker's patch, since it carries no change a reviewer could weigh beyond its
+  version and lock files, which its integration run checks.
 
 ## A change is reviewed before it lands, by its risk
 
-*December 13, 2026*
+*December 13, 2026, by the maintainer*
 
 - **Decided:** the session reviews its own diff before each commit. A risky change also gets an independent reviewer
-  that sees only the diff, the task, the rules and the recorded decisions. The maintainer reviews any change's code
+  that sees the diff, the task, the rules, the documents it touches and the recorded decisions, and never the
+  session's reasoning. The maintainer reviews any change's code
   whenever they choose, and reads what a release carries before its candidate is cut, as
   [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
 - **Why:** no rule had anyone review a change's code before it landed. Review by risk puts independent eyes where a
@@ -20,7 +47,7 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## An area that needs a design is built only from a design the maintainer approved
 
-*December 13, 2026*
+*December 13, 2026, by the maintainer*
 
 - **Decided:** a new area, a change to a public contract, or a change to how an area is built starts from a design
   the maintainer approved, written into its design document before the first change that builds it, as
@@ -31,11 +58,11 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## Every decision is written into the decision record, for the maintainer to review
 
-*December 13, 2026*
+*December 13, 2026, by the maintainer*
 
-- **Decided:** the session that takes a decision writes it into the project's decision record, with why and what was
-  turned down, and its task's report names it, so the maintainer reviews it as written. A session reads the decisions
-  recorded for an area before it changes it, as
+- **Decided:** a decision is written into the project's decision record in the session where it's taken, with why and
+  what was turned down, and the task's report names it, so the maintainer reviews it as written. A session reads the
+  decisions recorded for an area before it changes it, as
   [What outlives a session](docs/records.md#what-outlives-a-session) sets out. Dev-Workflows' decision record is this
   file.
 - **Why:** decisions lived in conversations and in a session's memory, which end with the session, so a later session
@@ -44,7 +71,7 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## The development cycle shows where the maintainer reviews the work
 
-*December 13, 2026*
+*December 13, 2026, by the maintainer*
 
 - **Decided:** [The development cycle](docs/development-cycle.md) marks each point where the maintainer reviews the
   work, apart from the steps they take.
@@ -53,7 +80,7 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## The whole cycle is kept in one document of the rules
 
-*December 12, 2026*
+*December 12, 2026, by the maintainer*
 
 - **Decided:** [The development cycle](docs/development-cycle.md) shows the whole cycle, each step from a change to a
   consumer taking its release, who acts at it, and the document that sets its rule.
@@ -64,7 +91,7 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## Every project follows the same rules, patterns and cycle
 
-*December 11, 2026*
+*December 11, 2026, by the maintainer*
 
 - **Decided:** a change to Dev-Workflows serves every project alike, and a need one project shows is met for every
   project or not at all. A project whose own rule departs from Dev-Workflows aligns, as
@@ -76,7 +103,7 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## A release is cut as soon as its planned work lands, with every fix known by then
 
-*December 10, 2026*
+*December 10, 2026, by the maintainer*
 
 - **Decided:** a candidate is cut as soon as the work planned for its release has landed, and released as soon as its
   pre-tests pass. Whatever a pre-test finds goes into the same release, as
@@ -87,7 +114,7 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## `dev` keeps moving while a candidate is tested, and a release needs no promotion pull request
 
-*December 10, 2026*
+*December 10, 2026, by the maintainer*
 
 - **Decided:** the release command releases the commit the consumers tested, held to five checks, while `dev` goes on
   taking changes, as [Releases](docs/development-cycle-design.md#releases) sets out.
@@ -97,7 +124,7 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## Each project's rules and skills come from the release it pins
 
-*December 10, 2026*
+*December 10, 2026, by the maintainer*
 
 - **Decided:** the machine rules stay at the user level, and each project's rules and skills are installed in the
   project from the release it pins, as [The instructions](docs/development-cycle-design.md#the-instructions) sets out.
@@ -106,10 +133,10 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## One GitHub App serves the automation, installed on all repositories
 
-*December 10, 2026*
+*December 10, 2026, by the maintainer*
 
-- **Decided:** the App AlonSoft Dev-Workflows runs the CI watcher and the SDK taker for every project, installed on
-  all of each owner's repositories, and each project's `dev-workflows.json` names the jobs it takes, which the
+- **Decided:** one GitHub App runs the CI watcher and the SDK taker for every project, installed on all of each
+  owner's repositories, and each project's `dev-workflows.json` names the jobs it takes, which the
   automation sync command applies daily, as [The automation](README.md#the-automation) and
   [Set up automation](README.md#set-up-automation) set out.
 - **Why:** no API token can add a repository to an installation on selected repositories, so each new project would
@@ -119,7 +146,7 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## The project is named Dev-Workflows
 
-*December 10, 2026*
+*December 10, 2026, by the maintainer*
 
 - **Decided:** the name is written Dev-Workflows, and dev-workflows where a lowercase form fits, such as a path or a
   slug, everywhere.
@@ -128,18 +155,17 @@ what was turned down. The document each one links to states the rule or the desi
 
 ## The repository's layout
 
-*December 10, 2026*
+*December 10, 2026, by the maintainer*
 
 - **Decided:** `modules/` holds the module, `actions/` each action with its script, `commands/` the commands,
   `automation/` the automation's workflow templates and scripts, `rulesets/` the rulesets' definitions, and `tests/`
-  the cases of each entry point, as [Dev-Workflows' releases](README.md#dev-workflows-releases) sets out. The layout
-  changes only on the maintainer's word.
+  the cases of each, as [Dev-Workflows' releases](README.md#dev-workflows-releases) sets out.
 - **Why:** each name says what its folder holds, and the whole layout was settled before anything moved.
 - **Turned down:** nothing else was proposed.
 
 ## A consumer takes a release only when it needs it
 
-*December 9, 2026*
+*December 9, 2026, by the maintainer*
 
 - **Decided:** a consumer takes a release when it answers that consumer's request, fixes a failure it meets or a
   security flaw in what it uses, or carries something it's about to use, as
@@ -147,30 +173,31 @@ what was turned down. The document each one links to states the rule or the desi
 - **Why:** seven releases in two days each moved every project.
 - **Turned down:** every project taking every preview.
 
-## Every project's session hears of each release, and only the projects it concerns take it
+## Every known consumer hears of each release, and only those it concerns take it
 
-*December 9, 2026*
+*December 9, 2026, by the maintainer*
 
-- **Decided:** once a release is published and installed on the machine, every project's session is told what
-  changed, which projects it concerns and why, and how those projects take it. Every other project stays on its pin,
-  as [Release notes](docs/requests.md#release-notes) sets out.
-- **Why:** every session reads the machine rules of the newest release, so each one needs to know of it, while only
-  the projects it concerns have anything to do.
+- **Decided:** once a release is published, the producer tells every known consumer, naming the consumers the
+  release concerns and why. The others stay on the release they pin, as
+  [Release notes](docs/requests.md#release-notes) sets out.
+- **Why:** every project on the machine reads the machine rules of the newest release, so each one needs to know of
+  it, while only the projects it concerns have anything to do.
 - **Turned down:** telling only the project whose request the release answers; and telling every project how to take
   it, which once moved every project at once.
 
 ## The SDK taker lands only in a project that opts in
 
-*December 9, 2026*
+*December 9, 2026, by the maintainer*
 
-- **Decided:** the SDK taker writes only to a project whose `dev-workflows.json` turns it on, and a test repository of
-  Dev-Workflows' own proves its landing path, signing included, as [The SDK taker](README.md#the-sdk-taker) sets out.
+- **Decided:** the SDK taker writes only to a project whose `dev-workflows.json` turns it on, as
+  [The SDK taker](README.md#the-sdk-taker) sets out. A test repository of Dev-Workflows' own stays, where the producer
+  tests what runs only on a release, as [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
 - **Why:** the taker writes to another project's `dev`, so each project chooses it.
 - **Turned down:** archiving the test repository once the taker ran live.
 
 ## A session finishes its work without loose ends
 
-*December 8, 2026*
+*December 8, 2026, by the maintainer*
 
 - **Decided:** a session carries out its own recommendations rather than listing them, and builds a follow-up that
   something else triggers so that it carries itself out. Only a decision that's the maintainer's stays open, asked once

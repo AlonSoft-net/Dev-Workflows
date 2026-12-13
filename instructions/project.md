@@ -57,9 +57,10 @@ full.
   for that alone.
 - **Verify a claim before stating it:** read it from the code, the file or the run. The source wins where a document
   disagrees, and the document is corrected. State what you observed, as far as what you checked.
-- **Write each decision into the project's decision record as the maintainer takes it:** what was decided, why, and
-  what was turned down, never left in a conversation or a session's memory. Read the decisions recorded for an area
-  before you change it. Record before the session ends what was agreed or asked, as
+- **Write each decision a later session must keep into the project's decision record** as it's taken, the
+  maintainer's or your own: what was decided, who decided it, why, and what was turned down, never left in a
+  conversation or a session's memory. Read the decisions recorded for an area before you change it. Record before the
+  session ends what was agreed or asked, as
   [Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/records.md#what-outlives-a-session)
   sets out. While a point is under discussion, propose in the conversation; change a document once the maintainer
   decides.

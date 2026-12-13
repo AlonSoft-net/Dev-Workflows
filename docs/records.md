@@ -10,9 +10,12 @@ with the session that held them, so what a session decided, agreed or was asked 
 ends. A project keeps its decision record, its requests, its roadmap and its features status, all but its requests
 among [the documents](#the-documents) below, and states where it keeps each one.
 
-- **Every decision the maintainer takes is written into the decision record** in the session that takes it: what was
-  decided, why, and what was turned down. A decision that changes a document changes that document too, in the same
-  commit.
+- **Every decision a later session must keep is written into the decision record** in the session where it's taken:
+  a rule, a design, a policy or a trade-off the maintainer set, and a session's own choice between approaches that
+  the code and the documents don't explain. Each entry says what was decided, who decided it, why, and what was
+  turned down. A decision that changes a document changes that document too, in the same commit.
+- **A decision about one piece of work alone needs no entry:** approving a task, granting a permission, or letting a
+  release go ahead or a deployment climb a rung.
 - **A session reads the decisions recorded for an area before it changes the area,** so it neither reopens a decision
   nor reverses one unaware. A change that would reverse a recorded decision is raised with the maintainer first.
 - **A task's report names each decision it recorded,** so the maintainer reviews it as written, as
@@ -31,7 +34,7 @@ Each document says what its title promises.
 | An implementation plan | The steps that carry out a design, what landed at each, where it departed from the design, and what's open | The design itself, which it refers to |
 | The features status | Where the project stands: each feature with its state, the work that remains, and the decisions open | The design, the steps of a plan under way |
 | The roadmap | The work still to do, in order, a line for each | Technical design, and work already done |
-| The decision record | Each decision the maintainer took, newest first: what was decided, why, what was turned down, and when | The discussion that led to it, and the rule or design it changed, which that document states |
+| The decision record | Each decision a later session must keep, newest first: what was decided, who decided it, why, what was turned down, and when | The discussion that led to it, and the rule or design it changed, which that document states |
 | The changelog | What each release changed for a consumer, newest first, and how to migrate from what it breaks | Work not yet landed, how a change was made, and a fix that changed nothing a consumer relies on |
 | A README | What its project is, what it's useful for, and how to use it | How the project works inside |
 | An instruction | How to work: a practice or a decision rule, true whatever the project around it | A project's structure and names, and the incident that prompted the rule |
@@ -63,7 +66,7 @@ Every document is written to one standard.
 - **Rules rather than rosters.** A document states the rule that decides each case, rather than a list of today's
   cases that goes stale.
 - **What a thing is,** rather than what it isn't.
-- **What holds now.** How it came about belongs in a decision's record or the changelog, never in a design, a README
+- **What holds now.** How it came about belongs in the decision record or the changelog, never in a design, a README
   or an instruction.
 - **Self-contained.** A reader finds in the document what they need to follow it, and a link gives depth, never a
   step they need.

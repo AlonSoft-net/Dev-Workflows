@@ -20,7 +20,7 @@ skill says how to write them.
 | A catalog | What exists, one line each | Parameters, approach, technical design, anything not started |
 | A roadmap | What's still to build, in order, one line each | Technical design, anything already built |
 | The features status | Where the project stands: each feature's state, the work that remains, the open decisions | The design, the steps of a plan under way |
-| The decision record | Each decision the maintainer took, newest first: what was decided, why, what was turned down, and when | The discussion that led to it, the rule or design it changed |
+| The decision record | Each decision a later session must keep, newest first: what was decided, who decided it, why, what was turned down, and when | The discussion that led to it, the rule or design it changed |
 | The changelog | What each release changed for a consumer, newest first, and how to migrate from what it breaks | Work not yet landed, how a change was made, a fix nothing relied on |
 | A README | What its project is, what it's useful for, and how to use it | Who consumes it, how it works inside, what may happen |
 | An instruction, a skill or a project's working rules | How to work | The project's structure and names, the change that prompted the rule |
@@ -79,7 +79,7 @@ subsection, and related sentences stay together as a paragraph.
 - Describe the current behavior, the contract or the intended design, as the document's purpose calls for.
 - State a rationale where it explains a constraint, a tradeoff or a decision the reader faces, directly, without
   recounting how it came about.
-- Keep progress and history in the documents that track them: the implementation plan, the changelog, a decision's
+- Keep progress and history in the documents that track them: the implementation plan, the changelog, the decision
   record.
 
 ### Edit without losing meaning
@@ -150,9 +150,10 @@ not happen, internals the reader didn't come for.
 - **The features status changes in the change that changes what it records:** a feature landing or changing state, a
   step landing, a decision opened or taken, work deferred or taken up. Every open decision carries a proposal, and a
   decision taken moves into the decision record and into the document it changes.
-- **A decision record's entry is written in the session that takes the decision,** newest first: a heading that
-  states the decision, its date, then why and what was turned down, each in a sentence or two. It never retells the
-  discussion, and it links the document that states the rule or design the decision changed.
+- **A decision record's entry is written in the session where the decision is taken,** newest first: a heading that
+  states the decision, its date and who took it, then why and what was turned down, each in a sentence or two. It
+  never retells the discussion, and where the decision changed a rule or a design, it links the document that states
+  it.
 - **A gap between a design and the code is recorded in the features status until it closes,** or in the implementation
   plan while one stands. The design goes on stating the design, never the code's shortfall.
 - **The changelog's newest entry gains a line in the commit that makes the change,** for each change a consumer can

@@ -7,10 +7,12 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
-- Every decision the maintainer takes is written into the project's decision record in the session that takes it,
-  with why and what was turned down, and the task's report names it for the maintainer to review, as
-  [What outlives a session](docs/records.md#what-outlives-a-session) sets out. A project that takes this release
-  states where it keeps its decision record, beside its other records.
+- Every decision a later session must keep, the maintainer's or a session's own, is written into the project's
+  decision record in the session where it's taken, with who decided it, why, and what was turned down. A session
+  reads the decisions recorded for an area before it changes the area, and the task's report names each decision it
+  recorded, for the maintainer to review, as [What outlives a session](docs/records.md#what-outlives-a-session) sets
+  out. A project that takes this release creates its decision record, states where it keeps it beside its other
+  records, and writes into it the decisions in force that a later session must keep.
 - An area that needs a design, a new area, a change to a public contract or to how an area is built, is built only
   from a design the maintainer approved, written into its design document before the first change that builds it, as
   [The documents](docs/records.md#the-documents) sets out.

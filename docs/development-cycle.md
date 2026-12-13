@@ -14,7 +14,7 @@ flowchart TD
     design{{"Where the task needs a design,<br/>the maintainer approves the design before it's built"}}:::maintainer --> change
     design --> agents["Several agents' work"]
     change["A session makes a change on fix/* or feature/*,<br/>checks it as it works, and proves each fix by a probe"]
-    change -.->|"a decision the maintainer has to take"| decision{{"The maintainer decides, and the session<br/>writes it into the decision record"}}:::maintainer
+    change -.->|"a decision a later session must keep"| decision{{"The maintainer takes the decision, or reviews<br/>the session's own, and it's written into the decision record"}}:::maintainer
     decision -.-> change
     change --> review["The session reviews its own diff;<br/>a risky change also gets an independent reviewer"]
     review --> walk{{"Where the change reaches what a browser runs,<br/>the maintainer watches its browser walk"}}:::maintainer
@@ -78,9 +78,10 @@ decision the work raises, a consumer's finding, or what a task's report leaves o
 - **An area that needs a design is built only from a design the maintainer approved:** a new area, a change to a
   public contract, or a change to how an area is built. The design is written into its design document before the
   first change that builds it, as [The documents](records.md#the-documents) sets out.
-- **A decision the work raises goes to the maintainer** with a recommendation. Once they take it, the session writes
-  it into the decision record, with why and what was turned down, and reads the decisions recorded for an area before
-  it changes the area, as [What outlives a session](records.md#what-outlives-a-session) sets out.
+- **Each decision a later session must keep is written into the decision record:** one the maintainer has to take
+  goes to them with a recommendation, and a session's own choice between approaches goes to them in its report, for
+  review. Each entry says who decided, why and what was turned down, and a session reads the decisions recorded for
+  an area before it changes the area, as [What outlives a session](records.md#what-outlives-a-session) sets out.
 - **A change is made on `dev` or on a branch of its own,** `fix/<name>` or `feature/<name>`, as
   [Landing work](branches.md#landing-work) sets out.
 - **It's checked in seconds while it's made,** by the narrowest check that can show it wrong, and a fix is proven by
