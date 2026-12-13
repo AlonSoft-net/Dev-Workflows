@@ -31,8 +31,10 @@ each one. All but its requests are among [the documents](#the-documents) below.
 - **The maintainer's review of an entry is recorded on the entry, beside who took the decision, never in its place.**
   - The line under the entry's heading gives the entry's date, and who took the decision or that no record shows who
     did. It adds the review, an approval or a confirmation, with its date:
-    `December 5, 2026. Introduced in 1.0.0-preview.9. Original decision-maker unrecorded. Confirmed by the maintainer on
-    December 13, 2026.`
+    ```markdown
+    *December 5, 2026. Introduced in `1.0.0-preview.9`. Original decision-maker unrecorded. Confirmed by the maintainer
+    on December 13, 2026.*
+    ```
   - A condition the review adds is a bullet of its own. So is a correction of a fact the entry got wrong, such as the
     release that introduced it.
   - A reason proposed after the decision says so beside its **Why** until the maintainer confirms it.
