@@ -6,6 +6,18 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Dev-Workflows' features status keeps outstanding work apart from open decisions
+
+*December 14, 2026, by the maintainer*
+
+- **Decided:** [the features status](docs/features-status.md) lists the work outstanding beside the features apart
+  from the decisions open. A gap the maintainer approved closing, such as a missing test, is outstanding work until
+  it's done, never an open decision. A scenario that hasn't run yet gives its expected result.
+- **Why:** once the maintainer approves closing a gap, nothing about it is left to decide, and listing it among the
+  decisions open would hide that work remains. A scenario's result isn't verified until it runs.
+- **Turned down:** listing an approved gap among the decisions open; and calling a scenario's expected result
+  verified before it runs.
+
 ## CI runs each gate on the triggers one table lists
 
 *December 14, 2026, by the maintainer*
