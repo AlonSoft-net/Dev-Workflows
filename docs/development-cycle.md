@@ -76,8 +76,8 @@ decision the work raises, a consumer's finding, or what a task's report leaves o
   the change reaches before building it, as [Filing a request](requests.md#filing-a-request) sets out.
 - **A session starts a change once the maintainer has approved its task,** and commits it on its own once its checks
   pass and it has reviewed its diff, as [On its own](permissions.md#on-its-own) sets out.
-- **An area that needs a design is built only from a design the maintainer approved:** a new area, a part of the
-  project with concepts of its own, or a change to how an area is built. The design is written into its design
+- **An area that needs a design is built only from a design the maintainer approved:** a new area, which is a part
+  of the project with concepts of its own, or a change to how an area is built. The design is written into its design
   document before the first change that builds it, and its approval into the decision record, as
   [The documents](records.md#the-documents) sets out.
 - **Each decision a later session must keep is written into the decision record:** one the maintainer has to take

@@ -121,7 +121,8 @@ branches from `dev` and names for the work it merges.
 1. Each agent works on a branch of its own, from the integration branch.
 2. Each agent reviews its own diff before each commit. Where an item is risky, the orchestrator starts an independent
    reviewer on the agent's branch once its checks pass, and the agent fixes what holds up, as
-   [Reviewing a change](verification.md#reviewing-a-change) sets out.
+   [Reviewing a change](verification.md#reviewing-a-change) sets out. The reviewer counts toward the agents that
+   [run at once](#resource-efficiency).
 3. Once its items are done, their checks pass and their review is done, the agent rebases its branch onto the
    integration branch's tip, resolves its own conflicts, runs its checks again where the rebase changed what they
    read, and fast-forwards the integration branch to its head, before it reports.

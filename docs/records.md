@@ -19,7 +19,8 @@ among [the documents](#the-documents) below, and states where it keeps each one.
 - **A session reads the decisions recorded for an area before it changes the area,** so it neither reopens a decision
   nor reverses one unaware. A change that would reverse a recorded decision is raised with the maintainer first.
 - **A task's report names each decision it recorded,** so the maintainer reviews it as written, as
-  [When a task ends](reporting.md#when-a-task-ends) sets out.
+  [When a task ends](reporting.md#when-a-task-ends) sets out. A session's own decision holds unless the maintainer
+  changes it.
 - **An open decision carries a proposal** until the maintainer takes it.
 - **A request** filed with another project, or answered for one, is recorded as [Requests](requests.md) sets out.
 - **Work agreed in a conversation is written into the roadmap or the features status** in the same session.
@@ -40,11 +41,11 @@ Each document says what its title promises.
 | An instruction | How to work: a practice or a decision rule, true whatever the project around it | A project's structure and names, and the incident that prompted the rule |
 
 - **An area that needs a design is built only from a design the maintainer approved.** A change needs one where it
-  adds an area, a part of the project with concepts of its own, or changes how an area is built. A feature within an
-  area needs one only where it changes how the area is built, and a change to a contract the project already states,
-  such as a rule or a parameter, is approved as its task and reviewed as a risky change. The session proposes the
-  design, the maintainer reviews and approves it, and it's written into the area's design, with its implementation
-  plan beside it, before the first change that builds it. The approval is a decision, recorded as
+  adds an area, which is a part of the project with concepts of its own, or changes how an area is built. A feature
+  within an area needs one only where it changes how the area is built, and a change to a contract the project
+  already states, such as a rule or a parameter, is approved as its task and reviewed as a risky change. The session
+  proposes the design, the maintainer reviews and approves it, and it's written into the area's design, with its
+  implementation plan beside it, before the first change that builds it. The approval is a decision, recorded as
   [What outlives a session](#what-outlives-a-session) sets out.
 - **An area that needs a design has two documents while it's built:** its design and, beside it, its implementation
   plan. A design outlives its plan: once every step has landed, or nobody is building the steps that remain, the plan

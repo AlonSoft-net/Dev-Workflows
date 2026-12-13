@@ -79,9 +79,10 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 
 2. **Each agent works on a branch of its own** from `integration/<name>`, and reviews its own diff before each
    commit. Where an item is risky, start an independent reviewer on the agent's branch once its checks pass, briefed
-   as `dev-workflows-verifying` says, and have the agent fix what holds up. Once its items pass their checks and their
-   review, the agent rebases onto the integration branch's tip, resolves its own conflicts, runs its checks again
-   where the rebase changed what they read, and fast-forwards the integration branch to its head:
+   as `dev-workflows-verifying` says and counted toward the two agents that run at once, and have the agent fix
+   what holds up. Once its items pass their checks and their review, the agent rebases onto the integration branch's
+   tip, resolves its own conflicts, runs its checks again where the rebase changed what they read, and fast-forwards
+   the integration branch to its head:
 
    ```powershell
    git rebase integration/preview-28

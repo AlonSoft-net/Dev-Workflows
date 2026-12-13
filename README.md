@@ -573,7 +573,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   machine installs the machine rules of the newest of them.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
-- **Its decisions,** those the maintainer takes for it, are recorded in [`DECISIONS.md`](DECISIONS.md).
+- **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in
+  [`DECISIONS.md`](DECISIONS.md).
 - **Its designs** are in `docs/`, each as `<area>-design.md`, with its `<area>-implementation-plan.md` beside it
   while it's built.
 - **Its layout:** `modules/` holds the module, `actions/` each action with its script, `commands/` the commands,

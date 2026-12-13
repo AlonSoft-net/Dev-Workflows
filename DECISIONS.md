@@ -3,7 +3,7 @@
 The decisions a later session must keep for Dev-Workflows, newest first, as
 [What outlives a session](docs/records.md#what-outlives-a-session) sets out: each with what was decided, who decided
 it, why, and what was turned down. Where a decision set a rule or a design, its entry links the document that states
-it. A session's own decision stands until the maintainer reviews it in the session's report.
+it. A session's own decision holds unless the maintainer changes it on reviewing the session's report.
 
 ## The decision record holds what a later session must keep
 
@@ -18,7 +18,7 @@ it. A session's own decision stands until the maintainer reviews it in the sessi
 - **Turned down:** recording the maintainer's decisions alone, which would leave out the choices sessions make in
   design, testing and implementation.
 
-## A change no session makes is reviewed where it lands
+## A change no session makes gets a check of its own where it lands
 
 *December 13, 2026, by a session, for the maintainer to review*
 
@@ -34,10 +34,10 @@ it. A session's own decision stands until the maintainer reviews it in the sessi
 
 *December 13, 2026, by a session, for the maintainer to review*
 
-- **Decided:** a change needs a design where it adds an area, a part of the project with concepts of its own, or
-  changes how an area is built. A feature within an area needs one only where it changes how the area is built, and a
-  change to a contract the project already states, such as a rule or a parameter, is approved as its task and
-  reviewed as a risky change, as [The documents](docs/records.md#the-documents) sets out.
+- **Decided:** a change needs a design where it adds an area, which is a part of the project with concepts of its
+  own, or changes how an area is built. A feature within an area needs one only where it changes how the area is
+  built, and a change to a contract the project already states, such as a rule or a parameter, is approved as its
+  task and reviewed as a risky change, as [The documents](docs/records.md#the-documents) sets out.
 - **Why:** the review of the rules that asked for designs found that "a change to a public contract" would ask for a
   design before every change to a project whose rules are its contract, Dev-Workflows' own included, and that "a new
   feature" and "a new area" left a session unsure which one needed a design.
@@ -49,9 +49,8 @@ it. A session's own decision stands until the maintainer reviews it in the sessi
 
 - **Decided:** the session reviews its own diff before each commit. A risky change also gets an independent reviewer
   that sees the diff, the task, the rules, the documents it touches and the recorded decisions, and never the
-  session's reasoning. The maintainer reviews any change's code
-  whenever they choose, and reads what a release carries before its candidate is cut, as
-  [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
+  session's reasoning. The maintainer reviews any change's code whenever they choose, and reads what a release
+  carries before its candidate is cut, as [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
 - **Why:** no rule had anyone review a change's code before it landed. Review by risk puts independent eyes where a
   mistake costs the most, keeps `dev` moving, and leaves the maintainer's attention for decisions and designs.
 - **Turned down:** the maintainer reviewing every change through a pull request, since every change would wait for

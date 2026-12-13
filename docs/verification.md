@@ -149,12 +149,12 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   and the decisions recorded for the area, and never the session's reasoning or the conclusion it expects, so its
   reading isn't anchored on the session's.
 - **The session fixes what holds up of the reviewer's findings,** and checks each fix as any change. A finding it
-  disputes goes to the maintainer with its reasoning, and the maintainer decides it. An answer a later change must
+  disputes goes to the maintainer with its reasoning, and the maintainer decides it. An answer a later session must
   keep goes into the decision record, as [Records](records.md#what-outlives-a-session) sets out.
 - **Several agents' work is reviewed before it reaches the integration branch:** each agent reviews its own diff
   before each commit, and the orchestrator starts the independent reviewer for a risky item, as
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
-- **A change no session makes is reviewed where it lands.** An outside contributor's pull request gets the
+- **A change no session makes gets a check of its own where it lands.** An outside contributor's pull request gets the
   independent review a risky change gets, and lands only on the maintainer's word. The
   [SDK taker](../README.md#the-sdk-taker)'s patch, which moves only the pinned SDK and the lock files its restore
   moved, lands on its integration run alone.
