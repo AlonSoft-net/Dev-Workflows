@@ -71,7 +71,8 @@ A change is checked in four tiers, each with a budget.
 | [The integration run](#the-integration-run) | When every agent's branch is on the integration branch, and only then | Once per merge, CI's, sharded | Everything, built, tested and checked at once, before `dev` moves |
 | [The full gate in CI](#the-full-gate-in-ci) | On CI's [four occasions](#ci-runs-on-four-occasions): the integration branch, each candidate, the nightly run where `dev` moved, and a dispatch | CI's, sharded across runners | Everything, on every platform |
 
-A session working alone lands each change on `dev` once its affected set passes. The integration run belongs only to
+A session working alone lands each change on `dev` once its affected set passes and its
+[review](#reviewing-a-change) is done. The integration run belongs only to
 [merging several agents' work](agents.md#landing-several-agents-work).
 
 A tier that outgrows its budget is sped up, the longest step first, as
@@ -142,13 +143,21 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   and nothing beside it, each fix has the probe that fails before it and passes after it, its tests keep the rules of
   [Determinism](#determinism), its names keep the project's naming rules, and it carries the documents and the
   changelog line it makes false.
-- **A risky change also gets an independent reviewer before it lands:** a new feature, a change to a public
-  contract, security, a data migration, or a change to how an area is built. The reviewer is an agent given the
-  change's diff, its task as the maintainer approved it, the project's rules and the decisions recorded for the area,
-  and never the session's reasoning or the conclusion it expects, so its reading isn't anchored on the session's.
+- **A risky change also gets an independent reviewer before it lands:** a change that adds a feature, changes a
+  public contract, touches security, migrates data, or changes how an area is built. The reviewer is an agent given
+  the change's diff, its task as the maintainer approved it, the project's rules, the documents the change touches
+  and the decisions recorded for the area, and never the session's reasoning or the conclusion it expects, so its
+  reading isn't anchored on the session's.
 - **The session fixes what holds up of the reviewer's findings,** and checks each fix as any change. A finding it
-  disputes goes to the maintainer with its reasoning, and the maintainer's answer is a decision, recorded as
-  [Records](records.md#what-outlives-a-session) sets out.
+  disputes goes to the maintainer with its reasoning, and the maintainer decides it. An answer a later change must
+  keep goes into the decision record, as [Records](records.md#what-outlives-a-session) sets out.
+- **Several agents' work is reviewed before it reaches the integration branch:** each agent reviews its own diff
+  before each commit, and the orchestrator starts the independent reviewer for a risky item, as
+  [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
+- **A change no session makes is reviewed where it lands.** An outside contributor's pull request gets the
+  independent review a risky change gets, and lands only on the maintainer's word. The
+  [SDK taker](../README.md#the-sdk-taker)'s patch, which moves only the pinned SDK and the lock files its restore
+  moved, lands on its integration run alone.
 - **The task's report names the review:** who reviewed the change, what they found, and what was done about each
   finding, as [When a task ends](reporting.md#when-a-task-ends) sets out.
 - **The maintainer reviews any change's code whenever they choose,** and reads what a release carries, its changelog

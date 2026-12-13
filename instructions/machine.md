@@ -9,8 +9,9 @@ sets out.
 
 ## Permissions
 
-On your own, you commit an approved task's changes once their checks pass, land approved work as the project's rules
-say, keep temporary files in `.sandbox`, fix what your own work broke, and read another project's files.
+On your own, you commit an approved task's changes once their checks pass and you've reviewed them, land approved
+work as the project's rules say, keep temporary files in `.sandbox`, fix what your own work broke, and read another
+project's files.
 
 Follow the project's rules for landing approved work. Starting a release or advancing a branch the project reserves
 for releases requires the maintainer's authorization. Once authorized, carry that release through its approved

@@ -18,7 +18,8 @@ This skill says how to carry them out with the tooling.
    every agent needs beyond the instructions every session reads:
    - what to read first: the project's skills and design documents for the work, the baseline and the audit, and that
      an audit item may already be fixed;
-   - how to work: the checks each kind of change runs, filtered, and the probe that proves a fix;
+   - how to work: the checks each kind of change runs, filtered, the probe that proves a fix, and the review of the
+     agent's own diff before each commit;
    - commits and the repository: commit by pathspec on the agent's own branch, never push or touch `dev`, `candidate`
      or `main`, stay in its worktree, stop every process it starts and none it didn't;
    - the report: each item with its commits and the forced failure before and after it, the runs, the items found
@@ -76,9 +77,11 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    Start-IntegrationBranch -Name preview-28
    ```
 
-2. **Each agent works on a branch of its own** from `integration/<name>`. Once its items pass their checks, it rebases
-   onto the integration branch's tip, resolves its own conflicts, runs its checks again where the rebase changed what
-   they read, and fast-forwards the integration branch to its head:
+2. **Each agent works on a branch of its own** from `integration/<name>`, and reviews its own diff before each
+   commit. Where an item is risky, start an independent reviewer on the agent's branch once its checks pass, briefed
+   as `dev-workflows-verifying` says, and have the agent fix what holds up. Once its items pass their checks and their
+   review, the agent rebases onto the integration branch's tip, resolves its own conflicts, runs its checks again
+   where the rebase changed what they read, and fast-forwards the integration branch to its head:
 
    ```powershell
    git rebase integration/preview-28

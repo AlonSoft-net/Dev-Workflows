@@ -14,10 +14,15 @@ is cut, and reads *Unreleased* until then.
 - An area that needs a design, a new area, a change to a public contract or to how an area is built, is built only
   from a design the maintainer approved, written into its design document before the first change that builds it, as
   [The documents](docs/records.md#the-documents) sets out.
-- A change is reviewed before it lands, once its checks pass: the session reviews its own diff before each commit,
-  and a risky change also gets an independent reviewer that sees only the diff, the task, the rules and the recorded
-  decisions. The task's report names what the review found, as
-  [Reviewing a change](docs/verification.md#reviewing-a-change) sets out, and `dev-workflows-verifying` says how.
+- A change is reviewed before it lands, once its checks pass, as
+  [Reviewing a change](docs/verification.md#reviewing-a-change) sets out, and `dev-workflows-verifying` says how:
+  - the session reviews its own diff before each commit, which the machine rules now ask too;
+  - a risky change also gets an independent reviewer, who sees the diff, the task, the rules, the documents it
+    touches and the recorded decisions, and never the session's reasoning;
+  - several agents' work is reviewed before it reaches the integration branch, an outside contributor's pull request
+    gets the independent review and lands only on the maintainer's word, and the SDK taker's patch lands on its
+    integration run alone;
+  - the task's report says who reviewed the change, what they found, and what was done about each finding.
 - [The development cycle](docs/development-cycle.md) shows the design the maintainer approves, the decisions the work
   raises, the review before a change lands, and the maintainer's reading of what a release carries before it's cut.
 

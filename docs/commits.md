@@ -10,7 +10,8 @@
 
 ## Making a commit
 
-- **As the change is finished.** Each change is committed once its checks pass, and lands as
+- **As the change is finished.** Each change is committed once its checks pass and the session has reviewed its
+  diff, as [Reviewing a change](verification.md#reviewing-a-change) sets out, and lands as
   [Branches](branches.md#landing-work) sets out, never accumulated into a large round and split into commits
   afterwards.
 - **By pathspec,** `git commit -- <paths>`, naming the change's own files, never the whole index, since another

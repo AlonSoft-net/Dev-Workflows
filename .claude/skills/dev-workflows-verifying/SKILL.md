@@ -41,7 +41,9 @@ the commands that run them.
 [Reviewing a change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/verification.md#reviewing-a-change)
 sets out who reads a change before it lands. This is how.
 
-- **Read your own diff before each commit,** staged, `git diff --cached`, as a reader would, and fix what it finds:
+- **Read your own diff before each commit,** the paths the commit names, `git diff HEAD -- <paths>`, with a new file
+  added first with `git add -N`, as a reader would, and fix what it finds. The index may hold another session's
+  staged changes, so never read `git diff --cached` as your change:
   - Does it do what the task asked, and nothing beside it?
   - Does each fix have the probe that fails before it and passes after it?
   - Do its tests wait on signals, force their races, pin what they read and leave nothing behind?

@@ -25,7 +25,8 @@ other branch is a fix branch, a feature branch or an integration branch.
   - `fix/<name>` for a correction of behavior that's wrong, which is what a `fix` commit carries;
   - `feature/<name>` for every other change.
 - Several agents' work lands through an integration branch, `integration/<name>`, which `dev` fast-forwards to once
-  its integration run passes, as [Agents](agents.md#landing-several-agents-work) sets out.
+  each agent's work on it was reviewed and its integration run passes, as
+  [Agents](agents.md#landing-several-agents-work) sets out.
 - A new patch of the .NET SDK a project pins lands the same way, through `integration/sdk-<version>`, which the
   [SDK taker](../README.md#the-sdk-taker) makes and lands where the project takes its patches through it.
 - A pull request into `dev` lands by fast-forward: its branch is rebased onto `dev`, and `dev` advances to its head

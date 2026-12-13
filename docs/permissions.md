@@ -7,11 +7,11 @@ project.
 
 A session, on its own:
 
-- stages and commits the changes of a task the maintainer approved, once their checks pass, by pathspec and with no
-  attribution trailer, as [Commits](commits.md#making-a-commit) sets out;
-- pushes `dev` once the change's [affected set](verification.md#the-affected-set) has passed, or the
-  [integration run](verification.md#the-integration-run) where several agents' work is merged, and the change's
-  [review](verification.md#reviewing-a-change) is done;
+- stages and commits the changes of a task the maintainer approved, once their checks pass and it has reviewed their
+  diff, by pathspec and with no attribution trailer, as [Commits](commits.md#making-a-commit) sets out;
+- pushes `dev` once the change's [review](verification.md#reviewing-a-change) is done and its
+  [affected set](verification.md#the-affected-set) has passed, or, where several agents' work is merged, the
+  [integration run](verification.md#the-integration-run);
 - keeps everything temporary in the project's ignored `.sandbox`;
 - fixes what its own work broke;
 - reads another project's files.

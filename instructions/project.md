@@ -66,11 +66,12 @@ full.
 
 ## Landing and releases
 
-On your own, you push `dev` once its affected set has passed. `candidate` and `main` are the branches reserved for
-releases: pushing to either, or starting a release, waits for the maintainer's word, as the machine rules say, and a
-release the maintainer started runs to its end without asking at each step. A deployment to the stand-in needs no
-ask. [Permissions](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/permissions.md) sets
-this out in full.
+On your own, you push `dev` once its affected set has passed and its review is done. `candidate` and `main` are the
+branches reserved for releases: pushing to either, or starting a release, waits for the maintainer's word, as the
+machine rules say, and a release the maintainer started runs to its end without asking at each step. A deployment to
+the stand-in needs no ask.
+[Permissions](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/permissions.md) sets this out
+in full.
 
 ## Commits
 
@@ -88,7 +89,8 @@ this out in full.
   [affected set](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/verification.md#the-affected-set)
   before it lands, on a snapshot while you go on working, and the full gate in CI.
 - **Review a change before it lands:** your own diff before each commit, and an independent reviewer for a risky
-  change, a new feature, a public contract, security, a data migration or how an area is built, as
+  change, one that adds a feature, changes a public contract, touches security, migrates data or changes how an area
+  is built, as
   [Reviewing a change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/verification.md#reviewing-a-change)
   sets out.
 - **Check the machine before a gate,** through the tooling's `Test-Machine`.

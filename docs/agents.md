@@ -119,13 +119,16 @@ Several agents' work reaches `dev` through an integration branch, `integration/<
 branches from `dev` and names for the work it merges.
 
 1. Each agent works on a branch of its own, from the integration branch.
-2. Once its items are done and their checks pass, the agent rebases its branch onto the integration branch's tip,
-   resolves its own conflicts, runs its checks again where the rebase changed what they read, and fast-forwards the
-   integration branch to its head, before it reports.
-3. Once every agent's branch is on it, the integration branch is pushed, and the
+2. Each agent reviews its own diff before each commit. Where an item is risky, the orchestrator starts an independent
+   reviewer on the agent's branch once its checks pass, and the agent fixes what holds up, as
+   [Reviewing a change](verification.md#reviewing-a-change) sets out.
+3. Once its items are done, their checks pass and their review is done, the agent rebases its branch onto the
+   integration branch's tip, resolves its own conflicts, runs its checks again where the rebase changed what they
+   read, and fast-forwards the integration branch to its head, before it reports.
+4. Once every agent's branch is on it, the integration branch is pushed, and the
    [integration run](verification.md#the-integration-run) builds, tests and checks everything at once: the project's
    full workflow on the branch, in CI, sharded.
-4. `dev` fast-forwards to the commit that run passed on, the branch's tip, only once it passes. Where `dev` moved
+5. `dev` fast-forwards to the commit that run passed on, the branch's tip, only once it passes. Where `dev` moved
    meanwhile, the integration branch is rebased onto it and pushed again, and the run repeats.
 
 A failure in the integration run goes back to the agent whose change it reaches, reproduced in a

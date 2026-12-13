@@ -94,16 +94,18 @@ decision the work raises, a consumer's finding, or what a task's report leaves o
 - **A change lands once its affected set passes:** the checks of everything it reaches, run on a snapshot, as
   [The affected set](verification.md#the-affected-set) sets out.
 - **A change is reviewed before it lands:** the session reviews its own diff before each commit, and a risky change
-  also gets an independent reviewer, who sees only the diff, the task, the rules and the recorded decisions, as
-  [Reviewing a change](verification.md#reviewing-a-change) sets out.
+  also gets an independent reviewer, who sees the diff, the task, the rules, the documents it touches and the
+  recorded decisions, and never the session's reasoning, as [Reviewing a change](verification.md#reviewing-a-change)
+  sets out.
 - **A change to what a browser runs is walked before it's pushed:** the pages it touched, in a visible browser,
   slowly enough for the maintainer to follow, as [The browser walk](verification.md#the-browser-walk) sets out.
 - **`dev` fast-forwards to it,** and a push to `dev` runs nothing in CI, as [Landing work](branches.md#landing-work)
   sets out.
-- **Several agents' work lands through an integration branch,** whose integration run passes in CI before `dev`
-  moves, as [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
-- **A .NET SDK patch lands the same way,** through the SDK taker's integration branch, as
-  [The SDK taker](../README.md#the-sdk-taker) sets out.
+- **Several agents' work lands through an integration branch,** each agent's work reviewed before it reaches the
+  branch, and the branch's integration run passing in CI before `dev` moves, as
+  [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
+- **A .NET SDK patch lands the same way,** through the SDK taker's integration branch, on its integration run alone,
+  since it moves only the pinned SDK and its lock files, as [The SDK taker](../README.md#the-sdk-taker) sets out.
 - **The session ends its task with a report the maintainer reads:** what changed, its commits, what the checks said,
   what the review found, each decision it recorded, and what's open, each with a recommendation. The maintainer's
   answer to what's open becomes the next task, as [When a task ends](reporting.md#when-a-task-ends) sets out.
