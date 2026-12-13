@@ -8,23 +8,25 @@ agents it starts is their orchestrator.
 
 A session reads two sets of instructions, as [the instructions](../README.md#the-instructions) set out:
 
-- **The machine rules hold in every folder:** the standing permissions, what keeps the shared machine safe, and the
-  maintainer's conventions, installed at the user level from the newest release any project on the machine follows.
-- **A project's rules are its pinned release's:** the project rules and skills of the Dev-Workflows release the
-  project's `CLAUDE.md` names, installed in the project, and that release's documents, at its tag. A newer release on
-  the machine changes nothing in a project until the project takes it.
+- **The machine rules hold in every folder.** They carry the standing permissions, what keeps the shared machine safe,
+  and the maintainer's conventions. They're installed at the user level, from the newest release any project on the
+  machine follows.
+- **A project's rules are its pinned release's.** They're the project rules and skills of the Dev-Workflows release
+  the project's `CLAUDE.md` names, installed in the project, and that release's documents, at its tag. A newer release
+  on the machine changes nothing in a project until the project takes it.
 
 A folder that pins no release reads the machine rules alone.
 
 ## Resource efficiency
 
 A session weighs development time, the credit its model calls consume, and quality together. Parallel agents are a
-tool for independent work, never the default, since each one reads its context afresh and every run it adds queues
-for the [machine's two run slots](#the-machines-budget).
+tool for independent work, never the default. Each agent reads its context afresh, and every run it adds queues for
+the [machine's two run slots](#the-machines-budget).
 
 - **A session works directly by default.** It starts an agent only where the agent brings a clear, material benefit,
-  such as a large feature independent of the rest of the work, or a review that must not be anchored on the session's
-  own reading.
+  such as:
+  - a large feature independent of the rest of the work;
+  - a review that must not be anchored on the session's own reading.
 - **At most two agents run at once,** matching the machine's two run slots, unless the maintainer approves more.
 - **The effort matches the task's complexity and risk:**
 
@@ -39,9 +41,9 @@ for the [machine's two run slots](#the-machines-budget).
 
 - **A session reads what the task needs:** the documents and code it touches, and every rule the project makes
   mandatory, never a whole document set to be safe.
-- **Related changes share a verification cycle** where the project's rules allow it: one
-  [affected set](verification.md#the-affected-set) for the changes that land together, and never a build, a test run
-  or an investigation repeated whose inputs haven't changed.
+- **Related changes share a verification cycle** where the project's rules allow it. The changes that land together
+  run one [affected set](verification.md#the-affected-set). A build, a test run or an investigation is never repeated
+  where its inputs haven't changed.
 - **A session never polls a running process continuously.** It waits on the run's notice or its exit file, and polls
   remote state at the intervals [Shared API limits](#shared-api-limits) sets.
 - **No work is added unasked:** a scope wider than the task is proposed to the maintainer first.
@@ -58,8 +60,8 @@ The orchestrator does once what each agent would otherwise repeat, before it sta
 
 What every agent needs beyond the instructions every session reads is written once, in a file in the project's
 `.sandbox`: the baseline, the audit, and the rules particular to the work. Every brief points to that file rather
-than retyping it, and gives the agent its items, what's already ruled out, and a time budget, such as 30 minutes for
-a typical fix.
+than retyping it. The brief gives the agent its items, what's already ruled out, and a time budget, such as 30
+minutes for a typical fix.
 
 ## An agent does only its part
 
@@ -71,8 +73,8 @@ a typical fix.
 - **A fix runs in minutes,** through the loop [Verification](verification.md#a-fix-runs-in-minutes) sets out: a
   branch for the one fix, the smallest probe that shows the bug, the fix proven by it, and the checks the change
   reaches. A fix that goes over its budget is reported with why, never answered by widening the run.
-- **A failure outside its items goes to the orchestrator,** with the probe that shows it, and is investigated apart,
-  by another agent in a worktree of its own. It holds the agent's work only where it invalidates the agent's own
+- **A failure outside its items goes to the orchestrator,** with the probe that shows it. Another agent investigates
+  it apart, in a worktree of its own. The failure holds the agent's work only where it invalidates the agent's own
   checks.
 - **It works in a [worktree slot](#worktree-slots)** of its own.
 
@@ -85,27 +87,29 @@ At most two heavy runs share the machine at once, across every project on it. A 
 - a browser suite;
 - anything that starts database servers, browsers or an emulator.
 
-A heavy run takes a slot through the [tooling's](../README.md#the-tooling) slot command, which holds the machine's
-slots in `~/.dev-workflows/slots`, in the machine's [Dev-Workflows home](../README.md#the-dev-workflows-home), so
-every session of every project counts the same two. A run that finds both taken waits for one to free. A run of a
-few filtered checks against warm hosts takes no slot.
+A heavy run takes a slot through the [tooling's](../README.md#the-tooling) slot command. The command holds the
+machine's slots in `~/.dev-workflows/slots`, in the machine's [Dev-Workflows home](../README.md#the-dev-workflows-home),
+so every session of every project counts the same two.
+
+- A run that finds both slots taken waits for one to free.
+- A run of a few filtered checks against warm hosts takes no slot.
 
 ### Shared API limits
 
 Every session and agent on the machine calls outside services under the same accounts, so they share each service's
-rate limits: GitHub's API allows one account 5,000 requests an hour, whichever session makes them. One session that
-polls greedily starves the rest, and a poller the limit cuts off reads as a failed run.
+rate limits. GitHub's API, for one, allows one account 5,000 requests an hour, whichever session makes them. One
+session that polls greedily starves the rest, and a poller the limit cuts off reads as a failed run.
 
-- **Poll at the pace the state changes:** a CI run, a deployment or a queue is read every one to three minutes, chosen
-  by how fast it moves and how soon the answer matters, never every few seconds. `gh run watch` takes
-  `--interval 60` or more, since its default is three seconds.
-- **Spread the pollers:** where several sessions or agents poll at once, each takes a different interval, one every
-  minute, another every minute and a half, another every three, rather than all at the same pace.
-- **One watcher for one thing:** a session doesn't start a second watcher on a run another already watches, and a
-  brief tells each agent which state it may poll and how often.
-- **A refusal for the limit is not a result:** a run read as failed because the API refused the read is still
-  running. The limit's reset is read from its own endpoint, `gh api rate_limit` for GitHub, which costs nothing, and
-  the reading resumes after it.
+- **Poll at the pace the state changes.** A CI run, a deployment or a queue is read every one to three minutes, never
+  every few seconds. The interval is chosen by how fast the state moves and how soon the answer matters.
+  `gh run watch` takes `--interval 60` or more, since its default is three seconds.
+- **Spread the pollers.** Where several sessions or agents poll at once, each takes a different interval rather than
+  all the same pace: one every minute, another every minute and a half, another every three.
+- **One watcher for one thing.** A session doesn't start a second watcher on a run another already watches. A brief
+  tells each agent which state it may poll and how often.
+- **A refusal for the limit is not a result.** A run read as failed because the API refused the read is still
+  running. The limit's reset is read from its own endpoint, `gh api rate_limit` for GitHub, which costs nothing. The
+  reading resumes after the reset.
 
 ## Worktree slots
 
@@ -120,15 +124,17 @@ branches from `dev` and names for the work it merges.
 
 1. Each agent works on a branch of its own, from the integration branch.
 2. Each agent reviews its own diff before each commit. Where an item is risky, the orchestrator starts an independent
-   reviewer on the agent's branch once its checks pass, and the agent fixes what holds up, as
+   reviewer on the agent's branch once its checks pass. The agent fixes what holds up, as
    [Reviewing a change](verification.md#reviewing-a-change) sets out. The reviewer counts toward the agents that
    [run at once](#resource-efficiency).
-3. Once its items are done, their checks pass and their review is done, the agent rebases its branch onto the
-   integration branch's tip, resolves its own conflicts, runs its checks again where the rebase changed what they
-   read, and fast-forwards the integration branch to its head, before it reports.
-4. Once every agent's branch is on it, the integration branch is pushed, and the
-   [integration run](verification.md#the-integration-run) builds, tests and checks everything at once: the project's
-   full workflow on the branch, in CI, sharded.
+3. Once its items are done, their checks pass and their review is done, the agent puts its work on the integration
+   branch, before it reports:
+   - it rebases its branch onto the integration branch's tip and resolves its own conflicts;
+   - it runs its checks again where the rebase changed what they read;
+   - it fast-forwards the integration branch to its head.
+4. Once every agent's branch is on it, the integration branch is pushed. The
+   [integration run](verification.md#the-integration-run) then builds, tests and checks everything at once: the
+   project's full workflow on the branch, in CI, sharded.
 5. `dev` fast-forwards to the commit that run passed on, the branch's tip, only once it passes. Where `dev` moved
    meanwhile, the integration branch is rebased onto it and pushed again, and the run repeats.
 
