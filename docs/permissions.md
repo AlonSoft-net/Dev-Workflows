@@ -21,8 +21,9 @@ A session, on its own:
 A session asks the maintainer first, and acts only on their word, to:
 
 - start a release, or advance a branch the project reserves for releases, `candidate` and `main` under
-  [Branches](branches.md), unless the maintainer started the release, in which case it runs to its end without asking
-  at each step;
+  [Branches](branches.md). A release starts only on the maintainer's word that names it, since approving the work a
+  release carries approves the work alone. Once the maintainer has started a release, it runs to its end without
+  asking at each step;
 - land an outside contributor's pull request, as [Reviewing a change](verification.md#reviewing-a-change) sets out;
 - change a version, a ruleset or a repository setting;
 - reset, restore or stash, or check out a path;

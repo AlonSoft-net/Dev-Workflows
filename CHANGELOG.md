@@ -16,6 +16,8 @@ is cut, and reads *Unreleased* until then.
 - A candidate that changes the machine rules is checked by every known consumer, each staying on the release it pins
   and reading the candidate's machine rules beside that release's project rules and skills, as
   [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
+- A release starts only on the maintainer's word that names it: approving the work a release carries approves the work
+  alone, as [After asking the maintainer](docs/permissions.md#after-asking-the-maintainer) sets out.
 - The documents' check parses every Mermaid diagram the documents hold, by Mermaid's own parser at the versions
   Dev-Workflows pins, and names each one that doesn't parse by its document, the line of its error and Mermaid's
   message, as `Test-DocumentDiagram` and [`actions/documents`](actions/documents/action.yml) run it. Node.js 20.19 or
