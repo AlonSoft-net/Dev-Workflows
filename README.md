@@ -5,6 +5,29 @@ change, how agents work on it, what it records, how it asks another project for 
 the maintainer, and what a session does on its own. It covers libraries and applications alike. A project follows one
 release of Dev-Workflows at a time, and states in its own documentation only what's particular to it.
 
+## How it fits together
+
+A release of Dev-Workflows carries the rules, the instructions and the tooling, and each project pins one release.
+Each AI session reads the machine rules and its project's rules and skills. The tooling's checks run on the machine
+and in CI:
+
+```mermaid
+flowchart TD
+    maintainer["The maintainer"] -->|"starts each release"| release["A release: rules, instructions, tooling"]
+    release -->|"newest on the machine"| machineRules["The machine rules"]
+    release -->|"pinned by"| project["A project"]
+    maintainer -->|"approves the work"| project
+    project -.->|"tests a candidate, asks for changes"| release
+    project --> projectRules["The project's rules and skills"]
+    machineRules --> session["Each AI session"]
+    projectRules --> session
+    session -->|"on the machine"| checks["The tooling's checks"]
+    project -->|"in CI"| checks
+```
+
+The maintainer approves the work and starts each release. The projects that take releases test a candidate and ask
+for changes, which feed the next release.
+
 ## The guiding principle
 
 **Dev-Workflows should make managing any number of projects feel as close as possible to managing one.**
