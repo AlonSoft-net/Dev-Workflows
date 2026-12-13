@@ -30,7 +30,8 @@ among [the documents](#the-documents) below, and states where it keeps each one.
   review, an approval or a confirmation, with its date:
   `December 5, 2026. Introduced in 1.0.0-preview.9. Original decision-maker unrecorded. Confirmed by the maintainer on
   December 13, 2026.` A condition the review adds is a bullet of its own, and so is a correction of a fact the entry
-  got wrong, such as the release that introduced it. A review that changes what was decided supersedes the entry.
+  got wrong, such as the release that introduced it. A reason proposed after the decision says so beside its **Why**
+  until the maintainer confirms it. A review that changes what was decided supersedes the entry.
 - **An open decision carries a proposal** until the maintainer takes it.
 - **A request** filed with another project, or answered for one, is recorded as [Requests](requests.md) sets out.
 - **Work agreed in a conversation is written into the roadmap or the features status** in the same session.

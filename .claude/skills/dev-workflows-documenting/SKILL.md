@@ -163,7 +163,8 @@ not happen, internals the reader didn't come for.
 - **The maintainer's review of an entry goes on the entry, beside who took the decision, never in its place:** an
   entry whose decider no record shows says the original decision-maker is unrecorded, and the review adds who
   approved or confirmed it, and when. A condition the review adds is a bullet of its own, and so is a correction of a
-  fact the entry got wrong. A review that changes what was decided supersedes the entry.
+  fact the entry got wrong. A reason proposed after the decision says so beside its why until the maintainer confirms
+  it. A review that changes what was decided supersedes the entry.
 - **A gap between a design and the code is recorded in the features status until it closes,** or in the implementation
   plan while one stands. The design goes on stating the design, never the code's shortfall.
 - **The changelog's newest entry gains a line in the commit that makes the change,** for each change a consumer can
