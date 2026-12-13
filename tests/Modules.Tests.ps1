@@ -1259,6 +1259,30 @@ jobs:
         if ($links.Links -ne 1 -or @($links.Problems).Count -gt 0) { "the link after the blocks gave $($links.Links) links and: $(@($links.Problems) -join ' | ')" }
     }
 
+    'a diagram error is named at the line of its document, past what Mermaid removes before it parses' = {
+        $directory = Join-Path $scratch 'diagram-lines'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path $directory
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'lines.md'), (@(
+                    "${fence}mermaid", 'flowchart TD', '  %% a comment', '  %% another', '  a --> b', '  b --> [broken', $fence, ''
+                    "${fence}mermaid", '---', 'title: Sample', '---', 'flowchart TD', '  a --> b', '  b --> [broken', $fence, ''
+                    "${fence}mermaid", '%%{init: {"theme": "dark"}}%%', 'flowchart TD', '  b --> [broken', $fence, ''
+                    "${fence}mermaid", '', '', 'pie', '  %% a comment', '  "a" : 1', '  bad line', $fence
+                ) -join "`n"))
+
+        $result = Test-DocumentDiagram -Root $directory -ToolRoot (Join-Path $root '.sandbox' 'tools')
+        $flowchart = "Expecting 'AMP', 'COLON', 'PIPE', 'TESTSTR', 'DOWN', 'DEFAULT', 'NUM', 'COMMA', 'NODE_STRING', 'BRKT', 'MINUS', 'MULT', 'UNICODE_TEXT', got 'SQS'"
+        $expected = @(
+            "lines.md holds a Mermaid diagram that doesn't parse, at line 6: $flowchart"
+            "lines.md holds a Mermaid diagram that doesn't parse, at line 15: $flowchart"
+            "lines.md holds a Mermaid diagram that doesn't parse, at line 21: $flowchart"
+            "lines.md holds a Mermaid diagram that doesn't parse, at line 30: Parsing failed: Lexer error on line 30, column 3: unexpected character: ->b<-, skipped 3 characters. Lexer error on line 30, column 7: unexpected character: ->l<-, skipped 4 characters."
+        )
+
+        if ((@($result.Problems) -join ' | ') -cne ($expected -join ' | ')) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
     'documents holding no Mermaid diagram install no parser' = {
         $directory = Join-Path $scratch 'no-diagrams'
         $tools = Join-Path $scratch 'no-diagram-tools'

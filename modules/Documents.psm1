@@ -465,15 +465,16 @@ function Install-MermaidParser {
     [pscustomobject]@{ Node = $node.Source; Script = Join-Path $folder 'parse.mjs' }
 }
 
-# Mermaid's verdict on each diagram source given, in order, from the parser installed: whether it parses, and where it
-# doesn't, the line of its error within the source and Mermaid's message.
+# Mermaid's verdict on each diagram given, each with its Source and the Line of its document the source starts on, in
+# order, from the parser installed: whether it parses, and where it doesn't, the line of its document its error is on
+# and Mermaid's message.
 function Get-MermaidVerdict {
     param(
         [Parameter(Mandatory)] [pscustomobject] $Parser,
-        [Parameter(Mandatory)] [AllowEmptyString()] [string[]] $Source
+        [Parameter(Mandatory)] [object[]] $Diagram
     )
 
-    $sources = ConvertTo-Json -InputObject @($Source) -Compress
+    $sources = ConvertTo-Json -InputObject @($Diagram | ForEach-Object { [ordered]@{ source = $_.Source; firstLine = $_.Line } }) -Compress
 
     # The sources and the verdicts pass as UTF-8, which the console's own code page would misread.
     $consoleEncoding = [Console]::OutputEncoding
@@ -497,8 +498,8 @@ function Get-MermaidVerdict {
 
     $verdicts = @(($listed -join "`n") | ConvertFrom-Json)
 
-    if ($verdicts.Count -ne $Source.Count) {
-        throw "The parser of the documents' Mermaid diagrams gave $($verdicts.Count) verdicts for $($Source.Count) diagrams"
+    if ($verdicts.Count -ne $Diagram.Count) {
+        throw "The parser of the documents' Mermaid diagrams gave $($verdicts.Count) verdicts for $($Diagram.Count) diagrams"
     }
 
     $verdicts
@@ -553,12 +554,11 @@ function Test-DocumentDiagram {
 
     if ($diagrams.Count -gt 0) {
         $toolPath = if ($ToolRoot) { [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($ToolRoot)) } else { Join-Path $rootPath '.sandbox' 'tools' }
-        $verdicts = @(Get-MermaidVerdict -Parser (Install-MermaidParser -ToolRoot $toolPath) -Source @($diagrams | ForEach-Object { $_.Source }))
+        $verdicts = @(Get-MermaidVerdict -Parser (Install-MermaidParser -ToolRoot $toolPath) -Diagram @($diagrams))
 
         for ($index = 0; $index -lt $diagrams.Count; $index++) {
             if (-not $verdicts[$index].parses) {
-                $line = $diagrams[$index].Line + $verdicts[$index].line - 1
-                $problems.Add("$($diagrams[$index].Document) holds a Mermaid diagram that doesn't parse, at line ${line}: $($verdicts[$index].message)")
+                $problems.Add("$($diagrams[$index].Document) holds a Mermaid diagram that doesn't parse, at line $($verdicts[$index].line): $($verdicts[$index].message)")
             }
         }
     }
