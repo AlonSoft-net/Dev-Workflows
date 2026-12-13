@@ -15,8 +15,8 @@ What a commit holds, how it's made, and how its message is written.
 - **A change is committed as it's finished:** once its checks pass and the session has
   [reviewed its diff](verification.md#reviewing-a-change). It then [lands](branches.md#landing-work), never
   accumulated into a large round and split into commits afterwards.
-- **A commit is made by pathspec,** `git commit -- <paths>`, naming the change's own files, never the whole index.
-  Another session working in the same tree may have staged changes of its own.
+- **A commit is made by pathspec,** `git commit -- <paths>`, naming the change's own files, never the whole index:
+  another session working in the same tree may have staged changes of its own.
 - **Each agent commits on a branch of its own** where several agents work at once, as
   [Agents](agents.md#landing-several-agents-work) sets out.
 
