@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.25`
 
-*Unreleased*
+*December 13, 2026*
 
 - Every decision a later session must keep, the maintainer's or a session's own, is written into the project's
   decision record in the session where it's taken, with who decided it, why, and what was turned down. A session
