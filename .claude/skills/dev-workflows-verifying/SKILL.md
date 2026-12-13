@@ -12,15 +12,15 @@ the commands that run them.
 
 ## What a change runs
 
-- **Check while you work with the narrowest check that can show the change wrong:** the tests of what changed, alone,
-  on the build already on disk, in one configuration, against hosts kept running. Seconds, not minutes.
+- **While you work, run the narrowest check that can show the change wrong:** the tests of what changed, alone, on
+  the build already on disk, in one configuration, against hosts kept running. It takes seconds, not minutes.
 - **Work out the affected set before the change lands:** what it changed and everything that depends on it,
   transitively, shared foundations included. Where you can't tell what it reaches, widen the set until you can trust
   it, and say why each check was chosen.
-- **Run the set in stages the work chooses, the cheapest and nearest first:** unit tests, then integration tests, then
-  the host, engine or platform the work is about, the one a bug was found in, before any other. Stop at the first
+- **Run the set in stages the work chooses, the cheapest and nearest first.** Run unit tests, then integration tests,
+  then the host, engine or platform the work is about, the one a bug was found in, before any other. Stop at the first
   failure, fix it, pass that stage, and go on from there.
-- **Let the change's reach decide how far it goes:** a fix to a service is proven in the one host it runs in; a change
+- **Let the change's reach decide how far it goes.** A fix to a service is proven in the one host it runs in. A change
   to how a page behaves goes on, one at a time, to every runtime and platform it reaches.
 - **Count an earlier pass only where it ran on the same inputs:** the same built artifacts and configuration. A check
   whose own code is unchanged still reads what may have moved beneath it.
@@ -30,10 +30,10 @@ the commands that run them.
 - **Write a workflow that runs on CI's four occasions alone,** as
   [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#what-ci-runs-and-when)
   sets out.
-- **Dispatch CI for a failure only once you've reproduced it on the machine,** and dispatch again only for an
+- **Dispatch CI for a failure only once you've reproduced it on the machine.** Dispatch again only for an
   intermittent failure, measuring how often it fails, or for a failure in the infrastructure.
-- **Cut a workflow's minutes from their measure:** read its billable minutes for each run, job and trigger, make a run
-  cheaper through caching and less repeated setup before making it check less, and never weaken a check only to save
+- **Cut a workflow's minutes from their measure.** Read its billable minutes for each run, job and trigger. Make a run
+  cheaper through caching and less repeated setup before making it check less. Never weaken a check only to save
   minutes.
 
 ## Reviewing a change
@@ -41,9 +41,9 @@ the commands that run them.
 [Reviewing a change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#reviewing-a-change)
 sets out who reads a change before it lands. This is how.
 
-- **Read your own diff before each commit,** the paths the commit names, `git diff HEAD -- <paths>`, with a new file
-  added first with `git add -N`, as a reader would, and fix what it finds. The index may hold another session's
-  staged changes, so never read `git diff --cached` as your change:
+- **Read your own diff before each commit,** as a reader would, and fix what it finds. Read the paths the commit names,
+  `git diff HEAD -- <paths>`, adding a new file first with `git add -N`. Never read `git diff --cached` as your
+  change, since the index may hold another session's staged changes. Ask:
   - Does it do what the task asked, and nothing beside it?
   - Does what it saves justify the work it adds to keep up, and would less complexity reach the same outcome?
   - Does each fix have the probe that fails before it and passes after it?
@@ -58,7 +58,7 @@ sets out who reads a change before it lands. This is how.
   - the report it hands back: each finding with its file and line, what's wrong, and the case that shows it.
 
   Never give it your reasoning, the fix you expect, or which findings you'd accept.
-- **Weigh each finding against the code,** fix what holds up, check each fix as any change, and take a finding you
+- **Weigh each finding against the code,** and fix what holds up. Check each fix as any change. Take a finding you
   dispute to the maintainer with your reasoning.
 - **Name the review in the task's report:** who reviewed, what they found, and what was done about each finding.
 
@@ -66,7 +66,7 @@ sets out who reads a change before it lands. This is how.
 
 A fix takes minutes and keeps the same standard, as
 [A fix runs in minutes](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#a-fix-runs-in-minutes)
-sets out: the probe proves the fix, and the broad repetition around it is what's cut.
+sets out. The probe proves the fix; what's cut is the broad repetition around it.
 
 1. Branch for the one fix.
 2. Write the smallest program that shows the bug, in whatever context reproduces it: a probe page, a script, a small
@@ -94,11 +94,11 @@ sets out.
 
 ## Running a check
 
-- **Run the affected set on a snapshot** of the commit, never on the tree you're editing: a gate worktree kept in
-  `.sandbox/worktrees/` and moved to each commit it checks, so its build stays incremental. Go on with the next change
-  while it runs.
-- **Check the machine before a gate,** with the tooling's `Test-Machine`, naming the processes and containers the
-  project's runs start, and clear what it finds where your permissions allow, before the gate runs:
+- **Run the affected set on a snapshot** of the commit, never on the tree you're editing. The snapshot is a gate
+  worktree kept in `.sandbox/worktrees/` and moved to each commit it checks, so its build stays incremental. Go on
+  with the next change while it runs.
+- **Check the machine before a gate** with the tooling's `Test-Machine`, naming the processes and containers the
+  project's runs start. Clear what it finds where your permissions allow, before the gate runs:
 
   ```powershell
   $failed = Write-CheckResult -Title 'The machine' -Result (Test-Machine -Process 'MyApp.Host' -Container 'myapp-test-*')
@@ -107,15 +107,15 @@ sets out.
 - **Take every heavy run through a run slot,** so no more than two load the machine across every project: a gate, a
   whole test project, a browser suite, anything that starts database servers, browsers or an emulator. A few
   filtered checks against warm hosts take none.
-- **Run a long command in a window of its own** that shows its progress, and wait for its exit file with one
-  background command, so you're told once, at its end:
+- **Run a long command in a window of its own** that shows its progress. Wait for its exit file with one background
+  command, so you're told once, at its end:
 
   ```powershell
   Start-VisibleRun -Title 'Affected set on 4d36708e' -Command 'Invoke-HeavyRun { ./build.ps1 }' -Log .sandbox/logs/gate.log
   ```
 
 - **Stop every host and process you start,** in the command that started it where you can, so nothing holds a file the
-  next build writes. Say so where one has to outlive the command, with how to stop it.
+  next build writes. Where one has to outlive the command, say so, with how to stop it.
 - **Hand a failure outside your change** to another agent, in a worktree of its own, with the failing check, its log
   and how often it fails. It holds your work only where it invalidates your change's checks.
 
@@ -123,18 +123,18 @@ sets out.
 
 ### Wait on signals, never the clock
 
-- **Act only once what the test acts on can take it, and assert only once what it asserts about has happened,** each
-  through a signal: a fake held and released, a promise or task the code returns, a hook the code exposes, a state the
-  page shows. In a browser check, a state a reader could see or the product exposes, a control enabled or a route in
-  place.
+- **Act only once what the test acts on can take it, and assert only once what it asserts about has happened.** Wait
+  for each through a signal: a fake held and released, a promise or task the code returns, a hook the code exposes, a
+  state the page shows. In a browser check, the signal is a state a reader could see or the product exposes, such as
+  a control enabled or a route in place.
 - **Never wait on time for a completion the test controls:** no sleep, no delay, no widened timeout, no retry. A
   deadline only ends a run that stopped making progress.
 - **Make the suite refuse a wait on time** where the tools allow: a banned-API list, an analyzer, or a test that reads
   the test sources. The rare wait that has to stay names itself with its reason.
 - **Give code under test that waits on time an injected clock,** such as .NET's `TimeProvider` or a test runner's fake
   timers, and advance it in the test.
-- **Wait on each step of a check of several steps,** so a failure names the step that didn't happen and what stood in
-  its place, rather than one timeout at the end.
+- **Wait on each step of a check of several steps.** A failure then names the step that didn't happen and what stood
+  in its place, rather than one timeout at the end.
 - **Read that something didn't happen only once everything that could make it happen has settled.**
 - **Wait inside the page for a state a large page has yet to reach,** reading the page directly. An assertion polling a
   page of hundreds of items describes it on every poll, which can hold the page from drawing the answer.
@@ -149,15 +149,15 @@ sets out.
 
 ### Leave nothing behind, and depend on nothing left
 
-- **Put every cleanup in a `finally`, a fixture's disposal or an `afterEach`,** never after the assertion, and restore
+- **Put every cleanup in a `finally`, a fixture's disposal or an `afterEach`,** never after the assertion. Restore
   whatever the test changed that outlives it: a culture, a static, an environment variable, a global, a mock, a file,
   the clipboard.
 - **Run every cleanup step even when one fails,** and report their failures together.
 - **Write a test's files into the project's `.sandbox`,** in a folder named for what made it and removed with the
   test.
 - **Pin what a test reads from the machine:** the culture, the time zone, the clock, line endings and paths.
-- **Shuffle the order a file's tests run in, on a seed the runner reports,** after changing what its tests share, so a
-  test that passes only after its neighbor fails, and the seed replays the order.
+- **Shuffle the order a file's tests run in, on a seed the runner reports,** after changing what its tests share. A
+  test that passes only after its neighbor then fails, and the seed replays the order.
 
 ### Assert what can tell the cases apart
 
@@ -183,16 +183,19 @@ sets out.
   as [A check made by hand becomes a tool](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#a-check-made-by-hand-becomes-a-tool)
   sets out. Keep a check that needs judgment in review.
 - **Run a script's step for real against a tree made for it.** Describing a run, as `-WhatIf` does, shows which steps
-  run, never what they do, and a step that quietly ran nothing looks exactly like a step that passed.
+  run, never what they do. A step that quietly ran nothing looks exactly like a step that passed.
 - **Give a build or task script a test case for each argument or step you add,** and refuse an argument a step would
   ignore.
-- **Write a script to run anywhere the project runs:** PowerShell 7 or the project's own runtime, a shebang, strict
-  mode, help a reader can ask for, `-WhatIf` for anything that changes state, its temporary folder in `.sandbox`
-  removed when it ends, and a generated file written with the line endings it's stored with.
+- **Write a script to run anywhere the project runs:**
+  - PowerShell 7 or the project's own runtime;
+  - a shebang, strict mode, and help a reader can ask for;
+  - `-WhatIf` for anything that changes state;
+  - its temporary folder in `.sandbox`, removed when it ends;
+  - a generated file written with the line endings it's stored with.
 
 ## In a browser
 
-- **Drive interactive verification in a visible browser,** slowly enough to follow, holding the final state on screen
+- **Drive interactive verification in a visible browser,** slowly enough to follow. Hold the final state on screen
   before closing, so whoever watches sees a check exercising the wrong page. The gate's own browser checks run
   headless.
 - **Walk a change to what a browser runs** once per change set, before it's pushed: the pages it touched.
