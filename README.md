@@ -371,8 +371,8 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<r
 2. **It signs the tag** in the project's clone and verifies the signature.
 3. **It pushes `main` and the tag in one atomic push,** so both land or neither does.
 
-- **It takes the commit the consumers tested,** in full, as `-Commit`. It refuses once `candidate` has moved off that
-  commit, so `dev` moves on meanwhile and the commit released is the one tested. It holds the release to the
+- **It takes the commit the consumers tested,** in full, as `-Commit`, so `dev` moves on meanwhile. It refuses once
+  `candidate` has moved off that commit, so the commit released is the one tested. It holds the release to the
   [checks](docs/releases.md#releasing-a-candidate): the candidate, the gate, the gate's record, the version and the
   changelog.
 - **It runs from a checkout of a released Dev-Workflows tag,** outside the project's clone, so what's being released
@@ -387,7 +387,7 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<r
   [Releases](docs/releases.md#long-term-patches) sets out.
 - **A standing permission can name it alone,** for an agent that releases at the maintainer's word: what the
   permission allows is what the command checks, not any push to `main`.
-- **An application's release ends in its deployment, which the command names and never runs.** Given the project's
+- **An application's release ends in its deployment,** which the command names and never runs. Given the project's
   deployment command with `-Deploy`, `{tag}` standing for the tag, it names that command for the tag once the release
   has landed.
 
@@ -696,14 +696,15 @@ or write, a commit GitHub didn't sign, and a branch the full workflow never ran 
 Dev-Workflows follows its own rules, and states here what they leave to a project:
 
 - **Its public contract** is these rules: what a project following a release does, and what the checks hold it to.
-  A change that leaves a project following the release before it out of compliance, or makes a check refuse what it
-  accepted, breaks the contract; a rule a project may take up is an addition; a rewording that changes no
-  obligation is a fix.
+  - A change breaks the contract where it leaves a project following the release before it out of compliance, or
+    makes a check refuse what it accepted.
+  - A rule a project may take up is an addition.
+  - A rewording that changes no obligation is a fix.
 - **Its compatibility** follows its version's [stage](docs/versions.md#stages). Until `1.0.0`, a preview can change
   what the one before it set. A project reads its own release's rules, skills and tooling, so a later release changes
-  nothing in it until it takes that release, when it needs something in it. What every project on a machine shares,
-  the machine rules and the run slots, stays compatible with every release a project on the machine follows, so a
-  machine installs the machine rules of the newest of them.
+  nothing in it until it takes that release, when it needs something in it. The machine rules and the run slots, which
+  every project on a machine shares, stay compatible with every release a project on the machine follows. A machine
+  therefore installs the machine rules of the newest of them.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in
@@ -712,16 +713,21 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   [`docs/features-status.md`](docs/features-status.md).
 - **Its designs** are in `docs/`, each as `<area>-design.md`, with its `<area>-implementation-plan.md` beside it
   while it's built.
-- **Its layout:** `modules/` holds the module, `actions/` each action with its script, `commands/` the commands,
-  `automation/` the automation's workflow templates and the watcher's and the taker's scripts, `rulesets/` the
-  rulesets' definitions, and `tests/` the cases of each.
-- **Its gate,** `./build.ps1`, checks that every link and anchor the documents give resolves, that every Mermaid diagram
-  they hold parses, and that `VERSION`, the changelog's newest entry and the module's manifest agree, and runs the cases
-  of the module's functions, the actions, the commands, the CI watcher and the SDK taker. A link into Dev-Workflows at
-  the release being made is checked as a relative one is, and the instructions link into Dev-Workflows at that release
-  alone, since they're read where they're installed. It's both its fast and its full gate. Its parts, `Documents`,
-  `Modules`, `Actions`, `Commands`, `Watcher` and `Taker`, each run alone with `-Part`, and `ci.yml` runs them all on
-  each occasion CI runs, through `checks.yml`: the nightly run only where `dev` moved since they last passed on it, and
-  with `dev`'s own `checks.yml`.
+- **Its layout:**
+  - `modules/` holds the module;
+  - `actions/` each action with its script;
+  - `commands/` the commands;
+  - `automation/` the automation's workflow templates and the watcher's and the taker's scripts;
+  - `rulesets/` the rulesets' definitions;
+  - `tests/` the cases of each.
+- **Its gate,** `./build.ps1`, is both its fast and its full gate. It checks that every link and anchor the documents
+  give resolves, that every Mermaid diagram they hold parses, and that `VERSION`, the changelog's newest entry and the
+  module's manifest agree. It runs the cases of the module's functions, the actions, the commands, the CI watcher and
+  the SDK taker.
+- **A link into Dev-Workflows at the release being made is checked as a relative one is.** The instructions link into
+  Dev-Workflows at that release alone, since they're read where they're installed.
+- **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher` and `Taker`, each run alone with
+  `-Part`. `ci.yml` runs them all on each occasion CI runs, through `checks.yml`. The nightly run runs them only where
+  `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
 - **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
   `actions/gate-record`, and `release.yml` runs the release check from the tagged commit.
