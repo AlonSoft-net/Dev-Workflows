@@ -46,11 +46,7 @@ rule that conflicts.
 
 ## Work outstanding
 
-- **A case for the release check's path for a long-term line's patch,** for `1.0.0-preview.26`. No project has cut a
-  long-term line yet, and nothing tests that path of the release check. The case shows three things:
-  - a valid patch on its line's branch passes without its commit on `main`;
-  - a full gate that passed on `candidate` alone doesn't satisfy it;
-  - a patch whose commit its line's branch doesn't hold is refused.
+None.
 
 ## Decisions open
 

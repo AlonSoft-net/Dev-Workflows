@@ -615,6 +615,94 @@ function global:gh {
         }
     }
 
+    'the release check holds a long-term line''s patch to its line''s branch and to the full gate run on a push there' = {
+        $repository = New-TestRepository -Name 'release-line'
+        $clone = $repository.Clone
+        $release = {
+            param([string] $Version, [string] $Message)
+            [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "$Version`n")
+            [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``$Version```n`n*December 5, 2026*`n`n- A change.`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'VERSION', 'CHANGELOG.md'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', $Message
+            Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        }
+
+        # 1.2.0 is released from main, and main moves on. The line's branch, release/1.2, takes the patch 1.2.1 from
+        # 1.2.0, and 1.2.2 is tagged on a commit the line's branch doesn't hold.
+        $null = & $release '1.2.0' 'chore: release 1.2.0'
+        $null = Invoke-TestGit -Path $clone -Arguments 'tag', '-a', 'v1.2.0', '-m', 'sample 1.2.0'
+        $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'release/1.2'
+        $null = New-TestCommit -Path $clone -Name 'next'
+        $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', 'release/1.2'
+        $patch = & $release '1.2.1' 'fix: release 1.2.1'
+        $null = Invoke-TestGit -Path $clone -Arguments 'tag', '-a', 'v1.2.1', '-m', 'sample 1.2.1'
+        $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'elsewhere'
+        $stray = & $release '1.2.2' 'fix: release 1.2.2'
+        $null = Invoke-TestGit -Path $clone -Arguments 'tag', '-a', 'v1.2.2', '-m', 'sample 1.2.2'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:main', 'release/1.2', 'refs/tags/v1.2.0', 'refs/tags/v1.2.1', 'refs/tags/v1.2.2'
+        $script = Join-Path $root 'actions' 'release-check' 'Test-Release.ps1'
+
+        # GitHub, as a PowerShell of its own reads it: each tag's signature verified, the releases 1.2.0 and 1.2.1, and
+        # the full gate passed on a push of CHECK_BRANCH at CHECK_COMMIT, keeping a record of CHECK_COMMIT at
+        # CHECK_VERSION.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $path = "$($args[1])"
+    if ($path -like '*/git/tags/*') { '{"verification":{"verified":true,"reason":"valid"}}'; return }
+    if ($path -like '*/git/matching-refs/tags*') { 'refs/tags/v1.2.0'; 'refs/tags/v1.2.1'; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like "*branch=$([uri]::EscapeDataString($env:CHECK_BRANCH))&*" -and $path -like "*head_sha=$env:CHECK_COMMIT*") { '{"workflow_runs":[{"id":32,"head_sha":"' + $env:CHECK_COMMIT + '","status":"completed","conclusion":"success"}]}'; return }
+    if ($path -like '*/actions/runs/32/artifacts?name=gate-record*') { '{"artifacts":[{"name":"gate-record","expired":false}]}'; return }
+    if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+        $directory = $args[$args.IndexOf('--dir') + 1]
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'gate-record.json'), '{ "commit": "' + $env:CHECK_COMMIT + '", "version": "' + $env:CHECK_VERSION + '", "packages": [] }')
+        return
+    }
+    '{"workflow_runs":[]}'
+}
+'@
+        # The workflow checks the repository out at the tag's commit, and the check reads it there.
+        $check = {
+            param([string] $Tag)
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '--detach', $Tag
+            (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$script' -Repository sample-org/sample -Tag $Tag -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'; exit `$LASTEXITCODE" 2>&1) -join "`n"
+        }
+        $saved = @{ CHECK_BRANCH = $env:CHECK_BRANCH; CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_VERSION = $env:CHECK_VERSION; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
+        $env:GITHUB_OUTPUT = $null
+        $env:GITHUB_STEP_SUMMARY = $null
+        $env:RUNNER_TEMP = Join-Path $repository.Directory 'runner'
+        $null = New-Item -ItemType Directory -Path $env:RUNNER_TEMP
+
+        try {
+            $null = git -C $repository.Remote merge-base --is-ancestor $patch main 2>&1
+            if ($LASTEXITCODE -ne 1) { "main holds the patch $patch, or git couldn't tell, so the case doesn't show a patch off main" }
+
+            $env:CHECK_COMMIT = $patch
+            $env:CHECK_VERSION = '1.2.1'
+            $env:CHECK_BRANCH = 'release/1.2'
+            $held = & $check 'v1.2.1'
+            if ($LASTEXITCODE -ne 0) { "a patch its line's branch holds, gated there, wasn't held: $held" }
+            if ($held -notmatch "holds\s+Commit\s+$patch, on release/1\.2, a patch that follows every release of its line") { "the patch wasn't held to its line: $held" }
+            if ($held -notmatch "holds\s+Gate\s+ci\.yml passed on $patch, in run 32") { "the patch wasn't held to the gate run on its line's branch: $held" }
+
+            $env:CHECK_BRANCH = 'candidate'
+            $onCandidate = & $check 'v1.2.1'
+            if ($LASTEXITCODE -eq 0 -or $onCandidate -notmatch "FAILS\s+Gate\s+ci\.yml hasn't passed on a push to release/1\.2 for $patch") { "a gate run on candidate stood in for one on the line's branch: $onCandidate" }
+
+            $env:CHECK_COMMIT = $stray
+            $env:CHECK_VERSION = '1.2.2'
+            $env:CHECK_BRANCH = 'release/1.2'
+            $offLine = & $check 'v1.2.2'
+            if ($LASTEXITCODE -eq 0 -or $offLine -notmatch "FAILS\s+Commit\s+main's history doesn't hold $stray") { "a patch its line's branch doesn't hold wasn't refused: $offLine" }
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+    }
+
     'a release''s packages are attached to its GitHub release with their digests once, and a later run takes the attached files rather than the gate run''s' = {
         $directory = Join-Path $scratch 'release-packages'
         $gate = Join-Path $directory 'gate'
