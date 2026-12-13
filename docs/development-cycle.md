@@ -126,7 +126,7 @@ How to read the diagrams:
 | --- | --- | --- |
 | Sessions and agents | Make each change, check it, review it, land it on `dev`, write each decision into the decision record, and carry a release the maintainer started to its end | [Agents](agents.md), [Verification](verification.md), [Records](records.md), [Permissions](permissions.md#on-its-own) |
 | The maintainer | Plans each release and decides when it's cut and released. Reviews the work: each task before it starts, each design before it's built, each decision the work raises, the browser walk, each task's report with its review and its decisions, a pre-test that needs a decision, each deployment past the stand-in, any change's code when they choose, and what a release carries before it's cut. Approves what else waits for their word: a version, a ruleset or a setting, anything sent outside | [Permissions](permissions.md#after-asking-the-maintainer), [Releases](releases.md), [Records](records.md), [Reporting](reporting.md) |
-| CI | Runs on four occasions alone: the integration branch, a candidate, the nightly run where `dev` moved, and a dispatch | [What CI runs, and when](verification.md#what-ci-runs-and-when) |
+| CI | Runs on four occasions alone: the integration branch, a push to `candidate` or to a long-term line's branch, the nightly run where `dev` moved, and a dispatch | [What CI runs, and when](verification.md#what-ci-runs-and-when) |
 | Consumers | Ask for a change, pre-test the candidate that carries it, and take a release when they need one | [Requests](requests.md) |
 | The automation | Keeps each project's settings in step, takes .NET SDK patches, and watches CI between sessions | [The automation](../README.md#the-automation) |
 
@@ -136,7 +136,7 @@ How to read the diagrams:
   - its `CLAUDE.md` names the release;
   - the release's project rules and skills are installed in it;
   - its workflows pin the release's actions by commit SHA;
-  - its `dev-workflows.json` states the automation's jobs it takes.
+  - its [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson) states the automation's jobs it takes.
 - **A session starts from its rules:** the machine rules, and its project's rules and skills, as
   [The rules and the instructions](agents.md#the-rules-and-the-instructions) sets out.
 - **As it starts, a session reads the project's latest CI runs and checks the CI watcher.** It reports a failure at
@@ -150,9 +150,9 @@ How to read the diagrams:
 - **A session starts a change once the maintainer has approved its task.** It commits the change on its own once the
   checks pass and it has reviewed the diff, as [On its own](permissions.md#on-its-own) sets out.
 - **An area that needs a design is built only from a design the maintainer approved,** as
-  [The documents](records.md#the-documents) sets out. A change needs a design where it adds an area, a part of the
-  project with concepts of its own, or changes how an area is built. The design is written into its design document
-  before the first change that builds it, and its approval into the decision record.
+  [The documents](records.md#the-documents) sets out. A change needs a design where it adds a new area, which is a
+  part of the project with concepts of its own, or changes how an area is built. The design is written into its design
+  document before the first change that builds it, and its approval into the decision record.
 - **Each decision a later session must keep is written into the decision record,** as
   [What outlives a session](records.md#what-outlives-a-session) sets out.
   - A decision the maintainer has to take goes to them with a recommendation.
@@ -163,7 +163,7 @@ How to read the diagrams:
   [Landing work](branches.md#landing-work) sets out.
 - **A change is checked in seconds while it's made,** by the narrowest check that can show it wrong, as
   [The inner loop](verification.md#the-inner-loop) sets out.
-- **A fix is proven by its probe,** which fails before the fix and passes after it, as
+- **A fix is proven by a probe** that fails before the fix and passes after it, as
   [A fix runs in minutes](verification.md#a-fix-runs-in-minutes) sets out.
 - **Each commit has one purpose,** as [Commits](commits.md) sets out. It's signed and made by pathspec, with a
   Conventional Commit message. It carries the documents and the changelog line the change calls for.
@@ -188,7 +188,7 @@ How to read the diagrams:
   sets out.
 - **The session ends its task with a report the maintainer reads,** as
   [When a task ends](reporting.md#when-a-task-ends) sets out. The report gives what changed, its commits, what the
-  checks said, what the review found, each decision recorded, and what's open, each with a recommendation. The
+  checks said, what the review found, each decision it recorded, and what's open, each with a recommendation. The
   maintainer's answer to what's open becomes the next task.
 - **The nightly run checks `dev` where it moved,** and publishes the daily build where the project makes one, as
   [The nightly run](verification.md#the-nightly-run) sets out.
@@ -201,9 +201,9 @@ How to read the diagrams:
   unless a decision or an exception needs the maintainer.
 - **The maintainer reads what the release carries before cutting it:** its changelog entry and the changes behind
   it, as [When a release is cut](releases.md#when-a-release-is-cut) sets out.
-- **The release's version and its changelog entry are set on `dev`.** The candidate command dates the entry, and
-  moves `dev` and `candidate` to that commit in one push, as [The candidate command](../README.md#the-candidate-command)
-  sets out.
+- **The release's version and its changelog entry are set on `dev`.** The candidate command dates the entry in
+  a commit of its own on `dev`, and moves `dev` and `candidate` to that commit in one push, as
+  [The candidate command](../README.md#the-candidate-command) sets out.
 - **The full gate runs on the candidate's exact commit,** and records the commit, the version and each package's
   digest, as [Releasing a candidate](releases.md#releasing-a-candidate) sets out.
 
@@ -252,7 +252,7 @@ How to read the diagrams:
 
 - **The rulesets hold the branches,** as [Landing work](branches.md#landing-work) sets out, and
   [the rulesets command](../README.md#the-rulesets-command) checks and applies them. `dev`, `candidate` and `main` only
-  fast-forward, signed and linear, and only the maintainer moves `main`.
+  fast-forward, signed and linear. `main` moves only through the release command, at the maintainer's word.
 - **Heavy runs share the machine's two run slots,** across every project on it, as
   [The machine's budget](agents.md#the-machines-budget) sets out.
 - **The automation sync command keeps each project's settings in step** with its `dev-workflows.json`, daily, as
