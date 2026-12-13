@@ -16,8 +16,8 @@ to it.
 ## How it fits together
 
 A release of Dev-Workflows carries the rules, the instructions and the tooling, and each project pins one release.
-Each AI session reads the machine rules and its project's rules and skills. The tooling's checks run on the machine
-and in CI:
+A session reads the machine rules, and in a project, that project's rules and skills. The tooling's checks run
+on the machine and in CI:
 
 ```mermaid
 flowchart TD
@@ -26,15 +26,15 @@ flowchart TD
     release -->|"pinned by"| project["A project"]
     maintainer -->|"approves the work"| project
     project -.->|"tests a candidate, asks for changes"| release
-    project --> projectRules["The project's rules and skills"]
-    machineRules --> session["Each AI session"]
+    project -->|"installs from its release"| projectRules["The project's rules and skills"]
+    machineRules --> session["A session"]
     projectRules --> session
     session -->|"on the machine"| checks["The tooling's checks"]
     project -->|"in CI"| checks
 ```
 
-The maintainer approves the work and starts each release. The projects that take releases test a candidate and ask
-for changes, which feed the next release.
+The maintainer approves the work and starts each release. Known consumers pre-test a candidate that changes what
+they use, and ask for the changes they need, which a later release answers.
 
 ## The guiding principle
 
@@ -88,7 +88,7 @@ consumers' tests again. Failed publication retries the same tag.
 | [Releases](docs/releases.md) | When a release is cut, and how a candidate becomes one: the release command, the tag, the checks before each step, publication or deployment, and the release record |
 | [Environments](docs/environments.md) | For an application: the environments its releases climb, how a release is deployed, and its secrets, migrations, flags, lagging clients and watching |
 | [Commits](docs/commits.md) | What a commit holds, how it's made, and how its message is written |
-| [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers of checks and their budgets, review before a change lands, what a run depends on beyond the code, and watching CI |
+| [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, how a change is reviewed before it lands, what a run depends on beyond the code, and how CI is watched |
 | [Packages](docs/packages.md) | What a package holds, how it declares its dependencies and metadata, how it's verified and how consumers receive it, on npm and on NuGet |
 | [Agents](docs/agents.md) | How several agents work on a project at once: the shared work done once, each agent's part, the machine's budget, and how their work lands |
 | [Records](docs/records.md) | What a project keeps that outlives a session, the documents it writes, and the standard they're written to |
@@ -214,7 +214,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.26/modules/Dev-Workflows.psd1
 | `Start-VisibleRun` | Runs a long command in a window of its own, titled with what it is, showing its output as it comes, and keeps the output in a log |
 | `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends |
 | `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
-| `Test-DocumentLink` | Checks the links of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
+| `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
@@ -225,10 +225,11 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.26/modules/Dev-Workflows.psd1
   with `.exit` added. The code is the first of these that applies:
   1. the code the command exits with;
   2. a native command's or a script's, where that isn't 0, inside `Invoke-HeavyRun` too;
-  3. 1, where its last statement failed.
-- **`Test-DocumentLink` checks each kind of link:** each relative link names a file that exists, and each anchor a
-  heading or an id its document holds. Each link into the repository resolves: at a release or a branch as the commit
-  checked holds it, and at a tag or a commit as the repository's history holds it.
+  3. 1, where its last statement failed;
+  4. otherwise 0.
+- **`Test-DocumentLink` checks relative links, anchors and links into the repository:** each relative link names a
+  file that exists, and each anchor a heading or an id its document holds. Each link into the repository resolves: at
+  a release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it.
 - **`Test-DocumentDiagram` uses Mermaid's own parser,** at the versions the lock in `modules/mermaid` pins. It names
   each diagram that doesn't parse by its document, the line of its error and Mermaid's message. The parser runs on
   Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later. npm installs it into the root's `.sandbox/tools`,
@@ -273,7 +274,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
 | [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it) |
-| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out | Checks that every Markdown document's links and anchors resolve, and that each Mermaid diagram the documents hold parses |
+| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links, anchors and links into the repository resolve, and that each Mermaid diagram the documents hold parses |
 | [`actions/daily-build`](actions/daily-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [daily build](docs/versions.md#daily), `X.Y.Z-daily.YYYYMMDD.N`, and publishes it to the owner's GitHub feed alone |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it |
 | [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, once the SDK is installed and before the locked restore | Restores out of locked mode, evaluating every package afresh, and fails the run where the restore moves a lock file the repository tracks |
@@ -294,10 +295,9 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   into the repository.
   - In a git working tree, it reads the documents git doesn't ignore: each one git tracks, and each untracked one it
     doesn't ignore. It fails a root that holds none.
-  - A link into the repository resolves at the release given or at a branch it names, `main` by default, as the commit
-    checked holds it. A link at a tag or a commit resolves as the repository's history holds it.
-  - Where a document links into the repository at a tag or a commit, the job checks out the repository's history
-    too, as `fetch-depth: 0` checks it out.
+  - A link into the repository at the tag given as `release`, or at a branch `branches` names (`main` by default),
+    resolves as a relative link does, in the commit checked. A link at any other ref, such as a tag or a commit,
+    resolves as the repository's history holds it.
   - A document in a folder it names as pinned links at that release alone.
   - Each Mermaid diagram parses by Mermaid's own parser, at the version Dev-Workflows pins. The runner's Node.js runs
     the parser: 20.19 or later in 20, 22.13 or later in 22, or 24 or later. The parser is installed only where a
@@ -312,8 +312,8 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   [SDK taker](#the-sdk-taker). It restores each project or solution it's given as `restore`, the checkout's root by
   default.
   - Each restore runs in the folder of what it restores, so the `global.json` nearest above that folder chooses the
-    SDK. On the taker's branch, `integration/sdk-<version>`, that's the patch the branch takes, where the version is a
-    released SDK's such as `11.0.101`. On any other branch, it's the pin the job installs.
+    SDK. On the taker's branch, `integration/sdk-<version>` with a released SDK's version such as `11.0.101`, that's the
+    patch the branch takes. On any other branch, it's the pin the job installs.
   - The checkout is the workspace's root, or the folder it's given as `path`, as `actions/checkout` takes it, where
     the workflow checks the repository out below the root.
   - Where the restore moves a lock file the repository tracks, the action keeps the moved lock files as the artifact
@@ -410,8 +410,9 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 | Release tag creation | The admins alone create a release tag, `v*` |
 | Release tags | A release tag never moves and is never deleted, by anyone |
 
-- **The check names are the project's own,** as its workflows report them, given as `-GateCheck`. An earlier
-  release's definitions also take `-PromotionCheck`, since their Promotion ruleset requires the promotion check.
+- **The check names are the project's own,** as its workflows report them, given as `-GateCheck`. For an
+  earlier release's definitions, whose Promotion ruleset requires the promotion check, the command also takes
+  `-PromotionCheck`.
 - **The definitions are the checkout's own,** in its `rulesets/`, or those in the folder `-DefinitionsDirectory`
   names, such as another release's `rulesets/`.
 - **It compares first:** each ruleset holds, is missing or differs, with each difference named. A ruleset the
@@ -424,8 +425,8 @@ pwsh -NoProfile -File <checkout>/commands/Set-Rulesets.ps1 -Repository <owner>/<
 - **With `-Apply`, it creates each ruleset that's missing** and updates each of the repository's own that differs.
   `-WhatIf` describes that. It never deletes a ruleset, and leaves an organization's rulesets to the organization's
   settings.
-- **An App an organization's ruleset lets through, which the definitions don't name,** such as the SDK taker's, is
-  named in the command's result rather than counted as a difference. An organization's ruleset serves every
+- **An App an organization's ruleset lets through that the definitions don't name,** such as the SDK taker's, is
+  named in the command's result rather than counted as a difference, since an organization's ruleset serves every
   repository it covers.
 - **The admins** are the organization's, or the repository's own where a user owns it.
 - **The SDK taker's App, given by its ID as `-TakerApp`,** also bypasses Pull requests, where the project takes its
@@ -525,7 +526,7 @@ Each run:
      from that release's checkout in the [Dev-Workflows home](#the-dev-workflows-home), or in the folder
      `-DevWorkflowsHome` names.
    - A repository that records no release is held to the checkout's own definitions.
-   - One whose release isn't installed on the machine is left as it is, and named.
+   - One whose release isn't installed on the machine is left as it is, named, and fails the run.
 5. **Keeps the automation repository:**
    - its workflows are the templates in [`automation/workflows`](automation/workflows) of the Dev-Workflows commit
      they pin, read from GitHub at that commit;
@@ -614,8 +615,8 @@ released versions fail the repository's take, since the one to move can't be tol
    `Complete-IntegrationBranch` lands an integration branch. Where `dev` moved meanwhile, the commit is made again on
    `dev`'s tip once a restore of that tip has run, and the run repeats.
 
-- **Any other run that doesn't pass leaves `dev` and the branch as they are,** and the
-  [CI watcher](#the-ci-watcher) reports it in the project's repository.
+- **Where a completed run didn't pass and `dev` hasn't moved,** the taker leaves `dev` and the branch as they are, and
+  the [CI watcher](#the-ci-watcher) reports the run in the project's repository.
 - **A restore that fails holds its take until the next day's run.** A restore that moves anything but lock files `dev`
   holds, at the same paths, fails the take.
 - **A branch of that name whose commit the taker didn't make is a take by hand,** which the taker leaves alone. The
@@ -623,7 +624,7 @@ released versions fail the repository's take, since the one to move can't be tol
 - **It waits up to 90 minutes for a run,** and its next run reads one still going.
 - **A pin of a preview SDK is left as it is,** since moving from a preview is a take of its own.
 
-A project takes its patches this way once:
+A project takes its patches this way once all of these hold:
 
 - **Its [`dev-workflows.json`](#a-projects-dev-workflowsjson) on `dev` turns `sdkTaker` on,** which opts it in.
 - **Its `global.json` pins an exact SDK version,** at the root or in a folder below it. Its `rollForward` is the
@@ -645,7 +646,7 @@ A project takes its patches this way once:
 - **Its lock files are as a restore that evaluates every package afresh writes them with the pinned SDK,** which
   `actions/sdk-locks` holds on every branch. The taker's commit then carries only what the patch moves.
   - A commit that changes a version the lock files record restores with `dotnet restore --force-evaluate` and carries
-    the lock files it moves. A locked restore accepts a lock file a version change left behind, such as a
+    the lock files it moves, since a locked restore accepts a lock file a version change left behind, such as a
     project-reference line naming the project's old version.
   - On a machine with a newer patch of the band than the pin, where `rollForward` lets it build, the restore with
     `--force-evaluate` writes the newer patch's lock files. There, the project takes the lock files from the artifact
@@ -686,10 +687,10 @@ their work on through the run's artifacts:
 
 - one that reads the repositories with a token that only reads;
 - one that restores with no token;
-- one that writes with a token that runs no project code.
+- one that writes with a token, and runs no project code.
 
-Its log masks every repository's name before it prints anything, and prints counts alone. A repository it can't read
-or write, a commit GitHub didn't sign, and a branch the full workflow never ran on each fail its owner's job.
+The taker's log masks every repository's name before it prints anything, and prints counts alone. A repository it can't
+read or write, a commit GitHub didn't sign, and a branch the full workflow never ran on each fail its owner's job.
 
 ## Dev-Workflows' releases
 
@@ -702,9 +703,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - A rewording that changes no obligation is a fix.
 - **Its compatibility** follows its version's [stage](docs/versions.md#stages). Until `1.0.0`, a preview can change
   what the one before it set. A project reads its own release's rules, skills and tooling, so a later release changes
-  nothing in it until it takes that release, when it needs something in it. The machine rules and the run slots, which
-  every project on a machine shares, stay compatible with every release a project on the machine follows. A machine
-  therefore installs the machine rules of the newest of them.
+  nothing in it until it takes that release, when it needs something in it. What every project on a machine shares, the
+  machine rules, the run slots and what the automation asks of a project, stays compatible with every release a
+  project on the machine follows. A machine therefore installs the machine rules of the newest of them.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in
