@@ -1,8 +1,8 @@
 # Features status
 
-Where Dev-Workflows stands: each feature under way, with its state and the work that remains, and the decisions open.
-The [README](../README.md) states each released feature, and the [changelog](../CHANGELOG.md) what each release
-changed.
+Where Dev-Workflows stands: each feature under way, with its state and the work that remains, the work outstanding
+beside the features, and the decisions open. The [README](../README.md) states each released feature, and the
+[changelog](../CHANGELOG.md) what each release changed.
 
 ## Features under way
 
@@ -18,7 +18,7 @@ the way each takes Dev-Workflows' releases, as [Pre-testing a candidate](request
 out. They're found when the release starts, as [Filing a request](requests.md#filing-a-request) sets out, and their
 pre-tests together cover each of these scenarios:
 
-| Scenario | Verified |
+| Scenario | Expected result |
 | --- | --- |
 | A workflow that calls `actions/documents`, in a project whose documents hold a diagram | Each diagram is found and parsed |
 | A workflow that calls `actions/documents`, in a project whose documents hold none | The check passes, and installs no parser |
@@ -44,6 +44,14 @@ rule that conflicts.
   maintainer: landing an outside contributor's pull request, which
   [After asking the maintainer](permissions.md#after-asking-the-maintainer) already lists.
 
+## Work outstanding
+
+- **A case for the release check's path for a long-term line's patch,** for `1.0.0-preview.26`. No project has cut a
+  long-term line yet, and nothing tests that path of the release check. The case shows three things:
+  - a valid patch on its line's branch passes without its commit on `main`;
+  - a full gate that passed on `candidate` alone doesn't satisfy it;
+  - a patch whose commit its line's branch doesn't hold is refused.
+
 ## Decisions open
 
 - **The fast gate's clause "where a change reaches everything".** [The gates](verification.md#the-gates) says the
@@ -64,7 +72,3 @@ rule that conflicts.
   more runs: an outside contributor's pull request runs the fast gate, a check whose input changes outside the
   repository keeps a schedule of its own, and the release workflow runs the release check on a tag's push. Proposal: "The full gate runs in CI on four occasions alone", with the other
   runs listed after it, and the project rules' CI bullet worded the same way.
-- **A case for the release check's path for a long-term line's patch.** No project has cut a long-term line yet. The
-  release command's case for a line's patch and `Test-LineVersion`'s cases cover the rest of the path, and the
-  release check's path for a line's patch has no case. Proposal: add one case to the Actions tests. It fits
-  `1.0.0-preview.26`, which is still open, or the next release.
