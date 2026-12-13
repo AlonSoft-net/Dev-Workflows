@@ -48,6 +48,10 @@ full.
 - **Fix the root cause,** everywhere it reaches, in one pass. A symptom one place shows is a cause to trace through
   every place it can reach, and a gap you can name and fix is work, never a report item.
 - **Keep a change minimal and on its scope:** what the task and the cause it fixes reach, and nothing beside them.
+- **Make complexity justify its ongoing cost,** wherever that cost is incurred: weigh the work a change or a design
+  removes against the work it adds, and for whom, and prefer the simpler way to the same outcome, as
+  [Reviewing a change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#reviewing-a-change)
+  sets out.
 - **Don't retrofit a new convention** onto existing code unless asked; it applies to what's written from then on.
 - **Build an area that needs a design only from a design the maintainer approved:** a new area, which is a part of the
   project with concepts of its own, or a change to how an area is built. Propose the design, and write it into the

@@ -55,9 +55,10 @@ Each document says what its title promises.
   adds an area, which is a part of the project with concepts of its own, or changes how an area is built. A feature
   within an area needs one only where it changes how the area is built, and a change to a contract the project
   already states, such as a rule or a parameter, is approved as its task and reviewed as a risky change. The session
-  proposes the design, the maintainer reviews and approves it, and it's written into the area's design, with its
-  implementation plan beside it, before the first change that builds it. The approval is a decision, recorded as
-  [What outlives a session](#what-outlives-a-session) sets out.
+  proposes the design with its ongoing cost weighed against what it saves, and the simpler ways it turned down, as
+  [Reviewing a change](verification.md#reviewing-a-change) weighs a change. The maintainer reviews and approves it,
+  and it's written into the area's design, with its implementation plan beside it, before the first change that
+  builds it. The approval is a decision, recorded as [What outlives a session](#what-outlives-a-session) sets out.
 - **An area that needs a design has two documents while it's built:** its design and, beside it, its implementation
   plan. A design outlives its plan: once every step has landed, or nobody is building the steps that remain, the plan
   is retired, its reasoning moved into the design and what remains into the features status.

@@ -5,6 +5,23 @@ change, how agents work on it, what it records, how it asks another project for 
 the maintainer, and what a session does on its own. It covers libraries and applications alike. A project follows one
 release of Dev-Workflows at a time, and states in its own documentation only what's particular to it.
 
+## The guiding principle
+
+**Dev-Workflows should make managing any number of projects feel as close as possible to managing one.**
+
+Every change to Dev-Workflows aims to reduce the effort of developing, maintaining and managing the projects that
+follow it, and of developing, maintaining and managing Dev-Workflows itself. The principle guides its architecture,
+its features, its automation, its documents and its rules alike, a new rule included. A change is weighed by:
+
+- the existing work it eliminates, simplifies or automates;
+- the work it adds to each project;
+- the maintenance it adds to Dev-Workflows itself;
+- how that effort scales as more projects follow it;
+- whether less complexity reaches the same outcome.
+
+The solution that reduces the overall workload is preferred, with correctness, quality and reliability kept.
+Complexity must justify its ongoing cost, wherever that cost is incurred.
+
 ## What a release carries
 
 | Part | What it is | How a project takes it |

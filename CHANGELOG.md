@@ -7,6 +7,11 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Dev-Workflows has a guiding principle: it should make managing any number of projects feel as close as possible to
+  managing one, and complexity must justify its ongoing cost, wherever that cost is incurred, as
+  [The guiding principle](README.md#the-guiding-principle) sets out. A design and a review weigh what a change costs
+  to keep against what it saves, and prefer the simpler way to the same outcome, as
+  [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
 - A decision that changes is superseded, never rewritten: its entry stays, marked superseded and linked to the entry
   that replaces it, which says why the earlier decision no longer holds. The maintainer's review of an entry is
   recorded on it, beside who took the decision, never in its place, with any condition or correction the review adds,

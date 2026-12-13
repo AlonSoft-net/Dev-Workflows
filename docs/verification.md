@@ -150,6 +150,11 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   the change's diff, its task as the maintainer approved it, the project's rules, the documents the change touches
   and the decisions recorded for the area, and never the session's reasoning or the conclusion it expects, so its
   reading isn't anchored on the session's.
+- **Each reader weighs what the change costs to keep against what it saves:** the work it removes, simplifies or
+  automates, the work it adds and for whom, how that work grows as the project does, and whether less complexity
+  reaches the same outcome. Complexity must justify its ongoing cost, wherever that cost is incurred, with
+  correctness, quality and reliability kept. For a change to Dev-Workflows itself,
+  [the guiding principle](../README.md#the-guiding-principle) names whose work it weighs.
 - **The session fixes what holds up of the reviewer's findings,** and checks each fix as any change. A finding it
   disputes goes to the maintainer with its reasoning, and the maintainer decides it. An answer a later session must
   keep goes into the decision record, as [Records](records.md#what-outlives-a-session) sets out.

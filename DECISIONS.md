@@ -6,6 +6,22 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Dev-Workflows makes managing any number of projects feel as close as possible to managing one
+
+*December 13, 2026, by the maintainer*
+
+- **Decided:** this is Dev-Workflows' guiding principle. Every change to it, its architecture, features, automation,
+  documents and rules, a new rule included, is weighed by the work it removes against the work it adds, for each
+  project and for Dev-Workflows itself, and by how that effort scales as more projects follow it. Complexity must
+  justify its ongoing cost, wherever that cost is incurred. A design and a review in any project weigh a change the
+  same way, as [The guiding principle](README.md#the-guiding-principle) and
+  [Reviewing a change](docs/verification.md#reviewing-a-change) set out.
+- **Why:** Dev-Workflows serves a growing set of projects, each with its own cycle, dependencies, releases and
+  maintenance. Its value is that switching between them, verifying them and releasing them take less attention, and
+  a problem found in one improves every other. Each rule, document or verification step it adds is work every
+  project and Dev-Workflows carry from then on, so one that adds more than it removes works against its purpose.
+- **Turned down:** weighing a change to Dev-Workflows by its correctness alone.
+
 ## A release is ready once its planned work lands, and the maintainer starts it
 
 *December 13, 2026, by the maintainer*
