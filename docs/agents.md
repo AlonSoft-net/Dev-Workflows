@@ -35,7 +35,7 @@ for the [machine's two run slots](#the-machines-budget).
   | A feature | Direct, medium or high effort |
   | Architecture, security | High effort |
   | Large independent features | Up to two agents in parallel |
-  | A complex independent review | A dedicated reviewer, where justified |
+  | A risky change's review | An independent reviewer, as [Reviewing a change](verification.md#reviewing-a-change) sets out |
 
 - **A session reads what the task needs:** the documents and code it touches, and every rule the project makes
   mandatory, never a whole document set to be safe.

@@ -14,6 +14,10 @@ is cut, and reads *Unreleased* until then.
 - An area that needs a design, a new area, a change to a public contract or to how an area is built, is built only
   from a design the maintainer approved, written into its design document before the first change that builds it, as
   [The documents](docs/records.md#the-documents) sets out.
+- A change is reviewed before it lands, once its checks pass: the session reviews its own diff before each commit,
+  and a risky change also gets an independent reviewer that sees only the diff, the task, the rules and the recorded
+  decisions. The task's report names what the review found, as
+  [Reviewing a change](docs/verification.md#reviewing-a-change) sets out, and `dev-workflows-verifying` says how.
 
 ## `1.0.0-preview.24`
 

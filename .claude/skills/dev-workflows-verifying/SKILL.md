@@ -1,13 +1,14 @@
 ---
 name: dev-workflows-verifying
-description: How to verify a change so a failure means a bug or a change and nothing else. Choosing what a change runs (the inner loop, its affected set, the integration run, the full gate) and in what order; running it on a snapshot, in a visible window, through a run slot, on a machine checked first; writing tests that wait on signals rather than the clock, force a race, pin what they read from the machine and leave nothing behind; isolating a failure in a small probe; proving a fix, or a check, by the failure it removes; and measuring a change made for speed or memory in paired runs. Use when building, testing, writing or changing a test or a build script, running a gate, checking a change in a browser, hunting a failure, or measuring a change made for speed or memory.
+description: How to verify a change so a failure means a bug or a change and nothing else. Choosing what a change runs (the inner loop, its affected set, the integration run, the full gate) and in what order; running it on a snapshot, in a visible window, through a run slot, on a machine checked first; reviewing a change before it lands, your own diff always and an independent reviewer for a risky change; writing tests that wait on signals rather than the clock, force a race, pin what they read from the machine and leave nothing behind; isolating a failure in a small probe; proving a fix, or a check, by the failure it removes; and measuring a change made for speed or memory in paired runs. Use when building, testing, writing or changing a test or a build script, reviewing a change before it lands, running a gate, checking a change in a browser, hunting a failure, or measuring a change made for speed or memory.
 ---
 
 # Verifying
 
 [Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/verification.md) sets out the
-rules: determinism, the four tiers and their budgets, platforms, resources, the machine, the browser walk and watching
-CI. This skill says how to keep them. The project's own documentation names its gates and the commands that run them.
+rules: determinism, the four tiers and their budgets, reviewing a change, platforms, resources, the machine, the
+browser walk and watching CI. This skill says how to keep them. The project's own documentation names its gates and
+the commands that run them.
 
 ## What a change runs
 
@@ -34,6 +35,29 @@ CI. This skill says how to keep them. The project's own documentation names its 
 - **Cut a workflow's minutes from their measure:** read its billable minutes for each run, job and trigger, make a run
   cheaper through caching and less repeated setup before making it check less, and never weaken a check only to save
   minutes.
+
+## Reviewing a change
+
+[Reviewing a change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/verification.md#reviewing-a-change)
+sets out who reads a change before it lands. This is how.
+
+- **Read your own diff before each commit,** staged, `git diff --cached`, as a reader would, and fix what it finds:
+  - Does it do what the task asked, and nothing beside it?
+  - Does each fix have the probe that fails before it and passes after it?
+  - Do its tests wait on signals, force their races, pin what they read and leave nothing behind?
+  - Does each name say what its thing is, and does each concept keep one name?
+  - Does it carry the documents, the changelog line and the status it makes false?
+- **Start an independent reviewer for a risky change** once its checks pass, before it lands, and brief it with:
+  - the diff, as a range of commits or a patch file in `.sandbox`;
+  - the task as the maintainer approved it;
+  - the project's rules and the documents the change touches, by path;
+  - the decisions recorded for the area;
+  - the report it hands back: each finding with its file and line, what's wrong, and the case that shows it.
+
+  Never give it your reasoning, the fix you expect, or which findings you'd accept.
+- **Weigh each finding against the code,** fix what holds up, check each fix as any change, and take a finding you
+  dispute to the maintainer with your reasoning.
+- **Name the review in the task's report:** who reviewed, what they found, and what was done about each finding.
 
 ## A fix in minutes
 

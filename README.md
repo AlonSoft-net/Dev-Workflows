@@ -40,7 +40,7 @@ consumers' tests again. Failed publication retries the same tag.
 | [Releases](docs/releases.md) | When a release is cut, and how a candidate becomes one: the release command, the tag, the checks before each step, publication or deployment, and the release record |
 | [Environments](docs/environments.md) | For an application: the environments its releases climb, how a release is deployed, and its secrets, migrations, flags, lagging clients and watching |
 | [Commits](docs/commits.md) | What a commit holds, how it's made, and how its message is written |
-| [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, what a run depends on beyond the code, and how CI is watched |
+| [Verification](docs/verification.md) | What makes a check's failure mean a bug, the tiers a change is checked in and their budgets, how a change is reviewed before it lands, what a run depends on beyond the code, and how CI is watched |
 | [Packages](docs/packages.md) | What a package holds, how it declares its dependencies and metadata, how it's verified and how consumers receive it, on npm and on NuGet |
 | [Agents](docs/agents.md) | How several agents work on a project at once: the shared work done once, each agent's part, the machine's budget, and how their work lands |
 | [Records](docs/records.md) | What a project keeps that outlives a session, the documents it writes, and the standard they're written to |
@@ -100,7 +100,7 @@ skill of the same name. A folder that pins no release reads the machine rules al
 | [Machine rules](instructions/machine.md) | The machine | The standing permissions, what keeps the shared machine safe, the maintainer's conventions, and where the tooling is |
 | [Project rules](instructions/project.md) | A project | How a session reports, works, lands work and releases, commits, verifies, writes and works beside other agents |
 | [`dev-workflows-documenting`](.claude/skills/dev-workflows-documenting/SKILL.md) | A project | How to write prose that does its one job, for its reader: documents, records, READMEs, the changelog, doc comments and instructions |
-| [`dev-workflows-verifying`](.claude/skills/dev-workflows-verifying/SKILL.md) | A project | How to choose and run a change's checks, write tests that fail only for a bug, isolate a failure and prove a fix |
+| [`dev-workflows-verifying`](.claude/skills/dev-workflows-verifying/SKILL.md) | A project | How to choose and run a change's checks, review it before it lands, write tests that fail only for a bug, isolate a failure and prove a fix |
 | [`dev-workflows-orchestrating`](.claude/skills/dev-workflows-orchestrating/SKILL.md) | A project | How to split work among agents, brief them, share the machine and land their work through an integration branch |
 | [`dev-workflows-requesting`](.claude/skills/dev-workflows-requesting/SKILL.md) | A project | How to ask another project for a change, answer one, pre-test a candidate and take a release |
 

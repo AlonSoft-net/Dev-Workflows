@@ -14,7 +14,7 @@ Read the matching skill before starting that kind of work.
 | Skill | Read it before |
 | --- | --- |
 | `dev-workflows-documenting` | Writing or reviewing any document, record, comment or commit message's prose |
-| `dev-workflows-verifying` | Building, testing, writing a test, running a gate, or hunting a failure |
+| `dev-workflows-verifying` | Building, testing, writing a test, reviewing a change, running a gate, or hunting a failure |
 | `dev-workflows-orchestrating` | Splitting work among agents, or working as one of them |
 | `dev-workflows-requesting` | Asking another project for a change, answering one, or testing or taking another project's release |
 
@@ -29,15 +29,16 @@ Read the matching skill before starting that kind of work.
   has to take: once, every open question together, each with a recommendation. Never end on "Shall I…?"; take the
   next step.
 - **Raise a concern with a proposal** for what to do about it.
-- **End a task with a report:** what changed, its commits, what the checks said, each decision you recorded, and
-  what's open, each with a recommendation. Leave out how the work went, and trivia that changes nothing.
+- **End a task with a report:** what changed, its commits, what the checks said, what the review found, each
+  decision you recorded, and what's open, each with a recommendation. Leave out how the work went, and trivia that
+  changes nothing.
 
 [Reporting](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/reporting.md) sets this out in
 full.
 
 ## Working
 
-- **Land small.** Commit each change once its checks pass, and land it as
+- **Land small.** Commit each change once its checks pass and you've reviewed its diff, and land it as
   [Branches](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/branches.md#landing-work) sets
   out. Never hold a large round of changes to split into commits afterwards.
 - **Fix the root cause,** everywhere it reaches, in one pass. A symptom one place shows is a cause to trace through
@@ -86,6 +87,10 @@ this out in full.
 - **Check in tiers:** the narrowest check while you work, the change's
   [affected set](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/verification.md#the-affected-set)
   before it lands, on a snapshot while you go on working, and the full gate in CI.
+- **Review a change before it lands:** your own diff before each commit, and an independent reviewer for a risky
+  change, a new feature, a public contract, security, a data migration or how an area is built, as
+  [Reviewing a change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.25/docs/verification.md#reviewing-a-change)
+  sets out.
 - **Check the machine before a gate,** through the tooling's `Test-Machine`.
 - **Prove a fix by the failure it removes,** and isolate a failure in a small probe rather than rerunning a suite on a
   loaded machine.

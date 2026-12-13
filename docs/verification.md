@@ -1,11 +1,12 @@
 # Verification
 
-A change is checked as it's made, by the narrowest check that can show it wrong, and checked whole before it lands.
-A check fails only for a bug or a change, and costs what it must and no more: none repeats work another has done,
-and none is weakened to save time.
+A change is checked as it's made, by the narrowest check that can show it wrong, and checked whole and reviewed
+before it lands. A check fails only for a bug or a change, and costs what it must and no more: none repeats work
+another has done, and none is weakened to save time.
 
 - [Determinism](#determinism): what makes a failure mean a bug, and how a failure is reproduced and fixed
 - [The gates](#the-gates) and [the tiers](#the-tiers): what runs, when, and within what budget
+- [Reviewing a change](#reviewing-a-change): who reads a change before it lands, by its risk
 - [A fix runs in minutes](#a-fix-runs-in-minutes): the loop a fix takes, from its probe to the batch's broad run
 - [What CI runs, and when](#what-ci-runs-and-when): each workflow's jobs, its schedule, its concurrency and its
   minutes
@@ -132,6 +133,26 @@ shard:
 - on `dev` on the project's schedule, nightly by default, where it moved to a commit not yet checked, as
   [the nightly run](#the-nightly-run) sets out;
 - on a dispatch, with its reason, as at the end of a phase of work.
+
+## Reviewing a change
+
+A change is reviewed before it lands, once its checks pass, and its risk decides who reads it.
+
+- **The session reviews its own diff before each commit,** as a reader would: the change does what its task asked
+  and nothing beside it, each fix has the probe that fails before it and passes after it, its tests keep the rules of
+  [Determinism](#determinism), its names keep the project's naming rules, and it carries the documents and the
+  changelog line it makes false.
+- **A risky change also gets an independent reviewer before it lands:** a new feature, a change to a public
+  contract, security, a data migration, or a change to how an area is built. The reviewer is an agent given the
+  change's diff, its task as the maintainer approved it, the project's rules and the decisions recorded for the area,
+  and never the session's reasoning or the conclusion it expects, so its reading isn't anchored on the session's.
+- **The session fixes what holds up of the reviewer's findings,** and checks each fix as any change. A finding it
+  disputes goes to the maintainer with its reasoning, and the maintainer's answer is a decision, recorded as
+  [Records](records.md#what-outlives-a-session) sets out.
+- **The task's report names the review:** who reviewed the change, what they found, and what was done about each
+  finding, as [When a task ends](reporting.md#when-a-task-ends) sets out.
+- **The maintainer reviews any change's code whenever they choose,** and reads what a release carries, its changelog
+  entry and the changes behind it, before its candidate is cut.
 
 ## A fix runs in minutes
 
