@@ -1,0 +1,179 @@
+# Decisions
+
+The decisions the maintainer took for Dev-Workflows, newest first, as
+[What outlives a session](docs/records.md#what-outlives-a-session) sets out: each with what was decided, why, and
+what was turned down. The document each one links to states the rule or the design it set.
+
+## A change is reviewed before it lands, by its risk
+
+*December 13, 2026*
+
+- **Decided:** the session reviews its own diff before each commit. A risky change also gets an independent reviewer
+  that sees only the diff, the task, the rules and the recorded decisions. The maintainer reviews any change's code
+  whenever they choose, and reads what a release carries before its candidate is cut, as
+  [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
+- **Why:** no rule had anyone review a change's code before it landed. Review by risk puts independent eyes where a
+  mistake costs the most, keeps `dev` moving, and leaves the maintainer's attention for decisions and designs.
+- **Turned down:** the maintainer reviewing every change through a pull request, since every change would wait for
+  them and `dev` would stand still between reviews; and a reviewer agent on every change, since it costs an agent per
+  change, typos included.
+
+## An area that needs a design is built only from a design the maintainer approved
+
+*December 13, 2026*
+
+- **Decided:** a new area, a change to a public contract, or a change to how an area is built starts from a design
+  the maintainer approved, written into its design document before the first change that builds it, as
+  [The documents](docs/records.md#the-documents) sets out.
+- **Why:** the rules kept each design as a document, but let its implementation start before the maintainer had
+  approved it.
+- **Turned down:** nothing else was proposed.
+
+## Every decision is written into the decision record, for the maintainer to review
+
+*December 13, 2026*
+
+- **Decided:** the session that takes a decision writes it into the project's decision record, with why and what was
+  turned down, and its task's report names it, so the maintainer reviews it as written. A session reads the decisions
+  recorded for an area before it changes it, as
+  [What outlives a session](docs/records.md#what-outlives-a-session) sets out. Dev-Workflows' decision record is this
+  file.
+- **Why:** decisions lived in conversations and in a session's memory, which end with the session, so a later session
+  could reverse one unaware, and the maintainer couldn't review them as written.
+- **Turned down:** nothing else was proposed.
+
+## The development cycle shows where the maintainer reviews the work
+
+*December 13, 2026*
+
+- **Decided:** [The development cycle](docs/development-cycle.md) marks each point where the maintainer reviews the
+  work, apart from the steps they take.
+- **Why:** the diagram showed the maintainer's actions, and none of their reviews.
+- **Turned down:** nothing else was proposed.
+
+## The whole cycle is kept in one document of the rules
+
+*December 12, 2026*
+
+- **Decided:** [The development cycle](docs/development-cycle.md) shows the whole cycle, each step from a change to a
+  consumer taking its release, who acts at it, and the document that sets its rule.
+- **Why:** the cycle belongs beside the rules it summarizes, changed and released with them.
+- **Turned down:** the name `docs/workflow.md`, since "workflow" names a GitHub Actions workflow file in this
+  repository; and a diagram on a whiteboard outside the repository, deleted once the document landed, since nothing
+  would keep it current.
+
+## Every project follows the same rules, patterns and cycle
+
+*December 11, 2026*
+
+- **Decided:** a change to Dev-Workflows serves every project alike, and a need one project shows is met for every
+  project or not at all. A project whose own rule departs from Dev-Workflows aligns, as
+  [The rules a change keeps](docs/development-cycle-design.md#the-rules-a-change-keeps) sets out.
+- **Why:** Dev-Workflows exists so that every project follows the same path: the same guidelines, the same patterns
+  and the same cycle.
+- **Turned down:** an option on the candidate command for one project's commit scope. That project aligned its commit
+  rule with the shared one instead.
+
+## A release is cut as soon as its planned work lands, with every fix known by then
+
+*December 10, 2026*
+
+- **Decided:** a candidate is cut as soon as the work planned for its release has landed, and released as soon as its
+  pre-tests pass. Whatever a pre-test finds goes into the same release, as
+  [When a release is cut](docs/releases.md#when-a-release-is-cut) sets out.
+- **Why:** a release costs nothing to a project that doesn't need it, and a known fix left out turns one release into
+  two.
+- **Turned down:** a weekly release; and releasing with a known fix outstanding.
+
+## `dev` keeps moving while a candidate is tested, and a release needs no promotion pull request
+
+*December 10, 2026*
+
+- **Decided:** the release command releases the commit the consumers tested, held to five checks, while `dev` goes on
+  taking changes, as [Releases](docs/development-cycle-design.md#releases) sets out.
+- **Why:** most candidates pass on their first cut, so a pause would hold `dev` for nothing, and the release command
+  releases nothing the consumers didn't test.
+- **Turned down:** pausing `dev` while a candidate is tested; and a promotion pull request into `main`.
+
+## Each project's rules and skills come from the release it pins
+
+*December 10, 2026*
+
+- **Decided:** the machine rules stay at the user level, and each project's rules and skills are installed in the
+  project from the release it pins, as [The instructions](docs/development-cycle-design.md#the-instructions) sets out.
+- **Why:** every project followed the newest release at once, so each release moved every project.
+- **Turned down:** the skills at the user level, since a user-level copy hides the project's pinned one.
+
+## One GitHub App serves the automation, installed on all repositories
+
+*December 10, 2026*
+
+- **Decided:** the App AlonSoft Dev-Workflows runs the CI watcher and the SDK taker for every project, installed on
+  all of each owner's repositories, and each project's `dev-workflows.json` names the jobs it takes, which the
+  automation sync command applies daily, as [The automation](README.md#the-automation) and
+  [Set up automation](README.md#set-up-automation) set out.
+- **Why:** no API token can add a repository to an installation on selected repositories, so each new project would
+  wait on a click in the App's settings, and configuration by hand drifts from what each project asked for.
+- **Turned down:** installations on selected repositories; a classic personal access token to add repositories; and a
+  separate App for the watcher, which was deleted.
+
+## The project is named Dev-Workflows
+
+*December 10, 2026*
+
+- **Decided:** the name is written Dev-Workflows, and dev-workflows where a lowercase form fits, such as a path or a
+  slug, everywhere.
+- **Why:** a concept keeps one name across code, documents and messages.
+- **Turned down:** "Dev Workflows", with a space.
+
+## The repository's layout
+
+*December 10, 2026*
+
+- **Decided:** `modules/` holds the module, `actions/` each action with its script, `commands/` the commands,
+  `automation/` the automation's workflow templates and scripts, `rulesets/` the rulesets' definitions, and `tests/`
+  the cases of each entry point, as [Dev-Workflows' releases](README.md#dev-workflows-releases) sets out. The layout
+  changes only on the maintainer's word.
+- **Why:** each name says what its folder holds, and the whole layout was settled before anything moved.
+- **Turned down:** nothing else was proposed.
+
+## A consumer takes a release only when it needs it
+
+*December 9, 2026*
+
+- **Decided:** a consumer takes a release when it answers that consumer's request, fixes a failure it meets or a
+  security flaw in what it uses, or carries something it's about to use, as
+  [Taking a release](docs/requests.md#taking-a-release) sets out.
+- **Why:** seven releases in two days each moved every project.
+- **Turned down:** every project taking every preview.
+
+## Every project's session hears of each release, and only the projects it concerns take it
+
+*December 9, 2026*
+
+- **Decided:** once a release is published and installed on the machine, every project's session is told what
+  changed, which projects it concerns and why, and how those projects take it. Every other project stays on its pin,
+  as [Release notes](docs/requests.md#release-notes) sets out.
+- **Why:** every session reads the machine rules of the newest release, so each one needs to know of it, while only
+  the projects it concerns have anything to do.
+- **Turned down:** telling only the project whose request the release answers; and telling every project how to take
+  it, which once moved every project at once.
+
+## The SDK taker lands only in a project that opts in
+
+*December 9, 2026*
+
+- **Decided:** the SDK taker writes only to a project whose `dev-workflows.json` turns it on, and a test repository of
+  Dev-Workflows' own proves its landing path, signing included, as [The SDK taker](README.md#the-sdk-taker) sets out.
+- **Why:** the taker writes to another project's `dev`, so each project chooses it.
+- **Turned down:** archiving the test repository once the taker ran live.
+
+## A session finishes its work without loose ends
+
+*December 8, 2026*
+
+- **Decided:** a session carries out its own recommendations rather than listing them, and builds a follow-up that
+  something else triggers so that it carries itself out. Only a decision that's the maintainer's stays open, asked once
+  with a recommendation, as [Asking](docs/reporting.md#asking) and [Blockers](docs/reporting.md#blockers) set out.
+- **Why:** the maintainer reads an open item with a recommendation as work left undone.
+- **Turned down:** ending a task with recommendations the session could carry out itself.
