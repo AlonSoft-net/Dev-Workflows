@@ -576,6 +576,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in
   [`DECISIONS.md`](DECISIONS.md).
+- **Its features status,** each feature under way with the work that remains, and the decisions open, is
+  [`docs/features-status.md`](docs/features-status.md).
 - **Its designs** are in `docs/`, each as `<area>-design.md`, with its `<area>-implementation-plan.md` beside it
   while it's built.
 - **Its layout:** `modules/` holds the module, `actions/` each action with its script, `commands/` the commands,
