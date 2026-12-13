@@ -6,9 +6,22 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
-## The diagram check runs Mermaid itself, installed only where a document holds a diagram
+## The documents' check reads Markdown with Markdig, the parser PowerShell ships
 
 *December 13, 2026, by a session, for the maintainer to review*
+
+- **Decided:** the documents' check finds a document's code blocks through Markdig, the CommonMark parser PowerShell 7
+  ships beside itself: fenced and indented blocks, at any depth of lists and quotes. A link in a code block isn't
+  checked, and a fenced block whose info string's first word is `mermaid` is a diagram, as `Test-DocumentLink` and
+  `Test-DocumentDiagram` in [The tooling](README.md#the-tooling) set out.
+- **Why:** GitHub reads code blocks as CommonMark sets out, through lists, quotes and indentation, and a parser that
+  follows the specification finds the same blocks. Markdig comes with PowerShell 7, so it adds nothing to install.
+- **Turned down:** a fence reader written for the check, which would have to follow CommonMark's container rules
+  itself; and a Markdown parser in Node.js, which every project would then need, with a diagram or without one.
+
+## The diagram check runs Mermaid itself, installed only where a document holds a diagram
+
+*December 13, 2026, by a session, and approved by the maintainer the same day*
 
 - **Decided:** the documents' check parses each diagram with the whole of Mermaid, at the versions
   `modules/mermaid` pins, under jsdom in Node.js. npm installs it when the check runs, into the project's
@@ -20,6 +33,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   folder named for the hash installs afresh when the pins change.
 - **Turned down:** `@mermaid-js/parser` alone, which parses only the newer diagram types; Mermaid's command line,
   which draws each diagram in a browser it downloads; and the packages committed to the repository.
+- **Approved with:** no cache of the install in CI, since it costs a run a few seconds; and a diagram's look reviewed
+  where GitHub renders it, which the parse can't check.
 
 ## A check made by hand becomes a tool
 
