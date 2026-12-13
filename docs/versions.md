@@ -30,7 +30,7 @@ contract.
 | Stable | `X.0.0` | Semantic Versioning's promise: a patch release fixes compatibly, a minor release adds compatibly, and only a major release breaks |
 
 - **The first release of a major version** is preceded by at least one preview and one release candidate.
-- **A minor or a patch release** is published stable directly. Where its changes are worth trying first, it's
+- **A minor or a patch release is published stable directly, unless its changes are worth trying first.** Then it's
   published after previews or release candidates of its own, `X.Y.0-preview.N` or `X.Y.Z-rc.N`. Those change only
   what the release adds, and keep everything the stable releases before it promise.
 - **A pre-release identifier** is `preview.N` or `rc.N`, numbered from 1, with a dot before the number, so
