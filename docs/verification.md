@@ -158,8 +158,9 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
 - **A change no session makes gets a check of its own where it lands.** An outside contributor's pull request gets the
   independent review a risky change gets, and lands only on the maintainer's word. The
-  [SDK taker](../README.md#the-sdk-taker)'s patch, which moves only the pinned SDK and the lock files its restore
-  moved, lands on its integration run alone.
+  [SDK taker](../README.md#the-sdk-taker)'s automated patch, which moves only the pinned SDK to a newer patch of its
+  feature band and the lock files its restore moved, lands on its integration run alone. Any other change, automated
+  or not, is reviewed by its risk.
 - **The task's report names the review:** who reviewed the change, what they found, and what was done about each
   finding, as [When a task ends](reporting.md#when-a-task-ends) sets out.
 - **The maintainer reviews any change's code whenever they choose,** and reads what a release carries, its changelog

@@ -26,6 +26,9 @@ is cut, and reads *Unreleased* until then.
   diagram installs it.
 - `dev-workflows-documenting` asks for a look at a diagram you changed, rendered at the width it's read at, in a
   light and a dark theme.
+- Only the SDK taker's automated patch, a newer patch of the pinned feature band and the lock files its restore moved,
+  lands without a review. Any other change, automated or not, is reviewed by its risk, as
+  [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
 - A check a session repeats by hand, whose answer is the same for every reader, is proposed as a tool: in the
   project's own scripts, or in the shared tooling through a request where every project would run it, as
   [A check made by hand becomes a tool](docs/verification.md#a-check-made-by-hand-becomes-a-tool) sets out.

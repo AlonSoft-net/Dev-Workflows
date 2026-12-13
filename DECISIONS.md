@@ -68,7 +68,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## The decision record holds what a later session must keep
 
-*December 13, 2026, by a session, for the maintainer to review*
+*December 13, 2026, by a session, and approved by the maintainer the same day*
 
 - **Decided:** the record holds each rule, design, policy or trade-off the maintainer set, and each choice between
   approaches a session made that the code and the documents don't explain. A decision about one piece of work alone,
@@ -81,7 +81,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## A change no session makes gets a check of its own where it lands
 
-*December 13, 2026, by a session, for the maintainer to review*
+*December 13, 2026, by a session, and approved by the maintainer the same day*
 
 - **Decided:** an outside contributor's pull request gets the independent review a risky change gets, and lands only
   on the maintainer's word. The SDK taker's patch, which moves only the pinned SDK and the lock files its restore
@@ -90,10 +90,12 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Why:** the review rule covered the changes sessions make, and left these two undecided.
 - **Turned down:** reviewing the SDK taker's patch, since it carries no change a reviewer could weigh beyond its
   version and lock files, which its integration run checks.
+- **Approved with:** the exception held strictly to the taker's automated patch, a newer patch of the pinned feature
+  band and the lock files its restore moved. Any other change, automated or not, is reviewed by its risk.
 
 ## A new area, or a change to how an area is built, needs a design
 
-*December 13, 2026, by a session, for the maintainer to review*
+*December 13, 2026, by a session, and approved by the maintainer the same day*
 
 - **Decided:** a change needs a design where it adds an area, which is a part of the project with concepts of its
   own, or changes how an area is built. A feature within an area needs one only where it changes how the area is
