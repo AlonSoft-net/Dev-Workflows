@@ -433,7 +433,7 @@ approved work](#a-session-carries-out-its-own-recommendations-within-the-approve
 
 ## CI runs on four occasions alone
 
-*December 5, 2026, released in `1.0.0-preview.9`, by a decider the maintainer is to confirm*
+*December 5, 2026, released in `1.0.0-preview.9`, proposed as by the maintainer, for them to confirm*
 
 - **Decided:** CI runs on the integration branch, a push to `candidate` or to a long-term line's branch, the schedule
   where `dev` moved, and a dispatch with its reason. An outside contributor's pull request runs the fast gate, as
@@ -444,7 +444,7 @@ approved work](#a-session-carries-out-its-own-recommendations-within-the-approve
 
 ## Several agents' work is integrated in CI, never on the machine
 
-*December 5, 2026, released in `1.0.0-preview.9`, by a decider the maintainer is to confirm*
+*December 5, 2026, released in `1.0.0-preview.9`, proposed as by the maintainer, for them to confirm*
 
 - **Decided:** the integration run is the project's full workflow on the pushed integration branch, in CI, and `dev`
   moves only once it passes, as [The integration run](docs/verification.md#the-integration-run) sets out.
@@ -453,7 +453,7 @@ approved work](#a-session-carries-out-its-own-recommendations-within-the-approve
 
 ## Dev-Workflows defines each repository's rulesets
 
-*December 5, 2026, released in `1.0.0-preview.8`, by a decider the maintainer is to confirm*
+*December 5, 2026, released in `1.0.0-preview.8`, proposed as by the maintainer, for them to confirm*
 
 - **Decided:** the branch rules are rulesets defined in Dev-Workflows' `rulesets/`. The rulesets command checks and
   applies them, never deletes one, and leaves an organization's rulesets to its settings, as
@@ -463,7 +463,7 @@ approved work](#a-session-carries-out-its-own-recommendations-within-the-approve
 
 ## Nothing public names a private consumer
 
-*December 4, 2026, released in `1.0.0-preview.7`, by a decider the maintainer is to confirm*
+*December 4, 2026, released in `1.0.0-preview.7`, proposed as by the maintainer, for them to confirm*
 
 - **Decided:** Dev-Workflows' documents, records, commits, examples and logs never name a private consumer or its
   repository. Examples use placeholders, and the automation masks repository names in its logs, as
@@ -473,7 +473,7 @@ approved work](#a-session-carries-out-its-own-recommendations-within-the-approve
 
 ## A release tag's signature is verified through GitHub
 
-*November 5, 2026, released in `1.0.0-preview.3`, by a decider the maintainer is to confirm*
+*November 5, 2026, released in `1.0.0-preview.3`, proposed as by the maintainer, for them to confirm*
 
 - **Decided:** the maintainer signs each release tag with a key their GitHub account holds, under an email it has
   verified, and the release check accepts the tag once GitHub verifies its signature, as

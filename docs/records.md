@@ -25,6 +25,9 @@ among [the documents](#the-documents) below, and states where it keeps each one.
 - **A task's report names each decision it recorded,** so the maintainer reviews it as written, as
   [When a task ends](reporting.md#when-a-task-ends) sets out. A session's own decision holds unless the maintainer
   changes it.
+- **The maintainer's review of an entry is recorded on the entry:** beside who took the decision, the approval, or
+  who took it confirmed, and a condition the review adds, as a bullet of its own. A review that changes what was
+  decided supersedes the entry.
 - **An open decision carries a proposal** until the maintainer takes it.
 - **A request** filed with another project, or answered for one, is recorded as [Requests](requests.md) sets out.
 - **Work agreed in a conversation is written into the roadmap or the features status** in the same session.
