@@ -129,9 +129,9 @@ branches from `dev` and names for the work it merges.
    [run at once](#resource-efficiency).
 3. Once its items are done, their checks pass and their review is done, the agent puts its work on the integration
    branch, before it reports:
-   - it rebases its branch onto the integration branch's tip and resolves its own conflicts;
-   - it runs its checks again where the rebase changed what they read;
-   - it fast-forwards the integration branch to its head.
+   1. It rebases its branch onto the integration branch's tip and resolves its own conflicts.
+   2. It runs its checks again where the rebase changed what they read.
+   3. It fast-forwards the integration branch to its head.
 4. Once every agent's branch is on it, the integration branch is pushed. The
    [integration run](verification.md#the-integration-run) then builds, tests and checks everything at once: the
    project's full workflow on the branch, in CI, sharded.
