@@ -72,7 +72,7 @@ A change is checked in four tiers, each with a budget.
 | [The inner loop](#the-inner-loop) | While a change is made | Seconds | The checks of what changed, filtered, against hosts already running |
 | [The affected set](#the-affected-set) | Each change, before it lands on `dev` | Minutes | The checks of what the change reaches, computed rather than guessed, on a snapshot while work goes on |
 | [The integration run](#the-integration-run) | When every agent's branch is on the integration branch, and only then | Once per merge, CI's, sharded | Everything, built, tested and checked at once, before `dev` moves |
-| [The full gate in CI](#the-full-gate-in-ci) | On CI's [four occasions](#ci-runs-on-four-occasions): the integration branch, each candidate, the nightly run where `dev` moved, and a dispatch | CI's, sharded across runners | Everything, on every platform |
+| [The full gate in CI](#the-full-gate-in-ci) | On CI's [four occasions](#ci-runs-on-four-occasions): the integration branch, a push to `candidate` or to a long-term line's branch, the nightly run where `dev` moved, and a dispatch | CI's, sharded across runners | Everything, on every platform |
 
 A session working alone lands each change on `dev` once its affected set passes and its
 [review](#reviewing-a-change) is done. The integration run belongs only to
@@ -133,7 +133,8 @@ The full gate runs everything, on every platform, in CI, sharded across runners 
 shard:
 
 - on the integration branch, as [the integration run](#the-integration-run);
-- on each candidate's exact commit, as [Branches](branches.md#stabilizing-a-candidate) sets out;
+- on each candidate's exact commit, as [Branches](branches.md#stabilizing-a-candidate) sets out, and on each push to
+  a [long-term line's branch](branches.md#long-term-lines);
 - on `dev` on the project's schedule, nightly by default, where it moved to a commit not yet checked, as
   [the nightly run](#the-nightly-run) sets out;
 - on a dispatch, with its reason, as at the end of a phase of work.

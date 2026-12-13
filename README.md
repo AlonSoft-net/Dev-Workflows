@@ -25,7 +25,7 @@ flowchart TD
     release -->|"newest on the machine"| machineRules["The machine rules"]
     release -->|"pinned by"| project["A project"]
     maintainer -->|"approves the work"| project
-    project -.->|"tests a candidate, asks for changes"| release
+    project -.->|"pre-tests candidates, asks for changes"| release
     project -->|"installs from its release"| projectRules["The project's rules and skills"]
     machineRules --> session["A session"]
     projectRules --> session
@@ -225,7 +225,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.26/modules/Dev-Workflows.psd1
   with `.exit` added. The code is the first of these that applies:
   1. the code the command exits with;
   2. a native command's or a script's, where that isn't 0, inside `Invoke-HeavyRun` too;
-  3. 1, where its last statement failed;
+  3. 1, where its last statement failed or a terminating error stopped it;
   4. otherwise 0.
 - **`Test-DocumentLink` checks relative links, anchors and links into the repository:** each relative link names a
   file that exists, and each anchor a heading or an id its document holds. Each link into the repository resolves: at
@@ -639,6 +639,9 @@ A project takes its patches this way once all of these hold:
   where `rollForward` is `latestPatch`. CI would then build with a patch no commit chose, and the taker's run would try
   nothing CI hadn't already used.
 - **Its full workflow runs on a push to `integration/**`,** as the integration run does.
+- **Its release workflow on `dev` calls the release check with the full workflow as its `gate-workflow`,** which is
+  how the taker finds the full workflow.
+- **Its restore needs no token or secret,** since the taker's restore job holds none.
 - **Where it keeps lock files,** its full workflow runs [`actions/sdk-locks`](actions/sdk-locks/action.yml) in one
   job, once the SDK is installed and before the project restores in locked mode. A patch can move a lock, since the
   web SDK's assets package follows the runtime patch the SDK carries. The taker's commit carries what the patch moves,

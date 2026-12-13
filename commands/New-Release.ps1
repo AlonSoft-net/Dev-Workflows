@@ -7,8 +7,9 @@ Releases the commit a project's consumers tested: moves main to it and pushes it
 
 .DESCRIPTION
 The maintainer runs it once they've decided to release, in a clone of the project, from a checkout of a released
-Dev-Workflows tag outside that clone, so what's being released can't change what the command does. It reads nothing
-from the commit but text and the full gate's record, and runs none of its code.
+Dev-Workflows tag outside that clone, so what's being released can't change what the command does. A session runs it
+only within a release the maintainer started, as Permissions sets out. It reads nothing from the commit but text and
+the full gate's record, and runs none of its code.
 
 The commit is the one the known consumers tested, the commit candidate pointed at as they tested it. dev keeps moving
 meanwhile, since the release takes that commit and nothing later. Before anything is pushed, it holds the release to
