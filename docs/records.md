@@ -13,7 +13,7 @@ A project keeps its decision record, its requests, its roadmap and its features 
 each one. All but its requests are among [the documents](#the-documents) below.
 
 - **Every decision a later session must keep is written into the decision record** in the session where it's taken.
-  Each entry says what was decided, who decided it, why, and what was turned down. Such a decision is either:
+  Each entry says what was decided, who decided it, why, and what was turned down. Such a decision is one of these:
   - a rule, a design, a policy or a trade-off the maintainer set;
   - a session's own choice between approaches that the code and the documents don't explain.
 - **A decision that changes a document changes that document too,** in the same commit.
