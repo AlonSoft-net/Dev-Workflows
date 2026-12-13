@@ -81,8 +81,8 @@ itself.
 
 - **Each rung's health is checked** after every deployment and on a schedule.
 - **Its backups are checked:** shipped off the server, and restorable, as the drill proves.
-- **A failure reaches the maintainer at once, without a session watching,** as a failed CI run does, as
-  [Watching CI](verification.md#watching-ci) sets out.
+- **A failure reaches the maintainer at once, without a session watching,** as a failed CI run does under
+  [Watching CI](verification.md#watching-ci).
 
 ## What a project states
 
