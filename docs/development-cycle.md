@@ -27,7 +27,7 @@ flowchart TD
     end
 
     subgraph integrating ["Integrate · §3"]
-        walk{{"👤 Watches the browser walk"}}:::maintainer
+        walk{{"👤 Watches the browser<br/>walk, where a browser<br/>runs the change"}}:::maintainer
         taker["The SDK taker's patch"]:::automation
         dev(["dev"]):::branch
         report{{"👤 Reads the task's report"}}:::maintainer
@@ -131,8 +131,9 @@ replaced by a new candidate, verified again.
 
 ## 2. Making a change
 
-- **A change a consumer asked for starts from its request:** the producer records it, and asks the known consumers
-  the change reaches before building it, as [Filing a request](requests.md#filing-a-request) sets out.
+- **A change a consumer asked for starts from its request:** the producer records it, with the release the maintainer
+  plans to answer it in, and asks the known consumers the change reaches before building it, as
+  [Filing a request](requests.md#filing-a-request) sets out.
 - **A session starts a change once the maintainer has approved its task,** and commits it on its own once its checks
   pass and it has reviewed its diff, as [On its own](permissions.md#on-its-own) sets out.
 - **An area that needs a design is built only from a design the maintainer approved:** a new area, which is a part
