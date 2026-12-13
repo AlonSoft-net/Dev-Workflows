@@ -7,6 +7,10 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- [The development cycle](docs/development-cycle.md) shows where the maintainer reviews the work: each task before it
+  starts, the browser walk, each task's report, a pre-test that needs a decision, and each deployment past the
+  stand-in.
+
 ## `1.0.0-preview.23`
 
 *December 12, 2026*

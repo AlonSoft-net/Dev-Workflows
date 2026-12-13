@@ -9,11 +9,16 @@ step to the document that sets its rule. Every project follows this same cycle.
 ```mermaid
 flowchart TD
     request["A consumer files a request"] -.->|"answered by a release"| plan
-    plan["The maintainer plans the release"]:::maintainer --> change
+    plan["The maintainer plans the release"]:::maintainer --> approve
+    approve{{"The maintainer approves the task"}}:::maintainer --> change
+    approve --> agents["Several agents' work"]
     change["A session makes a change on fix/* or feature/*,<br/>checks it as it works, and proves each fix by a probe"]
-    change -->|"affected set passes · fast-forward"| dev(["dev"]):::branch
-    agents["Several agents' work"] -->|"integration run passes"| dev
+    change --> walk{{"Where the change reaches what a browser runs,<br/>the maintainer watches its browser walk"}}:::maintainer
+    walk -->|"affected set passes · fast-forward"| dev(["dev"]):::branch
+    agents -->|"integration run passes"| dev
     taker["The SDK taker's patch"] -->|"integration run passes"| dev
+    dev --> report{{"The maintainer reads the task's report<br/>and decides what it leaves open"}}:::maintainer
+    report -.->|"what's open becomes the next task"| approve
     dev -->|"nightly, where dev moved"| nightly["CI: the full gate, then a daily build"]
     dev --> cut["The maintainer opens the version<br/>and runs the candidate command"]:::maintainer
     cut --> candidate(["candidate"]):::branch
@@ -21,10 +26,14 @@ flowchart TD
     gate --> pretest["The known consumers pre-test the candidate"]
     pretest -.->|"a finding: fixed on dev, then the candidate is replaced"| dev
     pretest -->|"every consumer passes"| release["The maintainer runs the release command:<br/>five checks, a signed tag, main and the tag in one push"]:::maintainer
+    pretest -->|"a consumer hasn't answered, a finding is disputed,<br/>or a new feature no consumer used for real"| decide{{"The maintainer decides<br/>whether the release waits"}}:::maintainer
+    decide -->|"it doesn't wait"| release
     release --> main(["main and its tag"]):::branch
     main --> check["CI: the release check on the tag"]
     check --> publish["CI: publication through trusted publishing"]
-    check --> deploy["The maintainer deploys an application"]:::maintainer
+    check --> standin["A session deploys an application to the stand-in"]
+    standin --> testing{{"The maintainer promotes it to the testing site"}}:::maintainer
+    testing --> production{{"The maintainer promotes it to production"}}:::maintainer
     publish --> notes["The producer tells the consumers the release concerns"]
     notes --> take["A consumer takes the release when it needs it,<br/>in a commit of its own"]
 
@@ -32,15 +41,16 @@ flowchart TD
     classDef branch fill:#bcd7f5,stroke:#3a78c2,color:#000
 ```
 
-Orange steps wait for the maintainer's word. Blue ones are the branches a change moves through. A dotted line is the
-way a request or a consumer's finding comes back to the work.
+Orange steps are the maintainer's: a box is a step they take, and a hexagon a point where they review the work. Blue
+ones are the branches a change moves through. A dotted line is the way work comes back into the cycle: a request, a
+consumer's finding, or what a task's report leaves open.
 
 ## Who acts
 
 | Who | What they do | Their rules |
 | --- | --- | --- |
 | Sessions and agents | Make each change, check it, land it on `dev`, and carry a release the maintainer started to its end | [Agents](agents.md), [Verification](verification.md), [Permissions](permissions.md#on-its-own) |
-| The maintainer | Plans each release and decides when it's cut and released, and approves what waits for their word: a version, a ruleset or a setting, a deployment, anything sent outside | [Permissions](permissions.md#after-asking-the-maintainer), [Releases](releases.md) |
+| The maintainer | Plans each release and decides when it's cut and released. Reviews the work at five points: each task before it starts, the browser walk, each task's report, a pre-test that needs a decision, and each deployment past the stand-in. Approves what else waits for their word: a version, a ruleset or a setting, anything sent outside | [Permissions](permissions.md#after-asking-the-maintainer), [Releases](releases.md), [Reporting](reporting.md) |
 | CI | Runs on four occasions alone: the integration branch, a candidate, the nightly run where `dev` moved, and a dispatch | [What CI runs, and when](verification.md#what-ci-runs-and-when) |
 | Consumers | Ask for a change, pre-test the candidate that carries it, and take a release when they need one | [Requests](requests.md) |
 | The automation | Keeps each project's settings in step, takes .NET SDK patches, and watches CI between sessions | [The automation](../README.md#the-automation) |
@@ -59,6 +69,8 @@ way a request or a consumer's finding comes back to the work.
 
 - **A change a consumer asked for starts from its request:** the producer records it, and asks the known consumers
   the change reaches before building it, as [Filing a request](requests.md#filing-a-request) sets out.
+- **A session starts a change once the maintainer has approved its task,** and commits it on its own once its checks
+  pass, as [On its own](permissions.md#on-its-own) sets out.
 - **A change is made on `dev` or on a branch of its own,** `fix/<name>` or `feature/<name>`, as
   [Landing work](branches.md#landing-work) sets out.
 - **It's checked in seconds while it's made,** by the narrowest check that can show it wrong, and a fix is proven by
@@ -71,12 +83,17 @@ way a request or a consumer's finding comes back to the work.
 
 - **A change lands once its affected set passes:** the checks of everything it reaches, run on a snapshot, as
   [The affected set](verification.md#the-affected-set) sets out.
+- **A change to what a browser runs is walked before it's pushed:** the pages it touched, in a visible browser,
+  slowly enough for the maintainer to follow, as [The browser walk](verification.md#the-browser-walk) sets out.
 - **`dev` fast-forwards to it,** and a push to `dev` runs nothing in CI, as [Landing work](branches.md#landing-work)
   sets out.
 - **Several agents' work lands through an integration branch,** whose integration run passes in CI before `dev`
   moves, as [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
 - **A .NET SDK patch lands the same way,** through the SDK taker's integration branch, as
   [The SDK taker](../README.md#the-sdk-taker) sets out.
+- **The session ends its task with a report the maintainer reads:** what changed, its commits, what the checks said,
+  and what's open, each with a recommendation. The maintainer's answer to what's open becomes the next task, as
+  [When a task ends](reporting.md#when-a-task-ends) sets out.
 - **The nightly run checks `dev` where it moved,** and publishes the daily build where the project makes one, as
   [The nightly run](verification.md#the-nightly-run) sets out.
 
@@ -97,6 +114,9 @@ way a request or a consumer's finding comes back to the work.
 - **A finding is fixed on `dev`, in the same release,** and `dev`'s tip replaces the candidate, with a full gate and a
   round of tests of its own. `dev` keeps moving meanwhile, since the release takes the commit the consumers tested, as
   [Stabilizing a candidate](branches.md#stabilizing-a-candidate) sets out.
+- **The maintainer settles what the pre-test leaves open:** whether the candidate waits for a consumer that hasn't
+  answered, whether a finding the producer disputes stands, and whether the release waits for a new feature no
+  consumer has used for real, as [Pre-testing a candidate](requests.md#pre-testing-a-candidate) sets out.
 
 ## 6. Releasing it
 
@@ -112,8 +132,10 @@ way a request or a consumer's finding comes back to the work.
 
 - **A library's release workflow publishes the packages the full gate built and verified,** through trusted
   publishing, and a rerun publishes what each feed lacks, as [Publication](releases.md#publication) sets out.
-- **An application's release is deployed instead,** climbing its environments one rung at a time, at the
-  maintainer's word, as [Deployment](releases.md#deployment) sets out.
+- **An application's release is deployed instead,** one rung at a time, each once the rung below it ran the release:
+  a session deploys it to the stand-in on its own, and the maintainer promotes it to the testing site, where its
+  testers walk it, and then to production, as [The ladder](environments.md#the-ladder) and
+  [Deployment](releases.md#deployment) set out.
 - **The producer tells the consumers a release concerns,** and why, as [Release notes](requests.md#release-notes)
   sets out.
 - **A consumer takes a release when it needs it,** at an exact pin restored from a lock file, in a commit of its own
@@ -130,6 +152,5 @@ way a request or a consumer's finding comes back to the work.
   [Set up automation](../README.md#set-up-automation) sets out.
 - **The CI watcher reports a failed or missing run between sessions,** once per incident, as
   [Watching CI](verification.md#watching-ci) sets out.
-- **A session ends each task with a report,** and records what outlives it, as
-  [When a task ends](reporting.md#when-a-task-ends) and
-  [What outlives a session](records.md#what-outlives-a-session) set out.
+- **A session records what outlives it** before it ends: what was decided, agreed or asked, as
+  [What outlives a session](records.md#what-outlives-a-session) sets out.
