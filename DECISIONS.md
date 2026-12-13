@@ -6,6 +6,21 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The diagram check runs Mermaid itself, installed only where a document holds a diagram
+
+*December 13, 2026, by a session, for the maintainer to review*
+
+- **Decided:** the documents' check parses each diagram with the whole of Mermaid, at the versions
+  `modules/mermaid` pins, under jsdom in Node.js. npm installs it when the check runs, into the project's
+  `.sandbox/tools`, in a folder named for the hash of the parser's files, and only where a document holds a diagram.
+  It takes Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later, as its packages' engines ask, as
+  `Test-DocumentDiagram` in [The tooling](README.md#the-tooling) sets out.
+- **Why:** Mermaid's own parse covers every diagram type, as Mermaid reads it before it draws one. An install only
+  where a document holds a diagram leaves a project without one needing neither Node.js nor the packages, and the
+  folder named for the hash installs afresh when the pins change.
+- **Turned down:** `@mermaid-js/parser` alone, which parses only the newer diagram types; Mermaid's command line,
+  which draws each diagram in a browser it downloads; and the packages committed to the repository.
+
 ## A check made by hand becomes a tool
 
 *December 13, 2026, by the maintainer*
