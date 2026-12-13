@@ -50,4 +50,8 @@ None.
 
 ## Decisions open
 
-None.
+- **A commit pushed to an integration branch, before a fast-gate run covers it.**
+  [The gates](verification.md#the-gates) has every commit pass the fast gate before it's pushed. But an agent's
+  commits reach the integration branch after a rebase onto it, and the SDK taker's commit reaches its branch through
+  GitHub's API. In both cases the integration run checks the branch's tip only after the push. Proposal: "A commit
+  pushed to an integration branch meets this through the integration run, before `dev` moves."
