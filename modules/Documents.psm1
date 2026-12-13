@@ -42,6 +42,11 @@ function Get-CodeBlock {
             $last = (-bnot $last) - 1
         }
 
+        # Markdig ends the span of a fence its container or the document closes on the fence's opening line.
+        if ($block.Lines.Count -gt 0) {
+            $last = [Math]::Max($last, $block.Lines.Lines[$block.Lines.Count - 1].Line)
+        }
+
         [pscustomobject]@{
             Opening  = $block.Line
             Closing  = $last
@@ -525,8 +530,9 @@ function Test-DocumentDiagram {
 
     .DESCRIPTION
     Reads the documents Test-DocumentLink reads, and parses each fenced code block whose info string's first word is
-    mermaid, in a list or a quote too, with Mermaid's own parser, at the versions the lock in the module's mermaid folder pins, run by Node.js. A diagram that
-    doesn't parse is named by its document, the line of its error, and Mermaid's message.
+    mermaid, in a list or a quote too, with Mermaid's own parser, at the versions the lock in the module's mermaid
+    folder pins, run by Node.js. A diagram that doesn't parse is named by its document, the line of its error, and
+    Mermaid's message.
 
     The parser is installed only where a document holds a diagram: by npm, into a folder under -ToolRoot named for the
     parser's files, and reused while they're unchanged. npm and Node.js are needed then, 20.19 or later in 20, 22.13 or

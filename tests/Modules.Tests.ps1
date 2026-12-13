@@ -1284,6 +1284,31 @@ jobs:
         if ((@($result.Problems) -join ' | ') -cne ($expected -join ' | ')) { "the problems named were: $(@($result.Problems) -join ' | ')" }
     }
 
+    'a link in a code block is never checked, fenced or indented, in a list or a quote, and a fence left open runs to its container''s end' = {
+        $directory = Join-Path $scratch 'link-code-blocks'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path $directory
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '[inside](code.md#inside-the-open-fence)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'code.md'), (@(
+                    '# Code blocks', ''
+                    '- A step:', '', "  $fence", '  [in a list](missing-item.md)', "  $fence", ''
+                    "> $fence", '> [in a quote](missing-quote.md)', "> $fence", ''
+                    '    [indented](missing-indented.md)', ''
+                    '1. An open fence:', "   $fence", '   [open in a list](missing-open-item.md)', ''
+                    '[After the list](#code-blocks)', ''
+                    "> $fence", '> [open in a quote](missing-open-quote.md)', ''
+                    '[After the quote](#code-blocks)', ''
+                    $fence, '[open at the end](missing-open.md)', '## Inside the open fence'
+                ) -join "`n"))
+
+        $links = Test-DocumentLink -Root $directory
+        $expected = "README.md links to code.md#inside-the-open-fence, and its document doesn't have a heading or id #inside-the-open-fence"
+
+        if ($links.Links -ne 3) { "$($links.Links) links were checked, where three are given outside the code blocks" }
+        if ((@($links.Problems) -join ' | ') -cne $expected) { "the problems named were: $(@($links.Problems) -join ' | ')" }
+    }
+
     'a diagram error is named at the line of its document, past what Mermaid removes before it parses' = {
         $directory = Join-Path $scratch 'diagram-lines'
         $fence = '`' * 3
