@@ -5,10 +5,18 @@ what it reports when a task ends. A session is an agent working on a project.
 
 ## A failure is reported at once
 
-A failed gate, a failed CI run and a run that didn't start are reported as soon as the session sees them. The report
-says what failed and where to see it. A session never sits on a failure, or holds it for the end of its work.
+Each of these is reported as soon as the session sees it:
 
-A session reads its project's CI runs as [Verification](verification.md#watching-ci) sets out.
+- a failed gate;
+- a failed CI run;
+- a run that didn't start;
+- a CI watcher whose latest success is more than a day old.
+
+The report says what failed and where to see it. A session never sits on a failure, or holds it for the end of its
+work.
+
+A session reads its project's CI runs, and checks the CI watcher as it starts, as
+[Watching CI](verification.md#watching-ci) sets out.
 
 ## Progress shows without narration
 
@@ -55,7 +63,8 @@ browser.
 
 ## When a task ends
 
-A task ends with a report on the work, never on how the session went about it. The report says:
+A task ends with a report on the work. It leaves out how the session went about it, and trivia that changes nothing.
+The report says:
 
 - what changed, its commits, and what the checks said;
 - who [reviewed](verification.md#reviewing-a-change) the change, what they found, and what was done about each
