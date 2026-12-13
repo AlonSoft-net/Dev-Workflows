@@ -34,7 +34,7 @@ other branch is a fix branch, a feature branch or an integration branch.
   lands it.
 - **A push to `dev`, to a fix branch or to a feature branch runs nothing in CI:** the change's affected set ran before
   the push. A pull request from an outside contributor runs the fast gate in CI, as
-  [Verification](verification.md#ci-runs-on-four-occasions) sets out.
+  [Verification](verification.md#when-ci-runs-each-gate) sets out.
 - **Every commit on a permanent branch carries a verified signature.** A rebase signs the commits it rewrites with the
   key of whoever rebases them.
 - **`candidate` and `main` only ever fast-forward.** Neither takes a commit of its own, a merge commit, a force push or

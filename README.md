@@ -731,7 +731,7 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **A link into Dev-Workflows at the release being made is checked as a relative one is.** The instructions link into
   Dev-Workflows at that release alone, since they're read where they're installed.
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher` and `Taker`, each run alone with
-  `-Part`. `ci.yml` runs them all on each occasion CI runs, through `checks.yml`. The nightly run runs them only where
-  `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
+  `-Part`. `ci.yml` runs them all on each trigger that runs it, through `checks.yml`. The nightly run runs them only
+  where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
 - **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
   `actions/gate-record`, and `release.yml` runs the release check from the tagged commit.

@@ -1,6 +1,6 @@
 name: Checks
 
-# The gate's checks of one commit, which ci.yml calls: from its own commit on each occasion it checks that commit, and
+# The gate's checks of one commit, which ci.yml calls: from its own commit each time it checks that commit, and
 # on the nightly run from dev, so the jobs that check dev and the code they run come from the same commit. On the
 # nightly run it also files each job that failed as an issue labeled nightly, or adds the night to the issue open for
 # it, with dev's actions.

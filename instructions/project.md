@@ -114,10 +114,9 @@ in full.
 - **Measure a change made for speed or memory** in
   [paired runs](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#measuring-a-change-made-for-speed-or-memory)
   against the commit before it, and keep it only where it helps.
-- **CI runs on
-  [four occasions](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#what-ci-runs-and-when)
-  alone:** the integration run, a push to `candidate` or to a long-term line's branch, the nightly run where `dev`
-  moved, and a dispatch. A push to `dev` runs nothing in CI, since its gate ran before the push.
+- **CI runs each gate on the triggers
+  [When CI runs each gate](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#when-ci-runs-each-gate)
+  lists, and nothing else starts it.** A push to `dev` runs nothing in CI, since its gate ran before the push.
 
 [Verification](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md) sets this out
 in full, and `dev-workflows-verifying` says how.

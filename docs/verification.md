@@ -10,8 +10,8 @@ another has done, and none is weakened to save time.
 - [A check made by hand becomes a tool](#a-check-made-by-hand-becomes-a-tool): where a deterministic check a session
   repeats goes
 - [A fix runs in minutes](#a-fix-runs-in-minutes): the loop a fix takes, from its probe to the batch's broad run
-- [What CI runs, and when](#what-ci-runs-and-when): each workflow's jobs, its schedule, its concurrency and its
-  minutes
+- [When CI runs each gate](#when-ci-runs-each-gate): each gate's triggers, each workflow's jobs, its schedule, its
+  concurrency and its minutes
 - [Platforms](#platforms), [resources](#resources) and [the machine](#the-machine-before-a-gate): what a run depends
   on beyond the code
 - [The browser walk](#the-browser-walk): what a change to a page adds to its checks
@@ -57,7 +57,7 @@ A project has two gates, and states each in its own documentation with what it r
 
 - **The fast gate** builds what the unit and component suites need once, and runs them on that build. It also runs
   the project's other quick checks, such as its script tests, and returns in minutes. In CI, it runs on an outside
-  contributor's pull request alone, as [What CI runs, and when](#what-ci-runs-and-when) sets out.
+  contributor's pull request alone, as [When CI runs each gate](#when-ci-runs-each-gate) sets out.
 - **Every commit passes the fast gate before it's pushed,** as [Commits](commits.md#what-a-commit-holds) asks. A
   previous successful run satisfies this where it covered the same commit, inputs and configuration, and so does a
   broader verification that includes every fast-gate check.
@@ -73,7 +73,7 @@ A change is checked in four tiers, each with a budget.
 | [The inner loop](#the-inner-loop) | While a change is made | Seconds | The checks of what changed, filtered, against hosts already running |
 | [The affected set](#the-affected-set) | Each change, before it lands on `dev` | Minutes | The checks of what the change reaches, computed rather than guessed, on a snapshot while work goes on |
 | [The integration run](#the-integration-run) | When every agent's branch is on the integration branch, and only then | Once per merge, CI's, sharded | Everything, built, tested and checked at once, before `dev` moves |
-| [The full gate in CI](#the-full-gate-in-ci) | On CI's [four occasions](#ci-runs-on-four-occasions): the integration branch, a push to `candidate` or to a long-term line's branch, the nightly run where `dev` moved, and a dispatch | CI's, sharded across runners | Everything, on every platform |
+| [The full gate in CI](#the-full-gate-in-ci) | In CI, on the triggers [When CI runs each gate](#when-ci-runs-each-gate) lists for it | CI's, sharded across runners | Everything, on every platform |
 
 A session working alone lands each change on `dev` once its affected set passes and its
 [review](#reviewing-a-change) is done. The integration run belongs only to
@@ -131,14 +131,7 @@ A session working alone has no integration run.
 ### The full gate in CI
 
 The full gate runs everything, on every platform, in CI, sharded across runners so it takes as long as its longest
-shard:
-
-- on the integration branch, as [the integration run](#the-integration-run);
-- on each candidate's exact commit, as [Branches](branches.md#stabilizing-a-candidate) sets out, and on each push to
-  a [long-term line's branch](branches.md#long-term-lines);
-- on `dev` on the project's schedule, nightly by default, where it moved to a commit not yet checked, as
-  [the nightly run](#the-nightly-run) sets out;
-- on a dispatch, with its reason, as at the end of a phase of work.
+shard. It runs on the triggers [When CI runs each gate](#when-ci-runs-each-gate) lists for it.
 
 ## Reviewing a change
 
@@ -222,34 +215,34 @@ broad repetition around it.
 The loop changes how fast a fix moves, never what proves it: a fix is proven by the failure it removes, and a flaky
 check is still a bug, as [Determinism](#determinism) sets out.
 
-## What CI runs, and when
+## When CI runs each gate
 
-CI runs on four occasions, and nothing else starts it, because:
+CI runs each gate on the triggers this table lists, and nothing else starts it, because:
 
 - on a private repository, even a small job costs minutes on every push;
 - the gate a change ran before its push is that change's check.
 
-### CI runs on four occasions
-
-| Occasion | What runs |
+| Trigger | What runs |
 | --- | --- |
-| The integration branch, `integration/<name>`, once its agents' work is on it | Everything, sharded: [the integration run](#the-integration-run), after which `dev` moves |
-| A push to `candidate`, or to a [long-term line's branch](branches.md#long-term-lines) | Everything, which a release requires on the exact commit it releases |
-| The schedule, nightly unless the project sets another period, where `dev` moved to a commit not yet checked | Everything: [the nightly run](#the-nightly-run) |
-| A dispatch by hand | What it's dispatched for, with [its reason](#a-dispatched-run-states-its-reason) |
+| A push to an integration branch, `integration/<name>`, once its agents' work is on it | The full gate, sharded: [the integration run](#the-integration-run), after which `dev` moves |
+| A push to `candidate` | The full gate, which a release requires on the exact commit it releases, as [Branches](branches.md#stabilizing-a-candidate) sets out |
+| A push to a [long-term line's branch](branches.md#long-term-lines), `release/X.Y` | The full gate, which the line's patch requires on the exact commit it releases |
+| The schedule, nightly unless the project sets another period, where `dev` moved to a commit not yet checked | The full gate, under [the schedule's rules](#a-schedule-runs-where-its-branch-moved) and [the job filter](#within-a-run-each-job-runs-where-its-change-reaches-it): [the nightly run](#the-nightly-run) |
+| A dispatch by hand | What it's dispatched for, such as the full gate at the end of a phase of work, with [its reason](#a-dispatched-run-states-its-reason) |
+| A pull request from an outside contributor into a public repository | The fast gate, since nobody ran its gate before it |
+| A push of a release tag | [The release check](releases.md#the-release-check) |
+| The schedule of a check whose input changes outside the repository | That check alone, as a light job of its own, whatever the commit, as [a schedule](#a-schedule-runs-where-its-branch-moved) sets out |
 
 - **A push to `dev` or to a fix or feature branch runs nothing in CI.** The change's
-  [affected set](#the-affected-set), run before the push, is its check.
-- **A pull request from an outside contributor into a public repository runs the fast gate,** since nobody ran its
-  gate before it. A pull request from the project's own branches runs nothing.
-- **A check whose input changes outside the repository keeps a schedule of its own,** whatever the commit, as
-  [a schedule](#a-schedule-runs-where-its-branch-moved) sets out.
+  [affected set](#the-affected-set) and the [fast gate](#the-gates) on each of its commits, run before the push, are
+  its check.
+- **A pull request from the project's own branches runs nothing.**
 - **A quiet CI is still watched:** the [CI watcher](#watching-ci) reports a scheduled workflow that's overdue, so a
   schedule that stopped is found.
 
 ### Within a run, each job runs where its change reaches it
 
-The occasion decides whether a run starts. Within the run, a job can be left out where nothing it checks changed since
+The trigger decides whether a run starts. Within the run, a job can be left out where nothing it checks changed since
 the workflow last passed. A change to documents alone then runs only the documents' check: its links, anchors and
 formatting. A project with documents has such a check.
 
@@ -307,7 +300,7 @@ rather than from the commit GitHub gave it.
 A scheduled run that checks another branch takes its checks from that branch:
 
 - The checks are a workflow of their own, called with `workflow_call` and given the commit they check.
-- The default branch's workflow calls them from its own commit on every other occasion. On the schedule, it calls
+- The default branch's workflow calls them from its own commit on every other trigger. On the schedule, it calls
   them at the branch, as `uses: <owner>/<repo>/.github/workflows/<checks>.yml@dev`.
 - The default branch's workflow keeps what decides whether the run checks anything, and the status the rulesets
   require.

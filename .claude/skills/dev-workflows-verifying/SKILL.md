@@ -27,11 +27,11 @@ the commands that run them.
 - **Count an earlier pass only where it ran on the same inputs:** the same built artifacts and configuration. A check
   whose own code is unchanged still reads what may have moved beneath it.
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.
-- **Leave the full gate to CI's occasions:** the integration run, a candidate, the nightly run where `dev` moved, and
-  a dispatch, as at a phase's end. A push to `dev` runs nothing in CI, so its affected set runs before the push.
-- **Write a workflow that runs on CI's four occasions alone,** as
-  [What CI runs, and when](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#what-ci-runs-and-when)
-  sets out.
+- **Leave the full gate to the CI triggers that run it,** a dispatch at a phase's end among them. A push to `dev`
+  runs nothing in CI, so its affected set, and the fast gate on each of its commits, run before the push.
+- **Write a workflow that runs each gate on its triggers alone,** as
+  [When CI runs each gate](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#when-ci-runs-each-gate)
+  lists them.
 - **Dispatch CI for a failure only once you've reproduced it on the machine.** Dispatch again only for an
   intermittent failure, measuring how often it fails, or for a failure in the infrastructure.
 - **Cut a workflow's minutes from their measure.** Read its billable minutes for each run, job and trigger. Make a run

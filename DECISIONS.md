@@ -6,6 +6,28 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## CI runs each gate on the triggers one table lists
+
+*December 14, 2026, by the maintainer*
+
+- **Supersedes:** [CI runs on four occasions alone](#ci-runs-on-four-occasions-alone).
+- **Decided:** one table, in [When CI runs each gate](docs/verification.md#when-ci-runs-each-gate), lists every
+  trigger that starts CI and the gate each one runs:
+  - the full gate on a push to an integration branch, to `candidate` or to a long-term line's branch, and on the
+    schedule where `dev` moved;
+  - what a dispatch asks for;
+  - the fast gate on an outside contributor's pull request;
+  - the release check on a release tag's push;
+  - a check of its own on the schedule of a check whose input changes outside the repository.
+
+  Nothing else starts CI. The rules, the instructions and the skills link to the table and name no count of
+  occasions.
+- **Why:** "CI runs on four occasions, and nothing else starts it" sat beside three more runs the same section and
+  the workflows start. A count written into several documents, instructions and skills would have to change in each
+  of them with every trigger, where one table changes once.
+- **Turned down:** keeping four occasions for the full gate and listing the other runs after them; and a count of
+  occasions in the governing rule.
+
 ## Each part of a member's documentation has its own purpose
 
 *December 14, 2026, by the maintainer*
@@ -597,9 +619,12 @@ maintainer on December 13, 2026.*
 *December 5, 2026. Introduced in `1.0.0-preview.9`. Original decision-maker unrecorded. Confirmed by the maintainer
 on December 13, 2026.*
 
+*Superseded on December 14, 2026, by [CI runs each gate on the triggers one table
+lists](#ci-runs-each-gate-on-the-triggers-one-table-lists).*
+
 - **Decided:** CI runs on the integration branch, a push to `candidate` or to a long-term line's branch, the schedule
   where `dev` moved, and a dispatch with its reason. An outside contributor's pull request runs the fast gate, as
-  [CI runs on four occasions](docs/verification.md#ci-runs-on-four-occasions) sets out.
+  [When CI runs each gate](docs/verification.md#when-ci-runs-each-gate) sets out.
 - **Why:** on a private repository even a small job costs minutes on every push, and the gate a change ran before its
   push is its check.
 - **Turned down:** CI on every push, as `1.0.0-preview.8` ran it.

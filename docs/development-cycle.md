@@ -126,7 +126,7 @@ How to read the diagrams:
 | --- | --- | --- |
 | Sessions and agents | Make each change, check it, review it, land it on `dev`, write each decision into the decision record, and carry a release the maintainer started to its end | [Agents](agents.md), [Verification](verification.md), [Records](records.md), [Permissions](permissions.md#on-its-own) |
 | The maintainer | Plans each release and decides when it's cut and released. Reviews the work: each task before it starts, each design before it's built, each decision the work raises, the browser walk, each task's report with its review and its decisions, a pre-test that needs a decision, each deployment past the stand-in, any change's code when they choose, and what a release carries before it's cut. Approves what else waits for their word: a version, a ruleset or a setting, anything sent outside | [Permissions](permissions.md#after-asking-the-maintainer), [Releases](releases.md), [Records](records.md), [Reporting](reporting.md) |
-| CI | Runs on four occasions alone: the integration branch, a push to `candidate` or to a long-term line's branch, the nightly run where `dev` moved, and a dispatch | [What CI runs, and when](verification.md#what-ci-runs-and-when) |
+| CI | Runs each gate on its triggers alone, and nothing on a push to `dev` | [When CI runs each gate](verification.md#when-ci-runs-each-gate) |
 | Consumers | Ask for a change, pre-test the candidate that carries it, and take a release when they need one | [Requests](requests.md) |
 | The automation | Keeps each project's settings in step, takes .NET SDK patches, and watches CI between sessions | [The automation](../README.md#the-automation) |
 

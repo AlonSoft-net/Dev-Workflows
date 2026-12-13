@@ -9,7 +9,7 @@ beside the features, and the decisions open. The [README](../README.md) states e
 | Feature | Stated in | State | Work that remains |
 | --- | --- | --- | --- |
 | The documents' check of Mermaid diagrams, and its reading of code blocks through Markdig | `Test-DocumentDiagram` and `Test-DocumentLink` in [The tooling](../README.md#the-tooling), and [`actions/documents`](../actions/documents/action.yml) | On `dev`, for `1.0.0-preview.26` | The candidate's pre-tests, as [Pre-testing the documents' check](#pre-testing-the-documents-check) sets out |
-| The documents, the project and machine rules and the skills rewritten to read more easily, with every rule kept | Every document, `instructions/` and the skills, and the README's [How it fits together](../README.md#how-it-fits-together) | On `dev`, for `1.0.0-preview.26` | The candidate's check of its machine rules, as [Pre-testing the machine rules](#pre-testing-the-machine-rules) sets out; the [decisions open](#decisions-open) |
+| The documents, the project and machine rules and the skills rewritten to read more easily, with every rule kept | Every document, `instructions/` and the skills, and the README's [How it fits together](../README.md#how-it-fits-together) | On `dev`, for `1.0.0-preview.26` | The candidate's check of its machine rules, as [Pre-testing the machine rules](#pre-testing-the-machine-rules) sets out |
 
 ## Pre-testing the documents' check
 
@@ -50,8 +50,4 @@ None.
 
 ## Decisions open
 
-- **"CI runs on four occasions, and nothing else starts it"** in
-  [What CI runs, and when](verification.md#what-ci-runs-and-when). The same section and the workflows start three
-  more runs: an outside contributor's pull request runs the fast gate, a check whose input changes outside the
-  repository keeps a schedule of its own, and the release workflow runs the release check on a tag's push. Proposal: "The full gate runs in CI on four occasions alone", with the other
-  runs listed after it, and the project rules' CI bullet worded the same way.
+None.
