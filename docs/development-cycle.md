@@ -39,7 +39,7 @@ flowchart TD
     check --> standin["A session deploys an application to the stand-in"]
     standin --> testing{{"The maintainer promotes it to the testing site"}}:::maintainer
     testing --> production{{"The maintainer promotes it to production"}}:::maintainer
-    publish --> notes["The producer tells the consumers the release concerns"]
+    publish --> notes["The producer tells every known consumer,<br/>naming those the release concerns"]
     notes --> take["A consumer takes the release when it needs it,<br/>in a commit of its own"]
 
     classDef maintainer fill:#f9c784,stroke:#c97b1a,color:#000
@@ -156,8 +156,8 @@ decision the work raises, a consumer's finding, or what a task's report leaves o
   a session deploys it to the stand-in on its own, and the maintainer promotes it to the testing site, where its
   testers walk it, and then to production, as [The ladder](environments.md#the-ladder) and
   [Deployment](releases.md#deployment) set out.
-- **The producer tells the consumers a release concerns,** and why, as [Release notes](requests.md#release-notes)
-  sets out.
+- **The producer tells every known consumer of a release,** naming those it concerns and why, and the others stay
+  on the release they pin, as [Release notes](requests.md#release-notes) sets out.
 - **A consumer takes a release when it needs it,** at an exact pin restored from a lock file, in a commit of its own
   that closes its requests, as [Taking a release](requests.md#taking-a-release) sets out.
 
