@@ -26,8 +26,9 @@ working around it in silence.
 ## Answering a request
 
 1. **Record it** in the producer's record of requests, under the producer's own number: what's needed, the release
-   the maintainer plans to answer it in, and the release that answers it once one does. Where the consumer is
-   private, the producer's records, changelog and commits say what a request needs, never which consumer asked.
+   the maintainer plans to answer it in, and the release that answers it once one does. The producer's records,
+   changelog and commits say what a request needs. Where the consumer is private, they never say which consumer
+   asked.
 2. **Ask the known consumers the change reaches** how each uses what it touches, before designing it: its layout,
    its configuration, the cases it runs. Send the question to each one's session, and design for every answer. The
    known consumers are:
@@ -74,9 +75,12 @@ Before the producer releases a candidate, each known consumer that uses what it 
      - The feed is added as a source, through a NuGet configuration file or an npm registry setting in its
        `.sandbox`.
      - The candidate is restored into a package folder of its own, such as
-       `--packages .sandbox/packages/1.0.0-preview.28`. It carries the version its release will publish, so a cached
-       copy would stand in for the published one afterwards.
+       `--packages .sandbox/packages/1.0.0-preview.28`, since the candidate carries the version its release will
+       publish, and a cached copy would stand in for the published one afterwards.
      - The consumer runs its fast gate and walks the screens the change touches.
+   - **A daily build** stands in for a packed candidate where the producer publishes
+     [daily builds](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/versions.md#daily): its
+     nightly run builds the candidate's commit, and the consumer takes that build from the producer's GitHub feed.
    - **A GitHub Action or a reusable workflow,** in a commit on a branch of its own, with the candidate's commit
      pinned in place of the release's:
      - The consumer runs on that branch the workflows that use what the candidate changes. Each is started the way it
@@ -94,9 +98,9 @@ Before the producer releases a candidate, each known consumer that uses what it 
    - **A command or a rule,** from the candidate's checkout. The consumer runs each changed command against its
      repository in a mode that only reads, and reads each changed rule against how it works.
    - **A change to what the machine rules say,** beyond the release their links name, by every known consumer,
-     whatever it uses. Once they're installed, the machine rules reach every project on the machine. The consumer
-     stays on its pin, reads the candidate's machine rules beside its pinned release's project rules and skills, and
-     names each rule that conflicts.
+     whatever it uses, since the machine rules reach every project on the machine once they're installed. The
+     consumer stays on its pin, reads the candidate's machine rules beside its pinned release's project rules and
+     skills, and names each rule that conflicts.
 4. **A new feature is used for real** on the candidate, by at least one consumer that will use it, in the work it's
    for. That consumer uses it the way it takes the producer's releases, such as adopting a new Action on a branch with
    the candidate's commit pinned. Reading it, or running it in a mode that only reads, tests a fix to an existing
