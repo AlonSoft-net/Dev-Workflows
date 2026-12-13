@@ -26,8 +26,8 @@ is cut, and reads *Unreleased* until then.
   parser, 20.19 or later in 20, 22.13 or later in 22, or 24 or later, and npm installs it into the project's
   `.sandbox/tools` only where a document holds a diagram, so a project without one needs neither. A project whose
   runner or machine lacks such a Node.js and holds a diagram installs one.
-- `dev-workflows-documenting` asks for a look at a diagram you changed, rendered at the width it's read at, in a
-  light and a dark theme.
+- `dev-workflows-documenting` asks for a look at a diagram you changed, rendered where it's read, at that width, in
+  a light and a dark theme.
 - Only the SDK taker's automated patch, a newer patch of the pinned feature band and the lock files its restore moved,
   lands without a review. Any other change, automated or not, is reviewed by its risk, as
   [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
