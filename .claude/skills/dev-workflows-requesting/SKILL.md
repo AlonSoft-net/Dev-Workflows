@@ -35,8 +35,8 @@ working around it in silence.
    and design for every answer.
 3. **Build it** as any change: its design where it needs one, its checks, its changelog line.
 4. **Land it on `dev` in the release's batch,** where others take the project. The maintainer plans each release and
-   decides when its candidate is cut: as soon as the work planned for it has landed, with every fix known by then. A
-   project nobody takes is released when its maintainer decides, for a single fix as for a batch.
+   decides when to start it, once the work planned for it has landed, and it carries every fix known when its
+   candidate is cut. A project nobody takes is released when its maintainer decides, for a single fix as for a batch.
 5. **List it in the release's changelog entry** by the producer's number, with every breaking change and what replaces
    it.
 6. **Tell the known consumers** once the release is published, naming the version and the consumers it concerns,

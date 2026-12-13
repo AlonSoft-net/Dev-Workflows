@@ -19,7 +19,10 @@ is cut, and reads *Unreleased* until then.
   project rules and skills, as
   [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
 - A release starts only on the maintainer's word that names it: approving the work a release carries approves the work
-  alone, as [After asking the maintainer](docs/permissions.md#after-asking-the-maintainer) sets out.
+  alone, as [After asking the maintainer](docs/permissions.md#after-asking-the-maintainer) sets out. A release is
+  ready once its planned work has landed, and once started it goes through its checks, its consumers' pre-tests and
+  its publication without further approval, unless a decision or an exception needs the maintainer, as
+  [When a release is cut](docs/releases.md#when-a-release-is-cut) sets out.
 - The documents' check parses every Mermaid diagram the documents hold, by Mermaid's own parser at the versions
   Dev-Workflows pins, and names each one that doesn't parse by its document, the line of its error and Mermaid's
   message, as `Test-DocumentDiagram` and [`actions/documents`](actions/documents/action.yml) run it. Node.js runs the

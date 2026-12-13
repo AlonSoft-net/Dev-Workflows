@@ -6,6 +6,22 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A release is ready once its planned work lands, and the maintainer starts it
+
+*December 13, 2026, by the maintainer*
+
+- **Supersedes:** [A release is cut as soon as its planned work lands, with every fix known by
+  then](#a-release-is-cut-as-soon-as-its-planned-work-lands-with-every-fix-known-by-then).
+- **Decided:** a release is ready to be cut once its planned work has landed, and the maintainer decides when to start
+  it. Once started, the release goes through its required checks, its consumers' pre-tests and its publication without
+  further approval, unless a decision or an exception needs the maintainer. It carries every fix known when its
+  candidate is cut, and whatever a pre-test finds goes into the same release, as
+  [When a release is cut](docs/releases.md#when-a-release-is-cut) sets out.
+- **Why:** "as soon as its planned work lands" read as a trigger a session could act on, and a session took the
+  approval of a release's planned work as leave to start it. The maintainer decides when each release happens.
+- **Turned down:** cutting a candidate as soon as its planned work lands; and asking the maintainer again at each step
+  of a release they started.
+
 ## The documents' check reads Markdown with Markdig, the parser PowerShell ships
 
 *December 13, 2026, by a session, for the maintainer to review*
@@ -210,6 +226,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 ## A release is cut as soon as its planned work lands, with every fix known by then
 
 *December 10, 2026, by the maintainer*
+
+*Superseded on December 13, 2026, by [A release is ready once its planned work lands, and the maintainer starts
+it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it).*
 
 - **Decided:** a candidate is cut as soon as the work planned for its release has landed, and released as soon as its
   pre-tests pass. Whatever a pre-test finds goes into the same release, as

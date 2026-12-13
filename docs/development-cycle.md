@@ -179,8 +179,10 @@ replaced by a new candidate, verified again.
 
 ## 4. Cutting a candidate
 
-- **The maintainer plans each release,** and cuts its candidate as soon as the work planned for it has landed, as
-  [When a release is cut](releases.md#when-a-release-is-cut) sets out.
+- **The maintainer plans each release and decides when to start it:** a release is ready once the work planned for
+  it has landed, and once started it runs through its checks, its pre-tests and its publication without asking again,
+  unless a decision or an exception needs the maintainer, as [When a release is cut](releases.md#when-a-release-is-cut)
+  sets out.
 - **The maintainer reads what the release carries before cutting it:** its changelog entry and the changes behind
   it, as [When a release is cut](releases.md#when-a-release-is-cut) sets out.
 - **The release's version and its changelog entry are set on `dev`,** and the candidate command dates the entry and

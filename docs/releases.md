@@ -13,9 +13,10 @@ its changelog entry and the changes behind it, as [Reviewing a change](verificat
 The producer's [record of requests](requests.md#filing-a-request) marks each request a release is planned to answer.
 
 A project others take releases a batch of changes: every fix and change known when its candidate is cut. Changes
-collect on `dev`, and a candidate is cut as soon as the work planned for the release has landed, and released as soon
-as its pre-tests pass. A consumer takes a release only when it needs one, so a release costs only the consumers that
-need it, and a fix reaches them as soon as it's ready.
+collect on `dev`, and a release is ready to be cut once the work planned for it has landed. The maintainer decides
+when to start it. Once started, the release goes through its required checks, its consumers' pre-tests and its
+publication without further approval, unless a decision or an exception needs the maintainer. A consumer takes a
+release only when it needs one, so a release costs only the consumers that need it.
 
 A project nobody takes, such as an application whose release is its deployment, is released when its maintainer
 decides, for a single fix as for a batch.
