@@ -98,8 +98,8 @@ Two scheduled jobs keep projects current and watched: the [SDK taker](../README.
 ### A project's file and the automation sync command
 
 - **A project states the jobs it takes in a file of its own,** `dev-workflows.json` at its repository's root, read
-  from `dev`. The file is the one place a project's part in the automation is stated. So joining takes one commit in
-  the project, and no visit to the host's settings.
+  from `dev`, or from its default branch where it has no `dev`. The file is the one place a project's part in the
+  automation is stated. So joining takes one commit in the project, and no visit to the host's settings.
 - **The automation sync command derives every other setting from the files:**
   - the default branch and the rulesets of a repository whose file names its checks, held to the definitions of the
     Dev-Workflows release the repository follows;
@@ -120,7 +120,7 @@ its work needs:
 
 | Job | Token |
 | --- | --- |
-| The SDK taker | Contents write and Actions read |
+| The SDK taker | Contents read to read the repositories, and Contents write and Actions read to take |
 | The CI watcher | Contents read, Actions read and Issues write |
 
 ### The SDK taker
@@ -129,30 +129,25 @@ its work needs:
   branch. The project's full workflow runs there, and `dev` fast-forwards to the commit once that run passes.
 - **The job that restores holds no secret, and the job that writes runs no project code.** The restore with the new
   SDK runs in a job of its own. Its lock files pass as an artifact to the job that holds the token.
-- **A project provides, once:**
-  - `sdkTaker` in its file on `dev`;
-  - CI that runs on integration branches and installs exactly the pinned SDK;
-  - image tags read from `global.json`;
-  - a restore that needs no secret;
-  - the App's bypass of each ruleset that asks `dev` for a pull request.
+- **A project provides, once, what [The SDK taker](../README.md#the-sdk-taker) lists.**
 
 ### The CI watcher
 
 The watcher reads the runs of each repository whose file turns it on, over a routine window of 72 hours. It pages
 through the runs, issues and comments it reads.
 
-- **A failure is an incident.** It starts when the latest completed run of a workflow on a branch fails. Its key is
-  the repository, the workflow, the branch, and the last successful run before the failure, or `no-prior-success`
-  where the workflow never passed. Later failures share the key. A success ends the incident, and a failure after
-  that starts a new one.
+- **A failure is an incident.** It starts when the latest completed run of a workflow on a branch fails, times out or
+  never starts. A cancelled or skipped run doesn't count. Its key is the repository, the workflow, the branch, and the
+  last successful run before the failure, or `no-prior-success` where the workflow never passed. Later failures share
+  the key. A success ends the incident, and a failure after that starts a new one.
 - **An overdue schedule is an incident** keyed by its latest scheduled run. The next scheduled run ends it.
 - **A month past its budget is an incident** keyed by the month, read in the watcher's first run of each UTC day.
 - **Each incident is reported once.** The watcher searches its issues, open and closed, for the key, whatever their
   age. Closing an issue acknowledges an alert; it doesn't end the incident.
 - **It reports nightly failures too,** so a project needs no step of its own for them.
 - **A session's start check reads the watcher's latest successful run,** through a command of the module. It reports
-  one more than a day old, as it reports a failed run. Where the machine runs the automation sync command, the check
-  also reads that command's last run. It reports one that failed or is more than two days old.
+  one more than a day old the same way it reports a failed run. Where the machine runs the automation sync command,
+  the check also reads that command's last run. It reports one that failed or is more than two days old.
 - **Its schedule asks for a run every six hours.** GitHub fires a schedule as its load allows, and a late run catches
   up through its window.
 
@@ -177,29 +172,19 @@ A candidate that needs a fix is replaced:
 2. The maintainer selects `dev`'s new tip.
 3. The replacement runs its own full gate and its own round of consumers' tests.
 
-The release command takes the version and the commit the known consumers tested. It reads everything below as data,
-running none of the candidate's code, and holds the release to:
-
-| Check | Holds when |
-| --- | --- |
-| Candidate | `candidate` still points at the commit the consumers tested |
-| Gate | The project's full gate passed on that commit, in a run on a push to `candidate` |
-| Record | The gate's record names that commit, the version being released and the packages the run holds |
-| Version | The version is higher, by precedence, than every release before it, and on the release's first attempt every feed lacks it |
-| Changelog | The changelog at that commit holds the version's entry, dated |
+The release command takes the version and the commit the known consumers tested. It reads everything it checks as
+data, running none of the candidate's code, and holds the release to the five checks
+[Releasing a candidate](releases.md#releasing-a-candidate) sets out.
 
 It then signs the tag, verifies its signature, and pushes `main` and the tag in one atomic push. A release that
 stopped partway resumes from where it stopped.
 
-- **Only the maintainer, through the release command, moves `main`.** The ruleset kept under the name Promotion lets
-  only bypass actors update `main`, and Branch history keeps it signed and linear. Keeping the name lets the
+- **`main` moves only through the release command, at the maintainer's word,** run by the maintainer or by a session
+  carrying a release they started. The ruleset kept under the name Promotion lets only bypass actors update `main`,
+  and Branch history keeps it signed and linear. Keeping the name lets the
   [rulesets command](../README.md#the-rulesets-command) change each repository's copy in place.
-- **The release check on the tag holds,** as [The release check](releases.md#the-release-check) sets out, that:
-  - `main` holds the commit;
-  - the full gate passed on it, on a push to `candidate`;
-  - the tag's version is the recorded one;
-  - the changelog's entry is dated;
-  - the packages are held.
+- **The release check holds the tag** to the checks [The release check](releases.md#the-release-check) sets out,
+  before anything is published.
 - **Publication stays in the project's release workflow,** through trusted publishing, as
   [Releases](releases.md#publication) sets out. A rerun for the same tag publishes what each feed lacks.
 - **A project runs the release commands of the release it pins.**
