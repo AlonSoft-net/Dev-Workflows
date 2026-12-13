@@ -100,6 +100,8 @@ Read the result as someone arriving without the conversation:
 - Can the intended reader follow the main procedure with what's given?
 - Did restructuring keep the meaning and the qualifications, and does repeated information still agree?
 - Do the links, anchors, code fences, tables and examples still work?
+- Does a diagram you changed read well, rendered at the width it's read at, in a light and a dark theme? The
+  documents' check proves it parses, and only a look shows an arrow through a label or text too small to read.
 
 Fix what fails before presenting the result.
 

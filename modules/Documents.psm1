@@ -43,6 +43,98 @@ function Get-MarkdownAnchor {
     , $anchors
 }
 
+# The Markdown documents under a root, past the folders excluded, sorted by path: in a git working tree, those git
+# doesn't ignore, and elsewhere every one, in folders whose names start with a dot too. A root its repository ignores
+# is read as a folder of its own.
+function Get-RepositoryDocument {
+    param(
+        [Parameter(Mandatory)] [string] $RootPath,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Exclude
+    )
+
+    # git names a folder outside any working tree in its own words, which it writes in English where LC_ALL is C.
+    $language = $env:LC_ALL
+    $env:LC_ALL = 'C'
+
+    try {
+        $answer = @(& git -C $RootPath rev-parse --is-inside-work-tree 2>&1 | ForEach-Object { "$_" })
+        $answerCode = $LASTEXITCODE
+    }
+    finally {
+        $env:LC_ALL = $language
+    }
+
+    if ($answerCode -ne 0 -and ($answer -join ' ') -notmatch 'not a git repository') {
+        throw "git couldn't tell whether $RootPath is in a working tree: $($answer -join ' ')"
+    }
+
+    $inWorkTree = $answerCode -eq 0 -and ($answer -join '') -ceq 'true'
+
+    # A root its repository ignores, such as a copy under an ignored folder, is read as a folder of its own.
+    if ($inWorkTree) {
+        $ignoredAnswer = @(& git -C $RootPath check-ignore -q -- . 2>&1 | ForEach-Object { "$_" })
+
+        switch ($LASTEXITCODE) {
+            0 { $inWorkTree = $false }
+            1 { }
+            default { throw "git couldn't tell whether its repository ignores ${RootPath}: $($ignoredAnswer -join ' ')" }
+        }
+    }
+
+    $found = if ($inWorkTree) {
+        # git writes the paths as UTF-8, which the console's own code page would misread.
+        $encoding = [Console]::OutputEncoding
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
+        try {
+            $output = @(& git -C $RootPath ls-files -z --cached --others --exclude-standard 2>&1)
+            $code = $LASTEXITCODE
+        }
+        finally {
+            [Console]::OutputEncoding = $encoding
+        }
+
+        $written = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+        $listed = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
+
+        if ($code -ne 0) {
+            throw "git couldn't list the files under ${RootPath}: $($written -join ' ')"
+        }
+
+        # A tracked document deleted from the working tree is listed too, and left out.
+        foreach ($relative in ($listed -join "`n").Split([char] 0, [System.StringSplitOptions]::RemoveEmptyEntries)) {
+            $folderNames = @($relative.Split('/') | Select-Object -SkipLast 1)
+            $path = Join-Path $RootPath $relative
+
+            if ([System.IO.Path]::GetExtension($relative) -eq '.md' -and -not @($folderNames | Where-Object { $Exclude -contains $_ }) -and
+                (Test-Path -LiteralPath $path -PathType Leaf)) {
+                Get-Item -LiteralPath $path -Force
+            }
+        }
+    }
+    else {
+        # Each folder is listed with -Force, since PowerShell hides a name starting with a dot on Linux without it, and
+        # an excluded folder is never entered.
+        $folders = [System.Collections.Generic.Stack[string]]::new()
+        $folders.Push($RootPath)
+
+        while ($folders.Count -gt 0) {
+            foreach ($entry in Get-ChildItem -LiteralPath $folders.Pop() -Force) {
+                if ($entry.PSIsContainer) {
+                    if ($Exclude -notcontains $entry.Name -and -not $entry.LinkType) {
+                        $folders.Push($entry.FullName)
+                    }
+                }
+                elseif ($entry.Extension -eq '.md') {
+                    $entry
+                }
+            }
+        }
+    }
+
+    @($found | Sort-Object -Property FullName)
+}
+
 function Test-DocumentLink {
     <#
     .SYNOPSIS
@@ -107,87 +199,7 @@ function Test-DocumentLink {
     $pinned = @($PinnedPath | ForEach-Object { $_.Replace('\', '/').TrimEnd('/') + '/' })
     $ownPattern = if ($Repository) { '^https://github\.com/' + [regex]::Escape($Repository) + '/(?:blob|tree)/(?<ref>[^/#]+)/?(?<path>[^#]*)(?:#(?<fragment>.*))?$' }
 
-    # git names a folder outside any working tree in its own words, which it writes in English where LC_ALL is C.
-    $language = $env:LC_ALL
-    $env:LC_ALL = 'C'
-
-    try {
-        $answer = @(& git -C $rootPath rev-parse --is-inside-work-tree 2>&1 | ForEach-Object { "$_" })
-        $answerCode = $LASTEXITCODE
-    }
-    finally {
-        $env:LC_ALL = $language
-    }
-
-    if ($answerCode -ne 0 -and ($answer -join ' ') -notmatch 'not a git repository') {
-        throw "git couldn't tell whether $rootPath is in a working tree: $($answer -join ' ')"
-    }
-
-    $inWorkTree = $answerCode -eq 0 -and ($answer -join '') -ceq 'true'
-
-    # A root its repository ignores, such as a copy under an ignored folder, is read as a folder of its own.
-    if ($inWorkTree) {
-        $ignoredAnswer = @(& git -C $rootPath check-ignore -q -- . 2>&1 | ForEach-Object { "$_" })
-
-        switch ($LASTEXITCODE) {
-            0 { $inWorkTree = $false }
-            1 { }
-            default { throw "git couldn't tell whether its repository ignores ${rootPath}: $($ignoredAnswer -join ' ')" }
-        }
-    }
-
-    $found = if ($inWorkTree) {
-        # git writes the paths as UTF-8, which the console's own code page would misread.
-        $encoding = [Console]::OutputEncoding
-        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-
-        try {
-            $output = @(& git -C $rootPath ls-files -z --cached --others --exclude-standard 2>&1)
-            $code = $LASTEXITCODE
-        }
-        finally {
-            [Console]::OutputEncoding = $encoding
-        }
-
-        $written = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
-        $listed = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
-
-        if ($code -ne 0) {
-            throw "git couldn't list the files under ${rootPath}: $($written -join ' ')"
-        }
-
-        # A tracked document deleted from the working tree is listed too, and left out.
-        foreach ($relative in ($listed -join "`n").Split([char] 0, [System.StringSplitOptions]::RemoveEmptyEntries)) {
-            $folderNames = @($relative.Split('/') | Select-Object -SkipLast 1)
-            $path = Join-Path $rootPath $relative
-
-            if ([System.IO.Path]::GetExtension($relative) -eq '.md' -and -not @($folderNames | Where-Object { $Exclude -contains $_ }) -and
-                (Test-Path -LiteralPath $path -PathType Leaf)) {
-                Get-Item -LiteralPath $path -Force
-            }
-        }
-    }
-    else {
-        # Each folder is listed with -Force, since PowerShell hides a name starting with a dot on Linux without it, and
-        # an excluded folder is never entered.
-        $folders = [System.Collections.Generic.Stack[string]]::new()
-        $folders.Push($rootPath)
-
-        while ($folders.Count -gt 0) {
-            foreach ($entry in Get-ChildItem -LiteralPath $folders.Pop() -Force) {
-                if ($entry.PSIsContainer) {
-                    if ($Exclude -notcontains $entry.Name -and -not $entry.LinkType) {
-                        $folders.Push($entry.FullName)
-                    }
-                }
-                elseif ($entry.Extension -eq '.md') {
-                    $entry
-                }
-            }
-        }
-    }
-
-    $documents = @($found | Sort-Object -Property FullName)
+    $documents = @(Get-RepositoryDocument -RootPath $rootPath -Exclude $Exclude)
 
     if ($documents.Count -eq 0) {
         $problems.Add("$rootPath holds no Markdown document to check")
@@ -310,4 +322,228 @@ function Test-HistoryLink {
     }
 }
 
-Export-ModuleMember -Function Test-DocumentLink
+# The Mermaid diagrams a Markdown document's lines hold: each fenced code block whose info string is mermaid, with its
+# source and the line that source starts on, counted from 1. A block left open runs to the document's end, as GitHub
+# renders it.
+function Get-MermaidBlock {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $fenced = $false
+    $source = $null
+    $start = 0
+
+    for ($index = 0; $index -lt $Line.Count; $index++) {
+        $text = $Line[$index]
+
+        if ($text -match '^\s*(```|~~~)') {
+            if ($fenced -and $null -ne $source) {
+                [pscustomobject]@{ Line = $start; Source = $source -join "`n" }
+            }
+
+            $fenced = -not $fenced
+            $source = $null
+
+            if ($fenced -and $text -match '^\s*(```|~~~)\s*mermaid\s*$') {
+                $source = [System.Collections.Generic.List[string]]::new()
+                $start = $index + 2
+            }
+        }
+        elseif ($null -ne $source) {
+            $source.Add($text)
+        }
+    }
+
+    if ($null -ne $source) {
+        [pscustomobject]@{ Line = $start; Source = $source -join "`n" }
+    }
+}
+
+# The Mermaid parser, installed under the folder given where it isn't already: Node.js, and the script that parses,
+# with the package and the script in the module's mermaid folder and the packages its lock pins. The install's folder
+# is named for those files' hash, so a change to any of them installs afresh. It's complete once its install has
+# finished, and stays until the folder it's in is removed.
+function Install-MermaidParser {
+    param([Parameter(Mandatory)] [string] $ToolRoot)
+
+    $node = Get-Command -Name node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+
+    if (-not $node) {
+        throw "Node.js isn't installed, and it runs the parser of the documents' Mermaid diagrams: install Node.js 20.19 or later"
+    }
+
+    $written = "$(& $node.Source --version)".Trim()
+
+    if ($LASTEXITCODE -ne 0 -or $written -notmatch '^v(\d+)\.(\d+)\.') {
+        throw "Node.js at $($node.Source) didn't give its version: $written"
+    }
+
+    # The parser's packages need Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later.
+    $major = [int] $Matches[1]
+    $minor = [int] $Matches[2]
+
+    if (-not (($major -eq 20 -and $minor -ge 19) -or ($major -eq 22 -and $minor -ge 13) -or $major -ge 24)) {
+        throw "Node.js $written is installed, and the parser of the documents' Mermaid diagrams needs 20.19 or later in 20, 22.13 or later in 22, or 24 or later"
+    }
+
+    $package = Join-Path $PSScriptRoot 'mermaid'
+    $files = 'package.json', 'package-lock.json', 'parse.mjs'
+    $hasher = [System.Security.Cryptography.IncrementalHash]::CreateHash([System.Security.Cryptography.HashAlgorithmName]::SHA256)
+
+    try {
+        foreach ($file in $files) {
+            $hasher.AppendData([System.IO.File]::ReadAllBytes((Join-Path $package $file)))
+        }
+
+        $hash = [System.Convert]::ToHexString($hasher.GetHashAndReset()).Substring(0, 16).ToLowerInvariant()
+    }
+    finally {
+        $hasher.Dispose()
+    }
+
+    $folder = Join-Path $ToolRoot "mermaid-$hash"
+    $installed = Join-Path $folder '.installed'
+
+    if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
+        $npm = Get-Command -Name npm -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+
+        if (-not $npm) {
+            throw "npm isn't installed beside Node.js, and it installs the parser of the documents' Mermaid diagrams"
+        }
+
+        # The install is made in a folder of its own, and moved into place once it's complete.
+        $staging = Join-Path $ToolRoot "mermaid-$hash.$([guid]::NewGuid().ToString('N'))"
+        $null = New-Item -ItemType Directory -Force -Path $staging
+
+        try {
+            foreach ($file in $files) {
+                Copy-Item -LiteralPath (Join-Path $package $file) -Destination $staging
+            }
+
+            $output = @(& $npm.Source ci --prefix $staging --ignore-scripts --no-audit --no-fund --loglevel=error 2>&1 | ForEach-Object { "$_" })
+
+            if ($LASTEXITCODE -ne 0) {
+                throw "npm couldn't install the parser of the documents' Mermaid diagrams into ${staging}: $($output -join ' ')"
+            }
+
+            $null = New-Item -ItemType File -Path (Join-Path $staging '.installed')
+
+            if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
+                if (Test-Path -LiteralPath $folder) {
+                    Remove-Item -LiteralPath $folder -Recurse -Force
+                }
+
+                Move-Item -LiteralPath $staging -Destination $folder
+            }
+        }
+        finally {
+            if (Test-Path -LiteralPath $staging) {
+                Remove-Item -LiteralPath $staging -Recurse -Force
+            }
+        }
+    }
+
+    [pscustomobject]@{ Node = $node.Source; Script = Join-Path $folder 'parse.mjs' }
+}
+
+# Mermaid's verdict on each diagram source given, in order, from the parser installed: whether it parses, and where it
+# doesn't, the line of its error within the source and Mermaid's message.
+function Get-MermaidVerdict {
+    param(
+        [Parameter(Mandatory)] [pscustomobject] $Parser,
+        [Parameter(Mandatory)] [AllowEmptyString()] [string[]] $Source
+    )
+
+    $sources = ConvertTo-Json -InputObject @($Source) -Compress
+
+    # The sources and the verdicts pass as UTF-8, which the console's own code page would misread.
+    $consoleEncoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
+    try {
+        $output = @($sources | & $Parser.Node $Parser.Script 2>&1)
+        $code = $LASTEXITCODE
+    }
+    finally {
+        [Console]::OutputEncoding = $consoleEncoding
+    }
+
+    $written = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+    $listed = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
+
+    if ($code -ne 0) {
+        throw "The parser of the documents' Mermaid diagrams failed: $($written -join ' ')"
+    }
+
+    $verdicts = @(($listed -join "`n") | ConvertFrom-Json)
+
+    if ($verdicts.Count -ne $Source.Count) {
+        throw "The parser of the documents' Mermaid diagrams gave $($verdicts.Count) verdicts for $($Source.Count) diagrams"
+    }
+
+    $verdicts
+}
+
+function Test-DocumentDiagram {
+    <#
+    .SYNOPSIS
+    Checks that every Mermaid diagram in a repository's Markdown documents parses: the documents read, the diagrams
+    they hold, and each problem.
+
+    .DESCRIPTION
+    Reads the documents Test-DocumentLink reads, and parses each fenced code block whose info string is mermaid with
+    Mermaid's own parser, at the versions the lock in the module's mermaid folder pins, run by Node.js. A diagram that
+    doesn't parse is named by its document, the line of its error, and Mermaid's message.
+
+    The parser is installed only where a document holds a diagram: by npm, into a folder under -ToolRoot named for the
+    parser's files, and reused while they're unchanged. Node.js 20.19 or later and npm are needed then, and a missing
+    or older Node.js, or an install that fails, stops the check, naming what's wrong.
+
+    .PARAMETER Root
+    The repository's root.
+
+    .PARAMETER Exclude
+    The folders whose documents aren't checked, at any depth.
+
+    .PARAMETER ToolRoot
+    The folder the parser is installed under: the root's .sandbox/tools by default.
+
+    .EXAMPLE
+    (Test-DocumentDiagram -Root .).Problems
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $Root,
+        [string[]] $Exclude = @('.git', '.sandbox', 'node_modules'),
+        [string] $ToolRoot = ''
+    )
+
+    $rootPath = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Root))
+    $documents = @(Get-RepositoryDocument -RootPath $rootPath -Exclude $Exclude)
+    $diagrams = [System.Collections.Generic.List[object]]::new()
+    $problems = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($document in $documents) {
+        $name = [System.IO.Path]::GetRelativePath($rootPath, $document.FullName).Replace('\', '/')
+
+        foreach ($block in Get-MermaidBlock -Line ([System.IO.File]::ReadAllLines($document.FullName))) {
+            $diagrams.Add([pscustomobject]@{ Document = $name; Line = $block.Line; Source = $block.Source })
+        }
+    }
+
+    if ($diagrams.Count -gt 0) {
+        $toolPath = if ($ToolRoot) { [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($ToolRoot)) } else { Join-Path $rootPath '.sandbox' 'tools' }
+        $verdicts = @(Get-MermaidVerdict -Parser (Install-MermaidParser -ToolRoot $toolPath) -Source @($diagrams | ForEach-Object { $_.Source }))
+
+        for ($index = 0; $index -lt $diagrams.Count; $index++) {
+            if (-not $verdicts[$index].parses) {
+                $line = $diagrams[$index].Line + $verdicts[$index].line - 1
+                $problems.Add("$($diagrams[$index].Document) holds a Mermaid diagram that doesn't parse, at line ${line}: $($verdicts[$index].message)")
+            }
+        }
+    }
+
+    [pscustomobject]@{ Documents = $documents.Count; Diagrams = $diagrams.Count; Problems = @($problems) }
+}
+
+Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram

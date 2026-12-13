@@ -7,6 +7,15 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- The documents' check parses every Mermaid diagram the documents hold, by Mermaid's own parser at the versions
+  Dev-Workflows pins, and names each one that doesn't parse by its document, the line of its error and Mermaid's
+  message, as `Test-DocumentDiagram` and [`actions/documents`](actions/documents/action.yml) run it. Node.js 20.19 or
+  later runs the parser, which npm installs into the project's `.sandbox/tools` only where a document holds a
+  diagram, so a project without one needs neither. A project whose runner or machine lacks Node.js 20.19 and holds a
+  diagram installs it.
+- `dev-workflows-documenting` asks for a look at a diagram you changed, rendered at the width it's read at, in a
+  light and a dark theme.
+
 ## `1.0.0-preview.25`
 
 *December 13, 2026*

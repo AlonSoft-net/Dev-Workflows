@@ -1,0 +1,14 @@
+{
+  "name": "dev-workflows-mermaid",
+  "private": true,
+  "description": "The Mermaid parser the documents check runs, at the versions its lock pins.",
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
+  },
+  "dependencies": {
+    "dompurify": "3.5.1",
+    "jsdom": "29.1.1",
+    "mermaid": "11.17.2"
+  }
+}

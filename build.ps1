@@ -8,8 +8,8 @@ Runs Dev-Workflows' gate.
 .DESCRIPTION
 Runs the gate's parts, each problem they find listed, and any problem failing the gate:
 
-- Documents: every link and anchor the repository's documents give resolves, and VERSION declares a version by the
-  version rules, the one the changelog's newest entry names, whose X.Y.Z the module's manifest gives.
+- Documents: every link and anchor the repository's documents give resolves, every Mermaid diagram they hold parses,
+  and VERSION declares a version by the version rules, the one the changelog's newest entry names, whose X.Y.Z the module's manifest gives.
 - Modules: the cases of the Dev-Workflows module's functions.
 - Actions: the cases of the actions' scripts.
 - Commands: the cases of the commands.
@@ -47,7 +47,9 @@ if ($Part -contains 'Documents') {
     # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone.
     $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills'
 
-    foreach ($problem in $documentCheck.Problems) {
+    $diagramCheck = Test-DocumentDiagram -Root $root
+
+    foreach ($problem in @($documentCheck.Problems) + @($diagramCheck.Problems)) {
         $problems.Add($problem)
     }
 
@@ -73,7 +75,7 @@ if ($Part -contains 'Documents') {
         $problems.Add("The module's manifest gives the version $manifestVersion, and VERSION declares $version")
     }
 
-    Write-Host "Checked $($documentCheck.Documents) documents and the $($documentCheck.Links) links they give, and VERSION, $version."
+    Write-Host "Checked $($documentCheck.Documents) documents, the $($documentCheck.Links) links they give and the $($diagramCheck.Diagrams) Mermaid diagrams they hold, and VERSION, $version."
 }
 
 if ($Part -contains 'Modules') {

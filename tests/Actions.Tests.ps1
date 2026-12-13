@@ -514,6 +514,38 @@ function global:npm {
         }
     }
 
+    'the documents'' check names a broken link and a Mermaid diagram that doesn''t parse, and fails' = {
+        $directory = Join-Path $scratch 'documents-check'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory '.sandbox')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@('# Sample', '', '[broken](missing.md)', '', "${fence}mermaid", 'notADiagram', $fence) -join "`n"))
+
+        # The root's tools folder is the repository's own, so the parser installed for the gate is reused.
+        $shared = Join-Path $root '.sandbox' 'tools'
+        $tools = Join-Path $directory '.sandbox' 'tools'
+        $null = New-Item -ItemType Directory -Force -Path $shared
+        $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $tools -Target $shared
+
+        try {
+            $output = @(& $pwsh -NoProfile -NonInteractive -File (Join-Path $root 'actions' 'documents' 'Test-Document.ps1') -Root $directory 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+        }
+        finally {
+            # The link alone is removed, never the folder it points to.
+            [System.IO.Directory]::Delete($tools)
+        }
+
+        $expected = @(
+            'Checked 1 documents, the 1 links they give and the 1 Mermaid diagrams they hold.'
+            '  README.md links to missing.md, and missing.md doesn''t exist'
+            '  README.md holds a Mermaid diagram that doesn''t parse, at line 6: No diagram type detected matching given configuration for text: notADiagram'
+            'The documents'' check failed: 2 problems.'
+        )
+
+        if ($code -ne 1) { "the check exited with $code, where its problems fail it" }
+        if (($output -join ' | ') -cne ($expected -join ' | ')) { "the check wrote: $($output -join ' | ')" }
+    }
+
     'the release check holds a tag to the full gate''s record of its commit and version' = {
         $repository = New-TestRepository -Name 'release-record'
         $clone = $repository.Clone

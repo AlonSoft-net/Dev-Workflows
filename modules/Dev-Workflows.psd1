@@ -29,8 +29,8 @@
         'ConvertFrom-ProjectFile', 'Read-ProjectFile', 'Read-ReachPart', 'Test-BranchPattern', 'Find-ReachBase',
         'Find-EarlierCheck', 'Test-InfrastructureFailure', 'Get-ChangedFile', 'Get-ReachedPart',
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',
-        'Test-DocumentLink', 'Get-DailyVersion', 'Test-DailyPackage', 'Test-LineVersion', 'New-GateRecord',
-        'Test-GateRecord'
+        'Test-DocumentLink', 'Test-DocumentDiagram', 'Get-DailyVersion', 'Test-DailyPackage', 'Test-LineVersion',
+        'New-GateRecord', 'Test-GateRecord'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

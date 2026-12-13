@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Checks that every Markdown document's links and anchors resolve.
+Checks that every Markdown document's links and anchors resolve, and that every Mermaid diagram it holds parses.
 
 .DESCRIPTION
 Checks each Markdown document under the root, as Test-DocumentLink sets out: each relative link names a file that
@@ -11,7 +11,11 @@ exists, each anchor names a heading or an id its document holds, and each link i
 given or at a branch named resolves as a relative link does, and each one at another ref, a tag or a commit, as the
 repository's history holds it. A document in a pinned folder links into the repository at that release alone. It
 reads folders whose names start with a dot too, and in a git working tree only the documents git doesn't ignore, and
-fails a root that holds none. Every problem is listed, and any problem fails the check.
+fails a root that holds none.
+
+Each Mermaid diagram the documents hold is parsed by Mermaid's own parser, as Test-DocumentDiagram sets out, which
+Node.js runs, installed into the root's .sandbox/tools only where a document holds a diagram. Every problem is listed,
+and any problem fails the check.
 
 .PARAMETER Root
 The repository's root.
@@ -50,14 +54,16 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
-$result = Test-DocumentLink -Root $Root -Repository $Repository -Release $Release -Branch $Branch -PinnedPath $PinnedPath -Exclude $Exclude
-Write-Host "Checked $($result.Documents) documents and the $($result.Links) links they give."
+$links = Test-DocumentLink -Root $Root -Repository $Repository -Release $Release -Branch $Branch -PinnedPath $PinnedPath -Exclude $Exclude
+$diagrams = Test-DocumentDiagram -Root $Root -Exclude $Exclude
+$problems = @($links.Problems) + @($diagrams.Problems)
+Write-Host "Checked $($links.Documents) documents, the $($links.Links) links they give and the $($diagrams.Diagrams) Mermaid diagrams they hold."
 
-foreach ($problem in $result.Problems) {
+foreach ($problem in $problems) {
     Write-Host "  $problem"
 }
 
-if ($result.Problems.Count -gt 0) {
-    Write-Host "The documents' check failed: $($result.Problems.Count) $(if ($result.Problems.Count -eq 1) { 'problem' } else { 'problems' })."
+if ($problems.Count -gt 0) {
+    Write-Host "The documents' check failed: $($problems.Count) $(if ($problems.Count -eq 1) { 'problem' } else { 'problems' })."
     exit 1
 }

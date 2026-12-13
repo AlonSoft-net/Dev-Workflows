@@ -1205,6 +1205,48 @@ jobs:
         if ((@($result.Problems) -join ' | ') -cne $expected) { "a root holding no document gave: $(@($result.Problems) -join ' | ')" }
     }
 
+    'every Mermaid diagram is parsed, each of several in a document, and one that doesn''t parse is named by its document, the line of its error and Mermaid''s message' = {
+        $directory = Join-Path $scratch 'diagrams'
+        $fence = '`' * 3
+
+        foreach ($folder in 'docs', (Join-Path 'node_modules' 'package')) {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@('# Sample', '', "${fence}mermaid", 'flowchart LR', '  a --> b', $fence) -join "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $directory 'docs' 'several.md'), (@(
+                    '# Several', '', "${fence}mermaid", 'sequenceDiagram', '  Alice->>Bob: hi', $fence, ''
+                    "${fence}mermaid", 'flowchart TD', '  a --> b', '  b --> [broken', $fence, ''
+                    '~~~mermaid', 'notADiagram', '~~~', ''
+                    "${fence}text", 'An example, not a diagram:', "${fence}mermaid", 'notADiagram', $fence
+                ) -join "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $directory 'node_modules' 'package' 'notes.md'), (@("${fence}mermaid", 'notADiagram', $fence) -join "`n"))
+
+        $result = Test-DocumentDiagram -Root $directory -ToolRoot (Join-Path $root '.sandbox' 'tools')
+        $expected = @(
+            "docs/several.md holds a Mermaid diagram that doesn't parse, at line 11: Expecting 'AMP', 'COLON', 'PIPE', 'TESTSTR', 'DOWN', 'DEFAULT', 'NUM', 'COMMA', 'NODE_STRING', 'BRKT', 'MINUS', 'MULT', 'UNICODE_TEXT', got 'SQS'"
+            "docs/several.md holds a Mermaid diagram that doesn't parse, at line 15: No diagram type detected matching given configuration for text: notADiagram"
+        )
+
+        if ($result.Documents -ne 2) { "$($result.Documents) documents were checked, where node_modules' is left out of three" }
+        if ($result.Diagrams -ne 4) { "$($result.Diagrams) diagrams were found, where four are given outside a text block and node_modules" }
+        if ((@($result.Problems) -join ' | ') -cne ($expected -join ' | ')) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
+    'documents holding no Mermaid diagram install no parser' = {
+        $directory = Join-Path $scratch 'no-diagrams'
+        $tools = Join-Path $scratch 'no-diagram-tools'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@('# Sample', '', "${fence}text", 'flowchart LR', $fence) -join "`n"))
+
+        $result = Test-DocumentDiagram -Root $directory -ToolRoot $tools
+
+        if ($result.Documents -ne 1 -or $result.Diagrams -ne 0) { "$($result.Documents) documents and $($result.Diagrams) diagrams were read, where one document holds none" }
+        if (@($result.Problems).Count -gt 0) { "a document without a diagram gave: $(@($result.Problems) -join ' | ')" }
+        if (Test-Path -LiteralPath $tools) { "the parser was installed into $tools, where no document holds a diagram" }
+    }
+
     'a link into the repository at a branch is checked as this commit holds it, and at a tag or a commit as its history holds it' = {
         $clone = (New-TestRepository -Name 'document-history').Clone
         [System.IO.File]::WriteAllText((Join-Path $clone 'old.md'), "# Old`n`n## Kept`n")
