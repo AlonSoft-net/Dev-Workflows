@@ -170,7 +170,7 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   disputes goes to the maintainer with its reasoning, and the maintainer decides it. An answer a later session must
   keep goes into the decision record, as [Records](records.md#what-outlives-a-session) sets out.
 - **Several agents' work is reviewed before it reaches the integration branch.** Each agent reviews its own diff
-  before each commit, and the orchestrator starts the independent reviewer for a risky item, as
+  before each commit. The orchestrator starts the independent reviewer for a risky item, as
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
 - **A change no session makes gets a check of its own where it lands:**
   - An outside contributor's pull request gets the independent review a risky change gets, and lands only on the
@@ -224,8 +224,8 @@ check is still a bug, as [Determinism](#determinism) sets out.
 
 ## What CI runs, and when
 
-CI runs on four occasions, and nothing else starts it: on a private repository even a small job costs minutes on
-every push, and the gate a change ran before its push is that change's check.
+CI runs on four occasions, and nothing else starts it. On a private repository, even a small job costs minutes on
+every push. The gate a change ran before its push is already that change's check.
 
 ### CI runs on four occasions
 
@@ -247,14 +247,16 @@ every push, and the gate a change ran before its push is that change's check.
 
 ### Within a run, each job runs where its change reaches it
 
-The occasion decides whether a run starts; within it, a job can be left out where nothing it checks changed since the
-workflow last passed. A change to documents alone then runs only the documents' check, its links, anchors and
-formatting, and a project with documents has such a check.
+The occasion decides whether a run starts. Within the run, a job can be left out where nothing it checks changed since
+the workflow last passed. A change to documents alone then runs only the documents' check: its links, anchors and
+formatting. A project with documents has such a check.
 
-- **The filter is the job's, never the workflow's.** A workflow a path filter skips reports no status, so a check a
-  ruleset requires waits for it forever, and the release command finds no gate run on the candidate. A job its
-  condition skips counts as passed instead. So a first job works out what the change reaches, each job runs where
-  it's reached, and a last job gives the workflow's one status: every job the change reaches passed.
+- **The filter is the job's, never the workflow's.** A workflow a path filter skips reports no status. A check a
+  ruleset requires then waits for it forever, and the release command finds no gate run on the candidate. A job its
+  condition skips counts as passed instead. So the workflow runs in three parts:
+  1. A first job works out what the change reaches.
+  2. Each job runs where it's reached.
+  3. A last job gives the workflow's one status: every job the change reaches passed.
 - **A change is counted from the newest commit the workflow passed on** that the commit being checked holds, never
   from the push before it. A check that a failed or a cancelled run didn't finish then runs again when the next commit
   is checked.
@@ -271,47 +273,53 @@ job that finds it.
 
 - **Each project sets its period,** nightly by default, in its workflow's schedule and in the watcher's schedules of its
   [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson), which the [CI watcher](../README.md#the-ci-watcher)
-  reads. A shorter period, such as six hours, suits a project where
-  an earlier warning is worth the minutes. It warns earlier only as far as GitHub fires the schedule on time, which
-  its load decides: a scheduled run can start hours late, or not at all. Each scheduled run bills at least a minute,
-  even where its branch didn't move: about 30 minutes a month nightly, and about 120 every six hours.
+  reads. A shorter period, such as six hours, suits a project where an earlier warning is worth the minutes.
+- **A shorter period warns earlier only as far as GitHub fires the schedule on time.** GitHub's load decides that: a
+  scheduled run can start hours late, or not at all.
+- **Each scheduled run bills at least a minute,** even where its branch didn't move: about 30 minutes a month nightly,
+  and about 120 every six hours.
 - **A commit is checked once.** A scheduled run skips a commit an earlier scheduled run failed on, as it skips one the
-  workflow passed on, so a failing commit runs once rather than on every schedule until the branch moves.
-- **A run without a verdict gives its commit one retry.** Such a run was cancelled, or failed in the infrastructure:
-  a job of it failed without a step of its own failing, as when its runner was lost or its setup failed before its
-  first step. A second such run on the commit settles it.
+  workflow passed on. A failing commit then runs once, rather than on every schedule until the branch moves.
+- **A run without a verdict gives its commit one retry.** A run has no verdict when it was cancelled, or failed in the
+  infrastructure. A run failed in the infrastructure when a job of it failed without a step of its own failing, as
+  when its runner was lost or its setup failed before its first step. A second such run on the commit settles it.
 - **A newer commit counts from the last that passed.** Once the branch moves past a failed commit, the next run
-  counts from the newest commit the workflow passed on, so the new commit runs again what failed. A run that skips a
-  commit records it as skipped, with that newest commit passed on, so a later run counts from the commit that passed
-  and never from the one skipped.
+  counts from the newest commit the workflow passed on. The new commit then runs again what failed. A run that skips
+  a commit records it as skipped, with that newest commit passed on. A later run then counts from the commit that
+  passed, never from the one skipped.
 - **[`actions/reach`](../README.md#the-checks) decides it,** so it holds for every project that calls the action,
   public ones included.
 
-A scheduled run runs the default branch's workflow, so the commit GitHub gives it is the default branch's tip. One
-that checks another branch, as a nightly run checks `dev`, gives `actions/reach` the commit and the ref it checks. The
-action records that commit with the run, so the next run counts from the commit the last passing run checked rather
-than from the commit GitHub gave it.
+A check whose input changes outside the repository keeps a schedule of its own, whatever the commit, since its answer
+changes without one. Examples are a nightly scan of the dependencies for advisories, and a weekly canary against the
+newest SDK. Such a check runs as a light job of its own, never as a reason to run the whole gate.
 
-A scheduled run that checks another branch takes its checks from that branch. The checks are a workflow of their own,
-called with `workflow_call` and given the commit they check. The default branch's workflow calls them from its own
-commit on every other occasion, and at the branch on the schedule, as
-`uses: <owner>/<repo>/.github/workflows/<checks>.yml@dev`. So the jobs that check `dev` and the code they run come
-from the same commit, and a change to the checks, such as a part of the build renamed, reaches the nightly run before
-it's released. The default branch's workflow keeps what decides whether the run checks anything, and the status the
-rulesets require.
+#### A scheduled run that checks another branch
+
+A scheduled run runs the default branch's workflow, so the commit GitHub gives it is the default branch's tip. A run
+that checks another branch, as a nightly run checks `dev`, gives `actions/reach` the commit and the ref it checks. The
+action records that commit with the run. The next run then counts from the commit the last passing run checked,
+rather than from the commit GitHub gave it.
+
+A scheduled run that checks another branch takes its checks from that branch:
+
+- The checks are a workflow of their own, called with `workflow_call` and given the commit they check.
+- The default branch's workflow calls them from its own commit on every other occasion. On the schedule, it calls
+  them at the branch, as `uses: <owner>/<repo>/.github/workflows/<checks>.yml@dev`.
+- The default branch's workflow keeps what decides whether the run checks anything, and the status the rulesets
+  require.
+
+The jobs that check `dev` and the code they run then come from the same commit. A change to the checks, such as a
+part of the build renamed, reaches the nightly run before it's released.
 
 The checks' workflow lands on the branch before any run of a workflow that calls it there. GitHub loads every workflow
-a run calls as it loads the run's workflow, a job its condition skips included, so a run that calls a workflow the
-branch lacks fails at once and starts no job. A project moving its checks into a workflow of their own pushes that
-workflow to `dev` in a commit of its own first, then the workflow that calls it.
+a run calls as it loads the run's workflow, even one called by a job its condition skips. A run that calls a workflow
+the branch lacks fails at once and starts no job. So a project moving its checks into a workflow of their
+own pushes that workflow to `dev` first, in a commit of its own, and then the workflow that calls it.
 
-A scheduled run's checks are reported on the commit GitHub gave it, too, so a nightly run that failed on `dev` shows
+A scheduled run's checks are also reported on the commit GitHub gave it. A nightly run that failed on `dev` then shows
 a failed check on `main`'s tip, the commit last released. The mark blocks nothing, since no ruleset requires a
-scheduled run's checks, and the issue [the nightly run](#the-nightly-run) files names the commit of `dev` that failed.
-
-A check whose input changes outside the repository keeps a schedule of its own, whatever the commit, since its answer
-changes without one: a nightly scan of the dependencies for advisories, or a weekly canary against the newest SDK. It
-runs as a job of its own, light, never as a reason to run the whole gate.
+scheduled run's checks. The issue [the nightly run](#the-nightly-run) files names the commit of `dev` that failed.
 
 ### Repetition is by hand
 
@@ -327,9 +335,9 @@ A run is dispatched again only for one of two failures:
 ### A newer run cancels the one it supersedes
 
 Each workflow has a concurrency group for each event and ref, as
-`${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`, which cancels the run in progress when a newer
-run of the same event on the same ref starts. Counting a change from the commit the workflow last passed on makes it
-safe: the newer run checks what the cancelled one would have, and keeps what it would have kept.
+`${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`. When a newer run of the same event on the same
+ref starts, the group cancels the run in progress. Counting a change from the commit the workflow last passed on makes
+this safe: the newer run checks what the cancelled one would have, and keeps what it would have kept.
 
 A run of another event never cancels it, since what each event's run gives differs:
 
@@ -363,17 +371,19 @@ four minutes.
   check is weakened only to save minutes.
 - **The organization holds the money,** through a GitHub Actions budget whose ceiling stops usage, and GitHub's
   alerts. The ceiling, the alerts and each repository's budget of minutes are the whole of the spending control.
-- **Each repository states a monthly budget of minutes** where the [CI watcher](../README.md#the-ci-watcher) reads
-  it, in its [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson), and the watcher reports a month past
-  it, so an overrun is found in days rather than on the bill.
+- **Each repository states a monthly budget of minutes** in its
+  [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson), where the
+  [CI watcher](../README.md#the-ci-watcher) reads it. The watcher reports a month past the budget, so an overrun is
+  found in days rather than on the bill.
 - **A release waits where the ceiling stops CI,** since it needs its full run on the exact commit it releases, and
   nothing stands in for that run.
 
 ## Platforms
 
 The platforms a project runs on are tiers too. A project developed on one platform and run on another has a tier
-for the other that the developer runs locally, as a project developed on Windows and deployed on Linux runs its
-checks in a Linux container. A failure that only one platform shows is then found in minutes, rather than by CI.
+for the other platform, which the developer runs locally. A project developed on Windows and deployed on Linux, for
+example, runs its checks in a Linux container. A failure that only one platform shows is then found in minutes,
+rather than by CI.
 
 A project states the platforms it runs on, and how each one's tier is run.
 
@@ -381,8 +391,8 @@ A project states the platforms it runs on, and how each one's tier is run.
 
 A run's resources are budgeted, since CI's runner is smaller than a developer's machine.
 
-- **A project states what its runs take:** the disk, the memory and the connections of each, and a run is checked
-  against that budget, so a run that outgrows CI's runner fails on the developer's machine first.
+- **A project states what its runs take:** the disk, the memory and the connections of each. A run is checked against
+  that budget, so a run that outgrows CI's runner fails on the developer's machine first.
 - **A test releases what it takes as it ends,** not when its suite does, so what a run holds at once is what its
   running tests need.
 - **The machine's heavy runs are capped,** two at once across every project, as
@@ -391,14 +401,14 @@ A run's resources are budgeted, since CI's runner is smaller than a developer's 
 ## The machine, before a gate
 
 The machine is checked before a gate runs: its clock, its free disk, and the containers and processes earlier runs
-left behind. A fault found there is cleared where [Permissions](permissions.md) lets the session clear it, and
-reported otherwise, before the gate runs, so it's never hunted as a bug.
+left behind. A fault found there is settled before the gate runs, so it's never hunted as a bug. The session clears
+it where [Permissions](permissions.md) lets the session clear it, and reports it otherwise.
 
 ## The browser walk
 
-A change to what a browser runs is walked in a visible browser once per change set, the changes pushed together,
-before it's pushed: the pages it touched, slowly enough for the maintainer to follow. The walk finds what the checks
-miss.
+A change to what a browser runs is walked in a visible browser before it's pushed. The walk covers the pages it
+touched, slowly enough for the maintainer to follow. It's made once per change set, the changes pushed together. The
+walk finds what the checks miss.
 
 ## Watching CI
 
@@ -407,40 +417,48 @@ hours between sessions.
 
 - **Each session reads its project's latest runs** as it starts and after each push, and
   [reports](reporting.md#a-failure-is-reported-at-once) a run that failed or didn't start at once.
-- **Between sessions, a [scheduled watcher](../README.md#the-ci-watcher) in the maintainer's automation repository**
-  reads the last 72 hours of each watched project's runs through GitHub's API, and reports each incident once, in an
-  issue in the project's own repository: a run that failed or didn't start, and a scheduled workflow that's overdue. It
-  reads as often as GitHub fires its schedule of every six hours, which GitHub's load decides: at times hours late, or
-  not at all, and a late run catches up through its window.
+- **Between sessions, a [scheduled watcher](../README.md#the-ci-watcher) in the maintainer's automation repository
+  reads each watched project's runs.** It reads the last 72 hours of runs through GitHub's API. It reports each
+  incident once, in an issue in the project's own repository: a run that failed or didn't start, and a scheduled
+  workflow that's overdue.
+- **The watcher reads as often as GitHub fires its schedule of every six hours.** GitHub's load decides that: at
+  times hours late, or not at all. A late run catches up through its 72-hour window.
 - **Each session checks the watcher as it starts,** and reports one whose latest success is more than a day old, as
   it reports a failed run.
-- **The sessions' reading is the backstop outside Actions:** the next session reads what a late watcher hasn't read
-  yet, and finds a watcher that stopped, as one does when its account's Actions are blocked.
+- **The sessions' reading is the backstop outside Actions.** The next session reads what a late watcher hasn't read
+  yet. It also finds a watcher that stopped, as one does when its account's Actions are blocked.
 
 ## The nightly run
 
-The nightly run is the full gate on `dev`, each check once, on the project's schedule, nightly by default, where `dev`
-moved to a commit not yet checked, as [a schedule](#a-schedule-runs-where-its-branch-moved) runs. Where it passes, it publishes the project's
-[daily build](versions.md#daily), where the project makes them. The [CI watcher](../README.md#the-ci-watcher)
-reports a nightly run that failed, naming the jobs that failed, and a failure that comes back on a later night joins
-the incident already reported. A project may also file each job that failed as an issue labeled `nightly`, through
-Dev-Workflows' [`actions/nightly-issues`](../README.md#the-checks). An issue reporting a nightly failure is closed only
-with the failure's cause, its fix and the evidence: the probe that failed before the fix and passes after it.
+The nightly run is the full gate on `dev`, each check once. It runs on the project's schedule, nightly by default,
+where `dev` moved to a commit not yet checked, as [a schedule](#a-schedule-runs-where-its-branch-moved) runs.
+
+- **Where it passes, it publishes the project's [daily build](versions.md#daily),** where the project makes them.
+- **The [CI watcher](../README.md#the-ci-watcher) reports a nightly run that failed,** naming the jobs that failed. A
+  failure that comes back on a later night joins the incident already reported.
+- **A project may also file each job that failed as an issue labeled `nightly`,** through Dev-Workflows'
+  [`actions/nightly-issues`](../README.md#the-checks).
+- **An issue reporting a nightly failure is closed only with the failure's cause, its fix and the evidence:** the
+  probe that failed before the fix and passes after it.
 
 ## Keeping the checks fast
 
-- **No check is weakened to save time.** Coverage is never traded for speed; only work done twice, or work no
-  selected check reads, is left out.
-- **No step repeats another's work.** The tests run on the build the gate has just made, and a check holding what
-  the build already enforces is cut to what it adds, as a formatting check left to the text no compiler reports.
-- **Independent work runs side by side.** Tests stand in classes named for their subjects, which run in parallel,
-  and the independent cases of a check run together; a test that needs the machine to itself says so.
+- **No check is weakened to save time.** Coverage is never traded for speed. Only work done twice, or work no selected
+  check reads, is left out.
+- **No step repeats another's work.** The tests run on the build the gate has just made. A check holding what the
+  build already enforces is cut to what it adds: a formatting check, for example, is left to the text no compiler
+  reports.
+- **Independent work runs side by side.** Tests stand in classes named for their subjects, and the classes run in
+  parallel. The independent cases of a check run together. A test that needs the machine to itself says so.
 - **Every step records its time,** and a change to the gate is measured step by step before and after it. What to
   speed up is read from those records, the longest step first.
 
 ## Measuring a change made for speed or memory
 
-A change made for speed or memory is measured in paired runs against the commit before it: the two run in turn on
-the same machine and the same inputs, the machine checked first and each run holding a run slot, often enough that the
-difference stands clear of the runs' spread. The change is kept only where the runs show it helps; one that doesn't is
-reverted, however sound it looks.
+A change made for speed or memory is measured in paired runs against the commit before it:
+
+- The two run in turn, on the same machine and the same inputs.
+- The machine is checked first, and each run holds a run slot.
+- They run often enough that the difference stands clear of the runs' spread.
+
+The change is kept only where the runs show it helps. A change that doesn't help is reverted, however sound it looks.
