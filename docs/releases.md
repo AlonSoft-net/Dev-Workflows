@@ -40,7 +40,7 @@ with a fix already known.
 ## Releasing a candidate
 
 The [release command](../README.md#the-release-command) releases the commit the known consumers tested. It moves
-`main` to that commit and pushes the signed [tag](#the-tag) with it, in one atomic push. `main` then holds the
+`main` to that commit and pushes the signed [tag](#the-tag) with it, in one atomic push, so `main` holds the
 candidate's exact commit, and every commit `main` has advanced to is a release.
 
 - **The full gate records what it checked.** Its run on a push to `candidate` keeps a record beside the packages it
@@ -50,8 +50,8 @@ candidate's exact commit, and every commit `main` has advanced to is a release.
   - each package's file name and SHA-256 digest.
 - **`dev` keeps moving while the consumers test,** since the release takes the commit they tested and nothing later.
   A candidate that needs a fix is replaced, as [Branches](branches.md#stabilizing-a-candidate) sets out.
-- **Only the maintainer, through the release command, moves `main`.** The ruleset kept under the name Promotion lets
-  only its bypass actors update `main`. Branch history keeps `main` signed and linear.
+- **`main` moves only through the release command, at the maintainer's word.** The ruleset kept under the name
+  Promotion lets only its bypass actors update `main`. Branch history keeps `main` signed and linear.
 
 The release command reads everything below as data, and runs none of the candidate's code. It holds the release to:
 
@@ -61,7 +61,7 @@ The release command reads everything below as data, and runs none of the candida
 | Gate | The project's full-gate workflow passed on that commit's exact SHA, in a run on a push to `candidate`, in this repository |
 | Record | The gate's record names that commit, the version being released and the packages the run holds, each file by name and digest |
 | Version | The version is higher, by precedence, than every release's before it, the packages carry it, and on the release's first attempt every feed lacks them at it |
-| Changelog | The changelog at that commit holds the version's entry, dated |
+| Changelog | The changelog's newest entry at that commit is the version's, dated |
 
 **A release that stopped partway resumes from where it stopped.** A tag the clone holds for the commit is pushed as it
 is. A release whose tag is pushed, with `main` at its commit, is done.
@@ -77,9 +77,6 @@ the newest release, and the line's patch is older than it. The patch is released
 - **The release command tags the tip** and pushes the tag alone. The [release check](#the-release-check) holds the
   tag to the line's branch in place of `main`.
 
-No project has cut a long-term line yet, since none is at `1.0.0`. Until the first line is cut, only the cases of the
-release command and the release check prove this path.
-
 ## Daily builds
 
 A [daily build](versions.md#daily) is published by the project's nightly workflow, through Dev-Workflows'
@@ -94,9 +91,10 @@ A [daily build](versions.md#daily) is published by the project's nightly workflo
 - A release's tag is named `v` and the package version, as `v1.0.0-preview.1`. It marks the commit the release moved
   `main` to, or a long-term line's patch on its branch.
 - It's annotated, with the project's name and the version as its message, as `<Project> 1.0.0-preview.1`.
-- It's signed by the maintainer, with a key their GitHub account holds and under an email it has verified, so GitHub
-  verifies the signature.
-- Only the maintainer creates a release tag, and a pushed tag is never moved or deleted.
+- The release command signs it with the maintainer's key, one their GitHub account holds, under an email that account
+  has verified, so GitHub verifies the signature.
+- A release tag is created only through the release command, at the maintainer's word, and a pushed tag is never
+  moved or deleted.
 
 ## The release check
 
@@ -112,7 +110,7 @@ The release check runs on the tag's push, before anything is published, and hold
 | Packages | The full-gate run holds the packages it built, or an earlier run of the release attached them to the tag's GitHub release |
 | Changelog | The changelog at the tagged commit holds the version's entry, dated |
 
-Publication runs only once every check holds, and builds from the tagged commit.
+Publication runs only once every check holds, and publishes the packages the full gate built from the tagged commit.
 
 ## Publication
 
