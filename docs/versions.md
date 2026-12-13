@@ -8,9 +8,12 @@ version is higher, by SemVer's precedence, than the version of every release bef
 - **The package version** is the version of a project's release. Every package the project publishes carries it,
   and the release's tag names it.
 - **A contract version** is the version of a specification or a language the project defines. It moves
-  independently of the package version: a release records the contract versions it implements, and a release that
-  fixes only the implementation advances the package version and keeps the contract versions it had. A contract
-  version is released with the release that records it, under that release's tag.
+  independently of the package version:
+  - a release records the contract versions it implements;
+  - a release that fixes only the implementation advances the package version and keeps the contract versions it
+    had.
+
+  A contract version is released with the release that records it, under that release's tag.
 - **Each version has one declaration,** the one place in the project's sources that states it. Everything else
   that names the version repeats it from there: the package metadata the build writes, the changelog and the
   histories, and a link to a past release.
@@ -27,9 +30,9 @@ contract.
 | Stable | `X.0.0` | Semantic Versioning's promise: a patch release fixes compatibly, a minor release adds compatibly, and only a major release breaks |
 
 - **The first release of a major version** is preceded by at least one preview and one release candidate.
-- **A minor or a patch release** is published stable directly, or after previews or release candidates of its own,
-  `X.Y.0-preview.N` or `X.Y.Z-rc.N`, where its changes are worth trying first. Those change only what the release
-  adds, and keep everything the stable releases before it promise.
+- **A minor or a patch release** is published stable directly. Where its changes are worth trying first, it's
+  published after previews or release candidates of its own, `X.Y.0-preview.N` or `X.Y.Z-rc.N`. Those change only
+  what the release adds, and keep everything the stable releases before it promise.
 - **A pre-release identifier** is `preview.N` or `rc.N`, numbered from 1, with a dot before the number, so
   `preview.10` follows `preview.9`.
 - **A compatible fix** brings the implementation to what the contract states. A change to what the contract states
@@ -47,7 +50,7 @@ its full gate passed on: a daily build from the nightly run's, and a monthly or 
 | [Monthly](#monthly) | The release's, by the [stages](#stages) | The public registries | Until the next month's release |
 | [Long-term](#long-term) | One monthly release a year, then its patches | The public registries | Two years |
 
-A project takes up the monthly and the long-term kinds at its `1.0.0`; until then its releases are previews, made
+A project takes up the monthly and the long-term kinds at its `1.0.0`. Until then, its releases are previews, made
 when the maintainer decides. It can publish daily builds sooner, since a daily build promises nothing.
 
 ### Daily
@@ -55,12 +58,13 @@ when the maintainer decides. It can publish daily builds sooner, since a daily b
 A daily build is a pre-release made from the nightly run, where `dev` moved since it last passed and the run passed.
 
 - **Its version is the release in development's, without its pre-release identifier, followed by `-daily.`, the
-  run's UTC date and the run's number,** as `1.3.0-daily.20261205.17` while `1.3.0-preview.2` is declared. Pre-release
-  identifiers of letters sort alphabetically, and every pre-release sorts below its release, so `daily` sorts below
-  `preview` and `rc`, in Semantic Versioning, npm and NuGet alike, NuGet comparing them without regard to case.
-  Identifiers of digits compare as numbers, so a second build of the same day gets a version of its own, sorting
-  above the first, as `.10` sorts above `.9`. A daily build of `1.3.0`
-  stays below every pre-release and release of `1.3.0`, so a consumer that pins a version never takes one by accident.
+  run's UTC date and the run's number,** as `1.3.0-daily.20261205.17` while `1.3.0-preview.2` is declared.
+- **A daily build of `1.3.0` stays below every pre-release and release of `1.3.0`,** so a consumer that pins a
+  version never takes one by accident. Pre-release identifiers of letters sort alphabetically, and every pre-release
+  sorts below its release. So `daily` sorts below `preview` and `rc`, in Semantic Versioning, npm and NuGet alike.
+  NuGet compares them without regard to case.
+- **A second build of the same day gets a version of its own,** sorting above the first, since identifiers of digits
+  compare as numbers, as `.10` sorts above `.9`.
 - **It's published to the project's GitHub feed alone,** never to nuget.org or npm's public registry, and on npm under
   the dist-tag `daily`, never `latest`.
 - **It's never supported:** nothing is fixed in a daily build, and the next one replaces it.
@@ -84,7 +88,7 @@ its release's tag, and is supported for two years, so each line overlaps the nex
 - **A fix qualifies for a long-term line** where it fixes a security issue or a bug that breaks a consumer. A feature
   never does.
 - **A fix lands on `dev` first,** then is backported to each supported line, through the same gates, as
-  [Branches](branches.md#long-term-lines) sets out, and released from the line's branch as a patch, `X.Y.Z+1`.
+  [Branches](branches.md#long-term-lines) sets out. It's released from the line's branch as a patch, `X.Y.Z+1`.
 - **A line's patch follows every release of its line,** and is never a pre-release.
 
 ## The public contract
@@ -109,8 +113,9 @@ A project states its public contract in its own documentation, and the stages' p
   addition after a fix raises `X.Y.Z+1` to `X.Y+1.0`.
 - **Leaving a stage is the maintainer's decision,** made when the contract is ready and set in the declaration: the
   last preview, `X.0.0-preview.N`, is followed by `X.0.0-rc.1`, and the last release candidate by `X.0.0`.
-- **A contract version advances when its contract changes, or when the maintainer moves it to its next stage.** The
-  first change to the contract after a release advances its declaration and opens the next entry of its history, in
-  the same commit, and each later change before the next release joins that entry. Moving a frozen contract from
-  `X.0.0-rc.N` to `X.0.0` changes only its version, and its history entry says so. A contract version advances by
-  the same stages and steps as the package version.
+- **A contract version advances when its contract changes, or when the maintainer moves it to its next stage.** It
+  advances by the same stages and steps as the package version.
+  - The first change to the contract after a release advances its declaration and opens the next entry of its
+    history, in the same commit.
+  - Each later change before the next release joins that entry.
+  - Moving a frozen contract from `X.0.0-rc.N` to `X.0.0` changes only its version, and its history entry says so.
