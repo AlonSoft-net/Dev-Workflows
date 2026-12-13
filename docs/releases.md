@@ -1,10 +1,17 @@
 # Releases
 
-A release is a candidate that passed its full gate and its consumers' tests, released to `main` and tagged there, or a
-long-term line's patch, tagged at its line's branch. What follows the tag is the
-project's own step: a library's release workflow [publishes](#publication) the tagged commit's packages to its feeds,
-and an application [deploys](#deployment) the tagged commit. Each is separate from the release, so a commit stays
-released when its publication or its deployment fails, and either runs again for the same tag.
+A release is either of:
+
+- a candidate that passed its full gate and its consumers' tests, released to `main` and tagged there;
+- a long-term line's patch, tagged at its line's branch.
+
+What follows the tag is the project's own step:
+
+- a library's release workflow [publishes](#publication) the tagged commit's packages to its feeds;
+- an application [deploys](#deployment) the tagged commit.
+
+Each is separate from the release, so a commit stays released when its publication or its deployment fails. Either
+runs again for the same tag.
 
 ## When a release is cut
 
@@ -12,35 +19,41 @@ The maintainer plans each release and decides when its candidate is cut, once th
 its changelog entry and the changes behind it, as [Reviewing a change](verification.md#reviewing-a-change) sets out.
 The producer's [record of requests](requests.md#filing-a-request) marks each request a release is planned to answer.
 
-A project others take releases a batch of changes: every fix and change known when its candidate is cut. Changes
-collect on `dev`, and a release is ready to be cut once the work planned for it has landed. The maintainer decides
-when to start it. Once started, the release goes through its required checks, its consumers' pre-tests and its
-publication without further approval, unless a decision or an exception needs the maintainer. A consumer takes a
-release only when it needs one, so a release costs only the consumers that need it.
+**A project others take releases a batch of changes:** every fix and change known when its candidate is cut. A
+consumer takes a release only when it needs one, so a release costs only the consumers that need it.
+
+Changes collect on `dev`, and a release is ready to be cut once the work planned for it has landed. The maintainer
+decides when to start it. Once started, the release goes through its required checks, its consumers' pre-tests and its
+publication without further approval, unless a decision or an exception needs the maintainer.
 
 A project nobody takes, such as an application whose release is its deployment, is released when its maintainer
 decides, for a single fix as for a batch.
 
-Before it's released, a candidate is tested by each known consumer that uses what it changes, and each new feature
-it carries is used for real by a consumer, as [Requests](requests.md#pre-testing-a-candidate) sets out. Whatever a
-consumer finds goes into the same release, whether the candidate caused it or not, so no release is tagged with a fix
-already known.
+Before it's released, a candidate is pre-tested, as [Requests](requests.md#pre-testing-a-candidate) sets out:
+
+- each known consumer that uses what it changes tests it;
+- a consumer uses each new feature it carries for real.
+
+Whatever a consumer finds goes into the same release, whether the candidate caused it or not, so no release is tagged
+with a fix already known.
 
 ## Releasing a candidate
 
 The [release command](../README.md#the-release-command) releases the commit the known consumers tested. It moves
-`main` to that commit and pushes the signed [tag](#the-tag) with it, in one atomic push, so `main` holds the
-candidate's exact commit and every commit `main` has advanced to is a release.
+`main` to that commit and pushes the signed [tag](#the-tag) with it, in one atomic push. `main` then holds the
+candidate's exact commit, and every commit `main` has advanced to is a release.
 
-- **The full gate records what it checked.** Its run on a push to `candidate` keeps, beside the packages it built, a
-  record of the commit it checked, the version that commit declares and each package's file name and SHA-256 digest,
-  through Dev-Workflows' `actions/gate-record`.
+- **The full gate records what it checked.** Its run on a push to `candidate` keeps a record beside the packages it
+  built, through Dev-Workflows' `actions/gate-record`. The record names:
+  - the commit it checked;
+  - the version that commit declares;
+  - each package's file name and SHA-256 digest.
 - **`dev` keeps moving while the consumers test,** since the release takes the commit they tested and nothing later.
   A candidate that needs a fix is replaced, as [Branches](branches.md#stabilizing-a-candidate) sets out.
 - **Only the maintainer, through the release command, moves `main`.** The ruleset kept under the name Promotion lets
-  only its bypass actors update `main`, and Branch history keeps it signed and linear.
+  only its bypass actors update `main`. Branch history keeps `main` signed and linear.
 
-The release command reads everything below as data, running none of the candidate's code, and holds the release to:
+The release command reads everything below as data, and runs none of the candidate's code. It holds the release to:
 
 | Check | Holds when |
 | --- | --- |
@@ -50,37 +63,39 @@ The release command reads everything below as data, running none of the candidat
 | Version | The version is higher, by precedence, than every release's before it, the packages carry it, and on the release's first attempt every feed lacks them at it |
 | Changelog | The changelog at that commit holds the version's entry, dated |
 
-A release that stopped partway resumes from where it stopped: a tag the clone holds for the commit is pushed as it
-is, and a release whose tag is pushed with `main` at its commit is done.
+**A release that stopped partway resumes from where it stopped.** A tag the clone holds for the commit is pushed as it
+is. A release whose tag is pushed, with `main` at its commit, is done.
 
 ## Long-term patches
 
-A patch of a [long-term line](versions.md#long-term), `X.Y.Z` with `Z` above zero, never moves `main`: `main` holds
-the newest release, and the line's patch is older than it. It's released from its line's branch, `release/X.Y`,
-instead.
+A patch of a [long-term line](versions.md#long-term), `X.Y.Z` with `Z` above zero, never moves `main`. `main` holds
+the newest release, and the line's patch is older than it. The patch is released from its line's branch,
+`release/X.Y`, instead.
 
 - **Its candidate is the branch's tip,** which the full gate passed on, on a push to the branch, and recorded.
 - **Its version follows every release of its line,** and its changelog entry at that commit is dated.
-- **The release command tags the tip** and pushes the tag alone, and the [release check](#the-release-check) holds
-  the tag to the line's branch in place of `main`.
+- **The release command tags the tip** and pushes the tag alone. The [release check](#the-release-check) holds the
+  tag to the line's branch in place of `main`.
 
-No project has cut a long-term line yet, since none is at `1.0.0`, so this path is proven by the cases of the release
-command and the release check alone until the first line is cut.
+No project has cut a long-term line yet, since none is at `1.0.0`. Until the first line is cut, only the cases of the
+release command and the release check prove this path.
 
 ## Daily builds
 
 A [daily build](versions.md#daily) is published by the project's nightly workflow, through Dev-Workflows'
-`actions/daily-build`, once the nightly run passed where `dev` moved. It's packed from the commit the run checked, at
-its daily version, published to the project's GitHub feed alone, and never tagged or released. The action refuses to
-publish a package at any other version, so a daily build never publishes a release's.
+`actions/daily-build`, once the nightly run passed where `dev` moved.
+
+- It's packed from the commit the run checked, at its daily version.
+- It's published to the project's GitHub feed alone, and never tagged or released.
+- The action refuses to publish a package at any other version, so a daily build never publishes a release's.
 
 ## The tag
 
-- A release's tag is named `v` and the package version, as `v1.0.0-preview.1`, and marks the commit the release moved
+- A release's tag is named `v` and the package version, as `v1.0.0-preview.1`. It marks the commit the release moved
   `main` to, or a long-term line's patch on its branch.
-- It's annotated, with the project's name and the version as its message, as `<Project> 1.0.0-preview.1`, and signed by
-  the maintainer, with a key their GitHub account holds and under an email it has verified, so GitHub verifies the
-  signature.
+- It's annotated, with the project's name and the version as its message, as `<Project> 1.0.0-preview.1`.
+- It's signed by the maintainer, with a key their GitHub account holds and under an email it has verified, so GitHub
+  verifies the signature.
 - Only the maintainer creates a release tag, and a pushed tag is never moved or deleted.
 
 ## The release check
@@ -103,15 +118,16 @@ Publication runs only once every check holds, and builds from the tagged commit.
 
 - The project's own release workflow publishes, on the tag's push, through each feed's trusted publishing where the
   feed offers it, so each run holds a credential that expires with it.
-- A release publishes the packages the latest full-gate run that passed on its commit built and
-  [verified](packages.md#verification), and builds none. The release workflow's first run attaches them to the tag's
-  GitHub release, with each package's SHA-256 digest, before it publishes any, and publishes them as
+- A release publishes the packages built and [verified](packages.md#verification) by the latest full-gate run that
+  passed on its commit, and builds none. The release workflow's first run attaches them to the tag's GitHub release,
+  with each package's SHA-256 digest, before it publishes any. It then publishes them as
   [packages](packages.md#publication) sets out.
-- A failed publication runs again for the same tag: it publishes the attached packages the feeds lack, each once its
-  digest matches. A run that failed before attaching every package published nothing, so the run after it takes them
-  from the full-gate run afresh.
-- A release's contents are fixed once it's published, and a fix to them is the next version. A published version is
-  never deleted: one consumers should leave is deprecated or unlisted, and the next release replaces it.
+- A failed publication runs again for the same tag. The rerun publishes the attached packages the feeds lack, each
+  once its digest matches. A run that failed before attaching every package published nothing, so the run after it
+  takes them from the full-gate run afresh.
+- A release's contents are fixed once it's published, and a fix to them is the next version.
+- A published version is never deleted. One that consumers should leave is deprecated or unlisted, and the next
+  release replaces it.
 - A project that publishes no package is released by its tag alone.
 
 ## Deployment
@@ -119,8 +135,8 @@ Publication runs only once every check holds, and builds from the tagged commit.
 An application's release ends in deployment rather than publication.
 
 - **The release check holds its tag** as it holds a library's, with no packages to hold.
-- **The release command hands the tag to the project's deployment:** once `main` and the tag have landed, it names the
-  project's deployment command for the tag, and never runs it.
+- **The release command hands the tag to the project's deployment.** Once `main` and the tag have landed, it names
+  the project's deployment command for the tag, and never runs it.
 - **Deploying it is a step of its own,** taken at the maintainer's word for the testing site and production, as
   [Permissions](permissions.md) sets out.
 - **The release climbs the project's environments** one rung at a time, rehearsed on the stand-in first, as
@@ -129,13 +145,14 @@ An application's release ends in deployment rather than publication.
 ## The release record
 
 - **The changelog,** `CHANGELOG.md` at the project's root, holds one entry per release, newest first. An entry is
-  headed by its version and dated on its release, reading *Unreleased* until then. It names the contract versions
-  the release implements, lists every change a consumer can notice and the [requests](requests.md) the release
-  answers, by the project's own numbers, and a change that breaks what the release before it allowed says how to
-  migrate.
-- **A contract's history** holds one entry per contract version, with what the version changed in the contract,
-  what it breaks and how to migrate. A changelog entry names the contract version and links to its history entry,
-  leaving the contract's changes to the history.
+  headed by its version and dated on its release, reading *Unreleased* until then. An entry:
+  - names the contract versions the release implements;
+  - lists every change a consumer can notice;
+  - lists the [requests](requests.md) the release answers, by the project's own numbers;
+  - says how to migrate from each change that breaks what the release before it allowed.
+- **A contract's history** holds one entry per contract version: what the version changed in the contract, what it
+  breaks and how to migrate. A changelog entry names the contract version and links to its history entry, leaving the
+  contract's changes to the history.
 - **An application's deployments** are recorded: for each rung of its [environments](environments.md#the-ladder), the
   release it runs and when it was deployed.
 - **A record kept before a project's first release** stays as that period's archive, and the changelog links to it.
