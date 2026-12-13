@@ -1,6 +1,6 @@
 # Branches
 
-A project has three permanent branches, a branch for each [long-term line](#long-term-lines) it supports, and every
+A project has three permanent branches, and a branch for each [long-term line](#long-term-lines) it supports. Every
 other branch is a fix branch, a feature branch or an integration branch.
 
 | Branch | What it holds |
@@ -11,59 +11,62 @@ other branch is a fix branch, a feature branch or an integration branch.
 
 ## Starting
 
-- A new project's `main` starts at its root commit, the one commit `main` holds that isn't a release, and `dev`
-  branches from it. `candidate` is created by the first candidate's fast-forward.
+- A new project's `main` starts at its root commit, the one commit `main` holds that isn't a release. `dev` branches
+  from it. `candidate` is created by the first candidate's fast-forward.
 - A project taking up these rules keeps `main` where it stands, and branches `dev` from its tip. The commits `main`
   held before then predate the rules.
 
 ## Landing work
 
-- A change lands on `dev` as soon as it's finished, its [affected set](verification.md#the-affected-set) passes and
-  its [review](verification.md#reviewing-a-change) is done, never held back for a larger round.
-- It lands directly or by a pull request from a branch of its own, branched from `dev` and named for what it
-  delivers:
+- **A change lands on `dev` as soon as it's finished,** its [affected set](verification.md#the-affected-set) passes
+  and its [review](verification.md#reviewing-a-change) is done. It's never held back for a larger round.
+- **It lands directly, or by a pull request from a branch of its own.** That branch starts from `dev`, and is named
+  for what it delivers:
   - `fix/<name>` for a correction of behavior that's wrong, which is what a `fix` commit carries;
   - `feature/<name>` for every other change.
-- Several agents' work lands through an integration branch, `integration/<name>`, which `dev` fast-forwards to once
+- **A pull request into `dev` lands by fast-forward.** Its branch is rebased onto `dev`, and `dev` advances to its
+  head commit, `git push origin <branch>:dev`, which marks the pull request merged.
+- **Several agents' work lands through an integration branch,** `integration/<name>`. `dev` fast-forwards to it once
   each agent's work on it was reviewed and its integration run passes, as
   [Agents](agents.md#landing-several-agents-work) sets out.
-- A new patch of the .NET SDK a project pins lands the same way, through `integration/sdk-<version>`, which the
-  [SDK taker](../README.md#the-sdk-taker) makes and lands where the project takes its patches through it.
-- A pull request into `dev` lands by fast-forward: its branch is rebased onto `dev`, and `dev` advances to its head
-  commit, `git push origin <branch>:dev`, which marks the pull request merged.
-- Every commit on a permanent branch carries a verified signature. A rebase signs the commits it rewrites with the
-  key of whoever rebases them.
-- A push to `dev`, to a fix branch or to a feature branch runs nothing in CI: the change's affected set ran before the
-  push. A pull request from an outside contributor runs the fast gate in CI, as
+- **A new patch of the .NET SDK a project pins lands the same way,** through `integration/sdk-<version>`. Where the
+  project takes its patches through the [SDK taker](../README.md#the-sdk-taker), the SDK taker makes that branch and
+  lands it.
+- **A push to `dev`, to a fix branch or to a feature branch runs nothing in CI:** the change's affected set ran before
+  the push. A pull request from an outside contributor runs the fast gate in CI, as
   [Verification](verification.md#ci-runs-on-four-occasions) sets out.
-- `candidate` and `main` only ever fast-forward. Neither takes a commit of its own, a merge commit, a force push or
+- **Every commit on a permanent branch carries a verified signature.** A rebase signs the commits it rewrites with the
+  key of whoever rebases them.
+- **`candidate` and `main` only ever fast-forward.** Neither takes a commit of its own, a merge commit, a force push or
   a deletion.
-- The rules that keep a permanent branch's history, its signatures, its linear history and the bans on force pushes
-  and deletion, bind everyone. The maintainer may push past only the rule that work reaches `dev` and `main`
+- **The rules that keep a permanent branch's history bind everyone:** its signatures, its linear history and the bans
+  on force pushes and deletion. The maintainer may push past only the rule that work reaches `dev` and `main`
   through a pull request, and so may the SDK taker's App, to land on `dev` a patch its integration run passed.
-- These rules are the repository's rulesets, which Dev-Workflows defines, and its
-  [rulesets command](../README.md#the-rulesets-command) checks and applies, so a project's settings follow the release
-  it follows rather than a copy made by hand.
+- **These rules are the repository's rulesets,** which Dev-Workflows defines and its
+  [rulesets command](../README.md#the-rulesets-command) checks and applies. A project's settings then follow the
+  release it follows, rather than a copy made by hand.
 
 ## Long-term lines
 
 A [long-term line](versions.md#long-term), `X.Y`, has a branch of its own, `release/X.Y`, which starts at its
 release's tag and holds the line's patches.
 
-- **A fix reaches it after it lands on `dev`,** where it qualifies: a fix branch from `release/X.Y` takes the fix's
-  commit by cherry-pick, passes its affected set, and lands on `release/X.Y` by fast-forward, as a change lands on
-  `dev`. A fix reaches every supported line the same way, one at a time.
+- **A fix reaches it after it lands on `dev`,** where the fix qualifies:
+  1. A fix branch from `release/X.Y` takes the fix's commit by cherry-pick.
+  2. The fix branch passes its affected set.
+  3. It lands on `release/X.Y` by fast-forward, as a change lands on `dev`.
+- **A fix reaches every supported line the same way,** one at a time.
 - **A push to `release/X.Y` runs the full gate in CI,** as a push to `candidate` does, so a patch is released on a
   commit the full gate passed on.
 - **Its patch is released from its tip,** tagged there by the release command, while `main` stays at the newest
   release, as [Releases](releases.md#long-term-patches) sets out.
 - **It keeps the permanent branches' rules:** signed commits, a linear history, fast-forwards alone, and neither a
-  force push nor a deletion. Once its support ends it stays, unchanged.
+  force push nor a deletion. Once its support ends, the branch stays, unchanged.
 
 ## Stabilizing a candidate
 
-A project stabilizes one candidate at a time, and every release comes from `dev`'s history, so `main` always holds
-the newest release. `dev` keeps moving throughout, since the release takes the commit the consumers tested and nothing
+A project stabilizes one candidate at a time. Every release comes from `dev`'s history, so `main` always holds the
+newest release. `dev` keeps moving throughout, since the release takes the commit the consumers tested and nothing
 later.
 
 1. The release's version and its changelog entry's date are set on `dev`, so the commit that passes is the one `main`
