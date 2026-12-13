@@ -50,14 +50,6 @@ None.
 
 ## Decisions open
 
-- **"Say what a thing can do where the code allows either"** in the `dev-workflows-documenting` skill's doc comments
-  reads two ways. Proposal: "Where the code allows two cases, such as an optional parameter, say what the member
-  does in each: "the entries the menu renders, where any are given", never the general case alone." The maintainer
-  confirms the intent first.
-- **The scope of "Never write … a clause about conditions or defaults"** in the same skill. The sentence leaves open
-  whether the ban covers only a summary or every comment, while an inline comment may state a constraint the code
-  can't express. Proposal: a summary only, written "a clause about conditions or defaults, in a summary", with the
-  bullet turned into a list.
 - **"CI runs on four occasions, and nothing else starts it"** in
   [What CI runs, and when](verification.md#what-ci-runs-and-when). The same section and the workflows start three
   more runs: an outside contributor's pull request runs the fast gate, a check whose input changes outside the

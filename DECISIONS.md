@@ -6,6 +6,23 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Each part of a member's documentation has its own purpose
+
+*December 14, 2026, by the maintainer*
+
+- **Decided:** a summary says what a member represents or does. Parameter documentation gives the values a parameter
+  accepts, what happens when an optional one is given and when it's omitted, and its default. Return documentation
+  says what the member returns under each condition that applies. Remarks hold further behavior, constraints and
+  non-trivial mechanisms, and an inline comment holds an important constraint the code can't express clearly. A
+  summary states a condition or a default only where the member's purpose can't be understood without it, as the
+  `dev-workflows-documenting` skill's
+  [Doc comments and comments](.claude/skills/dev-workflows-documenting/SKILL.md#doc-comments-and-comments) sets out.
+- **Why:** "say what a thing can do where the code allows either" read two ways, and the ban on a clause about
+  conditions or defaults left open whether it covered a summary or every comment, while an inline comment may state
+  a constraint. Giving each part its purpose resolves both.
+- **Turned down:** a ban on conditions and defaults in every comment; and describing an optional parameter by the
+  case where it's given alone.
+
 ## Every commit passes the fast gate before it's pushed, and a pass that covers it counts
 
 *December 14, 2026, by the maintainer*

@@ -111,18 +111,39 @@ Fix what fails before presenting the result.
 
 ## Doc comments and comments
 
+Each part of a member's documentation has its own purpose:
+
+| Location | Purpose |
+| --- | --- |
+| Summary | What the member represents or does |
+| Parameter documentation | The values a parameter accepts, what happens when an optional one is given or omitted, and its default |
+| Return documentation | What the member returns under each condition that applies |
+| Remarks | Further behavior, constraints and non-trivial mechanisms |
+| Inline comments | Important constraints the code can't express clearly |
+
 - **Say what the thing is or does,** in the member's own name and at the full breadth of its type. A parameter named
   `items`, typed as a list of menu entries, is "the entries the menu renders", never "the buttons".
-- **Say what a thing can do where the code allows either,** never the general case for an optional one.
+- **Document each supported behavior and the conditions under which it applies.** For an optional parameter, say
+  what happens when a value is given and when it's omitted. For a menu whose entries default to an empty collection:
+
+  ```csharp
+  /// <param name="items">
+  /// The entries to render. When omitted, the menu renders without entries.
+  /// </param>
+  ```
+
 - **Document every public type and member** with a one-line summary. Let an override inherit its base's
   documentation, as `<inheritdoc />` does in C#, rather than restate it.
+- **Keep a summary to what the member represents or does.** It never says how the member works. It states a condition
+  or a default only where the member's purpose can't be understood without it, and the parameter, return and remarks
+  documentation hold the rest.
 - **Write an inline comment only where the code can't express an important constraint,** and keep it to one line.
 - **Put a non-trivial mechanism in a remarks block** under the summary, where a reader couldn't recover it from the
   code: a traversal order that decides which of two matches wins, a value held so racing callers share one load. The
   block describes the mechanism, never the reasoning that chose it.
-- **Never** write how a thing works in its summary, its history, the alternatives turned down, its callers, what it
-  might do or doesn't do, a clause about conditions or defaults, or progress markers such as "for now", "later" or
-  "TODO". Delete a comment that carries nothing rather than rewording it.
+- **Never write, in any comment,** a thing's history, the alternatives turned down, its callers, what it might do or
+  doesn't do, or progress markers such as "for now", "later" or "TODO". Delete a comment that carries nothing rather
+  than rewording it.
 - **Re-read the prose around what you change** and fix what the change made false.
 
 ## READMEs

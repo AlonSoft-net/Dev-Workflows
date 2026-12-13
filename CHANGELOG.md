@@ -7,6 +7,12 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Each part of a member's documentation has its own purpose: the summary what the member represents or does, the
+  parameter documentation what an optional parameter does when given and when omitted, the return documentation what
+  it returns under each condition, the remarks further behavior and mechanisms, and an inline comment a constraint the
+  code can't express. A summary states a condition or a default only where the member's purpose needs it, as the
+  `dev-workflows-documenting` skill's
+  [Doc comments and comments](.claude/skills/dev-workflows-documenting/SKILL.md#doc-comments-and-comments) sets out.
 - Every commit passes the fast gate before it's pushed. A previous successful run on the same commit, inputs and
   configuration satisfies this, and so does a broader verification that includes every fast-gate check, as
   [The gates](docs/verification.md#the-gates) sets out.
