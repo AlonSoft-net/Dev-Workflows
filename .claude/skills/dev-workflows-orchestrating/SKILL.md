@@ -110,8 +110,11 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
    ```
 
-   It refuses where the run hasn't passed on the tip, where the pushed branch isn't the local one, or where `dev`
-   moved meanwhile: rebase the integration branch onto `dev`, push it again, and the run repeats.
+   It refuses where a condition fails, and each refusal has its own remedy:
+
+   - where the branch isn't pushed, or the pushed branch isn't the local one, push the branch;
+   - where the full workflow hasn't passed on the tip, wait for the integration run to pass;
+   - where `dev` moved meanwhile, rebase the integration branch onto `dev` and push it again, and the run repeats.
 
 ## When something fails
 
