@@ -18,6 +18,8 @@ is cut, and reads *Unreleased* until then.
   and a risky change also gets an independent reviewer that sees only the diff, the task, the rules and the recorded
   decisions. The task's report names what the review found, as
   [Reviewing a change](docs/verification.md#reviewing-a-change) sets out, and `dev-workflows-verifying` says how.
+- [The development cycle](docs/development-cycle.md) shows the design the maintainer approves, the decisions the work
+  raises, the review before a change lands, and the maintainer's reading of what a release carries before it's cut.
 
 ## `1.0.0-preview.24`
 

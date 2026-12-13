@@ -10,17 +10,21 @@ step to the document that sets its rule. Every project follows this same cycle.
 flowchart TD
     request["A consumer files a request"] -.->|"answered by a release"| plan
     plan["The maintainer plans the release"]:::maintainer --> approve
-    approve{{"The maintainer approves the task"}}:::maintainer --> change
-    approve --> agents["Several agents' work"]
+    approve{{"The maintainer approves the task"}}:::maintainer --> design
+    design{{"Where the task needs a design,<br/>the maintainer approves the design before it's built"}}:::maintainer --> change
+    design --> agents["Several agents' work"]
     change["A session makes a change on fix/* or feature/*,<br/>checks it as it works, and proves each fix by a probe"]
-    change --> walk{{"Where the change reaches what a browser runs,<br/>the maintainer watches its browser walk"}}:::maintainer
+    change -.->|"a decision the maintainer has to take"| decision{{"The maintainer decides, and the session<br/>writes it into the decision record"}}:::maintainer
+    decision -.-> change
+    change --> review["The session reviews its own diff;<br/>a risky change also gets an independent reviewer"]
+    review --> walk{{"Where the change reaches what a browser runs,<br/>the maintainer watches its browser walk"}}:::maintainer
     walk -->|"affected set passes · fast-forward"| dev(["dev"]):::branch
-    agents -->|"integration run passes"| dev
+    agents -->|"reviewed · integration run passes"| dev
     taker["The SDK taker's patch"] -->|"integration run passes"| dev
-    dev --> report{{"The maintainer reads the task's report<br/>and decides what it leaves open"}}:::maintainer
+    dev --> report{{"The maintainer reads the task's report: the review's findings,<br/>the decisions recorded, and what it leaves open"}}:::maintainer
     report -.->|"what's open becomes the next task"| approve
     dev -->|"nightly, where dev moved"| nightly["CI: the full gate, then a daily build"]
-    dev --> cut["The maintainer opens the version<br/>and runs the candidate command"]:::maintainer
+    dev --> cut["The maintainer reads what the release carries,<br/>opens the version and runs the candidate command"]:::maintainer
     cut --> candidate(["candidate"]):::branch
     candidate --> gate["CI: the full gate on the candidate's commit,<br/>recording its version and packages"]
     gate --> pretest["The known consumers pre-test the candidate"]
@@ -43,14 +47,14 @@ flowchart TD
 
 Orange steps are the maintainer's: a box is a step they take, and a hexagon a point where they review the work. Blue
 ones are the branches a change moves through. A dotted line is the way work comes back into the cycle: a request, a
-consumer's finding, or what a task's report leaves open.
+decision the work raises, a consumer's finding, or what a task's report leaves open.
 
 ## Who acts
 
 | Who | What they do | Their rules |
 | --- | --- | --- |
-| Sessions and agents | Make each change, check it, land it on `dev`, and carry a release the maintainer started to its end | [Agents](agents.md), [Verification](verification.md), [Permissions](permissions.md#on-its-own) |
-| The maintainer | Plans each release and decides when it's cut and released. Reviews the work at five points: each task before it starts, the browser walk, each task's report, a pre-test that needs a decision, and each deployment past the stand-in. Approves what else waits for their word: a version, a ruleset or a setting, anything sent outside | [Permissions](permissions.md#after-asking-the-maintainer), [Releases](releases.md), [Reporting](reporting.md) |
+| Sessions and agents | Make each change, check it, review it, land it on `dev`, write each decision into the decision record, and carry a release the maintainer started to its end | [Agents](agents.md), [Verification](verification.md), [Records](records.md), [Permissions](permissions.md#on-its-own) |
+| The maintainer | Plans each release and decides when it's cut and released. Reviews the work: each task before it starts, each design before it's built, each decision the work raises, the browser walk, each task's report with its review and its decisions, a pre-test that needs a decision, each deployment past the stand-in, any change's code when they choose, and what a release carries before it's cut. Approves what else waits for their word: a version, a ruleset or a setting, anything sent outside | [Permissions](permissions.md#after-asking-the-maintainer), [Releases](releases.md), [Records](records.md), [Reporting](reporting.md) |
 | CI | Runs on four occasions alone: the integration branch, a candidate, the nightly run where `dev` moved, and a dispatch | [What CI runs, and when](verification.md#what-ci-runs-and-when) |
 | Consumers | Ask for a change, pre-test the candidate that carries it, and take a release when they need one | [Requests](requests.md) |
 | The automation | Keeps each project's settings in step, takes .NET SDK patches, and watches CI between sessions | [The automation](../README.md#the-automation) |
@@ -70,7 +74,13 @@ consumer's finding, or what a task's report leaves open.
 - **A change a consumer asked for starts from its request:** the producer records it, and asks the known consumers
   the change reaches before building it, as [Filing a request](requests.md#filing-a-request) sets out.
 - **A session starts a change once the maintainer has approved its task,** and commits it on its own once its checks
-  pass, as [On its own](permissions.md#on-its-own) sets out.
+  pass and it has reviewed its diff, as [On its own](permissions.md#on-its-own) sets out.
+- **An area that needs a design is built only from a design the maintainer approved:** a new area, a change to a
+  public contract, or a change to how an area is built. The design is written into its design document before the
+  first change that builds it, as [The documents](records.md#the-documents) sets out.
+- **A decision the work raises goes to the maintainer** with a recommendation. Once they take it, the session writes
+  it into the decision record, with why and what was turned down, and reads the decisions recorded for an area before
+  it changes the area, as [What outlives a session](records.md#what-outlives-a-session) sets out.
 - **A change is made on `dev` or on a branch of its own,** `fix/<name>` or `feature/<name>`, as
   [Landing work](branches.md#landing-work) sets out.
 - **It's checked in seconds while it's made,** by the narrowest check that can show it wrong, and a fix is proven by
@@ -83,6 +93,9 @@ consumer's finding, or what a task's report leaves open.
 
 - **A change lands once its affected set passes:** the checks of everything it reaches, run on a snapshot, as
   [The affected set](verification.md#the-affected-set) sets out.
+- **A change is reviewed before it lands:** the session reviews its own diff before each commit, and a risky change
+  also gets an independent reviewer, who sees only the diff, the task, the rules and the recorded decisions, as
+  [Reviewing a change](verification.md#reviewing-a-change) sets out.
 - **A change to what a browser runs is walked before it's pushed:** the pages it touched, in a visible browser,
   slowly enough for the maintainer to follow, as [The browser walk](verification.md#the-browser-walk) sets out.
 - **`dev` fast-forwards to it,** and a push to `dev` runs nothing in CI, as [Landing work](branches.md#landing-work)
@@ -92,8 +105,8 @@ consumer's finding, or what a task's report leaves open.
 - **A .NET SDK patch lands the same way,** through the SDK taker's integration branch, as
   [The SDK taker](../README.md#the-sdk-taker) sets out.
 - **The session ends its task with a report the maintainer reads:** what changed, its commits, what the checks said,
-  and what's open, each with a recommendation. The maintainer's answer to what's open becomes the next task, as
-  [When a task ends](reporting.md#when-a-task-ends) sets out.
+  what the review found, each decision it recorded, and what's open, each with a recommendation. The maintainer's
+  answer to what's open becomes the next task, as [When a task ends](reporting.md#when-a-task-ends) sets out.
 - **The nightly run checks `dev` where it moved,** and publishes the daily build where the project makes one, as
   [The nightly run](verification.md#the-nightly-run) sets out.
 
@@ -101,6 +114,8 @@ consumer's finding, or what a task's report leaves open.
 
 - **The maintainer plans each release,** and cuts its candidate as soon as the work planned for it has landed, as
   [When a release is cut](releases.md#when-a-release-is-cut) sets out.
+- **The maintainer reads what the release carries before cutting it:** its changelog entry and the changes behind
+  it, as [Reviewing a change](verification.md#reviewing-a-change) sets out.
 - **The release's version and its changelog entry are set on `dev`,** and the candidate command dates the entry and
   moves `dev` and `candidate` to it in one push, as [The candidate command](../README.md#the-candidate-command) sets
   out.
