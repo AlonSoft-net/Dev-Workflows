@@ -20,10 +20,10 @@ is cut, and reads *Unreleased* until then.
   alone, as [After asking the maintainer](docs/permissions.md#after-asking-the-maintainer) sets out.
 - The documents' check parses every Mermaid diagram the documents hold, by Mermaid's own parser at the versions
   Dev-Workflows pins, and names each one that doesn't parse by its document, the line of its error and Mermaid's
-  message, as `Test-DocumentDiagram` and [`actions/documents`](actions/documents/action.yml) run it. Node.js 20.19 or
-  later runs the parser, which npm installs into the project's `.sandbox/tools` only where a document holds a
-  diagram, so a project without one needs neither. A project whose runner or machine lacks Node.js 20.19 and holds a
-  diagram installs it.
+  message, as `Test-DocumentDiagram` and [`actions/documents`](actions/documents/action.yml) run it. Node.js runs the
+  parser, 20.19 or later in 20, 22.13 or later in 22, or 24 or later, and npm installs it into the project's
+  `.sandbox/tools` only where a document holds a diagram, so a project without one needs neither. A project whose
+  runner or machine lacks such a Node.js and holds a diagram installs one.
 - `dev-workflows-documenting` asks for a look at a diagram you changed, rendered at the width it's read at, in a
   light and a dark theme.
 - Only the SDK taker's automated patch, a newer patch of the pinned feature band and the lock files its restore moved,

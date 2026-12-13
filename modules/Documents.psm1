@@ -388,7 +388,7 @@ function Install-MermaidParser {
     $node = Get-Command -Name node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 
     if (-not $node) {
-        throw "Node.js isn't installed, and it runs the parser of the documents' Mermaid diagrams: install Node.js 20.19 or later"
+        throw "Node.js isn't installed, and it runs the parser of the documents' Mermaid diagrams: install Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later"
     }
 
     $written = "$(& $node.Source --version)".Trim()
@@ -517,8 +517,9 @@ function Test-DocumentDiagram {
     doesn't parse is named by its document, the line of its error, and Mermaid's message.
 
     The parser is installed only where a document holds a diagram: by npm, into a folder under -ToolRoot named for the
-    parser's files, and reused while they're unchanged. Node.js 20.19 or later and npm are needed then, and a missing
-    or older Node.js, or an install that fails, stops the check, naming what's wrong.
+    parser's files, and reused while they're unchanged. npm and Node.js are needed then, 20.19 or later in 20, 22.13 or
+    later in 22, or 24 or later, and a missing or older Node.js, or an install that fails, stops the check, naming
+    what's wrong.
 
     .PARAMETER Root
     The repository's root.
