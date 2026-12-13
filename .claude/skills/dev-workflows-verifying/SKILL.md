@@ -156,8 +156,8 @@ sets out.
 - **Write a test's files into the project's `.sandbox`,** in a folder named for what made it and removed with the
   test.
 - **Pin what a test reads from the machine:** the culture, the time zone, the clock, line endings and paths.
-- **Shuffle the order a file's tests run in, on a seed the runner reports,** after changing what its tests share. A
-  test that passes only after its neighbor then fails, and the seed replays the order.
+- **Shuffle the order a file's tests run in, on a seed the runner reports,** after changing what its tests share. Then
+  a test that passes only after its neighbor fails, and the seed replays the order.
 
 ### Assert what can tell the cases apart
 
