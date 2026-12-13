@@ -11,10 +11,11 @@ This skill says how to carry them out with the tooling.
 
 ## Before starting agents
 
-1. **Do the shared work once,** in a worktree slot of your own: the build the agents start from, the baseline run,
-   which records what passes and what fails before anyone changes anything, and the audit, the items to fix, divided
-   among the agents so no two touch the same files.
-2. **Write the rules file once,** in the project's `.sandbox`, such as `.sandbox/<work>/agent-rules.md`, holding what
+1. **Do the shared work once,** in a worktree slot of your own:
+   - the build the agents start from;
+   - the baseline run, which records what passes and what fails before anyone changes anything;
+   - the audit, the items to fix, divided among the agents so no two touch the same files.
+2. **Write the rules file once,** in the project's `.sandbox`, such as `.sandbox/<work>/agent-rules.md`. It holds what
    every agent needs beyond the instructions every session reads:
    - what to read first: the project's skills and design documents for the work, the baseline and the audit, and that
      an audit item may already be fixed;
@@ -25,7 +26,7 @@ This skill says how to carry them out with the tooling.
    - the report: each item with its commits and the forced failure before and after it, the runs, the items found
      already fixed, what was left and why, and any defect outside its items with its evidence.
 3. **Start an agent only where it brings a clear, material benefit,** and no more than two at once, the machine's two
-   run slots, unless the maintainer approves more: agents beyond that wait for a slot rather than speeding anything
+   run slots, unless the maintainer approves more. Agents beyond that wait for a slot rather than speeding anything
    up, and each reads its context afresh. Brief each at the effort its task's risk warrants, as
    [Resource efficiency](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/agents.md#resource-efficiency)
    sets out. The integration run goes alone.
@@ -57,16 +58,16 @@ Get-RunSlot
 
 ## Worktree slots
 
-A worktree slot is a long-lived worktree the project keeps under `.sandbox/worktrees/`, with its own build output,
-moved to each agent's branch rather than created afresh, so its build is incremental:
+A worktree slot is a long-lived worktree the project keeps under `.sandbox/worktrees/`, with its own build output.
+It's moved to each agent's branch rather than created afresh, so its build is incremental:
 
 ```powershell
 git worktree add .sandbox/worktrees/agent-1 -b feature/item integration/work   # once
 git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      # each later piece of work
 ```
 
-- **One agent to a slot at a time,** and one slot, the gate slot, for snapshots: moved to each commit a gate checks,
-  `git -C .sandbox/worktrees/gate checkout --detach <commit>`.
+- **One agent to a slot at a time,** and one slot, the gate slot, for snapshots. The gate slot is moved to each
+  commit a gate checks: `git -C .sandbox/worktrees/gate checkout --detach <commit>`.
 - **The orchestrator makes and removes the slots.** An agent never removes a worktree or a branch it didn't make.
 
 ## Landing several agents' work
@@ -78,10 +79,14 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    ```
 
 2. **Each agent works on a branch of its own** from `integration/<name>`, and reviews its own diff before each
-   commit. Where an item is risky, start an independent reviewer on the agent's branch once its checks pass, briefed
-   as `dev-workflows-verifying` says and counted toward the two agents that run at once, and have the agent fix
-   what holds up. Once its items pass their checks and their review, the agent rebases onto the integration branch's
-   tip, resolves its own conflicts, runs its checks again where the rebase changed what they read, and fast-forwards
+   commit.
+
+   Where an item is risky, start an independent reviewer on the agent's branch once its checks pass. Brief it as
+   `dev-workflows-verifying` says, and count it toward the two agents that run at once. Have the agent fix what holds
+   up.
+
+   Once its items pass their checks and their review, the agent rebases onto the integration branch's tip and
+   resolves its own conflicts. It runs its checks again where the rebase changed what they read, and fast-forwards
    the integration branch to its head:
 
    ```powershell
@@ -98,8 +103,8 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    git push origin integration/preview-28
    ```
 
-4. **Land it** once that run passes. The command reads the passing run of the full workflow on the branch's tip from
-   CI, fast-forwards the remote's `dev` to that commit, and removes the branch:
+4. **Land it** once that run passes. The command reads from CI the passing run of the full workflow on the branch's
+   tip, fast-forwards the remote's `dev` to that commit, and removes the branch:
 
    ```powershell
    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
@@ -121,8 +126,8 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 ## As an agent
 
 - Do your items and nothing else, and run only the checks they touch.
-- Take each fix through the loop that runs it in minutes: a branch for the one fix, the smallest probe that shows the
-  bug, the fix proven by it, and the checks the change reaches, within your brief's time budget.
+- Take each fix through the loop that runs it in minutes, within your brief's time budget: a branch for the one fix,
+  the smallest probe that shows the bug, the fix proven by it, and the checks the change reaches.
 - Prove each fix by the failure it removes.
 - Commit each item by pathspec on your own branch once its checks pass.
 - Report a defect outside your items with its evidence, and leave it.
