@@ -22,12 +22,13 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 13, 2026, by the maintainer*
 
-- **Decided:** a session opens a version, cuts a candidate or releases only on the maintainer's word that names that
-  step. Approving the work a release carries approves the work alone, as
+- **Decided:** a release starts only on the maintainer's word that names it, and a version opens only on the
+  maintainer's word, as any change to a version does. Approving the work a release carries approves the work alone.
+  Once the maintainer has started a release, it runs to its end without asking at each step, as
   [After asking the maintainer](docs/permissions.md#after-asking-the-maintainer) sets out.
 - **Why:** the maintainer decides when each release happens. A session read the approval of the work planned for the
   next preview as leave to release it.
-- **Turned down:** reading an approval of a release's work as leave to open, cut or release it.
+- **Turned down:** reading an approval of a release's work as leave to open its version or start it.
 
 ## Every known consumer checks a candidate that changes the machine rules
 

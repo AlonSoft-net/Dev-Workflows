@@ -73,8 +73,9 @@ full.
 
 On your own, you push `dev` once its affected set has passed and its review is done. `candidate` and `main` are the
 branches reserved for releases: pushing to either, or starting a release, waits for the maintainer's word, as the
-machine rules say, and a release the maintainer started runs to its end without asking at each step. A deployment to
-the stand-in needs no ask.
+machine rules say. A release starts only on a word that names it, since approving the work a release carries approves
+the work alone, and a release the maintainer started runs to its end without asking at each step. A deployment to the
+stand-in needs no ask.
 [Permissions](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/permissions.md) sets this out
 in full.
 
