@@ -41,6 +41,14 @@ not, and the consumer tests the corrected candidate again, until a round finds n
 answered by the time given is named to the maintainer, who decides whether the candidate waits for it, and a finding
 the producer disputes goes to the maintainer with the producer's reasoning.
 
+A candidate that changes the machine rules is checked by every known consumer, whatever it uses, since a machine
+installs the newest release's machine rules and they reach every project on it at once. Each consumer stays on the
+release it pins, reads the candidate's machine rules beside that release's project rules and skills, and answers
+whether they hold together, naming each rule that conflicts. A conflict is fixed in the candidate, since the machine
+rules stay compatible with every release a project on the machine follows. A candidate that changes only a release's
+project rules, skills or tooling reaches a project once it takes that release, and is tested by the consumers that
+use what it changes.
+
 A new feature, such as a new Action, a new input or a new behavior of a command, is used for real before it's
 released. At least one consumer that will use it runs it on the candidate, in the work it's for, the way that
 consumer takes the producer's releases, such as adopting a new Action on a branch with the candidate's commit
