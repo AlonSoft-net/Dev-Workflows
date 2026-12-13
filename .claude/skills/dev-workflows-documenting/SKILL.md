@@ -44,8 +44,8 @@ explanation still needs revising when its structure makes the answer hard to fin
 - Paragraphs to explain an idea or develop an argument.
 - Bullets for parallel rules, alternatives or independent facts.
 - Numbered steps where the order matters.
-- Tables for mappings or comparisons with consistent attributes. Put long explanations beside the table, not in its
-  cells.
+- Tables for mappings or comparisons with consistent attributes, with long explanations beside the table rather than in
+  its cells.
 - Code blocks for code, commands, configuration and syntax.
 - Diagrams where a relationship, a dependency or an order of events is clearer drawn.
 - Examples where a rule becomes clearer through a concrete input, action or result.
@@ -112,19 +112,14 @@ Fix what fails before presenting the result.
   `items`, typed as a list of menu entries, is "the entries the menu renders", never "the buttons".
 - **Say what a thing can do where the code allows either,** never the general case for an optional one.
 - **Document every public type and member** with a one-line summary. Let an override inherit its base's
-  documentation rather than restate it, as `<inheritdoc />` does in C#.
+  documentation, as `<inheritdoc />` does in C#, rather than restate it.
 - **Write an inline comment only where the code can't express an important constraint,** and keep it to one line.
 - **Put a non-trivial mechanism in a remarks block** under the summary, where a reader couldn't recover it from the
   code: a traversal order that decides which of two matches wins, a value held so racing callers share one load. The
   block describes the mechanism, never the reasoning that chose it.
-- **Never write:**
-  - how a thing works, in its summary;
-  - its history, or the alternatives turned down;
-  - its callers;
-  - what it might do or doesn't do;
-  - a clause about conditions or defaults;
-  - progress markers such as "for now", "later" or "TODO".
-- **Delete a comment that carries nothing** rather than rewording it.
+- **Never** write how a thing works in its summary, its history, the alternatives turned down, its callers, what it
+  might do or doesn't do, a clause about conditions or defaults, or progress markers such as "for now", "later" or
+  "TODO". Delete a comment that carries nothing rather than rewording it.
 - **Re-read the prose around what you change** and fix what the change made false.
 
 ## READMEs
@@ -148,9 +143,8 @@ who consumes the project, what may or may not happen, internals the reader didn'
 - **An implementation plan stands beside a design while the area is built.** It holds the steps and their gates,
   what landed at each, where it departed from the design and why, and what's open. A finished step is marked done on
   its own item, never in a separate progress section. The plan refers to the design rather than restating it.
-- **A plan retires** in either case:
-  - every step has landed, and its reasoning has moved into the design first;
-  - nobody is building its remaining steps, which move to the features status.
+- **A plan retires** once every step has landed or nobody is building its remaining steps. Its reasoning moves into
+  the design first, and what remains moves to the features status.
 - **A specification states what an implementation must guarantee,** in a document of its own beside the design that
   implements it, each linking to the other.
 - **Neither carries what belongs in the code:** signatures, member lists, file names, test names, counts or commit
@@ -186,8 +180,8 @@ who consumes the project, what may or may not happen, internals the reader didn'
 
 ## Instructions
 
-An instruction, a skill or a project's working rules says how to work, so it stays true when the project around it
-changes.
+An instruction, such as a skill or a project's working rules, says how to work, so it stays true when the project
+around it changes.
 
 - State a practice or a decision rule. Add an example only where the rule is unclear without one. An example is
   generic but meaningful, from the project's own code or well-known real-world code, and phrased to stay true when
