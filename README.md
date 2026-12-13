@@ -203,7 +203,7 @@ below, and the commands are [the candidate command](#the-candidate-command), [th
 The module, [`modules/Dev-Workflows.psd1`](modules/Dev-Workflows.psd1), holds the functions the checks share and the
 commands a session runs while it works, in a component module beside it for each area. A project's scripts and its
 sessions import it from the checkout of the release the project follows, the one its `.claude/dev-workflows.json`
-records, never the checkout the machine rules name, which serves folders that pin no release:
+records. They never import it from the checkout the machine rules name, which serves folders that pin no release:
 
 ```powershell
 Import-Module ~/.dev-workflows/v1.0.0-preview.26/modules/Dev-Workflows.psd1
@@ -211,16 +211,32 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.26/modules/Dev-Workflows.psd1
 
 | Command | What it does |
 | --- | --- |
-| `Start-VisibleRun` | Runs a long command in a window of its own, titled with what it is, showing its output as it comes. The output is kept in a log, and the command's own exit code is written beside it, as the log's path with `.exit` added, when the window closes: the one it exits with, a native command's or a script's where that isn't 0, inside `Invoke-HeavyRun` too, or 1 where its last statement failed |
+| `Start-VisibleRun` | Runs a long command in a window of its own, titled with what it is, showing its output as it comes, and keeps the output in a log |
 | `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends |
 | `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
-| `Test-DocumentLink` | Checks every Markdown document under a root, in folders whose names start with a dot too: each relative link names a file that exists, each anchor a heading or an id its document holds, and each link into the repository resolves, at a release or a branch as the commit checked holds it and at a tag or a commit as the repository's history holds it, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
-| `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, by Mermaid's own parser at the versions the lock in `modules/mermaid` pins, and names each one that doesn't by its document, the line of its error and Mermaid's message. Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later runs the parser, which npm installs into the root's `.sandbox/tools` only where a document holds a diagram, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
+| `Test-DocumentLink` | Checks the links of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
+| `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
-| `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts: that its latest successful run started within the last day, and where the machine runs the [automation sync command](#set-up-automation), that its last run passed within two days |
+| `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
-| `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, once the project's full workflow passed on it, as read from CI, and the branch holds `dev`, and removes the branch |
+| `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, and removes the branch |
 
+- **`Start-VisibleRun` writes the command's own exit code beside the log** when the window closes, at the log's path
+  with `.exit` added. The code is the first of these that applies:
+  1. the code the command exits with;
+  2. a native command's or a script's, where that isn't 0, inside `Invoke-HeavyRun` too;
+  3. 1, where its last statement failed.
+- **`Test-DocumentLink` checks each kind of link:** each relative link names a file that exists, and each anchor a
+  heading or an id its document holds. Each link into the repository resolves: at a release or a branch as the commit
+  checked holds it, and at a tag or a commit as the repository's history holds it.
+- **`Test-DocumentDiagram` uses Mermaid's own parser,** at the versions the lock in `modules/mermaid` pins. It names
+  each diagram that doesn't parse by its document, the line of its error and Mermaid's message. The parser runs on
+  Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later. npm installs it into the root's `.sandbox/tools`,
+  only where a document holds a diagram.
+- **`Test-CIWatcher` checks two runs:** that the watcher's latest successful run started within the last day, and,
+  where the machine runs the automation sync command, that the command's last run passed within two days.
+- **`Complete-IntegrationBranch` lands the branch only once** the project's full workflow passed on its tip, as read
+  from CI, and the branch holds `dev`.
 - **The machine's run slots** are two lock files in `~/.dev-workflows/slots`, in the machine's
   [Dev-Workflows home](#the-dev-workflows-home), which every project on the machine shares. A run holds its slot's
   file open, and the system frees it however the run ends.
@@ -237,20 +253,18 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.26/modules/Dev-Workflows.psd1
 ### The Dev-Workflows home
 
 A machine keeps what Dev-Workflows needs beside its projects in one folder under the user's profile,
-`~/.dev-workflows/`, its Dev-Workflows home:
+`~/.dev-workflows/`, its Dev-Workflows home. It holds:
 
-- **a checkout of each release its projects follow,** as `~/.dev-workflows/<tag>`, which the install command, the
-  release command and the projects' scripts and sessions run from, and whose rulesets the automation sync command holds
-  each project to;
-- **the machine's run slots,** in `~/.dev-workflows/slots`, which every session of every project on the machine
+- **A checkout of each release its projects follow,** as `~/.dev-workflows/<tag>`. The install command, the release
+  command and the projects' scripts and sessions run from it. The automation sync command holds each project to the
+  rulesets of its release's checkout.
+- **The machine's run slots,** in `~/.dev-workflows/slots`, which every session of every project on the machine
   counts, as [Agents](docs/agents.md#the-machines-budget) sets out.
 
 ## The checks
 
-Dev-Workflows ships the step that works out what a change reaches, the documents' check, the daily build, the
-nightly run's issues, the step that finds the lock files an SDK patch moves, the gate's record, the release check,
-and the steps that attach and publish a release's packages, as GitHub Actions. A project's workflows call them by the
-full commit SHA of the Dev-Workflows release it follows, with the version in a comment beside it:
+Dev-Workflows ships the steps in the table below as GitHub Actions. A project's workflows call them by the full commit
+SHA of the Dev-Workflows release it follows, with the version in a comment beside it:
 
 ```yaml
 - uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0-preview.26
@@ -258,16 +272,61 @@ full commit SHA of the Dev-Workflows release it follows, with the version in a c
 
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
-| [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it). A run that checks another commit than its own, as a scheduled run checking `dev` does, names it and its ref as the `commit` and `ref` inputs, and the action records it for a later run to [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved). A scheduled run skips a commit earlier scheduled runs [checked without passing on it](docs/verification.md#a-schedule-runs-where-its-branch-moved), giving one retry to a run that was cancelled or failed in the infrastructure, and records the commit as skipped, with the newest commit passed on for a later run to count from |
-| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links and anchors resolve, in folders whose names start with a dot too, reading in a git working tree the documents git doesn't ignore: each one it tracks, and each untracked one it doesn't ignore, and failing a root that holds none, and each link into the repository: at the release given or at a branch it names, `main` by default, as the commit checked holds it, and at a tag or a commit as the repository's history holds it. A document in a folder it names as pinned links at that release alone. Each Mermaid diagram the documents hold parses, by Mermaid's own parser at the version Dev-Workflows pins, which the runner's Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later runs, installed only where a document holds a diagram |
-| [`actions/daily-build`](actions/daily-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [daily build](docs/versions.md#daily), `X.Y.Z-daily.YYYYMMDD.N` with `N` the run's number, with the project's own pack command, refuses a package at any other version, and publishes the build to the owner's GitHub feed alone, reporting a package the feed already held as skipped and a run that published nothing new as such |
-| [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it, naming the commit of `dev` that failed and the run. [The nightly run's](docs/verification.md#the-nightly-run) failures are reported by the CI watcher too, so a project takes this step only where it wants an issue for each job |
-| [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, of a project that keeps lock files and takes its SDK patches through the [SDK taker](#the-sdk-taker), once the SDK is installed and before the locked restore | Restores each project or solution it's given as `restore`, the checkout's root by default, out of locked mode and evaluating every package afresh. Each restore runs in the folder of what it restores, so the `global.json` nearest above that folder chooses the SDK: on the taker's branch `integration/sdk-<version>`, where the version is a released SDK's such as `11.0.101`, the patch the branch takes, and on any other branch the pin the job installs. The checkout is the workspace's root, or the folder it's given as `path`, as `actions/checkout` takes it, where the workflow checks the repository out below the root. Where the restore moves a lock file the repository tracks, it keeps the moved lock files as the artifact `sdk-locks`, at their paths, and fails the run, naming them: on the taker's branch, since the taker's commit left out a lock file the patch moves, and on any other, since the project's lock files are out of step with the pin |
-| [`actions/gate-record`](actions/gate-record/action.yml) | In the full-gate workflow, on a push to `candidate` or to a long-term line's branch, with the commit it checks checked out, once the packages are built | Records the commit, the version it declares through `version-command`, and each file in the folder `packages` names, by name and SHA-256, as the artifact `gate-record`, which [the release command](#the-release-command) and the [release check](docs/releases.md#the-release-check) read. `packages` is the folder the run uploads as its packages artifact, holding those files alone, since the release command holds the record to that artifact file by file |
+| [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it) |
+| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out | Checks that every Markdown document's links and anchors resolve, and that each Mermaid diagram the documents hold parses |
+| [`actions/daily-build`](actions/daily-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [daily build](docs/versions.md#daily), `X.Y.Z-daily.YYYYMMDD.N`, and publishes it to the owner's GitHub feed alone |
+| [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it |
+| [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, once the SDK is installed and before the locked restore | Restores out of locked mode, evaluating every package afresh, and fails the run where the restore moves a lock file the repository tracks |
+| [`actions/gate-record`](actions/gate-record/action.yml) | In the full-gate workflow, on a push to `candidate` or to a long-term line's branch, with the commit it checks checked out, once the packages are built | Records the commit, the version it declares and its package files, as the artifact `gate-record` |
 | [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
 | [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication) |
-| [`actions/publish-packages`](actions/publish-packages/action.yml) | After `release-packages`, once for each feed | Publishes the saved packages in [dependency order](docs/packages.md#publication), past what the feed already holds: NuGet packages to the feed named, with symbols where it takes them, and npm packages under the dist-tag of their stage |
+| [`actions/publish-packages`](actions/publish-packages/action.yml) | After `release-packages`, once for each feed | Publishes the saved packages in [dependency order](docs/packages.md#publication), past what the feed already holds |
 
+- **`actions/reach` counts from the newest commit the workflow passed on that the change holds.**
+  - A run that checks another commit than its own, as a scheduled run checking `dev` does, names that commit and its
+    ref as the `commit` and `ref` inputs. The action records the commit for a later run to
+    [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved).
+  - A scheduled run skips a commit earlier scheduled runs
+    [checked without passing on it](docs/verification.md#a-schedule-runs-where-its-branch-moved). It gives one retry
+    to a run that was cancelled or failed in the infrastructure. It records the commit as skipped, with the newest
+    commit passed on for a later run to count from.
+- **`actions/documents` checks relative links and anchors in folders whose names start with a dot too,** and each link
+  into the repository.
+  - In a git working tree, it reads the documents git doesn't ignore: each one git tracks, and each untracked one it
+    doesn't ignore. It fails a root that holds none.
+  - A link into the repository resolves at the release given or at a branch it names, `main` by default, as the commit
+    checked holds it. A link at a tag or a commit resolves as the repository's history holds it.
+  - Where a document links into the repository at a tag or a commit, the job checks out the repository's history
+    too, as `fetch-depth: 0` checks it out.
+  - A document in a folder it names as pinned links at that release alone.
+  - Each Mermaid diagram parses by Mermaid's own parser, at the version Dev-Workflows pins. The runner's Node.js runs
+    the parser: 20.19 or later in 20, 22.13 or later in 22, or 24 or later. The parser is installed only where a
+    document holds a diagram.
+- **`actions/daily-build` packs with the project's own pack command.** `N` in the version is the run's number. It
+  refuses a package at any other version. It reports a package the feed already held as skipped, and a run that
+  published nothing new as such.
+- **`actions/nightly-issues` names the commit of `dev` that failed and the run.** The CI watcher reports
+  [the nightly run's](docs/verification.md#the-nightly-run) failures too, so a project takes this step only where it
+  wants an issue for each job.
+- **`actions/sdk-locks` serves a project that keeps lock files** and takes its SDK patches through the
+  [SDK taker](#the-sdk-taker). It restores each project or solution it's given as `restore`, the checkout's root by
+  default.
+  - Each restore runs in the folder of what it restores, so the `global.json` nearest above that folder chooses the
+    SDK. On the taker's branch, `integration/sdk-<version>`, that's the patch the branch takes, where the version is a
+    released SDK's such as `11.0.101`. On any other branch, it's the pin the job installs.
+  - The checkout is the workspace's root, or the folder it's given as `path`, as `actions/checkout` takes it, where
+    the workflow checks the repository out below the root.
+  - Where the restore moves a lock file the repository tracks, the action keeps the moved lock files as the artifact
+    `sdk-locks`, at their paths, and fails the run, naming them. On the taker's branch, it fails since the taker's
+    commit left out a lock file the patch moves. On any other branch, it fails since the project's lock files are out
+    of step with the pin.
+- **`actions/gate-record` records the version the commit declares through `version-command`,** and each file in the
+  folder `packages` names, by name and SHA-256. [The release command](#the-release-command) and the
+  [release check](docs/releases.md#the-release-check) read the record. `packages` is the folder the run uploads as its
+  packages artifact, holding those files alone, since the release command holds the record to that artifact file by
+  file.
+- **`actions/publish-packages` publishes NuGet packages to the feed named,** with symbols where it takes them, and npm
+  packages under the dist-tag of their stage.
 - **The full-gate workflow** uploads the packages it built and verified as an artifact, under the name the actions
   take as `packages-artifact`, kept for as long as GitHub allows.
 - **The release command reads the full-gate run,** its record and its packages, so a candidate is released once its
