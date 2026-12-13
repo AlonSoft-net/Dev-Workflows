@@ -7,6 +7,13 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- The documents, the project and machine rules and the skills read more easily, with every rule kept: each section
+  leads with its rule, sentences are shorter, and lists carry what were long inline enumerations. The README opens
+  with a map of how the parts fit together, in [How it fits together](README.md#how-it-fits-together). The machine
+  rules' list of what waits for the maintainer names landing an outside contributor's pull request, as
+  [After asking the maintainer](docs/permissions.md#after-asking-the-maintainer) already did. Where a document
+  contradicted the code, it now states what the code does, such as what the SDK taker requires of a project in
+  [The SDK taker](README.md#the-sdk-taker).
 - Dev-Workflows has a guiding principle: it should make managing any number of projects feel as close as possible to
   managing one, and complexity must justify its ongoing cost, wherever that cost is incurred, as
   [The guiding principle](README.md#the-guiding-principle) sets out. A design and a review weigh what a change costs

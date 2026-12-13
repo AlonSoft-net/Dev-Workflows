@@ -9,6 +9,7 @@ changed.
 | Feature | Stated in | State | Work that remains |
 | --- | --- | --- | --- |
 | The documents' check of Mermaid diagrams, and its reading of code blocks through Markdig | `Test-DocumentDiagram` and `Test-DocumentLink` in [The tooling](../README.md#the-tooling), and [`actions/documents`](../actions/documents/action.yml) | On `dev`, for `1.0.0-preview.26` | The candidate's pre-tests, as [Pre-testing the documents' check](#pre-testing-the-documents-check) sets out |
+| The documents, the project and machine rules and the skills rewritten to read more easily, with every rule kept | Every document, `instructions/` and the skills, and the README's [How it fits together](../README.md#how-it-fits-together) | On `dev`, for `1.0.0-preview.26` | The candidate's check of its machine rules, as [Pre-testing the machine rules](#pre-testing-the-machine-rules) sets out; the [decisions open](#decisions-open) |
 
 ## Pre-testing the documents' check
 
@@ -32,6 +33,38 @@ pre-tests together cover each of these scenarios:
 - **A build that imports `actions/DevWorkflows.psm1`,** as releases before `1.0.0-preview.19` shipped the module,
   imports `modules/Dev-Workflows.psd1` for the run, as that release's changelog entry says.
 
+## Pre-testing the machine rules
+
+`1.0.0-preview.26` changes what the machine rules say, so every known consumer checks its candidate, whatever it uses,
+as [A change to the machine rules](requests.md#a-change-to-the-machine-rules) sets out. Each consumer stays on the
+release it pins, reads the candidate's machine rules beside that release's project rules and skills, and names each
+rule that conflicts.
+
+- **The candidate's machine rules restate the same rules more plainly.** They add one item to what waits for the
+  maintainer: landing an outside contributor's pull request, which
+  [After asking the maintainer](permissions.md#after-asking-the-maintainer) already lists.
+
 ## Decisions open
 
-None.
+- **The fast gate's clause "where a change reaches everything".** [The gates](verification.md#the-gates) says the
+  fast gate "runs before every push, where a change reaches everything, and every commit passes it". Read one way,
+  it runs before a push only where the change reaches everything. But every commit passes it, and the affected set of
+  a change that reaches everything is the full gate. Proposal: drop the clause, so the fast gate runs before every
+  push.
+- **"Say what a thing can do where the code allows either"** in the `dev-workflows-documenting` skill's doc comments
+  reads two ways. Proposal: "Where the code allows two cases, such as an optional parameter, say what the member
+  does in each: "the entries the menu renders, where any are given", never the general case alone." The maintainer
+  confirms the intent first.
+- **The scope of "Never write … a clause about conditions or defaults"** in the same skill. The sentence leaves open
+  whether the ban covers only a summary or every comment, while an inline comment may state a constraint the code
+  can't express. Proposal: a summary only, written "a clause about conditions or defaults, in a summary", with the
+  bullet turned into a list.
+- **"CI runs on four occasions, and nothing else starts it"** in
+  [What CI runs, and when](verification.md#what-ci-runs-and-when). The same section and the workflows start three
+  more runs: an outside contributor's pull request runs the fast gate, a check whose input changes outside the
+  repository keeps a schedule of its own, and the release workflow runs the release check on a tag's push. Proposal: "The full gate runs in CI on four occasions alone", with the other
+  runs listed after it, and the project rules' CI bullet worded the same way.
+- **A case for the release check's path for a long-term line's patch.** No project has cut a long-term line yet. The
+  release command's case for a line's patch and `Test-LineVersion`'s cases cover the rest of the path, and the
+  release check's path for a line's patch has no case. Proposal: add one case to the Actions tests. It fits
+  `1.0.0-preview.26`, which is still open, or the next release.
