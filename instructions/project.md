@@ -20,17 +20,18 @@ Read the matching skill before starting that kind of work.
 ## Reporting
 
 - **Report a failure at once:** a failed gate, a failed CI run, a run that didn't start, a CI watcher whose latest
-  success is more than a day old. Read the latest CI runs as you start and after each push. Check the CI watcher as
-  you start, through the tooling's `Test-CIWatcher`.
+  success is more than a day old. Read the project's latest CI runs as you start and after each push. Check the CI
+  watcher as you start, through the tooling's `Test-CIWatcher`.
 - **Let a long run show its own progress** in its own window, through the tooling's `Start-VisibleRun`, and give one
   notice when it ends. Never relay its milestones.
 - **Carry an approved list out to its end** without asking before each item. Ask only for a decision the maintainer
   has to take: once, every open question together, each with a recommendation. Never end on "Shall I…?" for a step
   the approved work covers; take it.
 - **Carry out your own recommendations within the approved scope and your permissions,** rather than leaving them
-  open. Build a follow-up that something else triggers so that it carries itself out. Take a recommendation to the
-  maintainer, with its reasoning and the solution you propose, where it adds scope, changes an approved design,
-  reverses a recorded decision or needs a permission you lack.
+  open. Build a follow-up that something else triggers so that it carries itself out, such as a check that fails in
+  the commit where a temporary step has to go. Where a recommendation adds scope, changes an approved design, reverses
+  a recorded decision or needs a permission you lack, take it to the maintainer with its reasoning and the solution
+  you propose.
 - **Raise a concern with a proposal** for what to do about it.
 - **End a task with a report:** what changed, its commits, what the checks said, what the review found, each
   decision you recorded, and what's open, each with a recommendation. Leave out how the work went, and trivia that
@@ -52,9 +53,9 @@ full.
   [Reviewing a change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#reviewing-a-change)
   sets out.
 - **Don't retrofit a new convention** onto existing code unless asked; it applies to what's written from then on.
-- **Build an area that needs a design only from a design the maintainer approved.** A new area, a part of the project
-  with concepts of its own, needs a design, and so does a change to how an area is built. Propose the design. Once
-  it's approved, write it into the design document before the first change that builds it, as
+- **Build an area that needs a design only from a design the maintainer approved.** A new area, which is a part of the
+  project with concepts of its own, needs a design, and so does a change to how an area is built. Propose the design.
+  Once it's approved, write it into the design document before the first change that builds it, as
   [Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/records.md#the-documents) sets
   out.
 - **Follow the rule an authoritative file sets:** the project's instructions, its design documents or its editor
@@ -77,7 +78,7 @@ full.
 
 On your own, you push `dev` once its affected set has passed and its review is done.
 
-`candidate` and `main` are reserved for releases. Pushing to either, or starting a release, waits for the
+`candidate` and `main` are the branches reserved for releases. Pushing to either, or starting a release, waits for the
 maintainer's word. A release starts only on a word that names it, since approving the work a release carries approves
 the work alone. A release the maintainer started runs to its end without asking at each step. A deployment to the
 stand-in needs no ask.
@@ -86,8 +87,8 @@ in full.
 
 ## Commits
 
-- **One purpose to a commit,** which one honest title covers. The commit carries its changelog line, and updates the
-  documents and the status the change makes false.
+- **One purpose to a commit,** which one honest title covers. The commit carries what the change makes false: the
+  documents, the changelog line and the status.
 - **The message describes the change,** the repository after the commit, never the session. Use Conventional Commits,
   a title under 50 characters in the imperative, and a body only where the title isn't enough.
 
