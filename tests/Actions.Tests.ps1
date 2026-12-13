@@ -642,16 +642,16 @@ function global:gh {
         $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:main', 'release/1.2', 'refs/tags/v1.2.0', 'refs/tags/v1.2.1', 'refs/tags/v1.2.2'
         $script = Join-Path $root 'actions' 'release-check' 'Test-Release.ps1'
 
-        # GitHub, as a PowerShell of its own reads it: each tag's signature verified, the releases 1.2.0 and 1.2.1, and
-        # the full gate passed on a push of CHECK_BRANCH at CHECK_COMMIT, keeping a record of CHECK_COMMIT at
+        # GitHub, as a PowerShell of its own reads it: each tag's signature verified, the release tags CHECK_TAGS names,
+        # and the full gate passed on a push of CHECK_BRANCH at CHECK_COMMIT, keeping a record of CHECK_COMMIT at
         # CHECK_VERSION.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
     $path = "$($args[1])"
     if ($path -like '*/git/tags/*') { '{"verification":{"verified":true,"reason":"valid"}}'; return }
-    if ($path -like '*/git/matching-refs/tags*') { 'refs/tags/v1.2.0'; 'refs/tags/v1.2.1'; return }
-    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like "*branch=$([uri]::EscapeDataString($env:CHECK_BRANCH))&*" -and $path -like "*head_sha=$env:CHECK_COMMIT*") { '{"workflow_runs":[{"id":32,"head_sha":"' + $env:CHECK_COMMIT + '","status":"completed","conclusion":"success"}]}'; return }
+    if ($path -like '*/git/matching-refs/tags*') { $env:CHECK_TAGS -split ' ' | ForEach-Object { "refs/tags/$_" }; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like "*branch=$([uri]::EscapeDataString($env:CHECK_BRANCH))&*" -and $path -like '*&event=push&*' -and $path -like "*head_sha=$env:CHECK_COMMIT*") { '{"workflow_runs":[{"id":32,"head_sha":"' + $env:CHECK_COMMIT + '","status":"completed","conclusion":"success"}]}'; return }
     if ($path -like '*/actions/runs/32/artifacts?name=gate-record*') { '{"artifacts":[{"name":"gate-record","expired":false}]}'; return }
     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
         $directory = $args[$args.IndexOf('--dir') + 1]
@@ -668,7 +668,7 @@ function global:gh {
             $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '--detach', $Tag
             (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$script' -Repository sample-org/sample -Tag $Tag -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'; exit `$LASTEXITCODE" 2>&1) -join "`n"
         }
-        $saved = @{ CHECK_BRANCH = $env:CHECK_BRANCH; CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_VERSION = $env:CHECK_VERSION; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
+        $saved = @{ CHECK_BRANCH = $env:CHECK_BRANCH; CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_TAGS = $env:CHECK_TAGS; CHECK_VERSION = $env:CHECK_VERSION; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
         $env:GITHUB_OUTPUT = $null
         $env:GITHUB_STEP_SUMMARY = $null
         $env:RUNNER_TEMP = Join-Path $repository.Directory 'runner'
@@ -678,6 +678,7 @@ function global:gh {
             $null = git -C $repository.Remote merge-base --is-ancestor $patch main 2>&1
             if ($LASTEXITCODE -ne 1) { "main holds the patch $patch, or git couldn't tell, so the case doesn't show a patch off main" }
 
+            $env:CHECK_TAGS = 'v1.2.0 v1.2.1'
             $env:CHECK_COMMIT = $patch
             $env:CHECK_VERSION = '1.2.1'
             $env:CHECK_BRANCH = 'release/1.2'
@@ -689,6 +690,13 @@ function global:gh {
             $env:CHECK_BRANCH = 'candidate'
             $onCandidate = & $check 'v1.2.1'
             if ($LASTEXITCODE -eq 0 -or $onCandidate -notmatch "FAILS\s+Gate\s+ci\.yml hasn't passed on a push to release/1\.2 for $patch") { "a gate run on candidate stood in for one on the line's branch: $onCandidate" }
+
+            # A newer release of the line, 1.2.3, leaves 1.2.1 nothing to follow.
+            $env:CHECK_BRANCH = 'release/1.2'
+            $env:CHECK_TAGS = 'v1.2.0 v1.2.1 v1.2.3'
+            $behind = & $check 'v1.2.1'
+            if ($LASTEXITCODE -eq 0 -or $behind -notmatch "FAILS\s+Commit\s+1\.2\.1 doesn't follow 1\.2\.3, the newest release of 1\.2") { "a patch behind its line's newest release wasn't refused: $behind" }
+            $env:CHECK_TAGS = 'v1.2.0 v1.2.1'
 
             $env:CHECK_COMMIT = $stray
             $env:CHECK_VERSION = '1.2.2'
