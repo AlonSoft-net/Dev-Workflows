@@ -24,7 +24,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## The documents' check reads Markdown with Markdig, the parser PowerShell ships
 
-*December 13, 2026, by a session, for the maintainer to review*
+*December 13, 2026, by a session, and approved by the maintainer the same day*
 
 - **Decided:** the documents' check finds a document's code blocks through Markdig, the CommonMark parser PowerShell 7
   ships beside itself: fenced and indented blocks, at any depth of lists and quotes. A link in a code block isn't
@@ -495,34 +495,35 @@ approved work](#a-session-carries-out-its-own-recommendations-within-the-approve
 
 ## At most two agents run at once
 
-*December 7, 2026. Introduced in `1.0.0-preview.11`. Original decision-maker unrecorded.*
+*December 7, 2026. Introduced in `1.0.0-preview.11`. Original decision-maker unrecorded. Reasons confirmed by the
+maintainer on December 13, 2026.*
 
 - **Decided:** at most two agents run at once, matching the machine's two run slots, unless the maintainer approves
   more, as [Resource efficiency](docs/agents.md#resource-efficiency) sets out.
-- **Why,** as a review proposes it, for the maintainer to confirm: two agents balance what parallel work gains against
-  the contention for the machine, the coordination between agents and the model usage each adds.
+- **Why:** two agents balance what parallel work gains against the contention for the machine, the coordination
+  between agents and the model usage each adds.
 - **Turned down:** unrecorded.
 
 ## A project releases monthly from its `1.0.0`
 
-*December 5, 2026. Introduced in `1.0.0-preview.10`. Original decision-maker unrecorded.*
+*December 5, 2026. Introduced in `1.0.0-preview.10`. Original decision-maker unrecorded. Reasons confirmed by the
+maintainer on December 13, 2026.*
 
 - **Decided:** a project's regular release is monthly, supported until the next month's release, and a project takes
   up the monthly and the long-term kinds at its `1.0.0`, as [Monthly](docs/versions.md#monthly) sets out.
-- **Why,** as a review proposes it, for the maintainer to confirm: a monthly release gives consumers a predictable
-  upgrade schedule and keeps its maintenance manageable.
+- **Why:** a monthly release gives consumers a predictable upgrade schedule and keeps its maintenance manageable.
 - **Turned down:** unrecorded.
 
 ## One release a year is long-term, supported for two years
 
-*December 5, 2026. Introduced in `1.0.0-preview.10`. Original decision-maker unrecorded.*
+*December 5, 2026. Introduced in `1.0.0-preview.10`. Original decision-maker unrecorded. Reasons confirmed by the
+maintainer on December 13, 2026.*
 
 - **Decided:** once a year, one monthly release is named long-term. Its line takes a branch of its own and is
   supported for two years, so each line overlaps the next by a year, as [Long-term](docs/versions.md#long-term) sets
   out.
-- **Why,** as a review proposes it, for the maintainer to confirm: a consumer that needs stability stays on a
-  long-term line without the producer maintaining every release, and two years' support gives a year to move from one
-  line to the next.
+- **Why:** a consumer that needs stability stays on a long-term line without the producer maintaining every release,
+  and two years' support gives a year to move from one line to the next.
 - **Turned down:** unrecorded.
 
 ## CI runs on four occasions alone
@@ -536,8 +537,9 @@ on December 13, 2026.*
 - **Why:** on a private repository even a small job costs minutes on every push, and the gate a change ran before its
   push is its check.
 - **Turned down:** CI on every push, as `1.0.0-preview.8` ran it.
-- **Corrected on December 13, 2026:** among pushes, `1.0.0-preview.9` ran CI on a push to `candidate` alone. A push
-  to a long-term line's branch joined the occasions in `1.0.0-preview.10`, which brought the long-term lines.
+- **Corrected on December 13, 2026:** among pushes, `1.0.0-preview.9` ran CI on a push to `candidate` or to an
+  integration branch. A push to a long-term line's branch joined the occasions in `1.0.0-preview.10`, which brought
+  the long-term lines.
 
 ## Several agents' work is integrated in CI, never on the machine
 
@@ -573,23 +575,24 @@ on December 13, 2026.*
 
 ## A commit carries no attribution trailer
 
-*December 4, 2026. Introduced in `1.0.0-preview.6`. Original decision-maker unrecorded.*
+*December 4, 2026. Introduced in `1.0.0-preview.6`. Original decision-maker unrecorded. Reasons confirmed by the
+maintainer on December 13, 2026.*
 
 - **Decided:** a commit message carries no attribution trailer, such as `Co-Authored-By`, as the machine rules and
   [The message](docs/commits.md#the-message) set out.
-- **Why,** as a review proposes it, for the maintainer to confirm: the history stays on the change and the author
-  responsible for it, whatever tools helped make it.
+- **Why:** the history stays on the change and the author responsible for it, whatever tools helped make it.
 - **Turned down:** unrecorded.
 
 ## Heavy runs share two run slots across the machine
 
-*December 4, 2026. Introduced in `1.0.0-preview.6`. Original decision-maker unrecorded.*
+*December 4, 2026. Introduced in `1.0.0-preview.6`. Original decision-maker unrecorded. Reasons confirmed by the
+maintainer on December 13, 2026.*
 
 - **Decided:** every heavy run takes one of the machine's two run slots, across every project on it: a gate, a whole
   test project, a browser suite, anything that starts database servers, browsers or an emulator, as
   [The machine's budget](docs/agents.md#the-machines-budget) sets out.
-- **Why,** as a review proposes it, for the maintainer to confirm: builds, browsers, databases and test suites running
-  at once would exhaust the resources every session on the machine shares.
+- **Why:** builds, browsers, databases and test suites running at once would exhaust the resources every session on
+  the machine shares.
 - **Turned down:** unrecorded.
 
 ## A release tag's signature is verified through GitHub
@@ -606,44 +609,49 @@ on December 13, 2026.*
 
 ## A release is verified on a `candidate` branch
 
-*November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded.*
+*November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded. Reasons confirmed by the
+maintainer on December 13, 2026.*
 
 - **Decided:** the commit of `dev` selected for a release goes to `candidate`, a branch that only fast-forwards, where
   its full gate runs, and the release is that commit, as
-  [Stabilizing a candidate](docs/branches.md#stabilizing-a-candidate) sets out.
-- **Why,** as a review proposes it, for the maintainer to confirm: the candidate holds a stable commit to verify while
-  `dev` goes on moving, and the release is exactly the commit that was tested.
+  [Stabilizing a candidate](docs/branches.md#stabilizing-a-candidate) sets out. In `1.0.0-preview.1`, merges into
+  `dev` unrelated to the release paused while a candidate was stabilized.
+- **Why:** the candidate branch holds a stable commit for verification, and the release holds exactly what was tested.
+  Since `1.0.0-preview.21`, it also lets development go on while the candidate is verified, as
+  [`dev` keeps moving while a candidate is tested, and a release needs no promotion pull
+  request](#dev-keeps-moving-while-a-candidate-is-tested-and-a-release-needs-no-promotion-pull-request) records.
 - **Turned down:** unrecorded.
 
 ## A release is published by its project's CI, through trusted publishing
 
-*November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded.*
+*November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded. Reasons confirmed by the
+maintainer on December 13, 2026.*
 
 - **Decided:** a project's own release workflow publishes each release on its tag's push, through each feed's trusted
   publishing where the feed offers it, so each run holds a credential that expires with it, as
   [Publication](docs/releases.md#publication) sets out.
-- **Why,** as a review proposes it, for the maintainer to confirm: a publication from CI can be reproduced and
-  audited, and depends on no developer's machine, and trusted publishing gives it a short-lived credential rather than
-  a stored key.
+- **Why:** a publication from CI can be reproduced and audited, and depends on no developer's machine, and trusted
+  publishing gives it a short-lived credential rather than a stored key.
 - **Turned down:** unrecorded.
 
 ## A workflow calls Dev-Workflows' actions by the release's full commit SHA
 
-*November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded.*
+*November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded. Reasons confirmed by the
+maintainer on December 13, 2026.*
 
 - **Decided:** a project's workflows call the actions of the Dev-Workflows release it follows by that release's full
   commit SHA, with the version in a comment beside it, as [Adopting a release](README.md#adopting-a-release) sets out.
-- **Why,** as a review proposes it, for the maintainer to confirm: a full SHA names the exact implementation that was
-  reviewed, where a tag can be moved, as GitHub's guidance for Actions recommends.
+- **Why:** a full SHA names the exact implementation that was reviewed, where a tag can be moved, as GitHub's guidance
+  for Actions recommends.
 - **Turned down:** unrecorded.
 
 ## The tooling is written in PowerShell 7
 
-*November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded.*
+*November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded. Reasons confirmed by the
+maintainer on December 13, 2026.*
 
 - **Decided:** Dev-Workflows' tooling, its module, its scripts and the commands it ships, is written in PowerShell 7,
   as [The tooling](README.md#the-tooling) sets out.
-- **Why,** as a review proposes it, for the maintainer to confirm: PowerShell 7 runs on Windows, Linux and macOS,
-  works natively with .NET and structured objects, packages reusable modules, and runs the same commands on the
-  machine and in CI.
+- **Why:** PowerShell 7 runs on Windows, Linux and macOS, works natively with .NET and structured objects, packages
+  reusable modules, and runs the same commands on the machine and in CI.
 - **Turned down:** unrecorded.
