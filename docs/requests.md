@@ -1,105 +1,142 @@
 # Requests
 
 How one project asks another for a change, how the change is tested before it's published, and how the asking
-project takes the release that carries it. The project that asks is the consumer, and the project that makes the
-change is the producer.
+project takes the release that carries it. The project that asks is the consumer. The project that makes the change
+is the producer.
 
 ## Filing a request
 
 - **A consumer files a numbered request** with the producer, saying what it needs and what it does meanwhile.
-- **Each side keeps the request in a [record](records.md#what-outlives-a-session) of its own.** The consumer keeps
-  it under its own number, with the producer's number for it once the producer has one. The producer keeps it under
-  a number of its own, with what's needed, the release the maintainer plans to answer it in, and the release that
-  answers it.
-- **The producer never names a private consumer in anything public:** its record, its changelog and its commits say
+- **Each side keeps the request in a [record](records.md#what-outlives-a-session) of its own.**
+  - The consumer keeps it under its own number, with the producer's number for it once the producer has one.
+  - The producer keeps it under a number of its own, with what's needed, the release the maintainer plans to answer
+    it in, and the release that answers it.
+- **The producer never names a private consumer in anything public.** Its record, its changelog and its commits say
   what a request needs, never who asked for it.
-- **A producer's known consumers declare themselves:** each project on the maintainer's machine whose own
-  instructions, such as its `CLAUDE.md`, say that it takes the producer's releases, and each project with an open
-  request in the producer's record. The instructions name the producer, and the version stays where the project pins
-  it: a project following Dev-Workflows names the release in its `CLAUDE.md`, and one taking a package can point to
-  the file that pins it. A package reference alone declares nothing. A private consumer's declaration stays in its own
-  repository, so no public record names it. Asking before building a change and pre-testing a candidate reach those
-  consumers alone.
-- **The producer asks the known consumers a change reaches before building it:** how each uses what the change
+- **A producer's known consumers declare themselves.** They are:
+  - each project on the maintainer's machine whose own instructions, such as its `CLAUDE.md`, say that it takes the
+    producer's releases;
+  - each project with an open request in the producer's record.
+
+  The instructions name the producer, and the version stays where the project pins it. A project following
+  Dev-Workflows names the release in its `CLAUDE.md`, and one taking a package can point to the file that pins it. A
+  package reference alone declares nothing. A private consumer's declaration stays in its own repository, so no
+  public record names it.
+
+  Asking before building a change and pre-testing a candidate reach the known consumers alone.
+- **The producer asks the known consumers a change reaches before building it.** It asks how each uses what the change
   touches, its layout, its configuration and the cases it runs, so the design covers each of them.
 - **The producer answers with the release that carries the change,** and tells the consumer once that release is
   published.
 
 ## Pre-testing a candidate
 
-A candidate is tested before it's published by each known consumer that uses what it changes: each whose open
-request it answers, each whose use it breaks, and each other that uses what it changes.
+**A candidate is tested before it's published by each known consumer that uses what it changes:**
 
-1. Once the candidate's full gate passes, the producer readies it the way each such consumer takes its releases, and
+- each consumer whose open request it answers;
+- each whose use it breaks;
+- each other that uses what it changes.
+
+The round runs in three steps:
+
+1. Once the candidate's full gate passes, the producer readies it the way each such consumer takes its releases. It
    gives each the candidate and a time to answer by.
 2. Each such consumer tests what the candidate changes, the way it takes the producer's releases.
 3. Each answers before the producer releases the candidate, since a fix found after the release's tag is the next
    version.
 
-Whatever a consumer finds is fixed on the producer's `dev`, in the same release whether the candidate caused it or
-not, and the consumer tests the corrected candidate again, until a round finds nothing new. A consumer that hasn't
-answered by the time given is named to the maintainer, who decides whether the candidate waits for it, and a finding
-the producer disputes goes to the maintainer with the producer's reasoning.
+**Whatever a consumer finds is fixed on the producer's `dev`,** in the same release, whether the candidate caused it
+or not. The consumer tests the corrected candidate again, until a round finds nothing new.
 
-A candidate that changes what the machine rules say is checked by every known consumer, whatever it uses, since a
-machine installs the newest release's machine rules and they reach every project on it at once. A change to the
-release their links name alone, which every release makes, says nothing new. Each consumer stays on the
-release it pins, reads the candidate's machine rules beside that release's project rules and skills, and answers
-whether they hold together, naming each rule that conflicts. A conflict is fixed in the candidate, since the machine
-rules stay compatible with every release a project on the machine follows. A candidate that changes only a release's
-project rules, skills or tooling reaches a project once it takes that release, and is tested by the consumers that
-use what it changes.
+The maintainer decides what a round leaves open:
 
-A new feature, such as a new Action, a new input or a new behavior of a command, is used for real before it's
-released. At least one consumer that will use it runs it on the candidate, in the work it's for, the way that
-consumer takes the producer's releases, such as adopting a new Action on a branch with the candidate's commit
-pinned. Reading it, or running it in a mode that only reads, tests a fix to an existing feature, never a new one.
-Where no consumer has used a new feature for real, the maintainer decides whether the release waits for it.
+- **A consumer that hasn't answered by the time given** is named to the maintainer, who decides whether the candidate
+  waits for it.
+- **A finding the producer disputes** goes to the maintainer with the producer's reasoning.
 
-A consumer tests a candidate the way it takes the producer's releases, and commits none of it to its own line:
+### A change to the machine rules
 
-- **A package** is packed by the producer into a local feed, a folder on the machine. The consumer runs its
-  [fast gate](verification.md#the-gates) against it and walks the screens the change touches, with its pinned version
-  overridden and the local feed added as a source for that run alone. It restores the candidate into a package cache
-  of its own for the run, since the candidate carries the version its release will publish, and a cached copy of it
-  would stand in for the published one afterwards.
-- **A daily build** stands in for a packed candidate where the producer publishes [daily builds](versions.md#daily):
-  its nightly run builds the candidate's commit, and the consumer takes that build from the producer's GitHub feed.
-- **A GitHub Action or a reusable workflow,** which a consumer takes by its commit, runs only in CI. The consumer pins
-  the candidate's commit in a commit on a branch of its own, runs on that branch the workflows that use what the
-  candidate changes, and removes the branch afterwards, unmerged. The CI run is the test. Where the consumer's own
-  checks hold each pin to a release, their failure on the candidate's pin is expected.
-- **An Action only a release or a publication runs** is never started for a test, since its run would release or
-  publish. The consumer runs its script from the candidate's checkout in a mode that only reads,
-  where it has one, and checks the inputs its workflow gives against the candidate's `action.yml`. The producer tests
-  the rest on a test repository of its own, and a consumer names what it couldn't test, for the maintainer to decide.
-- **A command or a rule,** which a consumer runs or reads from the producer's checkout, is tested from a checkout of
-  the candidate the producer names. The consumer runs each changed command against its repository in a mode that
-  only reads, and reads each changed rule against how it works.
+**A candidate that changes what the machine rules say is checked by every known consumer,** whatever it uses. A
+machine installs the newest release's machine rules, so they reach every project on it at once.
+
+- A change only to the release their links name says nothing new, since every release makes it.
+- Each consumer stays on the release it pins. It reads the candidate's machine rules beside that release's project
+  rules and skills, and answers whether they hold together, naming each rule that conflicts.
+- A conflict is fixed in the candidate, since the machine rules stay compatible with every release a project on the
+  machine follows.
+
+A candidate that changes only a release's project rules, skills or tooling reaches a project once the project takes
+that release. The consumers that use what it changes test it.
+
+### A new feature
+
+**A new feature is used for real before it's released,** such as a new Action, a new input or a new behavior of a
+command. At least one consumer that will use it runs it on the candidate, in the work it's for. That consumer runs it
+the way it takes the producer's releases, such as adopting a new Action on a branch with the candidate's commit
+pinned.
+
+- Reading a feature, or running it in a mode that only reads, tests a fix to an existing feature, never a new one.
+- Where no consumer has used a new feature for real, the maintainer decides whether the release waits for it.
+
+### How a consumer tests a candidate
+
+**A consumer tests a candidate the way it takes the producer's releases,** and commits none of it to its own line.
+
+- **A package** is packed by the producer into a local feed, a folder on the machine. For that run alone, the
+  consumer overrides its pinned version and adds the local feed as a source. It runs its
+  [fast gate](verification.md#the-gates) against the packed candidate and walks the screens the change touches.
+
+  The consumer restores the candidate into a package cache of its own for the run. The candidate carries the version
+  its release will publish, so a cached copy of it would stand in for the published one afterwards.
+- **A daily build** stands in for a packed candidate where the producer publishes [daily builds](versions.md#daily).
+  The producer's nightly run builds the candidate's commit, and the consumer takes that build from the producer's
+  GitHub feed.
+- **A GitHub Action or a reusable workflow** runs only in CI, and a consumer takes it by its commit. The consumer pins
+  the candidate's commit in a commit on a branch of its own. It runs on that branch the workflows that use what the
+  candidate changes, then removes the branch, unmerged.
+
+  The CI run is the test. Where the consumer's own checks hold each pin to a release, their failure on the
+  candidate's pin is expected.
+- **An Action only a release or a publication runs is never started for a test,** since its run would release or
+  publish. Instead:
+  - the consumer runs its script from the candidate's checkout in a mode that only reads, where it has one;
+  - the consumer checks the inputs its workflow gives against the candidate's `action.yml`;
+  - the producer tests the rest on a test repository of its own;
+  - the consumer names what it couldn't test, for the maintainer to decide.
+- **A command or a rule** is run or read from the producer's checkout. The consumer tests it from a checkout of the
+  candidate the producer names. It runs each changed command against its repository in a mode that only reads, and
+  reads each changed rule against how it works.
 
 ## Release notes
 
-A release's notes are its changelog entry, which lists the requests the release answers and says how to migrate
-from each change that breaks what the release before it allowed, as
+**A release's notes are its changelog entry.** The entry lists the requests the release answers. For each change that
+breaks what the release before it allowed, it says how to migrate, as
 [the release record](releases.md#the-release-record) sets out. A consumer's move to the release follows from its
 notes.
 
-The producer tells its known consumers once a release is published, naming the consumers it concerns and why: each
-whose request it answers, and each it fixes a failure or a security flaw for. The others stay on the release they
-pin.
+**The producer tells its known consumers once a release is published,** naming the consumers it concerns and why:
+
+- each whose request it answers;
+- each it fixes a failure or a security flaw for.
+
+The others stay on the release they pin.
 
 ## Taking a release
 
-- **A consumer takes a release when it needs it:** where the release answers its request, fixes a failure it meets
-  or a security flaw in what it uses, or carries a change it's about to use. Otherwise it stays on the release it
-  pins, and once it needs one, it moves to the newest release, migrating as each entry from its pin to that
-  release says.
+- **A consumer takes a release when it needs it,** where the release:
+  - answers its request;
+  - fixes a failure it meets, or a security flaw in what it uses;
+  - carries a change it's about to use.
+
+  Otherwise it stays on the release it pins. Once it needs one, it moves to the newest release, migrating as each
+  entry from its pin to that release says.
 - **A consumer pins exactly and restores locked.** It depends on each release of another project at one exact
-  version, restored from a lock file, so a lock out of step with what's declared fails the restore. A release
+  version, restored from a lock file. A lock out of step with what's declared then fails the restore. A release
   reaches a consumer only by a commit that names it.
 - **Each release is taken in a commit of its own,** between pieces of work, never inside a feature, with its own
-  checks, so a regression points at the release or at the change, never both.
+  checks. A regression then points at the release or at the change, never both.
 - **That commit closes the consumer's records** of the requests the release answers, naming the release.
-- **A patch of the .NET SDK a project pins is taken for it,** where it takes its patches through the
-  [SDK taker](../README.md#the-sdk-taker): in a commit of its own, `build: take the .NET SDK <version>`, through an
-  integration run, within a day of the patch, as GitHub fires the taker's schedule.
+- **A patch of the .NET SDK a project pins is taken for it,** where the project takes its patches through the
+  [SDK taker](../README.md#the-sdk-taker). It's taken in a commit of its own,
+  `build: take the .NET SDK <version>`, through an integration run, within a day of the patch, as GitHub fires the
+  taker's schedule.
