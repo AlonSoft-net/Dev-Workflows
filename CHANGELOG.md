@@ -81,7 +81,9 @@ is cut, and reads *Unreleased* until then.
 - [`Start-VisibleRun`](README.md#the-tooling) names the project in each window it opens, so a machine that several
   projects share shows whose run each window is. The title reads `<project>: <title>`, and the window's opening line
   adds the time the run started and its directory. The project is the folder of the repository's main working tree.
-  A caller that names its project in `-Title` drops it there, or the name shows twice.
+  The log opens with that line too, and its closing line reads `== <project>: <title>: passed after …`, so a caller
+  that reads the closing line matches the project's name in it. A caller that names its project in `-Title` drops it
+  there, or the name shows twice.
 
 ## `1.0.0-preview.25`
 
