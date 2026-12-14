@@ -46,14 +46,12 @@ rule that conflicts.
 
 ## Work outstanding
 
-None.
+- **Dev-Workflows' gate, past its two-minute aim.** A run takes about two and a half minutes on a quiet machine,
+  past the aim [the README](../README.md#dev-workflows-releases) sets. Its slowest check, the automation sync
+  command's case, is sped up first: its process starts and JSON overhead measured, the scenarios that don't need a
+  process of their own moved into faster isolated cases, end-to-end coverage kept where process isolation matters,
+  and the result compared in paired runs.
 
 ## Decisions open
 
-- **Dev-Workflows' own fast gate.** Its gate, `./build.ps1`, is both its fast and its full gate, as the
-  [README](../README.md#dev-workflows-releases) states, so each commit's fast gate runs all of it. On December 14,
-  2026, a run took about two and a half minutes on the machine: the commands' cases 76 s, the actions' 32 s, the
-  module's 27 s, and the documents, the watcher and the taker 21 s together. The automation sync command's case alone
-  took 25 to 60 s, by the machine's load. The gate reports each part's time. Proposal: "Dev-Workflows keeps one gate
-  while a run stays under five minutes. Past that, its fast gate leaves out the longest end-to-end cases, the
-  automation sync command's first, and the full gate in CI keeps them."
+None.

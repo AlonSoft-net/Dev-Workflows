@@ -6,6 +6,29 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Dev-Workflows keeps one gate, within a time budget
+
+*December 14, 2026, by the maintainer*
+
+- **Decided:** Dev-Workflows keeps one gate while it gives fast enough feedback without needless repetition. The
+  gate aims to finish within two minutes, with a budget of five under normal operating conditions. Its time is
+  judged across representative runs, and one slow run never justifies restructuring it. Where the gate costs too
+  much, its slowest checks are sped up first. A separate fast gate comes only once the cost that remains justifies
+  keeping two, and then:
+  - each check is placed by what it verifies and when its feedback is needed. The documents and their diagrams, the
+    module's unit tests, the agreement of the version and the manifest, and the lightweight action and command
+    tests run in both gates. The expensive end-to-end scenarios and the complete automation sync run in the fast
+    gate only where a change reaches them, and always in the full gate;
+  - a check the fast gate leaves out stays in the affected set wherever a change reaches it;
+  - both gates run locally and in CI.
+
+  [The README](README.md#dev-workflows-releases) states the gate and its budget.
+- **Why:** the gate's time adds up across commits. Ten commits take 25 minutes at two and a half minutes a run, and
+  50 at five, on a machine several projects share. Keeping two gates costs work of its own, which only the time it
+  saves can justify, as [the guiding principle](README.md#the-guiding-principle) asks.
+- **Turned down:** five minutes as a trigger that splits the gate on its own; a separate fast gate now; and
+  restructuring the gate on one slow run.
+
 ## Every commit passes the fast gate before it's pushed, except one that lands through an integration branch
 
 *December 14, 2026, by the maintainer*

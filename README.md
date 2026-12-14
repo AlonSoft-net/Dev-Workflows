@@ -728,6 +728,11 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   give resolves, that every Mermaid diagram they hold parses, and that `VERSION`, the changelog's newest entry and the
   module's manifest agree. It runs the cases of the module's functions, the actions, the commands, the CI watcher and
   the SDK taker.
+- **The gate aims to finish within two minutes,** with a budget of five under normal operating conditions, judged
+  across representative runs rather than one slow run. Where it costs too much, its slowest checks are sped up first.
+  It splits into a separate fast and full gate only once the cost that remains justifies keeping two, as
+  [Dev-Workflows keeps one gate, within a time budget](DECISIONS.md#dev-workflows-keeps-one-gate-within-a-time-budget)
+  sets out.
 - **A link into Dev-Workflows at the release being made is checked as a relative one is.** The instructions link into
   Dev-Workflows at that release alone, since they're read where they're installed.
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher` and `Taker`, each run alone with
