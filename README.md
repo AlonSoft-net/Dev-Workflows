@@ -738,5 +738,11 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher` and `Taker`, each run alone with
   `-Part`. `ci.yml` runs them all on each trigger that runs it, through `checks.yml`. The nightly run runs them only
   where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
+- **`./build.ps1 -Since <commit>` runs the parts a change since that commit reaches,** and counts that commit's pass
+  for the rest, as
+  [A check's pass on an earlier commit counts where nothing changed since reaches it](DECISIONS.md#a-checks-pass-on-an-earlier-commit-counts-where-nothing-changed-since-reaches-it)
+  sets out. The documents' check always runs. `build.ps1` names the paths that reach only some parts, and a path it
+  doesn't name reaches every part. Before a push, each commit runs `./build.ps1 -Since <the commit before it>`,
+  oldest first, from `dev`'s tip on the remote.
 - **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
   `actions/gate-record`, and `release.yml` runs the release check from the tagged commit.
