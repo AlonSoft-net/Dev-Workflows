@@ -14,15 +14,40 @@ function ConvertTo-QuotedLiteral {
     "'" + ($Text -replace "'", "''") + "'"
 }
 
+# The name of the project a directory is in: the folder of its repository's main working tree, or the directory's own
+# where it's in no repository.
+function Get-ProjectName {
+    param([Parameter(Mandatory)] [string] $Directory)
+
+    $mainWorkingTree = $null
+
+    if (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue) {
+        $worktrees = @(& git -C $Directory worktree list --porcelain 2>$null)
+
+        if ($LASTEXITCODE -eq 0) {
+            $mainWorkingTree = @($worktrees | Where-Object { $_ -like 'worktree *' } | Select-Object -First 1) -replace '^worktree ', ''
+        }
+    }
+
+    Split-Path -Leaf $(if ($mainWorkingTree) { $mainWorkingTree } else { $Directory })
+}
+
 function Start-VisibleRun {
     <#
     .SYNOPSIS
-    Runs a long command in a window of its own, titled with what it is, so its progress shows as it happens.
+    Runs a long command in a window of its own, titled with its project and what it is, so its progress shows as it
+    happens.
 
     .DESCRIPTION
     Opens a PowerShell window that runs the command in the working directory, shows its output live and keeps a copy
     of it in the log. When the command ends, the window adds a closing line to the log, writes the command's exit code
     to the log's path with .exit added, and closes. The caller waits for the exit file rather than for the window.
+
+    The window names the project the working directory is in, so a machine that several projects share shows whose
+    run each window is. Its title is the project's name and the run's title, as in "Forma: Gate on 4d36708e". Its
+    opening line adds the time the run started and the working directory. The project's name is the folder of the
+    repository's main working tree, so a run in a linked worktree names the project too. Outside a repository, it's
+    the directory's own name.
 
     The command's exit code is the one it exits with; otherwise $LASTEXITCODE as the command left it, the code of the
     last native command or script it ran, where that isn't 0; otherwise 1 where its last statement failed or a
@@ -34,7 +59,7 @@ function Start-VisibleRun {
     alone.
 
     .PARAMETER Title
-    What the run is, shown as the window's title and in the log's closing line.
+    What the run is, shown after the project's name as the window's title, and in its opening and closing lines.
 
     .PARAMETER Command
     The PowerShell command to run.
@@ -68,7 +93,9 @@ function Start-VisibleRun {
         throw "The working directory $directory doesn't exist."
     }
 
-    if (-not $PSCmdlet.ShouldProcess($directory, "Run '$Command' in a window titled '$Title', its output kept in $logPath")) {
+    $shownTitle = "$(Get-ProjectName -Directory $directory): $Title"
+
+    if (-not $PSCmdlet.ShouldProcess($directory, "Run '$Command' in a window titled '$shownTitle', its output kept in $logPath")) {
         return
     }
 
@@ -88,17 +115,19 @@ exit `$(if (`$global:LASTEXITCODE) { `$global:LASTEXITCODE } elseif (`$commandSu
 "@
     $innerEncoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($inner))
     $logLiteral = ConvertTo-QuotedLiteral $logPath
-    $titleLiteral = ConvertTo-QuotedLiteral $Title
+    $titleLiteral = ConvertTo-QuotedLiteral $shownTitle
+    $directoryLiteral = ConvertTo-QuotedLiteral $directory
     $exitPartLiteral = ConvertTo-QuotedLiteral "$exitPath.part"
 
     $script = @"
 try { `$Host.UI.RawUI.WindowTitle = $titleLiteral } catch { }
-Set-Location -LiteralPath $(ConvertTo-QuotedLiteral $directory)
+Set-Location -LiteralPath $directoryLiteral
 `$started = [datetime]::UtcNow
+'== {0}, started {1} in {2}' -f $titleLiteral, [datetime]::Now.ToString('yyyy-MM-dd HH:mm:ss', [cultureinfo]::InvariantCulture), $directoryLiteral | Tee-Object -FilePath $logLiteral
 `$global:LASTEXITCODE = 0
 
 try {
-    & $(ConvertTo-QuotedLiteral $pwsh) -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $innerEncoded *>&1 | Tee-Object -FilePath $logLiteral
+    & $(ConvertTo-QuotedLiteral $pwsh) -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $innerEncoded *>&1 | Tee-Object -FilePath $logLiteral -Append
     `$code = `$LASTEXITCODE
 }
 catch {

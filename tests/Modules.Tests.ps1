@@ -519,11 +519,50 @@ jobs:
 
         if ($failingCode -cne '3') { "the failing run's exit code read as '$failingCode'" }
         if ($failingText -cnotmatch 'from the failing run') { "the failing run's log didn't hold its output: $failingText" }
-        if ($failingText -cnotmatch '== A failing run: failed \(3\) after \d\d:\d\d:\d\d') { "the failing run's log didn't close with its result: $failingText" }
+        if ($failingText -cnotmatch ': A failing run: failed \(3\) after \d\d:\d\d:\d\d') { "the failing run's log didn't close with its result: $failingText" }
         if ($passingCode -cne '0') { "the passing run's exit code read as '$passingCode'" }
         if (-not $passingText.Contains("in $scratch with Dev-Workflows")) { "the passing run didn't run in its directory with the module: $passingText" }
         if ($passingText -cmatch 'earlier run') { 'the passing run''s log kept what an earlier run left' }
-        if ($passingText -cnotmatch '== A passing run: passed after') { "the passing run's log didn't close with its result: $passingText" }
+        if ($passingText -cnotmatch ': A passing run: passed after') { "the passing run's log didn't close with its result: $passingText" }
+    }
+
+    'a visible run names the project its directory is in: its repository''s main working tree''s folder, or the directory''s own outside one' = {
+        $directory = Join-Path $scratch 'visible-project'
+        $project = Join-Path $directory 'Some-Project'
+        $worktree = Join-Path $directory 'gate-slot'
+        $plain = Join-Path $directory 'Plain'
+        $null = New-Item -ItemType Directory -Path (Join-Path $project 'src'), $plain
+        $null = git -C $project init --quiet --initial-branch=dev 2>&1
+        $null = git -C $project commit --quiet --allow-empty -m 'first' 2>&1
+        $null = git -C $project worktree add --quiet --detach $worktree 2>&1
+
+        if (-not (Test-Path -LiteralPath $worktree)) {
+            return 'the linked worktree wasn''t made'
+        }
+
+        # Where the run has a window, its command reads the window's title.
+        $command = if ($IsWindows) { 'Write-Output "titled $([Console]::Title)"' } else { 'Write-Output "no window"' }
+        $runs = @(
+            [pscustomobject]@{ Project = 'Some-Project'; Title = 'In a subfolder'; Directory = (Join-Path $project 'src') }
+            [pscustomobject]@{ Project = 'Some-Project'; Title = 'In a linked worktree'; Directory = $worktree }
+            [pscustomobject]@{ Project = 'Plain'; Title = 'Outside a repository'; Directory = $plain }
+        )
+
+        $started = foreach ($run in $runs) {
+            Start-VisibleRun -Hidden -Title $run.Title -Command $command -Log (Join-Path $directory "$($run.Title).log") -WorkingDirectory $run.Directory
+        }
+
+        Wait-Process -Id ($started | ForEach-Object { $_.ProcessId }) -Timeout 120
+
+        for ($index = 0; $index -lt $runs.Count; $index++) {
+            $run = $runs[$index]
+            $shown = "$($run.Project): $($run.Title)"
+            $lines = @(Get-Content -LiteralPath $started[$index].Log)
+
+            if ($lines[0] -cnotmatch "^== $([regex]::Escape($shown)), started \d{4}-\d\d-\d\d \d\d:\d\d:\d\d in $([regex]::Escape($run.Directory))$") { "the run titled '$($run.Title)' opened with '$($lines[0])', where it names $shown" }
+            if ($IsWindows -and $lines -cnotcontains "titled $shown") { "the run titled '$($run.Title)' had a window that wasn't titled $shown`: $($lines -join ' | ')" }
+            if ($lines[-1] -cnotmatch "^== $([regex]::Escape($shown)): passed after") { "the run titled '$($run.Title)' closed with '$($lines[-1])'" }
+        }
     }
 
     'a visible run''s exit code is its command''s own: a native command''s, inside a heavy run too, or a terminating error''s' = {

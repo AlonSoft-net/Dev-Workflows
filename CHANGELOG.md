@@ -78,6 +78,10 @@ is cut, and reads *Unreleased* until then.
   without zooming: its phases name the sections that set out their steps, each actor has a color, the main path is
   drawn thick, and a candidate that fails its gate or its pre-test goes back through a fix on `dev` to a new candidate,
   verified again.
+- [`Start-VisibleRun`](README.md#the-tooling) names the project in each window it opens, so a machine that several
+  projects share shows whose run each window is. The title reads `<project>: <title>`, and the window's opening line
+  adds the time the run started and its directory. The project is the folder of the repository's main working tree.
+  A caller that names its project in `-Title` drops it there, or the name shows twice.
 
 ## `1.0.0-preview.25`
 

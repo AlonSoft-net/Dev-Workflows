@@ -211,7 +211,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.26/modules/Dev-Workflows.psd1
 
 | Command | What it does |
 | --- | --- |
-| `Start-VisibleRun` | Runs a long command in a window of its own, titled with what it is, showing its output as it comes, and keeps the output in a log |
+| `Start-VisibleRun` | Runs a long command in a window of its own, titled with its project and what it is, showing its output as it comes, and keeps the output in a log |
 | `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends |
 | `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
@@ -227,6 +227,10 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.26/modules/Dev-Workflows.psd1
   2. a native command's or a script's, where that isn't 0, inside `Invoke-HeavyRun` too;
   3. 1, where its last statement failed or a terminating error stopped it;
   4. otherwise 0.
+- **`Start-VisibleRun` names the project in each window,** so a machine that several projects share shows whose run
+  each window is. The title reads `<project>: <title>`, and the window's opening line adds the time the run started
+  and its directory. The project is the folder of the repository's main working tree, so a run in a linked worktree
+  names it too, and outside a repository it's the directory's own name.
 - **`Test-DocumentLink` checks relative links, anchors and links into the repository:** each relative link names a
   file that exists, and each anchor a heading or an id its document holds. Each link into the repository resolves: at
   a release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it.
