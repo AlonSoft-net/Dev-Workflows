@@ -131,28 +131,17 @@ function Test-InfrastructureFailure {
         }).Count -gt 0
 }
 
-# The files a change adds, changes or removes, a renamed file under both its names. -Commit names the commit the change
-# ends at; without it, the change ends at the working tree, its untracked files among them.
+# The files a change between two commits adds, changes or removes, a renamed file under both its names.
 function Get-ChangedFile {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Base, [string] $Commit)
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Base, [Parameter(Mandatory)] [string] $Commit)
 
-    $output = if ($Commit) { & git -C $Path diff --name-only --no-renames $Base $Commit 2>&1 } else { & git -C $Path diff --name-only --no-renames $Base 2>&1 }
+    $output = & git -C $Path diff --name-only --no-renames $Base $Commit 2>&1
 
     if ($LASTEXITCODE -ne 0) {
         throw "Listing the files changed since $Base failed: $($output -join "`n")"
     }
 
     $output | ForEach-Object { "$_" } | Where-Object { $_ }
-
-    if (-not $Commit) {
-        $untracked = & git -C $Path ls-files --others --exclude-standard --full-name 2>&1
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Listing the untracked files failed: $($untracked -join "`n")"
-        }
-
-        $untracked | ForEach-Object { "$_" } | Where-Object { $_ }
-    }
 }
 
 # Whether a change reaches each part: whether a file it changed matches one of the part's patterns. With
