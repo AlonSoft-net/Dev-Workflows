@@ -25,9 +25,9 @@ This skill says how to carry them out with the tooling.
      or `main`, stay in its worktree, stop every process it starts and none it didn't;
    - the report: each item with its commits and the forced failure before and after it, the runs, the items found
      already fixed, what was left and why, and any defect outside its items with its evidence.
-3. **Start an agent only where it brings a clear, material benefit,** and no more than two at once, the machine's two
-   run slots, unless the maintainer approves more. Agents beyond that wait for a slot rather than speeding anything
-   up, and each reads its context afresh. Brief each at the effort its task's risk warrants, as
+3. **Start an agent only where it brings a clear, material benefit,** and no more than two of your own at once,
+   unless the maintainer approves more. Every session's agents share the machine's three run slots, so more agents
+   wait for a slot rather than speeding anything up, and each reads its context afresh. Brief each at the effort its task's risk warrants, as
    [Resource efficiency](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/agents.md#resource-efficiency)
    sets out. The integration run goes alone.
 
@@ -47,8 +47,8 @@ Write the brief for a peer: the problem and the files to read, never the conclus
 
 ## The machine's run slots
 
-Every heavy run takes one of the machine's two run slots, in `~/.dev-workflows/slots`, through the tooling's
-`Invoke-HeavyRun`, so every session of every project counts the same two. `Get-RunSlot` lists which process holds
+Every heavy run takes one of the machine's three run slots, in `~/.dev-workflows/slots`, through the tooling's
+`Invoke-HeavyRun`, so every session of every project counts the same three. `Get-RunSlot` lists which process holds
 each. A slot whose holder ended is free again however it ended.
 
 ```powershell
@@ -82,7 +82,7 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    commit.
 
    Where an item is risky, start an independent reviewer on the agent's branch once its checks pass. Brief it as
-   `dev-workflows-verifying` says, and count it toward the two agents that run at once. Have the agent fix what holds
+   `dev-workflows-verifying` says, and count it toward your two agents at once. Have the agent fix what holds
    up.
 
    Once its items pass their affected set and their review, the agent rebases onto the integration branch's tip and

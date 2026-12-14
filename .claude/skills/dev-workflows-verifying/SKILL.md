@@ -110,7 +110,7 @@ sets out.
   $failed = Write-CheckResult -Title 'The machine' -Result (Test-Machine -Process 'MyApp.Host' -Container 'myapp-test-*')
   ```
 
-- **Take every heavy run through a run slot,** so no more than two load the machine across every project: a gate, a
+- **Take every heavy run through a run slot,** so no more than three load the machine across every project: a gate, a
   whole test project, a browser suite, anything that starts database servers, browsers or an emulator. A few
   filtered checks against warm hosts take none.
 - **Run a long command in a window of its own** that shows its progress. Wait for its exit file with one background

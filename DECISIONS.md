@@ -6,6 +6,29 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A session runs at most two agents of its own at once
+
+*December 14, 2026, by the maintainer*
+
+- **Decided:** a session runs at most two agents of its own at once, unless the maintainer approves more. The agents
+  of every session on the machine share its run slots, as [Resource efficiency](docs/agents.md#resource-efficiency)
+  sets out.
+- **Why:** the earlier rule tied the limit to the run slots and didn't say whose agents it counts, so it read as a
+  limit on the whole machine. Two agents to a session keep each session's coordination and model usage in hand, and
+  the run slots cap the load all of them put on the machine.
+- **Turned down:** one limit on the agents of every session together.
+
+## Heavy runs share three run slots across the machine
+
+*December 14, 2026, by the maintainer*
+
+- **Decided:** every heavy run takes one of the machine's three run slots, across every project on it, as
+  [The machine's budget](docs/agents.md#the-machines-budget) sets out. A session on an earlier release counts two,
+  and takes only the first two, until its project takes `1.0.0-preview.26`.
+- **Why:** with several projects' sessions at work, two slots kept a third project's heavy run waiting while two
+  others ran, and the maintainer judged the machine has room for a third.
+- **Turned down:** keeping two slots.
+
 ## A check's pass on an earlier commit counts where nothing changed since reaches it
 
 *December 14, 2026, by a session, and approved by the maintainer the same day*
@@ -674,6 +697,9 @@ approved work](#a-session-carries-out-its-own-recommendations-within-the-approve
 *December 7, 2026. Introduced in `1.0.0-preview.11`. Original decision-maker unrecorded. Reasons confirmed by the
 maintainer on December 13, 2026.*
 
+*Superseded on December 14, 2026, by [A session runs at most two agents of its own at
+once](#a-session-runs-at-most-two-agents-of-its-own-at-once).*
+
 - **Decided:** at most two agents run at once, matching the machine's two run slots, unless the maintainer approves
   more, as [Resource efficiency](docs/agents.md#resource-efficiency) sets out.
 - **Why:** two agents balance what parallel work gains against the contention for the machine, the coordination
@@ -766,6 +792,9 @@ maintainer on December 13, 2026.*
 
 *December 4, 2026. Introduced in `1.0.0-preview.6`. Original decision-maker unrecorded. Reasons confirmed by the
 maintainer on December 13, 2026.*
+
+*Superseded on December 14, 2026, by [Heavy runs share three run slots across the
+machine](#heavy-runs-share-three-run-slots-across-the-machine).*
 
 - **Decided:** every heavy run takes one of the machine's two run slots, across every project on it: a gate, a whole
   test project, a browser suite, anything that starts database servers, browsers or an emulator, as

@@ -84,6 +84,12 @@ is cut, and reads *Unreleased* until then.
   The log opens with that line too, and its closing line reads `== <project>: <title>: passed after …`, so a caller
   that reads the closing line matches the project's name in it. A caller that names its project in `-Title` drops it
   there, or the name shows twice.
+- The machine has three run slots, where it had two: `Invoke-HeavyRun` and `Get-RunSlot` count three, as
+  [The machine's budget](docs/agents.md#the-machines-budget) sets out. A session on an earlier release counts two, so
+  it takes only the first two slots until its project takes this release.
+- The limit of two agents is a session's own: a session runs at most two agents of its own at once, and the agents of
+  every session share the machine's run slots, as [Resource efficiency](docs/agents.md#resource-efficiency) sets out.
+  The machine rules state both.
 
 ## `1.0.0-preview.25`
 

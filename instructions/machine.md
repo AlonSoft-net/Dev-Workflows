@@ -41,10 +41,11 @@ full.
 - **Keep everything temporary in the project's ignored `.sandbox`,** never in the system's temporary folder or
   elsewhere outside the project.
 - **Stop every process you start,** in the command that started it where you can.
-- **Take every heavy run through `Invoke-HeavyRun`,** so no more than two share the machine across every project. A
+- **Take every heavy run through `Invoke-HeavyRun`,** so no more than three share the machine across every project. A
   heavy run is a gate, a whole test project, a browser suite, or anything that starts database servers, browsers or an
   emulator.
-- **Run at most two agents at once,** matching the machine's two run slots, unless the maintainer approves more.
+- **Run at most two agents of your own at once,** unless the maintainer approves more. Every session's agents share
+  the machine's three run slots.
 - **Share the API limits:** every session and agent on the machine calls outside services under the same accounts, as
   [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/agents.md#shared-api-limits) sets
   out.

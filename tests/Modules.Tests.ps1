@@ -630,16 +630,16 @@ jobs:
         $during = @(Invoke-HeavyRun -Directory $slots { Get-RunSlot -Directory $slots } 6>$null)
         $after = @(Get-RunSlot -Directory $slots)
 
-        if ($during.Count -ne 2) { "$($during.Count) slots were listed" }
+        if ($during.Count -ne 3) { "$($during.Count) slots were listed, where the machine has 3" }
         elseif (-not $during[0].Held -or $during[0].ProcessId -ne $PID -or $during[0].Directory -cne (Get-Location).Path) { "slot 1 read as $($during[0] | ConvertTo-Json -Compress) while the run held it" }
-        elseif ($during[1].Held) { 'slot 2 was held as well' }
+        elseif (@($during | Select-Object -Skip 1 | Where-Object Held).Count -gt 0) { 'another slot was held as well' }
         if (@($after | Where-Object Held).Count -ne 0) { 'a slot stayed held after the run' }
     }
 
     'a heavy run waits while every run slot is held, and takes the first one freed' = {
         $slots = Join-Path $scratch 'busy-slots'
         $null = New-Item -ItemType Directory -Path $slots
-        $locks = foreach ($number in 1, 2) {
+        $locks = foreach ($number in 1, 2, 3) {
             [System.IO.FileStream]::new((Join-Path $slots "slot-$number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
         }
 
@@ -654,7 +654,7 @@ jobs:
             Wait-State -What 'The run saying it waits, or ending' -Condition { (& $isWaiting) -or $job.State -in 'Completed', 'Failed', 'Stopped' }
 
             if (@($job.Output).Count -gt 0 -or -not (& $isWaiting)) {
-                return 'the run went on while both slots were held'
+                return 'the run went on while every slot was held'
             }
 
             $locks[1].Dispose()

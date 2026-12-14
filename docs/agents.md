@@ -21,13 +21,14 @@ A folder that pins no release reads the machine rules alone.
 
 A session weighs development time, the credit its model calls consume, and quality together. Parallel agents are a
 tool for independent work, never the default. Each agent reads its context afresh, and every run it adds queues for
-the [machine's two run slots](#the-machines-budget).
+the [machine's three run slots](#the-machines-budget).
 
 - **A session works directly by default.** It starts an agent only where the agent brings a clear, material benefit,
   such as:
   - a large feature independent of the rest of the work;
   - a review that must not be anchored on the session's own reading.
-- **At most two agents run at once,** matching the machine's two run slots, unless the maintainer approves more.
+- **A session runs at most two agents of its own at once,** unless the maintainer approves more. The agents of every
+  session on the machine share its three run slots.
 - **The effort matches the task's complexity and risk:**
 
   | Task | Default approach |
@@ -80,7 +81,7 @@ minutes for a typical fix.
 
 ## The machine's budget
 
-At most two heavy runs share the machine at once, across every project on it. A heavy run is any of:
+At most three heavy runs share the machine at once, across every project on it. A heavy run is any of:
 
 - a gate;
 - a whole test project;
@@ -89,9 +90,9 @@ At most two heavy runs share the machine at once, across every project on it. A 
 
 A heavy run takes a slot through the [tooling's](../README.md#the-tooling) slot command. The command holds the
 machine's slots in `~/.dev-workflows/slots`, in the machine's [Dev-Workflows home](../README.md#the-dev-workflows-home),
-so every session of every project counts the same two.
+so every session of every project counts the same three.
 
-- A run that finds both slots taken waits for one to free.
+- A run that finds every slot taken waits for one to free.
 - A run of a few filtered checks against warm hosts takes no slot.
 
 ### Shared API limits

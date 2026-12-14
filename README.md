@@ -242,7 +242,7 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.26/modules/Dev-Workflows.psd1
   where the machine runs the automation sync command, that the command's last run passed within two days.
 - **`Complete-IntegrationBranch` lands the branch only once** the project's full workflow passed on its tip, as read
   from CI, and the branch holds `dev`.
-- **The machine's run slots** are two lock files in `~/.dev-workflows/slots`, in the machine's
+- **The machine's run slots** are three lock files in `~/.dev-workflows/slots`, in the machine's
   [Dev-Workflows home](#the-dev-workflows-home), which every project on the machine shares. A run holds its slot's
   file open, and the system frees it however the run ends.
 - **A run in a window imports the module,** so the two compose, and a heavy run shows its wait for a slot in its

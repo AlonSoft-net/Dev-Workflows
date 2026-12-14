@@ -414,7 +414,7 @@ A run's resources are budgeted, since CI's runner is smaller than a developer's 
   that budget, so a run that outgrows CI's runner fails on the developer's machine first.
 - **A test releases what it takes as it ends,** not when its suite does, so what a run holds at once is what its
   running tests need.
-- **The machine's heavy runs are capped,** two at once across every project, as
+- **The machine's heavy runs are capped,** three at once across every project, as
   [Agents](agents.md#the-machines-budget) sets out.
 
 ## The machine, before a gate

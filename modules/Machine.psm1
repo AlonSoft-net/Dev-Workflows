@@ -7,6 +7,9 @@ Import-Module (Join-Path $PSScriptRoot 'Checks.psm1')
 
 $manifestFile = Join-Path $PSScriptRoot 'Dev-Workflows.psd1'
 
+# The machine's number of run slots.
+$runSlotCount = 3
+
 # Text quoted as a PowerShell string literal.
 function ConvertTo-QuotedLiteral {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
@@ -201,7 +204,7 @@ function Get-RunSlot {
     #>
     [CmdletBinding()]
     param(
-        [ValidateRange(1, 64)] [int] $Count = 2,
+        [ValidateRange(1, 64)] [int] $Count = $runSlotCount,
         [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
     )
 
@@ -269,7 +272,7 @@ function Invoke-HeavyRun {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory, Position = 0)] [scriptblock] $Command,
-        [ValidateRange(1, 64)] [int] $Count = 2,
+        [ValidateRange(1, 64)] [int] $Count = $runSlotCount,
         [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
     )
 
