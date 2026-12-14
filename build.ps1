@@ -6,7 +6,7 @@
 Runs Dev-Workflows' gate.
 
 .DESCRIPTION
-Runs the gate's parts, each problem they find listed, and any problem failing the gate:
+Runs the gate's parts and reports each one's time, each problem they find listed, and any problem failing the gate:
 
 - Documents: every link and anchor the repository's documents give resolves, every Mermaid diagram they hold parses,
   and VERSION declares a version by the version rules, the one the changelog's newest entry names, whose X.Y.Z the module's manifest gives.
@@ -43,6 +43,9 @@ $versionPath = Join-Path $root 'VERSION'
 $changelogPath = Join-Path $root 'CHANGELOG.md'
 $version = if (Test-Path -LiteralPath $versionPath) { (Get-Content -LiteralPath $versionPath -Raw).Trim() } else { $null }
 
+$partTimes = [ordered]@{}
+$partClock = [System.Diagnostics.Stopwatch]::StartNew()
+
 if ($Part -contains 'Documents') {
     # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone.
     $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills'
@@ -76,6 +79,9 @@ if ($Part -contains 'Documents') {
     }
 
     Write-Host "Checked $($documentCheck.Documents) documents, the $($documentCheck.Links) links they give and the $($diagramCheck.Diagrams) Mermaid diagrams they hold, and VERSION, $version."
+
+    $partTimes['Documents'] = $partClock.Elapsed
+    $partClock.Restart()
 }
 
 if ($Part -contains 'Modules') {
@@ -84,6 +90,9 @@ if ($Part -contains 'Modules') {
     foreach ($problem in @(& (Join-Path $root 'tests' 'Modules.Tests.ps1'))) {
         $problems.Add($problem)
     }
+
+    $partTimes['Modules'] = $partClock.Elapsed
+    $partClock.Restart()
 }
 
 if ($Part -contains 'Actions') {
@@ -92,6 +101,9 @@ if ($Part -contains 'Actions') {
     foreach ($problem in @(& (Join-Path $root 'tests' 'Actions.Tests.ps1'))) {
         $problems.Add($problem)
     }
+
+    $partTimes['Actions'] = $partClock.Elapsed
+    $partClock.Restart()
 }
 
 if ($Part -contains 'Commands') {
@@ -100,6 +112,9 @@ if ($Part -contains 'Commands') {
     foreach ($problem in @(& (Join-Path $root 'tests' 'Commands.Tests.ps1'))) {
         $problems.Add($problem)
     }
+
+    $partTimes['Commands'] = $partClock.Elapsed
+    $partClock.Restart()
 }
 
 if ($Part -contains 'Watcher') {
@@ -108,6 +123,9 @@ if ($Part -contains 'Watcher') {
     foreach ($problem in @(& (Join-Path $root 'tests' 'Watcher.Tests.ps1'))) {
         $problems.Add($problem)
     }
+
+    $partTimes['Watcher'] = $partClock.Elapsed
+    $partClock.Restart()
 }
 
 if ($Part -contains 'Taker') {
@@ -116,7 +134,13 @@ if ($Part -contains 'Taker') {
     foreach ($problem in @(& (Join-Path $root 'tests' 'Taker.Tests.ps1'))) {
         $problems.Add($problem)
     }
+
+    $partTimes['Taker'] = $partClock.Elapsed
+    $partClock.Restart()
 }
+
+$invariant = [System.Globalization.CultureInfo]::InvariantCulture
+Write-Host "Each part's time: $(@($partTimes.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value.TotalSeconds.ToString('0.0', $invariant)) s" }) -join ', ')."
 
 if ($problems.Count -gt 0) {
     foreach ($problem in $problems) {
