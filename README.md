@@ -726,8 +726,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - `tests/` the cases of each.
 - **Its gate,** `./build.ps1`, is both its fast and its full gate. It checks that every link and anchor the documents
   give resolves, that every Mermaid diagram they hold parses, and that `VERSION`, the changelog's newest entry and the
-  module's manifest agree. It runs the cases of the module's functions, the actions, the commands, the CI watcher and
-  the SDK taker.
+  module's manifest agree. It runs the cases of the module's functions, the actions, the commands, the CI watcher, the
+  SDK taker and its own `-Since`.
 - **The gate aims to finish within two minutes,** with a budget of five under normal operating conditions, judged
   across representative runs rather than one slow run. Where it costs too much, its slowest checks are sped up first.
   It splits into a separate fast and full gate only once the cost that remains justifies keeping two, as
@@ -735,14 +735,24 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   sets out.
 - **A link into Dev-Workflows at the release being made is checked as a relative one is.** The instructions link into
   Dev-Workflows at that release alone, since they're read where they're installed.
-- **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher` and `Taker`, each run alone with
-  `-Part`. `ci.yml` runs them all on each trigger that runs it, through `checks.yml`. The nightly run runs them only
-  where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
-- **`./build.ps1 -Since <commit>` runs the parts a change since that commit reaches,** and counts that commit's pass
-  for the rest, as
+- **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher`, `Taker` and `Build`, each run
+  alone with `-Part`. `ci.yml` runs them all on each trigger that runs it, through `checks.yml`. The nightly run
+  runs them only where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
+- **The gate records each pass on the machine:** a run that covers every part, on a commit the working tree holds
+  unchanged, adds the commit and its configuration to `.sandbox/gate/passes.txt` in the repository's main working
+  tree. The configuration is the operating system and the PowerShell, git and Node.js versions.
+- **`./build.ps1 -Since <commit>` runs the parts a change since that commit reaches,** and counts that commit's
+  recorded pass for the rest, as
   [A check's pass on an earlier commit counts where nothing changed since reaches it](DECISIONS.md#a-checks-pass-on-an-earlier-commit-counts-where-nothing-changed-since-reaches-it)
-  sets out. The documents' check always runs. `build.ps1` names the paths that reach only some parts, and a path it
-  doesn't name reaches every part. Before a push, each commit runs `./build.ps1 -Since <the commit before it>`,
-  oldest first, from `dev`'s tip on the remote.
+  sets out:
+  - the documents' check always runs;
+  - `build.ps1` names the paths that reach only some parts, and a path it doesn't name reaches every part, as a part
+    it names no path for runs on any change;
+  - where the machine recorded no pass of that commit under the same configuration, every part runs, as after `dev`
+    moves through an integration branch, whose run CI's Linux runners made;
+  - it runs only on a commit the working tree holds unchanged, at the top of a git working tree.
+
+  Before a push, each commit runs `./build.ps1 -Since <the commit before it>` on a snapshot of it, oldest first,
+  from `dev`'s tip on the remote. A commit whose gate fails records no pass, so the commit after it runs every part.
 - **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
   `actions/gate-record`, and `release.yml` runs the release check from the tagged commit.

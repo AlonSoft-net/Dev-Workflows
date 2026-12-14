@@ -104,7 +104,8 @@ in full.
   [fast gate](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#the-gates)
   on every commit before it's pushed,** except one that lands through an integration branch. A previous pass on the
   same commit, inputs and configuration counts, and so does a broader run that includes every fast-gate check. A
-  check's pass on an earlier commit counts too, where nothing changed since reaches it, computed rather than guessed.
+  check's pass on an earlier commit counts too, under the same configuration, where a map of what each check reads
+  shows nothing changed since reaches it.
   On an integration branch, each agent passes its changes' affected set, and the integration run verifies the combined
   result. Every commit still builds on its own.
 - **Review a change before it lands:** your own diff before each commit, and an independent reviewer for a

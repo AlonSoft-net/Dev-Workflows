@@ -10,20 +10,26 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 14, 2026, by a session, and approved by the maintainer the same day*
 
-- **Decided:** a check's pass on an earlier commit counts for a later one where no file changed between them reaches
-  that check, as computed from what the check reads rather than guessed, as
-  [The gates](docs/verification.md#the-gates) sets out. Dev-Workflows' gate applies it through
-  `./build.ps1 -Since <commit>`:
-  - the documents' check always runs;
-  - each other part runs where a file changed since that commit reaches it;
-  - `build.ps1` names the paths that reach only some parts, and a path it doesn't name reaches every part;
-  - before a push, each commit runs it from the commit before it, oldest first, so each part's pass it counts held.
+- **Decided:** a check's pass on an earlier commit counts for a later one, under the same configuration, where no
+  file changed between them reaches that check. A map of what each check reads decides what a change reaches, and a
+  file the map doesn't name reaches every check, as [The gates](docs/verification.md#the-gates) sets out.
+  Dev-Workflows' gate applies it through `./build.ps1 -Since <commit>`, as
+  [the README](README.md#dev-workflows-releases) states:
+  - the documents' check always runs, and each other part runs where a file changed since that commit reaches it;
+  - `build.ps1` names the paths that reach only some parts: the documents and workflows reach the documents' check
+    alone, the skills and instructions the commands' cases too, and each test file its own part;
+  - it counts only a pass the machine recorded, of a commit the working tree held unchanged, under the same operating
+    system and PowerShell, git and Node.js versions;
+  - before a push, each commit runs it from the commit before it, oldest first, on a snapshot of it.
 - **Why:** on December 14, 2026, 16 commits each ran the whole gate before their push, about 51 minutes holding a
-  run slot. 11 of them changed only Markdown, which only the documents' check reads: about 5 seconds of each
-  two-and-a-half-minute run. Most of the gate's cost was checks rerun on inputs that hadn't changed. Speeding up the
-  slowest check saved about 5 seconds a run.
-- **Turned down:** rerunning a check whose inputs didn't change; and naming every path each part reads, where a path
-  left out would skip a part it reaches.
+  run slot. Under the map, 6 of them would have run the documents' check alone, about 5 seconds each, 9 one part
+  beside it, and 1 every part: about 11 minutes in all. Most of the gate's cost was checks rerun on inputs that
+  hadn't changed, where speeding up the slowest check saved about 5 seconds a run.
+- **Turned down:**
+  - rerunning a check whose inputs didn't change;
+  - naming every path each part reads, where a path left out would skip a part it reaches;
+  - counting a pass the machine didn't record: a CI run's on another operating system, a run's on a working tree that
+    held changes, or any of a commit the gate failed on.
 
 ## Dev-Workflows keeps one gate, within a time budget
 

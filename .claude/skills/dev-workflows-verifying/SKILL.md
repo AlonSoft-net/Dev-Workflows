@@ -24,9 +24,9 @@ the commands that run them.
   to how a page behaves goes on, one at a time, to every runtime and platform it reaches.
 - **Pass the fast gate on every commit before it's pushed,** except one that lands through an integration branch. A
   previous pass on the same commit, inputs and configuration counts, and so does a broader run that includes every
-  fast-gate check. A check's pass on an earlier commit counts too, where nothing changed since reaches it, computed
-  rather than guessed. On an integration branch, each agent passes its changes' affected set, and the integration run
-  verifies the combined result. Every commit still builds on its own.
+  fast-gate check. A check's pass on an earlier commit counts too, under the same configuration, where a map of what
+  each check reads shows nothing changed since reaches it. On an integration branch, each agent passes its changes'
+  affected set, and the integration run verifies the combined result. Every commit still builds on its own.
 - **Count an earlier pass only where it ran on the same inputs:** the same built artifacts and configuration. A check
   whose own code is unchanged still reads what may have moved beneath it.
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.
