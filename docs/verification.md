@@ -61,7 +61,8 @@ A project has two gates, and states each in its own documentation with what it r
 - **Every commit passes the fast gate before it's pushed,** as [Commits](commits.md#what-a-commit-holds) asks,
   except a commit that lands through an integration branch, which the table below sets out. A previous successful
   run satisfies this where it covered the same commit, inputs and configuration, and so does a broader verification
-  that includes every fast-gate check.
+  that includes every fast-gate check. A check's pass on an earlier commit counts too, where no file changed since
+  then reaches that check, as computed from what the check reads rather than guessed.
 - **The full gate** runs every check the project has: packaging, integration, and every browser, runtime and
   platform the machine can host, naming each one it can't.
 

@@ -6,6 +6,25 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A check's pass on an earlier commit counts where nothing changed since reaches it
+
+*December 14, 2026, by a session, and approved by the maintainer the same day*
+
+- **Decided:** a check's pass on an earlier commit counts for a later one where no file changed between them reaches
+  that check, as computed from what the check reads rather than guessed, as
+  [The gates](docs/verification.md#the-gates) sets out. Dev-Workflows' gate applies it through
+  `./build.ps1 -Since <commit>`:
+  - the documents' check always runs;
+  - each other part runs where a file changed since that commit reaches it;
+  - `build.ps1` names the paths that reach only some parts, and a path it doesn't name reaches every part;
+  - before a push, each commit runs it from the commit before it, oldest first, so each part's pass it counts held.
+- **Why:** on December 14, 2026, 16 commits each ran the whole gate before their push, about 51 minutes holding a
+  run slot. 11 of them changed only Markdown, which only the documents' check reads: about 5 seconds of each
+  two-and-a-half-minute run. Most of the gate's cost was checks rerun on inputs that hadn't changed. Speeding up the
+  slowest check saved about 5 seconds a run.
+- **Turned down:** rerunning a check whose inputs didn't change; and naming every path each part reads, where a path
+  left out would skip a part it reaches.
+
 ## Dev-Workflows keeps one gate, within a time budget
 
 *December 14, 2026, by the maintainer*
