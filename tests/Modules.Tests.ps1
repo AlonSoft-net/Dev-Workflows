@@ -1054,6 +1054,40 @@ jobs:
         if ($missed['code'] -or $missed['documents']) { 'a file reached a part its patterns don''t match, as their case differs' }
     }
 
+    'with -UnnamedReachesAll, a file no part names reaches every part, and a file a part names reaches that part alone' = {
+        $parts = Read-ReachPart -Text "documents: docs/*`ncode: src/*"
+        $named = Get-ReachedPart -Parts $parts -File 'docs/guide.md' -UnnamedReachesAll
+        $unnamed = Get-ReachedPart -Parts $parts -File 'docs/guide.md', 'build/script.ps1' -UnnamedReachesAll
+        $none = Get-ReachedPart -Parts $parts -File @() -UnnamedReachesAll
+        $without = Get-ReachedPart -Parts $parts -File 'build/script.ps1'
+
+        if (-not $named['documents'] -or $named['code']) { "a file the documents name reached $(@($named.Keys | Where-Object { $named[$_] }) -join ', ')" }
+        if (-not $unnamed['documents'] -or -not $unnamed['code']) { "a file no part names reached $(@($unnamed.Keys | Where-Object { $unnamed[$_] }) -join ', ') alone" }
+        if ($none['documents'] -or $none['code']) { 'a change of no file reached a part' }
+        if ($without['documents'] -or $without['code']) { 'without -UnnamedReachesAll, a file no part names reached a part' }
+    }
+
+    'the files changed since a commit are read up to another commit, or up to the working tree with its untracked files, a renamed file under both its names' = {
+        $repository = New-TestRepository -Name 'changed-files'
+        $clone = $repository.Clone
+        $base = New-TestCommit -Path $clone -Name 'second'
+        $third = New-TestCommit -Path $clone -Name 'third'
+        [System.IO.File]::WriteAllText((Join-Path $clone 'second.txt'), 'changed, not committed')
+        $null = Invoke-TestGit -Path $clone -Arguments 'mv', 'first.txt', 'moved.txt'
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'new')
+        [System.IO.File]::WriteAllText((Join-Path $clone 'new' 'untracked.txt'), 'untracked')
+        [System.IO.File]::AppendAllText((Join-Path $clone '.git' 'info' 'exclude'), "ignored.txt`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'ignored.txt'), 'ignored')
+
+        $toTree = @(Get-ChangedFile -Path $clone -Base $base | Sort-Object) -join ', '
+        $toCommit = @(Get-ChangedFile -Path $clone -Base $base -Commit $third) -join ', '
+        $refused = try { $null = Get-ChangedFile -Path $clone -Base 'no-such-commit'; $null } catch { $_.Exception.Message }
+
+        if ($toTree -cne 'first.txt, moved.txt, new/untracked.txt, second.txt, third.txt') { "the files changed up to the working tree read as $toTree" }
+        if ($toCommit -cne 'third.txt') { "the files changed up to a commit read as $toCommit" }
+        if ($refused -notlike 'Listing the files changed since no-such-commit failed*') { "a base that isn't a commit read as $(if ($refused) { $refused } else { 'no failure' })" }
+    }
+
     'a daily build''s version follows the release in development and the run, below its every pre-release and release' = {
         $date = [datetimeoffset]::new(2026, 12, 5, 23, 30, 0, [timespan]::FromHours(-3))
 
