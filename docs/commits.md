@@ -6,8 +6,8 @@ What a commit holds, how it's made, and how its message is written.
 
 - **A commit has one purpose,** which one honest title covers. A change one title can't cover is split, and the
   commits are ordered so each builds on the one before it.
-- **A commit holds a whole change.** Each commit builds on its own, so it can be debugged, reverted and bisected
-  alone. It passes the project's fast gate before it's pushed, unless it lands through an integration branch, as
+- **A commit holds a whole change.** Each commit builds on its own, which keeps debugging, reverting and bisecting
+  possible. It passes the project's fast gate before it's pushed, unless it lands through an integration branch, as
   [The gates](verification.md#the-gates) sets out. It carries what the change makes false elsewhere: the
   documentation and the status it affects, and a version's declaration with the changelog or history entry it opens.
 

@@ -105,7 +105,7 @@ in full.
   on every commit before it's pushed,** except one that lands through an integration branch. A previous pass on the
   same commit, inputs and configuration counts, and so does a broader run that includes every fast-gate check. On an
   integration branch, each agent passes its changes' affected set, and the integration run verifies the combined
-  result.
+  result. Every commit still builds on its own.
 - **Review a change before it lands:** your own diff before each commit, and an independent reviewer for a
   [risky change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#reviewing-a-change).
   A risky change adds a feature, changes a public contract, touches security, migrates data or changes how an area is

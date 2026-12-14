@@ -59,14 +59,9 @@ A project has two gates, and states each in its own documentation with what it r
   the project's other quick checks, such as its script tests, and returns in minutes. In CI, it runs on an outside
   contributor's pull request, as [When CI runs each gate](#when-ci-runs-each-gate) sets out.
 - **Every commit passes the fast gate before it's pushed,** as [Commits](commits.md#what-a-commit-holds) asks,
-  except a commit that lands through an integration branch. A previous successful run satisfies this where it
-  covered the same commit, inputs and configuration, and so does a broader verification that includes every
-  fast-gate check.
-- **A commit that lands through an integration branch is verified with the rest of the branch.** Each agent
-  verifies its own changes through their [affected set](#the-affected-set). Once every change is on the branch, the
-  full gate verifies the combined result in CI, in [the integration run](#the-integration-run). That run verifies the
-  branch's tip alone. A commit before the tip has passed its agent's checks, and still builds on its own, as
-  [Commits](commits.md#what-a-commit-holds) asks.
+  except a commit that lands through an integration branch, which the table below sets out. A previous successful
+  run satisfies this where it covered the same commit, inputs and configuration, and so does a broader verification
+  that includes every fast-gate check.
 - **The full gate** runs every check the project has: packaging, integration, and every browser, runtime and
   platform the machine can host, naming each one it can't.
 
@@ -74,12 +69,16 @@ What each way of working verifies:
 
 | Development scenario | Required verification |
 | --- | --- |
-| Working alone | The change's affected set, and the fast gate on every commit before it's pushed |
+| Working alone | The change's [affected set](#the-affected-set), and the fast gate on every commit before it's pushed |
 | An agent working on its own branch | The affected set of its changes |
 | An agent rebasing onto the integration branch | Again, each check whose inputs the rebase changed |
-| The integration branch | The full gate on the combined result, the branch's tip: the integration run |
+| The integration branch | The full gate on the combined result, the branch's tip: [the integration run](#the-integration-run) |
 | The [SDK taker](../README.md#the-sdk-taker)'s patch | The full gate on its own integration branch |
 | `dev` advancing from an integration branch | The integration run's pass on the exact commit `dev` moves to |
+
+The integration run verifies the branch's tip alone, and no run checks each commit before the tip on its own. Each
+of those commits still builds on its own and holds a whole change, as [Commits](commits.md#what-a-commit-holds)
+asks.
 
 ## The tiers
 

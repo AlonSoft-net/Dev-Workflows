@@ -22,11 +22,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - the integration run verifies the combined result, the branch's tip, with the full gate in CI, and so does the
     SDK taker's run for its patch;
   - `dev` advances only to the exact commit that run passed on, and a tip that changes passes a run of its own.
-- **Why:** the integration run verifies the branch's tip alone. A commit that breaks the build and the next one that
-  fixes it pass that run together, so the run can't stand for a fast-gate pass on each commit. Running the fast gate
-  on every commit of the branch after every rebase repeats what the agents' affected sets and the full gate cover,
-  and that work grows as the project does. A commit that builds on its own keeps debugging, reverting and bisecting
-  possible.
+- **Why:** the integration run verifies the branch's tip alone: a commit that breaks the build and the next one that
+  fixes it pass that run together, so it can't stand for a fast-gate pass on each commit. Running the fast gate on
+  every commit of the branch after every rebase would add considerable redundant work, more as the projects grow. A
+  commit that builds on its own keeps debugging, reverting and bisecting possible.
 - **Turned down:** the fast gate on every commit of an integration branch after every rebase; and saying a commit on
   an integration branch meets the fast gate through the integration run, a guarantee that run doesn't give.
 
