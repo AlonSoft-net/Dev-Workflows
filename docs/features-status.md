@@ -47,10 +47,10 @@ rule that conflicts.
 ## Work outstanding
 
 - **Dev-Workflows' gate, past its two-minute aim.** A run takes about two and a half minutes on a quiet machine,
-  past the aim [the README](../README.md#dev-workflows-releases) sets. Its slowest check, the automation sync
-  command's case, is sped up first: its process starts and JSON overhead measured, the scenarios that don't need a
-  process of their own moved into faster isolated cases, end-to-end coverage kept where process isolation matters,
-  and the result compared in paired runs.
+  past the aim [the README](../README.md#dev-workflows-releases) sets. Its slowest case, the automation sync
+  command's, takes about 17 s, down from 22, now that its stand-in reads and writes its state once a run. Each of its
+  runs keeps a process of its own, which the case checks. The slowest cases after it are a first candidate's, about
+  13 s, a release's, about 9 s, and the release check's two, 6 to 8 s each.
 
 ## Decisions open
 

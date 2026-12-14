@@ -122,20 +122,20 @@ $cases = [ordered]@{
     'the automation sync command keeps the rulesets and the automation repository in step with the projects'' files, moves the automation''s pin to a newer release that holds it, names each project an installation on selected repositories misses, goes on past each step GitHub refuses, and a run with nothing to change changes nothing' = {
         # GitHub as a PowerShell of its own reads it: gh and the sign-in endpoints answer from the state in the file
         # SYNC_STATE names, keep what each write changes there, and record each call there, so each run of the command
-        # sees what the runs before it changed. A call with a token other than the App's latest refuses.
+        # sees what the runs before it changed. The process reads the state once, as it starts, and writes it back once,
+        # as the run ends. A call with a token other than the App's latest refuses.
         $fake = @'
 $env:GH_TOKEN = $null
-function Read-SyncState { Get-Content -LiteralPath $env:SYNC_STATE -Raw | ConvertFrom-Json -AsHashtable }
-function Save-SyncState { param($State) [System.IO.File]::WriteAllText($env:SYNC_STATE, ($State | ConvertTo-Json -Depth 20)) }
+$global:syncState = Get-Content -LiteralPath $env:SYNC_STATE -Raw | ConvertFrom-Json -AsHashtable
+function Save-SyncState { [System.IO.File]::WriteAllText($env:SYNC_STATE, ($global:syncState | ConvertTo-Json -Depth 20)) }
 function global:gh {
     $global:LASTEXITCODE = 0
-    $state = Read-SyncState
+    $state = $global:syncState
     $stdin = @($input) -join "`n"
 
     if ($args[0] -ceq 'secret') {
         $state.secrets[$args[2]] = $stdin
         $state.calls += "SECRET $($args[2]) in $($args[4])"
-        Save-SyncState $state
         return
     }
 
@@ -199,8 +199,6 @@ function global:gh {
         '^GET repos/[^/]+/[^/]+/actions/secrets/(\w+)$' { if ($state.secrets.Contains($Matches[1])) { $answer = @{ name = $Matches[1] } }; break }
     }
 
-    Save-SyncState $state
-
     if ($null -eq $answer) {
         $global:LASTEXITCODE = 1
         return "gh: the stand-in refused $method $path (HTTP $status)"
@@ -211,44 +209,39 @@ function global:gh {
 }
 function global:Invoke-RestMethod {
     param([string] $Method = 'GET', [string] $Uri, [hashtable] $Headers, [hashtable] $Body)
-    $state = Read-SyncState
+    $state = $global:syncState
     $state.calls += "SIGN-IN $Method $Uri$(if ($Body -and $Body['grant_type']) { " $($Body['grant_type'])" })"
 
-    try {
-        if ($Uri -ceq 'https://web.example/login/device/code' -and $Body['client_id'] -ceq 'Iv-sample') {
-            return [pscustomobject]@{ device_code = 'device-1'; user_code = 'ABCD-1234'; verification_uri = 'https://github.com/login/device'; expires_in = 900; interval = 0 }
-        }
-
-        if ($Uri -ceq 'https://web.example/login/oauth/access_token' -and $Body['client_id'] -ceq 'Iv-sample') {
-            if ($Body['grant_type'] -ceq 'urn:ietf:params:oauth:grant-type:device_code' -and $Body['device_code'] -ceq 'device-1') {
-                if ($state.unavailable -gt 0) {
-                    $state.unavailable--
-                    throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 503 (Service Unavailable).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::ServiceUnavailable))
-                }
-                if ($state.pending -gt 0) { $state.pending--; return [pscustomobject]@{ error = 'authorization_pending' } }
-            }
-            elseif ($Body['grant_type'] -ceq 'refresh_token') {
-                if ($Body['refresh_token'] -cne $state.refresh) { return [pscustomobject]@{ error = 'bad_refresh_token' } }
-            }
-            else {
-                throw "The stand-in can't sign in with $($Body | ConvertTo-Json -Compress)"
-            }
-
-            $state.issued++
-            $state.access = "user-token-$($state.issued)"
-            $state.refresh = "refresh-token-$($state.issued)"
-            return [pscustomobject]@{ access_token = $state.access; refresh_token = $state.refresh; expires_in = 28800 }
-        }
-
-        if ($Uri -ceq 'https://api.example/app' -and $Headers['Authorization'] -like 'Bearer *.*.*') {
-            return [pscustomobject]@{ client_id = 'Iv-sample' }
-        }
-
-        throw "The stand-in has no answer for $Method $Uri"
+    if ($Uri -ceq 'https://web.example/login/device/code' -and $Body['client_id'] -ceq 'Iv-sample') {
+        return [pscustomobject]@{ device_code = 'device-1'; user_code = 'ABCD-1234'; verification_uri = 'https://github.com/login/device'; expires_in = 900; interval = 0 }
     }
-    finally {
-        Save-SyncState $state
+
+    if ($Uri -ceq 'https://web.example/login/oauth/access_token' -and $Body['client_id'] -ceq 'Iv-sample') {
+        if ($Body['grant_type'] -ceq 'urn:ietf:params:oauth:grant-type:device_code' -and $Body['device_code'] -ceq 'device-1') {
+            if ($state.unavailable -gt 0) {
+                $state.unavailable--
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 503 (Service Unavailable).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::ServiceUnavailable))
+            }
+            if ($state.pending -gt 0) { $state.pending--; return [pscustomobject]@{ error = 'authorization_pending' } }
+        }
+        elseif ($Body['grant_type'] -ceq 'refresh_token') {
+            if ($Body['refresh_token'] -cne $state.refresh) { return [pscustomobject]@{ error = 'bad_refresh_token' } }
+        }
+        else {
+            throw "The stand-in can't sign in with $($Body | ConvertTo-Json -Compress)"
+        }
+
+        $state.issued++
+        $state.access = "user-token-$($state.issued)"
+        $state.refresh = "refresh-token-$($state.issued)"
+        return [pscustomobject]@{ access_token = $state.access; refresh_token = $state.refresh; expires_in = 28800 }
     }
+
+    if ($Uri -ceq 'https://api.example/app' -and $Headers['Authorization'] -like 'Bearer *.*.*') {
+        return [pscustomobject]@{ client_id = 'Iv-sample' }
+    }
+
+    throw "The stand-in has no answer for $Method $Uri"
 }
 '@
         $directory = Join-Path $scratch 'sync'
@@ -325,7 +318,7 @@ function global:Invoke-RestMethod {
             param([string] $Switches)
             $before = @((& $readState).calls).Count
             # The token and the key are named relative to PowerShell's location, which the process's own directory isn't.
-            $log = @(& $pwsh -NoProfile -NonInteractive -Command "$fake`n[Environment]::CurrentDirectory = '$elsewhere'`nSet-Location -LiteralPath '$directory'`n& '$command' -Repository sample-org/automation -ClientId Iv-sample -TokenPath $(Join-Path 'automation' 'Iv-sample.token') -DevWorkflowsHome '$devWorkflowsHome' -ApiUri https://api.example -WebUri https://web.example $Switches; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $log = @(& $pwsh -NoProfile -NonInteractive -Command "$fake`n[Environment]::CurrentDirectory = '$elsewhere'`nSet-Location -LiteralPath '$directory'`ntry { & '$command' -Repository sample-org/automation -ClientId Iv-sample -TokenPath $(Join-Path 'automation' 'Iv-sample.token') -DevWorkflowsHome '$devWorkflowsHome' -ApiUri https://api.example -WebUri https://web.example $Switches } finally { Save-SyncState }`nexit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
             $code = $LASTEXITCODE
             $calls = @(@((& $readState).calls) | Select-Object -Skip $before)
             [pscustomobject]@{ Text = $log -join "`n"; Code = $code; Calls = $calls; Writes = @($calls | Where-Object { $_ -match '^(PUT|POST|PATCH|DELETE|SECRET) ' -and $refused -cnotcontains ($_ -replace ' as the App$', '') }) }
