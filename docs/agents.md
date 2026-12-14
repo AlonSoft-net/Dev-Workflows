@@ -127,8 +127,8 @@ branches from `dev` and names for the work it merges.
    reviewer on the agent's branch once its checks pass. The agent fixes what holds up, as
    [Reviewing a change](verification.md#reviewing-a-change) sets out. The reviewer counts toward the agents that
    [run at once](#resource-efficiency).
-3. Once its items are done, their checks pass and their review is done, the agent puts its work on the integration
-   branch, before it reports:
+3. Once its items are done, their affected set passes and their review is done, the agent puts its work on the
+   integration branch, before it reports:
    1. It rebases its branch onto the integration branch's tip and resolves its own conflicts.
    2. It runs its checks again where the rebase changed what they read.
    3. It fast-forwards the integration branch to its head.

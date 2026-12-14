@@ -85,7 +85,7 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    `dev-workflows-verifying` says, and count it toward the two agents that run at once. Have the agent fix what holds
    up.
 
-   Once its items pass their checks and their review, the agent rebases onto the integration branch's tip and
+   Once its items pass their affected set and their review, the agent rebases onto the integration branch's tip and
    resolves its own conflicts. It runs its checks again where the rebase changed what they read, and fast-forwards
    the integration branch to its head:
 

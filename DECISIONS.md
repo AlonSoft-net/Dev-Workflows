@@ -6,6 +6,30 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Every commit passes the fast gate before it's pushed, except one that lands through an integration branch
+
+*December 14, 2026, by the maintainer*
+
+- **Supersedes:** [Every commit passes the fast gate before it's pushed, and a pass that covers it
+  counts](#every-commit-passes-the-fast-gate-before-its-pushed-and-a-pass-that-covers-it-counts).
+- **Decided:** every commit passes the fast gate before it's pushed, except a commit that lands through an
+  integration branch. A previous successful run satisfies this where it covered the same commit, inputs and
+  configuration, and so does a broader verification that includes every fast-gate check. Every commit still builds
+  on its own and holds a whole change, as [The gates](docs/verification.md#the-gates) and
+  [Commits](docs/commits.md#what-a-commit-holds) set out. On an integration branch:
+  - each agent verifies its own changes through their affected set, and again each check whose inputs a rebase
+    changed;
+  - the integration run verifies the combined result, the branch's tip, with the full gate in CI, and so does the
+    SDK taker's run for its patch;
+  - `dev` advances only to the exact commit that run passed on, and a tip that changes passes a run of its own.
+- **Why:** the integration run verifies the branch's tip alone. A commit that breaks the build and the next one that
+  fixes it pass that run together, so the run can't stand for a fast-gate pass on each commit. Running the fast gate
+  on every commit of the branch after every rebase repeats what the agents' affected sets and the full gate cover,
+  and that work grows as the project does. A commit that builds on its own keeps debugging, reverting and bisecting
+  possible.
+- **Turned down:** the fast gate on every commit of an integration branch after every rebase; and saying a commit on
+  an integration branch meets the fast gate through the integration run, a guarantee that run doesn't give.
+
 ## Dev-Workflows' features status keeps outstanding work apart from open decisions
 
 *December 14, 2026, by the maintainer*
@@ -60,6 +84,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 ## Every commit passes the fast gate before it's pushed, and a pass that covers it counts
 
 *December 14, 2026, by the maintainer*
+
+*Superseded on December 14, 2026, by [Every commit passes the fast gate before it's pushed, except one that lands
+through an integration
+branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lands-through-an-integration-branch).*
 
 - **Decided:** every commit passes the fast gate before it's pushed. A previous successful run satisfies this where
   it covered the same commit, inputs and configuration, and so does a broader verification that includes every

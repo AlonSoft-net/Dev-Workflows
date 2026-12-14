@@ -22,13 +22,16 @@ the commands that run them.
   failure, fix it, pass that stage, and go on from there.
 - **Let the change's reach decide how far it goes.** A fix to a service is proven in the one host it runs in. A change
   to how a page behaves goes on, one at a time, to every runtime and platform it reaches.
-- **Pass the fast gate on every commit before it's pushed.** A previous pass on the same commit, inputs and
-  configuration counts, and so does a broader run that includes every fast-gate check.
+- **Pass the fast gate on every commit before it's pushed,** except one that lands through an integration branch. A
+  previous pass on the same commit, inputs and configuration counts, and so does a broader run that includes every
+  fast-gate check. On an integration branch, each agent passes its changes' affected set, and the integration run
+  verifies the combined result.
 - **Count an earlier pass only where it ran on the same inputs:** the same built artifacts and configuration. A check
   whose own code is unchanged still reads what may have moved beneath it.
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.
 - **Leave the full gate to the CI triggers that run it,** a dispatch at a phase's end among them. A push to `dev`
-  runs nothing in CI, so its affected set, and the fast gate on each of its commits, run before the push.
+  runs nothing in CI, so its affected set, and the fast gate on each of its commits, run before the push. Where `dev`
+  advances from an integration branch, that branch's integration run is its check.
 - **Write a workflow that runs each gate on its triggers alone,** as
   [When CI runs each gate](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/verification.md#when-ci-runs-each-gate)
   lists them.

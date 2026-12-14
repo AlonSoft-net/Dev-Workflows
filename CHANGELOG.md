@@ -19,9 +19,11 @@ is cut, and reads *Unreleased* until then.
   code can't express. A summary states a condition only where the member's purpose needs it, and never a default, as
   the `dev-workflows-documenting` skill's
   [Doc comments and comments](.claude/skills/dev-workflows-documenting/SKILL.md#doc-comments-and-comments) sets out.
-- Every commit passes the fast gate before it's pushed. A previous successful run on the same commit, inputs and
-  configuration satisfies this, and so does a broader verification that includes every fast-gate check, as
-  [The gates](docs/verification.md#the-gates) sets out.
+- Every commit passes the fast gate before it's pushed, except one that lands through an integration branch. A
+  previous successful run on the same commit, inputs and configuration satisfies this, and so does a broader
+  verification that includes every fast-gate check. On an integration branch, each agent's changes pass their
+  affected set, the integration run verifies the combined result on the branch's tip, and `dev` moves only to the
+  exact commit that run passed on, as [The gates](docs/verification.md#the-gates) sets out.
 - The documents, the project and machine rules and the skills read more easily, with every rule kept: each section
   leads with its rule, sentences are shorter, and lists carry what were long inline enumerations. A rule has one
   home, stated in full there and in a sentence with a link elsewhere, while the instructions and skills keep a short
