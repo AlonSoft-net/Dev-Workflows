@@ -746,10 +746,23 @@ jobs:
 
         $slots = Join-Path $scratch 'unwritable-slots'
         $null = New-Item -ItemType Directory -Path (Join-Path $slots 'slot-1.json')
-        $failure = try { $null = Enter-RunSlot -Directory $slots -Count 1 6>$null; '' } catch { $_.Exception.Message }
+        $job = Start-ThreadJob -ArgumentList $module, $slots -ScriptBlock {
+            param($Module, $Slots)
+            Import-Module $Module
+            Enter-RunSlot -Directory $Slots -Count 1 6>$null
+        }
 
-        if (-not $failure) { 'a holder file that can''t be written gave a slot' }
-        if (@(Get-RunSlot -Directory $slots -Count 1)[0].Held) { 'the slot whose holder file couldn''t be written stayed held' }
+        try {
+            $null = Wait-Job -Job $job -Timeout 60
+            $failure = try { $null = Receive-Job -Job $job -ErrorAction Stop; '' } catch { $_.Exception.Message }
+
+            if ($job.State -notin 'Completed', 'Failed') { 'a holder file that can''t be written kept the taker waiting' }
+            elseif (-not $failure) { 'a holder file that can''t be written gave a slot' }
+            if (@(Get-RunSlot -Directory $slots -Count 1)[0].Held) { 'the slot whose holder file couldn''t be written stayed held' }
+        }
+        finally {
+            Remove-Job -Job $job -Force
+        }
     }
 
     'a held run slot whose holder file can''t be read, or lacks a field, is listed held with no holder named' = {
