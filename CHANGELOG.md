@@ -23,7 +23,8 @@ is cut, and reads *Unreleased* until then.
   [`actions/release-packages`](actions/release-packages/action.yml) attaches and saves no package for it, and
   [`actions/publish-packages`](actions/publish-packages/action.yml) refuses to publish one. A beta carries no
   migration notes either, and is published as a preview is, under npm's `beta` dist-tag. The candidate and release
-  commands, `actions/gate-record` and the release check accept both.
+  commands, `actions/gate-record` and the release check accept both. The automation sync command never moves the
+  automation's pin to an alpha.
 - The nightly run's build is the [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, which sorts below every
   alpha, beta, preview and release candidate of its version. To migrate from the daily build:
   - call [`actions/tip-build`](actions/tip-build/action.yml) in place of `actions/daily-build`, and read

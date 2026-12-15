@@ -27,8 +27,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   that order, as [Stages](docs/versions.md#stages) sets out, from `1.0.0-preview.27`.
   - An alpha promises nothing, carries no migration notes and is never published as a package: its release is its
     tag alone.
-  - A beta is steadier but still carries no migration notes, and is published as a package where the project
-    publishes, under npm's `beta` dist-tag.
+  - A beta is meant to be steadier but still carries no migration notes, and is published as a package where the
+    project publishes, under npm's `beta` dist-tag.
   - The first release of a major version still needs at least one preview and one release candidate, so consumers
     get migration notes before the contract freezes.
 - **Why:** a project needs stages earlier than a preview, for work too unsettled to promise migration notes, and
