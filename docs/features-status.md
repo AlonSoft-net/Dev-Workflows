@@ -40,9 +40,14 @@ as [A change to the machine rules](requests.md#a-change-to-the-machine-rules) se
 release it pins, reads the candidate's machine rules beside that release's project rules and skills, and names each
 rule that conflicts.
 
-- **The candidate's machine rules restate the same rules more plainly.** They add one item to what waits for the
-  maintainer: landing an outside contributor's pull request, which
+The candidate's machine rules restate the same rules more plainly, and change three:
+
+- **Landing an outside contributor's pull request waits for the maintainer,** as
   [After asking the maintainer](permissions.md#after-asking-the-maintainer) already lists.
+- **Three heavy runs share the machine,** in three run slots. A session on an earlier release takes only the first
+  two, so the machine never holds more than three.
+- **A session runs at most two agents of its own at once,** and the agents of every session share the machine's run
+  slots, as [Resource efficiency](agents.md#resource-efficiency) sets out.
 
 ## Work outstanding
 
