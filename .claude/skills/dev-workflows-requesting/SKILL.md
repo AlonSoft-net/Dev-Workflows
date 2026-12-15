@@ -133,10 +133,11 @@ Before the producer releases a candidate, each known consumer that uses what it 
   give to the release's documents, the tooling its scripts import or run and the commands it runs. Never pin one part
   beside a part of an earlier release.
   - Move every link to the release's documents, except one that names its release for what that release did. What
-    the link names decides, wherever it sits:
-    - move a link to a rule the project follows, in a decision in force too;
-    - keep a link to the release the project took, or to a feature as that release had it, at that release, in a
-      changelog entry or a decision in force alike;
+    the link's sentence says decides, wherever it sits:
+    - move a link in a statement of what holds now, such as one to the release the project follows or to a rule it
+      follows, in a decision in force too;
+    - keep a link in an account of what happened at its release, such as one to an earlier release the project took
+      or to a feature or a rule as that release had it, in a changelog entry or a decision in force alike;
     - keep every link of a superseded decision at its release.
   - Land a migration the notes give a commit of its own before the take, still on the earlier release.
   - Move a setting the release or an earlier release's migration changes outside the project's files, such as a

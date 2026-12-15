@@ -113,9 +113,10 @@ A project takes a later release when it needs something in it, in a change of it
 
 - its `CLAUDE.md` names the release;
 - each link its documents give to these documents moves to the release's tag, except one that names its release for
-  what that release did. A link to a rule the project follows moves, in a decision in force too. A link to the release
-  the project took, or to a feature as that release had it, keeps that release, in a changelog entry or a decision in
-  force alike, and so does every link of a superseded decision;
+  what that release did. A link in a statement of what holds now moves, such as one to the release the project follows
+  or to a rule it follows, in a decision in force too. A link in an account of what happened keeps its release, such
+  as one to an earlier release the project took or to a feature or a rule as that release had it, in a changelog entry
+  or a decision in force alike, and so does every link of a superseded decision;
 - the [install command](#installing-them) installs the release's project rules and skills, and records the release
   in the project's `.claude/dev-workflows.json`;
 - every action its workflows call moves to the release's commit;

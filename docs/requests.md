@@ -140,10 +140,11 @@ The others stay on the release they pin.
   the links its documents give to the release's documents, the tooling its scripts import or run and the commands it
   runs. A consumer never pins one part of a release beside a part of an earlier one.
   - **Every link to the release's documents moves, except one that names its release for what that release did.**
-    What the link names decides, wherever it sits:
-    - a link to a rule the project follows moves, in a decision in force too;
-    - a link to the release the project took, or to a feature as that release had it, keeps that release, in a
-      changelog entry or a decision in force alike;
+    What the link's sentence says decides, wherever it sits:
+    - a link in a statement of what holds now moves, such as one to the release the project follows or to a rule it
+      follows, in a decision in force too;
+    - a link in an account of what happened keeps its release, such as one to an earlier release the project took or
+      to a feature or a rule as that release had it, in a changelog entry or a decision in force alike;
     - every link of a superseded decision keeps its release.
   - **A migration the release's notes give a commit of its own** lands before the take, while the consumer still pins
     its earlier release, such as a workflow GitHub must find on `dev` before the workflow that calls it.
