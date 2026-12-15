@@ -158,7 +158,7 @@ if ($Part -contains 'Documents') {
     if (-not $version) {
         $problems.Add('VERSION is missing or empty')
     }
-    elseif ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(preview|rc)\.[1-9]\d*)?$') {
+    elseif (-not (Test-VersionRule -Version $version)) {
         $problems.Add("VERSION declares $version, which isn't a version by the version rules")
     }
 
