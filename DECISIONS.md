@@ -11,9 +11,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 15, 2026, by the maintainer*
 
 - **Decided:** once `1.0.0-preview.27` is released, its notice tells every project on the maintainer's machine to take
-  it, whole, rather than asking each one.
-- **Why:** the windows that name their project and the third run slot reach a project only through its release, and
-  27 carries 26's changes with the fixes its review found after 26's release.
+  it, whole, rather than naming only the projects it concerns.
+- **Why:** the windows that name their project and the third run slot reach a project only once the project takes the
+  release that carries them, and 27 carries 26's changes with the fixes that 26's review found after its release.
 - **Turned down:** each project taking it only once it needs something in it, as
   [A consumer takes a release only when it needs it](#a-consumer-takes-a-release-only-when-it-needs-it) sets out for
   other releases.
