@@ -112,13 +112,14 @@ A project takes a later release when it needs something in it, in a change of it
 [Requests](docs/requests.md#taking-a-release) sets out. It takes the release whole, in that one change:
 
 - its `CLAUDE.md` names the release;
-- the [install](#installing-them) installs the release's project rules and skills, and records the release in the
-  project's `.claude/dev-workflows.json`;
+- the [install command](#installing-them) installs the release's project rules and skills, and records the release
+  in the project's `.claude/dev-workflows.json`;
 - every action its workflows call moves to the release's commit;
 - its scripts import the release's tooling.
 
-From that change on, the project runs the release's commands from the release's checkout, and the automation holds its
-rulesets to the release's definitions.
+From that change on, the project runs the release's candidate, release and rulesets commands from the release's
+checkout. Where its `.claude/dev-workflows.json` names `rulesets`, the automation holds its rulesets to the release's
+definitions.
 
 ## What a project states itself
 
