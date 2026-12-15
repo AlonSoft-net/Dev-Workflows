@@ -10,6 +10,8 @@ is cut, and reads *Unreleased* until then.
 - A project takes a release whole, in the one commit that takes it: every part of it the project pins moves to it
   together, such as the Actions its workflows call, its rules and skills, the tooling its scripts import and the
   commands it runs, as [Taking a release](docs/requests.md#taking-a-release) sets out.
+- `Get-RunSlot` lists a held slot whose holder file it can't read, or that lacks a field, as held with no holder
+  named, where it threw.
 
 ## `1.0.0-preview.26`
 
