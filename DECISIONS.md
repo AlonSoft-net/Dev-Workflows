@@ -6,6 +6,19 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A project not yet on `1.0.0-preview.27` takes `1.0.0-rc.1` in its place
+
+*December 15, 2026, by the maintainer*
+
+- **Supersedes:** [Every project takes `1.0.0-preview.27`](#every-project-takes-100-preview27).
+- **Decided:** once `1.0.0-rc.1` is released, a project on the maintainer's machine that has taken
+  `1.0.0-preview.27` stays on it until it needs a later release. Every other project takes `1.0.0-rc.1`, whole, in
+  place of `1.0.0-preview.27`.
+- **Why:** `1.0.0-rc.1` carries `1.0.0-preview.27`'s rules, skills and tooling unchanged, so a project that hasn't
+  started its take moves once rather than twice, and one that has taken 27 has nothing to gain from moving again.
+- **Turned down:** every project moving to `1.0.0-rc.1`, those that took `1.0.0-preview.27` included; and every
+  project staying on `1.0.0-preview.27`.
+
 ## Dev-Workflows freezes its rules at `1.0.0-rc.1`
 
 *December 15, 2026, by the maintainer*
@@ -151,6 +164,9 @@ did](#a-take-moves-every-link-but-one-to-what-its-release-did).*
 ## Every project takes `1.0.0-preview.27`
 
 *December 15, 2026, by the maintainer*
+
+*Superseded on December 15, 2026, by [A project not yet on `1.0.0-preview.27` takes `1.0.0-rc.1` in its
+place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 - **Decided:** once `1.0.0-preview.27` is released, its notice tells every project on the maintainer's machine to take
   it, whole, rather than naming only the projects it concerns.
