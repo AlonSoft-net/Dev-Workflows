@@ -97,6 +97,9 @@ so the sessions of every project share the same slots.
   two.
 - A run that finds every slot taken waits for one to free.
 - A run of a few filtered checks against warm hosts takes no slot.
+- A host kept running to serve, such as a development server, holds a slot while it starts: while it builds, starts
+  its database servers and migrates. It holds none while it serves, and a check that drives it, such as a browser
+  walk, takes a slot of its own.
 
 ### Shared API limits
 

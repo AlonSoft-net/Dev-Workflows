@@ -6,6 +6,19 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A host holds a run slot while it starts
+
+*December 15, 2026, by the session making `1.0.0-preview.27`, from a consumer's pre-test*
+
+- **Decided:** a host kept running to serve, such as a development server, holds a run slot while it starts: while it
+  builds, starts its database servers and migrates. It holds none while it serves, and a check that drives it takes a
+  slot of its own, as [The machine's budget](docs/agents.md#the-machines-budget) sets out.
+- **Why:** a slot caps the runs that load the machine at once. A host that serves sits idle between requests, so
+  holding a slot for its serving life would keep one of the three slots from the gates for hours. The budget already
+  lets filtered checks run against warm hosts without a slot.
+- **Turned down:** holding the slot for the host's whole serving life; and taking none for its start, which builds
+  and starts database servers as a heavy run does.
+
 ## The nightly run publishes a tip build
 
 *December 15, 2026, by the maintainer*
