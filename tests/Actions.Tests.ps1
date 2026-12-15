@@ -528,6 +528,80 @@ function global:npm {
         }
     }
 
+    'the gate record''s step runs in the checkout its path names, as its action defines it' = {
+        # The step as the runner reads it from action.yml: the inputs' defaults, its working-directory, its environment
+        # and its folded run line, with each ${{ inputs.name }} replaced by the input given or its default, and an
+        # input the action doesn't declare read as empty, as GitHub reads one.
+        $action = @(Get-Content -LiteralPath (Join-Path $root 'actions' 'gate-record' 'action.yml'))
+        $defaults = @{}
+        $declared = $null
+
+        foreach ($line in $action[([array]::IndexOf($action, 'inputs:') + 1)..($action.Count - 1)]) {
+            if ($line -match '^\S') { break }
+            if ($line -match '^  ([a-z-]+):\s*$') { $declared = $Matches[1] }
+            elseif ($line -match '^    default:\s*(.*)$') { $defaults[$declared] = $Matches[1].Trim().Trim("'") }
+        }
+
+        $step = [array]::IndexOf($action, @($action | Where-Object { $_ -match '^    - name: Record the commit' })[0])
+        $working = ''
+        $environment = [ordered]@{}
+        $run = @()
+
+        for ($index = $step + 1; $index -lt $action.Count -and $action[$index] -notmatch '^    - '; $index++) {
+            $line = $action[$index]
+            if ($line -match '^      working-directory:\s*(.*)$') { $working = $Matches[1].Trim() }
+            elseif ($line -match '^        ([A-Z_]+):\s*(.*)$' -and $run.Count -eq 0) { $environment[$Matches[1]] = $Matches[2].Trim() }
+            elseif ($line -match '^      run: >-$') { $run = @('') }
+            elseif ($run.Count -gt 0 -and $line -match '^        (\S.*)$') { $run += $Matches[1] }
+        }
+
+        $command = ($run | Where-Object { $_ }) -join ' '
+        $expand = { param([string] $Text, [hashtable] $Given) [regex]::Replace($Text, '\$\{\{\s*inputs\.([a-z-]+)\s*\}\}', { param($match) $name = $match.Groups[1].Value; if ($Given.ContainsKey($name)) { $Given[$name] } elseif ($defaults.ContainsKey($name)) { $defaults[$name] } else { '' } }) }
+
+        if (-not $command -or $environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $command" }
+
+        # A job that checks the repository out under a path gives it as path, and one that checks it out at the
+        # workspace gives none.
+        foreach ($checkout in 'checkout', '') {
+            $workspace = Join-Path $scratch "gate-record-step-$(if ($checkout) { 'path' } else { 'root' })"
+            $directory = if ($checkout) { Join-Path $workspace $checkout } else { $workspace }
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'artifacts'), (Join-Path $workspace 'temp')
+            $null = Invoke-TestGit -Path $directory -Arguments 'init', '--quiet', '--initial-branch=dev'
+            [System.IO.File]::WriteAllText((Join-Path $directory 'VERSION'), "1.2.0-preview.3`n")
+            $null = Invoke-TestGit -Path $directory -Arguments 'add', '--', 'VERSION'
+            $null = Invoke-TestGit -Path $directory -Arguments 'commit', '--quiet', '-m', 'version'
+            $commit = Invoke-TestGit -Path $directory -Arguments 'rev-parse', 'HEAD'
+            $null = New-TestNuGetPackage -Directory (Join-Path $directory 'artifacts') -Id 'Sample.Core' -Version '1.2.0-preview.3'
+            $given = @{ commit = $commit; 'version-command' = '(Get-Content VERSION -Raw).Trim()'; packages = 'artifacts' }
+            if ($checkout) { $given['path'] = $checkout }
+
+            # The runner reads a working-directory that isn't rooted from the workspace.
+            $start = & $expand $working $given
+            $start = if (-not $start) { $workspace } elseif ([System.IO.Path]::IsPathRooted($start)) { $start } else { [System.IO.Path]::GetFullPath((Join-Path $workspace $start)) }
+            $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'gate-record'; GITHUB_WORKSPACE = $workspace; RUNNER_TEMP = Join-Path $workspace 'temp'; GIT_CEILING_DIRECTORIES = $scratch }
+            foreach ($name in $environment.Keys) { $variables[$name] = & $expand $environment[$name] $given }
+            $saved = @{}
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+
+            try {
+                $output = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $start -Command "try { $command } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+                $code = $LASTEXITCODE
+            }
+            finally {
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            }
+
+            $record = Join-Path $workspace 'temp' 'gate-record' 'gate-record.json'
+            $label = if ($checkout) { "a checkout under the path $checkout" } else { 'a checkout at the workspace, with no path' }
+
+            if ($code -ne 0 -or -not (Test-Path -LiteralPath $record)) { "$label wasn't recorded: $output" }
+            else {
+                $recorded = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+                if ($recorded.commit -cne $commit -or $recorded.version -cne '1.2.0-preview.3' -or @($recorded.packages).Count -ne 1) { "$label was recorded as $($recorded.commit) at $($recorded.version) with $(@($recorded.packages).Count) packages" }
+            }
+        }
+    }
+
     'the documents'' check names a broken link and a Mermaid diagram that doesn''t parse, and fails' = {
         $directory = Join-Path $scratch 'documents-check'
         $fence = '`' * 3
