@@ -85,7 +85,7 @@ The full gate runs the verification on the packages it builds, and those are the
 - A dependency on a package of the same project is `X.Y.Z-preview.N` exactly under a pre-release, and `^X.Y.Z` from
   the stable release on.
 - A stable release is published under the `latest` dist-tag, and a pre-release under the dist-tag named for its
-  stage, `preview` or `rc`.
+  stage, `beta`, `preview` or `rc`.
 - `npm pack` writes the tarball the verification installs, and publication publishes that tarball.
 - A version consumers should leave is deprecated with `npm deprecate`, and stays published.
 

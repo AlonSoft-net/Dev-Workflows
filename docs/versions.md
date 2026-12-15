@@ -20,21 +20,26 @@ version is higher, by SemVer's precedence, than the version of every release bef
 
 ## Stages
 
-A major version, `X.0.0`, passes through three stages, and each stage's promise covers the project's public
-contract.
+A major version, `X.0.0`, passes through its stages in this order, and each stage's promise covers the project's
+public contract.
 
 | Stage | Version | Promise |
 | --- | --- | --- |
+| Alpha | `X.0.0-alpha.N` | None: anything can change from one alpha to the next, and a change that breaks what the release before it allowed says nothing of how to migrate. An alpha is never published as a package, so its release is its tag alone |
+| Beta | `X.0.0-beta.N` | Steadier than an alpha, though anything can still change, and a breaking change says nothing of how to migrate. A beta is published as a package where the project publishes |
 | Preview | `X.0.0-preview.N` | The contract can change from one preview to the next, and a change that breaks what the release before it allowed says how to migrate |
 | Release candidate | `X.0.0-rc.N` | The contract is frozen: a release candidate changes only by compatible fixes, and nothing breaks the contract before the next major version |
 | Stable | `X.0.0` | Semantic Versioning's promise: a patch release fixes compatibly, a minor release adds compatibly, and only a major release breaks |
 
-- **The first release of a major version** is preceded by at least one preview and one release candidate.
+- **The first release of a major version** is preceded by at least one preview and one release candidate. Alphas and
+  betas may come before the first preview.
+- **A version moves only forward through the stages:** alpha, beta, preview, release candidate, stable. Each release's
+  version is higher than the version before it, and Semantic Versioning orders the stages that way.
 - **A minor or a patch release is published stable directly, unless its changes are worth trying first.** Then it's
-  published after previews or release candidates of its own, `X.Y.0-preview.N` or `X.Y.Z-rc.N`. Those change only
+  published after pre-releases of its own, such as `X.Y.0-preview.N` or `X.Y.Z-rc.N`. Those change only
   what the release adds, and keep everything the stable releases before it promise.
-- **A pre-release identifier** is `preview.N` or `rc.N`, numbered from 1, with a dot before the number, so
-  `preview.10` follows `preview.9`.
+- **A pre-release identifier** is `alpha.N`, `beta.N`, `preview.N` or `rc.N`, numbered from 1, with a dot before the
+  number, so `preview.10` follows `preview.9`.
 - **A compatible fix** brings the implementation to what the contract states. A change to what the contract states
   is a change to the contract, whatever it corrects.
 
@@ -105,14 +110,17 @@ A project states its public contract in its own documentation, and the stages' p
 - **After a release,** the first change a consumer can notice advances the declaration and opens the changelog's
   next entry, in the same commit.
 - **The declaration advances by the smallest step that change requires:**
+  - from `X.Y.Z-alpha.N` to `X.Y.Z-alpha.N+1`, or from `X.Y.Z-beta.N` to `X.Y.Z-beta.N+1`, for any change;
   - from `X.Y.Z-preview.N` to `X.Y.Z-preview.N+1`, for any change the preview's promise allows;
   - from `X.Y.Z-rc.N` to `X.Y.Z-rc.N+1`, for a compatible fix, the one change a release candidate takes;
   - from a stable `X.Y.Z` to `X.Y.Z+1` for a fix, to `X.Y+1.0` for an addition, or `X.Y+1.0-preview.1` where it's
-    tried first, and to `X+1.0.0-preview.1` for a break.
+    tried first, and to `X+1.0.0-preview.1` for a break, or to its first alpha or beta where the maintainer starts
+    it there.
 - **The declaration is provisional until the release.** A later change that requires a larger step raises it, as an
   addition after a fix raises `X.Y.Z+1` to `X.Y+1.0`.
-- **Leaving a stage is the maintainer's decision,** made when the contract is ready and set in the declaration: the
-  last preview, `X.0.0-preview.N`, is followed by `X.0.0-rc.1`, and the last release candidate by `X.0.0`.
+- **Leaving a stage is the maintainer's decision,** made when the contract is ready and set in the declaration. The
+  last alpha is followed by the first beta or preview, the last beta by `X.0.0-preview.1`, the last preview,
+  `X.0.0-preview.N`, by `X.0.0-rc.1`, and the last release candidate by `X.0.0`.
 - **A contract version advances when its contract changes, or when the maintainer moves it to its next stage.** It
   advances by the same stages and steps as the package version.
   - The first change to the contract after a release advances its declaration and opens the next entry of its

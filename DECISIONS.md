@@ -6,6 +6,23 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A version can be an alpha or a beta
+
+*December 15, 2026, by the maintainer*
+
+- **Decided:** a version passes through up to five stages, alpha, beta, preview, release candidate and stable, in
+  that order, as [Stages](docs/versions.md#stages) sets out, from `1.0.0-preview.27`.
+  - An alpha promises nothing, carries no migration notes and is never published as a package: its release is its
+    tag alone.
+  - A beta is steadier but still carries no migration notes, and is published as a package where the project
+    publishes.
+  - The first release of a major version still needs at least one preview and one release candidate, so consumers
+    get migration notes before the contract freezes.
+- **Why:** a project needs stages earlier than a preview, for work too unsettled to promise migration notes, and
+  Semantic Versioning orders `alpha` and `beta` below `preview`, so a version moves forward through them.
+- **Turned down:** giving alpha and beta preview's promise, which would leave nothing between the names; and letting a
+  major version reach its release candidate without a preview.
+
 ## `1.0.0-preview.27` exports `Enter-RunSlot` and `Exit-RunSlot`
 
 *December 15, 2026, by the maintainer*

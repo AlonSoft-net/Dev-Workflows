@@ -126,7 +126,8 @@ Publication runs only once every check holds, and publishes the packages the ful
 - A release's contents are fixed once it's published, and a fix to them is the next version.
 - A published version is never deleted. One that consumers should leave is deprecated or unlisted, and the next
   release replaces it.
-- A project that publishes no package is released by its tag alone.
+- A project that publishes no package is released by its tag alone, and so is an
+  [alpha](versions.md#stages), whatever packages the project builds.
 
 ## Deployment
 
