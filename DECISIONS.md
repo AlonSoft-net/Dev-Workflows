@@ -6,6 +6,19 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Dev-Workflows freezes its rules at `1.0.0-rc.1`
+
+*December 15, 2026, by the maintainer*
+
+- **Decided:** `1.0.0-rc.1` is released with `1.0.0-preview.27`'s rules, skills and tooling unchanged, and from it on
+  the rules, Dev-Workflows' public contract, change only by compatible fixes until `2.0.0`, as
+  [Stages](docs/versions.md#stages) sets out. A rule a project may take up waits for a minor release after `1.0.0`,
+  and a change that leaves a project out of compliance for `2.0.0`.
+- **Why:** leaving a stage is the maintainer's decision, made when the contract is ready, and the first release of a
+  major version follows at least one preview and one release candidate.
+- **Turned down:** one more preview first, to land a rule still wanted, such as a check that a project's pins all
+  agree; and staying in preview while the rules still change often.
+
 ## A take moves every link but one to what its release did
 
 *December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' second pre-test*

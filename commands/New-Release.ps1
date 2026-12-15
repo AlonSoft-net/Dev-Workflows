@@ -58,10 +58,10 @@ The file name of the project's release workflow, which calls the release check.
 For an application, its deployment command, {tag} standing for the release's tag, named once the release has landed.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.27/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Commit <the tested commit> -Path <clone>
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.1/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Commit <the tested commit> -Path <clone>
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.27/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Commit <the tested commit> -Path <clone> -Deploy './scripts/Deploy.ps1 -Release {tag}'
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.1/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Commit <the tested commit> -Path <clone> -Deploy './scripts/Deploy.ps1 -Release {tag}'
 #>
 
 [CmdletBinding(SupportsShouldProcess)]

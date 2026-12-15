@@ -189,10 +189,10 @@ The install command copies a release's instructions from a checkout of its tag. 
 checkout:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-preview.27 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-preview.27
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.27/commands/Install-Instructions.ps1 -WhatIf
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.27/commands/Install-Instructions.ps1
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.27/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
+git clone --quiet --depth 1 --branch v1.0.0-rc.1 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-rc.1
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.1/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.1/commands/Install-Instructions.ps1
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.1/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
 ```
 
 - **Without `-Project`,** the command installs the machine rules.
@@ -233,7 +233,7 @@ sessions import it from the checkout of the release the project follows, the one
 records. They never import it from the checkout the machine rules name, which serves folders that pin no release:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-preview.27/modules/Dev-Workflows.psd1
+Import-Module ~/.dev-workflows/v1.0.0-rc.1/modules/Dev-Workflows.psd1
 ```
 
 | Command | What it does |
@@ -302,7 +302,7 @@ Dev-Workflows ships the steps in the table below as GitHub Actions. A project's 
 SHA of the Dev-Workflows release it follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0-preview.27
+- uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0-rc.1
 ```
 
 | Action | Where a project calls it | What it does |
@@ -543,7 +543,7 @@ step with the projects' files. The maintainer runs it from a released checkout, 
 installed on, once by hand, and from then on daily, as `-Register` schedules it:
 
 ```powershell
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-preview.27/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.1/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
 ```
 
 Each run:
@@ -717,7 +717,7 @@ fails the step. Under `bash -e`, a command that fails inside another command's a
   with:
     dotnet-version: ${{ steps.pin.outputs.version }}
 
-- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-preview.27
+- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-rc.1
   with:
     restore: MyProject.slnx
 ```
@@ -741,11 +741,12 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
     makes a check refuse what it accepted.
   - A rule a project may take up is an addition.
   - A rewording that changes no obligation is a fix.
-- **Its compatibility** follows its version's [stage](docs/versions.md#stages). Until `1.0.0`, a preview can change
-  what the one before it set. A project reads its own release's rules, skills and tooling, so a later release changes
-  nothing in it until it takes that release, when it needs something in it. What every project on a machine shares, the
-  machine rules, the run slots and what the automation asks of a project, stays compatible with every release a
-  project on the machine follows. A machine therefore installs the machine rules of the newest of them.
+- **Its compatibility** follows its version's [stage](docs/versions.md#stages). From `1.0.0-rc.1` on, the rules are
+  frozen: a release changes them only by compatible fixes until `2.0.0`. A project reads its own release's rules, skills
+  and tooling, so a later release changes nothing in it until it takes that release, when it needs something in it. What
+  every project on a machine shares, the machine rules, the run slots and what the automation asks of a project, stays
+  compatible with every release a project on the machine follows. A machine therefore installs the machine rules of the
+  newest of them.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in

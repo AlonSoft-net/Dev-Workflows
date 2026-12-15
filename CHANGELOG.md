@@ -3,6 +3,18 @@
 Each release of Dev-Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
 is cut, and reads *Unreleased* until then.
 
+## `1.0.0-rc.1`
+
+*December 15, 2026*
+
+- The rules are frozen. This release candidate carries `1.0.0-preview.27`'s rules, skills and tooling unchanged, and
+  from it on a release changes them only by compatible fixes until `2.0.0`, as
+  [Stages](docs/versions.md#stages) sets out. A rule a project may take up waits for a minor release after `1.0.0`,
+  and a change that leaves a project out of compliance for `2.0.0`.
+- Taking it from `1.0.0-preview.27` moves only the release a project names: its `CLAUDE.md`, its
+  `.claude/dev-workflows.json`, its links to these documents, its Actions pins and its tooling. From an earlier
+  release, a project migrates as each entry from its pin to `1.0.0-preview.27` says.
+
 ## `1.0.0-preview.27`
 
 *December 15, 2026*
