@@ -88,7 +88,8 @@ At most three heavy runs share the machine at once, across every project on it. 
 - a browser suite;
 - anything that starts database servers, browsers or an emulator.
 
-A heavy run takes a slot through the [tooling's](../README.md#the-tooling) slot command. The command holds the
+A heavy run takes a slot through the [tooling's](../README.md#the-tooling) `Invoke-HeavyRun`, or, where it holds the
+slot across steps of its own, such as a container's, through `Enter-RunSlot` and `Exit-RunSlot`. The tooling holds the
 machine's slots in `~/.dev-workflows/slots`, in the machine's [Dev-Workflows home](../README.md#the-dev-workflows-home),
 so the sessions of every project share the same slots.
 

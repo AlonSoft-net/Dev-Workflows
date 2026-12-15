@@ -56,6 +56,14 @@ Invoke-HeavyRun { ./build.ps1 }
 Get-RunSlot
 ```
 
+A run that holds its slot across steps of its own, such as a container's, takes it with `Enter-RunSlot` and frees it
+with `Exit-RunSlot` in a `finally`, rather than counting the slots itself:
+
+```powershell
+$slot = Enter-RunSlot
+try { docker run --rm $image ./build.ps1 } finally { Exit-RunSlot $slot }
+```
+
 ## Worktree slots
 
 A worktree slot is a long-lived worktree the project keeps under `.sandbox/worktrees/`, with its own build output.

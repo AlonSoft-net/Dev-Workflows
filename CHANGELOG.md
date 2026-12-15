@@ -17,6 +17,10 @@ is cut, and reads *Unreleased* until then.
   order, and the entries written from then on follow the record's form. An entry for a decision taken before the
   record was kept says which of its parts no record shows, as
   [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
+- [`Enter-RunSlot` and `Exit-RunSlot`](README.md#the-tooling) take one of the machine's run slots, once one is free,
+  and free it, for a heavy run that holds its slot across steps of its own, such as a container's. They count the
+  machine's slots as `Invoke-HeavyRun` does, which takes its slot through them. A project whose scripts count the
+  slots themselves takes the slot through them instead, so the count moves with each release it takes.
 - `Get-RunSlot` lists a held slot whose holder file lacks a field, or holds one it can't read, as held with no holder
   named, rather than throwing.
 

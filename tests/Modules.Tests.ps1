@@ -672,6 +672,29 @@ jobs:
         }
     }
 
+    'a run slot Enter-RunSlot takes is held, naming its holder, until Exit-RunSlot frees it, and the next takes the next slot' = {
+        $slots = Join-Path $scratch 'entered-slots'
+        $first = Enter-RunSlot -Directory $slots 6>$null
+        $second = $null
+
+        try {
+            $second = Enter-RunSlot -Directory $slots 6>$null
+            $during = @(Get-RunSlot -Directory $slots)
+
+            if ($first.Number -ne 1 -or $second.Number -ne 2) { "the slots taken were $($first.Number) and $($second.Number), where they're 1 and 2" }
+            elseif ($during.Count -ne 3) { "$($during.Count) slots were listed, where the machine has 3" }
+            elseif (-not $during[0].Held -or $during[0].ProcessId -ne $PID -or $during[0].Directory -cne (Get-Location).Path) { "slot 1 read as $($during[0] | ConvertTo-Json -Compress) while it was held" }
+            elseif (-not $during[1].Held -or $during[2].Held) { "slots 2 and 3 read as held $($during[1].Held) and $($during[2].Held), where only 2 was taken" }
+        }
+        finally {
+            Exit-RunSlot $first
+            if ($second) { Exit-RunSlot $second }
+        }
+
+        if (@(Get-RunSlot -Directory $slots | Where-Object Held).Count -ne 0) { 'a slot stayed held after Exit-RunSlot freed it' }
+        if (Test-Path -LiteralPath (Join-Path $slots 'slot-1.json')) { 'slot 1''s holder file stayed after Exit-RunSlot freed it' }
+    }
+
     'a held run slot whose holder file can''t be read, or lacks a field, is listed held with no holder named' = {
         $slots = Join-Path $scratch 'unread-slots'
         $null = New-Item -ItemType Directory -Path $slots

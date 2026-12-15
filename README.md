@@ -236,6 +236,8 @@ Import-Module ~/.dev-workflows/v1.0.0-preview.27/modules/Dev-Workflows.psd1
 | --- | --- |
 | `Start-VisibleRun` | Runs a long command in a window of its own, titled with its project and what it is, showing its output as it comes, and keeps the output in a log |
 | `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends |
+| `Enter-RunSlot` | Takes one of the machine's run slots once one is free, and holds it until `Exit-RunSlot` frees it, for a heavy run that holds its slot across steps of its own, such as a container's |
+| `Exit-RunSlot` | Frees a run slot `Enter-RunSlot` took |
 | `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |

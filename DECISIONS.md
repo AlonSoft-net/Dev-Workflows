@@ -6,6 +6,18 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## `1.0.0-preview.27` exports `Enter-RunSlot` and `Exit-RunSlot`
+
+*December 15, 2026, by the maintainer*
+
+- **Decided:** the tooling exports `Enter-RunSlot` and `Exit-RunSlot`, which take one of the machine's run slots and
+  free it, in `1.0.0-preview.27`, for a heavy run that holds its slot across steps of its own, such as a container's.
+  `Invoke-HeavyRun` takes its slot through them.
+- **Why:** a project that needed such a run copied the slot code into its own scripts, so the copy kept counting the
+  slots of the release it was copied from, and a whole take of a later release left it behind.
+- **Turned down:** leaving the export to `1.0.0-preview.28`, which the session proposed so that every project's take
+  of 27 wouldn't wait for it; and leaving each project its own copy of the slot code.
+
 ## A decision record kept before its form keeps its entries
 
 *December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test*
