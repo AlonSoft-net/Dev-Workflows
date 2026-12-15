@@ -134,6 +134,22 @@ $cases = [ordered]@{
         if (($fromElsewhere.Ran -join ',') -cne ($parts -join ',')) { "a run from a pass under another configuration ran $($fromElsewhere.Ran -join ', ')" }
     }
 
+    'the documents'' check holds VERSION to the version rules, so an alpha and a beta pass and a tip build''s version fails' = {
+        $path = New-BuildRepository -Name 'version-rule'
+        $release = (Import-PowerShellDataFile -LiteralPath (Join-Path $path 'modules' 'Dev-Workflows.psd1')).ModuleVersion
+
+        foreach ($version in "$release-alpha.1", "$release-beta.1", "$release-0.tip.20261205.17") {
+            $null = New-BuildCommit -Path $path -File @{ 'VERSION' = "$version`n"; 'CHANGELOG.md' = "# Changelog`n`n## ``$version```n" }
+            $run = Invoke-Build -Path $path -Arguments '-Part Documents'
+            $refused = $run.Text.Contains("VERSION declares $version, which isn't a version by the version rules")
+
+            if ($version -like '*-0.tip.*') {
+                if ($run.Code -eq 0 -or -not $refused) { "VERSION declaring $version wasn't refused: $($run.Text)" }
+            }
+            elseif ($run.Code -ne 0 -or $refused) { "VERSION declaring $version failed the documents' check: $($run.Text)" }
+        }
+    }
+
     'a part the gate names no path for runs on any change' = {
         $path = New-BuildRepository -Name 'unnamed-part'
         $null = Invoke-Build -Path $path
