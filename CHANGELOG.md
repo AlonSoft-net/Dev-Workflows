@@ -80,10 +80,12 @@ is cut, and reads *Unreleased* until then.
   verified again.
 - [`Start-VisibleRun`](README.md#the-tooling) names the project in each window it opens, so a machine that several
   projects share shows whose run each window is. The title reads `<project>: <title>`, and the window's opening line
-  adds the time the run started and its directory. The project is the folder of the repository's main working tree.
-  The log opens with that line too, and its closing line reads `== <project>: <title>: passed after …`, so a caller
-  that reads the closing line matches the project's name in it. A caller that names its project in `-Title` drops it
-  there, or the name shows twice.
+  adds the time the run started, with its offset from UTC, and its directory. The project is the folder of the
+  repository's main working tree. The log opens with that line too, and its closing line reads
+  `== <project>: <title>: passed after …`, so a caller that reads the closing line matches the project's name in it. A
+  caller that names its project in `-Title` drops it there, or the name shows twice.
+- `Get-RunSlot` gives a holder's start as a `DateTimeOffset` in the machine's time, as a visible run's opening line
+  gives it, where it gave a `DateTime` in UTC.
 - The machine has three run slots, where it had two: `Invoke-HeavyRun` and `Get-RunSlot` count three, as
   [The machine's budget](docs/agents.md#the-machines-budget) sets out. A session on an earlier release counts two, so
   it takes only the first two slots until its project takes this release, as the machine rules say for a session

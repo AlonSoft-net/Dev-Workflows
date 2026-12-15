@@ -48,9 +48,9 @@ function Start-VisibleRun {
 
     The window names the project the working directory is in, so a machine that several projects share shows whose
     run each window is. Its title is the project's name and the run's title, as in "Forma: Gate on 4d36708e". Its
-    opening line adds the time the run started and the working directory. The project's name is the folder of the
-    repository's main working tree, so a run in a linked worktree names the project too. Outside a repository, it's
-    the directory's own name.
+    opening line adds the time the run started, with its offset from UTC, and the working directory. The project's
+    name is the folder of the repository's main working tree, so a run in a linked worktree names the project too.
+    Outside a repository, it's the directory's own name.
 
     The command's exit code is the one it exits with; otherwise $LASTEXITCODE as the command left it, the code of the
     last native command or script it ran, where that isn't 0; otherwise 1 where its last statement failed or a
@@ -126,7 +126,7 @@ exit `$(if (`$global:LASTEXITCODE) { `$global:LASTEXITCODE } elseif (`$commandSu
 try { `$Host.UI.RawUI.WindowTitle = $titleLiteral } catch { }
 Set-Location -LiteralPath $directoryLiteral
 `$started = [datetime]::UtcNow
-'== {0}, started {1} in {2}' -f $titleLiteral, [datetime]::Now.ToString('yyyy-MM-dd HH:mm:ss', [cultureinfo]::InvariantCulture), $directoryLiteral | Tee-Object -FilePath $logLiteral
+'== {0}, started {1} in {2}' -f $titleLiteral, [DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz', [cultureinfo]::InvariantCulture), $directoryLiteral | Tee-Object -FilePath $logLiteral
 `$global:LASTEXITCODE = 0
 
 try {
@@ -193,6 +193,10 @@ function Get-RunSlot {
     .SYNOPSIS
     Lists the machine's run slots: whether each is held, and by which process, from which directory, since when.
 
+    .DESCRIPTION
+    A holder's start is given in the machine's time, with its offset from UTC, as a visible run's opening line gives
+    it.
+
     .PARAMETER Count
     The machine's number of run slots.
 
@@ -239,7 +243,7 @@ function Get-RunSlot {
             Held      = $isHeld
             ProcessId = if ($holder) { $holder.ProcessId } else { $null }
             Directory = if ($holder) { $holder.Directory } else { $null }
-            Started   = if ($holder) { $holder.Started } else { $null }
+            Started   = if ($holder) { ([DateTimeOffset]$holder.Started).ToLocalTime() } else { $null }
         }
     }
 }
