@@ -530,8 +530,8 @@ function global:npm {
 
     'the gate record''s step runs in the checkout its path names, as its action defines it' = {
         # The step as the runner reads it from action.yml: the inputs' defaults, its working-directory, its environment
-        # and its folded run line, with each ${{ inputs.name }} replaced by the input given or its default, and an
-        # input the action doesn't declare read as empty, as GitHub reads one.
+        # and its folded run line, with each ${{ inputs.name }} replaced by the input given, else its default, else
+        # empty, as GitHub reads one.
         $action = @(Get-Content -LiteralPath (Join-Path $root 'actions' 'gate-record' 'action.yml'))
         $defaults = @{}
         $declared = $null
@@ -580,6 +580,11 @@ function global:npm {
             $start = if (-not $start) { $workspace } elseif ([System.IO.Path]::IsPathRooted($start)) { $start } else { [System.IO.Path]::GetFullPath((Join-Path $workspace $start)) }
             $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'gate-record'; GITHUB_WORKSPACE = $workspace; RUNNER_TEMP = Join-Path $workspace 'temp'; GIT_CEILING_DIRECTORIES = $scratch }
             foreach ($name in $environment.Keys) { $variables[$name] = & $expand $environment[$name] $given }
+            $label = if ($checkout) { "a checkout under the path $checkout" } else { 'a checkout at the workspace, with no path' }
+
+            # The runner fails a step whose working directory doesn't exist, where pwsh would start in the test's own.
+            if (-not (Test-Path -LiteralPath $start -PathType Container)) { "$label's step would start in $start, which doesn't exist"; continue }
+
             $saved = @{}
             foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
 
@@ -592,7 +597,6 @@ function global:npm {
             }
 
             $record = Join-Path $workspace 'temp' 'gate-record' 'gate-record.json'
-            $label = if ($checkout) { "a checkout under the path $checkout" } else { 'a checkout at the workspace, with no path' }
 
             if ($code -ne 0 -or -not (Test-Path -LiteralPath $record)) { "$label wasn't recorded: $output" }
             else {
