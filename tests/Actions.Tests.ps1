@@ -509,14 +509,14 @@ function global:npm {
         if ($LASTEXITCODE -ne 0) { "a record whose git wrote a trace to stderr wasn't saved: $traced" }
 
         # A step run outside the checkout, as one without the action's path where a job checks the repository out under
-        # a path, is refused, naming where it ran. The scratch folder sits inside this repository, so git looks no
-        # higher than it.
+        # a path, is refused, naming where it ran and what git said. The scratch folder sits inside this repository, so
+        # git looks no higher than it.
         $workspace = $repository.Directory
         $outside = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $workspace -Command "`$env:GIT_CEILING_DIRECTORIES = '$scratch'; try { & '$script' -Commit $commit -VersionCommand `"'1.2.0-preview.3'`" -Path record/outside.json } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
-        if ($LASTEXITCODE -eq 0 -or -not $outside.Contains("Refused: $workspace isn't the repository's checkout, so the commit it holds can't be read")) { "a record made outside the checkout wasn't refused, naming why: $outside" }
+        if ($LASTEXITCODE -eq 0 -or -not $outside.Contains("Refused: git can't read the commit checked out in $workspace`: fatal: not a git repository")) { "a record made outside the checkout wasn't refused, naming why: $outside" }
 
         $refusals = [ordered]@{
-            'another commit'      = @(& $save $repository.First '(Get-Content VERSION -Raw).Trim()' $packages), "Refused: The workflow checked out $commit; the record is of the commit the run checked, $($repository.First)."
+            'another commit'      = @(& $save $repository.First '(Get-Content VERSION -Raw).Trim()' $packages), "Refused: The workflow checked out $commit in $clone; the record is of the commit the run checked, $($repository.First)."
             'a version that isn''t one' = @(& $save $commit "'next'" $packages), "Refused: The version command printed 'next', which isn't a version by the version rules."
             'a missing directory' = @(& $save $commit '(Get-Content VERSION -Raw).Trim()' (Join-Path $repository.Directory 'absent')), "Refused: The packages directory $(Join-Path $repository.Directory 'absent') doesn't exist."
             'an empty directory'  = @(& $save $commit '(Get-Content VERSION -Raw).Trim()' $empty), "Refused: The packages directory $empty holds no package."

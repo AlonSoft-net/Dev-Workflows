@@ -42,20 +42,27 @@ Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1')
 $output = @(git rev-parse HEAD 2>&1)
 $errors = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
 
+$location = (Get-Location).Path
+
 if ($LASTEXITCODE -ne 0) {
-    throw "$((Get-Location).Path) isn't the repository's checkout, so the commit it holds can't be read: $($errors -join ' ')"
+    throw "git can't read the commit checked out in $location`: $($errors -join ' ')"
 }
 
 $checkedOut = "$(@($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })[0])".Trim()
 
 if ($checkedOut -cne $Commit) {
-    throw "The workflow checked out $checkedOut; the record is of the commit the run checked, $Commit."
+    throw "The workflow checked out $checkedOut in $location; the record is of the commit the run checked, $Commit."
 }
 
 $version = (& ([scriptblock]::Create($VersionCommand)) | Out-String).Trim()
 
 if (-not (Test-VersionRule -Version $version)) {
     throw "The version command printed '$version', which isn't a version by the version rules."
+}
+
+# .NET reads a relative path from the process's directory, so the packages' path is resolved from PowerShell's first.
+if ($Packages) {
+    $Packages = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Packages)
 }
 
 if ($Packages -and -not (Test-Path -LiteralPath $Packages -PathType Container)) {
