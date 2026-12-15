@@ -8,8 +8,11 @@ is cut, and reads *Unreleased* until then.
 *December 15, 2026*
 
 - A project takes a release whole, in the one commit that takes it: every part of it the project pins moves to it
-  together, such as the Actions its workflows call, its rules and skills, the tooling its scripts import and the
-  commands it runs, as [Taking a release](docs/requests.md#taking-a-release) sets out.
+  together, such as the Actions its workflows call, its rules and skills, the links its documents give to the
+  release's documents, the tooling its scripts import or run and the commands it runs, as
+  [Taking a release](docs/requests.md#taking-a-release) sets out. A migration a release's notes give a commit of its
+  own lands before that commit, on the earlier release, and the rulesets move once it lands, as
+  [Adopting a release](README.md#adopting-a-release) sets out.
 - `Get-RunSlot` lists a held slot whose holder file lacks a field, or holds one it can't read, as held with no holder
   named, rather than throwing.
 

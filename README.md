@@ -112,14 +112,26 @@ A project takes a later release when it needs something in it, in a change of it
 [Requests](docs/requests.md#taking-a-release) sets out. It takes the release whole, in that one change:
 
 - its `CLAUDE.md` names the release;
+- each link its documents give to these documents moves to the release's tag, except in a record of the past, such
+  as its changelog or its decision record;
 - the [install command](#installing-them) installs the release's project rules and skills, and records the release
   in the project's `.claude/dev-workflows.json`;
 - every action its workflows call moves to the release's commit;
-- its scripts import the release's tooling.
+- its scripts import or run the release's tooling;
+- it migrates as each [changelog](CHANGELOG.md) entry from its earlier release to this one says, its
+  [`dev-workflows.json`](#a-projects-dev-workflowsjson) included.
+
+A migration an entry gives a commit of its own, such as a workflow pushed to `dev` before the workflow that calls it,
+lands before that change, while the project still pins its earlier release.
 
 From that change on, the project runs the release's candidate, release and rulesets commands from the release's
-checkout. Where its `.claude/dev-workflows.json` names `rulesets`, the automation holds its rulesets to the release's
-definitions.
+checkout, and its rulesets move to the release's definitions:
+
+- **Where its `dev-workflows.json` names `rulesets`,** the [automation sync command](#set-up-automation) applies them
+  at its next run, which reads both files on `dev`. Where the release changed the definitions, the project's next
+  release waits for that run.
+- **Otherwise the project checks its rulesets** against the release's definitions with the release's
+  [rulesets command](#the-rulesets-command), and applies a difference on the maintainer's word.
 
 ## What a project states itself
 

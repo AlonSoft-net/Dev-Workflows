@@ -6,6 +6,23 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## What a whole take leaves before and after its commit
+
+*December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test*
+
+- **Decided:** three parts of a take sit outside its one commit, as
+  [Taking a release](docs/requests.md#taking-a-release) sets out:
+  - a record of the past, such as a changelog or a decision record, keeps its links at the release each names;
+  - a migration a release's notes give a commit of its own lands before the take, while the project still pins its
+    earlier release;
+  - a setting outside the project's files, such as a ruleset, moves once the take lands, through the automation where
+    it holds the setting and otherwise on the maintainer's word.
+- **Why:** each of the three can't move in the take's commit as written. A record of the past states what held when
+  it was written. GitHub loads a workflow a job calls before the job's condition skips it, so `1.0.0-preview.19`'s
+  workflow lands on `dev` first. A ruleset is a repository setting, which waits for the maintainer.
+- **Turned down:** narrowing `1.0.0-preview.19`'s order to the branches where CI runs the caller first, which still
+  left a commit pinning two releases; and moving a ruleset in the take's commit, which no commit can do.
+
 ## Every project takes `1.0.0-preview.27`
 
 *December 15, 2026, by the maintainer*

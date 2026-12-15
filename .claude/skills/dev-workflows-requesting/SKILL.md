@@ -129,8 +129,13 @@ Before the producer releases a candidate, each known consumer that uses what it 
 - **Take each release in a commit of its own,** between pieces of work, never inside a feature, with its own checks:
   `build: take <project> <version>`. A regression then points at the release or at the change, never both.
 - **Take the whole release in that commit:** every part of it the project pins, such as the release's packages, the
-  Actions and reusable workflows its workflows call, the rules and skills its sessions read, the tooling its scripts
-  import and the commands it runs. Never pin one part beside a part of an earlier release.
+  Actions and reusable workflows its workflows call, the rules and skills its sessions read, the links its documents
+  give to the release's documents, the tooling its scripts import or run and the commands it runs. Never pin one part
+  beside a part of an earlier release.
+  - Leave the links in a record of the past, such as the changelog or the decision record, at the release each names.
+  - Land a migration the notes give a commit of its own before the take, still on the earlier release.
+  - Move a setting outside the project's files, such as a ruleset, once the take lands: through the producer's
+    automation where it holds it, and otherwise on the maintainer's word.
 - **Migrate as the release's notes say,** in that commit, for each breaking change.
 - **Close the records** of the requests the release answers, in that commit, naming the release.
 
