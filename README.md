@@ -354,7 +354,9 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   folder `packages` names, by name and SHA-256. [The release command](#the-release-command) and the
   [release check](docs/releases.md#the-release-check) read the record. `packages` is the folder the run uploads as its
   packages artifact, holding those files alone, since the release command holds the record to that artifact file by
-  file.
+  file. In a job that checks the repository out under a path, such as beside another repository it builds against,
+  `path` names the checkout, as `actions/checkout`'s own `path` takes it: `version-command` runs there, and `packages`
+  is read from there.
 - **`actions/publish-packages` publishes NuGet packages to the feed named,** with symbols where it takes them, and npm
   packages under the dist-tag of their stage.
 - **The full-gate workflow** uploads the packages it built and verified as an artifact, under the name the actions

@@ -39,7 +39,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
-$checkedOut = (git rev-parse HEAD).Trim()
+$output = @(git rev-parse HEAD 2>&1)
+$errors = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+
+if ($LASTEXITCODE -ne 0) {
+    throw "$((Get-Location).Path) isn't the repository's checkout, so the commit it holds can't be read: $($errors -join ' ')"
+}
+
+$checkedOut = "$(@($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })[0])".Trim()
 
 if ($checkedOut -cne $Commit) {
     throw "The workflow checked out $checkedOut; the record is of the commit the run checked, $Commit."

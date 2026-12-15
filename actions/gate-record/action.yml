@@ -2,6 +2,9 @@ name: Gate record
 description: Records, in the full-gate run on a push to candidate or to a long-term line's branch, the commit the run checked, the version it declares and each package the run keeps, by name and digest, for the release command and the release check to read.
 
 inputs:
+  path:
+    description: The repository's checkout, relative to the workspace, as actions/checkout's own path input takes it. The version command runs there, and packages is read from there.
+    default: .
   version-command:
     description: PowerShell that prints the package version the checked-out commit declares.
     required: true
@@ -18,6 +21,7 @@ runs:
     # The inputs reach the script through the environment, so none of them is read as script.
     - name: Record the commit, its version and its packages
       shell: pwsh
+      working-directory: ${{ inputs.path }}
       env:
         RECORD_COMMIT: ${{ inputs.commit }}
         VERSION_COMMAND: ${{ inputs.version-command }}

@@ -36,6 +36,8 @@ is cut, and reads *Unreleased* until then.
 
   A daily build already in a feed sorts above every tip build, alpha and beta of its version, so a consumer that takes
   a feed's highest pre-release takes the daily build until the project removes its daily builds from the feed.
+- [`actions/gate-record`](actions/gate-record/action.yml) takes `path`, the repository's checkout, for a job that
+  checks the repository out under a path, as [The checks](README.md#the-checks) sets out.
 - [`Enter-RunSlot` and `Exit-RunSlot`](README.md#the-tooling) take one of the machine's run slots, once one is free,
   and free it, for a heavy run that holds its slot across steps of its own, such as a container's. They count the
   machine's slots as `Invoke-HeavyRun` does, which takes its slot through them. A project whose scripts count the
