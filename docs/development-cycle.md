@@ -136,6 +136,7 @@ How to read the diagrams:
   - its `CLAUDE.md` names the release;
   - the release's project rules and skills are installed in it;
   - its workflows pin the release's actions by commit SHA;
+  - its scripts import the release's [tooling](../README.md#the-tooling);
   - its [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson) states the automation's jobs it takes.
 - **A session starts from its rules:** the machine rules, and its project's rules and skills, as
   [The rules and the instructions](agents.md#the-rules-and-the-instructions) sets out.

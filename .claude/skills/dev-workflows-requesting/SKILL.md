@@ -1,6 +1,6 @@
 ---
 name: dev-workflows-requesting
-description: How one project asks another for a change and takes the release that carries it. Filing a numbered request and recording it on both sides, without naming a private consumer in anything public; asking the known consumers a change reaches before building it; answering it with a release that carries every fix known when its candidate is cut; pre-testing a candidate with each known consumer that uses what it changes, the way that consumer takes it, before it's released; listing the requests a release answers in its notes; and taking a release when it's needed, exactly pinned and locked, in a commit of its own. Use when a project needs something of another, when answering another project's request, when packing or testing a candidate for a consumer, or when taking another project's release.
+description: How one project asks another for a change and takes the release that carries it. Filing a numbered request and recording it on both sides, without naming a private consumer in anything public; asking the known consumers a change reaches before building it; answering it with a release that carries every fix known when its candidate is cut; pre-testing a candidate with each known consumer that uses what it changes, the way that consumer takes it, before it's released; listing the requests a release answers in its notes; and taking a release when it's needed, whole, exactly pinned and locked, in a commit of its own. Use when a project needs something of another, when answering another project's request, when packing or testing a candidate for a consumer, or when taking another project's release.
 ---
 
 # Requesting
@@ -128,9 +128,9 @@ Before the producer releases a candidate, each known consumer that uses what it 
   range.
 - **Take each release in a commit of its own,** between pieces of work, never inside a feature, with its own checks:
   `build: take <project> <version>`. A regression then points at the release or at the change, never both.
-- **Take the whole release in that commit:** every part of it the project uses, such as its packages, the Actions its
-  workflows call, the rules and skills its sessions read and the tooling its scripts import. Never leave one part on
-  an earlier release.
+- **Take the whole release in that commit:** every part of it the project pins, such as the release's packages, the
+  Actions and reusable workflows its workflows call, the rules and skills its sessions read, the tooling its scripts
+  import and the commands it runs. Never pin one part beside a part of an earlier release.
 - **Migrate as the release's notes say,** in that commit, for each breaking change.
 - **Close the records** of the requests the release answers, in that commit, naming the release.
 

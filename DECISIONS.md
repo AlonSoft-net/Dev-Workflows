@@ -22,7 +22,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 15, 2026, by the maintainer*
 
-- **Decided:** a project takes a release whole, in the one commit that takes it: every part of it the project uses
+- **Decided:** a project takes a release whole, in the one commit that takes it: every part of it the project pins
   moves to it together, as [Taking a release](docs/requests.md#taking-a-release) sets out.
 - **Why:** the rules a project follows, the instructions its sessions read and the tooling that checks it agree only
   when all three come from one release. A part left on an earlier release misses the fixes and features of the one
