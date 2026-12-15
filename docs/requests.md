@@ -139,8 +139,9 @@ The others stay on the release they pin.
   release's packages, the Actions and reusable workflows its workflows call, the rules and skills its sessions read,
   the links its documents give to the release's documents, the tooling its scripts import or run and the commands it
   runs. A consumer never pins one part of a release beside a part of an earlier one.
-  - **A link that names its release for what that release did keeps that release,** such as one in an earlier entry
-    of the consumer's changelog or decision record.
+  - **A link that names its release for what that release did keeps that release,** such as an earlier changelog
+    entry's link to the release it took. A link to a rule the consumer follows moves, wherever it sits, a decision in
+    force included.
   - **A migration the release's notes give a commit of its own** lands before the take, while the consumer still pins
     its earlier release, such as a workflow GitHub must find on `dev` before the workflow that calls it.
   - **A setting the release changes outside the consumer's files,** such as a ruleset, moves once the take lands:
