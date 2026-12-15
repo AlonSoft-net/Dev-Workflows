@@ -13,7 +13,7 @@ is cut, and reads *Unreleased* until then.
   [Taking a release](docs/requests.md#taking-a-release) sets out. A link that names its release for what that release
   did keeps that release. A migration a release's notes give a commit of its own lands before that commit, on the
   earlier release, and the rulesets move once it lands, as [Adopting a release](README.md#adopting-a-release) sets
-  out.
+  out, with each step of an earlier entry's migration that applies rulesets.
 - A decision record a project kept before `1.0.0-preview.25` keeps its entries in their form and their order. The
   entries written from then on follow the form [What outlives a session](docs/records.md#what-outlives-a-session)
   sets, in the record's order, and an entry for a decision taken before the record was kept says which of its parts
