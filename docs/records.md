@@ -19,8 +19,8 @@ each one. All but its requests are among [the documents](#the-documents) below.
 
   An entry for a decision taken before the record was kept says which of its parts no record shows, such as who took
   it or what was turned down.
-- **A decision record a project kept before this form keeps its entries as they are,** in their form and their
-  order. The entries written from then on follow this form, in that record's order.
+- **A decision record a project kept before this form keeps its entries in their form and their order.** The
+  entries written from then on follow this form, in that record's order.
 - **A decision that changes a document changes that document too,** in the same commit.
 - **A decision about one piece of work alone needs no entry:** approving a task, granting a permission, or letting a
   release go ahead or a deployment climb a rung.

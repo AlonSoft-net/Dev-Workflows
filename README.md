@@ -128,8 +128,8 @@ From that change on, the project runs the release's candidate, release and rules
 checkout, and its rulesets move to the release's definitions:
 
 - **Where its `dev-workflows.json` names `rulesets`,** the [automation sync command](#set-up-automation) applies them
-  at its next run, which reads both files on `dev`. Where the release changed the definitions, the project's next
-  release waits for that run.
+  at its next run, which reads `dev-workflows.json` and `.claude/dev-workflows.json` on `dev`. Where the release
+  changed the definitions, the project's next release waits for that run.
 - **Otherwise the project checks its rulesets** against the release's definitions with the release's
   [rulesets command](#the-rulesets-command), and applies a difference on the maintainer's word, before its next
   release.

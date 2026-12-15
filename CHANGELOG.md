@@ -10,13 +10,14 @@ is cut, and reads *Unreleased* until then.
 - A project takes a release whole, in the one commit that takes it: every part of it the project pins moves to it
   together, such as the Actions its workflows call, its rules and skills, the links its documents give to the
   release's documents, the tooling its scripts import or run and the commands it runs, as
-  [Taking a release](docs/requests.md#taking-a-release) sets out. A migration a release's notes give a commit of its
-  own lands before that commit, on the earlier release, and the rulesets move once it lands, as
-  [Adopting a release](README.md#adopting-a-release) sets out.
-- A decision record a project kept before `1.0.0-preview.25` keeps its entries as they are, in their form and their
-  order, and the entries written from then on follow the record's form. An entry for a decision taken before the
-  record was kept says which of its parts no record shows, as
-  [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
+  [Taking a release](docs/requests.md#taking-a-release) sets out. A link that names its release for what that release
+  did keeps that release. A migration a release's notes give a commit of its own lands before that commit, on the
+  earlier release, and the rulesets move once it lands, as [Adopting a release](README.md#adopting-a-release) sets
+  out.
+- A decision record a project kept before `1.0.0-preview.25` keeps its entries in their form and their order. The
+  entries written from then on follow the form [What outlives a session](docs/records.md#what-outlives-a-session)
+  sets, in the record's order, and an entry for a decision taken before the record was kept says which of its parts
+  no record shows.
 - [`Enter-RunSlot` and `Exit-RunSlot`](README.md#the-tooling) take one of the machine's run slots, once one is free,
   and free it, for a heavy run that holds its slot across steps of its own, such as a container's. They count the
   machine's slots as `Invoke-HeavyRun` does, which takes its slot through them. A project whose scripts count the

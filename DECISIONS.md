@@ -12,7 +12,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 - **Decided:** the tooling exports `Enter-RunSlot` and `Exit-RunSlot`, which take one of the machine's run slots and
   free it, in `1.0.0-preview.27`, for a heavy run that holds its slot across steps of its own, such as a container's.
-  `Invoke-HeavyRun` takes its slot through them.
+  `Invoke-HeavyRun` takes its slot through them, as [The tooling](README.md#the-tooling) lists.
 - **Why:** a project that needed such a run copied the slot code into its own scripts, so the copy kept counting the
   slots of the release it was copied from, and a whole take of a later release left it behind.
 - **Turned down:** leaving the export to `1.0.0-preview.28`, which the session proposed so that every project's take
@@ -43,9 +43,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     earlier release;
   - a setting outside the project's files, such as a ruleset, moves once the take lands, through the automation where
     it holds the setting and otherwise on the maintainer's word, before the project's next release.
-- **Why:** each of the three can't move in the take's commit as written. Such a link states what its release did.
+- **Why:** none of the three can move in the take's commit. Such a link states what its release did.
   GitHub loads a workflow a job calls before the job's condition skips it, so `1.0.0-preview.19`'s workflow lands on
-  `dev` first. A ruleset is a repository setting, which waits for the maintainer.
+  `dev` first. A ruleset is a repository setting, which no commit holds.
 - **Turned down:** narrowing `1.0.0-preview.19`'s order to the branches where CI runs the caller first, which still
   left a commit pinning two releases; and moving a ruleset in the take's commit, which no commit can do.
 
