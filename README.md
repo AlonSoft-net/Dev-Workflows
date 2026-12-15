@@ -114,7 +114,7 @@ A project takes a later release when it needs something in it, in a change of it
 - its `CLAUDE.md` names the release;
 - each link its documents give to these documents moves to the release's tag, wherever it sits, a decision in force
   included, except one that names its release for what that release did, such as an earlier changelog entry's link to
-  the release it took;
+  the release it took, or a superseded decision's;
 - the [install command](#installing-them) installs the release's project rules and skills, and records the release
   in the project's `.claude/dev-workflows.json`;
 - every action its workflows call moves to the release's commit;
@@ -126,8 +126,8 @@ A migration an entry gives a commit of its own, such as a workflow pushed to `de
 lands before that change, while the project still pins its earlier release.
 
 From that change on, the project runs the release's candidate, release and rulesets commands from the release's
-checkout, and its rulesets move to the release's definitions. A step of an earlier entry's migration that applies
-rulesets, such as `1.0.0-preview.21`'s, moves the same way:
+checkout, and its rulesets move to the release's definitions. A step of an earlier release's migration that applies
+rulesets, such as `1.0.0-preview.21`'s, is carried out the same way, with the release's definitions:
 
 - **Where its `dev-workflows.json` names `rulesets`,** the [automation sync command](#set-up-automation) applies them
   at its next run, which reads `dev-workflows.json` and `.claude/dev-workflows.json` on `dev`. Where the release

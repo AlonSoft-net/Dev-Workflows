@@ -133,11 +133,12 @@ Before the producer releases a candidate, each known consumer that uses what it 
   give to the release's documents, the tooling its scripts import or run and the commands it runs. Never pin one part
   beside a part of an earlier release.
   - Move every link to the release's documents, wherever it sits, a decision in force included, except one that names
-    its release for what that release did, such as an earlier changelog entry's link to the release it took, which
-    keeps that release.
+    its release for what that release did, such as an earlier changelog entry's link to the release it took, or a
+    superseded decision's, which keeps that release.
   - Land a migration the notes give a commit of its own before the take, still on the earlier release.
-  - Move a setting outside the project's files, such as a ruleset, once the take lands: through the producer's
-    automation where it holds it, and otherwise on the maintainer's word, before the project's next release.
+  - Move a setting the release or an earlier release's migration changes outside the project's files, such as a
+    ruleset, once the take lands: through the producer's automation where it holds it, and otherwise on the
+    maintainer's word, before the project's next release.
 - **Migrate as the release's notes say,** in that commit, for each breaking change, except a migration they give a
   commit of its own, which lands before it.
 - **Close the records** of the requests the release answers, in that commit, naming the release.

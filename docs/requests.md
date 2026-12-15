@@ -141,7 +141,7 @@ The others stay on the release they pin.
   runs. A consumer never pins one part of a release beside a part of an earlier one.
   - **Every link to the release's documents moves, wherever it sits, a decision in force included, except one that
     names its release for what that release did,** such as an earlier changelog entry's link to the release it took,
-    which keeps that release.
+    or a superseded decision's, which keeps that release.
   - **A migration the release's notes give a commit of its own** lands before the take, while the consumer still pins
     its earlier release, such as a workflow GitHub must find on `dev` before the workflow that calls it.
   - **A setting the release or an earlier release's migration changes outside the consumer's files,** such as a
