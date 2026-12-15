@@ -139,12 +139,13 @@ The others stay on the release they pin.
   release's packages, the Actions and reusable workflows its workflows call, the rules and skills its sessions read,
   the links its documents give to the release's documents, the tooling its scripts import or run and the commands it
   runs. A consumer never pins one part of a release beside a part of an earlier one.
-  - **A record of the past keeps its links,** such as the consumer's changelog or decision record, since each names
-    the release it was written against.
+  - **A link that names its release for what that release did keeps it,** such as one in an earlier entry of the
+    consumer's changelog or decision record.
   - **A migration the release's notes give a commit of its own** lands before the take, while the consumer still pins
     its earlier release, such as a workflow GitHub must find on `dev` before the workflow that calls it.
   - **A setting the release changes outside the consumer's files,** such as a ruleset, moves once the take lands:
-    through the producer's automation where it holds that setting, and otherwise on the maintainer's word.
+    through the producer's automation where it holds that setting, and otherwise on the maintainer's word, before the
+    consumer's next release.
 - **That commit closes the consumer's records** of the requests the release answers, naming the release.
 - **A patch of the .NET SDK a project pins is taken for it,** where the project takes its patches through the
   [SDK taker](../README.md#the-sdk-taker). It's taken in a commit of its own,

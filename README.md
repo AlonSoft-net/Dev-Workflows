@@ -112,8 +112,8 @@ A project takes a later release when it needs something in it, in a change of it
 [Requests](docs/requests.md#taking-a-release) sets out. It takes the release whole, in that one change:
 
 - its `CLAUDE.md` names the release;
-- each link its documents give to these documents moves to the release's tag, except in a record of the past, such
-  as its changelog or its decision record;
+- each link its documents give to these documents moves to the release's tag, except one that names its release for
+  what that release did, such as a link in an earlier changelog entry or decision;
 - the [install command](#installing-them) installs the release's project rules and skills, and records the release
   in the project's `.claude/dev-workflows.json`;
 - every action its workflows call moves to the release's commit;
@@ -131,7 +131,8 @@ checkout, and its rulesets move to the release's definitions:
   at its next run, which reads both files on `dev`. Where the release changed the definitions, the project's next
   release waits for that run.
 - **Otherwise the project checks its rulesets** against the release's definitions with the release's
-  [rulesets command](#the-rulesets-command), and applies a difference on the maintainer's word.
+  [rulesets command](#the-rulesets-command), and applies a difference on the maintainer's word, before its next
+  release.
 
 ## What a project states itself
 
