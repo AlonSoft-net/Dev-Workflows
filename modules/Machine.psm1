@@ -175,11 +175,18 @@ function Enter-RunSlot {
     The folder the machine's run slots are in.
 
     .OUTPUTS
-    The slot taken: its Number, the Lock held open on it, and the HolderPath of the file that names its holder.
+    The slot taken, which Exit-RunSlot frees. Its Number is the slot's number.
 
     .EXAMPLE
     $slot = Enter-RunSlot
-    try { docker run --rm $image ./build.ps1 } finally { Exit-RunSlot $slot }
+    try {
+        docker compose up --detach
+        docker compose run --rm tests
+    }
+    finally {
+        docker compose down
+        Exit-RunSlot $slot
+    }
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -188,7 +195,12 @@ function Enter-RunSlot {
         [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
     )
 
-    $null = New-Item -ItemType Directory -Force -Path $Directory
+    $null = New-Item -ItemType Directory -Force -Path $Directory -ErrorAction Stop
+
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
+        throw "The run slots' folder $Directory isn't a folder, so no run slot can be taken there."
+    }
+
     $hasSaidWaiting = $false
 
     while ($true) {
@@ -202,7 +214,15 @@ function Enter-RunSlot {
 
             $holderPath = Join-Path $Directory "slot-$number.json"
             $holder = [ordered]@{ ProcessId = $PID; Directory = (Get-Location).Path; Started = [datetime]::UtcNow.ToString('o') }
-            [System.IO.File]::WriteAllText($holderPath, ($holder | ConvertTo-Json -Compress))
+
+            try {
+                [System.IO.File]::WriteAllText($holderPath, ($holder | ConvertTo-Json -Compress))
+            }
+            catch {
+                $lock.Dispose()
+                throw
+            }
+
             Write-Host "Holding run slot $number."
 
             return [pscustomobject]@{ Number = $number; Lock = $lock; HolderPath = $holderPath }

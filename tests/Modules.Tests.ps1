@@ -672,27 +672,84 @@ jobs:
         }
     }
 
-    'a run slot Enter-RunSlot takes is held, naming its holder, until Exit-RunSlot frees it, and the next takes the next slot' = {
+    'Enter-RunSlot takes a free one of the machine''s three run slots, waits while all are held, and takes the one freed, which Exit-RunSlot frees' = {
         $slots = Join-Path $scratch 'entered-slots'
-        $first = Enter-RunSlot -Directory $slots 6>$null
-        $second = $null
+        $null = New-Item -ItemType Directory -Path $slots
+        $locks = foreach ($number in 1, 2) {
+            [System.IO.FileStream]::new((Join-Path $slots "slot-$number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        }
+
+        $takers = [System.Collections.Generic.List[object]]::new()
+        $taken = [System.Collections.Generic.List[object]]::new()
+        $startTaker = {
+            $job = Start-ThreadJob -ArgumentList $module, $slots -ScriptBlock { param($Module, $Slots) Import-Module $Module; Enter-RunSlot -Directory $Slots }
+            $takers.Add($job)
+            $job
+        }
+        $isWaiting = { param($Job) @($Job.Information | Where-Object { "$_" -like 'Every run slot is held*' }).Count -gt 0 }
 
         try {
-            $second = Enter-RunSlot -Directory $slots 6>$null
-            $during = @(Get-RunSlot -Directory $slots)
+            $third = & $startTaker
+            Wait-State -What 'The taker taking slot 3, or saying it waits' -Condition { (& $isWaiting $third) -or $third.State -in 'Completed', 'Failed', 'Stopped' }
 
-            if ($first.Number -ne 1 -or $second.Number -ne 2) { "the slots taken were $($first.Number) and $($second.Number), where they're 1 and 2" }
-            elseif ($during.Count -ne 3) { "$($during.Count) slots were listed, where the machine has 3" }
-            elseif (-not $during[0].Held -or $during[0].ProcessId -ne $PID -or $during[0].Directory -cne (Get-Location).Path) { "slot 1 read as $($during[0] | ConvertTo-Json -Compress) while it was held" }
-            elseif (-not $during[1].Held -or $during[2].Held) { "slots 2 and 3 read as held $($during[1].Held) and $($during[2].Held), where only 2 was taken" }
+            if (& $isWaiting $third) { return 'with two of the machine''s run slots held, Enter-RunSlot waited, so it counts fewer than three' }
+
+            $slot = @(Receive-Job -Job $third -Keep 6>$null)[0]
+            $taken.Add($slot)
+
+            if ($slot.Number -ne 3) { return "the taker took slot $($slot.Number), where the free one is 3" }
+
+            $fourth = & $startTaker
+            Wait-State -What 'The fourth taker saying it waits, or ending' -Condition { (& $isWaiting $fourth) -or $fourth.State -in 'Completed', 'Failed', 'Stopped' }
+
+            if (-not (& $isWaiting $fourth)) { return 'a fourth slot was taken while the machine''s three were held' }
+
+            $locks[1].Dispose()
+            $null = Wait-Job -Job $fourth -Timeout 60
+            $slot = @(Receive-Job -Job $fourth -Keep 6>$null)[0]
+            $taken.Add($slot)
+
+            if ($slot.Number -ne 2) { "the fourth taker took slot $($slot.Number) once slot 2 was freed" }
         }
         finally {
-            Exit-RunSlot $first
-            if ($second) { Exit-RunSlot $second }
+            foreach ($slot in $taken) { if ($slot) { Exit-RunSlot $slot } }
+            $locks | ForEach-Object { $_.Dispose() }
+            $takers | ForEach-Object { Remove-Job -Job $_ -Force }
         }
 
         if (@(Get-RunSlot -Directory $slots | Where-Object Held).Count -ne 0) { 'a slot stayed held after Exit-RunSlot freed it' }
-        if (Test-Path -LiteralPath (Join-Path $slots 'slot-1.json')) { 'slot 1''s holder file stayed after Exit-RunSlot freed it' }
+        if (@(Get-ChildItem -LiteralPath $slots -Filter 'slot-*.json').Count -ne 0) { 'a holder file stayed after Exit-RunSlot freed its slot' }
+    }
+
+    'Enter-RunSlot fails, naming why, and holds nothing, where its folder isn''t one or a holder file can''t be written' = {
+        $file = Join-Path $scratch 'slots-file'
+        Set-Content -LiteralPath $file -Value 'not a folder'
+
+        foreach ($folder in $file, (Join-Path $file 'slots')) {
+            $job = Start-ThreadJob -ArgumentList $module, $folder -ScriptBlock {
+                param($Module, $Folder)
+                Import-Module $Module
+                Enter-RunSlot -Directory $Folder 6>$null
+            }
+
+            try {
+                $null = Wait-Job -Job $job -Timeout 60
+                $failure = try { $null = Receive-Job -Job $job -ErrorAction Stop; '' } catch { $_.Exception.Message }
+
+                if ($job.State -notin 'Completed', 'Failed') { "a slots folder at $folder, which isn't one, kept the taker waiting" }
+                elseif (-not $failure.Contains($folder)) { "a slots folder at $folder, which isn't one, gave '$failure', where it's named" }
+            }
+            finally {
+                Remove-Job -Job $job -Force
+            }
+        }
+
+        $slots = Join-Path $scratch 'unwritable-slots'
+        $null = New-Item -ItemType Directory -Path (Join-Path $slots 'slot-1.json')
+        $failure = try { $null = Enter-RunSlot -Directory $slots -Count 1 6>$null; '' } catch { $_.Exception.Message }
+
+        if (-not $failure) { 'a holder file that can''t be written gave a slot' }
+        if (@(Get-RunSlot -Directory $slots -Count 1)[0].Held) { 'the slot whose holder file couldn''t be written stayed held' }
     }
 
     'a held run slot whose holder file can''t be read, or lacks a field, is listed held with no holder named' = {
