@@ -82,8 +82,8 @@ The full gate runs the verification on the packages it builds, and those are the
 - `files` lists what the package holds, and `exports` and `types` what a consumer imports and type-checks against.
 - `dependencies` holds what the package needs at run time, `peerDependencies` what the consumer's host supplies, and
   `devDependencies` what its build and tests use.
-- A dependency on a package of the same project is `X.Y.Z-preview.N` exactly under a pre-release, and `^X.Y.Z` from
-  the stable release on.
+- A dependency on a package of the same project is the release's own version exactly under a pre-release, as
+  `X.Y.Z-beta.N`, and `^X.Y.Z` from the stable release on.
 - A stable release is published under the `latest` dist-tag, and a pre-release under the dist-tag named for its
   stage, `beta`, `preview` or `rc`.
 - `npm pack` writes the tarball the verification installs, and publication publishes that tarball.
@@ -93,8 +93,8 @@ The full gate runs the verification on the packages it builds, and those are the
 
 - A project's references become its package's dependencies. A reference used only to build is kept from consumers
   with `PrivateAssets="all"`.
-- A dependency on a package of the same project is `[X.Y.Z-preview.N]` exactly under a pre-release, and `X.Y.Z` as its
-  lowest version from the stable release on.
+- A dependency on a package of the same project is the release's own version exactly under a pre-release, as
+  `[X.Y.Z-beta.N]`, and `X.Y.Z` as its lowest version from the stable release on.
 - A pre-release installs only when a consumer asks for one by its version, so it never becomes the default.
 - Source Link is on, with `PublishRepositoryUrl` and `ContinuousIntegrationBuild` set for the build that packs.
 - A package that holds assemblies publishes its symbols beside it, as a `.snupkg`.

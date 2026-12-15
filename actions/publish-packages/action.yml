@@ -2,6 +2,7 @@ name: Publish packages
 description: >-
   Publishes the packages release-packages saved to a feed, each after the packages of the release it depends on, past
   what the feed already holds: NuGet packages to the feed named, and npm packages under the dist-tag of their stage.
+  It refuses an alpha's package, which is never published.
 
 inputs:
   directory:

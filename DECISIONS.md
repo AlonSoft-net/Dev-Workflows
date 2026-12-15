@@ -15,13 +15,13 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - An alpha promises nothing, carries no migration notes and is never published as a package: its release is its
     tag alone.
   - A beta is steadier but still carries no migration notes, and is published as a package where the project
-    publishes.
+    publishes, under npm's `beta` dist-tag.
   - The first release of a major version still needs at least one preview and one release candidate, so consumers
     get migration notes before the contract freezes.
 - **Why:** a project needs stages earlier than a preview, for work too unsettled to promise migration notes, and
   Semantic Versioning orders `alpha` and `beta` below `preview`, so a version moves forward through them.
-- **Turned down:** giving alpha and beta preview's promise, which would leave nothing between the names; and letting a
-  major version reach its release candidate without a preview.
+- **Turned down:** giving alpha and beta preview's promise, which would make them previews by other names; and
+  letting a major version reach its release candidate without a preview.
 
 ## An alpha's release is checked as any release, and never moves the automation
 

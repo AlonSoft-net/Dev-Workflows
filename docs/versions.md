@@ -26,7 +26,7 @@ public contract.
 | Stage | Version | Promise |
 | --- | --- | --- |
 | Alpha | `X.0.0-alpha.N` | None: anything can change from one alpha to the next, and a change that breaks what the release before it allowed says nothing of how to migrate. An alpha is never published as a package, so its release is its tag alone |
-| Beta | `X.0.0-beta.N` | Steadier than an alpha, though anything can still change, and a breaking change says nothing of how to migrate. A beta is published as a package where the project publishes |
+| Beta | `X.0.0-beta.N` | Meant to be steadier than an alpha, with the same promise: anything can change, and a breaking change says nothing of how to migrate. Unlike an alpha, a beta is published as a package where the project publishes |
 | Preview | `X.0.0-preview.N` | The contract can change from one preview to the next, and a change that breaks what the release before it allowed says how to migrate |
 | Release candidate | `X.0.0-rc.N` | The contract is frozen: a release candidate changes only by compatible fixes, and nothing breaks the contract before the next major version |
 | Stable | `X.0.0` | Semantic Versioning's promise: a patch release fixes compatibly, a minor release adds compatibly, and only a major release breaks |
@@ -52,10 +52,10 @@ its full gate passed on: a daily build from the nightly run's, and a monthly or 
 | Kind | Version | Published to | Supported |
 | --- | --- | --- | --- |
 | [Daily](#daily) | The release in development's, as `1.3.0-daily.20261205.17` | The project's GitHub feed alone | Never |
-| [Monthly](#monthly) | The release's, by the [stages](#stages) | The public registries | Until the next month's release |
+| [Monthly](#monthly) | The release's, by the [stages](#stages) | The public registries, but for an alpha | Until the next month's release |
 | [Long-term](#long-term) | One monthly release a year, then its patches | The public registries | Two years |
 
-A project takes up the monthly and the long-term kinds at its `1.0.0`. Until then, its releases are previews, made
+A project takes up the monthly and the long-term kinds at its `1.0.0`. Until then, its releases are pre-releases, made
 when the maintainer decides. It can publish daily builds sooner, since a daily build promises nothing.
 
 ### Daily
@@ -114,8 +114,8 @@ A project states its public contract in its own documentation, and the stages' p
   - from `X.Y.Z-preview.N` to `X.Y.Z-preview.N+1`, for any change the preview's promise allows;
   - from `X.Y.Z-rc.N` to `X.Y.Z-rc.N+1`, for a compatible fix, the one change a release candidate takes;
   - from a stable `X.Y.Z` to `X.Y.Z+1` for a fix, to `X.Y+1.0` for an addition, or `X.Y+1.0-preview.1` where it's
-    tried first, and to `X+1.0.0-preview.1` for a break, or to its first alpha or beta where the maintainer starts
-    it there.
+    tried first, and to `X+1.0.0-preview.1` for a break. Where the maintainer chooses, a version tried first starts
+    at its first alpha or beta instead, as `X+1.0.0-alpha.1`.
 - **The declaration is provisional until the release.** A later change that requires a larger step raises it, as an
   addition after a fix raises `X.Y.Z+1` to `X.Y+1.0`.
 - **Leaving a stage is the maintainer's decision,** made when the contract is ready and set in the declaration. The
