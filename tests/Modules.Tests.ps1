@@ -38,6 +38,28 @@ function Wait-State {
     }
 }
 
+# Runs a script with the local time zone pinned to one whose offset from UTC isn't a whole hour, where the platform
+# reads it from TZ, so a time given in UTC, or with no offset, can't pass for the machine's time.
+function Invoke-InTimeZone {
+    param([Parameter(Mandatory)] [scriptblock] $Script)
+
+    if ($IsWindows) {
+        return & $Script
+    }
+
+    $savedZone = $env:TZ
+    $env:TZ = 'Asia/Kathmandu'
+    [TimeZoneInfo]::ClearCachedData()
+
+    try {
+        & $Script
+    }
+    finally {
+        $env:TZ = $savedZone
+        [TimeZoneInfo]::ClearCachedData()
+    }
+}
+
 # Starts a PowerShell of its own, without a window, running a command.
 function Start-PowerShell {
     param([Parameter(Mandatory)] [string] $Command)
@@ -548,21 +570,29 @@ jobs:
             [pscustomobject]@{ Project = 'Plain'; Title = 'Outside a repository'; Directory = $plain }
         )
 
-        $started = foreach ($run in $runs) {
-            Start-VisibleRun -Hidden -Title $run.Title -Command $command -Log (Join-Path $directory "$($run.Title).log") -WorkingDirectory $run.Directory
-        }
+        Invoke-InTimeZone {
+            # The opening line gives its time to the second, so the earliest it can read is the second the runs began.
+            $beforeRuns = [DateTimeOffset]::UtcNow
+            $beforeRuns = $beforeRuns.AddTicks(-($beforeRuns.UtcTicks % [TimeSpan]::TicksPerSecond))
 
-        Wait-Process -Id ($started | ForEach-Object { $_.ProcessId }) -Timeout 120
+            $started = foreach ($run in $runs) {
+                Start-VisibleRun -Hidden -Title $run.Title -Command $command -Log (Join-Path $directory "$($run.Title).log") -WorkingDirectory $run.Directory
+            }
 
-        for ($index = 0; $index -lt $runs.Count; $index++) {
-            $run = $runs[$index]
-            $shown = "$($run.Project): $($run.Title)"
-            $lines = @(Get-Content -LiteralPath $started[$index].Log)
+            Wait-Process -Id ($started | ForEach-Object { $_.ProcessId }) -Timeout 120
+            $afterRuns = [DateTimeOffset]::UtcNow
 
-            if ($lines[0] -cnotmatch "^== $([regex]::Escape($shown)), started (?<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d\d:\d\d) in $([regex]::Escape($run.Directory))$") { "the run titled '$($run.Title)' opened with '$($lines[0])', where it names $shown and its start with its offset" }
-            elseif (($opened = [DateTimeOffset]::ParseExact($Matches.time, 'yyyy-MM-dd HH:mm:ss zzz', [cultureinfo]::InvariantCulture)).Offset -ne [TimeZoneInfo]::Local.GetUtcOffset($opened.UtcDateTime)) { "the run titled '$($run.Title)' gave its start at offset $($opened.Offset), where the machine's is $([TimeZoneInfo]::Local.GetUtcOffset($opened.UtcDateTime))" }
-            if ($IsWindows -and $lines -cnotcontains "titled $shown") { "the run titled '$($run.Title)' had a window that wasn't titled $shown`: $($lines -join ' | ')" }
-            if ($lines[-1] -cnotmatch "^== $([regex]::Escape($shown)): passed after") { "the run titled '$($run.Title)' closed with '$($lines[-1])'" }
+            for ($index = 0; $index -lt $runs.Count; $index++) {
+                $run = $runs[$index]
+                $shown = "$($run.Project): $($run.Title)"
+                $lines = @(Get-Content -LiteralPath $started[$index].Log)
+
+                if ($lines[0] -cnotmatch "^== $([regex]::Escape($shown)), started (?<time>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d\d:\d\d) in $([regex]::Escape($run.Directory))$") { "the run titled '$($run.Title)' opened with '$($lines[0])', where it names $shown and its start with its offset" }
+                elseif (($opened = [DateTimeOffset]::ParseExact($Matches.time, 'yyyy-MM-dd HH:mm:ss zzz', [cultureinfo]::InvariantCulture)).Offset -ne [TimeZoneInfo]::Local.GetUtcOffset($opened.UtcDateTime)) { "the run titled '$($run.Title)' gave its start at offset $($opened.Offset), where the machine's is $([TimeZoneInfo]::Local.GetUtcOffset($opened.UtcDateTime))" }
+                elseif ($opened -lt $beforeRuns -or $opened -gt $afterRuns) { "the run titled '$($run.Title)' gave its start as $($Matches.time), where it began between $($beforeRuns.ToLocalTime()) and $($afterRuns.ToLocalTime())" }
+                if ($IsWindows -and $lines -cnotcontains "titled $shown") { "the run titled '$($run.Title)' had a window that wasn't titled $shown`: $($lines -join ' | ')" }
+                if ($lines[-1] -cnotmatch "^== $([regex]::Escape($shown)): passed after") { "the run titled '$($run.Title)' closed with '$($lines[-1])'" }
+            }
         }
     }
 
@@ -627,17 +657,19 @@ jobs:
     }
 
     'a heavy run holds a run slot while it runs, naming its holder, and frees it when it ends' = {
-        $slots = Join-Path $scratch 'slots'
-        $beforeRun = [DateTimeOffset]::UtcNow
-        $during = @(Invoke-HeavyRun -Directory $slots { Get-RunSlot -Directory $slots } 6>$null)
-        $afterRun = [DateTimeOffset]::UtcNow
-        $after = @(Get-RunSlot -Directory $slots)
+        Invoke-InTimeZone {
+            $slots = Join-Path $scratch 'slots'
+            $beforeRun = [DateTimeOffset]::UtcNow
+            $during = @(Invoke-HeavyRun -Directory $slots { Get-RunSlot -Directory $slots } 6>$null)
+            $afterRun = [DateTimeOffset]::UtcNow
+            $after = @(Get-RunSlot -Directory $slots)
 
-        if ($during.Count -ne 3) { "$($during.Count) slots were listed, where the machine has 3" }
-        elseif (-not $during[0].Held -or $during[0].ProcessId -ne $PID -or $during[0].Directory -cne (Get-Location).Path) { "slot 1 read as $($during[0] | ConvertTo-Json -Compress) while the run held it" }
-        elseif ($during[0].Started -isnot [DateTimeOffset] -or $during[0].Started -lt $beforeRun -or $during[0].Started -gt $afterRun -or $during[0].Started.Offset -ne [TimeZoneInfo]::Local.GetUtcOffset($during[0].Started.UtcDateTime)) { "slot 1's start read as '$($during[0].Started)', where it's when the run took it, in the machine's time" }
-        elseif (@($during | Select-Object -Skip 1 | Where-Object Held).Count -gt 0) { 'another slot was held as well' }
-        if (@($after | Where-Object Held).Count -ne 0) { 'a slot stayed held after the run' }
+            if ($during.Count -ne 3) { "$($during.Count) slots were listed, where the machine has 3" }
+            elseif (-not $during[0].Held -or $during[0].ProcessId -ne $PID -or $during[0].Directory -cne (Get-Location).Path) { "slot 1 read as $($during[0] | ConvertTo-Json -Compress) while the run held it" }
+            elseif ($during[0].Started -isnot [DateTimeOffset] -or $during[0].Started -lt $beforeRun -or $during[0].Started -gt $afterRun -or $during[0].Started.Offset -ne [TimeZoneInfo]::Local.GetUtcOffset($during[0].Started.UtcDateTime)) { "slot 1's start read as '$($during[0].Started)', where it's when the run took it, in the machine's time" }
+            elseif (@($during | Select-Object -Skip 1 | Where-Object Held).Count -gt 0) { 'another slot was held as well' }
+            if (@($after | Where-Object Held).Count -ne 0) { 'a slot stayed held after the run' }
+        }
     }
 
     'a held run slot whose holder file can''t be read, or lacks a field, is listed held with no holder named' = {
