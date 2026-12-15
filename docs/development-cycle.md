@@ -245,7 +245,7 @@ How to read the diagrams:
 - **The producer tells every known consumer of a release,** naming those it concerns and why, as
   [Release notes](requests.md#release-notes) sets out. The others stay on the release they pin.
 - **A consumer takes a release when it needs it,** as [Taking a release](requests.md#taking-a-release) sets out. It
-  pins the release exactly, restores it from a lock file, and takes it in a commit of its own that closes its
+  pins the release exactly, restores it from a lock file, and takes it whole, in a commit of its own that closes its
   requests.
 
 ## Around the cycle

@@ -6,6 +6,17 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A project takes a release whole
+
+*December 15, 2026, by the maintainer*
+
+- **Decided:** a project takes a release whole, in the one commit that takes it: every part of it the project uses
+  moves to it together, as [Taking a release](docs/requests.md#taking-a-release) sets out.
+- **Why:** the rules a project follows, the instructions its sessions read and the tooling that checks it agree only
+  when all three come from one release. A part left on an earlier release misses the fixes and features of the one
+  taken.
+- **Turned down:** taking a release's parts one at a time.
+
 ## A session runs at most two agents of its own at once
 
 *December 14, 2026, by the maintainer*

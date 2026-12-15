@@ -128,6 +128,9 @@ Before the producer releases a candidate, each known consumer that uses what it 
   range.
 - **Take each release in a commit of its own,** between pieces of work, never inside a feature, with its own checks:
   `build: take <project> <version>`. A regression then points at the release or at the change, never both.
+- **Take the whole release in that commit:** every part of it the project uses, such as its packages, the Actions its
+  workflows call, the rules and skills its sessions read and the tooling its scripts import. Never leave one part on
+  an earlier release.
 - **Migrate as the release's notes say,** in that commit, for each breaking change.
 - **Close the records** of the requests the release answers, in that commit, naming the release.
 

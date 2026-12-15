@@ -135,6 +135,9 @@ The others stay on the release they pin.
   reaches a consumer only by a commit that names it.
 - **Each release is taken in a commit of its own,** between pieces of work, never inside a feature, with its own
   checks. A regression then points at the release or at the change, never both.
+- **A release is taken whole, in that commit.** Every part of it the consumer uses moves to it together: its
+  packages, the Actions its workflows call, the rules and skills its sessions read, and the tooling its scripts
+  import. A consumer never runs one part of a release beside another part of an earlier one.
 - **That commit closes the consumer's records** of the requests the release answers, naming the release.
 - **A patch of the .NET SDK a project pins is taken for it,** where the project takes its patches through the
   [SDK taker](../README.md#the-sdk-taker). It's taken in a commit of its own,

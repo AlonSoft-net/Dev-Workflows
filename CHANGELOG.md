@@ -7,6 +7,10 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- A project takes a release whole, in the one commit that takes it: every part of it the project uses moves to it
+  together, such as the Actions its workflows call, its rules and skills and the tooling its scripts import, as
+  [Taking a release](docs/requests.md#taking-a-release) sets out.
+
 ## `1.0.0-preview.26`
 
 *December 15, 2026*

@@ -109,7 +109,9 @@ A project adopts one release of Dev-Workflows at a time:
    comment beside it. Its scripts use the release's [tooling](#the-tooling).
 
 A project takes a later release when it needs something in it, in a change of its own, as
-[Requests](docs/requests.md#taking-a-release) sets out.
+[Requests](docs/requests.md#taking-a-release) sets out. It takes the release whole, every step above in that one
+change: its `CLAUDE.md` names the release, its project rules and skills are installed from it, every action its
+workflows call moves to the release's commit, and its scripts import the release's tooling.
 
 ## What a project states itself
 
