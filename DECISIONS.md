@@ -23,6 +23,19 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Turned down:** giving alpha and beta preview's promise, which would leave nothing between the names; and letting a
   major version reach its release candidate without a preview.
 
+## An alpha's release is checked as any release, and never moves the automation
+
+*December 15, 2026, by the session making `1.0.0-preview.27`, from its review*
+
+- **Decided:** the release check and the release command hold an alpha to its full-gate run's packages and record,
+  as they hold every release, though the alpha publishes none. The automation sync command never moves the
+  automation's pin to an alpha, as [Set up automation](README.md#set-up-automation) says.
+- **Why:** the record check compares the packages the run holds with the ones it names, so exempting an alpha there
+  would add a second rule to it for one case, whose only cost is a gate run again where the alpha's artifact expired.
+  An alpha promises nothing, so every project's automation running on one would take that risk unasked.
+- **Turned down:** treating an alpha as a project that publishes no package in the release check and the release
+  command.
+
 ## `1.0.0-preview.27` exports `Enter-RunSlot` and `Exit-RunSlot`
 
 *December 15, 2026, by the maintainer*

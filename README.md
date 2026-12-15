@@ -574,9 +574,10 @@ Each run:
   call GitHub refused. The run's record, `last-run.json` beside the sign-in, holds what it changed and what failed.
   `Test-CIWatcher` reports a failed run, or none in two days, as a session starts.
 - **A release deploys the automation:** the daily run after it moves the pin to the release, with nothing in any
-  project. A fix to the watcher or the taker goes live before its release when the command runs with `-Commit` naming
-  the fix's commit on GitHub. Moving the pin that way deploys the automation, which waits for the maintainer's word.
-  The pin stays at the fix until a release holds it.
+  project. An [alpha](docs/versions.md#stages) promises nothing, so the pin never moves to one. A fix to the watcher
+  or the taker goes live before its release when the command runs with `-Commit` naming the fix's commit on GitHub.
+  Moving the pin that way deploys the automation, which waits for the maintainer's word. The pin stays at the fix
+  until a release holds it.
 - **It changes repository settings,** the default branch and the rulesets, so a session runs it only on the
   maintainer's word, as [Permissions](docs/permissions.md#after-asking-the-maintainer) sets out.
 

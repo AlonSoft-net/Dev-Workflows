@@ -363,7 +363,7 @@ try {
     if ($pin -and -not $Commit) {
         try {
             $versions = @(Invoke-GitHubApi -Path "repos/$devWorkflows/git/matching-refs/tags/v" | Where-Object { $null -ne $_ } |
-                    ForEach-Object { "$($_.ref)" -replace '^refs/tags/v', '' } | Where-Object { Test-VersionRule -Version $_ })
+                    ForEach-Object { "$($_.ref)" -replace '^refs/tags/v', '' } | Where-Object { (Test-VersionRule -Version $_) -and $_ -cnotmatch '-alpha\.' })
 
             if ($versions.Count -gt 0) {
                 $newest = Get-HighestVersion -Version $versions
