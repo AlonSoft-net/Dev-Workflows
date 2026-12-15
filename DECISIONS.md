@@ -6,6 +6,19 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A decision record kept before its form keeps its entries
+
+*December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test*
+
+- **Decided:** a decision record a project kept before `1.0.0-preview.25` keeps its entries as they are, in their
+  form and their order, and the entries written from then on follow the form, as
+  [What outlives a session](docs/records.md#what-outlives-a-session) sets out. An entry for a decision taken before
+  the record was kept says which of its parts no record shows.
+- **Why:** the project rules apply a new convention to what's written from then on, never retrofitted unless the
+  maintainer asks. Projects' records hold up to about a thousand entries, oldest first, most without who decided or
+  what was turned down.
+- **Turned down:** rewriting every earlier entry into the form and order, with its date and decider read from git.
+
 ## What a whole take leaves before and after its commit
 
 *December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test*

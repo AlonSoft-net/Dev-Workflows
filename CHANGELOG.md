@@ -13,6 +13,10 @@ is cut, and reads *Unreleased* until then.
   [Taking a release](docs/requests.md#taking-a-release) sets out. A migration a release's notes give a commit of its
   own lands before that commit, on the earlier release, and the rulesets move once it lands, as
   [Adopting a release](README.md#adopting-a-release) sets out.
+- A decision record a project kept before `1.0.0-preview.25` keeps its entries as they are, in their form and their
+  order, and the entries written from then on follow the record's form. An entry for a decision taken before the
+  record was kept says which of its parts no record shows, as
+  [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
 - `Get-RunSlot` lists a held slot whose holder file lacks a field, or holds one it can't read, as held with no holder
   named, rather than throwing.
 
