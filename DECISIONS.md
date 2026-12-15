@@ -105,6 +105,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   `dev` first. A ruleset is a repository setting, which no commit holds.
 - **Turned down:** narrowing `1.0.0-preview.19`'s order to the branches where CI runs the caller first, which still
   left a commit pinning two releases; and moving a ruleset in the take's commit, which no commit can do.
+- **Corrected** on December 15, 2026, from a consumer's second pre-test: the example meant a link in a record of what
+  happened, such as an earlier changelog entry's link to the release it took. A link to a rule the project follows
+  moves with the take wherever it sits, a decision in force included.
 
 ## Every project takes `1.0.0-preview.27`
 

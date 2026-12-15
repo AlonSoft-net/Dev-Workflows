@@ -132,9 +132,9 @@ Before the producer releases a candidate, each known consumer that uses what it 
   Actions and reusable workflows its workflows call, the rules and skills its sessions read, the links its documents
   give to the release's documents, the tooling its scripts import or run and the commands it runs. Never pin one part
   beside a part of an earlier release.
-  - Leave a link that names its release for what that release did, such as an earlier changelog entry's link to the
-    release it took, at that release. Move a link to a rule the project follows, wherever it sits, a decision in force
-    included.
+  - Move every link to the release's documents, wherever it sits, a decision in force included, except one that names
+    its release for what that release did, such as an earlier changelog entry's link to the release it took, which
+    keeps that release.
   - Land a migration the notes give a commit of its own before the take, still on the earlier release.
   - Move a setting outside the project's files, such as a ruleset, once the take lands: through the producer's
     automation where it holds it, and otherwise on the maintainer's word, before the project's next release.
