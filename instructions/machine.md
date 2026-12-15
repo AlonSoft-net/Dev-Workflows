@@ -41,7 +41,7 @@ full.
 - **Keep everything temporary in the project's ignored `.sandbox`,** never in the system's temporary folder or
   elsewhere outside the project.
 - **Stop every process you start,** in the command that started it where you can.
-- **Take every heavy run through one of the tooling's run slots,** as `Invoke-HeavyRun` takes one, so no more than
+- **Take every heavy run through one of the tooling's run slots,** such as through `Invoke-HeavyRun`, so no more than
   three share the machine across every project. A heavy run is a gate, a whole test project, a browser suite, or
   anything that starts database servers, browsers or an emulator. A session on a release whose rules or skills name
   two run slots takes only the first two, as its tooling counts two.

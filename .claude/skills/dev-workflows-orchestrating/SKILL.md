@@ -49,8 +49,7 @@ Write the brief for a peer: the problem and the files to read, never the conclus
 
 Every heavy run takes one of the machine's three run slots, in `~/.dev-workflows/slots`, through the tooling's
 `Invoke-HeavyRun`, or through `Enter-RunSlot` and `Exit-RunSlot` as below, so every session of every project counts the
-same three. `Get-RunSlot` lists which process holds
-each. A slot whose holder ended is free again however it ended.
+same three. `Get-RunSlot` lists which process holds each. A slot whose holder ended is free again however it ended.
 
 ```powershell
 Invoke-HeavyRun { ./build.ps1 }

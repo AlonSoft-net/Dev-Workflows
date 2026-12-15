@@ -137,8 +137,8 @@ Before the producer releases a candidate, each known consumer that uses what it 
   - Land a migration the notes give a commit of its own before the take, still on the earlier release.
   - Move a setting outside the project's files, such as a ruleset, once the take lands: through the producer's
     automation where it holds it, and otherwise on the maintainer's word, before the project's next release.
-- **Migrate as the release's notes say,** in that commit, for each breaking change, but for a migration they give a
-  commit of its own.
+- **Migrate as the release's notes say,** in that commit, for each breaking change, except a migration they give a
+  commit of its own, which lands before it.
 - **Close the records** of the requests the release answers, in that commit, naming the release.
 
 ## A message from another project
