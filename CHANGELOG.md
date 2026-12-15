@@ -86,7 +86,8 @@ is cut, and reads *Unreleased* until then.
   there, or the name shows twice.
 - The machine has three run slots, where it had two: `Invoke-HeavyRun` and `Get-RunSlot` count three, as
   [The machine's budget](docs/agents.md#the-machines-budget) sets out. A session on an earlier release counts two, so
-  it takes only the first two slots until its project takes this release.
+  it takes only the first two slots until its project takes this release, as the machine rules say for a session
+  whose own rules name two.
 - The limit of two agents is a session's own: a session runs at most two agents of its own at once, and the agents of
   every session share the machine's run slots, as [Resource efficiency](docs/agents.md#resource-efficiency) sets out.
   The machine rules state both.

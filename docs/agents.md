@@ -90,8 +90,9 @@ At most three heavy runs share the machine at once, across every project on it. 
 
 A heavy run takes a slot through the [tooling's](../README.md#the-tooling) slot command. The command holds the
 machine's slots in `~/.dev-workflows/slots`, in the machine's [Dev-Workflows home](../README.md#the-dev-workflows-home),
-so every session of every project counts the same three.
+so the sessions of every project share the same slots.
 
+- A session on a release whose rules name two run slots takes only the first two, as its tooling counts two.
 - A run that finds every slot taken waits for one to free.
 - A run of a few filtered checks against warm hosts takes no slot.
 
