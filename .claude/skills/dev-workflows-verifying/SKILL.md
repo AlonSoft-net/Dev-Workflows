@@ -113,7 +113,7 @@ sets out.
 - **Take every heavy run through a run slot,** so no more than three load the machine across every project: a gate, a
   whole test project, a browser suite, anything that starts database servers, browsers or an emulator. A few
   filtered checks against warm hosts take none. A host kept running to serve holds its slot only while it starts:
-  `Enter-RunSlot` before its build and its database servers, `Exit-RunSlot` once it's ready.
+  `Enter-RunSlot` before its build and its database servers, `Exit-RunSlot` before it serves.
 - **Run a long command in a window of its own** that shows its progress. Wait for its exit file with one background
   command, so you're told once, at its end:
 

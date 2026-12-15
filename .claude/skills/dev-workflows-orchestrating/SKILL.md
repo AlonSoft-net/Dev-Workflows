@@ -57,9 +57,12 @@ Get-RunSlot
 ```
 
 A run that holds its slot across steps of its own, such as a container's, takes it with `Enter-RunSlot` and frees it
-with `Exit-RunSlot` in a `finally`, rather than counting the slots itself:
+with `Exit-RunSlot` in a `finally`, rather than counting the slots itself. A failed step throws, so nothing goes on
+past it:
 
 ```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
 $slot = Enter-RunSlot
 try {
     docker compose up --detach
@@ -71,10 +74,12 @@ finally {
 }
 ```
 
-A host kept running to serve, such as a development server, holds its slot only while it starts, and frees it once
-it's ready, before it serves:
+A host kept running to serve, such as a development server, holds its slot only while it starts, and frees it before
+it serves. A failed step stops it before it serves, so it never serves an earlier build:
 
 ```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
 $slot = Enter-RunSlot
 try {
     docker compose up --detach --wait

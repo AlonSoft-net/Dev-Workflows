@@ -178,6 +178,8 @@ function Enter-RunSlot {
     The slot taken, which Exit-RunSlot frees. Its Number is the slot's number.
 
     .EXAMPLE
+    $ErrorActionPreference = 'Stop'
+    $PSNativeCommandUseErrorActionPreference = $true
     $slot = Enter-RunSlot
     try {
         docker compose up --detach

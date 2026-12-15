@@ -99,8 +99,7 @@ so the sessions of every project share the same slots.
 - A run of a few filtered checks against warm hosts takes no slot.
 - A host kept running to serve, such as a development server, holds a slot while it starts: while it builds, starts
   its database servers and migrates. It takes the slot through `Enter-RunSlot` and frees it through `Exit-RunSlot`
-  once the host is ready, before it serves. A heavy run that drives the host, such as a browser suite, takes a slot of
-  its own.
+  before it serves. A heavy run that drives the host, such as a browser suite, takes a slot of its own.
 
 ### Shared API limits
 
