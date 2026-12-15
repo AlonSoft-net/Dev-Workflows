@@ -48,7 +48,8 @@ Write the brief for a peer: the problem and the files to read, never the conclus
 ## The machine's run slots
 
 Every heavy run takes one of the machine's three run slots, in `~/.dev-workflows/slots`, through the tooling's
-`Invoke-HeavyRun`, so every session of every project counts the same three. `Get-RunSlot` lists which process holds
+`Invoke-HeavyRun`, or through `Enter-RunSlot` and `Exit-RunSlot` as below, so every session of every project counts the
+same three. `Get-RunSlot` lists which process holds
 each. A slot whose holder ended is free again however it ended.
 
 ```powershell
@@ -61,7 +62,14 @@ with `Exit-RunSlot` in a `finally`, rather than counting the slots itself:
 
 ```powershell
 $slot = Enter-RunSlot
-try { docker run --rm $image ./build.ps1 } finally { Exit-RunSlot $slot }
+try {
+    docker compose up --detach
+    docker compose run --rm tests
+}
+finally {
+    docker compose down
+    Exit-RunSlot $slot
+}
 ```
 
 ## Worktree slots

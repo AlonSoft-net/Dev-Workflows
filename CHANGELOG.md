@@ -21,7 +21,8 @@ is cut, and reads *Unreleased* until then.
 - [`Enter-RunSlot` and `Exit-RunSlot`](README.md#the-tooling) take one of the machine's run slots, once one is free,
   and free it, for a heavy run that holds its slot across steps of its own, such as a container's. They count the
   machine's slots as `Invoke-HeavyRun` does, which takes its slot through them. A project whose scripts count the
-  slots themselves takes the slot through them instead, so the count moves with each release it takes.
+  slots themselves takes the slot through them instead, so the count moves with each release it takes. The machine
+  rules ask a heavy run to take one of the tooling's run slots, as `Invoke-HeavyRun` takes one.
 - `Get-RunSlot` lists a held slot whose holder file lacks a field, or holds one it can't read, as held with no holder
   named, rather than throwing.
 
