@@ -11,8 +11,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 15, 2026, by the session making `1.0.0-preview.27`, from a consumer's pre-test*
 
 - **Decided:** a host kept running to serve, such as a development server, holds a run slot while it starts: while it
-  builds, starts its database servers and migrates. It holds none while it serves, and a check that drives it takes a
-  slot of its own, as [The machine's budget](docs/agents.md#the-machines-budget) sets out.
+  builds, starts its database servers and migrates, and frees it once the host is ready, before it serves. A heavy run
+  that drives the host, such as a browser suite, takes a slot of its own, as
+  [The machine's budget](docs/agents.md#the-machines-budget) sets out.
 - **Why:** a slot caps the runs that load the machine at once. A host that serves sits idle between requests, so
   holding a slot for its serving life would keep one of the three slots from the gates for hours. The budget already
   lets filtered checks run against warm hosts without a slot.

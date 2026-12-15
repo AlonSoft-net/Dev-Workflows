@@ -71,6 +71,22 @@ finally {
 }
 ```
 
+A host kept running to serve, such as a development server, holds its slot only while it starts, and frees it once
+it's ready, before it serves:
+
+```powershell
+$slot = Enter-RunSlot
+try {
+    docker compose up --detach --wait
+    dotnet build
+    ./migrate.ps1
+}
+finally {
+    Exit-RunSlot $slot
+}
+dotnet run --no-build
+```
+
 ## Worktree slots
 
 A worktree slot is a long-lived worktree the project keeps under `.sandbox/worktrees/`, with its own build output.
