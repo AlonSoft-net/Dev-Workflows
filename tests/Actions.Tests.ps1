@@ -587,7 +587,7 @@ function global:npm {
             $label = if ($checkout) { "a checkout under the path $checkout" } else { 'a checkout at the workspace, with no path' }
 
             # The runner fails a step whose working directory doesn't exist, where pwsh would start in the test's own.
-            if (-not (Test-Path -LiteralPath $start -PathType Container)) { "$label's step would start in $start, which doesn't exist"; continue }
+            if (-not (Test-Path -LiteralPath $start -PathType Container)) { "the step for $label would start in $start, which doesn't exist"; continue }
 
             $saved = @{}
             foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
