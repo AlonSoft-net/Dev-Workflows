@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.27`
 
-*Unreleased*
+*December 15, 2026*
 
 - A project takes a release whole, in the one commit that takes it: every part of it the project pins moves to it
   together, such as the Actions its workflows call, its rules and skills, the tooling its scripts import and the
