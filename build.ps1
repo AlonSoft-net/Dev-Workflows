@@ -177,7 +177,8 @@ if ($Part -contains 'Documents') {
         $problems.Add("The module's manifest gives the version $manifestVersion, and VERSION declares $version")
     }
 
-    Write-Host "Checked $($documentCheck.Documents) documents, the $($documentCheck.Links) links they give and the $($diagramCheck.Diagrams) Mermaid diagrams they hold, and VERSION, $version."
+    $isOneDocument = $documentCheck.Documents -eq 1
+    Write-Host "Checked $($documentCheck.Documents) $(if ($isOneDocument) { 'document' } else { 'documents' }), the $($documentCheck.Links) $(if ($documentCheck.Links -eq 1) { 'link' } else { 'links' }) $(if ($isOneDocument) { 'it gives' } else { 'they give' }) and the $($diagramCheck.Diagrams) Mermaid $(if ($diagramCheck.Diagrams -eq 1) { 'diagram' } else { 'diagrams' }) $(if ($isOneDocument) { 'it holds' } else { 'they hold' }), and VERSION, $version."
 
     $partTimes['Documents'] = $partClock.Elapsed
     $partClock.Restart()

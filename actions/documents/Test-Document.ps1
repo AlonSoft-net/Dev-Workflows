@@ -57,7 +57,8 @@ Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1')
 $links = Test-DocumentLink -Root $Root -Repository $Repository -Release $Release -Branch $Branch -PinnedPath $PinnedPath -Exclude $Exclude
 $diagrams = Test-DocumentDiagram -Root $Root -Exclude $Exclude
 $problems = @($links.Problems) + @($diagrams.Problems)
-Write-Host "Checked $($links.Documents) documents, the $($links.Links) links they give and the $($diagrams.Diagrams) Mermaid diagrams they hold."
+$isOneDocument = $links.Documents -eq 1
+Write-Host "Checked $($links.Documents) $(if ($isOneDocument) { 'document' } else { 'documents' }), the $($links.Links) $(if ($links.Links -eq 1) { 'link' } else { 'links' }) $(if ($isOneDocument) { 'it gives' } else { 'they give' }) and the $($diagrams.Diagrams) Mermaid $(if ($diagrams.Diagrams -eq 1) { 'diagram' } else { 'diagrams' }) $(if ($isOneDocument) { 'it holds' } else { 'they hold' })."
 
 foreach ($problem in $problems) {
     Write-Host "  $problem"

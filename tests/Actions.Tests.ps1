@@ -536,7 +536,7 @@ function global:npm {
         }
 
         $expected = @(
-            'Checked 1 documents, the 1 links they give and the 1 Mermaid diagrams they hold.'
+            'Checked 1 document, the 1 link it gives and the 1 Mermaid diagram it holds.'
             '  README.md links to missing.md, and missing.md doesn''t exist'
             '  README.md holds a Mermaid diagram that doesn''t parse, at line 6: No diagram type detected matching given configuration for text: notADiagram'
             'The documents'' check failed: 2 problems.'
