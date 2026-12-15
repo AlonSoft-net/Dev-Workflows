@@ -24,6 +24,17 @@ is cut, and reads *Unreleased* until then.
   [`actions/publish-packages`](actions/publish-packages/action.yml) refuses to publish one. A beta carries no
   migration notes either, and is published as a preview is, under npm's `beta` dist-tag. The candidate and release
   commands, `actions/gate-record` and the release check accept both.
+- The nightly run's build is the [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, which sorts below every
+  alpha, beta, preview and release candidate of its version. To migrate from the daily build:
+  - call [`actions/tip-build`](actions/tip-build/action.yml) in place of `actions/daily-build`, and read
+    `$env:TIP_VERSION` and `$env:TIP_PACKAGES` in its pack command in place of `$env:DAILY_VERSION` and
+    `$env:DAILY_PACKAGES`;
+  - call `Get-TipVersion` and `Test-TipPackage` in place of `Get-DailyVersion` and `Test-DailyPackage`;
+  - take a build from npm under the dist-tag `tip` in place of `daily`, which stays on the last daily build until the
+    project removes it.
+
+  A daily build already in a feed sorts above every tip build, alpha and beta of its version, so a consumer that takes
+  a feed's highest pre-release takes the daily build until the project removes its daily builds from the feed.
 - [`Enter-RunSlot` and `Exit-RunSlot`](README.md#the-tooling) take one of the machine's run slots, once one is free,
   and free it, for a heavy run that holds its slot across steps of its own, such as a container's. They count the
   machine's slots as `Invoke-HeavyRun` does, which takes its slot through them. A project whose scripts count the

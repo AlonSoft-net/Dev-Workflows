@@ -77,14 +77,14 @@ the newest release, and the line's patch is older than it. The patch is released
 - **The release command tags the tip** and pushes the tag alone. The [release check](#the-release-check) holds the
   tag to the line's branch in place of `main`.
 
-## Daily builds
+## Tip builds
 
-A [daily build](versions.md#daily) is published by the project's nightly workflow, through Dev-Workflows'
-`actions/daily-build`, once the nightly run passed where `dev` moved.
+A [tip build](versions.md#tip) is published by the project's nightly workflow, through Dev-Workflows'
+`actions/tip-build`, once the nightly run passed where `dev` moved.
 
-- It's packed from the commit the run checked, at its daily version.
+- It's packed from the commit the run checked, at its tip version.
 - It's published to the project's GitHub feed alone, and never tagged or released.
-- The action refuses to publish a package at any other version, so a daily build never publishes a release's.
+- The action refuses to publish a package at any other version, so a tip build never publishes a release's.
 
 ## The tag
 

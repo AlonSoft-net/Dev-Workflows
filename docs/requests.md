@@ -88,7 +88,7 @@ pinned.
 
   The consumer restores the candidate into a package cache of its own for the run. The candidate carries the version
   its release will publish, so a cached copy of it would stand in for the published one afterwards.
-- **A daily build** stands in for a packed candidate where the producer publishes [daily builds](versions.md#daily).
+- **A tip build** stands in for a packed candidate where the producer publishes [tip builds](versions.md#tip).
   The producer's nightly run builds the candidate's commit, and the consumer takes that build from the producer's
   GitHub feed.
 - **A GitHub Action or a reusable workflow** runs only in CI, and a consumer takes it by its commit. The consumer pins

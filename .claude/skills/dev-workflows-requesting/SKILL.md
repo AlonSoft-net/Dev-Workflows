@@ -78,8 +78,8 @@ Before the producer releases a candidate, each known consumer that uses what it 
        `--packages .sandbox/packages/1.0.0-preview.28`, since the candidate carries the version its release will
        publish, and a cached copy would stand in for the published one afterwards.
      - The consumer runs its fast gate and walks the screens the change touches.
-   - **A daily build** stands in for a packed candidate where the producer publishes
-     [daily builds](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.27/docs/versions.md#daily): its
+   - **A tip build** stands in for a packed candidate where the producer publishes
+     [tip builds](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.27/docs/versions.md#tip): its
      nightly run builds the candidate's commit, and the consumer takes that build from the producer's GitHub feed.
    - **A GitHub Action or a reusable workflow,** in a commit on a branch of its own, with the candidate's commit
      pinned in place of the release's:

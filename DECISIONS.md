@@ -6,6 +6,19 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The nightly run publishes a tip build
+
+*December 15, 2026, by the maintainer*
+
+- **Decided:** the build the nightly run publishes is the tip build, from `1.0.0-preview.27`, as
+  [Tip](docs/versions.md#tip) sets out. Its version is `X.Y.Z-0.tip.YYYYMMDD.N`, it's published under npm's `tip`
+  dist-tag, and `actions/tip-build` publishes it. The scheduled run that makes it keeps its name, the nightly run.
+- **Why:** a build of `dev`'s tip is named for what it builds rather than for how often it's made. Its pre-release
+  identifiers start with the number `0`, which sorts below every identifier of letters, so it stays below the alphas
+  and betas a version can now have, where `daily` sorted above `alpha` and `beta`.
+- **Turned down:** naming it the nightly build or keeping the daily build; and keeping the version
+  `X.Y.Z-daily.YYYYMMDD.N`, which would sort a build of `dev` above the alphas and betas of the version it builds.
+
 ## A version can be an alpha or a beta
 
 *December 15, 2026, by the maintainer*

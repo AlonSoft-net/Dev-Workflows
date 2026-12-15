@@ -46,34 +46,35 @@ public contract.
 ## Kinds of release
 
 A project releases in three kinds, each with what it promises and where it's published. Every one comes from a commit
-its full gate passed on: a daily build from the nightly run's, and a monthly or a long-term release through the same
+its full gate passed on: a tip build from the nightly run's, and a monthly or a long-term release through the same
 [release command and release check](releases.md).
 
 | Kind | Version | Published to | Supported |
 | --- | --- | --- | --- |
-| [Daily](#daily) | The release in development's, as `1.3.0-daily.20261205.17` | The project's GitHub feed alone | Never |
+| [Tip](#tip) | The release in development's, as `1.3.0-0.tip.20261205.17` | The project's GitHub feed alone | Never |
 | [Monthly](#monthly) | The release's, by the [stages](#stages) | The public registries, but for an alpha | Until the next month's release |
 | [Long-term](#long-term) | One monthly release a year, then its patches | The public registries | Two years |
 
 A project takes up the monthly and the long-term kinds at its `1.0.0`. Until then, its releases are pre-releases, made
-when the maintainer decides. It can publish daily builds sooner, since a daily build promises nothing.
+when the maintainer decides. It can publish tip builds sooner, since a tip build promises nothing.
 
-### Daily
+### Tip
 
-A daily build is a pre-release made from the nightly run, where `dev` moved since it last passed and the run passed.
+A tip build is a pre-release of `dev`'s tip, which the nightly run makes each time it passes. The nightly run checks
+`dev` only where it moved.
 
-- **Its version is the release in development's, without its pre-release identifier, followed by `-daily.`, the
-  run's UTC date and the run's number,** as `1.3.0-daily.20261205.17` while `1.3.0-preview.2` is declared.
-- **A daily build of `1.3.0` stays below every pre-release and release of `1.3.0`,** so a consumer that pins a
-  version never takes one by accident. Pre-release identifiers of letters sort alphabetically, and every pre-release
-  sorts below its release. So `daily` sorts below `preview` and `rc`, in Semantic Versioning, npm and NuGet alike.
-  NuGet compares them without regard to case.
+- **Its version is the release in development's, without its pre-release identifier, followed by `-0.tip.`, the
+  run's UTC date and the run's number,** as `1.3.0-0.tip.20261205.17` while `1.3.0-preview.2` is declared.
+- **A tip build of `1.3.0` stays below every pre-release and release of `1.3.0`,** so a consumer that pins a version
+  never takes one by accident. Its first identifier, `0`, is a number, and an identifier of digits sorts below every
+  identifier of letters. So a tip build sorts below `alpha`, `beta`, `preview` and `rc`, and every pre-release sorts
+  below its release, in Semantic Versioning, npm and NuGet alike.
 - **A second build of the same day gets a version of its own,** sorting above the first, since identifiers of digits
   compare as numbers, as `.10` sorts above `.9`.
 - **It's published to the project's GitHub feed alone,** never to nuget.org or npm's public registry, and on npm under
-  the dist-tag `daily`, never `latest`.
-- **It's never supported:** nothing is fixed in a daily build, and the next one replaces it.
-- **A consumer pre-testing a candidate** can take the candidate's daily build in place of a feed packed by hand, as
+  the dist-tag `tip`, never `latest`.
+- **It's never supported:** nothing is fixed in a tip build, and the next one replaces it.
+- **A consumer pre-testing a candidate** can take the candidate's tip build in place of a feed packed by hand, as
   [Requests](requests.md#pre-testing-a-candidate) sets out.
 
 ### Monthly

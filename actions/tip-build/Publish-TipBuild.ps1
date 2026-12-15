@@ -3,15 +3,15 @@
 
 <#
 .SYNOPSIS
-Packs the release in development as a daily build and publishes it to the owner's GitHub feed alone.
+Packs the release in development as a tip build and publishes it to the owner's GitHub feed alone.
 
 .DESCRIPTION
-Reads the version the checked-out commit declares, and makes the daily version from it, as Get-DailyVersion does:
-X.Y.Z-daily.YYYYMMDD.N, N the run's number, below every pre-release and release of X.Y.Z. It runs the project's pack
-command with that version in DAILY_VERSION and a folder of its own in DAILY_PACKAGES, and refuses to publish where a
-package it packed carries any other version, so a daily build never publishes a real release's version. It then
+Reads the version the checked-out commit declares, and makes the tip version from it, as Get-TipVersion does:
+X.Y.Z-0.tip.YYYYMMDD.N, N the run's number, below every pre-release and release of X.Y.Z. It runs the project's pack
+command with that version in TIP_VERSION and a folder of its own in TIP_PACKAGES, and refuses to publish where a
+package it packed carries any other version, so a tip build never publishes a real release's version. It then
 pushes the NuGet packages to the owner's GitHub NuGet feed, and publishes the npm packages to GitHub's npm registry
-under the dist-tag daily, each after the packages it depends on. It never publishes to nuget.org or the public npm
+under the dist-tag tip, each after the packages it depends on. It never publishes to nuget.org or the public npm
 registry.
 
 It reports what each feed did: a package pushed or published, or one skipped, which the feed already held. It ends
@@ -24,8 +24,8 @@ The repository's owner, whose GitHub feed the build is published to.
 PowerShell that prints the package version the checked-out commit declares.
 
 .PARAMETER PackCommand
-PowerShell that packs the checked-out commit at the version $env:DAILY_VERSION holds, into the folder
-$env:DAILY_PACKAGES names.
+PowerShell that packs the checked-out commit at the version $env:TIP_VERSION holds, into the folder
+$env:TIP_PACKAGES names.
 
 .PARAMETER Token
 A token that writes the owner's packages.
@@ -40,10 +40,10 @@ Whether the npm packages are published to GitHub's npm registry.
 The build's date, the run's own by default.
 
 .PARAMETER Number
-The workflow run's number, which tells apart two daily builds of the same day.
+The workflow run's number, which tells apart two tip builds of the same day.
 
 .EXAMPLE
-./Publish-DailyBuild.ps1 -Owner <owner> -VersionCommand '(Get-Content VERSION -Raw).Trim()' -PackCommand 'dotnet pack -o $env:DAILY_PACKAGES -p:Version=$env:DAILY_VERSION' -Token $token -Number 17 -WhatIf
+./Publish-TipBuild.ps1 -Owner <owner> -VersionCommand '(Get-Content VERSION -Raw).Trim()' -PackCommand 'dotnet pack -o $env:TIP_PACKAGES -p:Version=$env:TIP_VERSION' -Token $token -Number 17 -WhatIf
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -63,15 +63,15 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 $declared = (& ([scriptblock]::Create($VersionCommand)) | Out-String).Trim()
-$version = Get-DailyVersion -Version $declared -Date $Date -Number $Number
+$version = Get-TipVersion -Version $declared -Date $Date -Number $Number
 $temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path (Get-Location).Path '.sandbox' 'tmp' }
-$directory = Join-Path $temporary "daily-$([guid]::NewGuid().ToString('N'))"
+$directory = Join-Path $temporary "tip-$([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Force -Path $directory -WhatIf:$false
-Write-Host "Packing the daily build $version, of $declared."
+Write-Host "Packing the tip build $version, of $declared."
 
 # Packing makes nothing outside its own folder, so a described run packs too, and checks what it would publish.
-$env:DAILY_VERSION = $version
-$env:DAILY_PACKAGES = $directory
+$env:TIP_VERSION = $version
+$env:TIP_PACKAGES = $directory
 $described = $WhatIfPreference
 $WhatIfPreference = $false
 
@@ -82,10 +82,10 @@ finally {
     $WhatIfPreference = $described
 }
 
-$problems = @(Test-DailyPackage -Directory $directory -Version $version)
+$problems = @(Test-TipPackage -Directory $directory -Version $version)
 
 if ($problems.Count -gt 0) {
-    throw "The daily build $version publishes only packages at its version, and nothing was published: $($problems -join '; ')."
+    throw "The tip build $version publishes only packages at its version, and nothing was published: $($problems -join '; ')."
 }
 
 $packages = @(Get-PublicationOrder -Package @(Get-PackageInventory -Directory $directory))
@@ -121,10 +121,10 @@ if ($npmPackages.Count -gt 0) {
     [System.IO.File]::WriteAllText($configuration, "//npm.pkg.github.com/:_authToken=$Token`n")
 
     foreach ($package in $npmPackages) {
-        if ($PSCmdlet.ShouldProcess($npmRegistry, "Publish $($package.Id) $($package.Version) under daily")) {
-            $output = @(npm publish $package.Path --registry $npmRegistry --tag daily --userconfig $configuration 2>&1 | ForEach-Object { "$_" })
+        if ($PSCmdlet.ShouldProcess($npmRegistry, "Publish $($package.Id) $($package.Version) under tip")) {
+            $output = @(npm publish $package.Path --registry $npmRegistry --tag tip --userconfig $configuration 2>&1 | ForEach-Object { "$_" })
 
-            # The registry refuses a version it holds, which is the one refusal a daily build skips. Its exit code is
+            # The registry refuses a version it holds, which is the one refusal a tip build skips. Its exit code is
             # cleared, since the step's shell ends with the last one.
             if (Test-DuplicatePush -Output $output) {
                 Write-Host "Skipped $($package.Id) $($package.Version): $npmRegistry already holds it"
@@ -135,7 +135,7 @@ if ($npmPackages.Count -gt 0) {
                 throw "Publishing $($package.Id) $($package.Version) to $npmRegistry failed: $($output -join "`n")"
             }
             else {
-                Write-Host "Published $($package.Id) $($package.Version) to $npmRegistry under daily"
+                Write-Host "Published $($package.Id) $($package.Version) to $npmRegistry under tip"
                 $published++
             }
         }
@@ -144,16 +144,16 @@ if ($npmPackages.Count -gt 0) {
 
 if (-not $WhatIfPreference) {
     if ($published -gt 0) {
-        Write-Host "The daily build $version published $published new $(if ($published -eq 1) { 'package' } else { 'packages' })$(if ($skipped -gt 0) { ", and skipped $skipped the feeds already held" })."
+        Write-Host "The tip build $version published $published new $(if ($published -eq 1) { 'package' } else { 'packages' })$(if ($skipped -gt 0) { ", and skipped $skipped the feeds already held" })."
     }
     elseif ($skipped -eq 1) {
-        Write-Host "The daily build $version published nothing new: the feed already held its one package."
+        Write-Host "The tip build $version published nothing new: the feed already held its one package."
     }
     elseif ($skipped -gt 1) {
-        Write-Host "The daily build $version published nothing new: the feeds already held all $skipped of its packages."
+        Write-Host "The tip build $version published nothing new: the feeds already held all $skipped of its packages."
     }
     else {
-        Write-Host "The daily build $version published nothing new: none of its packages is for a feed it publishes to."
+        Write-Host "The tip build $version published nothing new: none of its packages is for a feed it publishes to."
     }
 }
 

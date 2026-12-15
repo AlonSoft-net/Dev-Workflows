@@ -206,9 +206,8 @@ function Test-DigestFile {
     }
 }
 
-# The problems with a daily build's packages: each that doesn't carry the daily version, which a daily build never
-# publishes.
-function Test-DailyPackage {
+# The problems with a tip build's packages: each that doesn't carry the tip version, which a tip build never publishes.
+function Test-TipPackage {
     param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Version)
 
     $packages = @(Get-PackageInventory -Directory $Directory)
@@ -219,10 +218,10 @@ function Test-DailyPackage {
 
     foreach ($package in $packages) {
         if ($package.Version -cne $Version) {
-            "$($package.Id) is $($package.Version), not the daily version $Version"
+            "$($package.Id) is $($package.Version), not the tip version $Version"
         }
     }
 }
 
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
-    New-DigestFile, Test-DigestFile, Test-DailyPackage
+    New-DigestFile, Test-DigestFile, Test-TipPackage

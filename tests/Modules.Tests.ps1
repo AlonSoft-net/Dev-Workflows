@@ -1254,32 +1254,32 @@ jobs:
         if ($without['documents'] -or $without['code']) { 'without -UnnamedReachesAll, a file no part names reached a part' }
     }
 
-    'a daily build''s version follows the release in development and the run, below its every pre-release and release' = {
+    'a tip build''s version follows the release in development and the run, below its every pre-release and release' = {
         $date = [datetimeoffset]::new(2026, 12, 5, 23, 30, 0, [timespan]::FromHours(-3))
 
-        foreach ($declared in '1.3.0', '1.3.0-preview.2', '1.3.0-rc.1') {
-            $daily = Get-DailyVersion -Version $declared -Date $date -Number 17
-            if ($daily -cne '1.3.0-daily.20261206.17') { "$declared's daily build read as $daily, where the UTC date is the 6th and the run the 17th" }
+        foreach ($declared in '1.3.0', '1.3.0-alpha.1', '1.3.0-beta.2', '1.3.0-preview.2', '1.3.0-rc.1') {
+            $tip = Get-TipVersion -Version $declared -Date $date -Number 17
+            if ($tip -cne '1.3.0-0.tip.20261206.17') { "$declared's tip build read as $tip, where the UTC date is the 6th and the run the 17th" }
         }
 
-        $ascending = '1.2.9', '1.3.0-daily.20261205.9', '1.3.0-daily.20261205.10', '1.3.0-daily.20261206.1', '1.3.0-preview.1', '1.3.0-rc.1', '1.3.0'
+        $ascending = '1.2.9', '1.3.0-0.tip.20261205.9', '1.3.0-0.tip.20261205.10', '1.3.0-0.tip.20261206.1', '1.3.0-alpha.1', '1.3.0-beta.1', '1.3.0-preview.1', '1.3.0-rc.1', '1.3.0'
 
         for ($index = 0; $index -lt $ascending.Count - 1; $index++) {
             if ((Compare-Version -Left $ascending[$index] -Right $ascending[$index + 1]) -ne -1) { "$($ascending[$index]) didn't sort below $($ascending[$index + 1])" }
         }
 
-        $refused = try { $null = Get-DailyVersion -Version '1.3' -Date $date -Number 17 } catch { $_.Exception.Message }
-        if (-not $refused) { 'a daily build followed a version the version rules refuse' }
+        $refused = try { $null = Get-TipVersion -Version '1.3' -Date $date -Number 17 } catch { $_.Exception.Message }
+        if (-not $refused) { 'a tip build followed a version the version rules refuse' }
 
-        $directory = Join-Path $scratch 'daily-packages'
-        $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Core' -Version '1.3.0-daily.20261206.17'
+        $directory = Join-Path $scratch 'tip-packages'
+        $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Core' -Version '1.3.0-0.tip.20261206.17'
 
-        if (@(Test-DailyPackage -Directory $directory -Version '1.3.0-daily.20261206.17').Count -gt 0) { 'a package at the daily version was refused' }
+        if (@(Test-TipPackage -Directory $directory -Version '1.3.0-0.tip.20261206.17').Count -gt 0) { 'a package at the tip version was refused' }
 
         $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Ui' -Version '1.3.0'
-        $problems = @(Test-DailyPackage -Directory $directory -Version '1.3.0-daily.20261206.17')
+        $problems = @(Test-TipPackage -Directory $directory -Version '1.3.0-0.tip.20261206.17')
 
-        if (($problems -join '; ') -cne 'Sample.Ui is 1.3.0, not the daily version 1.3.0-daily.20261206.17') { "a package at a release's version read as: $($problems -join '; ')" }
+        if (($problems -join '; ') -cne 'Sample.Ui is 1.3.0, not the tip version 1.3.0-0.tip.20261206.17') { "a package at a release's version read as: $($problems -join '; ')" }
     }
 
     'a long-term line''s patch follows every release of its line, and nothing else does' = {

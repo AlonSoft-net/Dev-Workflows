@@ -452,7 +452,7 @@ hours between sessions.
 The nightly run is the full gate on `dev`, each check once. It runs on the project's schedule, nightly by default,
 where `dev` moved to a commit not yet checked, as [a schedule](#a-schedule-runs-where-its-branch-moved) runs.
 
-- **Where it passes, it publishes the project's [daily build](versions.md#daily),** where the project makes them.
+- **Where it passes, it publishes the project's [tip build](versions.md#tip),** where the project makes them.
 - **The [CI watcher](../README.md#the-ci-watcher) reports a nightly run that failed,** naming the jobs that failed. A
   failure that comes back on a later night joins the incident already reported.
 - **A project may also file each job that failed as an issue labeled `nightly`,** through Dev-Workflows'

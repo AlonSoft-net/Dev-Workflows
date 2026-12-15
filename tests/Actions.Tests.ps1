@@ -373,58 +373,60 @@ $cases = [ordered]@{
         if (@($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0 -or $answer.Base) { "a change to the workflow's own file reached $($answer.Parts | ConvertTo-Json -Compress)" }
     }
 
-    'a daily build publishes its own version alone, to the owner''s GitHub feed' = {
-        $directory = Join-Path $scratch 'daily-build'
-        $daily = New-TestNuGetPackage -Directory (Join-Path $directory 'daily') -Id 'Sample.Core' -Version '1.3.0-daily.20261205.17'
+    'a tip build publishes its own version alone, to the owner''s GitHub feed' = {
+        $directory = Join-Path $scratch 'tip-build'
+        $tip = New-TestNuGetPackage -Directory (Join-Path $directory 'tip') -Id 'Sample.Core' -Version '1.3.0-0.tip.20261205.17'
         $release = New-TestNuGetPackage -Directory (Join-Path $directory 'release') -Id 'Sample.Core' -Version '1.3.0'
-        $script = Join-Path $root 'actions' 'daily-build' 'Publish-DailyBuild.ps1'
+        $script = Join-Path $root 'actions' 'tip-build' 'Publish-TipBuild.ps1'
         $savedTemp = $env:RUNNER_TEMP
         $env:RUNNER_TEMP = $directory
 
         try {
-            $published = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$daily'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            $published = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$tip'' -Destination `$env:TIP_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
             $publishedCode = $LASTEXITCODE
-            $refused = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$release'' -Destination `$env:DAILY_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            $refused = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$release'' -Destination `$env:TIP_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
             $refusedCode = $LASTEXITCODE
         }
         finally {
             $env:RUNNER_TEMP = $savedTemp
         }
 
-        if ($publishedCode -ne 0) { "the daily build failed: $published" }
-        elseif ($published -notmatch 'Push Sample\.Core 1\.3\.0-daily\.20261205\.17.*https://nuget\.pkg\.github\.com/sample-org/index\.json') { "the daily build didn't describe pushing its package to the owner's feed: $published" }
-        if ($published -match 'nuget\.org|registry\.npmjs\.org') { 'the daily build named a public registry' }
-        if ($refusedCode -eq 0 -or $refused -notmatch 'Refused: The daily build 1\.3\.0-daily\.20261205\.17 publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
+        if ($publishedCode -ne 0) { "the tip build failed: $published" }
+        elseif ($published -notmatch 'Push Sample\.Core 1\.3\.0-0\.tip\.20261205\.17.*https://nuget\.pkg\.github\.com/sample-org/index\.json') { "the tip build didn't describe pushing its package to the owner's feed: $published" }
+        if ($published -match 'nuget\.org|registry\.npmjs\.org') { 'the tip build named a public registry' }
+        if ($refusedCode -eq 0 -or $refused -notmatch 'Refused: The tip build 1\.3\.0-0\.tip\.20261205\.17 publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
     }
 
-    'a daily build reports a package the feed already held as skipped, and a run that published nothing new says so' = {
-        $directory = Join-Path $scratch 'daily-held'
+    'a tip build reports a package the feed already held as skipped, and a run that published nothing new says so' = {
+        $directory = Join-Path $scratch 'tip-held'
         $packed = Join-Path $directory 'packed'
-        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Core' -Version '1.3.0-daily.20261205.17'
-        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Ui' -Version '1.3.0-daily.20261205.17'
-        $null = New-TestNpmPackage -Directory $packed -Id '@sample/web' -Version '1.3.0-daily.20261205.17'
-        $script = Join-Path $root 'actions' 'daily-build' 'Publish-DailyBuild.ps1'
+        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Core' -Version '1.3.0-0.tip.20261205.17'
+        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Ui' -Version '1.3.0-0.tip.20261205.17'
+        $null = New-TestNpmPackage -Directory $packed -Id '@sample/web' -Version '1.3.0-0.tip.20261205.17'
+        $script = Join-Path $root 'actions' 'tip-build' 'Publish-TipBuild.ps1'
 
-        # The feeds, as a PowerShell of its own reads them: each package DAILY_HELD names is held already, and a push of
-        # it answers as each feed answers a version it holds.
+        # The feeds, as a PowerShell of its own reads them: each package TIP_HELD names is held already, and a push of
+        # it answers as each feed answers a version it holds. npm refuses a package published under another dist-tag.
         $feeds = @'
 function global:dotnet {
     $global:LASTEXITCODE = 0
-    if ($env:DAILY_HELD -split ',' -ccontains [System.IO.Path]::GetFileName($args[2])) { 'warn : Response status code does not indicate success: 409 (Conflict).' } else { 'Your package was pushed.' }
+    if ($env:TIP_HELD -split ',' -ccontains [System.IO.Path]::GetFileName($args[2])) { 'warn : Response status code does not indicate success: 409 (Conflict).' } else { 'Your package was pushed.' }
 }
 function global:npm {
     $global:LASTEXITCODE = 0
-    if ($env:DAILY_HELD -split ',' -ccontains [System.IO.Path]::GetFileName($args[1])) { $global:LASTEXITCODE = 1; 'npm error 409 Conflict - PUT https://npm.pkg.github.com/@sample%2fweb - Cannot publish over existing version' } else { '+ @sample/web@1.3.0-daily.20261205.17' }
+    $tag = $args[[array]::IndexOf($args, '--tag') + 1]
+    if ($tag -cne 'tip') { $global:LASTEXITCODE = 1; "npm error dist-tag:$tag" }
+    elseif ($env:TIP_HELD -split ',' -ccontains [System.IO.Path]::GetFileName($args[1])) { $global:LASTEXITCODE = 1; 'npm error 409 Conflict - PUT https://npm.pkg.github.com/@sample%2fweb - Cannot publish over existing version' } else { '+ @sample/web@1.3.0-0.tip.20261205.17' }
 }
-'@ + "`n& '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -Path ''$packed/*'' -Destination `$env:DAILY_PACKAGES' -Token none -Npm:`$true -Date 2026-12-05T12:00:00Z -Number 17; exit `$LASTEXITCODE"
-        $saved = @{ RUNNER_TEMP = $env:RUNNER_TEMP; DAILY_HELD = $env:DAILY_HELD }
+'@ + "`n& '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -Path ''$packed/*'' -Destination `$env:TIP_PACKAGES' -Token none -Npm:`$true -Date 2026-12-05T12:00:00Z -Number 17; exit `$LASTEXITCODE"
+        $saved = @{ RUNNER_TEMP = $env:RUNNER_TEMP; TIP_HELD = $env:TIP_HELD }
         $env:RUNNER_TEMP = $directory
 
         try {
-            $env:DAILY_HELD = 'Sample.Core.1.3.0-daily.20261205.17.nupkg'
+            $env:TIP_HELD = 'Sample.Core.1.3.0-0.tip.20261205.17.nupkg'
             $some = (& $pwsh -NoProfile -NonInteractive -Command $feeds 2>&1) -join "`n"
             $someCode = $LASTEXITCODE
-            $env:DAILY_HELD = 'Sample.Core.1.3.0-daily.20261205.17.nupkg,Sample.Ui.1.3.0-daily.20261205.17.nupkg,sample-web-1.3.0-daily.20261205.17.tgz'
+            $env:TIP_HELD = 'Sample.Core.1.3.0-0.tip.20261205.17.nupkg,Sample.Ui.1.3.0-0.tip.20261205.17.nupkg,sample-web-1.3.0-0.tip.20261205.17.tgz'
             $none = (& $pwsh -NoProfile -NonInteractive -Command $feeds 2>&1) -join "`n"
             $noneCode = $LASTEXITCODE
         }
@@ -434,13 +436,14 @@ function global:npm {
             }
         }
 
-        if ($someCode -ne 0) { "a build the feed held part of failed: $some" }
-        if ($some -notmatch 'Skipped Sample\.Core 1\.3\.0-daily\.20261205\.17: https://nuget\.pkg\.github\.com/sample-org/index\.json already holds it' -or $some -match 'Pushed Sample\.Core') { "a package the feed held wasn't reported as skipped: $some" }
-        if ($some -notmatch 'Pushed Sample\.Ui 1\.3\.0-daily\.20261205\.17' -or $some -notmatch 'Published @sample/web 1\.3\.0-daily\.20261205\.17') { "a package the feed lacked wasn't reported as published: $some" }
-        if ($some -notmatch 'The daily build 1\.3\.0-daily\.20261205\.17 published 2 new packages, and skipped 1 the feeds already held') { "the build didn't say what it published: $some" }
+        if ($some -match 'dist-tag:') { "the build published to npm under another dist-tag than tip: $some" }
+        elseif ($someCode -ne 0) { "a build the feed held part of failed: $some" }
+        if ($some -notmatch 'Skipped Sample\.Core 1\.3\.0-0\.tip\.20261205\.17: https://nuget\.pkg\.github\.com/sample-org/index\.json already holds it' -or $some -match 'Pushed Sample\.Core') { "a package the feed held wasn't reported as skipped: $some" }
+        if ($some -notmatch 'Pushed Sample\.Ui 1\.3\.0-0\.tip\.20261205\.17' -or $some -notmatch 'Published @sample/web 1\.3\.0-0\.tip\.20261205\.17') { "a package the feed lacked wasn't reported as published: $some" }
+        if ($some -notmatch 'The tip build 1\.3\.0-0\.tip\.20261205\.17 published 2 new packages, and skipped 1 the feeds already held') { "the build didn't say what it published: $some" }
         if ($noneCode -ne 0) { "a build the feed held whole failed: $none" }
-        if ($none -match 'Pushed |Published @' -or $none -notmatch 'Skipped @sample/web 1\.3\.0-daily\.20261205\.17: https://npm\.pkg\.github\.com already holds it') { "a build the feed held whole reported a package as published: $none" }
-        if ($none -notmatch 'The daily build 1\.3\.0-daily\.20261205\.17 published nothing new: the feeds already held all 3 of its packages') { "a build that published nothing new didn't say so: $none" }
+        if ($none -match 'Pushed |Published @' -or $none -notmatch 'Skipped @sample/web 1\.3\.0-0\.tip\.20261205\.17: https://npm\.pkg\.github\.com already holds it') { "a build the feed held whole reported a package as published: $none" }
+        if ($none -notmatch 'The tip build 1\.3\.0-0\.tip\.20261205\.17 published nothing new: the feeds already held all 3 of its packages') { "a build that published nothing new didn't say so: $none" }
     }
 
     'the nightly run files each job that failed as an issue labeled nightly, or adds the night to the one open for it' = {

@@ -191,7 +191,7 @@ How to read the diagrams:
   [When a task ends](reporting.md#when-a-task-ends) sets out. The report gives what changed, its commits, what the
   checks said, what the review found, each decision it recorded, and what's open, each with a recommendation. The
   maintainer's answer to what's open becomes the next task.
-- **The nightly run checks `dev` where it moved,** and publishes the daily build where the project makes one, as
+- **The nightly run checks `dev` where it moved,** and publishes the tip build where the project makes one, as
   [The nightly run](verification.md#the-nightly-run) sets out.
 
 ## 4. Cutting a candidate

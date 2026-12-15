@@ -95,11 +95,11 @@ function Get-HighestVersion {
     $highest
 }
 
-# The version of a daily build of the release in development: its version without a pre-release identifier, followed
-# by -daily., the build's UTC date and the run's number, as 1.3.0-daily.20261205.17. Numeric identifiers compare as
-# numbers, so a later run of the same day sorts above an earlier one, and the build sorts below every pre-release and
-# release of that version, in Semantic Versioning, npm and NuGet alike, since daily precedes preview and rc.
-function Get-DailyVersion {
+# The version of a tip build of the release in development: its version without a pre-release identifier, followed by
+# -0.tip., the build's UTC date and the run's number, as 1.3.0-0.tip.20261205.17. Numeric identifiers compare as
+# numbers, so a later run of the same day sorts above an earlier one, and below identifiers of letters, so the build
+# sorts below every pre-release and release of that version, in Semantic Versioning, npm and NuGet alike.
+function Get-TipVersion {
     param(
         [Parameter(Mandatory)] [string] $Version,
         [Parameter(Mandatory)] [datetimeoffset] $Date,
@@ -107,10 +107,10 @@ function Get-DailyVersion {
     )
 
     if (-not (Test-VersionRule -Version $Version)) {
-        throw "$Version isn't a version by the version rules, so a daily build can't follow it."
+        throw "$Version isn't a version by the version rules, so a tip build can't follow it."
     }
 
-    "$($Version -replace '-.*$', '')-daily.$($Date.UtcDateTime.ToString('yyyyMMdd', [cultureinfo]::InvariantCulture)).$Number"
+    "$($Version -replace '-.*$', '')-0.tip.$($Date.UtcDateTime.ToString('yyyyMMdd', [cultureinfo]::InvariantCulture)).$Number"
 }
 
 # Why a version can't be a patch of its long-term line, release/X.Y, given the versions released: it's a stable
@@ -134,4 +134,4 @@ function Test-LineVersion {
 }
 
 Export-ModuleMember -Function Test-VersionRule, ConvertTo-SemanticVersion, Compare-Version, Get-HighestVersion,
-    Get-DailyVersion, Test-LineVersion
+    Get-TipVersion, Test-LineVersion
