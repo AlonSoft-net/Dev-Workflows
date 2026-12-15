@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-preview.26`
 
-*Unreleased*
+*December 15, 2026*
 
 - One table lists every trigger that starts CI and the gate each runs, in
   [When CI runs each gate](docs/verification.md#when-ci-runs-each-gate), the subsection that was "CI runs on four
