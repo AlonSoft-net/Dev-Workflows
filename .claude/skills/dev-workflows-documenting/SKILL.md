@@ -6,7 +6,7 @@ description: How to write prose that does its one job, for its reader. Each kind
 # Documenting
 
 Every piece of prose has one job, and the job decides what goes in it.
-[Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.26/docs/records.md#the-documents) sets out
+[Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.27/docs/records.md#the-documents) sets out
 the documents a project keeps and the one standard they're written to. This skill says how to write them.
 
 | Prose | Says | Never says |
