@@ -6,9 +6,24 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Every project takes `1.0.0-rc.1`
+
+*December 15, 2026, by the maintainer*
+
+- **Supersedes:** [A project not yet on `1.0.0-preview.27` takes `1.0.0-rc.1` in its
+  place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).
+- **Decided:** every project on the maintainer's machine takes `1.0.0-rc.1`, whole, those that took `1.0.0-preview.27`
+  included.
+- **Why:** every project then follows the same release, and a project on `1.0.0-preview.27` moves in one commit that
+  changes only the release it names, since `1.0.0-rc.1` carries `1.0.0-preview.27`'s rules, skills, tooling and
+  ruleset definitions unchanged.
+- **Turned down:** a project that took `1.0.0-preview.27` staying on it until it needs a later release.
+
 ## A project not yet on `1.0.0-preview.27` takes `1.0.0-rc.1` in its place
 
 *December 15, 2026, by the maintainer*
+
+*Superseded on December 15, 2026, by [Every project takes `1.0.0-rc.1`](#every-project-takes-100-rc1).*
 
 - **Supersedes:** [Every project takes `1.0.0-preview.27`](#every-project-takes-100-preview27).
 - **Decided:** once `1.0.0-rc.1` is released, a project on the maintainer's machine that has taken
