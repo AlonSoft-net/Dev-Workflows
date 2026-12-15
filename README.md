@@ -112,9 +112,10 @@ A project takes a later release when it needs something in it, in a change of it
 [Requests](docs/requests.md#taking-a-release) sets out. It takes the release whole, in that one change:
 
 - its `CLAUDE.md` names the release;
-- each link its documents give to these documents moves to the release's tag, wherever it sits, a decision in force
-  included, except one that names its release for what that release did, such as an earlier changelog entry's link to
-  the release it took, or a superseded decision's;
+- each link its documents give to these documents moves to the release's tag, except one that names its release for
+  what that release did. A link to a rule the project follows moves, in a decision in force too. A link to the release
+  the project took, or to a feature as that release had it, keeps that release, in a changelog entry or a decision in
+  force alike, and so does every link of a superseded decision;
 - the [install command](#installing-them) installs the release's project rules and skills, and records the release
   in the project's `.claude/dev-workflows.json`;
 - every action its workflows call moves to the release's commit;
