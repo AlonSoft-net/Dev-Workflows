@@ -226,12 +226,17 @@ function Get-RunSlot {
         }
 
         # A slot's holder file is read only while its lock is held, since a holder that ended without freeing it
-        # leaves the file behind.
+        # leaves the file behind. A held slot whose file can't be read, or lacks a field, has no holder named.
         $holder = $null
 
         if ($isHeld) {
             try {
-                $holder = [System.IO.File]::ReadAllText((Join-Path $Directory "slot-$number.json")) | ConvertFrom-Json
+                $file = [System.IO.File]::ReadAllText((Join-Path $Directory "slot-$number.json")) | ConvertFrom-Json
+                $holder = [pscustomobject]@{
+                    ProcessId = $file.ProcessId
+                    Directory = $file.Directory
+                    Started   = ([DateTimeOffset]$file.Started).ToLocalTime()
+                }
             }
             catch {
                 $holder = $null
@@ -243,7 +248,7 @@ function Get-RunSlot {
             Held      = $isHeld
             ProcessId = if ($holder) { $holder.ProcessId } else { $null }
             Directory = if ($holder) { $holder.Directory } else { $null }
-            Started   = if ($holder) { ([DateTimeOffset]$holder.Started).ToLocalTime() } else { $null }
+            Started   = if ($holder) { $holder.Started } else { $null }
         }
     }
 }

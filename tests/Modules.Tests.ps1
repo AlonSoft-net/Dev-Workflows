@@ -640,6 +640,25 @@ jobs:
         if (@($after | Where-Object Held).Count -ne 0) { 'a slot stayed held after the run' }
     }
 
+    'a held run slot whose holder file can''t be read, or lacks a field, is listed held with no holder named' = {
+        $slots = Join-Path $scratch 'unread-slots'
+        $null = New-Item -ItemType Directory -Path $slots
+        $lock = [System.IO.FileStream]::new((Join-Path $slots 'slot-1.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+
+        try {
+            foreach ($text in '{"ProcessId":1,"Directory":"x","Started":null}', '{"ProcessId":1,"Directory":"x","Started":"soon"}', '{"ProcessId":1,"Directory":"x"}', '{}', 'not JSON') {
+                [System.IO.File]::WriteAllText((Join-Path $slots 'slot-1.json'), $text)
+                $listed = @(try { Get-RunSlot -Directory $slots } catch { "it threw: $($_.Exception.Message)" })
+
+                if ($listed.Count -ne 3 -or $listed[0] -is [string]) { "the holder file '$text' gave: $($listed -join ' | ')" }
+                elseif (-not $listed[0].Held -or $null -ne $listed[0].ProcessId -or $null -ne $listed[0].Directory -or $null -ne $listed[0].Started) { "the holder file '$text' gave slot 1 as $($listed[0] | ConvertTo-Json -Compress)" }
+            }
+        }
+        finally {
+            $lock.Dispose()
+        }
+    }
+
     'a heavy run waits while every run slot is held, and takes the first one freed' = {
         $slots = Join-Path $scratch 'busy-slots'
         $null = New-Item -ItemType Directory -Path $slots
