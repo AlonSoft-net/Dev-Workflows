@@ -186,8 +186,8 @@ function Enter-RunSlot {
         docker compose run --rm tests
     }
     finally {
-        docker compose down
-        Exit-RunSlot $slot
+        try { docker compose down }
+        finally { Exit-RunSlot $slot }
     }
     #>
     [CmdletBinding()]
