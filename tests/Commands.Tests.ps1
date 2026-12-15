@@ -345,11 +345,13 @@ function global:Invoke-RestMethod {
             $afterMoved = & $readState
             $kept = & $sync '-Unattended'
             $afterKept = & $readState
-            # A newer release that holds the pin moves it there, and a fix given past the newest release stays.
+            # A newer release that holds the pin moves it there, an alpha that holds it doesn't, and a fix given past the
+            # newest release stays.
             $changeState = { param([scriptblock] $Change) $held = & $readState; & $Change $held; [System.IO.File]::WriteAllText($statePath, ($held | ConvertTo-Json -Depth 20)) }
             $release = 'fedcba9876543210fedcba9876543210fedcba98'
             $hotfix = '1111111111111111111111111111111111111111'
-            & $changeState { param($held) $held.tags = @{ '9.9.9' = 'c0ffee0000000000000000000000000000000000'; '9.9.10' = $release; '9.9.11-alpha.1' = 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1'; 'not-a-version' = $hotfix }; $held.ahead = @("$other...$release") }
+            $alpha = 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1'
+            & $changeState { param($held) $held.tags = @{ '9.9.9' = 'c0ffee0000000000000000000000000000000000'; '9.9.10' = $release; '9.9.11-alpha.1' = $alpha; 'not-a-version' = $hotfix }; $held.ahead = @("$other...$release", "$other...$alpha") }
             $followed = & $sync '-Unattended'
             $afterFollowed = & $readState
             $hotfixed = & $sync "-Unattended -Commit $hotfix"
@@ -448,6 +450,7 @@ function global:Invoke-RestMethod {
         # A newer release that holds the pin moves it there; a version-less tag, an alpha and an older release don't
         # count, and a fix given past the newest release stays.
         foreach ($name in 'take-sdk.yml', 'watch-ci.yml') {
+            if ((& $pinned $afterFollowed $name).Contains($alpha)) { "the run after alpha 9.9.11-alpha.1, which holds the pin, moved $name to it" }
             if ((& $pinned $afterFollowed $name) -cne [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' $name)).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $release)) { "the run after release 9.9.10 didn't pin $name to it" }
             if ((& $pinned $afterStayed $name) -cne [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' $name)).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $hotfix)) { "the run after a fix past the newest release didn't keep $name pinned to the fix" }
         }
