@@ -17,7 +17,8 @@ is cut, and reads *Unreleased* until then.
 - A decision record a project kept before `1.0.0-preview.25` keeps its entries in their form and their order. The
   entries written from then on follow the form [What outlives a session](docs/records.md#what-outlives-a-session)
   sets, in the record's order, and an entry for a decision taken before the record was kept says which of its parts
-  no record shows.
+  no record shows. Where the record's layout gives an entry no heading of its own, such as a table's row, an entry
+  carries the form's parts within that layout.
 - A version can be an alpha, `X.Y.Z-alpha.N`, or a beta, `X.Y.Z-beta.N`, which come before its previews, as
   [Stages](docs/versions.md#stages) sets out. An alpha promises nothing and is released by its tag alone:
   [`actions/release-packages`](actions/release-packages/action.yml) attaches and saves no package for it, and
