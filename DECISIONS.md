@@ -6,6 +6,18 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Every project takes `1.0.0-preview.27`
+
+*December 15, 2026, by the maintainer*
+
+- **Decided:** once `1.0.0-preview.27` is released, its notice tells every project on the maintainer's machine to take
+  it, whole, rather than asking each one.
+- **Why:** the windows that name their project and the third run slot reach a project only through its release, and
+  27 carries 26's changes with the fixes its review found after 26's release.
+- **Turned down:** each project taking it only once it needs something in it, as
+  [A consumer takes a release only when it needs it](#a-consumer-takes-a-release-only-when-it-needs-it) sets out for
+  other releases.
+
 ## A project takes a release whole
 
 *December 15, 2026, by the maintainer*
