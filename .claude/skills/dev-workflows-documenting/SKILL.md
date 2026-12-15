@@ -185,6 +185,9 @@ who consumes the project, what may or may not happen, internals the reader didn'
   that states the decision, its date and who took it, then why and what was turned down, each in a sentence or two.
   It never retells the discussion. Where the decision changed a rule or a design, the entry links the document that
   states it.
+- **A decision record kept before this form keeps its entries' form and their order,** and a new entry goes in that
+  order. Where the record gives an entry no heading, such as a table's row, the entry carries the same parts within
+  that layout.
 - **A decision that changes keeps its entry.** Under its date, a line marks it superseded, with the date and a link
   to the entry that replaces it. The replacement opens with what it supersedes, linked, and its why says why the
   earlier decision no longer holds. An entry is never edited to say something new, nor removed.

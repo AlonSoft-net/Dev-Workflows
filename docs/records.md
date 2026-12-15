@@ -22,7 +22,7 @@ each one. All but its requests are among [the documents](#the-documents) below.
 - **A decision record a project kept before this form keeps its entries in their form and their order.** The
   entries written from then on follow this form, in that record's order. Where the record's layout gives an entry no
   heading of its own, such as a table's row, an entry carries this form's parts within that layout: what was decided,
-  who decided it and when, why, what was turned down, and the review.
+  who decided it and when, why, what was turned down, and its review once there is one.
 - **A decision that changes a document changes that document too,** in the same commit.
 - **A decision about one piece of work alone needs no entry:** approving a task, granting a permission, or letting a
   release go ahead or a deployment climb a rung.
