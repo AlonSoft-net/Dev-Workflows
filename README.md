@@ -126,8 +126,8 @@ A migration an entry gives a commit of its own, such as a workflow pushed to `de
 lands before that change, while the project still pins its earlier release.
 
 From that change on, the project runs the release's candidate, release and rulesets commands from the release's
-checkout, and its rulesets move to the release's definitions, as does a step of an earlier entry's migration that
-applies rulesets, such as `1.0.0-preview.21`'s:
+checkout, and its rulesets move to the release's definitions. A step of an earlier entry's migration that applies
+rulesets, such as `1.0.0-preview.21`'s, moves the same way:
 
 - **Where its `dev-workflows.json` names `rulesets`,** the [automation sync command](#set-up-automation) applies them
   at its next run, which reads `dev-workflows.json` and `.claude/dev-workflows.json` on `dev`. Where the release

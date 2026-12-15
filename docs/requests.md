@@ -144,9 +144,9 @@ The others stay on the release they pin.
     which keeps that release.
   - **A migration the release's notes give a commit of its own** lands before the take, while the consumer still pins
     its earlier release, such as a workflow GitHub must find on `dev` before the workflow that calls it.
-  - **A setting the release changes outside the consumer's files,** such as a ruleset, moves once the take lands:
-    through the producer's automation where it holds that setting, and otherwise on the maintainer's word, before the
-    consumer's next release.
+  - **A setting the release or an earlier release's migration changes outside the consumer's files,** such as a
+    ruleset, moves once the take lands: through the producer's automation where it holds that setting, and otherwise
+    on the maintainer's word, before the consumer's next release.
 - **That commit closes the consumer's records** of the requests the release answers, naming the release.
 - **A patch of the .NET SDK a project pins is taken for it,** where the project takes its patches through the
   [SDK taker](../README.md#the-sdk-taker). It's taken in a commit of its own,
