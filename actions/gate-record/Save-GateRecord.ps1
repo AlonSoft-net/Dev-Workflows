@@ -39,6 +39,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
+# A relative path is read from the checkout, so both are resolved before the version command, which may change location.
+# .NET writes the record, and reads a relative path from the process's directory rather than PowerShell's location.
+if ($Packages) {
+    $Packages = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Packages)
+}
+
+$Path = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+
 $output = @(git rev-parse HEAD 2>&1)
 $errors = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
 
@@ -60,11 +68,6 @@ if (-not (Test-VersionRule -Version $version)) {
     throw "The version command printed '$version', which isn't a version by the version rules."
 }
 
-# .NET reads a relative path from the process's directory, so the packages' path is resolved from PowerShell's first.
-if ($Packages) {
-    $Packages = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Packages)
-}
-
 if ($Packages -and -not (Test-Path -LiteralPath $Packages -PathType Container)) {
     throw "The packages directory $Packages doesn't exist."
 }
@@ -75,8 +78,6 @@ if ($Packages -and $record['packages'].Count -eq 0) {
     throw "The packages directory $Packages holds no package."
 }
 
-# .NET reads a relative path from the process's directory, so the path is resolved from PowerShell's location first.
-$Path = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
 $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path)
 [System.IO.File]::WriteAllText($Path, ($record | ConvertTo-Json -Depth 5) + "`n")
 Write-Host "Recorded $Commit at $version, with $($record['packages'].Count) packages."

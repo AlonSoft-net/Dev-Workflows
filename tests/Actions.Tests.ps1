@@ -501,6 +501,10 @@ function global:npm {
             if (($named -join ', ') -cne ($expected -join ', ')) { "the record named the packages $($named -join ', '), not $($expected -join ', ')" }
         }
 
+        # A relative packages path is read from the checkout, even where the version command moves elsewhere.
+        $moved = & $save $commit "Set-Location ..; '1.2.0-preview.3'" (Join-Path '..' 'packages')
+        if ($LASTEXITCODE -ne 0 -or @((Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).packages).Count -ne 2) { "a relative packages path wasn't read from the checkout after the version command moved: $moved" }
+
         $unpackaged = & $save $commit '(Get-Content VERSION -Raw).Trim()' ''
         if ($LASTEXITCODE -ne 0 -or @((Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).packages).Count -ne 0) { "a project that publishes no packages wasn't recorded with none: $unpackaged" }
 
