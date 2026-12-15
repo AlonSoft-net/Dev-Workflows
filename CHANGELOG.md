@@ -18,6 +18,12 @@ is cut, and reads *Unreleased* until then.
   entries written from then on follow the form [What outlives a session](docs/records.md#what-outlives-a-session)
   sets, in the record's order, and an entry for a decision taken before the record was kept says which of its parts
   no record shows.
+- A version can be an alpha, `X.Y.Z-alpha.N`, or a beta, `X.Y.Z-beta.N`, which come before its previews, as
+  [Stages](docs/versions.md#stages) sets out. An alpha promises nothing and is released by its tag alone:
+  [`actions/release-packages`](actions/release-packages/action.yml) attaches and saves no package for it, and
+  [`actions/publish-packages`](actions/publish-packages/action.yml) refuses to publish one. A beta carries no
+  migration notes either, and is published as a preview is, under npm's `beta` dist-tag. The candidate and release
+  commands, `actions/gate-record` and the release check accept both.
 - [`Enter-RunSlot` and `Exit-RunSlot`](README.md#the-tooling) take one of the machine's run slots, once one is free,
   and free it, for a heavy run that holds its slot across steps of its own, such as a container's. They count the
   machine's slots as `Invoke-HeavyRun` does, which takes its slot through them. A project whose scripts count the

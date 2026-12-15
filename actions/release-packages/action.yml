@@ -1,7 +1,8 @@
 name: Release packages
 description: >-
   Attaches the packages a release's full-gate run built to the tag's GitHub release with their digests, or takes the
-  ones attached already, and saves them, checked against their digests, for the project's workflow to publish.
+  ones attached already, and saves them, checked against their digests, for the project's workflow to publish. An
+  alpha's release is its tag alone, so it attaches and saves no package.
 
 inputs:
   gate-run-id:

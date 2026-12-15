@@ -829,6 +829,62 @@ function global:gh {
         }
     }
 
+    'an alpha''s release attaches and saves no package and its packages are never published, and a beta''s go to npm under beta' = {
+        $directory = Join-Path $scratch 'alpha-release'
+        $saveScript = Join-Path $root 'actions' 'release-packages' 'Save-ReleasePackage.ps1'
+        $publishScript = Join-Path $root 'actions' 'publish-packages' 'Publish-ReleasePackage.ps1'
+        $global:StageCalls = [System.Collections.Generic.List[string]]::new()
+
+        # GitHub and the feeds record each call. GitHub and NuGet answer none, and npm publishes, its registry holding
+        # no version yet.
+        function global:gh { $global:StageCalls.Add("gh $($args -join ' ')"); $global:LASTEXITCODE = 1; 'the stand-in has no answer' }
+        function global:dotnet { $global:StageCalls.Add("dotnet $($args -join ' ')"); $global:LASTEXITCODE = 1 }
+        function global:npm { $global:StageCalls.Add("npm $($args -join ' ')"); $global:LASTEXITCODE = 0; 'published' }
+        function global:Invoke-RestMethod {
+            throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
+        }
+
+        $savedOutput = $env:GITHUB_OUTPUT
+        $env:GITHUB_OUTPUT = $null
+
+        try {
+            $alpha = Join-Path $directory 'alpha'
+            $said = (& $saveScript -Repository sample-org/sample -Tag v1.2.0-alpha.2 -GateRunId 41 -PackagesArtifact packages -Directory $alpha -Name Sample 6>&1 | ForEach-Object { "$_" }) -join "`n"
+
+            if ($global:StageCalls.Count -gt 0) { "the alpha's release called $($global:StageCalls -join ' | ')" }
+            if (@(Get-ChildItem -LiteralPath $alpha -File | Where-Object Name -cne 'SHA256SUMS').Count -gt 0) { 'the alpha''s release saved a package' }
+            if (@(Test-DigestFile -Directory $alpha).Count -gt 0) { "the alpha's saved directory failed its digests: $(@(Test-DigestFile -Directory $alpha) -join '; ')" }
+            if ($said -notmatch 'v1\.2\.0-alpha\.2 is an alpha, whose release is its tag alone, so no package is attached or saved') { "the alpha's release didn't say why it saved nothing: $said" }
+
+            $published = try { & $publishScript -Directory $alpha -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>$null; '' } catch { $_.Exception.Message }
+            if ($published) { "publishing the alpha's saved directory failed: $published" }
+            if ($global:StageCalls.Count -gt 0) { "publishing the alpha's saved directory called $($global:StageCalls -join ' | ')" }
+
+            # A directory that holds an alpha's package stops before any feed is called.
+            $held = Join-Path $directory 'held'
+            $null = New-TestNuGetPackage -Directory $held -Id 'Sample.Core' -Version '1.2.0-alpha.2'
+            New-DigestFile -Directory $held -Path (Join-Path $held 'SHA256SUMS')
+            $refused = try { & $publishScript -Directory $held -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key 6>$null; '' } catch { $_.Exception.Message }
+
+            if ($refused -notmatch 'An alpha is never published as a package, so Sample\.Core 1\.2\.0-alpha\.2 stays unpublished') { "an alpha's package wasn't refused: '$refused'" }
+            if ($global:StageCalls.Count -gt 0) { "an alpha's package reached the feeds: $($global:StageCalls -join ' | ')" }
+
+            # A beta's npm package is published under its stage's dist-tag.
+            $beta = Join-Path $directory 'beta'
+            $null = New-TestNpmPackage -Directory $beta -Id '@sample/web' -Version '1.2.0-beta.1'
+            New-DigestFile -Directory $beta -Path (Join-Path $beta 'SHA256SUMS')
+            $betaRefusal = try { & $publishScript -Directory $beta -Npm $true 6>$null; '' } catch { $_.Exception.Message }
+
+            if ($betaRefusal) { "publishing the beta failed: $betaRefusal" }
+            elseif (-not ($global:StageCalls -match '^npm publish .* --tag beta ')) { "the beta's npm package was published as $($global:StageCalls -join ' | ')" }
+        }
+        finally {
+            Remove-Item -Path Function:\gh, Function:\dotnet, Function:\npm, Function:\Invoke-RestMethod
+            Remove-Variable -Scope Global -Name StageCalls
+            $env:GITHUB_OUTPUT = $savedOutput
+        }
+    }
+
     'a publication that stopped after NuGet resumes and publishes the same files to npm, past what each feed holds' = {
         $directory = Join-Path $scratch 'publish-packages'
         $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Core' -Version '1.2.0-preview.3'

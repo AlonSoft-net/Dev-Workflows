@@ -9,7 +9,8 @@ Publishes a release's saved packages to a feed, in dependency order, past what t
 Reads the packages release-packages saved, checked against their digests, and publishes each after the packages of
 the release it depends on. A NuGet package is pushed to the NuGet feed named, with its symbols where the feed takes
 them, and a push the feed already holds is skipped; an npm package is published to the npm registry under the
-dist-tag of its stage, latest for a stable release and preview or rc for a pre-release, unless the registry holds it.
+dist-tag of its stage, latest for a stable release and beta, preview or rc for a pre-release, unless the registry
+holds it. An alpha's package is never published, so one stops the run before any feed is called.
 
 .PARAMETER Directory
 The directory release-packages saved the packages in.
@@ -50,6 +51,12 @@ if ($problems.Count -gt 0) {
 }
 
 $packages = @(Get-PublicationOrder -Package @(Get-PackageInventory -Directory $Directory))
+$alphas = @($packages | Where-Object { $_.Version -cmatch '-alpha\.' } | ForEach-Object { "$($_.Id) $($_.Version)" })
+
+if ($alphas.Count -gt 0) {
+    throw "An alpha is never published as a package, so $($alphas -join ', ') stays unpublished."
+}
+
 $nugetPackages = @($packages | Where-Object { $_.Ecosystem -ceq 'NuGet' })
 $npmPackages = @($packages | Where-Object { $_.Ecosystem -ceq 'npm' })
 
@@ -89,7 +96,7 @@ if ($npmPackages.Count -gt 0 -and $Npm) {
             continue
         }
 
-        $tag = if ($package.Version -cmatch '-(preview|rc)\.') { $Matches[1] } else { 'latest' }
+        $tag = if ($package.Version -cmatch '-(beta|preview|rc)\.') { $Matches[1] } else { 'latest' }
 
         if ($PSCmdlet.ShouldProcess('the npm registry', "Publish $($package.Id) $($package.Version) under $tag")) {
             $output = npm publish $package.Path --tag $tag --access public 2>&1

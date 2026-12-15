@@ -150,11 +150,11 @@ $env:GIT_CEILING_DIRECTORIES = $scratch
 [System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 $cases = [ordered]@{
     'a version the version rules allow passes, and any other fails' = {
-        foreach ($version in '1.0.0', '1.0.0-preview.1', '1.0.0-rc.10', '10.20.30', '2.0.0-preview.12') {
+        foreach ($version in '1.0.0', '1.0.0-alpha.1', '1.0.0-beta.3', '1.0.0-preview.1', '1.0.0-rc.10', '10.20.30', '2.0.0-preview.12') {
             if (-not (Test-VersionRule -Version $version)) { "$version was refused" }
         }
 
-        foreach ($version in '', '1.0', '01.0.0', 'v1.0.0', '1.0.0-beta.1', '1.0.0-preview10', '1.0.0-preview.0', '1.0.0-Preview.1', '1.0.0-preview.1+build') {
+        foreach ($version in '', '1.0', '01.0.0', 'v1.0.0', '1.0.0-gamma.1', '1.0.0-beta', '1.0.0-alpha.0', '1.0.0-Beta.1', '1.0.0-preview10', '1.0.0-preview.0', '1.0.0-Preview.1', '1.0.0-preview.1+build') {
             if (Test-VersionRule -Version $version) { "$version was allowed" }
         }
     }

@@ -10,7 +10,8 @@ The first run for a tag takes the packages the full-gate run built, attaches the
 SHA256SUMS file naming each package's digest, the digests last, and saves what the release then holds. A later run
 for the same tag saves the attached packages again; a release whose digests were never attached is attached afresh
 from the full-gate run. Every saved package is checked against its digest, and the directory is written to the
-step's outputs.
+step's outputs. An alpha's release is its tag alone, so its run attaches nothing, and saves no package beside an
+empty digests file.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -63,6 +64,19 @@ function Invoke-GitHubCli {
 }
 
 $version = $Tag -replace '^v', ''
+
+if ($version -cmatch '-alpha\.') {
+    $null = New-Item -ItemType Directory -Path $Directory -Force
+    New-DigestFile -Directory $Directory -Path (Join-Path $Directory 'SHA256SUMS')
+    Write-Host "$Tag is an alpha, whose release is its tag alone, so no package is attached or saved."
+
+    if ($env:GITHUB_OUTPUT) {
+        Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "directory=$((Resolve-Path -LiteralPath $Directory).Path)"
+    }
+
+    return
+}
+
 $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$Tag" -AllowNotFound
 $attached = $release -and @($release.assets | ForEach-Object { $_.name }) -ccontains 'SHA256SUMS'
 

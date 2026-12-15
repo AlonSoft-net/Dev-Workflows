@@ -6,11 +6,11 @@ $semanticVersionPattern = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)' +
     '(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?' +
     '(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$'
 
-# Whether a version is one the version rules allow: X.Y.Z, X.Y.Z-preview.N or X.Y.Z-rc.N.
+# Whether a version is one the version rules allow: X.Y.Z, X.Y.Z-alpha.N, X.Y.Z-beta.N, X.Y.Z-preview.N or X.Y.Z-rc.N.
 function Test-VersionRule {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Version)
 
-    $Version -cmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(preview|rc)\.[1-9]\d*)?$'
+    $Version -cmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(alpha|beta|preview|rc)\.[1-9]\d*)?$'
 }
 
 # A Semantic Versioning 2.0.0 version's parts, or nothing for text that isn't one.
