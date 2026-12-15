@@ -6,7 +6,7 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
-## A take moves every link but a record's
+## A take moves every link but one to what its release did
 
 *December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' second pre-test*
 
@@ -21,11 +21,12 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - a setting the release or an earlier release's migration changes outside the project's files, such as a ruleset,
     moves once the take lands, through the automation where it holds the setting and otherwise on the maintainer's
     word, before the project's next release.
-- **Why:** a decision in force states a rule the project follows now, so a link it gives to an earlier release would
-  pin two releases at once, while a changelog entry or a superseded decision records what happened in its release.
-  GitHub loads a workflow a job calls before the job's condition skips it, so `1.0.0-preview.19`'s workflow lands on
-  `dev` first. A ruleset is a repository setting, which no commit holds, and a project that skipped a release still
-  owes that release's ruleset step.
+- **Why:** the superseded entry's example kept an earlier decision's links at their release, which holds only for a
+  superseded decision. A decision in force states a rule the project follows now, so a link it gives to an earlier
+  release would pin two releases at once, while a changelog entry or a superseded decision records what happened in its
+  release. GitHub loads a workflow a job calls before the job's condition skips it, so `1.0.0-preview.19`'s workflow
+  lands on `dev` first. A ruleset is a repository setting, which no commit holds, and a project that skipped a release
+  still owes that release's ruleset step.
 - **Turned down:** keeping every link in a decision record at its release, as the superseded entry's example read,
   which left a decision in force pinning an earlier release; narrowing `1.0.0-preview.19`'s order to the branches
   where CI runs the caller first, which still left a commit pinning two releases; and moving a ruleset in the take's
@@ -117,8 +118,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test*
 
-*Superseded on December 15, 2026, by
-[A take moves every link but a record's](#a-take-moves-every-link-but-a-records).*
+*Superseded on December 15, 2026, by [A take moves every link but one to what its release
+did](#a-take-moves-every-link-but-one-to-what-its-release-did).*
 
 - **Decided:** three parts of a take sit outside its one commit, as
   [Taking a release](docs/requests.md#taking-a-release) sets out:
