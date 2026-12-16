@@ -32,8 +32,8 @@ on:
         type: string
         default: ''
 
-# This repository's token reads nothing, and its one write starts this workflow's run for each owner: the App's tokens
-# reach the projects, and the restore holds no token at all.
+# This repository's token holds nothing, but in the dispatch job, whose actions: write only starts this workflow's run
+# for each owner: the App's tokens reach the projects, and the restore holds no token at all.
 permissions: {}
 
 # An owner's run in progress lands what it started, so the owner's next run waits for it rather than cancelling it.

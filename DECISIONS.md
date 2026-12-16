@@ -37,7 +37,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 - **Decided:** a run of the [SDK taker](docs/development-cycle-design.md#the-sdk-taker) started without an owner, as
   its schedule starts one, reads the App's owners and dispatches the workflow once for each. Its one job that
-  dispatches holds the automation repository's token, with the one permission to dispatch its workflows. An owner's
+  dispatches holds the automation repository's token with `actions: write`, used only to dispatch. An owner's
   run reads, restores and takes for that owner alone. An owner's next run waits for the one in progress, and owners'
   runs go on side by side. `1.0.0-rc.2` carries it.
 - **Why:** a run's artifacts belong to that run, so the job that restores one owner's projects runs where no other

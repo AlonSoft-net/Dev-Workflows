@@ -725,9 +725,10 @@ fails the step. Under `bash -e`, a command that fails inside another command's a
 
 Each account the [App](#the-app) is installed on, unless its installation is suspended, takes a workflow run of its
 own. The daily run reads the App's accounts and dispatches the workflow once for each, with the account as its input,
-through the automation repository's own token, whose one permission is to start those runs. A run dispatched by hand
-states its reason, and takes the patches of the account it names, or starts a run for each account where it names
-none. An account's run takes three jobs, which pass their work on through that run's artifacts alone:
+through the automation repository's own token, with `actions: write` on that repository, used only to start those
+runs. A run dispatched by hand states its reason, and takes the patches of the account it names, or starts a run for
+each account where it names none. An account's run takes three jobs, which pass their work on through that run's
+artifacts alone:
 
 - one that reads the repositories with a token that only reads;
 - one that restores with no token;

@@ -768,7 +768,7 @@ $cases = [ordered]@{
         if (@(Select-TakerOwner -Installation @()).Count -ne 0) { 'an App with no installation gave an owner' }
     }
 
-    'the dispatch job starts a run for each owner, with the reason and the owner as its inputs, goes on past an owner whose run doesn''t start, names no owner, and runs on nothing without a token' = {
+    'the dispatch job starts a run for each owner, with the reason and the owner as its inputs, goes on past an owner whose run doesn''t start, names no owner, and runs on nothing without a token or for an empty owner' = {
         $dispatchScript = Join-Path $root 'automation' 'taker' 'Start-OwnerTake.ps1'
         $dispatch = { try { & $dispatchScript -Workflow take-sdk.yml; 'Finished' } catch { "Failed: $($_.Exception.Message)" } }
         $saved = @{}
@@ -787,6 +787,10 @@ $cases = [ordered]@{
             Set-TakeState
             $tokenless = Invoke-TestScript -Token '' -Script $dispatch
             $tokenlessCalls = $global:TakeState.Calls.Count
+            $env:TAKER_OWNERS = '["first-org",""]'
+            Set-TakeState
+            $empty = Invoke-TestScript -Script $dispatch
+            $emptyCalls = $global:TakeState.Calls.Count
         }
         finally {
             foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
@@ -800,6 +804,7 @@ $cases = [ordered]@{
         if (($run.Log -join ' ') -match 'first-org|refused-org|last-org') { "the job named an owner: $($run.Log -join ' | ')" }
         if ($single.Log -notcontains 'Started 1 run of 1 owner.' -or ($single.Log | Select-Object -Last 1) -cne 'Finished') { "one owner's dispatch printed '$($single.Log -join ' | ')'" }
         if (($tokenless.Log | Select-Object -Last 1) -notmatch '^Failed: GH_TOKEN is empty' -or $tokenlessCalls -gt 0) { "without a token, the job ran: $($tokenless.Log -join ' | ')" }
+        if (($empty.Log | Select-Object -Last 1) -notmatch '^Failed: TAKER_OWNERS holds an empty owner' -or $emptyCalls -gt 0) { "given an empty owner, the job ran: $($empty.Log -join ' | ')" }
     }
     'the taker''s workflow takes each owner''s patches in a run of its own, and only its dispatch job may write, to start those runs' = {
         $text = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'take-sdk.yml'))

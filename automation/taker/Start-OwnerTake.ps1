@@ -10,7 +10,8 @@ It dispatches the workflow file -Workflow names, in the repository GITHUB_REPOSI
 names, once for each owner in the JSON list the environment variable TAKER_OWNERS holds, through the token GH_TOKEN.
 Each run's inputs are the reason TAKER_REASON gives and the owner, so the run reads, restores and takes for that owner
 alone. It prints how many runs it started, and names no owner. It dispatches every owner even where one fails, and then
-fails, naming each owner whose run didn't start by its number in the list.
+fails, naming each owner whose run didn't start by its number in the list. It refuses a list holding an empty owner,
+whose run would start a run for each owner again, and dispatches nothing.
 
 .PARAMETER Workflow
 The workflow file dispatched, as take-sdk.yml.
@@ -35,6 +36,10 @@ foreach ($name in 'GH_TOKEN', 'GITHUB_REPOSITORY', 'GITHUB_REF_NAME', 'TAKER_OWN
 }
 
 $owners = @($env:TAKER_OWNERS | ConvertFrom-Json | ForEach-Object { "$_" })
+
+if (@($owners | Where-Object { -not $_ }).Count -gt 0) {
+    throw "TAKER_OWNERS holds an empty owner, whose run would start a run for each owner again, so no run was started."
+}
 $failed = [System.Collections.Generic.List[string]]::new()
 
 for ($index = 0; $index -lt $owners.Count; $index++) {
