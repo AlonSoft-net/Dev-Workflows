@@ -795,6 +795,10 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
   `actions/gate-record`, and `release.yml` runs the release check from the tagged commit.
 
+## Security
+
+Report a vulnerability privately, as [`SECURITY.md`](SECURITY.md) sets out.
+
 ## License
 
 Dev-Workflows is licensed under the [Apache License 2.0](LICENSE), every release from the first on.

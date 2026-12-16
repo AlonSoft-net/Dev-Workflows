@@ -9,8 +9,10 @@ is cut, and reads *Unreleased* until then.
 
 - Dev-Workflows is licensed under the [Apache License 2.0](LICENSE), and so is every earlier release, as
   [License](README.md#license) states. [`NOTICE`](NOTICE) names its copyright holder.
-- Its rules, skills, tooling and ruleset definitions are `1.0.0-rc.1`'s unchanged, so a project on `1.0.0-rc.1`
-  is covered by the license without taking this release.
+- [`SECURITY.md`](SECURITY.md) says how to report a vulnerability privately: through the repository's Security tab,
+  or by email to security@alonsoft.net.
+- This release's rules, skills, tooling and ruleset definitions are `1.0.0-rc.1`'s unchanged, so a project on
+  `1.0.0-rc.1` is covered by the license without taking this release.
 
 ## `1.0.0-rc.1`
 

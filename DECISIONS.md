@@ -6,6 +6,23 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Dev-Workflows takes vulnerability reports privately
+
+*December 16, 2026, by the maintainer*
+
+- **Decided:** [`SECURITY.md`](SECURITY.md) asks for a vulnerability to be reported privately: through the
+  repository's Security tab, with GitHub's private vulnerability reporting turned on for it, or by email to the
+  security address at the domain of the organization that publishes Dev-Workflows, which the maintainer's other
+  projects' policies give too. Until `1.0.0`, a fix ships in the next release; from `1.0.0` on, in the next
+  monthly release, backported to each long-term line still supported. Its scope names the credentials each part
+  acts with, and leaves a project's own workflows, permissions, secrets and code to the project. `1.0.0-rc.2`
+  carries the policy.
+- **Why:** Dev-Workflows' Actions run in projects' CI with the permissions their workflows grant, and its automation
+  acts on repositories through a GitHub App, so a vulnerability in them reaches every project that uses them, and
+  needs a private channel until it's fixed.
+- **Turned down:** email alone, with the repository's private vulnerability reporting left off; and the legal
+  address the `NOTICE` gives.
+
 ## Dev-Workflows is licensed under the Apache License 2.0
 
 *December 16, 2026, by the maintainer*
@@ -21,6 +38,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Turned down:** leaving it unlicensed; licensing only the releases from `1.0.0-rc.2` on; a personal address,
   at the organization's domain or at another project's; and landing it on `dev` to ship with the next release,
   which would leave the repository's front page unlicensed meanwhile.
+- **Corrected on December 16, 2026:** `1.0.0-rc.2` carries the license beside
+  [the security policy](#dev-workflows-takes-vulnerability-reports-privately), which the maintainer added to it before
+  its release.
 
 ## Every project takes `1.0.0-rc.1`
 
