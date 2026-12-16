@@ -3,6 +3,23 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 14. A change set too wide for one machine lands through an integration branch
+
+*Open: the maintainer plans the release that answers it*
+
+- **Needed:** a session working alone lands a change on `dev` once its
+  [affected set](docs/verification.md#the-affected-set) passes on the machine, and a change that reaches everything
+  has the full gate as its affected set. Where a change reaches nearly every check, its affected set holds a run slot
+  for most of an hour and finds what the full gate in CI finds.
+  - The case: a stylesheet fix to one shared component reached 124 of a project's 129 browser check classes. Its
+    affected set ran 2,252 rows in 40 minutes on one machine. CI's sharded full gate checked it, with two other change
+    sets, in 18 minutes.
+  - The rule asked for: a project names a limit on what its affected set runs on one machine. A change set past that
+    limit, or one that reaches every check, runs three things where it's made: its targeted checks, the probe that
+    proves its fix, and the fast gate. It then lands as commits on an integration branch. That branch's
+    [integration run](docs/verification.md#the-integration-run) is its broad run, and `dev` moves only once that run
+    passes.
+
 ## 13. The rulesets command finds a ruleset its `-Apply` made holding
 
 *Answered in `1.0.0-preview.22`*
