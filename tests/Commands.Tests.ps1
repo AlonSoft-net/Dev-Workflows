@@ -60,8 +60,8 @@ function Enable-TestHook {
     }
 
     $null = Invoke-TestGit -Path $Path -Arguments 'config', 'core.hooksPath', $hooks
-    # git runs the fsmonitor hook through a shell, which reads a backslash as an escape.
-    $null = Invoke-TestGit -Path $Path -Arguments 'config', 'core.fsmonitor', (Join-Path $hooks 'fsmonitor').Replace('\', '/')
+    # git runs the fsmonitor hook through a shell, which reads a backslash as an escape and a space as a break.
+    $null = Invoke-TestGit -Path $Path -Arguments 'config', 'core.fsmonitor', "'$((Join-Path $hooks 'fsmonitor').Replace('\', '/'))'"
     $ran
 }
 
