@@ -3,6 +3,22 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 15. The tooling computes a change's affected set, and the gate skips a check whose inputs are unchanged
+
+*Open: the maintainer plans the release that answers it*
+
+- **Needed:** two commands in the tooling.
+  - One maps the files a change touches, through the project references, to the test projects and test classes they
+    reach. A change inside one module's folder reaches that module's tests and the architecture tests. A change to a
+    shared starting point, such as the service registration, the host's startup or the test support code, reaches
+    every test project that uses it.
+  - One runs the fast gate's fixed checks and that affected set. It records each check's pass against a hash of what
+    the check reads, and skips a check whose inputs match a recorded pass, as [the gates](docs/verification.md#the-gates)
+    allow.
+  - The case: a project chose by hand the test classes each change reaches. Two of its integration runs failed on test
+    classes its narrow runs hadn't chosen, each found after a round trip of 15 to 20 minutes through CI. The affected
+    set would have run those classes on the machine in minutes.
+
 ## 14. A change set too wide for one machine lands through an integration branch
 
 *Open: the maintainer plans the release that answers it*
