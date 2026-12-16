@@ -40,7 +40,8 @@ function Invoke-TestGit {
     (($output | ForEach-Object { "$_" }) -join "`n").Trim()
 }
 
-# Points a clone's git at hooks that each write their name to ran-hooks.txt beside the clone, and returns that file.
+# Points a clone's git at hooks, and an fsmonitor hook, that each write their name to ran-hooks.txt beside the clone, and
+# returns that file.
 function Enable-TestHook {
     param([Parameter(Mandatory)] [string] $Path)
 
@@ -49,7 +50,7 @@ function Enable-TestHook {
     $ran = Join-Path $folder 'ran-hooks.txt'
     $null = New-Item -ItemType Directory -Force -Path $hooks
 
-    foreach ($hook in 'pre-commit', 'commit-msg', 'pre-push', 'reference-transaction') {
+    foreach ($hook in 'pre-push', 'reference-transaction', 'fsmonitor') {
         $file = Join-Path $hooks $hook
         [System.IO.File]::WriteAllText($file, "#!/bin/sh`necho $hook >> '$($ran.Replace('\', '/'))'`n")
 
@@ -59,19 +60,24 @@ function Enable-TestHook {
     }
 
     $null = Invoke-TestGit -Path $Path -Arguments 'config', 'core.hooksPath', $hooks
+    # git runs the fsmonitor hook through a shell, which reads a backslash as an escape.
+    $null = Invoke-TestGit -Path $Path -Arguments 'config', 'core.fsmonitor', (Join-Path $hooks 'fsmonitor').Replace('\', '/')
     $ran
 }
 
 # Takes the hooks Enable-TestHook gave a clone away, and returns the names of those that ran, and whether they run for
-# the clone's own git, which an update of a ref shows first.
+# the clone's own git, which an update of a ref and a read of the status show first.
 function Disable-TestHook {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Ran)
 
     $names = @(if (Test-Path -LiteralPath $Ran) { Get-Content -LiteralPath $Ran })
     Remove-Item -LiteralPath $Ran -ErrorAction Ignore
     $null = Invoke-TestGit -Path $Path -Arguments 'update-ref', 'refs/hooks/check', 'HEAD'
-    $works = Test-Path -LiteralPath $Ran
+    $null = Invoke-TestGit -Path $Path -Arguments 'status', '--porcelain'
+    $ranOwn = @(if (Test-Path -LiteralPath $Ran) { Get-Content -LiteralPath $Ran })
+    $works = $ranOwn -contains 'reference-transaction' -and $ranOwn -contains 'fsmonitor'
     $null = Invoke-TestGit -Path $Path -Arguments 'update-ref', '-d', 'refs/hooks/check'
+    $null = Invoke-TestGit -Path $Path -Arguments 'config', '--unset', 'core.fsmonitor'
     $null = Invoke-TestGit -Path $Path -Arguments 'config', '--unset', 'core.hooksPath'
     Remove-Item -LiteralPath $Ran -ErrorAction Ignore
     [pscustomobject]@{ Ran = $names; Works = $works }

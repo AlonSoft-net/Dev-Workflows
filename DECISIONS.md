@@ -50,11 +50,13 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 16, 2026, by the maintainer*
 
 - **Decided:** the candidate and release commands run each git command in the project's clone with none of the hooks
-  the clone configures, as [The candidate command](README.md#the-candidate-command) and
-  [The release command](README.md#the-release-command) set out. `1.0.0-rc.2` carries the fix.
-- **Why:** a hook the clone configures is the project's code, and
+  the clone configures, its fsmonitor hook included, as [The candidate command](README.md#the-candidate-command) and
+  [The release command](README.md#the-release-command) set out. git looks for the hooks below the command's own
+  file, where no folder can be. `1.0.0-rc.2` carries the fix.
+- **Why:** a hook the clone configures can run the project's code, and
   [the command that signs a release runs none of the candidate's code](#the-command-that-signs-a-release-runs-none-of-the-candidates-code).
-- **Turned down:** stating in the security policy that the clone's hooks run.
+- **Turned down:** stating in the security policy that the clone's hooks run; and the hooks folder `/dev/null`,
+  which Windows reads as a folder at the drive's root that any user of the machine can make.
 
 ## The affected set's rule and tooling wait for `1.1.0`
 

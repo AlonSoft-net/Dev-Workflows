@@ -53,7 +53,7 @@ Please report a case where a part does more than its documentation says, such as
 - crafted content, such as a branch or tag name, a commit message, a version or a file in a repository, running a
   command no input gives;
 - a project's code reaching a token or a secret beyond what its job holds, such as the App's private key or its tokens;
-- the candidate or the release command running any of a project's code, which they never do;
+- the candidate or the release command running any of the commit's code, or a hook the project's clone configures;
 - a ruleset definition, or the rulesets command, leaving a branch or a tag open to a change the documents say is
   refused.
 

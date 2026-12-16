@@ -391,7 +391,7 @@ pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository <owner>/
   test. Given a candidate `main` hasn't taken, and a `dev` that moved past it, the command lists what landed on `dev`
   since and moves nothing. Run again with `-Replace` and `dev`'s tip, it moves `candidate` there. The replacement runs
   its own full gate and its own round of consumers' tests.
-- **It runs none of the project's code:** its git commands run none of the hooks the clone configures.
+- **Its git commands run none of the hooks the clone configures,** its fsmonitor hook included.
 - **A session runs it only when the maintainer started the release,** since moving `candidate` is theirs to start, as
   [Permissions](docs/permissions.md) sets out.
 
@@ -414,7 +414,7 @@ pwsh -NoProfile -File <checkout>/commands/New-Release.ps1 -Repository <owner>/<r
   changelog.
 - **It runs from a checkout of a released Dev-Workflows tag,** outside the project's clone, so what's being released
   can't change what the command does. It reads the commit as text, and the gate's record as data, and runs none of
-  the commit's code, and its git commands run none of the hooks the clone configures.
+  the commit's code. Its git commands run none of the hooks the clone configures, its fsmonitor hook included.
 - **It reads the release check's settings** from the project's release workflow at that commit, so a project states
   them once.
 - **It resumes a release that stopped partway:** a signed tag the clone holds for the commit is pushed as it is, and
