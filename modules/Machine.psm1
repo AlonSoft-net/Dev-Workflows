@@ -10,6 +10,11 @@ $manifestFile = Join-Path $PSScriptRoot 'Dev-Workflows.psd1'
 # The machine's number of run slots.
 $runSlotCount = 3
 
+# The global variable that lists the run slots a runspace holds, each with the lock it holds open, so a run nested in
+# one, as a script the holder calls, runs in that slot rather than take a second one. The runspace's global scope keeps
+# it while a script imports the module again, and each runspace has its own.
+$heldSlotsVariable = 'DevWorkflowsHeldRunSlots'
+
 # Text quoted as a PowerShell string literal.
 function ConvertTo-QuotedLiteral {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
@@ -157,6 +162,37 @@ Move-Item -LiteralPath $exitPartLiteral -Destination $(ConvertTo-QuotedLiteral $
     [pscustomobject]@{ Log = $logPath; ExitPath = $exitPath; ProcessId = $process.Id }
 }
 
+# A run slots' folder in full, read from PowerShell's location, since .NET reads a relative path from the process's
+# directory.
+function Resolve-RunSlotDirectory {
+    param([Parameter(Mandatory)] [string] $Directory)
+
+    [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Directory)))
+}
+
+# The run slots this runspace holds, as its global variable lists them: each slot's folder, its number and its lock.
+function Get-HeldRunSlot {
+    $variable = Get-Variable -Name $heldSlotsVariable -Scope Global -ErrorAction Ignore
+
+    if ($variable) {
+        @($variable.Value)
+    }
+}
+
+# The number of a slot this runspace holds in a folder, through a lock it holds open. Nothing otherwise.
+function Find-HeldRunSlot {
+    param([Parameter(Mandatory)] [string] $Directory)
+
+    $comparison = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+
+    foreach ($holding in Get-HeldRunSlot) {
+        # A lock opened to read and write reads only while it's open, so a lock closed without Exit-RunSlot is skipped.
+        if ($holding.Lock.CanRead -and [string]::Equals($holding.Directory, $Directory, $comparison)) {
+            return $holding.Number
+        }
+    }
+}
+
 function Enter-RunSlot {
     <#
     .SYNOPSIS
@@ -168,6 +204,12 @@ function Enter-RunSlot {
     the holder: its process, its directory and when it took the slot. While every slot is held, the call waits, and says
     once what holds them.
 
+    A run nested in one that holds a slot in the same runspace, as a script the holder calls, runs in that slot and
+    takes no second one, and Exit-RunSlot leaves the slot held for the run it's nested in. The runspace's global
+    variable DevWorkflowsHeldRunSlots lists the slots it holds, with the lock each holds open, so a script that imports
+    the module again finds them, and a slot whose object a script drops can stay held until its process ends. A run in
+    another runspace, as a thread job's, or in a process of its own, takes a slot of its own.
+
     .PARAMETER Count
     The machine's number of run slots.
 
@@ -175,7 +217,8 @@ function Enter-RunSlot {
     The folder the machine's run slots are in.
 
     .OUTPUTS
-    The slot taken, which Exit-RunSlot frees. Its Number is the slot's number.
+    The slot taken, which Exit-RunSlot frees. Its Number is the slot's number, and Nested holds where it's the slot of
+    the run this one is nested in.
 
     .EXAMPLE
     $ErrorActionPreference = 'Stop'
@@ -197,10 +240,19 @@ function Enter-RunSlot {
         [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
     )
 
+    $Directory = Resolve-RunSlotDirectory $Directory
     $null = New-Item -ItemType Directory -Force -Path $Directory -ErrorAction Stop
 
     if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
         throw "The run slots' folder $Directory isn't a folder, so no run slot can be taken there."
+    }
+
+    $nestedIn = Find-HeldRunSlot -Directory $Directory
+
+    if ($nestedIn) {
+        Write-Host "Running in run slot $nestedIn, which the run this one is nested in holds."
+
+        return [pscustomobject]@{ Number = $nestedIn; Nested = $true; Lock = $null; HolderPath = $null }
     }
 
     $hasSaidWaiting = $false
@@ -225,9 +277,11 @@ function Enter-RunSlot {
                 throw
             }
 
+            $held = @(Get-HeldRunSlot | Where-Object { $_.Lock.CanRead }) + [pscustomobject]@{ Directory = $Directory; Number = $number; Lock = $lock }
+            Set-Variable -Name $heldSlotsVariable -Scope Global -Value $held
             Write-Host "Holding run slot $number."
 
-            return [pscustomobject]@{ Number = $number; Lock = $lock; HolderPath = $holderPath }
+            return [pscustomobject]@{ Number = $number; Nested = $false; Lock = $lock; HolderPath = $holderPath }
         }
 
         if (-not $hasSaidWaiting) {
@@ -248,6 +302,9 @@ function Exit-RunSlot {
     .SYNOPSIS
     Frees a run slot Enter-RunSlot took.
 
+    .DESCRIPTION
+    A slot of the run this one is nested in stays held, for that run to free.
+
     .PARAMETER Slot
     The slot, as Enter-RunSlot gave it.
 
@@ -256,6 +313,20 @@ function Exit-RunSlot {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory, Position = 0)] [psobject] $Slot)
+
+    # A slot an earlier release's Enter-RunSlot took carries no Nested, and is freed as one taken.
+    if ($Slot.PSObject.Properties['Nested'] -and $Slot.Nested) {
+        return
+    }
+
+    $remaining = @(Get-HeldRunSlot | Where-Object { $_.Lock.CanRead -and -not [object]::ReferenceEquals($_.Lock, $Slot.Lock) })
+
+    if ($remaining.Count -gt 0) {
+        Set-Variable -Name $heldSlotsVariable -Scope Global -Value $remaining
+    }
+    else {
+        Remove-Variable -Name $heldSlotsVariable -Scope Global -ErrorAction Ignore
+    }
 
     Remove-Item -LiteralPath $Slot.HolderPath -Force -ErrorAction SilentlyContinue
     $Slot.Lock.Dispose()
@@ -284,6 +355,8 @@ function Get-RunSlot {
         [ValidateRange(1, 64)] [int] $Count = $runSlotCount,
         [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
     )
+
+    $Directory = Resolve-RunSlotDirectory $Directory
 
     for ($number = 1; $number -le $Count; $number++) {
         $lockPath = Join-Path $Directory "slot-$number.lock"
@@ -335,7 +408,8 @@ function Invoke-HeavyRun {
     A heavy run is one that loads the machine: a gate, a whole test project, a browser suite, or anything that starts
     database servers, browsers or an emulator. Every project on the machine takes its slots in one folder, so no more
     heavy runs go at once than the machine has slots. A slot is a lock file the run holds open, which the system frees
-    however the run ends. While every slot is held, the run waits, and says once what holds them.
+    however the run ends. While every slot is held, the run waits, and says once what holds them. A heavy run nested in
+    another in the same runspace runs in the other's slot, as Enter-RunSlot sets out.
 
     The run's output is the command's, and $LASTEXITCODE is left as the command left it.
 

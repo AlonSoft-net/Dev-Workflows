@@ -55,6 +55,35 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Turned down:** waiting for `1.1.0` with requests 14 and 15; and making it the rule for every project at once,
   which a release candidate can't do.
 
+## A heavy run nested in another runs in the other's run slot
+
+*December 17, 2026, by a session*
+
+- **Decided:** `Enter-RunSlot`, and so `Invoke-HeavyRun`, runs a heavy run nested in one that holds a slot in the
+  same PowerShell runspace in that slot. The runspace's global variable `DevWorkflowsHeldRunSlots` lists each slot it
+  holds: its folder, its number and the lock it holds open. A nested run counts a holding only while that lock is
+  open. A slot whose object a script drops without `Exit-RunSlot` can stay held until its process ends, since the list
+  holds its lock. A run in another runspace, such as a thread job's, or in a process of its own takes a slot of its
+  own, as [The tooling](README.md#the-tooling) states.
+- **Why:** a session runs a project's gate through `Invoke-HeavyRun`, as the machine rules ask, and a script in it that
+  takes its own slot took a second one. One run then held two of the machine's three slots. A run holding one while
+  it waited for a second could wait forever, once every slot was held by a run waiting the same way. A global variable
+  is the runspace's own, and outlasts a script importing the module again with `-Force`, as a project's gate script
+  does. A lock the list holds open is the holding itself, so a nested run never goes on in a slot the runspace no
+  longer holds.
+- **Turned down:**
+  - an environment variable the holder sets and its child processes inherit. Every runspace of a process shares it,
+    so a thread job's holding hides the main runspace's. It also can't tell a process the outer run waits for from one
+    it runs beside or leaves running, and those would run with no slot of their own;
+  - finding the holder through the process's ancestors, which each platform reads differently, and which has the same
+    blind spot;
+  - a holding checked by the slot's lock being held and its holder file naming the holding's token. A dropped slot
+    passes it until a collection frees its lock, even while a nested run goes on in it. A holding whose lock was freed
+    passes it while another holder has the lock. Either way the nested run goes on with no slot held;
+  - a module's own variable, which a script importing the module again with `-Force` replaces;
+  - a flag in a project's check map for a check that takes its own slot, which leaves `Invoke-HeavyRun` around any
+    other such script taking two.
+
 ## The SDK taker's App bypasses the whole ruleset that asks for a pull request
 
 *December 16, 2026, by the maintainer*

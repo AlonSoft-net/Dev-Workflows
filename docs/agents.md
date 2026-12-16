@@ -96,6 +96,9 @@ so the sessions of every project share the same slots.
 - A session on a release whose rules or skills name two run slots takes only the first two, as its tooling counts
   two.
 - A run that finds every slot taken waits for one to free.
+- A heavy run nested in another in the same PowerShell, such as a script that takes its own slot run through
+  `Invoke-HeavyRun { ./build.ps1 }`, runs in the other's slot. One in a process of its own or in a thread job takes a
+  slot of its own, so a heavy run that waits on one holds two.
 - A run of a few filtered checks against warm hosts takes no slot.
 - A host kept running to serve, such as a development server, holds a slot while it starts: while it builds, starts
   its database servers and migrates. It takes the slot through `Enter-RunSlot` and frees it through `Exit-RunSlot`

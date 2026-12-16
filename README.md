@@ -275,6 +275,11 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.3/modules/Dev-Workflows.psd1
 - **The machine's run slots** are three lock files in `~/.dev-workflows/slots`, in the machine's
   [Dev-Workflows home](#the-dev-workflows-home), which every project on the machine shares. A run holds its slot's
   file open, and the system frees it however the run ends.
+- **A heavy run nested in another in the same PowerShell runspace runs in the other's slot,** as a script that takes
+  its own slot does when a session runs it through `Invoke-HeavyRun { ./build.ps1 }`. The runspace's global variable
+  `DevWorkflowsHeldRunSlots` lists the slots it holds, so a script that imports the module again finds them. A run in
+  another runspace, such as a thread job's, or in a process of its own, such as a window's, takes a slot of its own. A
+  script that takes its own slot therefore runs in the outer run's PowerShell, never in a `pwsh` of its own.
 - **A run in a window imports the module,** so the two compose, and a heavy run shows its wait for a slot in its
   window:
 

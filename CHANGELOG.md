@@ -7,6 +7,13 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- A heavy run nested in another in the same PowerShell runs in the other's run slot, as
+  [The tooling](README.md#the-tooling) states. A script that takes its own slot, run through `Invoke-HeavyRun`, then
+  holds one slot rather than two. This takes effect once the PowerShell that starts the outer run imports this
+  release's module: a run nested in one an earlier release's module started still takes a slot of its own.
+- `Enter-RunSlot` and `Get-RunSlot` read a relative folder from PowerShell's location, so `Enter-RunSlot` no longer
+  waits forever on it, and `Get-RunSlot` no longer reads its free slots as held.
+
 ## `1.0.0-rc.2`
 
 *December 16, 2026*

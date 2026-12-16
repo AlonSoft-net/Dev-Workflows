@@ -841,6 +841,181 @@ jobs:
         if ($taken -ne $PID) { "the next run didn't take slot 1: its holder read as $taken" }
     }
 
+    'a heavy run nested in another in its runspace runs in the other''s slot, past a module imported again, and one in another runspace or process takes its own' = {
+        $slots = Join-Path $scratch 'nested-slots'
+        $otherSlots = Join-Path $scratch 'nested-other-slots'
+        $ready = Join-Path $scratch 'nested-thread-ready'
+        $release = Join-Path $scratch 'nested-thread-release'
+        $quote = { param($Text) "'" + ($Text -replace "'", "''") + "'" }
+        $countHeld = { @(Get-RunSlot -Directory $slots | Where-Object Held).Count }
+        $child = "Import-Module $(& $quote $module); Invoke-HeavyRun -Directory $(& $quote $slots) { @(Get-RunSlot -Directory $(& $quote $slots) | Where-Object Held).Count } 6>`$null"
+        $heldBefore = @(Get-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -ValueOnly -ErrorAction Ignore | ForEach-Object { "$($_.Directory)|$($_.Number)" })
+        $isNested = { param($Directory) $slot = Enter-RunSlot -Directory $Directory 6>$null; $slot.Nested; Exit-RunSlot $slot }
+        $threads = [System.Collections.Generic.List[object]]::new()
+
+        try {
+            $seen = Invoke-HeavyRun -Directory $slots {
+                [ordered]@{
+                    Nested      = Invoke-HeavyRun -Directory $slots { & $countHeld } 6>$null
+                    Reimported  = & { Import-Module $module -Force; Invoke-HeavyRun -Directory $slots { & $countHeld } 6>$null }
+                    AfterThem   = & $countHeld
+                    InAProcess  = @(& $pwsh -NoProfile -NonInteractive -Command $child) -join ','
+                    PastAnother = $(
+                        $null = Invoke-HeavyRun -Directory $otherSlots { 'another folder' } 6>$null
+                        & $isNested $slots
+                    )
+                    # The process's directory holds a folder of the same name with every slot free, so a relative
+                    # folder read from there, rather than from PowerShell's location, finds another folder's slots.
+                    Relative    = $(
+                        $elsewhere = Join-Path $scratch 'nested-elsewhere'
+                        $null = New-Item -ItemType Directory -Force -Path (Join-Path $elsewhere 'nested-slots')
+                        $processDirectory = [System.Environment]::CurrentDirectory
+                        Push-Location -LiteralPath $scratch
+                        [System.Environment]::CurrentDirectory = $elsewhere
+
+                        try {
+                            [pscustomobject]@{
+                                Nested = & $isNested 'nested-slots'
+                                Held   = @(Get-RunSlot -Directory 'nested-slots' | ForEach-Object Held) -join ','
+                            }
+                        }
+                        finally {
+                            [System.Environment]::CurrentDirectory = $processDirectory
+                            Pop-Location
+                        }
+                    )
+                    TrailingSeparator = & $isNested ($slots + [System.IO.Path]::DirectorySeparatorChar)
+                    OtherCase   = if (-not $IsWindows) { $true } else { & $isNested $slots.ToUpperInvariant() }
+                    BesideThread = $(
+                        $thread = Start-ThreadJob -ArgumentList $module, $slots, $ready, $release -ScriptBlock {
+                            param($Module, $Slots, $Ready, $Release)
+                            Import-Module $Module
+                            Invoke-HeavyRun -Directory $Slots {
+                                Set-Content -LiteralPath $Ready -Value 'held'
+                                $deadline = [datetime]::UtcNow.AddMinutes(1)
+                                while (-not (Test-Path -LiteralPath $Release) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+                            } 6>$null
+                        }
+                        $threads.Add($thread)
+                        Wait-State -What 'The thread job taking its slot' -Condition { (Test-Path -LiteralPath $ready) -or $thread.State -in 'Completed', 'Failed', 'Stopped' }
+                        Invoke-HeavyRun -Directory $slots { & $countHeld } 6>$null
+                        Set-Content -LiteralPath $release -Value 'go'
+                        $null = Wait-Job -Job $thread -Timeout 60
+                    )
+                    AfterThread = Invoke-HeavyRun -Directory $slots { & $countHeld } 6>$null
+                }
+            } 6>$null
+        }
+        finally {
+            if (-not (Test-Path -LiteralPath $release)) { Set-Content -LiteralPath $release -Value 'go' }
+            foreach ($thread in $threads) { $null = Wait-Job -Job $thread -Timeout 60; Remove-Job -Job $thread -Force }
+        }
+
+        $heldAfter = @(Get-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -ValueOnly -ErrorAction Ignore | ForEach-Object { "$($_.Directory)|$($_.Number)" })
+
+        if ($seen.Nested -ne 1) { "a heavy run nested in another held $($seen.Nested) slots, where the two share one" }
+        if ($seen.Reimported -ne 1) { "a heavy run nested in another, past the module imported again, held $($seen.Reimported) slots, where the two share one" }
+        if ($seen.AfterThem -ne 1) { "once the nested runs ended, $($seen.AfterThem) slots were held, where the outer run holds its own still" }
+        if ($seen.InAProcess -cne '2') { "a heavy run in a process the outer run started read '$($seen.InAProcess)' slots held, where it takes one of its own" }
+        if ($seen.PastAnother -ne $true) { 'once a run in another folder ended inside the outer run, a nested run took a slot of its own' }
+        if ($seen.Relative.Nested -ne $true) { 'a nested run naming the folder by a relative path took a slot of its own' }
+        if ($seen.Relative.Held -cne 'True,False,False') { "Get-RunSlot, given the folder by a relative path, read the slots held as '$($seen.Relative.Held)', where only the outer run's slot 1 is held" }
+        if ($seen.TrailingSeparator -ne $true) { 'a nested run naming the folder with a trailing separator took a slot of its own' }
+        if ($seen.OtherCase -ne $true) { 'a nested run naming the folder in other letter case took a slot of its own, on Windows, whose folders ignore case' }
+        if ($seen.BesideThread -ne 2) { "with a thread job holding a slot beside the outer run, a nested run read $($seen.BesideThread) slots held, where the thread job's and the outer run's are 2" }
+        if ($seen.AfterThread -ne 1) { "once the thread job ended, a nested run read $($seen.AfterThread) slots held, where the two share one" }
+        if (& $countHeld) { 'a slot stayed held after the outer run ended' }
+        if (($heldAfter -join ',') -cne ($heldBefore -join ',')) { "the runspace's held slots read '$($heldAfter -join ',')' after the outer run, where they read '$($heldBefore -join ',')' before it" }
+    }
+
+    'Enter-RunSlot counts a holding its runspace lists only while the runspace holds its lock open, and Exit-RunSlot frees each holding apart' = {
+        $slots = Join-Path $scratch 'stale-slots'
+        $otherSlots = Join-Path $scratch 'stale-other-slots'
+        $droppedSlots = Join-Path $scratch 'stale-dropped-slots'
+        $ready = Join-Path $scratch 'stale-thread-ready'
+        $release = Join-Path $scratch 'stale-thread-release'
+        $saved = Get-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -ErrorAction Ignore
+        $thread = $null
+        $droppedLock = $null
+        $earlierLock = $null
+        $taken = [System.Collections.Generic.List[object]]::new()
+
+        try {
+            # A holding whose lock was freed without Exit-RunSlot stays listed, and another holder takes its slot.
+            $ended = Enter-RunSlot -Directory $slots 6>$null
+            $ended.Lock.Dispose()
+            $thread = Start-ThreadJob -ArgumentList $module, $slots, $ready, $release -ScriptBlock {
+                param($Module, $Slots, $Ready, $Release)
+                Import-Module $Module
+                Invoke-HeavyRun -Directory $Slots {
+                    Set-Content -LiteralPath $Ready -Value 'held'
+                    $deadline = [datetime]::UtcNow.AddMinutes(1)
+                    while (-not (Test-Path -LiteralPath $Release) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+                } 6>$null
+            }
+            Wait-State -What 'The thread job taking slot 1' -Condition { (Test-Path -LiteralPath $ready) -or $thread.State -in 'Completed', 'Failed', 'Stopped' }
+            $slot = Enter-RunSlot -Directory $slots 6>$null
+            $taken.Add($slot)
+
+            if ($slot.Nested -or $slot.Number -ne 2) { return "where the listed holding had ended and another holder had its slot, Enter-RunSlot gave $($slot | Select-Object Number, Nested | ConvertTo-Json -Compress)" }
+
+            Exit-RunSlot $slot
+            $null = $taken.Remove($slot)
+
+            # A slot whose object was dropped without Exit-RunSlot stays held past a collection, for a run nested in it.
+            # The test keeps only a weak reference to its lock, so the collection frees the lock unless the module
+            # holds it.
+            $dropped = Enter-RunSlot -Directory $droppedSlots 6>$null
+            $droppedLock = [System.WeakReference]::new($dropped.Lock)
+            $dropped = $null
+            [System.GC]::Collect()
+            [System.GC]::WaitForPendingFinalizers()
+            $nested = Enter-RunSlot -Directory $droppedSlots 6>$null
+            $taken.Add($nested)
+            [System.GC]::Collect()
+            [System.GC]::WaitForPendingFinalizers()
+            $isStillHeld = @(Get-RunSlot -Directory $droppedSlots)[0].Held
+
+            if (-not $nested.Nested) { return 'once a slot''s object was dropped and a collection ran, a run nested in it took a slot of its own' }
+            if (-not $isStillHeld) { return 'a collection freed a slot whose object was dropped, while a run nested in it went on' }
+
+            Exit-RunSlot $nested
+            $null = $taken.Remove($nested)
+
+            # Two holdings, freed in the order they were taken.
+            $first = Enter-RunSlot -Directory $otherSlots 6>$null
+            $taken.Add($first)
+            $second = Enter-RunSlot -Directory $slots 6>$null
+            $taken.Add($second)
+            Exit-RunSlot $first
+            $null = $taken.Remove($first)
+            $nested = Enter-RunSlot -Directory $slots 6>$null
+            Exit-RunSlot $nested
+
+            if (-not $nested.Nested) { return 'once the first of two holdings was freed, a run nested in the second took a slot of its own' }
+
+            Exit-RunSlot $second
+            $null = $taken.Remove($second)
+
+            # A slot an earlier release's Enter-RunSlot gave carries only its number, its lock and its holder file.
+            $lockPath = Join-Path $otherSlots 'slot-3.lock'
+            $holderPath = Join-Path $otherSlots 'slot-3.json'
+            $earlierLock = [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+            [System.IO.File]::WriteAllText($holderPath, '{"ProcessId":1,"Directory":"elsewhere","Started":"2026-12-17T00:00:00Z"}')
+            Exit-RunSlot ([pscustomobject]@{ Number = 3; Lock = $earlierLock; HolderPath = $holderPath })
+
+            if (@(Get-RunSlot -Directory $otherSlots)[2].Held -or (Test-Path -LiteralPath $holderPath)) { 'a slot an earlier release gave stayed held after Exit-RunSlot' }
+        }
+        finally {
+            foreach ($slot in $taken) { Exit-RunSlot $slot }
+            if ($droppedLock -and $droppedLock.Target) { $droppedLock.Target.Dispose() }
+            if ($earlierLock) { $earlierLock.Dispose() }
+            if (-not (Test-Path -LiteralPath $release)) { Set-Content -LiteralPath $release -Value 'go' }
+            if ($thread) { $null = Wait-Job -Job $thread -Timeout 60; Remove-Job -Job $thread -Force }
+            if ($saved) { Set-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -Value $saved.Value } else { Remove-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -ErrorAction Ignore }
+        }
+    }
+
     'an integration branch starts at dev''s tip, takes agents'' work, and lands where CI''s full workflow passed on its pushed tip' = {
         $repository = New-TestRepository -Name 'integration'
         $started = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
