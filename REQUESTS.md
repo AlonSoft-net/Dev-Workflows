@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 15. The tooling computes a change's affected set, and the gate skips a check whose inputs are unchanged
 
-*Open: the maintainer plans the release that answers it*
+*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#the-affected-sets-rule-and-tooling-wait-for-110) sets out*
 
 - **Needed:** two commands in the tooling.
   - One maps the files a change touches, through the project references, to the test projects and test classes they
@@ -21,7 +21,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 14. A change set too wide for one machine lands through an integration branch
 
-*Open: the maintainer plans the release that answers it*
+*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#the-affected-sets-rule-and-tooling-wait-for-110) sets out*
 
 - **Needed:** a session working alone lands a change on `dev` once its
   [affected set](docs/verification.md#the-affected-set) passes on the machine, and a change that reaches everything

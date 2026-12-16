@@ -6,7 +6,9 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 ## Features under way
 
-None.
+- **The affected set's rule and tooling,** planned for `1.1.0`, as
+  [the decision](../DECISIONS.md#the-affected-sets-rule-and-tooling-wait-for-110) sets out. Request 15's design waits
+  for the projects that asked to say how their gates would call its commands, and then for the maintainer's approval.
 
 ## Work outstanding
 

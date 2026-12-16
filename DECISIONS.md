@@ -6,6 +6,22 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The affected set's rule and tooling wait for `1.1.0`
+
+*December 16, 2026, by the maintainer*
+
+- **Decided:** [request 14](REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch),
+  a limit on what a change's affected set runs on one machine, and
+  [request 15](REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged),
+  tooling that computes a change's affected set and skips a check whose inputs are unchanged, are answered in
+  `1.1.0`, the first minor release after `1.0.0`. Request 15's design is drafted once the projects that asked say how
+  their gates would call its commands, and is built only once the maintainer approves it.
+- **Why:** each adds what a project may take up, which
+  [the freeze](#dev-workflows-freezes-its-rules-at-100-rc1) leaves to a minor release after `1.0.0`. Until then, each
+  project that asked keeps the stopgap it has.
+- **Turned down:** lifting the freeze so a release candidate carries them; leaving them unplanned; and drafting
+  request 15's design from the request alone, or only once `1.1.0` is planned.
+
 ## The SDK taker restores each owner's takes in one job
 
 *December 16, 2026, by the maintainer*
