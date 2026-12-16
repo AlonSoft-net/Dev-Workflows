@@ -6,6 +6,17 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The candidate and release commands run no git hook
+
+*December 16, 2026, by the maintainer*
+
+- **Decided:** the candidate and release commands run each git command in the project's clone with none of the hooks
+  the clone configures, as [The candidate command](README.md#the-candidate-command) and
+  [The release command](README.md#the-release-command) set out. `1.0.0-rc.2` carries the fix.
+- **Why:** a hook the clone configures is the project's code, and
+  [the command that signs a release runs none of the candidate's code](#the-command-that-signs-a-release-runs-none-of-the-candidates-code).
+- **Turned down:** stating in the security policy that the clone's hooks run.
+
 ## The affected set's rule and tooling wait for `1.1.0`
 
 *December 16, 2026, by the maintainer*

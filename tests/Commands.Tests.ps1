@@ -40,6 +40,43 @@ function Invoke-TestGit {
     (($output | ForEach-Object { "$_" }) -join "`n").Trim()
 }
 
+# Points a clone's git at hooks that each write their name to ran-hooks.txt beside the clone, and returns that file.
+function Enable-TestHook {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $folder = Split-Path -Parent $Path
+    $hooks = Join-Path $folder 'hooks'
+    $ran = Join-Path $folder 'ran-hooks.txt'
+    $null = New-Item -ItemType Directory -Force -Path $hooks
+
+    foreach ($hook in 'pre-commit', 'commit-msg', 'pre-push', 'reference-transaction') {
+        $file = Join-Path $hooks $hook
+        [System.IO.File]::WriteAllText($file, "#!/bin/sh`necho $hook >> '$($ran.Replace('\', '/'))'`n")
+
+        if (-not $IsWindows) {
+            & chmod +x $file
+        }
+    }
+
+    $null = Invoke-TestGit -Path $Path -Arguments 'config', 'core.hooksPath', $hooks
+    $ran
+}
+
+# Takes the hooks Enable-TestHook gave a clone away, and returns the names of those that ran, and whether they run for
+# the clone's own git, which an update of a ref shows first.
+function Disable-TestHook {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Ran)
+
+    $names = @(if (Test-Path -LiteralPath $Ran) { Get-Content -LiteralPath $Ran })
+    Remove-Item -LiteralPath $Ran -ErrorAction Ignore
+    $null = Invoke-TestGit -Path $Path -Arguments 'update-ref', 'refs/hooks/check', 'HEAD'
+    $works = Test-Path -LiteralPath $Ran
+    $null = Invoke-TestGit -Path $Path -Arguments 'update-ref', '-d', 'refs/hooks/check'
+    $null = Invoke-TestGit -Path $Path -Arguments 'config', '--unset', 'core.hooksPath'
+    Remove-Item -LiteralPath $Ran -ErrorAction Ignore
+    [pscustomobject]@{ Ran = $names; Works = $works }
+}
+
 # Makes a commit of one new file in a repository, and returns its id.
 function New-TestCommit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Name)
@@ -818,7 +855,7 @@ function global:gh {
         if ($refusedCode -eq 0 -or $refused -notmatch "doesn't follow 1\.4\.1") { "a patch its line had released already wasn't refused: $refused" }
     }
 
-    'a release takes the commit its consumers tested while dev moves on, held to the gate''s record of its packages, and refuses once candidate moved off it' = {
+    'a release takes the commit its consumers tested while dev moves on, held to the gate''s record of its packages, refuses once candidate moved off it, and runs none of the clone''s hooks' = {
         # A remote whose address names github.com, as the release command's clone check reads it: main at the project's
         # first commit, candidate at the release's commit, and dev moved past it.
         $directory = Join-Path $scratch 'release' 'github.com' 'sample-org'
@@ -894,8 +931,18 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
 
         try {
             $env:RELEASE_RECORD = & $record $digest
+            # Without the remote's branches, the command's fetch updates refs, which runs a hook the clone configures.
+            foreach ($branch in 'main', 'candidate', 'dev') {
+                $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', '-d', "refs/remotes/origin/$branch"
+            }
+
+            $ranHooks = Enable-TestHook -Path $clone
             $described = & $release
             $describedCode = $LASTEXITCODE
+            $hooks = Disable-TestHook -Path $clone -Ran $ranHooks
+
+            if (-not $hooks.Works) { "the case's hooks didn't run for the clone's own git" }
+            elseif ($hooks.Ran) { "the release command ran the clone's hooks: $($hooks.Ran -join ', ')" }
 
             if ($describedCode -ne 0) { "the tested commit's release failed: $described" }
             else {
@@ -935,7 +982,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
         }
     }
 
-    'a first candidate creates candidate at dev''s tip where the remote has none and opens no pull request, a cut one moves only to the dev tip selected, and a released one moves freely' = {
+    'a first candidate creates candidate at dev''s tip where the remote has none and opens no pull request, a cut one moves only to the dev tip selected, a released one moves freely, and none runs the clone''s hooks' = {
         # A remote whose address names github.com, as the candidate command's clone check reads it, with main and dev and
         # no candidate.
         $directory = Join-Path $scratch 'first-candidate' 'github.com' 'sample-org'
@@ -992,8 +1039,13 @@ function global:gh {
             $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
             $dev = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
 
+            $ranHooks = Enable-TestHook -Path $clone
             $moved = & $candidate '1.0.0-preview.1' ''
             $movedCode = $LASTEXITCODE
+            $hooks = Disable-TestHook -Path $clone -Ran $ranHooks
+
+            if (-not $hooks.Works) { "the case's hooks didn't run for the clone's own git" }
+            elseif ($hooks.Ran) { "the candidate command ran the clone's hooks: $($hooks.Ran -join ', ')" }
 
             if ($movedCode -ne 0) { "a first candidate failed: $moved" }
             elseif ((& $remoteCandidate) -cne $dev) { "a first candidate left the remote's candidate at '$(& $remoteCandidate)', where dev is at ${dev}: $moved" }

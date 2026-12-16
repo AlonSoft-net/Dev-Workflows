@@ -64,11 +64,12 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' 'modules' 'Dev-Workflows.psd1') -Force
 
-# Runs git in the clone and returns what it wrote and its code.
+# Runs git in the clone, with none of the clone's hooks, and returns what it wrote and its code.
 function Invoke-Git {
     param([Parameter(Mandatory)] [string[]] $Arguments)
 
-    Invoke-GitCommand -Path $Path -Arguments $Arguments
+    # git looks for each hook in a folder that can't exist, so no hook the clone configures runs.
+    Invoke-GitCommand -Path $Path -Arguments (@('-c', 'core.hooksPath=/dev/null') + $Arguments)
 }
 
 # A file as git holds it at dev's tip, or nothing where it holds none.
