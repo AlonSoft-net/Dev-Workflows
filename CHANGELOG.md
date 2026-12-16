@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-rc.2`
 
-*Unreleased*
+*December 16, 2026*
 
 - Dev-Workflows is licensed under the [Apache License 2.0](LICENSE), and so is every earlier release, as
   [License](README.md#license) states. [`NOTICE`](NOTICE) names its copyright holder.
