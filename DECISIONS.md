@@ -6,6 +6,22 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The SDK taker restores each owner's takes in one job
+
+*December 16, 2026, by the maintainer*
+
+- **Decided:** the [SDK taker](docs/development-cycle-design.md#the-sdk-taker) restores every take of one owner in
+  one job, which holds no token. A project's code that runs there runs beside the sources of the owner's other
+  projects that take a patch in the same run.
+- **Why:** a lock file that job writes reaches `dev` only through checks the job can't reach. The taker fails a take
+  whose restore moved anything but lock files `dev` holds at the same paths. `dev` moves only once the project's full
+  workflow passes on the take's integration branch, where
+  [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores every package afresh and fails where a lock file differs.
+  One project's code can therefore at worst make a take of another project of the same owner fail, which the
+  [CI watcher](README.md#the-ci-watcher) reports.
+- **Turned down:** a restore job for each repository. It adds a job that plans the takes, a restore job for each take,
+  a step that combines their lock files, and the tests of all three, against a take that fails.
+
 ## Dev-Workflows takes vulnerability reports privately
 
 *December 16, 2026, by the maintainer*
