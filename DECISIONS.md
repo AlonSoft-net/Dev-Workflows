@@ -6,6 +6,31 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The SDK taker's App bypasses the whole ruleset that asks for a pull request
+
+*December 16, 2026, by the maintainer*
+
+- **Decided:** the SDK taker's App stays a bypass actor of the whole "Pull requests" ruleset, which covers `dev`,
+  `release/*` and `main`, as [`SECURITY.md`](SECURITY.md) states. The taker writes only `dev` and its own
+  `integration/sdk-*` branches.
+- **Why:** whoever holds the App's private key can already write `dev`, so the other branches add little, and the key
+  is what's protected.
+- **Turned down:** a ruleset of its own for `dev`, which the App alone would bypass, in `2.0.0`.
+
+## A tip build packs and publishes in separate jobs from `1.1.0`
+
+*December 16, 2026, by the maintainer*
+
+- **Decided:** `1.1.0` adds a way to make a [tip build](docs/versions.md#tip) in two jobs: one that packs, holding no
+  token, and one that publishes the packages it's handed with the token. `actions/tip-build` stays beside it. Its
+  design waits for the maintainer's approval. Until then, [`SECURITY.md`](SECURITY.md) states that `tip-build` packs
+  beside the token it publishes with.
+- **Why:** on a hosted runner, code a job runs can reach every token the job holds, so only a job without the token
+  keeps it from the project's pack command and what that command runs. The second job changes how a project's
+  nightly workflow makes a tip build, an addition [the freeze](#dev-workflows-freezes-its-rules-at-100-rc1) leaves to a
+  minor release after `1.0.0`.
+- **Turned down:** leaving it as documented.
+
 ## The SDK taker takes each owner's patches in a run of its own
 
 *December 16, 2026, by the maintainer*
@@ -58,8 +83,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   whose restore moved anything but lock files `dev` holds at the same paths. `dev` moves only once the project's full
   workflow passes on the take's integration branch, where
   [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores every package afresh and fails where a lock file differs.
-  One project's code can therefore at worst make a take of another project of the same owner fail, which the
-  [CI watcher](README.md#the-ci-watcher) reports.
+  A lock file one project's code doctors therefore never reaches another project's `dev`: at worst, that project's
+  take fails, which the [CI watcher](README.md#the-ci-watcher) reports.
 - **Turned down:** a restore job for each repository. It adds a job that plans the takes, a restore job for each take,
   a step that combines their lock files, and the tests of all three, against a take that fails.
 
@@ -67,16 +92,15 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 16, 2026, by the maintainer*
 
-- **Decided:** [`SECURITY.md`](SECURITY.md) asks for a vulnerability to be reported privately: through the
-  repository's Security tab, with GitHub's private vulnerability reporting turned on for it, or by email to the
-  security address at the domain of the organization that publishes Dev-Workflows, which the maintainer's other
-  projects' policies give too. Until `1.0.0`, a fix ships in the next release; from `1.0.0` on, in the next
-  monthly release, backported to each long-term line still supported. Its scope names the credentials each part
-  acts with, and leaves a project's own workflows, permissions, secrets and code to the project. `1.0.0-rc.2`
-  carries the policy.
+- **Decided:** [`SECURITY.md`](SECURITY.md) asks for a vulnerability to be reported privately. A reporter uses the
+  repository's Security tab, with GitHub's private vulnerability reporting turned on for it, or emails the security
+  address at the domain of the organization that publishes Dev-Workflows. Until `1.0.0`, a fix ships in the next
+  release; from `1.0.0` on, in the next monthly release, backported to each long-term line still supported. Its scope
+  names the credentials each part acts with and the project's code each part runs by design, and leaves a project's
+  own workflows, permissions, secrets and code to the project. `1.0.0-rc.2` carries the policy.
 - **Why:** Dev-Workflows' Actions run in projects' CI with the permissions their workflows grant, and its automation
   acts on repositories through a GitHub App, so a vulnerability in them reaches every project that uses them, and
-  needs a private channel until it's fixed.
+  needs a private channel until it's fixed. The maintainer's other projects' policies give the same address.
 - **Turned down:** email alone, with the repository's private vulnerability reporting left off; and the legal
   address the `NOTICE` gives.
 

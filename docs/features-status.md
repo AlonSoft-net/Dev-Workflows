@@ -7,8 +7,12 @@ beside the features, and the decisions open. The [README](../README.md) states e
 ## Features under way
 
 - **The affected set's rule and tooling,** planned for `1.1.0`, as
-  [the decision](../DECISIONS.md#the-affected-sets-rule-and-tooling-wait-for-110) sets out. Request 15's design waits
-  for the projects that asked to say how their gates would call its commands, and then for the maintainer's approval.
+  [the decision](../DECISIONS.md#the-affected-sets-rule-and-tooling-wait-for-110) sets out. One design answers both
+  requests. The projects that asked have said how their gates would use it, and the design is being drafted for the
+  maintainer's approval.
+- **A tip build in two jobs,** one that packs without a token and one that publishes, planned for `1.1.0`, as
+  [the decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) sets out. Its design waits
+  for the maintainer's approval.
 
 ## Work outstanding
 
