@@ -6,6 +6,22 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Dev-Workflows is licensed under the Apache License 2.0
+
+*December 16, 2026, by the maintainer*
+
+- **Decided:** Dev-Workflows is licensed under the [Apache License 2.0](LICENSE), with the license's text
+  unchanged, and every earlier release is available under it too, as [License](README.md#license) states.
+  [`NOTICE`](NOTICE) names the copyright holder, with the legal address at the domain of the organization that
+  publishes Dev-Workflows as the contact. `1.0.0-rc.2` carries the license alone, and a project needn't take it to
+  be covered.
+- **Why:** the repository is public, and without a license nobody else may use what it publishes; the
+  maintainer's other public projects are licensed the same way. A role address can be redirected, where a
+  personal one, once copied into every redistributed `NOTICE`, can't be taken back.
+- **Turned down:** leaving it unlicensed; licensing only the releases from `1.0.0-rc.2` on; a personal address,
+  at the organization's domain or at another project's; and landing it on `dev` to ship with the next release,
+  which would leave the repository's front page unlicensed meanwhile.
+
 ## Every project takes `1.0.0-rc.1`
 
 *December 15, 2026, by the maintainer*

@@ -794,3 +794,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   from `dev`'s tip on the remote. A commit whose gate fails records no pass, so the commit after it runs every part.
 - **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
   `actions/gate-record`, and `release.yml` runs the release check from the tagged commit.
+
+## License
+
+Dev-Workflows is licensed under the [Apache License 2.0](LICENSE), every release from the first on.
+[`NOTICE`](NOTICE) names its copyright holder.
