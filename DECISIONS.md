@@ -6,6 +6,20 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The SDK taker takes each owner's patches in a run of its own
+
+*December 16, 2026, by the maintainer*
+
+- **Decided:** a run of the [SDK taker](docs/development-cycle-design.md#the-sdk-taker) started without an owner, as
+  its schedule starts one, reads the App's owners and dispatches the workflow once for each. Its one job that
+  dispatches holds the automation repository's token, with the one permission to dispatch its workflows. An owner's
+  run reads, restores and takes for that owner alone. An owner's next run waits for the one in progress, and owners'
+  runs go on side by side. `1.0.0-rc.2` carries it.
+- **Why:** a run's artifacts belong to that run, so the job that restores one owner's projects runs where no other
+  owner's sources are kept.
+- **Turned down:** one run with a job for each owner; and a workflow for each owner, written by the automation sync
+  command.
+
 ## The candidate and release commands run no git hook
 
 *December 16, 2026, by the maintainer*

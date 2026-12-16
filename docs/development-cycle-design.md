@@ -129,6 +129,8 @@ its work needs:
   branch. The project's full workflow runs there, and `dev` fast-forwards to the commit once that run passes.
 - **The job that restores holds no secret, and the job that writes runs no project code.** The restore with the new
   SDK runs in a job of its own. Its lock files pass as an artifact to the job that holds the token.
+- **Each owner's take runs in a workflow run of its own.** A run started without an owner reads the App's owners and
+  dispatches one run for each. A run's artifacts belong to that run, so an owner's run holds no other owner's sources.
 - **A project provides, once, what [The SDK taker](../README.md#the-sdk-taker) lists.**
 
 ### The CI watcher
