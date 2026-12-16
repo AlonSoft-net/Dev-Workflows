@@ -13,6 +13,8 @@ is cut, and reads *Unreleased* until then.
   or by email to security@alonsoft.net.
 - The [candidate command](README.md#the-candidate-command) and the [release command](README.md#the-release-command)
   run none of the git hooks the project's clone configures, so neither runs any of the project's code.
+- The [SDK taker](README.md#the-sdk-taker) takes each account's patches in a workflow run of its own, which its daily
+  run dispatches for each account the App is installed on.
 - This release's rules, skills and ruleset definitions are `1.0.0-rc.1`'s unchanged, and its tooling changes only by
   the fixes above. A project on `1.0.0-rc.1` is covered by the license without taking this release.
 

@@ -149,6 +149,14 @@ function global:gh {
             $state.Branches.Remove($Matches['branch'])
             return ''
         }
+        '^POST repos/sample-org/automation/actions/workflows/take-sdk\.yml/dispatches$' {
+            if ($body['inputs']['owner'] -ceq 'refused-org') {
+                $global:LASTEXITCODE = 1
+                return 'gh: Workflow does not have ''workflow_dispatch'' trigger (HTTP 422)'
+            }
+
+            return ''
+        }
         default {
             $global:LASTEXITCODE = 1
             return "gh: the stand-in has no answer for $method $path (HTTP 500)"
@@ -760,6 +768,61 @@ $cases = [ordered]@{
         if (@(Select-TakerOwner -Installation @()).Count -ne 0) { 'an App with no installation gave an owner' }
     }
 
+    'the dispatch job starts a run for each owner, with the reason and the owner as its inputs, goes on past an owner whose run doesn''t start, names no owner, and runs on nothing without a token' = {
+        $dispatchScript = Join-Path $root 'automation' 'taker' 'Start-OwnerTake.ps1'
+        $dispatch = { try { & $dispatchScript -Workflow take-sdk.yml; 'Finished' } catch { "Failed: $($_.Exception.Message)" } }
+        $saved = @{}
+        foreach ($name in 'GITHUB_REF_NAME', 'TAKER_OWNERS', 'TAKER_REASON') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+
+        try {
+            $env:GITHUB_REF_NAME = 'main'
+            $env:TAKER_REASON = 'The daily take of SDK patches'
+            $env:TAKER_OWNERS = '["first-org","refused-org","last-org"]'
+            Set-TakeState
+            $run = Invoke-TestScript -Script $dispatch
+            $dispatched = @($global:TakeState.Calls)
+            $env:TAKER_OWNERS = '["only-org"]'
+            Set-TakeState
+            $single = Invoke-TestScript -Script $dispatch
+            Set-TakeState
+            $tokenless = Invoke-TestScript -Token '' -Script $dispatch
+            $tokenlessCalls = $global:TakeState.Calls.Count
+        }
+        finally {
+            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+        }
+
+        $owners = @($dispatched | ForEach-Object { $_.Body['inputs']['owner'] })
+        if (($owners -join ',') -cne 'first-org,refused-org,last-org') { "the runs were dispatched for '$($owners -join ',')'" }
+        if (@($dispatched | Where-Object { $_.Method -cne 'POST' -or $_.Path -cne 'repos/sample-org/automation/actions/workflows/take-sdk.yml/dispatches' -or $_.Body['ref'] -cne 'main' -or $_.Body['inputs']['reason'] -cne 'The daily take of SDK patches' }).Count -gt 0) { "a dispatch wasn't of take-sdk.yml at main with the run's reason: $($dispatched | ConvertTo-Json -Depth 5 -Compress)" }
+        if ($run.Log -notcontains 'Started 2 runs of 3 owners.') { "the job printed '$($run.Log -join ' | ')'" }
+        if (($run.Log | Select-Object -Last 1) -notmatch '^Failed: The run of 1 of 3 owners didn''t start: owner 2: ') { "an owner whose run didn't start wasn't failed by its number: $($run.Log -join ' | ')" }
+        if (($run.Log -join ' ') -match 'first-org|refused-org|last-org') { "the job named an owner: $($run.Log -join ' | ')" }
+        if ($single.Log -notcontains 'Started 1 run of 1 owner.' -or ($single.Log | Select-Object -Last 1) -cne 'Finished') { "one owner's dispatch printed '$($single.Log -join ' | ')'" }
+        if (($tokenless.Log | Select-Object -Last 1) -notmatch '^Failed: GH_TOKEN is empty' -or $tokenlessCalls -gt 0) { "without a token, the job ran: $($tokenless.Log -join ' | ')" }
+    }
+    'the taker''s workflow takes each owner''s patches in a run of its own, and only its dispatch job may write, to start those runs' = {
+        $text = [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'take-sdk.yml'))
+        $jobs = [ordered]@{}
+
+        foreach ($match in [regex]::Matches($text.Substring($text.IndexOf("`njobs:`n")), '(?ms)^  (?<name>[a-z-]+):\n(?<body>.*?)(?=^  [a-z-]+:\n|\z)')) {
+            $jobs[$match.Groups['name'].Value] = $match.Groups['body'].Value
+        }
+
+        if (($jobs.Keys -join ',') -cne 'owners,dispatch,read,restore,take') { "the jobs are '$($jobs.Keys -join ',')'" }
+        if ($text -match 'matrix') { 'a job runs a matrix, which keeps several owners'' work in one run' }
+        if ($text -notmatch '(?m)^permissions: \{\}$') { 'the workflow''s token doesn''t default to reading nothing' }
+        if ([regex]::Matches($text, '(?m)^\s+permissions:').Count -ne 1 -or $jobs['dispatch'] -notmatch '(?m)^    permissions:\n      actions: write\n    steps:') { 'a job other than the dispatch job asks for permissions, or the dispatch job asks for more than to start runs' }
+        if ($jobs['owners'] -notmatch '(?m)^    if: \$\{\{ !inputs\.owner && ') { 'the owners job runs in an owner''s run' }
+        if ($jobs['dispatch'] -notmatch '(?m)^    needs: owners$') { 'the dispatch job doesn''t take the owners job''s list' }
+
+        foreach ($name in 'read', 'restore', 'take') {
+            if ($jobs[$name] -notmatch '(?m)^    if: \$\{\{ (!cancelled\(\) && )?inputs\.owner && ') { "the $name job runs in a run started without an owner" }
+            if ($jobs[$name] -match 'needs\.owners|matrix\.') { "the $name job takes its owner from elsewhere than the run's input" }
+        }
+
+        if ($text -notmatch '(?m)^  group: \$\{\{ github\.workflow \}\}-\$\{\{ inputs\.owner \|\| ''owners'' \}\}$') { 'the runs don''t wait for each other by owner' }
+    }
     'the owners job writes the App''s owners as a JSON list, reading every page of its installations, and runs on nothing without its key' = {
         $ownerScript = Join-Path $root 'automation' 'taker' 'Get-TakerOwner.ps1'
         $rsa = [System.Security.Cryptography.RSA]::Create(2048)

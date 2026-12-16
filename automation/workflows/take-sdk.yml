@@ -1,5 +1,5 @@
 name: Take SDK patches
-run-name: ${{ inputs.reason }}
+run-name: ${{ inputs.owner && format('{0} ({1})', inputs.reason, inputs.owner) || inputs.reason }}
 
 # Once a day, as GitHub fires its schedule, takes each new patch of the .NET SDK a project pins into the project's dev,
 # through an integration run, in each repository the App is installed in whose dev-workflows.json on dev enables
@@ -8,7 +8,9 @@ run-name: ${{ inputs.reason }}
 # moves. Its answer changes without a commit here, so it runs on its schedule whether or not this repository moved. It
 # runs once the App is set up.
 #
-# Each owner the App is installed on takes three jobs, which hand their work on through the run's artifacts:
+# Each owner the App is installed on takes a run of its own, so a run's artifacts hold one owner's sources. A run started
+# without an owner, as the schedule starts one, reads the App's owners and dispatches this workflow once for each, with
+# the owner as its input. An owner's run takes three jobs, which hand their work on through the run's artifacts:
 # - Read, with a token that reads the owner's repositories, exports dev's tip of each repository whose take needs a new
 #   commit;
 # - Restore, with no token and no secret, restores each of them with the SDK it takes, running the project's own code,
@@ -24,25 +26,32 @@ on:
         description: Why the run is dispatched, which names the run
         required: true
         type: string
+      owner:
+        description: The account whose patches the run takes; empty starts a run for each account the App is installed on
+        required: false
+        type: string
+        default: ''
 
-# This repository's token reads nothing: the App's tokens reach the projects, and the restore holds no token at all.
+# This repository's token reads nothing, and its one write starts this workflow's run for each owner: the App's tokens
+# reach the projects, and the restore holds no token at all.
 permissions: {}
 
-# A run in progress lands what it started, so the next waits for it rather than cancelling it.
+# An owner's run in progress lands what it started, so the owner's next run waits for it rather than cancelling it.
+# Owners' runs go on side by side.
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ inputs.owner || 'owners' }}
   cancel-in-progress: false
 
 # The Dev-Workflows commit whose taker scripts run.
 env:
   DEV_WORKFLOWS_COMMIT: PINNED_DEV_WORKFLOWS_COMMIT
 
-# Each action is pinned to the commit of the release named in its comment. An owner's job that fails leaves the other
-# owners' jobs running, and its later jobs fail where the artifact they take wasn't kept.
+# Each action is pinned to the commit of the release named in its comment. An owner's job that fails leaves its later
+# jobs to fail where the artifact they take wasn't kept.
 jobs:
   owners:
     name: Owners
-    if: vars.APP_CLIENT_ID != ''
+    if: ${{ !inputs.owner && vars.APP_CLIENT_ID != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -63,16 +72,35 @@ jobs:
           TAKER_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
         run: ./dev-workflows/automation/taker/Get-TakerOwner.ps1
 
-  read:
-    name: Read
+  dispatch:
+    name: Dispatch
     needs: owners
     if: needs.owners.outputs.owners != '[]'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AlonSoft-net/Dev-Workflows
+          ref: ${{ env.DEV_WORKFLOWS_COMMIT }}
+          path: dev-workflows
+          persist-credentials: false
+
+      - name: Start a run for each owner
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAKER_OWNERS: ${{ needs.owners.outputs.owners }}
+          TAKER_REASON: ${{ inputs.reason || 'The daily take of SDK patches' }}
+        run: ./dev-workflows/automation/taker/Start-OwnerTake.ps1 -Workflow take-sdk.yml
+
+  read:
+    name: Read
+    if: ${{ inputs.owner && vars.APP_CLIENT_ID != '' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        owner: ${{ fromJSON(needs.owners.outputs.owners) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,14 +115,14 @@ jobs:
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          owner: ${{ matrix.owner }}
+          owner: ${{ inputs.owner }}
           permission-contents: read
 
       - name: Export the sources to restore
         shell: pwsh
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          TAKER_OWNER: ${{ matrix.owner }}
+          TAKER_OWNER: ${{ inputs.owner }}
           TAKER_APP: ${{ steps.token.outputs.app-slug }}
         run: >-
           ./dev-workflows/automation/taker/Export-SdkSource.ps1 -Owner $env:TAKER_OWNER -AppSlug $env:TAKER_APP
@@ -104,7 +132,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sdk-sources-${{ matrix.owner }}
+          name: sdk-sources-${{ inputs.owner }}
           path: ${{ runner.temp }}/sources
           retention-days: 1
           if-no-files-found: error
@@ -112,14 +140,10 @@ jobs:
   # The restore runs each project's own code, so its job holds no token and no secret.
   restore:
     name: Restore
-    needs: [owners, read]
-    if: ${{ !cancelled() && needs.owners.result == 'success' && needs.owners.outputs.owners != '[]' }}
+    needs: read
+    if: ${{ !cancelled() && inputs.owner && vars.APP_CLIENT_ID != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        owner: ${{ fromJSON(needs.owners.outputs.owners) }}
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
@@ -133,7 +157,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sdk-sources-${{ matrix.owner }}
+          name: sdk-sources-${{ inputs.owner }}
           path: ${{ runner.temp }}/sources
 
       - name: Read the SDKs the takes move to
@@ -163,7 +187,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sdk-locks-${{ matrix.owner }}
+          name: sdk-locks-${{ inputs.owner }}
           path: ${{ runner.temp }}/locks
           include-hidden-files: true
           retention-days: 1
@@ -171,14 +195,10 @@ jobs:
 
   take:
     name: Take
-    needs: [owners, restore]
-    if: ${{ !cancelled() && needs.owners.result == 'success' && needs.owners.outputs.owners != '[]' }}
+    needs: restore
+    if: ${{ !cancelled() && inputs.owner && vars.APP_CLIENT_ID != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        owner: ${{ fromJSON(needs.owners.outputs.owners) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -189,7 +209,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sdk-locks-${{ matrix.owner }}
+          name: sdk-locks-${{ inputs.owner }}
           path: ${{ runner.temp }}/locks
 
       - name: Write to the owner's repositories
@@ -198,7 +218,7 @@ jobs:
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          owner: ${{ matrix.owner }}
+          owner: ${{ inputs.owner }}
           permission-actions: read
           permission-contents: write
 
@@ -206,7 +226,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          TAKER_OWNER: ${{ matrix.owner }}
+          TAKER_OWNER: ${{ inputs.owner }}
           TAKER_APP: ${{ steps.token.outputs.app-slug }}
         run: >-
           ./dev-workflows/automation/taker/Take-Sdk.ps1 -Owner $env:TAKER_OWNER -AppSlug $env:TAKER_APP
