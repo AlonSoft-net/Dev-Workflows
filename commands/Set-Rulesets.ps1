@@ -50,10 +50,10 @@ Switches the default branch to main where the repository has one, before the rul
 differs.
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.2/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.3/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate
 
 .EXAMPLE
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.2/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -Apply -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.3/commands/Set-Rulesets.ps1 -Repository <owner>/<repository> -GateCheck Gate -Apply -WhatIf
 #>
 
 [CmdletBinding(SupportsShouldProcess)]

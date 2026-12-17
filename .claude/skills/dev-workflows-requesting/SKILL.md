@@ -5,7 +5,7 @@ description: How one project asks another for a change and takes the release tha
 
 # Requesting
 
-[Requests](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.2/docs/requests.md) sets out the rules:
+[Requests](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.3/docs/requests.md) sets out the rules:
 filing a request, pre-testing a candidate, release notes and taking a release. This skill says how. The project that
 asks is the consumer, and the project that makes the change is the producer.
 
@@ -79,7 +79,7 @@ Before the producer releases a candidate, each known consumer that uses what it 
        publish, and a cached copy would stand in for the published one afterwards.
      - The consumer runs its fast gate and walks the screens the change touches.
    - **A tip build** stands in for a packed candidate where the producer publishes
-     [tip builds](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.2/docs/versions.md#tip): its
+     [tip builds](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.3/docs/versions.md#tip): its
      nightly run builds the candidate's commit, and the consumer takes that build from the producer's GitHub feed.
    - **A GitHub Action or a reusable workflow,** in a commit on a branch of its own, with the candidate's commit
      pinned in place of the release's:
