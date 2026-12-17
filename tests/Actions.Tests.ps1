@@ -386,6 +386,10 @@ $cases = [ordered]@{
             $publishedCode = $LASTEXITCODE
             $refused = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$release'' -Destination `$env:TIP_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
             $refusedCode = $LASTEXITCODE
+            # The version and pack commands run in a PowerShell of their own, without the variable that carries the token,
+            # so one that exits leaves the build to go on.
+            $exited = (& $pwsh -NoProfile -NonInteractive -Command "`$env:TIP_TOKEN = 'secret'; try { & '$script' -Owner sample-org -VersionCommand 'if (`$env:TIP_TOKEN) { exit 5 }; ''1.3.0-preview.2''; exit 0' -PackCommand 'if (`$env:TIP_TOKEN) { exit 5 }; Copy-Item -LiteralPath ''$tip'' -Destination `$env:TIP_PACKAGES; exit 0' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            $exitedCode = $LASTEXITCODE
         }
         finally {
             $env:RUNNER_TEMP = $savedTemp
@@ -394,6 +398,7 @@ $cases = [ordered]@{
         if ($publishedCode -ne 0) { "the tip build failed: $published" }
         elseif ($published -notmatch 'Push Sample\.Core 1\.3\.0-0\.tip\.20261205\.17.*https://nuget\.pkg\.github\.com/sample-org/index\.json') { "the tip build didn't describe pushing its package to the owner's feed: $published" }
         if ($published -match 'nuget\.org|registry\.npmjs\.org') { 'the tip build named a public registry' }
+        if ($exitedCode -ne 0 -or $exited -notmatch 'Push Sample\.Core 1\.3\.0-0\.tip\.20261205\.17') { "a version command and a pack command that exit, without the token, ended the tip build: $exited" }
         if ($refusedCode -eq 0 -or $refused -notmatch 'Refused: The tip build 1\.3\.0-0\.tip\.20261205\.17 publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
     }
 
@@ -505,6 +510,11 @@ function global:npm {
         $moved = & $save $commit "Set-Location ..; '1.2.0-preview.3'" (Join-Path '..' 'packages')
         if ($LASTEXITCODE -ne 0 -or @((Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).packages).Count -ne 2) { "a relative packages path wasn't read from the checkout after the version command moved: $moved" }
 
+        # The version command runs in a PowerShell of its own, so one that exits leaves the record to be written.
+        Remove-Item -LiteralPath $path -Force
+        $exited = & $save $commit "'1.2.0-preview.3'; exit 0" $packages
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { "a version command that exits ended the record: $exited" }
+
         $unpackaged = & $save $commit '(Get-Content VERSION -Raw).Trim()' ''
         if ($LASTEXITCODE -ne 0 -or @((Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).packages).Count -ne 0) { "a project that publishes no packages wasn't recorded with none: $unpackaged" }
 
@@ -522,6 +532,7 @@ function global:npm {
         $refusals = [ordered]@{
             'another commit'      = @(& $save $repository.First '(Get-Content VERSION -Raw).Trim()' $packages), "Refused: The workflow checked out $commit in $clone; the record is of the commit the run checked, $($repository.First)."
             'a version that isn''t one' = @(& $save $commit "'next'" $packages), "Refused: The version command printed 'next', which isn't a version by the version rules."
+            'a version command that fails' = @(& $save $commit 'exit 3' $packages), 'Refused: The version command exited with 3.'
             'a missing directory' = @(& $save $commit '(Get-Content VERSION -Raw).Trim()' (Join-Path $repository.Directory 'absent')), "Refused: The packages directory $(Join-Path $repository.Directory 'absent') doesn't exist."
             'an empty directory'  = @(& $save $commit '(Get-Content VERSION -Raw).Trim()' $empty), "Refused: The packages directory $empty holds no package."
         }
@@ -677,10 +688,11 @@ function global:gh {
         # isn't.
         $elsewhere = Join-Path $repository.Directory 'elsewhere'
         $null = New-Item -ItemType Directory -Path $elsewhere
-        $check = { (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n[Environment]::CurrentDirectory = '$elsewhere'`n& '$script' -Repository sample-org/sample -Tag v1.2.0 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        $check = { param([string] $VersionCommand = '(Get-Content VERSION -Raw).Trim()') (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n[Environment]::CurrentDirectory = '$elsewhere'`n& '$script' -Repository sample-org/sample -Tag v1.2.0 -GateWorkflow ci.yml -VersionCommand '$VersionCommand'; exit `$LASTEXITCODE" 2>&1) -join "`n" }
         # The check writes the step's outputs and summary where a runner names them, so a case run in CI names none.
-        $saved = @{ CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_RECORD = $env:CHECK_RECORD; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
+        $saved = @{ CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_RECORD = $env:CHECK_RECORD; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP; GH_TOKEN = $env:GH_TOKEN }
         $env:CHECK_COMMIT = $commit
+        $env:GH_TOKEN = 'secret'
         $env:GITHUB_OUTPUT = $null
         $env:GITHUB_STEP_SUMMARY = $null
         $env:RUNNER_TEMP = Join-Path $repository.Directory 'runner'
@@ -695,6 +707,10 @@ function global:gh {
             $env:CHECK_RECORD = & $record $commit '1.1.0'
             $otherVersion = & $check
             if ($LASTEXITCODE -eq 0 -or $otherVersion -notmatch "FAILS\s+Record\s+the record names the version '1\.1\.0', not 1\.2\.0") { "a record of another version wasn't refused: $otherVersion" }
+            # The version command runs in a PowerShell of its own, without the variable that carries the token, so one that
+            # exits leaves the check to go on.
+            $exited = & $check 'if ($env:GH_TOKEN) { exit 5 }; (Get-Content VERSION -Raw).Trim(); exit 0'
+            if ($LASTEXITCODE -eq 0 -or $exited -notmatch "FAILS\s+Record\s+the record names the version '1\.1\.0', not 1\.2\.0") { "a version command that exits, without the token, ended the check: $exited" }
 
             $env:CHECK_RECORD = & $record $repository.First '1.2.0'
             $otherCommit = & $check

@@ -159,7 +159,7 @@ else {
 $recordHolds = $run -and $record -and -not $recordDetail
 $results.Add((New-CheckResult -Check 'Record' -Holds ([bool]$recordHolds) -Detail $(if ($recordHolds) { "Run $($run.id)'s record names $commit at $tagVersion" } else { $recordDetail })))
 
-$declared = (& ([scriptblock]::Create($VersionCommand)) | Out-String).Trim()
+$declared = (Invoke-ProjectCommand -Name 'The version command' -Command $VersionCommand -Withhold 'GH_TOKEN' -ReadOutput).Trim()
 $versionDetail = if ($declared -ceq $tagVersion) { "$Tag names $declared, the version $commit declares" } else { "$Tag names $tagVersion, and $commit declares $declared" }
 $results.Add((New-CheckResult -Check 'Version' -Holds ($declared -ceq $tagVersion) -Detail $versionDetail))
 

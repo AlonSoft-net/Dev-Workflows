@@ -40,7 +40,9 @@ Each part of Dev-Workflows acts with credentials of its own:
 Some parts run a project's own code by design:
 
 - `tip-build` runs the version and pack commands its inputs give in the step that publishes with the token it's
-  given, and `release-check` runs the version command beside its token.
+  given, and `release-check` runs the version command beside its token. Each command runs in a PowerShell of its
+  own, without the variable that carries the action's token. That keeps the token out of the command's environment,
+  not out of its reach: the job holds the token all the same, and a command that looks for it can find it.
 - `sdk-locks` restores the project in the job the project's workflow runs it in.
 - The SDK taker restores an owner's projects together, in a job of that owner's own run, which holds no token.
 

@@ -20,6 +20,12 @@ is cut, and reads *Unreleased* until then.
   another case.
 - `Start-VisibleRun`'s window reads and writes UTF-8, so a command's output keeps its characters, such as a check
   mark, in the window and in the log, whatever the console's code page.
+- `actions/tip-build`, `actions/gate-record` and `actions/release-check` run a project's `version-command` and
+  `pack-command` in a PowerShell of their own, as [The checks](README.md#the-checks) states. An `exit` in either
+  command no longer ends the action as a success before its checks run, and a native command that fails last fails
+  it. The commands run outside the action's strict mode, and without the variable that carries the action's token:
+  `TIP_TOKEN` in `tip-build` and `GH_TOKEN` in `release-check`. A command that read that variable takes a token of
+  its own instead.
 
 ## `1.0.0-rc.2`
 

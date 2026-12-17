@@ -62,7 +62,7 @@ if ($checkedOut -cne $Commit) {
     throw "The workflow checked out $checkedOut in $location; the record is of the commit the run checked, $Commit."
 }
 
-$version = (& ([scriptblock]::Create($VersionCommand)) | Out-String).Trim()
+$version = (Invoke-ProjectCommand -Name 'The version command' -Command $VersionCommand -ReadOutput).Trim()
 
 if (-not (Test-VersionRule -Version $version)) {
     throw "The version command printed '$version', which isn't a version by the version rules."

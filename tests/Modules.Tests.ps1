@@ -203,7 +203,46 @@ $cases = [ordered]@{
         if ((Get-ChangelogEntry -Path (Join-Path $scratch 'none.md') -Version '1.0.0').Found) { 'a missing changelog held an entry' }
     }
 
-    'a directory''s packages are read from the packages themselves' = {
+    'a project''s command runs in a PowerShell of its own, as a workflow''s step runs it, without the variables withheld' = {
+        $folder = Join-Path $scratch 'project-command'
+        $null = New-Item -ItemType Directory -Force -Path $folder
+        $savedTokens = $env:GH_TOKEN, $env:GITHUB_TOKEN
+        $env:GH_TOKEN = 'secret'
+        $env:GITHUB_TOKEN = 'kept'
+
+        try {
+            # Its process takes the variables given, in the folder given, without the variable withheld or the caller's
+            # strict mode, and what it output is read where it exits with 0, without what it wrote to the host or warned.
+            $seen = (Invoke-ProjectCommand -Name 'The version command' -Command 'Write-Host ''Reading the version''; Write-Warning ''An old SDK''; "[$env:GH_TOKEN] [$env:GITHUB_TOKEN] [$env:PACKAGE_VERSION] [$((Get-Location).Path)] [$(if ($undefined) { 1 } else { 0 })]"; exit 0' -Folder $folder -Environment @{ PACKAGE_VERSION = '0.0.0-fingerprint' } -Withhold 'GH_TOKEN' -ReadOutput).Trim()
+            if ($seen -cne "[] [kept] [0.0.0-fingerprint] [$folder] [0]") { "the command's process saw $seen" }
+            if ($env:GH_TOKEN -cne 'secret') { 'the caller lost its token' }
+
+            # An exit, a native command that fails last, an error and a throw each fail it, whether its output is read or
+            # not.
+            $failures = [ordered]@{
+                'exit 3'                                                   = 'The pack command exited with 3.'
+                "'packed'; git -C '$folder' rev-parse --verify no-such-ref 2>`$null" = 'The pack command exited with 128.'
+                "Write-Error 'failed'; exit 0"                             = 'The pack command exited with 1.'
+                "throw 'broken'; 'packed'"                                 = 'The pack command exited with 1.'
+            }
+
+            foreach ($command in $failures.Keys) {
+                foreach ($read in $false, $true) {
+                    $failed = try { Invoke-ProjectCommand -Name 'The pack command' -Command $command -ReadOutput:$read 2>$null; 'nothing' } catch { $_.Exception.Message }
+                    if ($failed -cne $failures[$command]) { "the command $command$(if ($read) { ', its output read,' }) failed as: $failed" }
+                }
+            }
+
+            # A command whose process doesn't start is named.
+            $unstarted = try { Invoke-ProjectCommand -Name 'The pack command' -Command 'exit 0' -Folder (Join-Path $folder 'missing'); 'nothing' } catch { $_.Exception.Message }
+            if (-not $unstarted.StartsWith("The pack command didn't start: ")) { "a command that didn't start failed as: $unstarted" }
+        }
+        finally {
+            $env:GH_TOKEN, $env:GITHUB_TOKEN = $savedTokens
+        }
+    }
+
+    'a directory''s packages, a hidden one included, are read from the packages themselves' = {
         $directory = Join-Path $scratch 'packages'
         $null = New-Item -ItemType Directory -Path $directory
 

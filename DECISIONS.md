@@ -225,6 +225,24 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
   - holding the file to every check a release manifest gets, which a pack job's versions file can't pass, since it
     carries no fingerprints and names no release.
 
+## A project's commands run in a PowerShell of their own
+
+*December 17, 2026, by Dev-Workflows' session, on an independent review's finding*
+
+- **Decided:** an action runs a project's `version-command` and `pack-command` in a PowerShell of its own, in the
+  checkout, as a workflow's `pwsh` step runs its script: an error stops the command, and an `exit` with any code but 0
+  or a native command that fails last fails the action. The process holds every variable of the step but the one
+  that carries the action's token. The [README](README.md#the-checks) sets this out.
+- **Why:** run in the action's own PowerShell, an `exit` in a command ended the action's script as a success before
+  its checks ran, so `release-check` could pass a tag it never checked and `gate-record` could save no record. A
+  native command that failed last left `tip-build` going on. The commands also ran under the action's strict mode,
+  which a project's script isn't written for, and beside the action's token, which a project's build has no need of.
+- **Turned down:**
+  - withholding every variable the GitHub CLI reads a token from, which would take away one a project's workflow sets
+    for its own build, such as `GITHUB_TOKEN` for a restore from GitHub's feed;
+  - running the commands in a job without the token, which changes how a project's workflow calls the actions, an
+    addition [the two-job tip build](#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) makes in `1.1.0`.
+
 ## The comparison pass builds at one fixed path, twice in turn, the second time as another commit
 
 *December 17, 2026, by Dev-Workflows' session, on the asking project's evidence*

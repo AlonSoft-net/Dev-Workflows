@@ -1,4 +1,5 @@
-# GitHub's API and git, and the gate runs and their artifacts read through them.
+# GitHub's API and git, the gate runs and their artifacts read through them, and a project's commands run as a workflow's
+# step runs them.
 
 Set-StrictMode -Version Latest
 
@@ -123,5 +124,71 @@ function Get-RemoteDev {
     (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', "refs/remotes/$Remote/dev").Text
 }
 
+# Runs a project's PowerShell command in a PowerShell of its own, as a workflow's pwsh step runs its script: it stops at
+# an error, and exits with its last native command's exit code. Its process takes the environment variables given, and
+# none of those withheld, such as the one that carries the step's token. Returns what the command wrote to its output
+# where that's read, while what it writes to the host, its warnings and its other messages go to its error stream. Throws
+# where it doesn't start or exits with any code but 0, naming the command.
+function Invoke-ProjectCommand {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $Command,
+        [string] $Folder = (Get-Location).Path,
+        [System.Collections.IDictionary] $Environment = @{},
+        [string[]] $Withhold = @(),
+        [switch] $ReadOutput
+    )
+
+    $body = if ($ReadOutput) {
+        "& {`n$Command`n} 3>&1 4>&1 5>&1 6>&1 | ForEach-Object { if (`$_ -is [System.Management.Automation.WarningRecord]) { [Console]::Error.WriteLine(`"WARNING: `$_`") } elseif (`$_ -is [System.Management.Automation.InformationalRecord] -or `$_ -is [System.Management.Automation.InformationRecord]) { [Console]::Error.WriteLine(`"`$_`") } else { `$_ } }"
+    }
+    else {
+        $Command
+    }
+
+    $script = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(`$false)`n`$ErrorActionPreference = 'Stop'`n$body`nif ((Test-Path -LiteralPath variable:\LASTEXITCODE)) { exit `$LASTEXITCODE }"
+    $start = [System.Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+
+    foreach ($argument in '-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand', [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script))) {
+        $start.ArgumentList.Add($argument)
+    }
+
+    $start.WorkingDirectory = $Folder
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = [bool] $ReadOutput
+    $start.StandardOutputEncoding = if ($ReadOutput) { [System.Text.UTF8Encoding]::new($false) } else { $null }
+
+    foreach ($variable in $Withhold) {
+        $null = $start.Environment.Remove($variable)
+    }
+
+    foreach ($variable in $Environment.Keys) {
+        $start.Environment[$variable] = "$($Environment[$variable])"
+    }
+
+    $process = try {
+        [System.Diagnostics.Process]::Start($start)
+    }
+    catch {
+        throw "$Name didn't start: $($_.Exception.GetBaseException().Message)"
+    }
+
+    try {
+        $output = if ($ReadOutput) { $process.StandardOutput.ReadToEnd() }
+        $process.WaitForExit()
+
+        if ($process.ExitCode -ne 0) {
+            throw "$Name exited with $($process.ExitCode)."
+        }
+
+        if ($ReadOutput) {
+            $output
+        }
+    }
+    finally {
+        $process.Dispose()
+    }
+}
+
 Export-ModuleMember -Function Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Read-GateRecord, Invoke-GitCommand,
-    Get-RemoteDev
+    Get-RemoteDev, Invoke-ProjectCommand

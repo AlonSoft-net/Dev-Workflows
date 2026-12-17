@@ -341,6 +341,11 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   - Each Mermaid diagram parses by Mermaid's own parser, at the version Dev-Workflows pins. The runner's Node.js runs
     the parser: 20.19 or later in 20, 22.13 or later in 22, or 24 or later. The parser is installed only where a
     document holds a diagram.
+- **A project's `version-command` and `pack-command` run in a PowerShell of their own,** in the checkout, as a
+  workflow's `pwsh` step runs its script: an error stops the command, and an `exit` with any code but 0 or a native
+  command that fails last fails the step. Their process holds every variable of the step but the one that carries the
+  action's token. The version is what `version-command` writes to its output: what it writes to the host, its
+  warnings and its other messages show in the log.
 - **`actions/tip-build` packs with the project's own pack command.** `N` in the version is the run's number. It
   refuses a package at any other version. It reports a package the feed already held as skipped, and a run that
   published nothing new as such.

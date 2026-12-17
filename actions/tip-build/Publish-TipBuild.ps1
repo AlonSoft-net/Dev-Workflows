@@ -62,7 +62,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
-$declared = (& ([scriptblock]::Create($VersionCommand)) | Out-String).Trim()
+$declared = (Invoke-ProjectCommand -Name 'The version command' -Command $VersionCommand -Withhold 'TIP_TOKEN' -ReadOutput).Trim()
 $version = Get-TipVersion -Version $declared -Date $Date -Number $Number
 $temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path (Get-Location).Path '.sandbox' 'tmp' }
 $directory = Join-Path $temporary "tip-$([guid]::NewGuid().ToString('N'))"
@@ -70,17 +70,7 @@ $null = New-Item -ItemType Directory -Force -Path $directory -WhatIf:$false
 Write-Host "Packing the tip build $version, of $declared."
 
 # Packing makes nothing outside its own folder, so a described run packs too, and checks what it would publish.
-$env:TIP_VERSION = $version
-$env:TIP_PACKAGES = $directory
-$described = $WhatIfPreference
-$WhatIfPreference = $false
-
-try {
-    & ([scriptblock]::Create($PackCommand))
-}
-finally {
-    $WhatIfPreference = $described
-}
+Invoke-ProjectCommand -Name 'The pack command' -Command $PackCommand -Environment @{ TIP_VERSION = $version; TIP_PACKAGES = $directory } -Withhold 'TIP_TOKEN'
 
 $problems = @(Test-TipPackage -Directory $directory -Version $version)
 
