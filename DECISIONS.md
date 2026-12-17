@@ -6,6 +6,21 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Request 16 goes into `1.0.0-rc.3` as an opt-in
+
+*December 17, 2026, by the maintainer*
+
+- **Decided:** [request 16](REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed), a release that
+  publishes only the packages that changed, is answered in `1.0.0-rc.3`, as an exception to
+  [the freeze](#dev-workflows-freezes-its-rules-at-100-rc1). A project turns it on, and a project that doesn't keeps
+  publishing every package at every release. The design the asking project wrote is Dev-Workflows' design, written
+  into Dev-Workflows' design documents before the first change that builds it. `1.0.0-rc.3` also carries the fixes
+  known when it opens.
+- **Why:** the asking project needs it for its next release. An opt-in changes nothing for a project that doesn't turn
+  it on, so every project's releases stay as they are until it chooses otherwise.
+- **Turned down:** waiting for `1.1.0` with requests 14 and 15; and making it the rule for every project at once,
+  which a release candidate can't do.
+
 ## The SDK taker's App bypasses the whole ruleset that asks for a pull request
 
 *December 16, 2026, by the maintainer*

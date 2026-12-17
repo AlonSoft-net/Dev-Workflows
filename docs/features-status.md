@@ -6,6 +6,11 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 ## Features under way
 
+- **A release that publishes only the packages that changed,**
+  [request 16](../REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed), planned for `1.0.0-rc.3` as an
+  opt-in, as [the decision](../DECISIONS.md#request-16-goes-into-100-rc3-as-an-opt-in) sets out. Its design is being
+  written into Dev-Workflows' design documents, and the projects that publish packages are asked how they use what it
+  touches before it's built.
 - **The affected set's rule and tooling,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-affected-sets-rule-and-tooling-wait-for-110) sets out. One design answers both
   requests. The projects that asked have said how their gates would use it, and the design is being drafted for the
