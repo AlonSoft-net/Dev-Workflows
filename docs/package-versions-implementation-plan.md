@@ -20,10 +20,14 @@ the plan retires once the last one has.
    own with .NET's comparison properties as global properties, and holds the two builds' fingerprints to each other.
    The decision reads the fingerprints, the product version, the baseline's release manifest and the versions files
    of earlier pack jobs, and gives each package its version and its reason, propagating exact pins under a
-   pre-release and promoting a stage. A candidate that publishes nothing and promotes no stage is refused.
+   pre-release and promoting a stage. A candidate that publishes nothing and promotes no stage is refused. The
+   decision is done: a package that both depends on one being published and leaves a stage is published for the
+   first, as the design's order of reasons gives it. The pass is next, to the interface the asking project confirmed.
 5. **The baseline:** a command that finds the release before the product version on its line and reads its release
    manifest from its GitHub release, checked against the digests attached there. A baseline without one makes the
-   release the first under the design.
+   release the first under the design. Done. The baseline is the highest release below the version that isn't an
+   alpha, since an alpha publishes no package; for a patch that's its line's previous release, since no other line's
+   release falls between.
 6. **The release pass:** the versions file, written as MSBuild for .NET and applied to each `package.json` for npm;
    the carried-forward packages' rebuilds dropped from the pack's folder; the release manifest, merged from every pack
    job's decisions and written beside the packages the release publishes; and the check that the packages kept are
@@ -34,10 +38,10 @@ the plan retires once the last one has.
    `individual` works through a release.
 8. **The candidate feed:** a command that fills a folder with the candidate's packages and every carried-forward
    package, each taken from its own release and checked by its digest.
-9. **The consumer commands:** the command that reads a release's release manifest, and the upgrade command, which
-   moves a consumer to a release from its release manifest, central package management, project references and npm
-   alike, and writes the pre-test's NuGet configuration for a candidate's feed. Each reads its GitHub token from
-   `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
+9. **The consumer commands:** the command that reads a release's release manifest, done with the baseline, and the
+   upgrade command, which moves a consumer to a release from its release manifest, central package management,
+   project references and npm alike, and writes the pre-test's NuGet configuration for a candidate's feed. Each reads
+   its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
 10. **The rules:** [Versions](versions.md), [Packages](packages.md), [Releases](releases.md) and
     [Requests](requests.md) state individual package versioning for a project that chooses it, saying "release
     manifest" in full, and the README the commands and the exception to the freeze.

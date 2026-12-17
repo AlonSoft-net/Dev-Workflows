@@ -2,6 +2,10 @@
 
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
+Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Releases.psm1')
+
 # The packages in a directory, each with its ecosystem, id, version and the ids it depends on, read from the package
 # itself.
 function Get-PackageInventory {
@@ -473,5 +477,196 @@ function Test-PackageFingerprint {
     }
 }
 
+# A version's stage: its X.Y.Z with its pre-release label, as 1.0.0-preview, or its X.Y.Z alone for a release.
+function Get-VersionStage {
+    param([Parameter(Mandatory)] [string] $Version)
+
+    $Version -replace '^(\d+\.\d+\.\d+)(-[a-z]+)?\..*$|^(\d+\.\d+\.\d+)$', '$1$2$3'
+}
+
+# Each package's version and the reason it's published, or that it isn't: a package that changed, or that the baseline
+# doesn't hold, is published at the product version; so is one that depends on a package being published, while the
+# release is a pre-release, and one at a pre-release of a stage the release leaves; every other package is carried
+# forward at its baseline version. The baseline is the release manifest of the release before this one on its line,
+# and the earlier packages are those an earlier pack job decided. A release that publishes nothing is refused, unless
+# it leaves the pre-release stage its baseline was at.
+function Get-PackageDecision {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Package,
+        [Parameter(Mandatory)] [string] $Version,
+        [object] $Baseline,
+        [AllowEmptyCollection()] [object[]] $Earlier = @()
+    )
+
+    if (-not (Test-VersionRule -Version $Version)) {
+        throw "The product version $Version isn't one by the version rules."
+    }
+
+    $earlierIds = @($Earlier | ForEach-Object { $_.Id })
+    $twice = @($Package | Where-Object { $earlierIds -contains $_.Id } | ForEach-Object { $_.Id })
+
+    if ($twice.Count -gt 0) {
+        throw "An earlier pack job decided $($twice -join ', ') already."
+    }
+
+    $baselineVersions = @{}
+    $baselineFingerprints = @{}
+    $comparable = $false
+
+    if ($Baseline) {
+        foreach ($property in $Baseline.packages.PSObject.Properties) { $baselineVersions[$property.Name] = "$($property.Value)" }
+        foreach ($property in $Baseline.fingerprints.packages.PSObject.Properties) { $baselineFingerprints[$property.Name] = "$($property.Value)" }
+        $comparable = $Baseline.fingerprints.algorithm -eq $script:FingerprintAlgorithm
+    }
+
+    $stage = Get-VersionStage -Version $Version
+    $preRelease = $Version.Contains('-')
+    $reasons = @{}
+
+    foreach ($item in $Package) {
+        $reasons[$item.Id] = if (-not $Baseline) {
+            'first'
+        }
+        elseif (-not $comparable) {
+            'algorithm'
+        }
+        elseif (-not $baselineVersions.ContainsKey($item.Id) -or -not $baselineFingerprints.ContainsKey($item.Id)) {
+            'new'
+        }
+        elseif ($baselineFingerprints[$item.Id] -cne $item.Fingerprint) {
+            'changed'
+        }
+        else {
+            ''
+        }
+    }
+
+    # A package at a pre-release of a stage the release leaves is promoted.
+    $promoted = @{}
+
+    foreach ($item in $Package) {
+        if (-not $reasons[$item.Id]) {
+            $carried = $baselineVersions[$item.Id]
+            $promoted[$item.Id] = $carried.Contains('-') -and (Compare-Version -Left (Get-VersionStage -Version $carried) -Right $stage) -lt 0
+        }
+    }
+
+    # Under a pre-release, a package that depends on a package being published is published too, as far as the
+    # dependencies reach.
+    if ($preRelease) {
+        $published = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+
+        foreach ($item in $Earlier) { if ($item.Published) { $null = $published.Add($item.Id) } }
+        foreach ($item in $Package) { if ($reasons[$item.Id] -or $promoted[$item.Id]) { $null = $published.Add($item.Id) } }
+
+        do {
+            $added = $false
+
+            foreach ($item in $Package) {
+                if (-not $reasons[$item.Id] -and @($item.Dependencies | Where-Object { $published.Contains($_) }).Count -gt 0) {
+                    $reasons[$item.Id] = 'propagated'
+                    $added = $published.Add($item.Id) -or $added
+                }
+            }
+        } while ($added)
+    }
+
+    $decisions = foreach ($item in $Package | Sort-Object -Property Ecosystem, Id) {
+        $reason = if ($reasons[$item.Id]) { $reasons[$item.Id] } elseif ($promoted[$item.Id]) { 'promoted' } else { 'unchanged' }
+        $publishes = $reason -cne 'unchanged'
+        [pscustomobject]@{
+            Ecosystem   = $item.Ecosystem
+            Id          = $item.Id
+            Version     = $(if ($publishes) { $Version } else { $baselineVersions[$item.Id] })
+            Reason      = $reason
+            Published   = $publishes
+            Fingerprint = $item.Fingerprint
+        }
+    }
+
+    $promotes = $Baseline -and "$($Baseline.version)".Contains('-') -and (Compare-Version -Left (Get-VersionStage -Version "$($Baseline.version)") -Right $stage) -lt 0
+
+    if ($Package.Count -gt 0 -and @($decisions | Where-Object Published).Count -eq 0 -and -not $promotes) {
+        throw "$Version publishes no package and promotes no stage, so its release would carry nothing a consumer can install."
+    }
+
+    $decisions
+}
+
+# A release's release manifest, read from its GitHub release and checked against the digests attached there and
+# against the release it's read for. Nothing where the release has no GitHub release, or its GitHub release holds no
+# release manifest.
+function Read-ReleaseManifest {
+    param(
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Version,
+        [Parameter(Mandatory)] [string] $Directory
+    )
+
+    $tag = "v$Version"
+    $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$tag" -AllowNotFound
+    $assets = @(if ($release) { $release.assets | ForEach-Object { "$($_.name)" } })
+
+    if ($assets -cnotcontains 'release-manifest.json') {
+        return
+    }
+
+    if ($assets -cnotcontains 'SHA256SUMS') {
+        throw "The GitHub release $tag holds a release manifest without the digests that check it."
+    }
+
+    # .NET reads a relative path from the process's directory, so the folder is resolved from PowerShell's location.
+    $Directory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Directory)
+    $null = New-Item -ItemType Directory -Force -Path $Directory
+    $output = gh release download $tag --repo $Repository --pattern release-manifest.json --pattern SHA256SUMS --dir $Directory --clobber 2>&1
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Downloading the release manifest of $tag failed: $(($output | ForEach-Object { "$_" }) -join "`n")"
+    }
+
+    $path = Join-Path $Directory 'release-manifest.json'
+    $listed = @([System.IO.File]::ReadAllLines((Join-Path $Directory 'SHA256SUMS')) | Where-Object { $_ -cmatch '^[0-9a-f]{64}  release-manifest\.json$' })
+
+    if ($listed.Count -ne 1 -or $listed[0].Substring(0, 64) -cne (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()) {
+        throw "The release manifest attached to $tag doesn't match its digest."
+    }
+
+    $manifest = try { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } catch { $null }
+    $problems = @(
+        if (-not $manifest) { "isn't JSON" }
+        else {
+            if (-not ($manifest.PSObject.Properties['manifest'] -and $manifest.manifest -eq 1)) { "isn't of the format 1" }
+            if (-not $manifest.PSObject.Properties['version'] -or "$($manifest.version)" -cne $Version) { "names the version '$(if ($manifest.PSObject.Properties['version']) { $manifest.version })', not $Version" }
+            if (-not $manifest.PSObject.Properties['repository'] -or "$($manifest.repository)" -ine $Repository) { "names the repository '$(if ($manifest.PSObject.Properties['repository']) { $manifest.repository })', not $Repository" }
+            if (-not $manifest.PSObject.Properties['packages'] -or $manifest.packages -isnot [pscustomobject]) { 'lists no packages' }
+            if (-not $manifest.PSObject.Properties['fingerprints'] -or $manifest.fingerprints -isnot [pscustomobject] -or -not $manifest.fingerprints.PSObject.Properties['packages'] -or -not $manifest.fingerprints.PSObject.Properties['algorithm']) { 'lists no fingerprints' }
+        }
+    )
+
+    if ($problems.Count -gt 0) {
+        throw "The release manifest attached to $tag $($problems -join ', ')."
+    }
+
+    $manifest
+}
+
+# The release a version's release compares against, as its version and its release manifest: the highest release
+# below the version that isn't an alpha, which for a patch is its line's previous release. The release manifest is
+# nothing where no such release is, or where its GitHub release holds none, either of which makes the version's release
+# the first under individual package versioning.
+function Read-BaselineManifest {
+    param(
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Version,
+        [Parameter(Mandatory)] [string] $Directory
+    )
+
+    $released = @(Get-ReleaseVersion -Repository $Repository | Where-Object { (Test-VersionRule -Version $_) -and $_ -notmatch '-alpha\.' -and (Compare-Version -Left $_ -Right $Version) -lt 0 })
+    $baseline = Get-HighestVersion -Version $released
+    $manifest = if ($baseline) { Read-ReleaseManifest -Repository $Repository -Version $baseline -Directory $Directory }
+    [pscustomobject]@{ Version = $baseline; Manifest = $manifest }
+}
+
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
-    New-DigestFile, Test-DigestFile, Test-TipPackage, Get-PackageFingerprint, Test-PackageFingerprint
+    New-DigestFile, Test-DigestFile, Test-TipPackage, Get-PackageFingerprint, Test-PackageFingerprint, Get-PackageDecision,
+    Read-ReleaseManifest, Read-BaselineManifest
