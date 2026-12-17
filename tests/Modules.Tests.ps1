@@ -72,6 +72,48 @@ function Start-PowerShell {
     [System.Diagnostics.Process]::Start($info)
 }
 
+# Writes stand-ins into a folder for the commands the diagram check runs, where the folder is the path alone: git runs
+# the machine's git; node gives v22.13.0 as its version, and as the parser, a verdict that one diagram parses; npm runs
+# the PowerShell script given, with the install's folder as its first argument and the arguments given after it.
+function New-DiagramStandIn {
+    param(
+        [Parameter(Mandatory)] [string] $Directory,
+        [Parameter(Mandatory)] [string] $Npm,
+        [string[]] $NpmArgument = @()
+    )
+
+    $null = New-Item -ItemType Directory -Force -Path $Directory
+    $git = (Get-Command -Name git -CommandType Application | Select-Object -First 1).Source
+    $verdict = '[{"parses":true,"type":"flowchart-v2"}]'
+    $install = Join-Path $Directory 'install.ps1'
+    [System.IO.File]::WriteAllText($install, $Npm)
+
+    if ($IsWindows) {
+        $passed = ($NpmArgument | ForEach-Object { " `"$_`"" }) -join ''
+        $commands = @{
+            'git.cmd'  = "@`"$git`" %*`r`n"
+            'node.cmd' = "@echo off`r`nif `"%1`"==`"--version`" (echo v22.13.0& exit /b 0)`r`n`"%SystemRoot%\System32\findstr.exe`" `"^`" > nul`r`necho $verdict`r`n"
+            'npm.cmd'  = "@`"$pwsh`" -NoProfile -NonInteractive -File `"$install`" `"%~3`"$passed`r`n"
+        }
+    }
+    else {
+        $passed = ($NpmArgument | ForEach-Object { " '$_'" }) -join ''
+        $commands = @{
+            'git'  = "#!/bin/sh`nexec '$git' `"`$@`"`n"
+            'node' = "#!/bin/sh`nif [ `"`$1`" = --version ]; then echo v22.13.0; exit 0; fi`n/bin/cat > /dev/null`necho '$verdict'`n"
+            'npm'  = "#!/bin/sh`nexec '$pwsh' -NoProfile -NonInteractive -File '$install' `"`$3`"$passed`n"
+        }
+    }
+
+    foreach ($name in $commands.Keys) {
+        [System.IO.File]::WriteAllText((Join-Path $Directory $name), $commands[$name])
+
+        if (-not $IsWindows) {
+            [System.IO.File]::SetUnixFileMode((Join-Path $Directory $name), [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+        }
+    }
+}
+
 # Defines the gh command the integration cases read CI through: the full workflow passed on a push of each commit
 # $global:IntegrationPassed lists, in a run numbered 7.
 $useIntegrationGh = {
@@ -3474,6 +3516,237 @@ jobs:
         finally {
             $env:PATH = $path
         }
+    }
+
+    'the parser''s install completes while a process npm left running still holds a file in it open' = {
+        $directory = Join-Path $scratch 'diagram-held'
+        $bin = Join-Path $scratch 'diagram-held-bin'
+        $tools = Join-Path $scratch 'diagram-held-tools'
+        $hold = Join-Path $scratch 'diagram-held-hold.ps1'
+        $started = Join-Path $scratch 'diagram-held-started'
+        $holding = Join-Path $scratch 'diagram-held-holding'
+        $release = Join-Path $scratch 'diagram-held-release'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@("${fence}mermaid", 'flowchart LR', '  a --> b', $fence) -join "`n"))
+
+        # The holder holds a file open until the case releases it, as a virus scanner or an indexer can.
+        [System.IO.File]::WriteAllText($hold, @'
+param([string] $Path, [string] $Holding, [string] $Release)
+
+$file = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare] 'ReadWrite, Delete')
+
+try {
+    [System.IO.File]::WriteAllText($Holding, 'holding')
+    $deadline = [datetime]::UtcNow.AddMinutes(2)
+
+    while (-not (Test-Path -LiteralPath $Release) -and [datetime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 50
+    }
+}
+finally {
+    $file.Dispose()
+}
+'@)
+
+        # npm writes a file into the install, starts the holder on it, and ends once the holder holds it. The holder is
+        # given none of npm's output, which would keep the check reading it until the holder ends.
+        New-DiagramStandIn -Directory $bin -NpmArgument '-Hold', $hold, '-Started', $started, '-Holding', $holding, '-Release', $release -Npm @'
+param([string] $Prefix, [string] $Hold, [string] $Started, [string] $Holding, [string] $Release)
+
+$ErrorActionPreference = 'Stop'
+$held = Join-Path $Prefix 'node_modules' 'held.txt'
+$null = New-Item -ItemType Directory -Path (Split-Path -Parent $held)
+[System.IO.File]::WriteAllText($held, 'held')
+$pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+$arguments = '-NoProfile', '-NonInteractive', '-File', "`"$Hold`"", '-Path', "`"$held`"", '-Holding', "`"$Holding`"", '-Release', "`"$Release`""
+
+$holder = if ($IsWindows) {
+    Start-Process -FilePath $pwsh -ArgumentList $arguments -WindowStyle Hidden -PassThru
+}
+else {
+    Start-Process -FilePath $pwsh -ArgumentList $arguments -RedirectStandardOutput "$Started.out" -RedirectStandardError "$Started.err" -PassThru
+}
+
+[System.IO.File]::WriteAllText($Started, "$($holder.Id)")
+$deadline = [datetime]::UtcNow.AddMinutes(1)
+
+while (-not (Test-Path -LiteralPath $Holding)) {
+    if ([datetime]::UtcNow -gt $deadline) {
+        throw "The holder didn't hold $held in a minute."
+    }
+
+    Start-Sleep -Milliseconds 50
+}
+'@
+
+        $path = $env:PATH
+        $holderEnded = $true
+
+        try {
+            $env:PATH = $bin
+            $result = try { Test-DocumentDiagram -Root $directory -ToolRoot $tools } catch { "$_" }
+        }
+        finally {
+            $env:PATH = $path
+            [System.IO.File]::WriteAllText($release, 'released')
+
+            if (Test-Path -LiteralPath $started) {
+                $holder = Get-Process -Id ([int] [System.IO.File]::ReadAllText($started)) -ErrorAction SilentlyContinue
+
+                if ($holder -and -not $holder.WaitForExit(60000)) {
+                    $holderEnded = $false
+                    $holder.Kill()
+                    $holder.WaitForExit()
+                }
+            }
+        }
+
+        if (-not $holderEnded) { 'the process holding a file in the install didn''t end in a minute once released' }
+
+        if ($result -is [string]) {
+            "with a file in the install held open, the check gave: $result"
+        }
+        else {
+            $left = @(Get-ChildItem -LiteralPath $tools -Force)
+
+            if ($result.Diagrams -ne 1 -or @($result.Problems).Count -gt 0) { "$($result.Diagrams) diagrams were found, with the problems: $(@($result.Problems) -join ' | ')" }
+            if ($left.Count -ne 1 -or $left[0].Name -notmatch '^mermaid-[0-9a-f]{16}$' -or -not (Test-Path -LiteralPath (Join-Path $left[0].FullName '.installed') -PathType Leaf)) { "the install left $(($left | ForEach-Object Name) -join ', ') in $tools, where its complete install alone belongs" }
+        }
+    }
+
+    'two runs installing the parser at once install it once, the later waiting for the earlier and using its install' = {
+        $directory = Join-Path $scratch 'diagram-together'
+        $bin = Join-Path $scratch 'diagram-together-bin'
+        $tools = Join-Path $scratch 'diagram-together-tools'
+        $ran = Join-Path $scratch 'diagram-together-ran'
+        $installing = Join-Path $scratch 'diagram-together-installing'
+        $finish = Join-Path $scratch 'diagram-together-finish'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@("${fence}mermaid", 'flowchart LR', '  a --> b', $fence) -join "`n"))
+
+        # npm counts its runs, and installs once the case lets it finish.
+        New-DiagramStandIn -Directory $bin -NpmArgument '-Ran', $ran, '-Installing', $installing, '-Finish', $finish -Npm @'
+param([string] $Prefix, [string] $Ran, [string] $Installing, [string] $Finish)
+
+$ErrorActionPreference = 'Stop'
+Add-Content -LiteralPath $Ran -Value 'ran'
+[System.IO.File]::WriteAllText($Installing, 'installing')
+$deadline = [datetime]::UtcNow.AddMinutes(1)
+
+while (-not (Test-Path -LiteralPath $Finish)) {
+    if ([datetime]::UtcNow -gt $deadline) {
+        throw "The case didn't let the install finish in a minute."
+    }
+
+    Start-Sleep -Milliseconds 50
+}
+
+$null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
+'@
+
+        $run = {
+            param($Module, $Directory, $Tools)
+            Import-Module $Module
+
+            try {
+                $result = Test-DocumentDiagram -Root $Directory -ToolRoot $Tools
+                "$($result.Diagrams) diagrams, $(@($result.Problems).Count) problems"
+            }
+            catch {
+                "it threw: $_"
+            }
+        }
+
+        $countRuns = { @(Get-Content -LiteralPath $ran -ErrorAction SilentlyContinue).Count }
+        $path = $env:PATH
+        $jobs = @()
+
+        try {
+            $env:PATH = $bin
+            $first = Start-ThreadJob -ArgumentList $module, $directory, $tools -ScriptBlock $run
+            $jobs += $first
+            Wait-State -What 'The first run''s install starting, or the run ending' -Condition { (Test-Path -LiteralPath $installing) -or $first.State -in 'Completed', 'Failed', 'Stopped' }
+
+            $second = Start-ThreadJob -ArgumentList $module, $directory, $tools -ScriptBlock $run
+            $jobs += $second
+            $isWaiting = { @($second.Information | Where-Object { "$_" -like 'Another run holds * while it installs, so this run waits for it.' }).Count -gt 0 }
+            Wait-State -What 'The second run saying it waits, installing, or ending' -Condition { (& $isWaiting) -or (& $countRuns) -ge 2 -or $second.State -in 'Completed', 'Failed', 'Stopped' }
+            $secondWaited = & $isWaiting
+        }
+        finally {
+            [System.IO.File]::WriteAllText($finish, 'finish')
+
+            if ($jobs) {
+                $null = Wait-Job -Job $jobs -Timeout 60
+            }
+
+            $env:PATH = $path
+        }
+
+        $outputs = @($jobs | ForEach-Object { @(Receive-Job -Job $_ -Keep -ErrorAction Continue 6>$null 2>&1) -join ',' })
+        Remove-Job -Job $jobs -Force
+        $runs = & $countRuns
+        $left = @(Get-ChildItem -LiteralPath $tools -Force)
+
+        if (-not $secondWaited) { 'the second run didn''t wait while the first installed' }
+        if (($outputs -join ' | ') -cne '1 diagrams, 0 problems | 1 diagrams, 0 problems') { "the runs gave: $($outputs -join ' | ')" }
+        if ($runs -ne 1) { "npm ran $runs times, where the second run uses the first's install" }
+        if ($left.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $left[0].FullName '.installed') -PathType Leaf)) { "the runs left $(($left | ForEach-Object Name) -join ', ') in $tools, where their complete install alone belongs" }
+    }
+
+    'an install a run stopped is made afresh, without what it left behind' = {
+        $directory = Join-Path $scratch 'diagram-stopped'
+        $bin = Join-Path $scratch 'diagram-stopped-bin'
+        $tools = Join-Path $scratch 'diagram-stopped-tools'
+        $ran = Join-Path $scratch 'diagram-stopped-ran'
+        $fence = '`' * 3
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@("${fence}mermaid", 'flowchart LR', '  a --> b', $fence) -join "`n"))
+
+        # npm counts its runs and writes a file into the install.
+        New-DiagramStandIn -Directory $bin -NpmArgument '-Ran', $ran -Npm @'
+param([string] $Prefix, [string] $Ran)
+
+$ErrorActionPreference = 'Stop'
+Add-Content -LiteralPath $Ran -Value 'ran'
+$null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
+[System.IO.File]::WriteAllText((Join-Path $Prefix 'node_modules' 'fresh.txt'), 'fresh')
+'@
+
+        $check = { try { $result = Test-DocumentDiagram -Root $directory -ToolRoot $tools; "$($result.Diagrams) diagrams, $(@($result.Problems).Count) problems" } catch { "it threw: $_" } }
+        $path = $env:PATH
+
+        try {
+            $env:PATH = $bin
+            $first = & $check
+            $installs = @(Get-ChildItem -LiteralPath $tools -Directory)
+
+            if ($first -cne '1 diagrams, 0 problems' -or $installs.Count -ne 1) {
+                return "the first install gave '$first' and left $(($installs | ForEach-Object Name) -join ', ') in $tools"
+            }
+
+            # A run stopped partway leaves the install without its mark, a file of its own in it, and its lock file.
+            $folder = $installs[0].FullName
+            Remove-Item -LiteralPath (Join-Path $folder '.installed') -Force
+            [System.IO.File]::WriteAllText((Join-Path $folder 'node_modules' 'stale.txt'), 'stale')
+            [System.IO.File]::WriteAllText("$folder.lock", '')
+
+            $second = & $check
+        }
+        finally {
+            $env:PATH = $path
+        }
+
+        $runs = @(Get-Content -LiteralPath $ran).Count
+        $left = @(Get-ChildItem -LiteralPath $tools -Force)
+
+        if ($second -cne '1 diagrams, 0 problems') { "the run after a stopped install gave: $second" }
+        if ($runs -ne 2) { "npm ran $runs times, where the stopped install is made afresh once" }
+        if ($left.Count -ne 1 -or $left[0].FullName -cne $folder) { "the runs left $(($left | ForEach-Object Name) -join ', ') in $tools, where their complete install alone belongs" }
+        if (-not (Test-Path -LiteralPath (Join-Path $folder '.installed') -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $folder 'node_modules' 'fresh.txt') -PathType Leaf)) { 'the install made afresh isn''t complete' }
+        if (Test-Path -LiteralPath (Join-Path $folder 'node_modules' 'stale.txt')) { 'what the stopped install left stayed in the install made afresh' }
     }
 
     'documents holding no Mermaid diagram install no parser' = {

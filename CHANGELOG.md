@@ -34,6 +34,8 @@ is cut, and reads *Unreleased* until then.
 - A registry that can't be reached fails `actions/publish-packages` and the release command with the registry's own
   error, where they named a property the error lacks. A package file that can't be read fails them,
   `actions/tip-build` and `actions/release-check` naming the file, where the error named none.
+- `Test-DocumentDiagram` installs Mermaid's parser in place, one run at a time, so the install no longer fails where a
+  virus scanner or an indexer holds a file npm has just written, and two runs at once install it once.
 - `Start-VisibleRun`'s window reads and writes UTF-8, so a command's output keeps its characters, such as a check
   mark, in the window and in the log, whatever the console's code page.
 - `actions/tip-build`, `actions/gate-record` and `actions/release-check` run a project's `version-command` and

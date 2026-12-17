@@ -395,8 +395,9 @@ function Get-MermaidBlock {
 
 # The Mermaid parser, installed under the folder given where it isn't already: Node.js, and the script that parses,
 # with the package and the script in the module's mermaid folder and the packages its lock pins. The install's folder
-# is named for those files' hash, so a change to any of them installs afresh. It's complete once its install has
-# finished, and stays until the folder it's in is removed.
+# is named for those files' hash, so a change to any of them installs afresh. One run at a time makes it in place, and
+# it's complete once its mark, written last, is in its folder. It stays until the folder it's in is removed. An install
+# that fails leaves nothing behind it, and one that stopped is made afresh by the next run.
 function Install-MermaidParser {
     param([Parameter(Mandatory)] [string] $ToolRoot)
 
@@ -445,41 +446,95 @@ function Install-MermaidParser {
             throw "npm isn't installed beside Node.js, and it installs the parser of the documents' Mermaid diagrams"
         }
 
-        # The install is made in a folder of its own, and moved into place once it's complete.
-        $staging = Join-Path $ToolRoot "mermaid-$hash.$([guid]::NewGuid().ToString('N'))"
-        $null = New-Item -ItemType Directory -Force -Path $staging
+        # The install is made in place, by one run at a time, each holding the lock file beside it.
+        $null = New-Item -ItemType Directory -Force -Path $ToolRoot -ErrorAction Stop
+        $lock = Enter-InstallLock -Path "$folder.lock"
 
         try {
-            foreach ($file in $files) {
-                Copy-Item -LiteralPath (Join-Path $package $file) -Destination $staging
-            }
-
-            $output = @(& $npm.Source ci --prefix $staging --ignore-scripts --no-audit --no-fund --loglevel=error 2>&1 | ForEach-Object { "$_" })
-
-            if ($LASTEXITCODE -ne 0) {
-                throw "npm couldn't install the parser of the documents' Mermaid diagrams into ${staging}: $($output -join ' ')"
-            }
-
-            $null = New-Item -ItemType File -Path (Join-Path $staging '.installed')
-
-            try {
-                [System.IO.Directory]::Move($staging, $folder)
-            }
-            catch {
-                # A run beside this one moved its own complete install into place first, which serves this run too.
-                if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
-                    throw
+            # A run beside this one may have installed the parser while this one waited for the lock.
+            if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
+                # A stopped install left its folder without its mark, and it's made afresh.
+                if (Test-Path -LiteralPath $folder) {
+                    Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction Stop
                 }
+
+                $null = New-Item -ItemType Directory -Path $folder -ErrorAction Stop
+
+                foreach ($file in $files) {
+                    Copy-Item -LiteralPath (Join-Path $package $file) -Destination $folder -ErrorAction Stop
+                }
+
+                $output = @(& $npm.Source ci --prefix $folder --ignore-scripts --no-audit --no-fund --loglevel=error 2>&1 | ForEach-Object { "$_" })
+
+                if ($LASTEXITCODE -ne 0) {
+                    throw "npm couldn't install the parser of the documents' Mermaid diagrams into ${folder}: $($output -join ' ')"
+                }
+
+                # The mark is written last, so a folder that holds it holds a complete install.
+                $null = New-Item -ItemType File -Path $installed -ErrorAction Stop
             }
         }
-        finally {
-            if (Test-Path -LiteralPath $staging) {
-                Remove-Item -LiteralPath $staging -Recurse -Force
+        catch {
+            if (Test-Path -LiteralPath $folder) {
+                Remove-Item -LiteralPath $folder -Recurse -Force
             }
+
+            throw
+        }
+        finally {
+            Exit-InstallLock -Lock $lock
         }
     }
 
     [pscustomobject]@{ Node = $node.Source; Script = Join-Path $folder 'parse.mjs' }
+}
+
+# Takes the lock file at the path given once no other run holds it, and holds it until Exit-InstallLock frees it. The
+# file is held open, so the system frees it however its holder ends. It's removed as it's freed: on Windows by the
+# system, as its handle closes, and elsewhere by Exit-InstallLock. While another run holds it, the call waits, and says
+# so once.
+function Enter-InstallLock {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $options = if ($IsWindows) { [System.IO.FileOptions]::DeleteOnClose } else { [System.IO.FileOptions]::None }
+    $hasSaidWaiting = $false
+
+    while ($true) {
+        try {
+            $lock = [System.IO.FileStream]::new($Path, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None, 1, $options)
+        }
+        catch [System.IO.IOException] {
+            if (-not $hasSaidWaiting) {
+                Write-Host "Another run holds $Path while it installs, so this run waits for it."
+                $hasSaidWaiting = $true
+            }
+
+            Start-Sleep -Milliseconds 200
+            continue
+        }
+
+        # A lock file its holder removed as this run opened it guards nothing, so this run takes the one at the path.
+        if (Test-Path -LiteralPath $Path -PathType Leaf) {
+            return $lock
+        }
+
+        $lock.Dispose()
+    }
+}
+
+# Frees a lock file Enter-InstallLock took. Elsewhere than on Windows, it's removed before it's freed, so no run takes
+# a lock file no longer at its path.
+function Exit-InstallLock {
+    param([Parameter(Mandatory)] [System.IO.FileStream] $Lock)
+
+    try {
+        if (-not $IsWindows) {
+            [System.IO.File]::Delete($Lock.Name)
+        }
+    }
+    finally {
+        $Lock.Dispose()
+    }
 }
 
 # Mermaid's verdict on each diagram given, each with its Source and the Line of its document the source starts on, in
@@ -537,7 +592,7 @@ function Test-DocumentDiagram {
     The parser is installed only where a document holds a diagram: by npm, into a folder under -ToolRoot named for the
     parser's files, and reused while they're unchanged. npm and Node.js are needed then, 20.19 or later in 20, 22.13 or
     later in 22, or 24 or later, and a missing or older Node.js, or an install that fails, stops the check, naming
-    what's wrong.
+    what's wrong. One run at a time installs the parser, and a run that finds another installing it waits for it.
 
     .PARAMETER Root
     The repository's root.
