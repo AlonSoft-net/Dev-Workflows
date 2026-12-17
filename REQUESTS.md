@@ -3,6 +3,28 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 16. A release publishes only the packages that changed
+
+*Open: the maintainer plans the release that answers it*
+
+- **Needed:** a release publishes every package at the release's version, and a dependency on the same project's
+  package names that version, as [Packages](docs/packages.md#dependencies) sets out. So every release looks like a new
+  release of every package. A tool that records the release it was built against has to follow releases that changed
+  nothing it uses. A project keeps one product version, and each package carries the product version of the most
+  recent release that changed it.
+  - A release publishes a package whose fingerprint changed. The fingerprint is a hash over the package's entries,
+    packed at the fixed version `0.0.0-fingerprint` with no commit stamped.
+  - Under a pre-release, it also publishes each package that pins a published one exactly. At a stage change, it
+    publishes each package still at a pre-release of the stage it leaves.
+  - A candidate that publishes nothing and promotes no stage is refused. A project without packages is released by its
+    tag, as before.
+  - Each release's manifest lists its complete package set, with versions and fingerprints. The candidate's full gate
+    writes it, and the release check verifies it.
+  - A consumer command sets a consumer's references from a manifest, and pins the product's packages the consumer
+    resolves through another.
+- **The design:** the asking project wrote the whole design: fingerprints, propagation, dependency floors, the
+  candidate's two passes, verification, publication, and adoption by each project.
+
 ## 15. The tooling computes a change's affected set, and the gate skips a check whose inputs are unchanged
 
 *Open: planned for `1.1.0`, as [the decision](DECISIONS.md#the-affected-sets-rule-and-tooling-wait-for-110) sets out*
