@@ -10,24 +10,27 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 17, 2026, by Dev-Workflows' session, on the asking project's evidence*
 
-- **Decided:** the comparison pass builds at one fixed path under the runner's temporary folder, with every
-  checked-out file's modification time set to 2000-01-01 UTC. It builds twice there in turn, each time in a fresh
-  checkout, the second time as another commit of the same tree on a branch of its own. A NuGet comparison build also
-  sets `RepositoryCommit` and `RepositoryBranch` to `fingerprint`. The
-  [package versions design](docs/package-versions-design.md#fingerprints) sets this out.
+- **Decided:** the comparison pass builds at one fixed path under the runner's temporary folder. It builds twice
+  there in turn, each time in a fresh checkout, the second time as another commit of the same tree on a branch of its
+  own. A NuGet comparison build also sets `RepositoryCommit` and `RepositoryBranch` to `fingerprint`. The fingerprint
+  reads a static web assets manifest without its assets' `LastWriteTime` and its endpoints' `Last-Modified` headers.
+  The [package versions design](docs/package-versions-design.md#fingerprints) sets this out.
 - **Why:**
   - Two checkouts of one commit, packed in two folders with the design's properties, differed in 15 of the asking
     project's 63 packages. Its static web assets manifests recorded the build folder and each file's modification
-    time, and its Razor component libraries' assemblies varied with the folder. A checkout's file times differ at
-    every release, so those packages would publish at every release, and two folders fail the comparison of the two
-    passes.
+    time, and its Razor component libraries' assemblies varied with the folder. Built at one path in turn, with each
+    checked-out file's time fixed, 7 still differed: each scoped CSS bundle's time, which the build stamps as it
+    writes the bundle, in the manifest's `LastWriteTime` and its endpoints' `Last-Modified`. Those times differ at
+    every release, so those packages would publish at every release. The bundle's content still shows in its bytes,
+    its fingerprint, its integrity and its `ETag`.
   - The nuspec's repository named the commit and the branch whatever Source Link was set to, so every NuGet package
     would publish at every release. Two passes of one commit can't show that, and two of different commits can.
   - Turning off source control queries removed the commit but unmapped the assembly's debug path, putting the folder
     back.
 - **Turned down:**
-  - leaving the static web assets manifest's folder and file times out of the fingerprint, which puts the SDK's format
-    into Dev-Workflows and leaves the Razor assemblies varying;
+  - leaving the static web assets manifest's folder out of the fingerprint, which leaves the Razor assemblies varying;
+  - setting each checked-out file's time before building, which can't reach a file the build generates;
+  - setting a generated file's time inside the build, which hooks the SDK's own targets and breaks as they change;
   - `EnableSourceControlManagerQueries=false`, which brings the folder back into the assembly.
 
 ## A project chooses its package versioning in `dev-workflows.json`

@@ -299,7 +299,9 @@ function Add-FingerprintEntry {
 # The fingerprint of each package in a directory, packed at the comparison version, 0.0.0-fingerprint: a SHA-256 over
 # the package's entries, each as the SHA-256 of its bytes, an npm entry's execute permission and its path, sorted
 # ordinally by path and headed by the algorithm's version, with the ids the package depends on. A package's manifest,
-# its nuspec or its package.json, is read with its dependencies on the same project's packages reduced to their ids. A
+# its nuspec or its package.json, is read with its dependencies on the same project's packages reduced to their ids,
+# and a static web assets manifest, *.PackageAssets.json, without its assets' LastWriteTime and its endpoints'
+# Last-Modified headers. A
 # NuGet package's packaging parts, [Content_Types].xml, _rels/ and package/services/, and its signature, .signature.p7s,
 # are left out, and so are symbol packages. A dependency on a package in the directory, or on one of the related ids
 # another job packs, names the comparison version, and a nuspec's repository names its commit and its branch as
@@ -366,6 +368,36 @@ function Get-PackageFingerprint {
                                 }
                             })
                         $text = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($nuspec.OuterXml))
+                        Add-FingerprintEntry -Entries $entries -Id $package.Id -Path $path -Value (Get-StreamDigest -Stream $text)
+                        continue
+                    }
+
+                    # A static web assets manifest is read without the times a build stamps on the files it writes.
+                    if ($path -like '*.PackageAssets.json') {
+                        $reader = [System.IO.StreamReader]::new($entry.Open())
+
+                        try {
+                            $assets = $reader.ReadToEnd() | ConvertFrom-Json
+                        }
+                        finally {
+                            $reader.Dispose()
+                        }
+
+                        if ($assets.PSObject.Properties['Assets']) {
+                            foreach ($asset in $assets.Assets.PSObject.Properties) {
+                                $asset.Value.PSObject.Properties.Remove('LastWriteTime')
+                            }
+                        }
+
+                        if ($assets.PSObject.Properties['Endpoints']) {
+                            foreach ($endpoint in $assets.Endpoints) {
+                                if ($endpoint.PSObject.Properties['ResponseHeaders']) {
+                                    $endpoint.ResponseHeaders = @($endpoint.ResponseHeaders | Where-Object { $_.Name -cne 'Last-Modified' })
+                                }
+                            }
+                        }
+
+                        $text = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $assets -Depth 100 -Compress)))
                         Add-FingerprintEntry -Entries $entries -Id $package.Id -Path $path -Value (Get-StreamDigest -Stream $text)
                         continue
                     }

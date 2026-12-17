@@ -127,17 +127,17 @@ installs the package. A package holding a path twice, or a path with a control c
 | Dependencies on other projects' packages, with their versions | Yes |
 | Dependencies on the same project's packages | By id and target framework alone, since [propagation](#propagation) decides their versions: the nuspec or `package.json` is read with their ranges left out |
 | An npm entry's execute permission | Yes |
+| A static web assets manifest's times: each asset's `LastWriteTime` and each endpoint's `Last-Modified` header | No, since a build stamps a file it generates as it writes it, and the asset's content shows in its own bytes, its fingerprint, its integrity and its `ETag` |
 | The package's own version, the commit and the release-notes link | No, constant at the comparison version |
 | ZIP timestamps, the OPC parts `[Content_Types].xml`, `_rels/` and `package/services/`, and `.signature.p7s` | No |
 | Symbols, the `.snupkg` | No, since they follow the assemblies they describe |
 
 **Deterministic.** The compiler derives each assembly's identity from its content, and those properties leave no
 commit in it. What a build can still pick up is its surroundings: a static web assets manifest records the folder it
-was built in and each file's modification time, and a Razor component library's assembly varies with its folder. The
-comparison pass holds those constant too:
+was built in, and a Razor component library's assembly varies with its folder. The comparison pass holds the folder
+constant:
 
 - **It builds at one fixed path,** under the runner's temporary folder, the same for every release.
-- **It sets every checked-out file's modification time** to one fixed instant, 2000-01-01 UTC, before it builds.
 - **It builds twice, in turn,** each time in a fresh checkout at that path with its own intermediate and output
   directories. The second checks out the same tree as another commit, on a branch of its own, so whatever a package
   takes from the commit or the branch differs between the two.
@@ -467,8 +467,11 @@ Each step lands in its own project, through its own session and gates.
   building.
 - **Packing the same compiled assemblies twice for the reproducibility check,** which can't see a compiler's
   nondeterminism.
-- **Leaving a static web assets manifest's folder and file times out of the fingerprint,** which puts the SDK's format
-  into Dev-Workflows and still leaves a Razor component library's assembly varying with its folder.
+- **Leaving a static web assets manifest's folder out of the fingerprint,** which still leaves a Razor component
+  library's assembly varying with its folder.
+- **Setting each checked-out file's time before the comparison build,** which can't reach a file the build generates,
+  such as a scoped CSS bundle.
+- **Setting a generated file's time inside the build,** which hooks the SDK's own targets and breaks as they change.
 - **Making it the rule for every project at once,** which a release candidate can't do. A project chooses it.
 - **The release manifest's presence choosing the model,** where a file a pass writes, or one left behind, would change
   how a project releases. The setting chooses, and the release manifest records the outcome.

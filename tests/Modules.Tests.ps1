@@ -315,13 +315,14 @@ $cases = [ordered]@{
         # its ecosystem and on another project's package, with what the arguments change. With -Floor, each names the
         # other of its ecosystem as its lowest version, as a project does from its stable release on.
         $build = {
-            param([string] $Name, [string] $Assembly = 'core-1', [string] $AssemblyPath = 'lib/net10.0/Sample.Core.dll', [string] $Other = '2.1.0', [string] $Script = 'export const web = 1;', [int] $Mode = 420, [string[]] $Related = @(), [switch] $Repacked, [switch] $WithoutBase, [switch] $Floor)
+            param([string] $Name, [string] $Assembly = 'core-1', [string] $AssemblyPath = 'lib/net10.0/Sample.Core.dll', [string] $Other = '2.1.0', [string] $Script = 'export const web = 1;', [int] $Mode = 420, [string] $Integrity = 'G5Jw=', [string[]] $Related = @(), [switch] $Repacked, [switch] $WithoutBase, [switch] $Floor, [switch] $Restamped)
 
             $folder = Join-Path $directory $Name
             $time = if ($Repacked) { $late } else { $early }
             $core = @(
                 , @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '0.0.0-fingerprint' "<dependency id=`"Sample.Base`" version=`"$(if ($Floor) { '0.0.0-fingerprint' } else { '[0.0.0-fingerprint]' })`" /><dependency id=`"Other.Lib`" version=`"$Other`" />" '<repository type="git" url="https://github.com/sample-org/sample" branch="fingerprint" commit="fingerprint" />'))
                 , @($AssemblyPath, $Assembly)
+                , @('build/Sample.Core.PackageAssets.json', ('{ "Version": 1, "ManifestType": "Package", "Assets": { "staticwebassets/Sample.Core.bundle.scp.css": { "Identity": "staticwebassets/Sample.Core.bundle.scp.css", "Integrity": "' + $Integrity + '", "LastWriteTime": "' + $(if ($Restamped) { '2026-12-17T09:30:00+00:00' } else { '2026-12-01T08:00:00+00:00' }) + '" } }, "Endpoints": [ { "Route": "_content/Sample.Core/Sample.Core.bundle.scp.css", "ResponseHeaders": [ { "Name": "ETag", "Value": "\"' + $Integrity + '\"" }, { "Name": "Last-Modified", "Value": "' + $(if ($Restamped) { 'Thu, 17 Dec 2026 09:30:00 GMT' } else { 'Tue, 01 Dec 2026 08:00:00 GMT' }) + '" } ] } ] }'))
                 , @('[Content_Types].xml', $(if ($Repacked) { '<Types><Default Extension="dll" /></Types>' } else { '<Types />' }))
                 , @('_rels/.rels', $(if ($Repacked) { '<Relationships Id="R2" />' } else { '<Relationships Id="R1" />' }))
                 , @("package/services/metadata/core-properties/$(if ($Repacked) { 'b2' } else { 'a1' }).psmdcp", $(if ($Repacked) { 'created 2026-12-17' } else { 'created 2026-12-01' }))
@@ -343,6 +344,8 @@ $cases = [ordered]@{
         $other = @(& $build 'other' -Other '2.2.0')
         $without = @(& $build 'without' -WithoutBase -Related 'Sample.Base')
         $floor = @(& $build 'floor' -Floor)
+        $restamped = @(& $build 'restamped' -Restamped)
+        $integrity = @(& $build 'integrity' -Integrity 'H6Kx=')
         $changedScript = @(& $build 'script' -Script 'export const web = 2;')
         $executable = @(& $build 'executable' -Mode 493)
         $named = [string[]]@($first | ForEach-Object { "$($_.Ecosystem) $($_.Id)" })
@@ -356,6 +359,8 @@ $cases = [ordered]@{
         if ($same.Count -gt 0) { "a package repacked with its entries reordered and redated, other packaging parts and a signature fingerprinted differently: $($same -join '; ')" }
         $sameRanges = @(Test-PackageFingerprint -Reference $first -Difference $floor)
         if ($sameRanges.Count -gt 0) { "packages naming the same project's packages as their lowest version, not exactly, fingerprinted differently: $($sameRanges -join '; ')" }
+        $sameAssets = @(Test-PackageFingerprint -Reference $first -Difference $restamped)
+        if ($sameAssets.Count -gt 0) { "a static web asset built at another time fingerprinted differently: $($sameAssets -join '; ')" }
 
         foreach ($change in @(@('a changed script', $changedScript), @('a script made executable', $executable))) {
             $problems = @(Test-PackageFingerprint -Reference $first -Difference $change[1])
@@ -363,7 +368,7 @@ $cases = [ordered]@{
             if (($problems -join '; ') -cne $expected) { "$($change[0]) was named as: $($problems -join '; ')" }
         }
 
-        foreach ($change in @(@('a changed assembly', $assembly), @('an assembly moved to another folder', $moved), @('another version of another project''s dependency', $other))) {
+        foreach ($change in @(@('a changed assembly', $assembly), @('an assembly moved to another folder', $moved), @('another version of another project''s dependency', $other), @('a static web asset''s changed content', $integrity))) {
             $problems = @(Test-PackageFingerprint -Reference $first -Difference $change[1])
             $expected = "the NuGet Sample.Core package fingerprints as $(& $fingerprintOf $first 'Sample.Core') in the first comparison build and $(& $fingerprintOf $change[1] 'Sample.Core') in the second"
             if (($problems -join '; ') -cne $expected) { "$($change[0]) was named as: $($problems -join '; ')" }
