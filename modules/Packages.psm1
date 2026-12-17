@@ -240,6 +240,25 @@ $script:ComparisonRevision = 'fingerprint'
 # The version of the fingerprint algorithm, which heads every fingerprint.
 $script:FingerprintAlgorithm = 1
 
+# What a comparison build packs with: the comparison version, the MSBuild global properties a .NET pack takes, and the
+# version of the fingerprint algorithm its packages are fingerprinted by.
+function Get-ComparisonBuildSetting {
+    $properties = [ordered]@{
+        Version                                       = $script:ComparisonVersion
+        ContinuousIntegrationBuild                    = 'true'
+        EnableSourceLink                              = 'false'
+        IncludeSourceRevisionInInformationalVersion   = 'false'
+        RepositoryCommit                              = $script:ComparisonRevision
+        RepositoryBranch                              = $script:ComparisonRevision
+    }
+
+    [pscustomobject]@{
+        Version    = $script:ComparisonVersion
+        Properties = @($properties.Keys | ForEach-Object { "-p:$_=$($properties[$_])" })
+        Algorithm  = $script:FingerprintAlgorithm
+    }
+}
+
 # The lowercase hexadecimal SHA-256 of a stream's bytes.
 function Get-StreamDigest {
     param([Parameter(Mandatory)] [System.IO.Stream] $Stream)
@@ -254,6 +273,15 @@ function Get-StreamDigest {
     }
 }
 
+# Whether a dependency's range names the comparison version alone, as a NuGet range such as [0.0.0-fingerprint] or
+# [0.0.0-fingerprint, ), or an npm one such as ^0.0.0-fingerprint does.
+function Test-ComparisonRange {
+    param([AllowEmptyString()] [string] $Range)
+
+    $bounds = @($Range -split ',' | ForEach-Object { $_.Trim(' ', '[', ']', '(', ')', '^', '~', '=', '>', '<') } | Where-Object { $_ })
+    $bounds.Count -gt 0 -and @($bounds | Where-Object { $_ -cne $script:ComparisonVersion }).Count -eq 0
+}
+
 # The problems with a package's dependencies on the same project's packages: each that names a version other than the
 # comparison version, which a fingerprint would then hold.
 function Test-ComparisonDependency {
@@ -265,15 +293,7 @@ function Test-ComparisonDependency {
 
     # A package id is matched without regard to case, as NuGet matches one.
     foreach ($item in $Dependency) {
-        if ($Own -notcontains $item.Id) {
-            continue
-        }
-
-        # A NuGet range, as [0.0.0-fingerprint] or [0.0.0-fingerprint, ), and an npm one, as ^0.0.0-fingerprint, name
-        # the comparison version alone.
-        $bounds = @("$($item.Range)" -split ',' | ForEach-Object { $_.Trim(' ', '[', ']', '(', ')', '^', '~', '=', '>', '<') } | Where-Object { $_ })
-
-        if ($bounds.Count -eq 0 -or @($bounds | Where-Object { $_ -cne $script:ComparisonVersion }).Count -gt 0) {
+        if ($Own -contains $item.Id -and -not (Test-ComparisonRange -Range "$($item.Range)")) {
             "$Id depends on $($item.Id) at $($item.Range), where a comparison build packs the same project's packages at $script:ComparisonVersion"
         }
     }
@@ -309,7 +329,8 @@ function Add-FingerprintEntry {
 # NuGet package's packaging parts, [Content_Types].xml, _rels/ and package/services/, and its signature, .signature.p7s,
 # are left out, and so are symbol packages. A dependency on a package in the directory, or on one of the related ids
 # another job packs, names the comparison version, and a nuspec's repository names its commit and its branch as
-# fingerprint.
+# fingerprint. Each package also carries the ids it depends on at the comparison version, which only the same project's
+# packages are packed at.
 function Get-PackageFingerprint {
     param([Parameter(Mandatory)] [string] $Directory, [AllowEmptyCollection()] [string[]] $Related = @())
 
@@ -482,7 +503,7 @@ function Get-PackageFingerprint {
         }
 
         $digest = Get-StreamDigest -Stream ([System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($text.ToString())))
-        [pscustomobject]@{ Ecosystem = $package.Ecosystem; Id = $package.Id; Fingerprint = "sha256:$digest"; Dependencies = @($dependencies | ForEach-Object { $_.Id } | Sort-Object -Unique); Path = $package.Path }
+        [pscustomobject]@{ Ecosystem = $package.Ecosystem; Id = $package.Id; Fingerprint = "sha256:$digest"; Dependencies = @($dependencies | ForEach-Object { $_.Id } | Sort-Object -Unique); ComparisonDependencies = @($dependencies | Where-Object { Test-ComparisonRange -Range "$($_.Range)" } | ForEach-Object { $_.Id } | Sort-Object -Unique); Path = $package.Path }
     }
 }
 
@@ -630,13 +651,15 @@ function Get-PackageDecision {
     $decisions
 }
 
-# The problems with a release's package decisions, every pack job's together: a package more than one job decided, and
-# a release that publishes nothing, unless it leaves the pre-release stage its baseline was at.
+# The problems with a release's package decisions: a package more than one pack job decided, and, where the decisions
+# are every pack job's rather than those of the jobs so far, a release that publishes nothing, unless it leaves the
+# pre-release stage its baseline was at.
 function Test-PackageDecision {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Decision,
         [Parameter(Mandatory)] [string] $Version,
-        [object] $Baseline
+        [object] $Baseline,
+        [switch] $Partial
     )
 
     foreach ($group in $Decision | Group-Object -Property { "$($_.Ecosystem) $("$($_.Id)".ToLowerInvariant())" } | Where-Object Count -gt 1 | Sort-Object -Property Name) {
@@ -645,7 +668,7 @@ function Test-PackageDecision {
 
     $promotes = $Baseline -and "$($Baseline.version)".Contains('-') -and (Compare-Version -Left (Get-VersionStage -Version "$($Baseline.version)") -Right (Get-VersionStage -Version $Version)) -lt 0
 
-    if ($Decision.Count -gt 0 -and @($Decision | Where-Object Published).Count -eq 0 -and -not $promotes) {
+    if (-not $Partial -and $Decision.Count -gt 0 -and @($Decision | Where-Object Published).Count -eq 0 -and -not $promotes) {
         "$Version publishes no package and promotes no stage, so its release would carry nothing a consumer can install"
     }
 }
@@ -762,5 +785,6 @@ function Read-BaselineManifest {
 }
 
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
-    New-DigestFile, Test-DigestFile, Test-TipPackage, Get-PackageFingerprint, Test-PackageFingerprint, Get-PackageDecision,
+    New-DigestFile, Test-DigestFile, Test-TipPackage, Get-ComparisonBuildSetting, Get-PackageFingerprint,
+    Test-PackageFingerprint, Get-PackageDecision,
     Test-PackageDecision, Test-ReleaseManifest, Read-ReleaseManifest, Read-BaselineManifest

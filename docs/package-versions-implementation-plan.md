@@ -18,15 +18,14 @@ the plan retires once the last one has.
    the fingerprint.
 4. **The comparison pass and the decision:** the pass runs the project's pack command twice, each into a folder of its
    own with .NET's comparison properties as global properties, and holds the two builds' fingerprints to each other.
-   The decision reads the fingerprints, the product version, the baseline's release manifest and the versions files
-   of earlier pack jobs, and gives each package its version and its reason, propagating exact pins under a
-   pre-release and promoting a stage. A candidate that publishes nothing and promotes no stage is refused. The
-   decision is done: a package that both depends on one being published and leaves a stage is published for the
-   first, as the design's order of reasons gives it. Each pack job decides its own packages, and the refusal of a
-   release that publishes nothing, with that of a package two jobs decided, is a check over every job's decisions
-   together, which the step gathering the packages runs. The pass is next, to the interface the asking project
-   confirmed. Open for the pass: which release the gate on `dev` compares against while the declared version is
-   already released.
+   The decision reads the fingerprints, the product version, the baseline's release manifest and the decisions of
+   earlier pack jobs, and gives each package its version and its reason, propagating exact pins under a
+   pre-release and promoting a stage. The decision is done: a package that both depends on one being published and
+   leaves a stage is published for the first, as the design's order of reasons gives it. Each pack job decides its
+   own packages. The pass is Dev-Workflows' comparison-pass action, to the interface the asking project confirmed.
+   Done. Open for the maintainer: which release the gate on `dev` compares against while the declared version is
+   already released. Until then, the pass compares with that release, names the packages changed since, and decides
+   nothing.
 5. **The baseline:** a command that finds the release before the product version on its line and reads its release
    manifest from its GitHub release, checked against the digests attached there. A baseline without one makes the
    release the first under the design. Done. The baseline is the highest release below the version that isn't an
@@ -37,12 +36,13 @@ the plan retires once the last one has.
    is carried forward at `1.2.1`. Open for the maintainer: keep it and change the design's Terms, or follow the line.
 6. **The release pass:** the versions file, written as MSBuild for .NET and applied to each `package.json` for npm;
    the carried-forward packages' rebuilds dropped from the pack's folder; the release manifest, merged from every pack
-   job's decisions and written beside the packages the release publishes; and the check that the packages kept are
-   exactly those published, each at its version with the dependencies its plan gives it.
+   job's decisions and written beside the packages the release publishes, refusing a package two jobs decided and a
+   candidate that publishes nothing and promotes no stage; and the check that the packages kept are exactly those
+   published, each at its version with the dependencies its plan gives it.
 7. **The release actions:** under `individual`, the release check holds the release manifest to the record, the tag's
    version and the carried-forward packages' digests on their own releases, and release-packages lists the packages
-   published in the release's notes. The README states the setting, and the changelog gains request 16's line, once
-   `individual` works through a release.
+   published in the release's notes. The README states the setting and lists the comparison pass among its actions,
+   and the changelog gains request 16's line, once `individual` works through a release.
 8. **The candidate feed:** a command that fills a folder with the candidate's packages and every carried-forward
    package, each taken from its own release and checked by its digest.
 9. **The consumer commands:** the command that reads a release's release manifest, done with the baseline, and the

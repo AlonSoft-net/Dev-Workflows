@@ -198,6 +198,45 @@ function Invoke-NightlyIssue {
 
     $global:NightlyCalls
 }
+# Reads an action's step as the runner reads it from action.yml: the action's lines, the inputs' defaults, and the
+# step's id, working-directory, environment and folded run line.
+function Read-TestActionStep {
+    param([Parameter(Mandatory)] [string] $Action, [Parameter(Mandatory)] [string] $Step)
+
+    $lines = @(Get-Content -LiteralPath (Join-Path $root 'actions' $Action 'action.yml'))
+    $defaults = @{}
+    $declared = $null
+
+    foreach ($line in $lines[([array]::IndexOf($lines, 'inputs:') + 1)..($lines.Count - 1)]) {
+        if ($line -match '^\S') { break }
+        if ($line -match '^  ([a-z-]+):\s*$') { $declared = $Matches[1] }
+        elseif ($line -match '^    default:\s*(.*)$') { $defaults[$declared] = $Matches[1].Trim().Trim("'") }
+    }
+
+    $start = [array]::IndexOf($lines, @($lines | Where-Object { $_ -match "^    - name: $([regex]::Escape($Step))" })[0])
+    $id = ''
+    $working = ''
+    $environment = [ordered]@{}
+    $run = @()
+
+    for ($index = $start + 1; $index -lt $lines.Count -and $lines[$index] -notmatch '^    - '; $index++) {
+        $line = $lines[$index]
+        if ($line -match '^      id:\s*(.*)$') { $id = $Matches[1].Trim() }
+        elseif ($line -match '^      working-directory:\s*(.*)$') { $working = $Matches[1].Trim() }
+        elseif ($line -match '^        ([A-Z_]+):\s*(.*)$' -and $run.Count -eq 0) { $environment[$Matches[1]] = $Matches[2].Trim() }
+        elseif ($line -match '^      run: >-$') { $run = @('') }
+        elseif ($run.Count -gt 0 -and $line -match '^        (\S.*)$') { $run += $Matches[1] }
+    }
+
+    [pscustomobject]@{ Lines = $lines; Defaults = $defaults; Id = $id; Working = $working; Environment = $environment; Command = ($run | Where-Object { $_ }) -join ' ' }
+}
+# A text from action.yml with each ${{ inputs.name }} replaced by the input given, else its default, else empty, as
+# GitHub reads one.
+function Expand-TestActionText {
+    param([string] $Text, [hashtable] $Given, [hashtable] $Defaults)
+
+    [regex]::Replace($Text, '\$\{\{\s*inputs\.([a-z-]+)\s*\}\}', { param($match) $name = $match.Groups[1].Value; if ($Given.ContainsKey($name)) { $Given[$name] } elseif ($Defaults.ContainsKey($name)) { $Defaults[$name] } else { '' } })
+}
 # The cases' git reads a configuration of their own, rather than the machine's.
 $gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
@@ -544,36 +583,9 @@ function global:npm {
     }
 
     'the gate record''s step runs in the checkout its path names, as its action defines it' = {
-        # The step as the runner reads it from action.yml: the inputs' defaults, its working-directory, its environment
-        # and its folded run line, with each ${{ inputs.name }} replaced by the input given, else its default, else
-        # empty, as GitHub reads one.
-        $action = @(Get-Content -LiteralPath (Join-Path $root 'actions' 'gate-record' 'action.yml'))
-        $defaults = @{}
-        $declared = $null
+        $step = Read-TestActionStep -Action 'gate-record' -Step 'Record the commit'
 
-        foreach ($line in $action[([array]::IndexOf($action, 'inputs:') + 1)..($action.Count - 1)]) {
-            if ($line -match '^\S') { break }
-            if ($line -match '^  ([a-z-]+):\s*$') { $declared = $Matches[1] }
-            elseif ($line -match '^    default:\s*(.*)$') { $defaults[$declared] = $Matches[1].Trim().Trim("'") }
-        }
-
-        $step = [array]::IndexOf($action, @($action | Where-Object { $_ -match '^    - name: Record the commit' })[0])
-        $working = ''
-        $environment = [ordered]@{}
-        $run = @()
-
-        for ($index = $step + 1; $index -lt $action.Count -and $action[$index] -notmatch '^    - '; $index++) {
-            $line = $action[$index]
-            if ($line -match '^      working-directory:\s*(.*)$') { $working = $Matches[1].Trim() }
-            elseif ($line -match '^        ([A-Z_]+):\s*(.*)$' -and $run.Count -eq 0) { $environment[$Matches[1]] = $Matches[2].Trim() }
-            elseif ($line -match '^      run: >-$') { $run = @('') }
-            elseif ($run.Count -gt 0 -and $line -match '^        (\S.*)$') { $run += $Matches[1] }
-        }
-
-        $command = ($run | Where-Object { $_ }) -join ' '
-        $expand = { param([string] $Text, [hashtable] $Given) [regex]::Replace($Text, '\$\{\{\s*inputs\.([a-z-]+)\s*\}\}', { param($match) $name = $match.Groups[1].Value; if ($Given.ContainsKey($name)) { $Given[$name] } elseif ($defaults.ContainsKey($name)) { $defaults[$name] } else { '' } }) }
-
-        if (-not $command -or $environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $command" }
+        if (-not $step.Command -or $step.Environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $($step.Command)" }
 
         # A job that checks the repository out under a path gives it as path, and one that checks it out at the
         # workspace gives none.
@@ -591,10 +603,10 @@ function global:npm {
             if ($checkout) { $given['path'] = $checkout }
 
             # The runner reads a working-directory that isn't rooted from the workspace.
-            $start = & $expand $working $given
+            $start = Expand-TestActionText -Text $step.Working -Given $given -Defaults $step.Defaults
             $start = if (-not $start) { $workspace } elseif ([System.IO.Path]::IsPathRooted($start)) { $start } else { [System.IO.Path]::GetFullPath((Join-Path $workspace $start)) }
             $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'gate-record'; GITHUB_WORKSPACE = $workspace; RUNNER_TEMP = Join-Path $workspace 'temp'; GIT_CEILING_DIRECTORIES = $scratch }
-            foreach ($name in $environment.Keys) { $variables[$name] = & $expand $environment[$name] $given }
+            foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $given -Defaults $step.Defaults }
             $label = if ($checkout) { "a checkout under the path $checkout" } else { 'a checkout at the workspace, with no path' }
 
             # The runner fails a step whose working directory doesn't exist, where pwsh would start in the test's own.
@@ -604,7 +616,7 @@ function global:npm {
             foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
 
             try {
-                $output = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $start -Command "try { $command } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+                $output = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $start -Command "try { $($step.Command) } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
                 $code = $LASTEXITCODE
             }
             finally {
@@ -1257,6 +1269,366 @@ function global:gh {
         }
     }
 
+    'the comparison pass''s step runs in the checkout, reads the earlier decisions from there, and keeps its own where the action takes them from' = {
+        $step = Read-TestActionStep -Action 'comparison-pass' -Step 'Pack twice'
+
+        if (-not $step.Command -or $step.Environment.Count -eq 0 -or $step.Id -cne 'pass') { "the step pass, its run line or its environment wasn't found in action.yml: $($step.Id) $($step.Command)" }
+
+        # A checkout under a path of the workspace, holding the earlier job's decisions as a download puts them there.
+        # The pack command copies one package into each build.
+        $workspace = Join-Path $scratch 'comparison-step'
+        $checkout = Join-Path $workspace 'checkout'
+        $temporary = Join-Path $scratch 'comparison-step-temp'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'earlier' 'web'), $temporary
+        $null = Invoke-TestGit -Path $checkout -Arguments 'init', '--quiet', '--initial-branch=dev'
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'VERSION'), "1.2.0`n")
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`" }`n")
+        $null = Invoke-TestGit -Path $checkout -Arguments 'add', '--', 'VERSION', 'dev-workflows.json'
+        $null = Invoke-TestGit -Path $checkout -Arguments 'commit', '--quiet', '-m', 'version'
+        $commit = Invoke-TestGit -Path $checkout -Arguments 'rev-parse', 'HEAD'
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'earlier' 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": null, "packages": [ { "ecosystem": "npm", "id": "@sample/web", "version": "1.2.0", "reason": "first", "published": true, "fingerprint": "sha256:' + ('0' * 64) + '" } ] }')
+        $package = New-TestNuGetPackage -Directory (Join-Path $scratch 'comparison-step-package') -Id 'Sample.Core' -Version '0.0.0-fingerprint'
+        $given = @{ commit = $commit; 'version-command' = '(Get-Content VERSION -Raw).Trim()'; 'pack-command' = "Copy-Item -LiteralPath '$package' -Destination `$env:PACKAGES_DIRECTORY"; earlier = 'earlier'; path = 'checkout' }
+
+        $start = Expand-TestActionText -Text $step.Working -Given $given -Defaults $step.Defaults
+        $start = if (-not $start) { $workspace } elseif ([System.IO.Path]::IsPathRooted($start)) { $start } else { [System.IO.Path]::GetFullPath((Join-Path $workspace $start)) }
+        $outputPath = Join-Path $temporary 'outputs'
+        $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'comparison-pass'; GITHUB_WORKSPACE = $workspace; GITHUB_REPOSITORY = 'sample-org/sample'; GITHUB_OUTPUT = $outputPath; GITHUB_STEP_SUMMARY = $null; RUNNER_TEMP = $temporary; GIT_CEILING_DIRECTORIES = $scratch }
+        foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $given -Defaults $step.Defaults }
+        # GitHub, as a PowerShell of its own reads it: the repository holds no tag, so the job's packages are the first
+        # release's.
+        $gh = "function global:gh { `$global:LASTEXITCODE = 0; if (`$args[0] -ceq 'api' -and `"`$(`$args[1])`" -like '*/git/matching-refs/tags') { return }; `$global:LASTEXITCODE = 1; 'the stand-in has no answer' }"
+        $saved = @{}
+        foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+
+        try {
+            $output = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $start -Command "$gh`ntry { $($step.Command) } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            $code = $LASTEXITCODE
+        }
+        finally {
+            foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+        }
+
+        if ($code -ne 0 -or -not (Test-Path -LiteralPath $outputPath)) { "the step failed: $output" }
+        else {
+            $values = @{}
+            foreach ($line in [System.IO.File]::ReadAllLines($outputPath)) { $key, $value = $line -split '=', 2; $values[$key] = $value }
+
+            # Each of the step's outputs the action reads is one the step writes.
+            foreach ($match in [regex]::Matches(($step.Lines -join "`n"), '\$\{\{\s*steps\.pass\.outputs\.([a-z]+)\s*\}\}')) {
+                if (-not $values.ContainsKey($match.Groups[1].Value)) { "the action reads the step's output $($match.Groups[1].Value), which the step doesn't write" }
+            }
+
+            if ($values['versioning'] -cne 'individual') { "the step gave the versioning $($values['versioning'])" }
+            if ($values['module'] -cne [System.IO.Path]::GetFullPath((Join-Path $root 'modules' 'Dev-Workflows.psd1'))) { "the step named the module $($values['module'])" }
+
+            # The upload step takes the decisions from the path the step wrote them to.
+            $kept = @($step.Lines | ForEach-Object { if ($_ -match '^        path: \$\{\{ runner\.temp \}\}(/\S+)$') { [System.IO.Path]::GetFullPath($temporary + $Matches[1]) } })
+            if ($kept.Count -ne 1 -or $kept[0] -cne [System.IO.Path]::GetFullPath($values['decisions']) -or -not (Test-Path -LiteralPath $kept[0] -PathType Leaf)) { "the action keeps the decisions from $($kept -join ', '), where the step wrote them to $($values['decisions'])" }
+
+            # The earlier job's decisions, read from the checkout, give their package's version.
+            $versions = @((Get-Content -LiteralPath $values['versions'] -Raw | ConvertFrom-Json).packages.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', '
+            if ($versions -cne '@sample/web=1.2.0, Sample.Core=1.2.0') { "the versions file lists $versions" }
+        }
+    }
+
+    'the comparison pass packs twice at one path, the second time as another commit of the tree, and decides each package''s version against the release before, after the earlier jobs'' decisions' = {
+        $repository = New-TestRepository -Name 'comparison'
+        $clone = $repository.Clone
+        $comparison = Join-Path $repository.Directory 'comparison'
+        $decided = Join-Path $repository.Directory 'decided'
+        $zeros = "sha256:$('0' * 64)"
+
+        # The pack command packs Sample.Core and Sample.Maps, which depends on Sample.Core, each holding its source file,
+        # and a fresh value where src/leak.txt is. Core depends on Sample.Web at the version src/web.txt gives, where it's
+        # there. It notes the folder, the commit, the branch and the properties each build ran with, whether its checkout
+        # was fresh, as a marker it leaves shows, and the token it sees.
+        $pack = @'
+$ErrorActionPreference = 'Stop'
+foreach ($id in 'Sample.Core', 'Sample.Maps') {
+    $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $env:PACKAGES_DIRECTORY "$id.$env:PACKAGE_VERSION.nupkg"), 'Create')
+    try {
+        $dependencies = @(if ($id -ceq 'Sample.Maps') { "<dependency id=`"Sample.Core`" version=`"$env:PACKAGE_VERSION`" />" } elseif (Test-Path -LiteralPath 'src/web.txt') { "<dependency id=`"Sample.Web`" version=`"$((Get-Content -LiteralPath 'src/web.txt' -Raw).Trim())`" />" })
+        $dependency = if ($dependencies) { "<dependencies><group>$($dependencies -join '')</group></dependencies>" } else { '' }
+        $nuspec = "<?xml version=`"1.0`"?><package xmlns=`"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd`"><metadata><id>$id</id><version>$env:PACKAGE_VERSION</version>$dependency</metadata></package>"
+        $content = (Get-Content -LiteralPath (Join-Path 'src' "$id.txt") -Raw) + $(if (Test-Path -LiteralPath 'src/leak.txt') { [guid]::NewGuid() } else { '' })
+        foreach ($entry in @{ "$id.nuspec" = $nuspec; "lib/$id.txt" = $content }.GetEnumerator()) {
+            $writer = [System.IO.StreamWriter]::new($archive.CreateEntry($entry.Key).Open())
+            $writer.Write($entry.Value)
+            $writer.Dispose()
+        }
+    }
+    finally {
+        $archive.Dispose()
+    }
+}
+$fresh = -not (Test-Path -LiteralPath 'marker.txt')
+[System.IO.File]::WriteAllText((Join-Path (Get-Location).Path 'marker.txt'), 'built')
+$note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-ref HEAD)|$env:PACKAGE_PROPERTIES|$fresh|$env:GH_TOKEN"
+[System.IO.File]::WriteAllText((Join-Path $env:PACKAGES_DIRECTORY 'build.txt'), $note)
+'@
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'src')
+        [System.IO.File]::WriteAllText((Join-Path $clone 'pack.ps1'), $pack)
+        [System.IO.File]::WriteAllText((Join-Path $clone 'src' 'Sample.Core.txt'), 'core')
+        [System.IO.File]::WriteAllText((Join-Path $clone 'src' 'Sample.Maps.txt'), 'maps')
+        [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "1.2.0`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`" }`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'pack.ps1', 'src', 'VERSION', 'dev-workflows.json'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: pack the samples'
+        $commit = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+
+        # Runs the pass in the clone, with gh answering the tags from $global:PassTags and each GitHub release's release
+        # manifest from $global:PassReleases, keeps what it wrote to the host in $global:PassSaid, and returns its outputs,
+        # or what it refused with.
+        $pass = {
+            param([string] $Commit = $commit, [string] $VersionCommand = '(Get-Content VERSION -Raw).Trim()', [string] $PackCommand = './pack.ps1', [string] $Earlier = '')
+
+            $outputPath = Join-Path $repository.Directory "outputs-$([guid]::NewGuid().ToString('N'))"
+            $saved = @{ GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY }
+            $env:GITHUB_OUTPUT = $outputPath
+            $env:GITHUB_STEP_SUMMARY = $null
+            Push-Location -LiteralPath $clone
+
+            try {
+                $global:PassSaid = @()
+                $global:PassSaid = @(& (Join-Path $root 'actions' 'comparison-pass' 'Invoke-ComparisonPass.ps1') -Commit $Commit -VersionCommand $VersionCommand -PackCommand $PackCommand -Earlier $Earlier -Repository 'sample-org/sample' -Directory $decided -Comparison $comparison 6>&1 | ForEach-Object { "$_" })
+                $values = [ordered]@{}
+                foreach ($line in [System.IO.File]::ReadAllLines($outputPath)) { $key, $value = $line -split '=', 2; $values[$key] = $value }
+                $values
+            }
+            catch {
+                "Refused: $($_.Exception.Message)"
+            }
+            finally {
+                Pop-Location
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            }
+        }
+        # A release manifest of the sample's packages, each at a version and a fingerprint.
+        $releaseOf = {
+            param([string] $Version, [System.Collections.IDictionary] $Packages, [int] $Algorithm = 1)
+
+            $versions = [ordered]@{}
+            $fingerprints = [ordered]@{}
+            foreach ($id in $Packages.Keys) { $versions[$id] = $Packages[$id][0]; $fingerprints[$id] = $Packages[$id][1] }
+            $text = ([ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; packages = $versions; fingerprints = [ordered]@{ algorithm = $Algorithm; packages = $fingerprints } } | ConvertTo-Json -Depth 5) + "`n"
+            @{ 'release-manifest.json' = $text; 'SHA256SUMS' = "$([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant())  release-manifest.json`n" }
+        }
+        $read = { param([string] $Name) Get-Content -LiteralPath (Join-Path $decided $Name) -Raw | ConvertFrom-Json }
+        $decisionsOf = { @((& $read 'package-decisions.json').packages | ForEach-Object { "$($_.id) $($_.version) $($_.reason)" }) -join ', ' }
+        $versionsOf = { @((& $read 'package-versions.json').packages.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', ' }
+        $global:PassTags = @()
+        $global:PassReleases = @{}
+        $global:PassSaid = @()
+
+        function global:gh {
+            $global:LASTEXITCODE = 0
+            $path = "$($args[1])"
+
+            if ($args[0] -ceq 'api' -and $path -ceq 'repos/sample-org/sample/git/matching-refs/tags') { return @($global:PassTags | ForEach-Object { "refs/tags/v$_" }) }
+            if ($args[0] -ceq 'api' -and $path -match '^repos/sample-org/sample/releases/tags/v(.+)$' -and $global:PassReleases.ContainsKey($Matches[1])) { return '{"assets":[{"name":"release-manifest.json"},{"name":"SHA256SUMS"}]}' }
+            if ($args[0] -ceq 'api' -and $path -like 'repos/*/releases/tags/*') { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
+
+            if ($args[0] -ceq 'release' -and $args[1] -ceq 'download' -and $global:PassReleases.ContainsKey("$($args[2])".TrimStart('v'))) {
+                $target = $args[[array]::IndexOf($args, '--dir') + 1]
+                $files = $global:PassReleases["$($args[2])".TrimStart('v')]
+                foreach ($name in $files.Keys) { [System.IO.File]::WriteAllText((Join-Path $target $name), $files[$name]) }
+                return
+            }
+
+            $global:LASTEXITCODE = 1
+            "the stand-in has no answer for gh $($args -join ' ')"
+        }
+
+        $savedBuild = @{ PACKAGES_DIRECTORY = $env:PACKAGES_DIRECTORY; PACKAGE_PROPERTIES = $env:PACKAGE_PROPERTIES; PACKAGE_VERSION = $env:PACKAGE_VERSION; GH_TOKEN = $env:GH_TOKEN }
+        $env:PACKAGES_DIRECTORY = 'kept'
+        $env:PACKAGE_PROPERTIES = $null
+        $env:PACKAGE_VERSION = $null
+        $env:GH_TOKEN = 'secret'
+
+        try {
+            # The first release under individual package versioning: no release before it. The version command and the
+            # pack command each end with an exit, as a step's script may, and neither sees the token.
+            $outputs = & $pass -VersionCommand 'if ($env:GH_TOKEN) { exit 5 }; (Get-Content VERSION -Raw).Trim(); exit 0' -PackCommand './pack.ps1; exit $LASTEXITCODE'
+            if ($outputs -is [string]) { "the first release was refused: $outputs" }
+            else {
+                if ("$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne "individual|$(Join-Path $decided 'package-decisions.json')|$(Join-Path $decided 'package-versions.json')") { "the first release's outputs were $($outputs | ConvertTo-Json -Compress)" }
+                if ($outputs['module'] -cne [System.IO.Path]::GetFullPath((Join-Path $root 'modules' 'Dev-Workflows.psd1'))) { "the pass named the module $($outputs['module'])" }
+                $decisions = & $decisionsOf
+                if ($decisions -cne 'Sample.Core 1.2.0 first, Sample.Maps 1.2.0 first') { "the first release decided $decisions" }
+                $part = & $read 'package-decisions.json'
+                if ("$($part.version)|$($part.baseline)" -cne '1.2.0|') { "the first release's decisions name the version and the baseline $($part.version)|$($part.baseline)" }
+            }
+            $source = Join-Path $comparison 'source'
+            $properties = '-p:Version=0.0.0-fingerprint -p:ContinuousIntegrationBuild=true -p:EnableSourceLink=false -p:IncludeSourceRevisionInInformationalVersion=false -p:RepositoryCommit=fingerprint -p:RepositoryBranch=fingerprint'
+            $first, $second = foreach ($build in 'first', 'second') { , ([System.IO.File]::ReadAllText((Join-Path $comparison $build 'build.txt')) -split '\|') }
+            if ("$($first[0])|$($first[1])|$($first[2])|$($first[3])" -cne "$source|$commit|HEAD|$properties") { "the first build ran as $($first -join '|')" }
+            if ($second[0] -cne $source -or $second[1] -ceq $commit -or $second[2] -cne 'dev-workflows/comparison' -or $second[3] -cne $properties) { "the second build ran as $($second -join '|')" }
+            elseif ((Invoke-TestGit -Path $clone -Arguments 'rev-parse', "$($second[1])^{tree}", "$($second[1])^") -cne ((Invoke-TestGit -Path $clone -Arguments 'rev-parse', "$commit^{tree}"), $commit -join "`n")) { 'the second build''s commit isn''t a child of the commit with its tree' }
+            if ("$($first[4])|$($second[4])|$($first[5])|$($second[5])" -cne 'True|True||') { "the builds' checkouts were fresh as $($first[4]) and $($second[4]), and they saw the tokens '$($first[5])' and '$($second[5])'" }
+            $worktrees = @((Invoke-TestGit -Path $clone -Arguments 'worktree', 'list', '--porcelain') -split "`n" | Where-Object { $_ -like 'worktree *' }).Count
+            $branches = Invoke-TestGit -Path $clone -Arguments 'branch', '--list', 'dev-workflows/*'
+            if ($worktrees -ne 1 -or $branches) { "the pass left $worktrees worktrees and the branches '$branches'" }
+            if ("$env:PACKAGES_DIRECTORY|$env:PACKAGE_PROPERTIES|$env:PACKAGE_VERSION" -cne 'kept||') { "the pass left the build's variables as $env:PACKAGES_DIRECTORY|$env:PACKAGE_PROPERTIES|$env:PACKAGE_VERSION" }
+            $fingerprints = @{}
+            foreach ($package in (& $read 'package-decisions.json').packages) { $fingerprints[$package.id] = $package.fingerprint }
+
+            # Against 1.1.0, where Core is as it was and Maps changed, after an earlier job's decisions of the same
+            # version and baseline.
+            $global:PassTags = '1.0.0', '1.1.0', '1.3.0-alpha.1'
+            $global:PassReleases['1.1.0'] = & $releaseOf '1.1.0' ([ordered]@{ 'Sample.Core' = '1.0.0', $fingerprints['Sample.Core']; 'Sample.Maps' = '1.1.0', $zeros })
+            $earlier = Join-Path $repository.Directory 'earlier'
+            $null = New-Item -ItemType Directory -Path (Join-Path $earlier 'web')
+            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": "1.1.0", "packages": [ { "ecosystem": "npm", "id": "@sample/web", "version": "1.2.0", "reason": "new", "published": true, "fingerprint": "' + $zeros + '" } ] }')
+            $outputs = & $pass -Earlier $earlier
+            if ($outputs -is [string]) { "against 1.1.0, the pass was refused: $outputs" }
+            else {
+                $decisions = & $decisionsOf
+                if ($decisions -cne 'Sample.Core 1.0.0 unchanged, Sample.Maps 1.2.0 changed') { "against 1.1.0, the pass decided $decisions" }
+                $versions = & $versionsOf
+                if ($versions -cne '@sample/web=1.2.0, Sample.Core=1.0.0, Sample.Maps=1.2.0') { "against 1.1.0, the versions file lists $versions" }
+                $listed = (& $read 'package-versions.json').fingerprints
+                if ("$($listed.algorithm) $($listed.packages.'Sample.Core')" -cne "1 $($fingerprints['Sample.Core'])") { "against 1.1.0, the versions file's fingerprints read $($listed | ConvertTo-Json -Compress)" }
+                if ((& $read 'package-decisions.json').baseline -cne '1.1.0') { 'against 1.1.0, the decisions name another baseline' }
+            }
+
+            # Earlier decisions the pass can't follow.
+            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": "1.0.0", "packages": [] }')
+            $outputs = & $pass -Earlier $earlier
+            if ($outputs -cne "Refused: The earlier pack job's decisions in $(Join-Path $earlier 'web' 'package-decisions.json') compare against '1.0.0', where this job compares against '1.1.0'.") { "earlier decisions of another baseline gave: $outputs" }
+            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.1.9", "baseline": "1.1.0", "packages": [] }')
+            $outputs = & $pass -Earlier $earlier
+            if ($outputs -cne "Refused: The earlier pack job's decisions in $(Join-Path $earlier 'web' 'package-decisions.json') are of 1.1.9, where this job packs 1.2.0.") { "earlier decisions of another version gave: $outputs" }
+            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", ')
+            $outputs = & $pass -Earlier $earlier
+            if (-not "$outputs".StartsWith("Refused: The earlier pack job's decisions in $(Join-Path $earlier 'web' 'package-decisions.json') can't be read: ")) { "earlier decisions that aren't JSON gave: $outputs" }
+            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": "1.1.0", "packages": [ { "ecosystem": "NuGet", "id": "Sample.Core", "version": "1.2.0", "reason": "changed", "published": true, "fingerprint": "' + $zeros + '" } ] }')
+            $outputs = & $pass -Earlier $earlier
+            if ($outputs -cne 'Refused: An earlier pack job decided Sample.Core already.') { "a package an earlier job decided gave: $outputs" }
+            $outputs = & $pass -Earlier (Join-Path $repository.Directory 'none')
+            if ($outputs -cne "Refused: The folder of earlier pack jobs' decisions, $(Join-Path $repository.Directory 'none'), doesn't exist.") { "a missing folder of earlier decisions gave: $outputs" }
+
+            # The declared version released already: the pass compares with its release, names what changed since, and
+            # decides nothing. It reads no earlier job's decisions, which an earlier job keeps none of then.
+            $global:PassTags = '1.1.0', '1.2.0'
+            $global:PassReleases['1.2.0'] = & $releaseOf '1.2.0' ([ordered]@{ 'Sample.Core' = '1.0.0', $fingerprints['Sample.Core']; 'Sample.Maps' = '1.2.0', $zeros })
+            Remove-Item -LiteralPath $decided -Recurse -Force
+            $outputs = & $pass -Earlier (Join-Path $repository.Directory 'none')
+            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'individual||') { "with the version released, the pass gave $($outputs | ConvertTo-Json -Compress)" }
+            if (Test-Path -LiteralPath $decided) { 'with the version released, the pass wrote decisions' }
+            if ($global:PassSaid -cnotcontains '1.2.0 is released already, so the comparison pass decides nothing; changed since: Sample.Maps.') { "with the version released, the pass said: $($global:PassSaid -join ' / ')" }
+            # An alpha publishes no package, so the pass compares with the release before it and decides nothing.
+            $outputs = & $pass -VersionCommand "'1.3.0-alpha.1'" -Earlier (Join-Path $repository.Directory 'none')
+            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'individual||' -or (Test-Path -LiteralPath $decided)) { "with an alpha, the pass gave $($outputs | ConvertTo-Json -Compress)" }
+            if ($global:PassSaid -cnotcontains '1.3.0-alpha.1 is an alpha, which publishes no package, so the comparison pass decides nothing; changed since 1.2.0: Sample.Maps.') { "with an alpha, the pass said: $($global:PassSaid -join ' / ')" }
+            $global:PassReleases['1.2.0'] = & $releaseOf '1.2.0' ([ordered]@{ 'Sample.Core' = '1.0.0', $fingerprints['Sample.Core']; 'Sample.Maps' = '1.2.0', $zeros }) -Algorithm 2
+            $outputs = & $pass
+            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'individual||') { "with the version released under another fingerprint algorithm, the pass gave $($outputs | ConvertTo-Json -Compress)" }
+            if ($global:PassSaid -cnotcontains "1.2.0 is released already, so the comparison pass decides nothing; its release manifest's fingerprints are of algorithm 2, where the pass's are of 1, so it can't name what changed.") { "with the version released under another fingerprint algorithm, the pass said: $($global:PassSaid -join ' / ')" }
+
+            # What the pass refuses.
+            $outputs = & $pass -Commit $repository.First
+            if ($outputs -cne "Refused: The workflow checked out $commit in $clone; the comparison pass is of the commit the run checks, $($repository.First).") { "another commit than the checked-out one gave: $outputs" }
+            $outputs = & $pass -VersionCommand "'next'"
+            if ($outputs -cne "Refused: The version command printed 'next', which isn't a version by the version rules.") { "a version command printing no version gave: $outputs" }
+            $global:PassTags = @()
+            $outputs = & $pass -PackCommand "./pack.ps1; if ((git rev-parse --abbrev-ref HEAD) -ceq 'dev-workflows/comparison') { & '$pwsh' -NoProfile -NonInteractive -Command 'exit 3' }"
+            if ($outputs -cne "Refused: The pack command of the comparison pass's second build exited with 3.") { "a pack command failing in the second build gave: $outputs" }
+            [System.IO.File]::WriteAllText((Join-Path $clone 'src' 'leak.txt'), 'leak')
+            $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'src/leak.txt'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: leak a value into the packages'
+            $leaking = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $outputs = & $pass -Commit $leaking
+            if (-not "$outputs".StartsWith("Refused: The comparison pass's two builds of $leaking differ, so a package isn't reproducible or names its commit: ")) { "a build that differs each time gave: $outputs" }
+            # A dependency on a package an earlier job packs, at a version other than the comparison version.
+            $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', 'src/leak.txt'
+            [System.IO.File]::WriteAllText((Join-Path $clone 'src' 'web.txt'), '1.9.9')
+            $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'src/web.txt'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: depend on the web package'
+            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": null, "packages": [ { "ecosystem": "NuGet", "id": "Sample.Web", "version": "1.2.0", "reason": "first", "published": true, "fingerprint": "' + $zeros + '" } ] }')
+            $depending = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $outputs = & $pass -Commit $depending -Earlier $earlier
+            if ($outputs -cne 'Refused: Sample.Core depends on Sample.Web at 1.9.9, where a comparison build packs the same project''s packages at 0.0.0-fingerprint.') { "a dependency on an earlier job's package at another version gave: $outputs" }
+
+            # Under a pre-release, Core pins Web exactly, which an earlier job carries forward or publishes, and Core and
+            # Maps are as the baseline holds them: nothing is published while Web is carried forward, which a later job
+            # can still change, and Core is published with Web, and Maps, which depends on Core, with Core.
+            [System.IO.File]::WriteAllText((Join-Path $clone 'src' 'web.txt'), '[0.0.0-fingerprint]')
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-am', 'build: pin the web package exactly'
+            $pinning = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+
+            # A dependency on another of the project's packages, which this job doesn't pack and no earlier job's
+            # decisions hold: one the baseline lists, and one at the comparison version the baseline doesn't list, such as
+            # one new since.
+            $global:PassTags = '1.1.0'
+            $global:PassReleases['1.1.0'] = & $releaseOf '1.1.0' ([ordered]@{ 'Sample.Core' = '1.0.0', $zeros; 'Sample.Maps' = '1.1.0', $zeros; 'Sample.Web' = '1.0.0', $zeros })
+            $outputs = & $pass -Commit $pinning
+            if ($outputs -cne "Refused: Sample.Core depends on Sample.Web, which 1.1.0's release manifest lists, where this pack job doesn't pack it and no earlier pack job's decisions were given.") { "a dependency on a package no job holds gave: $outputs" }
+            $global:PassReleases['1.1.0'] = & $releaseOf '1.1.0' ([ordered]@{ 'Sample.Core' = '1.0.0', $zeros; 'Sample.Maps' = '1.1.0', $zeros })
+            $outputs = & $pass -Commit $pinning
+            if ($outputs -cne 'Refused: Sample.Core depends on Sample.Web at 0.0.0-fingerprint, as on a package of its own project, where this pack job doesn''t pack it and no earlier pack job''s decisions were given.') { "a dependency at the comparison version on a package no job holds gave: $outputs" }
+            Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
+            $direct = Join-Path $repository.Directory 'direct'
+            $null = New-Item -ItemType Directory -Path $direct
+            Invoke-ProjectCommand -Name 'The pack command' -Command './pack.ps1' -Folder $clone -Environment @{ PACKAGES_DIRECTORY = $direct; PACKAGE_VERSION = '0.0.0-fingerprint' }
+            Remove-Item -LiteralPath (Join-Path $clone 'marker.txt')
+            $pinned = @{}
+            foreach ($package in Get-PackageFingerprint -Directory $direct -Related 'Sample.Core', 'Sample.Maps', 'Sample.Web') { $pinned[$package.Id] = $package.Fingerprint }
+            $global:PassTags = '1.2.0-preview.1'
+            $global:PassReleases['1.2.0-preview.1'] = & $releaseOf '1.2.0-preview.1' ([ordered]@{ 'Sample.Core' = '1.2.0-preview.1', $pinned['Sample.Core']; 'Sample.Maps' = '1.2.0-preview.1', $pinned['Sample.Maps']; 'Sample.Web' = '1.2.0-preview.1', $zeros })
+            $webDecision = { param([bool] $Published) '{ "version": "1.2.0-preview.2", "baseline": "1.2.0-preview.1", "packages": [ { "ecosystem": "NuGet", "id": "Sample.Web", "version": "' + $(if ($Published) { '1.2.0-preview.2' } else { '1.2.0-preview.1' }) + '", "reason": "' + $(if ($Published) { 'changed' } else { 'unchanged' }) + '", "published": ' + "$Published".ToLowerInvariant() + ', "fingerprint": "' + $zeros + '" } ] }' }
+            foreach ($published in $false, $true) {
+                [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), (& $webDecision $published))
+                $outputs = & $pass -Commit $pinning -VersionCommand "'1.2.0-preview.2'" -Earlier $earlier
+                $expected = if ($published) { 'Sample.Core 1.2.0-preview.2 propagated, Sample.Maps 1.2.0-preview.2 propagated' } else { 'Sample.Core 1.2.0-preview.1 unchanged, Sample.Maps 1.2.0-preview.1 unchanged' }
+                if ($outputs -is [string]) { "under a pre-release, with Web published $published, the pass was refused: $outputs" }
+                elseif ((& $decisionsOf) -cne $expected) { "under a pre-release, with Web published $published, the pass decided $(& $decisionsOf)" }
+            }
+
+            # Two earlier jobs that decided the same package.
+            $null = New-Item -ItemType Directory -Path (Join-Path $earlier 'again')
+            Copy-Item -LiteralPath (Join-Path $earlier 'web' 'package-decisions.json') -Destination (Join-Path $earlier 'again' 'package-decisions.json')
+            $outputs = & $pass -Commit $pinning -VersionCommand "'1.2.0-preview.2'" -Earlier $earlier
+            if ($outputs -cne "Refused: The pack jobs' decisions can't stand together: more than one pack job decided the NuGet package Sample.Web.") { "two earlier jobs deciding one package gave: $outputs" }
+            Remove-Item -LiteralPath (Join-Path $earlier 'again') -Recurse -Force
+            $worktrees = @((Invoke-TestGit -Path $clone -Arguments 'worktree', 'list', '--porcelain') -split "`n" | Where-Object { $_ -like 'worktree *' }).Count
+            $branches = Invoke-TestGit -Path $clone -Arguments 'branch', '--list', 'dev-workflows/*'
+            if ($worktrees -ne 1 -or $branches) { "the refused passes left $worktrees worktrees and the branches '$branches'" }
+
+            # A pack command that fails, where removing its checkout fails after it: each failure is named, the build's
+            # first.
+            $outputs = & $pass -Commit $pinning -PackCommand "git worktree lock --reason held .; throw 'packed'"
+            if (-not "$outputs".StartsWith("Refused: The pack command of the comparison pass's first build exited with 1. git worktree remove --force $source failed in $clone")) { "a pack command failing, with its checkout's removal failing after it, gave: $outputs" }
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'unlock', $source
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'remove', '--force', $source
+
+            # A commit with submodules, which the builds would check out without them.
+            [System.IO.File]::WriteAllText((Join-Path $clone '.gitmodules'), "[submodule `"lib`"]`n`tpath = lib`n`turl = https://example.invalid/lib.git`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.gitmodules'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: name a submodule'
+            $withModules = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $outputs = & $pass -Commit $withModules
+            if ($outputs -cne "Refused: $withModules holds submodules, as its .gitmodules lists them, and the comparison pass's builds check out the commit without them, so a package built from a submodule's files would be fingerprinted without them.") { "a commit with submodules gave: $outputs" }
+            $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', '.gitmodules'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: drop the submodule'
+
+            # Packages that share the product version: the pass does nothing, and packs nothing.
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"single`" }`n")
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-am', 'build: share the product version'
+            $single = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $outputs = & $pass -Commit $single -PackCommand 'throw "packed"'
+            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'single||') { "with single, the pass gave $($outputs | ConvertTo-Json -Compress)" }
+            $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', 'dev-workflows.json'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: drop the project file'
+            $outputs = & $pass -Commit (Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD') -PackCommand 'throw "packed"'
+            if ($outputs -is [string] -or "$($outputs['versioning'])|$($outputs['decisions'])|$($outputs['versions'])" -cne 'single||') { "without a project file, the pass gave $($outputs | ConvertTo-Json -Compress)" }
+        }
+        finally {
+            foreach ($name in $savedBuild.Keys) { [Environment]::SetEnvironmentVariable($name, $savedBuild[$name]) }
+            Remove-Item -Path Function:\gh
+            Remove-Variable -Scope Global -Name PassTags, PassReleases, PassSaid
+        }
+    }
 }
 
 try {

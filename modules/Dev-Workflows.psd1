@@ -32,7 +32,8 @@
         'Find-EarlierCheck', 'Test-InfrastructureFailure', 'Get-ChangedFile', 'Get-ReachedPart',
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',
         'Test-DocumentLink', 'Test-DocumentDiagram', 'Get-TipVersion', 'Test-TipPackage', 'Test-LineVersion',
-        'New-GateRecord', 'Test-GateRecord', 'Get-PackageFingerprint', 'Test-PackageFingerprint',
+        'New-GateRecord', 'Test-GateRecord', 'Get-ComparisonBuildSetting', 'Get-PackageFingerprint',
+        'Test-PackageFingerprint',
         'Get-PackageDecision', 'Test-PackageDecision', 'Read-ReleaseManifest', 'Read-BaselineManifest',
         'Update-ProductRelease'
     )

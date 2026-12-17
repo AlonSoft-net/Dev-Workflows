@@ -275,6 +275,31 @@ Dev-Workflows ships what reads the versions file into each ecosystem's build:
 A project's own build never decides a version. The full gate on any branch runs the comparison pass too, reading the
 release manifest of the latest release, so a candidate's outcome is known before it's cut.
 
+**Each pack job runs the comparison pass through Dev-Workflows' action,** in the job's checkout of the commit it checks.
+The job gives the action three things:
+
+- the PowerShell that writes to its output the product version the commit declares;
+- the PowerShell that packs the job's packages: into the folder `PACKAGES_DIRECTORY` names, passing the MSBuild
+  arguments `PACKAGE_PROPERTIES` holds to .NET's pack, and packing npm's packages, and their dependencies on each
+  other, at the version `PACKAGE_VERSION` holds;
+- the folder holding the decisions of the jobs before it, where it follows any.
+
+Each command runs in a PowerShell of its own, in the checkout, as a workflow's `pwsh` step runs its script, without
+the variable that carries the action's token.
+
+The action fails where any package's two builds fingerprint differently. It refuses a commit that holds submodules,
+since its builds check out the commit without them. It refuses a package that depends on another of the project's
+packages, one the baseline's release manifest lists or one at the comparison version, where neither the job nor an
+earlier job holds that package, since the jobs run in the order of their packages' dependencies. It writes the job's
+decisions, and the versions of its own and the earlier jobs' packages, which the release pass reads. It keeps the
+decisions with the run, for the jobs after it and the step that gathers the packages, each leg of a matrix under a
+name of its own. For a project whose packages share the product version, it does nothing and says so.
+
+**Where the version the commit declares is released already, or is an alpha,** the action names the packages that
+changed since the release it compares against, and decides nothing. No release can take a released version again, and
+an alpha publishes no package, so decisions would serve no release. It reads no earlier job's decisions and keeps
+none.
+
 ### More than one pack job
 
 A project can pack its packages in more than one job, such as one for each operating system a package needs.
@@ -283,7 +308,7 @@ A project can pack its packages in more than one job, such as one for each opera
   earlier jobs' packages.
 - **Each job takes its own fingerprints,** twice, and decides its own packages against the baseline's release
   manifest.
-- **A job reads the versions file of each earlier job,** so a package that pins an earlier job's package exactly is
+- **A job reads the decisions of each earlier job,** so a package that pins an earlier job's package exactly is
   published where that package is, and its dependencies name their versions.
 - **The step that gathers the packages merges every job's decisions into one release manifest,** and refuses a package
   that two jobs decided.

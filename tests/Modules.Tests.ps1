@@ -429,6 +429,14 @@ $cases = [ordered]@{
         if ($unrelated -ne 1) { "a dependency on another project's package at its version was refused: $unrelated" }
         if ($related -cne 'Sample.Maui depends on Sample.Core at [1.2.0], where a comparison build packs the same project''s packages at 0.0.0-fingerprint.') { "a dependency on another job's package at a release's version was refused as: $related" }
 
+        # A dependency at the comparison version alone is named as one, on a package the directory doesn't hold too, and
+        # on the package an npm alias names.
+        $atComparison = Join-Path $directory 'at-comparison'
+        & $write $atComparison 'Sample.Maui.0.0.0-fingerprint.nupkg' @(, @('Sample.Maui.nuspec', (& $nuspec 'Sample.Maui' '0.0.0-fingerprint' '<dependency id="Sample.Web" version="[0.0.0-fingerprint]" /><dependency id="Other.Lib" version="[0.0.0-fingerprint, 2.0.0)" />'))) $early
+        & $write $atComparison 'sample-site-0.0.0-fingerprint.tgz' @(, @('package/package.json', '{ "name": "@sample/site", "version": "0.0.0-fingerprint", "dependencies": { "web": "npm:@sample/web@0.0.0-fingerprint", "left-pad": "^1.3.0" } }')) $early
+        $named = @(foreach ($package in Get-PackageFingerprint -Directory $atComparison | Sort-Object -Property Id) { "$($package.Id): $(@($package.Dependencies) -join ', ') / $(@($package.ComparisonDependencies) -join ', ')" }) -join '; '
+        if ($named -cne '@sample/site: @sample/web, left-pad / @sample/web; Sample.Maui: Other.Lib, Sample.Web / Sample.Web') { "the dependencies at the comparison version read as: $named" }
+
         $missing = @(Test-PackageFingerprint -Reference $first -Difference $without)
         if (($missing -join '; ') -cne 'the first comparison build alone holds the NuGet Sample.Base package') { "a package one build lacks was named as: $($missing -join '; ')" }
         $added = @(Test-PackageFingerprint -Reference $without -Difference $first)
@@ -514,6 +522,7 @@ $cases = [ordered]@{
             'a later job with nothing of its own to publish' = @((& $check '1.0.0-preview.33' $preview32WithNative @(@(& $packages 'Product.Maps'), @($native))), '')
             'an earlier job with nothing of its own to publish' = @((& $check '1.0.0-preview.33' $preview32WithNative @(@($native), @(& $packages 'Product.Maps'))), '')
             'two jobs with nothing to publish' = @((& $check '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{}) @(@(& $packages | Where-Object Id -cne 'Product.Core'), @(& $packages | Where-Object Id -ceq 'Product.Core'))), $nothing)
+            'nothing to publish among the jobs so far' = @((@(Test-PackageDecision -Decision @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Core'; Published = $false }) -Version '1.1.0-preview.1' -Baseline (& $manifest '1.0.0' @{}) -Partial) -join '; '), '')
             'a package two jobs decided' = @((@(Test-PackageDecision -Decision @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Core'; Published = $true }, [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'product.core'; Published = $true }) -Version '1.0.0-preview.33' -Baseline $preview32) -join '; '), 'more than one pack job decided the NuGet package Product.Core')
             'an earlier job''s package published' = @((& $decide '1.0.0-preview.33' $preview32 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.33'; Published = $true }) -Package @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Charts'; Fingerprint = 'sha256:Product.Charts-1'; Dependencies = @('Product.Core') })), 'Product.Charts=preview.33/propagated')
             'an earlier job''s package carried forward' = @((& $decide '1.0.0-preview.33' $preview32 'Product.Maps' -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.32'; Published = $false }) -Package @(& $packages 'Product.Maps' | Where-Object Id -cne 'Product.Core')), 'Product.Charts=preview.32/unchanged, Product.Localization=preview.32/unchanged, Product.Localization.Json=preview.32/unchanged, Product.Maps=preview.33/changed')

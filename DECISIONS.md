@@ -72,6 +72,56 @@ orchestrating session, on a third and a fourth*
     product;
   - skipping such a project silently, which hides one that references the product.
 
+## The comparison pass decides nothing for a released version or an alpha
+
+*December 17, 2026, by Dev-Workflows' session*
+
+- **Decided:** where the product version a commit declares is released already, as on `dev` between a release and
+  the change that declares the next version, the comparison pass reads that release's release manifest, names each
+  package that changed since where the manifest's fingerprints are of the pass's algorithm, and decides nothing. Where
+  the version is an alpha, it does the same against the alpha's baseline. It writes no decisions and no versions
+  file, and reads no earlier pack job's decisions. Which release the gate on `dev` compares against while the
+  declared version is released is open for the maintainer, in the
+  [implementation plan](docs/package-versions-implementation-plan.md). The
+  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+- **Why:** no release can take a released version again, and
+  [an alpha publishes no package](docs/versions.md#stages), so decisions for either would serve no release. The
+  packages that changed since the release compared against are what the next release will publish, so the pass shows
+  them. An alpha's candidate still needs its full gate to pass, since
+  [an alpha's release is checked as any release](#an-alphas-release-is-checked-as-any-release-and-never-moves-the-automation).
+- **Turned down:**
+  - deciding against the release below the declared version, which decides versions for a release that can't happen;
+  - failing the pass, which would fail every run on `dev` until the next version is declared, and every full gate of
+    an alpha.
+
+## The comparison pass refuses a commit that holds submodules
+
+*December 17, 2026, by Dev-Workflows' session, on an independent review's finding*
+
+- **Decided:** the comparison pass refuses a commit whose tree holds a `.gitmodules`, naming it. The
+  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+- **Why:** the pass builds in fresh checkouts of the commit, which hold no submodule's files. A package built from a
+  submodule's files would be fingerprinted without them, so a change to the submodule would never publish it. The
+  asking project holds none.
+- **Turned down:** initializing the submodules in each checkout, which fetches from each submodule's remote with
+  credentials the job may not hold, and waits for a project that needs it.
+
+## Each pack job runs the comparison pass through an action
+
+*December 17, 2026, by Dev-Workflows' session, confirmed by the asking project*
+
+- **Decided:** each pack job runs the comparison pass through Dev-Workflows' `comparison-pass` action, before its own
+  pack. The job gives the action the PowerShell that prints the product version, the PowerShell that packs its
+  packages into the folder `PACKAGES_DIRECTORY` names with the MSBuild arguments `PACKAGE_PROPERTIES` holds, and the
+  folder of the earlier jobs' decisions. Each job decides its own packages. The action outputs the path of the module
+  it ran with, so a job's own script can run the release pass's commands. The
+  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+- **Why:** the asking project packs in two jobs, one of them on Windows alone, and packs its packages and builds its
+  examples from them in one script. A step runs the pass once in each job, and the module lets the script run the
+  release pass between its pack and its examples. The asking project confirmed that the interface fits its jobs.
+- **Turned down:** fingerprinting in each pack job and deciding every package in a job between them, which packs each
+  job's packages a second time once the decisions are known.
+
 ## A pre-test restores the feed's own files
 
 *December 17, 2026, by Dev-Workflows' session*
@@ -223,7 +273,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 - **Turned down:**
   - a command of its own for a build's examples, which would repeat each step of the upgrade command;
   - holding the file to every check a release manifest gets, which a pack job's versions file can't pass, since it
-    carries no fingerprints and names no release.
+    names no release.
 
 ## A project's commands run in a PowerShell of their own
 

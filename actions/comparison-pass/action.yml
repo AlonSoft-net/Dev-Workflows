@@ -1,0 +1,67 @@
+name: Comparison pass
+description: Packs a job's packages twice at the comparison version, holds the two builds' fingerprints to each other, and decides each package's version against the release the product version compares against, for a project whose packages carry versions of their own.
+
+inputs:
+  path:
+    description: The repository's checkout, relative to the workspace, as actions/checkout's own path input takes it. The version command and the pack command run there, and earlier is read from there.
+    default: .
+  version-command:
+    description: PowerShell that writes to its output the product version the checked-out commit declares. What it writes to the host isn't read. It runs in a PowerShell of its own, as a pwsh step runs its script, without GH_TOKEN, which carries the action's token.
+    required: true
+  pack-command:
+    description: PowerShell that packs the job's packages into the folder $env:PACKAGES_DIRECTORY names, passing the MSBuild arguments $env:PACKAGE_PROPERTIES holds to .NET's pack and packing npm's packages at the version $env:PACKAGE_VERSION holds. It runs in a PowerShell of its own, as a pwsh step runs its script, without GH_TOKEN, which carries the action's token.
+    required: true
+  earlier:
+    description: A folder holding the decisions of the pack jobs this one follows, each a package-decisions.json; empty for a job that follows none. A pass that decides nothing, as for a released version or an alpha, keeps no decisions and reads none, so the step that downloads them takes an earlier job's missing artifact in its stride, as a download by pattern does.
+    default: ''
+  artifact:
+    description: The name of the artifact the job's decisions are kept in. The legs of a matrix share the job's name, so each names its own.
+    default: package-decisions-${{ github.job }}
+  commit:
+    description: The commit the run checks, which the workflow has checked out.
+    default: ${{ github.sha }}
+  token:
+    description: A token that reads the repository's tags and releases.
+    default: ${{ github.token }}
+
+outputs:
+  versioning:
+    description: How the project versions its packages, single or individual, as its dev-workflows.json gives it.
+    value: ${{ steps.pass.outputs.versioning }}
+  decisions:
+    description: The path of the file holding the job's decisions, each package's version and reason; empty where the pass decided nothing.
+    value: ${{ steps.pass.outputs.decisions }}
+  versions:
+    description: The path of the file holding the versions of this job's and earlier jobs' packages, as a release manifest lists them; empty where the pass decided nothing.
+    value: ${{ steps.pass.outputs.versions }}
+  module:
+    description: The Dev-Workflows module the action ships, for a script that runs the release pass.
+    value: ${{ steps.pass.outputs.module }}
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Pack twice, compare the builds and decide the versions
+      id: pass
+      shell: pwsh
+      working-directory: ${{ inputs.path }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PASS_COMMIT: ${{ inputs.commit }}
+        VERSION_COMMAND: ${{ inputs.version-command }}
+        PACK_COMMAND: ${{ inputs.pack-command }}
+        EARLIER_DECISIONS: ${{ inputs.earlier }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Invoke-ComparisonPass.ps1') -Commit $env:PASS_COMMIT
+        -VersionCommand $env:VERSION_COMMAND -PackCommand $env:PACK_COMMAND -Earlier $env:EARLIER_DECISIONS
+        -Repository $env:GITHUB_REPOSITORY -Directory (Join-Path $env:RUNNER_TEMP 'package-decisions')
+        -Comparison (Join-Path $env:RUNNER_TEMP 'dev-workflows-comparison')
+
+    - name: Keep the job's decisions with the run
+      if: steps.pass.outputs.decisions != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/package-decisions/package-decisions.json
+        if-no-files-found: error
