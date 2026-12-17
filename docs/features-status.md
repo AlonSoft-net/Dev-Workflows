@@ -8,9 +8,9 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 - **A release that publishes only the packages that changed,**
   [request 16](../REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed), planned for `1.0.0-rc.3` as an
-  opt-in, as [the decision](../DECISIONS.md#request-16-goes-into-100-rc3-as-an-opt-in) sets out. Its design is being
-  written into Dev-Workflows' design documents, and the projects that publish packages are asked how they use what it
-  touches before it's built.
+  opt-in, as [the decision](../DECISIONS.md#request-16-goes-into-100-rc3-as-an-opt-in) sets out. Its
+  [design](package-versions-design.md) holds the answers of the projects it reaches, and its
+  [implementation plan](package-versions-implementation-plan.md) says where building it stands.
 - **The affected set's rule and tooling,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-affected-sets-design-is-approved-for-110) sets out. Its
   [design](affected-set-design.md) is approved, and building it starts once `1.1.0` opens.

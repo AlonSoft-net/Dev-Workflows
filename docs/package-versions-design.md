@@ -1,0 +1,458 @@
+# Package versions design
+
+How a project that publishes several packages releases only the packages that changed, while its maintainer still
+manages one product version. It answers
+[request 16](../REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed).
+
+It's written for whoever builds or changes the release tooling, for a project turning it on, and for a project that
+takes another's packages. [The features status](features-status.md) says where building it stands.
+
+## The principle
+
+Managing a release of any number of packages feels as close as possible to managing a release of one. The maintainer
+chooses one product version, approves one release and runs one release command. A consumer upgrades to a product
+release in one command, however many of its packages it references. Everything between is Dev-Workflows' own work, and
+no project that chooses it carries an exception of its own.
+
+## Choosing the versioning model
+
+A project chooses how its packages are versioned in its own `dev-workflows.json`, at its repository's root, through
+`packageVersioning`. The setting reaches every package the repository produces, and leaves the product version and
+the assemblies' versions alone.
+
+```json
+{
+  "packageVersioning": "individual"
+}
+```
+
+| Setting | Behavior |
+| --- | --- |
+| Absent | `single` |
+| `"single"` | Every package carries the product version and is published at every release, as [Packages](packages.md#identity) sets out |
+| `"individual"` | Each package carries the product version of the most recent release that changed it, as this design sets out |
+| Any other value | Refused |
+
+- **Every step of the full gate and the release workflow reads the setting from the commit it works on.**
+- **The release manifest records the outcome, and never chooses the model.** Under `single`, a release manifest left
+  in the packages directory is ignored. Under `individual`, a step that needs a release manifest fails where it's
+  missing or invalid.
+- **A project chooses `individual` once, in a commit of its own,** after taking the release that carries it, and its
+  next release publishes every package once, as the [first release under this design](#kinds-of-release-and-their-edges)
+  does. Its consumers then follow its packages' own versions, as [Consumers](#consumers) sets out.
+- **A project whose packages promise one version between them keeps `single`,** such as one that publishes the same
+  library to two ecosystems under one version.
+
+## Terms
+
+| Term | What it is |
+| --- | --- |
+| Product version | The version of a project's release: its declaration, its tag, its changelog entry, its candidate, and the release the request records name |
+| Package version | The version a package carries: the product version of the most recent release that changed it |
+| Release line | The releases that follow one another: `main`'s releases, or a long-term line's on `release/X.Y` |
+| Baseline | The release before this one on its line, whose release manifest this release compares against |
+| Fingerprint | A digest of a package's content packed at a fixed comparison version, which decides whether the package changed |
+| Artifact digest | The SHA-256 of a package file as the full gate built it, which proves the file published is the file verified |
+| Release manifest | `release-manifest.json`, the complete package set of one product release, every package with its version |
+
+A fingerprint and an artifact digest answer different questions and never stand in for each other. A fingerprint is
+the same for the same content at any version. An artifact digest changes with every byte of the file, its version
+among them.
+
+## Package versions
+
+**A package's version is the product version of the most recent release that changed it.** A release publishes only
+the packages that changed. An unchanged package keeps its version and isn't published again. Nobody sets a package's
+version: the release tooling derives it.
+
+Where only Maps changes in `preview.33`, and Charts in `preview.34`:
+
+| Package | `preview.32` | `preview.33` | `preview.34` |
+| --- | --- | --- | --- |
+| `Product.Core` | 32 | 32 | 32 |
+| `Product.Maps` | 32 | **33** | 33 |
+| `Product.Charts` | 32 | 32 | **34** |
+| `Product.Localization` | 32 | 32 | 32 |
+| `Product.Localization.Json` | 32 | 32 | 32 |
+
+A package's version names the release that published it, so its tag, its GitHub release and the artifact digests that
+release recorded are found from the version alone. Everything that has to trust a carried-forward package uses that.
+
+The product version keeps its one declaration, in the project's sources, as
+[Versions](versions.md#what-carries-a-version) sets out. Package versions have no declaration: they're derived each
+time a candidate is built.
+
+## What a release publishes
+
+A release publishes a package for one of three reasons, decided in this order:
+
+1. **It changed:** its fingerprint differs from the baseline's, or the baseline doesn't hold it.
+2. **A dependency it pins exactly was published,** while the release is a pre-release.
+3. **It's a pre-release of a stage the release leaves,** as every `1.0.0-preview.N` package is when the release is
+   `1.0.0-rc.1`.
+
+Every other package is carried forward at its version. A package published raises its floors, as
+[Dependency floors](#dependency-floors) sets out, but a floor is never a reason to publish.
+
+### Fingerprints
+
+The candidate's full gate packs every package a second time, at the comparison version `0.0.0-fingerprint`, with no
+commit stamped. Everything in the package that names a release is then the same for every release, so what's left to
+differ is what the package ships.
+
+For .NET, the comparison pass sets these as global properties on its pack command, since the compiler makes its
+choices as a project is evaluated, before a targets file the project imports is read:
+
+| Property | Why |
+| --- | --- |
+| `Version=0.0.0-fingerprint` | Fixes every version the package and its assemblies carry |
+| `ContinuousIntegrationBuild=true` | Maps source paths, so the folder a build runs in leaves no trace |
+| `EnableSourceLink=false` | Source Link writes the commit into the symbols, and the assembly carries their identity |
+| `IncludeSourceRevisionInInformationalVersion=false` | Keeps the commit out of the informational version |
+
+The fingerprint is a SHA-256 over the package's entries, each as its path and the SHA-256 of its bytes, sorted
+ordinally, and headed by the algorithm's version.
+
+| Part of the package | In the fingerprint |
+| --- | --- |
+| Compiled assemblies and reference assemblies | Yes |
+| Embedded resources, static web assets, locale files, scripts | Yes |
+| Shipped build files, such as `build/` and `buildTransitive/` targets | Yes |
+| The README, the license and the notice | Yes |
+| Dependencies on other projects' packages, with their versions | Yes |
+| Dependencies on the same project's packages | By id and target framework alone, since [propagation](#propagation) decides their versions |
+| The package's own version, the commit and the release-notes link | No, constant at the comparison version |
+| ZIP timestamps, the OPC parts `[Content_Types].xml`, `_rels/` and `package/services/`, and `.signature.p7s` | No |
+| Symbols, the `.snupkg` | No, since they follow the assemblies they describe |
+
+**Deterministic.** The comparison build is deterministic: the compiler derives each assembly's identity from its
+content, and those properties leave no folder, date or commit in it. Fingerprints are taken only in a full gate, on
+the operating system and the SDK the project pins, and a fingerprint taken anywhere else is never compared. The gate makes the comparison build twice, each a clean build of its own with its own
+intermediate and output directories, so a compiler's nondeterminism shows as well as a packer's, and fails where any
+package's two fingerprints differ. A source of nondeterminism is then found as a failure rather than as a package
+published for nothing.
+
+**No missed change.** Every byte a consumer receives is in the fingerprint, but for what's constant by construction
+and what propagation decides, so a change to what a package ships always changes it. A change to a dependency of
+another project, such as a raised floor on `Microsoft.Extensions.Logging`, is part of the package's content and
+changes it too.
+
+**An SDK update** that changes compiled output changes the fingerprints of the packages it changes, and they're
+published. An update that leaves the output alone publishes nothing.
+
+**The algorithm has a version,** recorded in every release manifest. A release whose algorithm differs from its
+baseline's publishes every package once, as the first release under this design does, since fingerprints of two
+algorithms can't be compared. It's an explicit migration: the release notes say every package was published because
+the algorithm changed, and no historical toolchain or comparison is kept to avoid it.
+
+### Propagation
+
+Content comparison and propagation are separate steps. The first finds the packages that changed in themselves. The
+second walks the dependency graph from them, in dependency order, to find what else must be published.
+
+- **While the release is a pre-release,** a package depends on the same project's packages at their exact versions,
+  as [Packages](packages.md#dependencies) sets out. A package whose exact pin names a package being published is
+  published too, transitively, or NuGet would reject the set: `Maps 33` pinning `[Localization 33]` beside `Core 32`
+  pinning `[Localization 32]` doesn't resolve. A change low in the graph therefore publishes everything above it.
+  That's accepted: during the previews it costs publications, and never correctness.
+- **From the stable release on,** a dependency names its lowest compatible version, and a dependency's new version
+  publishes nothing above it, as [Dependency floors](#dependency-floors) sets out.
+
+### Stage promotion
+
+Moving between stages is itself a reason to publish, so a good preview advances to a release candidate without an
+artificial change.
+
+| Transition | Published |
+| --- | --- |
+| `preview.32` to `preview.33` | The packages that changed, and their propagation |
+| `preview.33` to `rc.1` | Every package still at a pre-release of an earlier stage, at `rc.1` |
+| `rc.1` to `rc.2` | The packages that changed, and their propagation |
+| `rc.2` to `1.0.0` | Every package still at a pre-release, at `1.0.0` |
+| `1.0.0` to `1.1.0-preview.1` | The packages that changed, and their propagation |
+| `1.1.0-preview.2` to `1.1.0` | Every package at a `1.1.0` pre-release, at `1.1.0` |
+
+A stable release never depends on a pre-release, and the rule guarantees it: by the stable release, every package
+still at a pre-release is promoted.
+
+### A release with nothing to publish
+
+**A candidate that publishes no package is refused,** unless it promotes a stage, since its release would carry
+nothing a consumer can install. A project that publishes no packages at all, such as an application, is released by
+its tag as before, and the rule doesn't reach it.
+
+## Dependency floors
+
+One rule holds for .NET and npm alike, and nobody sets a floor:
+
+- **An unchanged stable package keeps its floors,** since it isn't published again.
+- **A stable package published again raises its floors** on the same project's packages to their versions in the
+  release manifest, the set it was built and tested with.
+- **A dependency's new stable version alone publishes nothing above it.**
+- **A pre-release keeps its exact pins,** and their [propagation](#propagation).
+
+No analysis decides whether an older floor would still hold. A newer package can rely on a dependency's corrected
+behavior without referencing a single new member, as a package relying on a fix to the build targets another package
+ships does, so binary compatibility alone can't establish it.
+
+**Package validation** compares each package with its own previous version, the one its baseline entry names, rather
+than with the product's previous release, which may never have published it.
+
+## The release manifest
+
+One release manifest belongs to each product release and lists the complete package set, carried-forward packages
+included.
+
+```json
+{
+  "manifest": 1,
+  "repository": "owner/product",
+  "version": "1.0.0-preview.34",
+  "commit": "<the tagged commit's SHA>",
+  "packages": {
+    "Product.Charts": "1.0.0-preview.34",
+    "Product.Core": "1.0.0-preview.32",
+    "Product.Localization": "1.0.0-preview.32",
+    "Product.Localization.Json": "1.0.0-preview.32",
+    "Product.Maps": "1.0.0-preview.33"
+  },
+  "fingerprints": {
+    "algorithm": 1,
+    "packages": {
+      "Product.Charts": "sha256:…",
+      "Product.Core": "sha256:…"
+    }
+  }
+}
+```
+
+- **Keys are package ids,** as the packages are published.
+- **`packages`** is what a consumer and a tool read: each package's version in this release.
+- **`fingerprints`** is what the next candidate compares against. It holds a fingerprint for every package, so the
+  baseline is always one release manifest away.
+- **Artifact digests stay out of it.** They stay in the gate's record and beside each package on the GitHub release
+  that published it.
+
+**Where it comes from.** The candidate's full gate writes it beside the packages it built and records it in the gate's
+record. The release check holds it to that record. The release workflow attaches it to the tag's GitHub release with
+the packages, before publishing any. Each package keeps declaring its dependencies in its own metadata, so the
+release manifest is never needed to install a package, only to take a release's whole set.
+
+## Building with individual versions
+
+The candidate's full gate builds in two passes:
+
+1. **The comparison pass** packs every package at `0.0.0-fingerprint`, twice, takes the fingerprints, reads the
+   baseline's release manifest from its GitHub release, and decides what's published and at which version.
+2. **The release pass** writes each package's version and floors to a versions file for the run, packs every package
+   from it, and keeps those being published. It drops each carried-forward package's rebuild before anything restores
+   from its folder, since the rebuild has the published package's id and version with other bytes. A check that needs
+   the complete set restores each carried-forward package as published, from the GitHub release its version names.
+
+Dev-Workflows ships what reads the versions file into each ecosystem's build:
+
+- for .NET, a targets file a project imports, which sets each project's `PackageVersion`, so a project reference packs
+  as a dependency at its package version and, under a pre-release, at it exactly;
+- for npm, a step that writes each `package.json`'s version and its dependencies on the same project's packages
+  before `npm pack`.
+
+A project's own build never decides a version. The full gate on any branch runs the comparison pass too, reading the
+release manifest of the latest release, so a candidate's outcome is known before it's cut.
+
+### More than one pack job
+
+A project can pack its packages in more than one job, such as one for each operating system a package needs.
+
+- **The jobs run in the order of their packages' dependencies:** a job's packages depend only on its own and on
+  earlier jobs' packages.
+- **Each job takes its own fingerprints,** twice, and decides its own packages against the baseline's release
+  manifest.
+- **A job reads the versions file of each earlier job,** so a package that pins an earlier job's package exactly is
+  published where that package is, and its dependencies name their versions.
+- **The step that gathers the packages merges every job's decisions into one release manifest,** and refuses a package
+  that two jobs decided.
+- **A job whose packages are never published,** such as one that packs them only to check them, packs at a version of
+  its own choosing and takes no part in the decision.
+
+## Verification
+
+The candidate's full gate and the release check hold the release to:
+
+| Check | Holds when |
+| --- | --- |
+| Reproducible | Each package's two comparison builds fingerprint alike |
+| Versions | Each package published carries the product version, and each carried-forward package its baseline version |
+| Reasons | Each package published has one of the three reasons, and each carried-forward package has none |
+| Dependencies | Each dependency on the same project's package names its package version, exactly under a pre-release and as the release manifest's version for each package published from the stable release on, and no stable package depends on a pre-release |
+| Carried forward | Each carried-forward package is on every feed at its version, and its file, taken from the GitHub release its version names, matches the artifact digest that release recorded |
+| The set | The complete set installs and runs together at the release manifest's versions |
+| Release manifest | The release manifest names the tested set, and the gate's record names the release manifest |
+| Published | The packages published are exactly those the gate built and recorded, each by its artifact digest |
+
+**Trusted copies.** nuget.org repository-signs each package it accepts, so a package downloaded from it differs from
+the file the gate built. A carried-forward package is therefore checked against the file attached to the GitHub
+release that published it, byte for byte, by the artifact digest recorded there. nuget.org is asked only whether it
+holds the version.
+
+## Publication
+
+- **Only the packages published in this release are pushed,** in dependency order, to every feed.
+- **A publication that stops partway runs again** and pushes what the feeds lack, each once its artifact digest
+  matches. Carried-forward packages are never pushed.
+- **The GitHub release's notes list the packages it published** and their versions, written by the release workflow
+  from the release manifest, beside the release manifest itself.
+
+## Kinds of release and their edges
+
+| Case | Behavior |
+| --- | --- |
+| A project's first release | Has no baseline, so every package is published |
+| The first release under this design | Publishes every package once, establishing the first release manifest and its fingerprints |
+| A new package | Isn't in the baseline, so it's published at the product version |
+| A removed package | Is missing from the release manifest, and the release notes name it. Its deprecation stays the maintainer's step, as [Packages](packages.md#identity) sets out |
+| A long-term patch | Compares against its line's previous release, and publishes what changed at the patch's version |
+| A tip build | Publishes every package at the tip version, since a tip build promises nothing and the next replaces it. It serves development and early integration, and never stands in for a candidate's final pre-test, since a set of one version can pass where the candidate's mixed versions fail |
+| A single-package project | Follows the same rules with one entry, and needs no configuration |
+| A project without packages | Is released by its tag alone, as before |
+
+## Consumers
+
+**One command upgrades a consumer to a product release.** Dev-Workflows' command reads a release manifest, from the
+product's GitHub release or from a candidate's feed, and sets the version of every reference the consumer already has
+to one of the product's packages:
+
+- a `PackageReference`'s version;
+- a `PackageVersion` in `Directory.Packages.props`;
+- a version property its references share, which it replaces with each reference's own version, since the product's
+  packages no longer share one;
+- a dependency in `package.json`.
+
+It adds no package the consumer doesn't already resolve and removes none, so the consumer keeps choosing which
+packages it installs. It knows the product's packages by the release manifest's ids, never by a prefix they share,
+so another project's package under the same prefix is left alone. It never changes a tool manifest, such as
+`.config/dotnet-tools.json`, since a consumer takes a tool on its own, even one the release manifest lists.
+
+**Every package of the product a consumer resolves takes the release manifest's version,** the ones it reaches only
+through another as well as the ones it references. NuGet resolves a dependency's lowest applicable version, so a
+consumer referencing `Product.Core 1.2.0` alone would otherwise keep `Product.Localization` at the `1.2.0` floor where
+the release carries `1.2.1`.
+
+- **With central package management,** the command pins each such package with a `PackageVersion` and turns on
+  `CentralPackageTransitivePinningEnabled`, which pins a version without adding a reference.
+- **Without it,** the command adds a reference to each such package at the release manifest's version, a package the
+  consumer already resolves.
+- **On npm,** it pins each such package through `overrides`.
+- **It restores the consumer's whole solution,** every project in it, never in locked mode, and with
+  `--force-evaluate` where the consumer keeps lock files, so every lock file is rewritten, its tests' included, and a
+  locked restore elsewhere reads what the command pinned. A restore that fails, such as for a workload the machine
+  lacks or an advisory the consumer refuses, fails the command with the restore's own message.
+- **After restoring,** it reads the resolved graph and fails where any of the product's packages resolves to a version
+  other than the release manifest's. It reads the lock files where the consumer keeps them, `packages.lock.json` or
+  `package-lock.json`, and each project's assets file otherwise, wherever the consumer's build writes it.
+- **It leaves the build and the tests** to the consumer's gate, and the consumer's own documents to the consumer.
+
+**Pre-testing a candidate uses the same command against the candidate's actual release manifest and packages,** in the
+consumer's snapshot worktree, committing nothing, as
+[How a consumer tests a candidate](requests.md#how-a-consumer-tests-a-candidate) sets out. The candidate's feed holds
+the complete set: the packages the gate built, and every carried-forward package taken from the GitHub release its
+version names and checked by its artifact digest.
+
+- **The command writes a NuGet configuration file in the consumer's `.sandbox`** that holds the consumer's own
+  sources and mappings, adds the feed, and maps each package the feed holds to it by its exact id. Every other package
+  stays on the source the consumer maps it to. A consumer whose own configuration clears its sources still finds the
+  candidate's packages, and a package the feed doesn't hold is never sent to it. Since the feed holds the complete
+  set, no package of the product is sent anywhere else.
+- **Each test restores into a package folder of its own,** since the candidate carries the version its release will
+  publish.
+
+**A tool built against a product release** reads the release manifest through Dev-Workflows' command that downloads
+it from the release and checks it against the release's record. The tool writes its own record of what it was built
+against from there. Dev-Workflows reads and verifies release manifests, and never knows a tool's record format.
+
+## The records
+
+- **`CHANGELOG.md`** describes what a consumer can notice in each release. A change listed under a release is carried
+  by the packages that release published, each at the release's version. The changelog doesn't list package versions,
+  since the candidate command dates it before the gate decides them.
+- **The GitHub release notes** list the packages the release published, written by the release workflow.
+- **The release manifest** is the complete inventory.
+- **The request records** keep naming the product release that answers a request.
+
+## Adoption
+
+### A project that chooses it
+
+- **Its `dev-workflows.json`** sets `"packageVersioning": "individual"`.
+- **Its build** imports Dev-Workflows' targets for the versions file. Its exact pinning of pre-release dependencies
+  stays as it is, now reading each referenced project's package version.
+- **Its package metadata that names a release,** such as a release-notes link, reads the package's own version, so
+  it's constant at the comparison version.
+- **Its full gate** runs both passes, the reproducibility check, and the full-set install check at the release
+  manifest's versions.
+- **Its release workflow** takes Dev-Workflows' actions that attach the release manifest, verify the carried-forward
+  packages and push only what the release published.
+- **Its packages' files carry no release's version,** such as a version in a README's example, since the comparison
+  pass packs them at a fixed one.
+- **Its package validation** compares each package with its own previous version.
+- **Its README's install section** points a host at the upgrade command for upgrading.
+
+### A tool that records the release it was built against
+
+A tool that bundles some of a product's packages, and checks at run time that a project resolves the versions it was
+built against, records and checks each package it relies on, since under individual versioning one package can move
+while another doesn't.
+
+- **Its record** keeps the product release it was built against, and gains the version of each package it bundles,
+  read from the release manifest of that release through Dev-Workflows' command.
+- **Its release check** holds those versions to the release manifest.
+- **At run time,** it compares the version a project resolves for each package with its record. A difference is
+  uncertainty, never incompatibility by itself, as before.
+- **A later product release** that leaves those packages alone keeps them at their versions, so the tool recognizes
+  them as a match without knowing the release exists, and needs no release of its own.
+
+### A consumer of a project that chose it
+
+- **A shared version property stops working** at the first release that carries a package forward, since the
+  product's packages no longer share one version. The upgrade command replaces it with each reference's own version
+  once, and keeps them current after.
+- **Packages reached only through another** are pinned to the release manifest's versions too.
+- **Pre-testing** moves from overriding one version to running the upgrade command against the candidate's feed.
+- **Requests** keep naming the product release.
+
+## Migration
+
+1. **Dev-Workflows** releases the capability: the rules, the actions, the build integration, the upgrade command and
+   the command that reads a release manifest.
+2. **A project** takes that release, chooses `individual`, and removes any release's version from its packages'
+   files. Its next release publishes every package once, the first release manifest with it. A consumer's shared
+   version property still works for that release.
+3. **A tool that records the release it was built against** takes the release manifest reading and the per-package
+   check, and its next release records the packages of the product release it targets.
+4. **Each consumer** runs the upgrade command at the first release of the product after its baseline.
+
+Each step lands in its own project, through its own session and gates.
+
+## Turned down
+
+- **Normalizing compiled assemblies after building them,** which is fragile where a fixed comparison version makes
+  the content equal by construction.
+- **An aggregate package pinning a release's set,** which takes the choice of packages from the consumer.
+- **Independent semantic versions per package,** which brings back the per-package decisions this design removes. A
+  product major's over-signalling to packages with only additions is accepted.
+- **Listing package versions in the changelog,** which the candidate command can't know when it dates the entry.
+- **Another compatibility numbering for a tool that records a release,** where a version difference already means
+  uncertainty.
+- **Checking carried-forward packages against nuget.org's copies,** which its repository signature changes.
+- **Keeping a republished package's floors where its member references still resolve,** which needs an analyzer of
+  its own and still can't establish behavioral compatibility.
+- **A tip build standing in for a candidate's final pre-test,** since a set of one version can pass where the
+  candidate's mixed versions fail.
+- **Rebuilding the baseline's tag with a new fingerprint algorithm,** which depends on the old toolchain still
+  building.
+- **Packing the same compiled assemblies twice for the reproducibility check,** which can't see a compiler's
+  nondeterminism.
+- **Making it the rule for every project at once,** which a release candidate can't do. A project chooses it.
+- **The release manifest's presence choosing the model,** where a file a pass writes, or one left behind, would change
+  how a project releases. The setting chooses, and the release manifest records the outcome.
+- **A setting named for the version's source,** such as `"packageVersions": "derived"`, where naming the two models
+  states both and makes the default explicit.

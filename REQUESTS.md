@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 16. A release publishes only the packages that changed
 
-*Open: planned for `1.0.0-rc.3`, as [the decision](DECISIONS.md#request-16-goes-into-100-rc3-as-an-opt-in) sets out*
+*Open: planned for `1.0.0-rc.3`, as [the decision](DECISIONS.md#request-16-goes-into-100-rc3-as-an-opt-in) and [the design](docs/package-versions-design.md) set out*
 
 - **Needed:** a release publishes every package at the release's version, and a dependency on the same project's
   package names that version, as [Packages](docs/packages.md#dependencies) sets out. So every release looks like a new

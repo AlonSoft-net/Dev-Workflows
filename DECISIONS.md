@@ -6,6 +6,30 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A project chooses its package versioning in `dev-workflows.json`
+
+*December 17, 2026, by the maintainer*
+
+- **Decided:** a project chooses how its packages are versioned through `packageVersioning` in its own
+  `dev-workflows.json`, as the [package versions design](docs/package-versions-design.md#choosing-the-versioning-model)
+  sets out.
+  - `single`, the default where the setting is absent, publishes every package at the product version at every
+    release, as before. `individual` gives each package the product version of the most recent release that changed
+    it. Any other value is refused.
+  - Every step of the full gate and the release workflow reads the setting from the commit it works on.
+  - The release manifest records the outcome and never chooses the model. Under `single`, one left in the packages
+    directory is ignored. Under `individual`, a step that needs one fails where it's missing or invalid.
+  - Checks hold a project publishing a NuGet and an npm package exactly to `1.0.0-rc.2`'s behavior without the
+    setting, with `single`, and with a release manifest left in its packages directory.
+- **Why:** a project's configuration decides its release policy, and the release manifest records what that policy
+  produced. A project whose packages promise one version between them, as one publishing the same library to two
+  ecosystems does, is never switched by a file a pass writes or leaves behind. A project chooses once, in one line,
+  and keeps no version per package.
+- **Turned down:**
+  - the release manifest's presence turning it on, as the asking project's design first had it;
+  - `"packageVersions": "derived"`, a setting named for the version's source, where naming the two models states both
+    and makes the default explicit.
+
 ## The affected set's design is approved for `1.1.0`
 
 *December 17, 2026, by the maintainer*
