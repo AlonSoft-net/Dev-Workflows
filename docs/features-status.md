@@ -29,4 +29,10 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 ## Decisions open
 
-None.
+- **Request 16's baseline after a long-term patch:** step 5 of the
+  [implementation plan](package-versions-implementation-plan.md) compares `main`'s first release after a long-term
+  patch with that patch, where the design names the release before it on its line. The proposal is to keep it and
+  change the design's Terms, so a consumer moving up never sees a package's version go down.
+- **The release the gate on `dev` compares against while the declared version is already released:** step 4 of the
+  implementation plan compares with that release, names the packages changed since and decides nothing. The proposal
+  is to keep it, since no release can take that version again, and the next version's candidate decides.
