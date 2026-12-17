@@ -6,6 +6,40 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The affected set's design is approved for `1.1.0`
+
+*December 17, 2026, by the maintainer*
+
+- **Decided:** the [affected set's design](docs/affected-set-design.md), which answers
+  [request 14](REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
+  [request 15](REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged),
+  is approved for `1.1.0`, as both projects that asked confirmed it.
+  - A change that reaches a check the machine can't run is wide, and lands through an integration branch.
+  - Dev-Workflows' own gate takes up the check map in `1.1.0`, in place of `build.ps1`'s `-Since`.
+  - The design is written down now, ahead of `1.1.0`, and the features status says it's planned for then.
+- **Why:** each answer the two projects gave is in the design. A wide change keeps the rule that a change's checks
+  pass before it lands on `dev` true for every check, at about one CI round trip for such a change. Dev-Workflows runs
+  the tooling it ships before any project takes it. A design written down outlives the session that drafted it.
+- **Turned down:**
+  - landing a change that reaches a check the machine can't run on `dev`, with that check left to the next full run;
+  - keeping `-Since` beside the check map;
+  - writing the design down only once `1.1.0` opens;
+  - a record counted from an earlier commit, as `-Since` counts one, which needs a search for the pass to count from
+    and misses a rebased branch, where a content hash finds the pass by its inputs alone;
+  - reading test classes out of C# sources, a map entry for each test class, and any hand-kept mapping from files to
+    classes;
+  - the tooling running a test runner itself, or selecting by project alone;
+  - a limit in rows, which can't be counted before the checks are listed, and a limit in minutes, which no project
+    records yet;
+  - skipping a check that builds, whose output later checks read;
+  - a selected item's digest over the changed paths alone, which after a rebase misses a path the base changed;
+  - the map reaching every check, which reran every check for a change to one check's definition;
+  - the current branch's upstream as the base, which on a pushed branch leaves the change set empty;
+  - one record for the machine and CI, whose runners float;
+  - the map in `dev-workflows.json`, the automation's file, whose reader refuses a property it doesn't know;
+  - the map as `actions/reach`'s parts, since CI's jobs aren't the machine's checks;
+  - a flag for a check that takes its own run slot, since a heavy run nested in another runs in the other's slot.
+
 ## Request 16 goes into `1.0.0-rc.3` as an opt-in
 
 *December 17, 2026, by the maintainer*
