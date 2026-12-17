@@ -238,15 +238,19 @@ $cases = [ordered]@{
             $tarball.Dispose()
         }
         [System.IO.File]::WriteAllText((Join-Path $directory 'Sample.Package.1.0.0-preview.1.snupkg'), 'symbols')
+        # A hidden copy of the NuGet package, which Windows hides by its attribute and Linux by its name.
+        $hidden = Join-Path $directory '.copy.nupkg'
+        Copy-Item -LiteralPath $nupkg -Destination $hidden
+        if ($IsWindows) { [System.IO.File]::SetAttributes($hidden, [System.IO.FileAttributes]::Hidden) }
 
         $packages = @(Get-PackageInventory -Directory $directory)
 
-        if ($packages.Count -ne 2) { "$($packages.Count) packages were read" }
-        $nuget = $packages | Where-Object { $_.Ecosystem -ceq 'NuGet' -and $_.Id -ceq 'Sample.Package' -and $_.Version -ceq '1.0.0-preview.1' }
+        if ($packages.Count -ne 3) { "$($packages.Count) packages were read" }
+        $nuget = @($packages | Where-Object { $_.Ecosystem -ceq 'NuGet' -and $_.Id -ceq 'Sample.Package' -and $_.Version -ceq '1.0.0-preview.1' })
         $npm = $packages | Where-Object { $_.Ecosystem -ceq 'npm' -and $_.Id -ceq '@sample/package' -and $_.Version -ceq '1.0.0-preview.1' }
 
-        if (-not $nuget) { 'the NuGet package wasn''t read' }
-        elseif (($nuget.Dependencies -join ',') -cne 'Other.Library,Sample.Core') { "the NuGet package's dependencies were read as $($nuget.Dependencies -join ',')" }
+        if ($nuget.Count -ne 2) { "the NuGet package and its hidden copy were read as $($nuget.Count) packages" }
+        elseif (($nuget[0].Dependencies -join ',') -cne 'Other.Library,Sample.Core') { "the NuGet package's dependencies were read as $($nuget[0].Dependencies -join ',')" }
         if (-not $npm) { 'the npm package wasn''t read' }
         elseif ($npm.Dependencies.Count -ne 0) { "the npm package without dependencies was read with $($npm.Dependencies.Count)" }
     }
@@ -912,6 +916,10 @@ $cases = [ordered]@{
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
             if ($failed -cne "$(Join-Path $pretest 'src' 'App' 'App.csproj') reads the NuGet configuration files $appConfig, $(Join-Path $pretest 'nuget.config'), $(Join-Path $above 'NuGet.Config'), where its solution's folder reads $(Join-Path $pretest 'nuget.config'), $(Join-Path $above 'NuGet.Config'), and a pre-test restores the solution with one configuration.") { "a project of the solution reading a configuration of its own was refused as: $failed" }
             Remove-Item -LiteralPath $appConfig
+            & $pack (Join-Path $feed 'more') 'Product.Core' '1.2.0'
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
+            if ($failed -cne "The feed $feed doesn't match its digests: more/Product.Core.1.2.0.nupkg isn't in SHA256SUMS.") { "a package in a subfolder of the feed was refused as: $failed" }
+            Remove-Item -LiteralPath (Join-Path $feed 'more') -Recurse
             & $put $feed 'Product.Maps.1.0.0.nupkg' 'changed'
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
             if ($failed -cne "The feed $feed doesn't match its digests: Product.Maps.1.0.0.nupkg doesn't match its digest.") { "a feed whose digests don't hold was refused as: $failed" }
@@ -1248,12 +1256,24 @@ jobs:
 
         [System.IO.File]::WriteAllText((Join-Path $directory 'a.nupkg'), 'changed')
         [System.IO.File]::WriteAllText((Join-Path $directory 'c.nupkg'), 'c')
+        $null = New-Item -ItemType Directory -Path (Join-Path $directory 'more')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'more' 'a.nupkg'), 'a')
         Remove-Item -LiteralPath (Join-Path $directory 'b.tgz')
+        # A hidden package, which Windows hides by its attribute and Linux by its name, and a package the digests list
+        # under its name in another case.
+        $hidden = Join-Path $directory '.d.nupkg'
+        [System.IO.File]::WriteAllText($hidden, 'd')
+        if ($IsWindows) { [System.IO.File]::SetAttributes($hidden, [System.IO.FileAttributes]::Hidden) }
+        [System.IO.File]::WriteAllText((Join-Path $directory 'e.nupkg'), 'e')
+        [System.IO.File]::AppendAllText((Join-Path $directory 'SHA256SUMS'), "$([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes('e'))).ToLowerInvariant())  E.nupkg`n")
         $found = @(Test-DigestFile -Directory $directory)
 
         if (-not ($found -ccontains "a.nupkg doesn't match its digest")) { 'a changed package wasn''t found' }
         if (-not ($found -ccontains 'b.tgz is missing')) { 'a missing package wasn''t found' }
         if (-not ($found -ccontains "c.nupkg isn't in SHA256SUMS")) { 'an unlisted package wasn''t found' }
+        if (-not ($found -ccontains "more/a.nupkg isn't in SHA256SUMS")) { 'a package in a subfolder, under a listed name, wasn''t found' }
+        if (-not ($found -ccontains ".d.nupkg isn't in SHA256SUMS")) { 'a hidden package wasn''t found' }
+        if (-not ($found -ccontains "e.nupkg isn't in SHA256SUMS")) { 'a package listed under its name in another case wasn''t found' }
     }
 
     'a visible run keeps its output in the log and its exit code beside it, in place of what a run before it left' = {

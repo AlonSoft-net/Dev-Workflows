@@ -13,6 +13,11 @@ is cut, and reads *Unreleased* until then.
   release's module: a run nested in one an earlier release's module started still takes a slot of its own.
 - `Enter-RunSlot` and `Get-RunSlot` read a relative folder from PowerShell's location, so `Enter-RunSlot` no longer
   waits forever on it, and `Get-RunSlot` no longer reads its free slots as held.
+- `actions/publish-packages` and `actions/release-packages` hold every file under the packages' folder to its
+  digests, by the exact name the digests list, a file in a subfolder or a hidden one included, and `publish-packages`
+  publishes a hidden package as it does any other. A package the digests don't list fails the check wherever it is,
+  such as one in a subfolder, which `publish-packages` published unchecked, and so does one the digests list in
+  another case.
 
 ## `1.0.0-rc.2`
 

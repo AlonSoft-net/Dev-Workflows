@@ -6,12 +6,12 @@ Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Releases.psm1')
 
-# The packages in a directory, each with its ecosystem, id, version and the ids it depends on, read from the package
-# itself.
+# The packages in a directory, in its subfolders and hidden ones included, each with its ecosystem, id, version and the
+# ids it depends on, read from the package itself.
 function Get-PackageInventory {
     param([Parameter(Mandatory)] [string] $Directory)
 
-    foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Recurse | Sort-Object -Property Name) {
+    foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Recurse -Force | Sort-Object -Property Name) {
         if ($file.Name -like '*.nupkg') {
             $archive = [System.IO.Compression.ZipFile]::OpenRead($file.FullName)
 
@@ -169,7 +169,7 @@ function New-DigestFile {
 }
 
 # The problems with a directory's files against the digests file in it: a file it lists that's missing or differs,
-# and a file it doesn't list.
+# and a file under the directory, hidden or in a subfolder too, that it doesn't list by the exact name.
 function Test-DigestFile {
     param([Parameter(Mandatory)] [string] $Directory, [string] $Name = 'SHA256SUMS')
 
@@ -179,7 +179,7 @@ function Test-DigestFile {
         return "$Name is missing"
     }
 
-    $listed = @{}
+    $listed = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
 
     foreach ($line in [System.IO.File]::ReadAllLines($path) | Where-Object { $_ }) {
         $match = [regex]::Match($line, '^([0-9a-f]{64})  (.+)$')
@@ -203,9 +203,13 @@ function Test-DigestFile {
         }
     }
 
-    foreach ($file in Get-ChildItem -LiteralPath $Directory -File | Where-Object { $_.Name -cne $Name }) {
-        if (-not $listed.ContainsKey($file.Name)) {
-            "$($file.Name) isn't in $Name"
+    $root = (Resolve-Path -LiteralPath $Directory).Path
+
+    foreach ($file in Get-ChildItem -LiteralPath $root -File -Recurse -Force | Sort-Object -Property FullName) {
+        $relative = [System.IO.Path]::GetRelativePath($root, $file.FullName) -replace '\\', '/'
+
+        if ($relative -cne $Name -and -not $listed.ContainsKey($relative)) {
+            "$relative isn't in $Name"
         }
     }
 }
