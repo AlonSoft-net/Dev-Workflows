@@ -12,12 +12,15 @@ the plan retires once the last one has.
    packages and their publication exactly as `1.0.0-rc.2` gives them, without the setting, with `single`, and with a
    release manifest left in its packages directory, with the setting or without it. Done.
 3. **Fingerprints:** a command that fingerprints the packages in a directory by the design's algorithm, NuGet's and
-   npm's, and one that holds two comparison builds' fingerprints to each other, naming each package that differs. The
-   comparison pass's .NET properties are global properties on its pack command.
-4. **The decision:** a command that reads the comparison pass's packages and fingerprints, the product version, the
-   baseline's release manifest and the versions files of earlier pack jobs, and gives each package its version and its
-   reason, propagating exact pins under a pre-release and promoting a stage. A candidate that publishes nothing and
-   promotes no stage is refused.
+   npm's, and one that holds two comparison builds' fingerprints to each other, naming each package that differs.
+   Done. The fingerprint command also refuses a package packed at another version than the comparison version, and a
+   dependency on the same project's package at another version, either of which would put a release's version into
+   the fingerprint.
+4. **The comparison pass and the decision:** the pass runs the project's pack command twice, each into a folder of its
+   own with .NET's comparison properties as global properties, and holds the two builds' fingerprints to each other.
+   The decision reads the fingerprints, the product version, the baseline's release manifest and the versions files
+   of earlier pack jobs, and gives each package its version and its reason, propagating exact pins under a
+   pre-release and promoting a stage. A candidate that publishes nothing and promotes no stage is refused.
 5. **The baseline:** a command that finds the release before the product version on its line and reads its release
    manifest from its GitHub release, checked against the digests attached there. A baseline without one makes the
    release the first under the design.

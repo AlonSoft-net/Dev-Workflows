@@ -109,9 +109,14 @@ choices as a project is evaluated, before a targets file the project imports is 
 | `ContinuousIntegrationBuild=true` | Maps source paths, so the folder a build runs in leaves no trace |
 | `EnableSourceLink=false` | Source Link writes the commit into the symbols, and the assembly carries their identity |
 | `IncludeSourceRevisionInInformationalVersion=false` | Keeps the commit out of the informational version |
+| `RepositoryCommit=fingerprint` | Fixes the commit the nuspec's repository names |
+| `RepositoryBranch=fingerprint` | Fixes the branch it names |
+
+A nuspec whose repository names any other commit or branch is refused.
 
 The fingerprint is a SHA-256 over the package's entries, each as its path and the SHA-256 of its bytes, sorted
-ordinally, and headed by the algorithm's version.
+ordinally, and headed by the algorithm's version. An npm entry adds its execute permission, which npm keeps as it
+installs the package. A package holding a path twice, or a path with a control character, is refused.
 
 | Part of the package | In the fingerprint |
 | --- | --- |
@@ -120,7 +125,8 @@ ordinally, and headed by the algorithm's version.
 | Shipped build files, such as `build/` and `buildTransitive/` targets | Yes |
 | The README, the license and the notice | Yes |
 | Dependencies on other projects' packages, with their versions | Yes |
-| Dependencies on the same project's packages | By id and target framework alone, since [propagation](#propagation) decides their versions |
+| Dependencies on the same project's packages | By id and target framework alone, since [propagation](#propagation) decides their versions: the nuspec or `package.json` is read with their ranges left out |
+| An npm entry's execute permission | Yes |
 | The package's own version, the commit and the release-notes link | No, constant at the comparison version |
 | ZIP timestamps, the OPC parts `[Content_Types].xml`, `_rels/` and `package/services/`, and `.signature.p7s` | No |
 | Symbols, the `.snupkg` | No, since they follow the assemblies they describe |

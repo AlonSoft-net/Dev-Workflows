@@ -223,5 +223,255 @@ function Test-TipPackage {
     }
 }
 
+# The version a package is packed at for its fingerprint, so nothing in it names a release.
+$script:ComparisonVersion = '0.0.0-fingerprint'
+
+# The commit and the branch a NuGet package's repository names in a comparison build, so nothing in it names a commit.
+$script:ComparisonRevision = 'fingerprint'
+
+# The version of the fingerprint algorithm, which heads every fingerprint.
+$script:FingerprintAlgorithm = 1
+
+# The lowercase hexadecimal SHA-256 of a stream's bytes.
+function Get-StreamDigest {
+    param([Parameter(Mandatory)] [System.IO.Stream] $Stream)
+
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+
+    try {
+        [Convert]::ToHexString($sha.ComputeHash($Stream)).ToLowerInvariant()
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
+# The problems with a package's dependencies on the same project's packages: each that names a version other than the
+# comparison version, which a fingerprint would then hold.
+function Test-ComparisonDependency {
+    param(
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Own,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Dependency
+    )
+
+    # A package id is matched without regard to case, as NuGet matches one.
+    foreach ($item in $Dependency) {
+        if ($Own -notcontains $item.Id) {
+            continue
+        }
+
+        # A NuGet range, as [0.0.0-fingerprint] or [0.0.0-fingerprint, ), and an npm one, as ^0.0.0-fingerprint, name
+        # the comparison version alone.
+        $bounds = @("$($item.Range)" -split ',' | ForEach-Object { $_.Trim(' ', '[', ']', '(', ')', '^', '~', '=', '>', '<') } | Where-Object { $_ })
+
+        if ($bounds.Count -eq 0 -or @($bounds | Where-Object { $_ -cne $script:ComparisonVersion }).Count -gt 0) {
+            "$Id depends on $($item.Id) at $($item.Range), where a comparison build packs the same project's packages at $script:ComparisonVersion"
+        }
+    }
+}
+
+# Adds an entry of a package to those its fingerprint is taken over, refusing a path a fingerprint's text couldn't
+# hold apart from another, and a path the package holds twice.
+function Add-FingerprintEntry {
+    param(
+        [Parameter(Mandatory)] [System.Collections.Generic.SortedDictionary[string, string]] $Entries,
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [string] $Value
+    )
+
+    if ($Path -match '\p{Cc}') {
+        throw "$Id holds an entry whose path holds a control character: $(ConvertTo-Json -InputObject $Path -Compress)."
+    }
+
+    if ($Entries.ContainsKey($Path)) {
+        throw "$Id holds the entry $Path more than once."
+    }
+
+    $Entries[$Path] = $Value
+}
+
+# The fingerprint of each package in a directory, packed at the comparison version, 0.0.0-fingerprint: a SHA-256 over
+# the package's entries, each as the SHA-256 of its bytes, an npm entry's execute permission and its path, sorted
+# ordinally by path and headed by the algorithm's version, with the ids the package depends on. A package's manifest,
+# its nuspec or its package.json, is read with its dependencies on the same project's packages reduced to their ids. A
+# NuGet package's packaging parts, [Content_Types].xml, _rels/ and package/services/, and its signature, .signature.p7s,
+# are left out, and so are symbol packages. A dependency on a package in the directory, or on one of the related ids
+# another job packs, names the comparison version, and a nuspec's repository names its commit and its branch as
+# fingerprint.
+function Get-PackageFingerprint {
+    param([Parameter(Mandatory)] [string] $Directory, [AllowEmptyCollection()] [string[]] $Related = @())
+
+    # An archive that fails to read stops the fingerprint, rather than leaving it over the entries read before.
+    $ErrorActionPreference = 'Stop'
+    $packages = @(Get-PackageInventory -Directory $Directory)
+    $duplicate = $packages | Group-Object -Property { "$($_.Ecosystem) $("$($_.Id)".ToLowerInvariant())" } | Where-Object Count -gt 1 | Select-Object -First 1
+
+    if ($packages.Count -eq 0) {
+        throw "$Directory holds no package."
+    }
+
+    if ($duplicate) {
+        throw "$Directory holds the $($duplicate.Group[0].Ecosystem) package $($duplicate.Group[0].Id) more than once."
+    }
+
+    foreach ($package in $packages) {
+        if ($package.Version -cne $script:ComparisonVersion) {
+            throw "$($package.Id) is packed at $($package.Version), where a fingerprint is taken of a package packed at $script:ComparisonVersion."
+        }
+
+        $own = @($packages | Where-Object { $_.Ecosystem -ceq $package.Ecosystem } | ForEach-Object { $_.Id }) + $Related
+        $entries = [System.Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
+        $dependencies = @()
+
+        if ($package.Ecosystem -ceq 'NuGet') {
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($package.Path)
+
+            try {
+                foreach ($entry in $archive.Entries) {
+                    $path = $entry.FullName
+
+                    if ($path.EndsWith('/') -or $path -ceq '[Content_Types].xml' -or $path -ceq '.signature.p7s' -or $path.StartsWith('_rels/') -or $path.StartsWith('package/services/')) {
+                        continue
+                    }
+
+                    if ($path -notmatch '/' -and $path -like '*.nuspec') {
+                        $reader = [System.IO.StreamReader]::new($entry.Open())
+
+                        try {
+                            $nuspec = [xml]$reader.ReadToEnd()
+                        }
+                        finally {
+                            $reader.Dispose()
+                        }
+
+                        $repository = $nuspec.SelectSingleNode("//*[local-name()='metadata']/*[local-name()='repository']")
+
+                        foreach ($attribute in 'commit', 'branch') {
+                            if ($repository -and $repository.HasAttribute($attribute) -and $repository.GetAttribute($attribute) -cne $script:ComparisonRevision) {
+                                throw "$($package.Id)'s repository names the $attribute $($repository.GetAttribute($attribute)), where a comparison build sets RepositoryCommit and RepositoryBranch to $script:ComparisonRevision."
+                            }
+                        }
+
+                        $dependencies = @(foreach ($node in $nuspec.SelectNodes("//*[local-name()='dependency']")) {
+                                [pscustomobject]@{ Id = $node.GetAttribute('id'); Range = $node.GetAttribute('version') }
+
+                                if ($own -contains $node.GetAttribute('id')) {
+                                    $node.RemoveAttribute('version')
+                                }
+                            })
+                        $text = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($nuspec.OuterXml))
+                        Add-FingerprintEntry -Entries $entries -Id $package.Id -Path $path -Value (Get-StreamDigest -Stream $text)
+                        continue
+                    }
+
+                    $stream = $entry.Open()
+
+                    try {
+                        Add-FingerprintEntry -Entries $entries -Id $package.Id -Path $path -Value (Get-StreamDigest -Stream $stream)
+                    }
+                    finally {
+                        $stream.Dispose()
+                    }
+                }
+            }
+            finally {
+                $archive.Dispose()
+            }
+        }
+        else {
+            $file = [System.IO.File]::OpenRead($package.Path)
+            $gzip = [System.IO.Compression.GZipStream]::new($file, [System.IO.Compression.CompressionMode]::Decompress)
+            $tar = [System.Formats.Tar.TarReader]::new($gzip)
+
+            try {
+                while ($entry = $tar.GetNextEntry($true)) {
+                    if ($entry.EntryType -eq [System.Formats.Tar.TarEntryType]::Directory) {
+                        continue
+                    }
+
+                    $bytes = [System.IO.MemoryStream]::new()
+
+                    if ($entry.DataStream) {
+                        $entry.DataStream.CopyTo($bytes)
+                    }
+
+                    $bytes.Position = 0
+
+                    if ($entry.Name -ceq 'package/package.json') {
+                        $manifest = [System.IO.StreamReader]::new($bytes).ReadToEnd() | ConvertFrom-Json
+                        $dependencies = @(foreach ($field in 'dependencies', 'peerDependencies', 'optionalDependencies') {
+                                if ($manifest.PSObject.Properties[$field]) {
+                                    foreach ($property in $manifest.$field.PSObject.Properties) {
+                                        # An alias, as npm:@sample/base@1.2.0, depends on the package it names.
+                                        $id, $range = if ("$($property.Value)" -cmatch '^npm:(@?[^@]+)@?(.*)$') { $Matches[1], $Matches[2] } else { $property.Name, "$($property.Value)" }
+                                        [pscustomobject]@{ Id = $id; Range = $range }
+
+                                        if ($own -contains $id) {
+                                            $property.Value = if ($id -cne $property.Name) { "npm:$id" } else { '' }
+                                        }
+                                    }
+                                }
+                            })
+                        $bytes = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $manifest -Depth 100 -Compress)))
+                    }
+
+                    # npm keeps an entry's execute permission as it installs the package.
+                    $executable = ([int]$entry.Mode -band 0x49) -ne 0
+                    Add-FingerprintEntry -Entries $entries -Id $package.Id -Path $entry.Name -Value ((Get-StreamDigest -Stream $bytes) + $(if ($executable) { ' x' } else { '' }))
+                }
+            }
+            finally {
+                $tar.Dispose()
+                $gzip.Dispose()
+                $file.Dispose()
+            }
+        }
+
+        $problems = @(Test-ComparisonDependency -Id $package.Id -Own $own -Dependency $dependencies)
+
+        if ($problems.Count -gt 0) {
+            throw ($problems -join '; ') + '.'
+        }
+
+        $text = [System.Text.StringBuilder]::new("dev-workflows package fingerprint $script:FingerprintAlgorithm`n")
+
+        foreach ($path in $entries.Keys) {
+            $null = $text.Append("$($entries[$path])  $path`n")
+        }
+
+        $digest = Get-StreamDigest -Stream ([System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($text.ToString())))
+        [pscustomobject]@{ Ecosystem = $package.Ecosystem; Id = $package.Id; Fingerprint = "sha256:$digest"; Dependencies = @($dependencies | ForEach-Object { $_.Id } | Sort-Object -Unique); Path = $package.Path }
+    }
+}
+
+# The problems between two comparison builds' fingerprints of the same commit: each package whose fingerprints differ,
+# and each that one build holds and the other doesn't.
+function Test-PackageFingerprint {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Reference,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Difference
+    )
+
+    $first = @{}
+    $second = @{}
+
+    foreach ($item in $Reference) { $first["$($item.Ecosystem) $($item.Id)"] = $item }
+    foreach ($item in $Difference) { $second["$($item.Ecosystem) $($item.Id)"] = $item }
+
+    foreach ($key in @($first.Keys) + @($second.Keys) | Sort-Object -Unique) {
+        if (-not $first.ContainsKey($key)) {
+            "the second comparison build alone holds the $key package"
+        }
+        elseif (-not $second.ContainsKey($key)) {
+            "the first comparison build alone holds the $key package"
+        }
+        elseif ($first[$key].Fingerprint -cne $second[$key].Fingerprint) {
+            "the $key package fingerprints as $($first[$key].Fingerprint) in the first comparison build and $($second[$key].Fingerprint) in the second"
+        }
+    }
+}
+
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
-    New-DigestFile, Test-DigestFile, Test-TipPackage
+    New-DigestFile, Test-DigestFile, Test-TipPackage, Get-PackageFingerprint, Test-PackageFingerprint

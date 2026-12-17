@@ -251,6 +251,171 @@ $cases = [ordered]@{
         elseif ($npm.Dependencies.Count -ne 0) { "the npm package without dependencies was read with $($npm.Dependencies.Count)" }
     }
 
+    'a package''s fingerprint is taken over what it ships, past its packaging parts, its signature, its entries'' order and their timestamps, and two builds'' differences are named' = {
+        $directory = Join-Path $scratch 'fingerprints'
+        $nuspec = {
+            param([string] $Id, [string] $Version, [string] $Dependencies = '', [string] $Repository = '')
+
+            $group = if ($Dependencies) { '<dependencies><group targetFramework="net10.0">' + $Dependencies + '</group></dependencies>' } else { '' }
+            '<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>' + $Id + '</id><version>' + $Version + '</version>' + $Repository + $group + '</metadata></package>'
+        }
+        # Writes a package of entries, each a path and its text, in the order given and dated as given: a NuGet package
+        # where the name ends in .nupkg, and an npm package otherwise, whose entry takes a third item, its mode.
+        $write = {
+            param([string] $Folder, [string] $Name, [object[]] $Entries, [datetimeoffset] $Time)
+
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+            $path = Join-Path $Folder $Name
+
+            if ($Name -like '*.nupkg') {
+                $archive = [System.IO.Compression.ZipFile]::Open($path, 'Create')
+
+                try {
+                    foreach ($entry in $Entries) {
+                        $item = $archive.CreateEntry($entry[0])
+                        $item.LastWriteTime = $Time
+                        $writer = [System.IO.StreamWriter]::new($item.Open())
+                        $writer.Write($entry[1])
+                        $writer.Dispose()
+                    }
+                }
+                finally {
+                    $archive.Dispose()
+                }
+            }
+            else {
+                $file = [System.IO.File]::Create($path)
+                $gzip = [System.IO.Compression.GZipStream]::new($file, [System.IO.Compression.CompressionMode]::Compress)
+                $tar = [System.Formats.Tar.TarWriter]::new($gzip)
+
+                try {
+                    $packageFolder = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::Directory, 'package/')
+                    $packageFolder.ModificationTime = $Time
+                    $tar.WriteEntry($packageFolder)
+
+                    foreach ($entry in $Entries) {
+                        $item = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, $entry[0])
+                        $item.ModificationTime = $Time
+                        if ($entry.Count -gt 2) { $item.Mode = [System.IO.UnixFileMode]$entry[2] }
+                        $item.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($entry[1]))
+                        $tar.WriteEntry($item)
+                    }
+                }
+                finally {
+                    $tar.Dispose()
+                    $gzip.Dispose()
+                    $file.Dispose()
+                }
+            }
+        }
+        $early = [datetimeoffset]::new(2026, 12, 1, 8, 0, 0, [timespan]::Zero)
+        $late = [datetimeoffset]::new(2026, 12, 17, 9, 30, 0, [timespan]::Zero)
+        $base = @(, @('Sample.Base.nuspec', (& $nuspec 'Sample.Base' '0.0.0-fingerprint')); , @('lib/net10.0/Sample.Base.dll', 'base-1'))
+        # Writes the comparison build of four packages: two NuGet ones and two npm ones, each depending on the other of
+        # its ecosystem and on another project's package, with what the arguments change. With -Floor, each names the
+        # other of its ecosystem as its lowest version, as a project does from its stable release on.
+        $build = {
+            param([string] $Name, [string] $Assembly = 'core-1', [string] $AssemblyPath = 'lib/net10.0/Sample.Core.dll', [string] $Other = '2.1.0', [string] $Script = 'export const web = 1;', [int] $Mode = 420, [string[]] $Related = @(), [switch] $Repacked, [switch] $WithoutBase, [switch] $Floor)
+
+            $folder = Join-Path $directory $Name
+            $time = if ($Repacked) { $late } else { $early }
+            $core = @(
+                , @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '0.0.0-fingerprint' "<dependency id=`"Sample.Base`" version=`"$(if ($Floor) { '0.0.0-fingerprint' } else { '[0.0.0-fingerprint]' })`" /><dependency id=`"Other.Lib`" version=`"$Other`" />" '<repository type="git" url="https://github.com/sample-org/sample" branch="fingerprint" commit="fingerprint" />'))
+                , @($AssemblyPath, $Assembly)
+                , @('[Content_Types].xml', $(if ($Repacked) { '<Types><Default Extension="dll" /></Types>' } else { '<Types />' }))
+                , @('_rels/.rels', $(if ($Repacked) { '<Relationships Id="R2" />' } else { '<Relationships Id="R1" />' }))
+                , @("package/services/metadata/core-properties/$(if ($Repacked) { 'b2' } else { 'a1' }).psmdcp", $(if ($Repacked) { 'created 2026-12-17' } else { 'created 2026-12-01' }))
+            )
+            if ($Repacked) { $core = @($core[($core.Count - 1)..0]) + @(, @('.signature.p7s', 'signed')) }
+
+            & $write $folder 'Sample.Core.0.0.0-fingerprint.nupkg' $core $time
+            & $write $folder 'Sample.Core.0.0.0-fingerprint.snupkg' @(, @('lib/net10.0/Sample.Core.pdb', "symbols of $Assembly")) $time
+            if (-not $WithoutBase) { & $write $folder 'Sample.Base.0.0.0-fingerprint.nupkg' $base $time }
+            & $write $folder 'sample-web-0.0.0-fingerprint.tgz' @(, @('package/package.json', "{ `"name`": `"@sample/web`", `"version`": `"0.0.0-fingerprint`", `"dependencies`": { `"@sample/base`": `"$(if ($Floor) { '^' })0.0.0-fingerprint`", `"left-pad`": `"^1.3.0`" } }"); , @('package/index.js', $Script, $Mode)) $time
+            & $write $folder 'sample-base-0.0.0-fingerprint.tgz' @(, @('package/package.json', '{ "name": "@sample/base", "version": "0.0.0-fingerprint" }'); , @('package/index.js', 'export const base = 1;')) $time
+            Get-PackageFingerprint -Directory $folder -Related $Related
+        }
+
+        $first = @(& $build 'first')
+        $repacked = @(& $build 'repacked' -Repacked)
+        $assembly = @(& $build 'assembly' -Assembly 'core-2')
+        $moved = @(& $build 'moved' -AssemblyPath 'lib/net9.0/Sample.Core.dll')
+        $other = @(& $build 'other' -Other '2.2.0')
+        $without = @(& $build 'without' -WithoutBase -Related 'Sample.Base')
+        $floor = @(& $build 'floor' -Floor)
+        $changedScript = @(& $build 'script' -Script 'export const web = 2;')
+        $executable = @(& $build 'executable' -Mode 493)
+        $named = [string[]]@($first | ForEach-Object { "$($_.Ecosystem) $($_.Id)" })
+        [array]::Sort($named, [StringComparer]::Ordinal)
+        $named = $named -join ', '
+        $fingerprintOf = { param([object[]] $Build, [string] $Id) @($Build | Where-Object Id -ceq $Id)[0].Fingerprint }
+
+        if ($named -cne 'NuGet Sample.Base, NuGet Sample.Core, npm @sample/base, npm @sample/web') { "the comparison build fingerprinted $named, where it holds two NuGet packages and two npm ones beside a symbol package" }
+        if ((& $fingerprintOf $first 'Sample.Base') -cne 'sha256:d486d9000785ed183016b7f0b99211e9f1a90d04d212acb2c81458f0850367e9') { "Sample.Base fingerprinted as $(& $fingerprintOf $first 'Sample.Base'), not as the algorithm's first version gives it" }
+        $same = @(Test-PackageFingerprint -Reference $first -Difference $repacked)
+        if ($same.Count -gt 0) { "a package repacked with its entries reordered and redated, other packaging parts and a signature fingerprinted differently: $($same -join '; ')" }
+        $sameRanges = @(Test-PackageFingerprint -Reference $first -Difference $floor)
+        if ($sameRanges.Count -gt 0) { "packages naming the same project's packages as their lowest version, not exactly, fingerprinted differently: $($sameRanges -join '; ')" }
+
+        foreach ($change in @(@('a changed script', $changedScript), @('a script made executable', $executable))) {
+            $problems = @(Test-PackageFingerprint -Reference $first -Difference $change[1])
+            $expected = "the npm @sample/web package fingerprints as $(& $fingerprintOf $first '@sample/web') in the first comparison build and $(& $fingerprintOf $change[1] '@sample/web') in the second"
+            if (($problems -join '; ') -cne $expected) { "$($change[0]) was named as: $($problems -join '; ')" }
+        }
+
+        foreach ($change in @(@('a changed assembly', $assembly), @('an assembly moved to another folder', $moved), @('another version of another project''s dependency', $other))) {
+            $problems = @(Test-PackageFingerprint -Reference $first -Difference $change[1])
+            $expected = "the NuGet Sample.Core package fingerprints as $(& $fingerprintOf $first 'Sample.Core') in the first comparison build and $(& $fingerprintOf $change[1] 'Sample.Core') in the second"
+            if (($problems -join '; ') -cne $expected) { "$($change[0]) was named as: $($problems -join '; ')" }
+        }
+
+        $coreDependencies = @(@($first | Where-Object Id -ceq 'Sample.Core')[0].Dependencies) -join ', '
+        if ($coreDependencies -cne 'Other.Lib, Sample.Base') { "Sample.Core's dependencies read as $coreDependencies, not Other.Lib, Sample.Base" }
+
+        # A package another job packs is held to the comparison version once it's named related, and is another
+        # project's otherwise.
+        $alone = Join-Path $directory 'alone'
+        & $write $alone 'Sample.Maui.0.0.0-fingerprint.nupkg' @(, @('Sample.Maui.nuspec', (& $nuspec 'Sample.Maui' '0.0.0-fingerprint' '<dependency id="Sample.Core" version="[1.2.0]" />'))) $early
+        $unrelated = try { @(Get-PackageFingerprint -Directory $alone).Count } catch { $_.Exception.Message }
+        $related = try { $null = Get-PackageFingerprint -Directory $alone -Related 'Sample.Core'; 'nothing' } catch { $_.Exception.Message }
+        if ($unrelated -ne 1) { "a dependency on another project's package at its version was refused: $unrelated" }
+        if ($related -cne 'Sample.Maui depends on Sample.Core at [1.2.0], where a comparison build packs the same project''s packages at 0.0.0-fingerprint.') { "a dependency on another job's package at a release's version was refused as: $related" }
+
+        $missing = @(Test-PackageFingerprint -Reference $first -Difference $without)
+        if (($missing -join '; ') -cne 'the first comparison build alone holds the NuGet Sample.Base package') { "a package one build lacks was named as: $($missing -join '; ')" }
+        $added = @(Test-PackageFingerprint -Reference $without -Difference $first)
+        if (($added -join '; ') -cne 'the second comparison build alone holds the NuGet Sample.Base package') { "a package one build adds was named as: $($added -join '; ')" }
+
+        $refusals = [ordered]@{
+            'a package at a release''s version' = @(@(, @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '1.2.0'))), 'Sample.Core.1.2.0.nupkg', 'Sample.Core is packed at 1.2.0, where a fingerprint is taken of a package packed at 0.0.0-fingerprint.')
+            'a NuGet dependency on the same project at a release''s version' = @(@(, @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '0.0.0-fingerprint' '<dependency id="sample.base" version="[1.2.0, )" />'))), 'Sample.Core.0.0.0-fingerprint.nupkg', 'Sample.Core depends on sample.base at [1.2.0, ), where a comparison build packs the same project''s packages at 0.0.0-fingerprint.')
+            'a NuGet range reaching past the comparison version' = @(@(, @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '0.0.0-fingerprint' '<dependency id="Sample.Base" version="[0.0.0-fingerprint, 1.2.0]" />'))), 'Sample.Core.0.0.0-fingerprint.nupkg', 'Sample.Core depends on Sample.Base at [0.0.0-fingerprint, 1.2.0], where a comparison build packs the same project''s packages at 0.0.0-fingerprint.')
+            'an npm dependency on the same project at a release''s version' = @(@(, @('package/package.json', '{ "name": "@sample/web", "version": "0.0.0-fingerprint", "dependencies": { "@sample/base": "1.2.0" } }')), 'sample-web-0.0.0-fingerprint.tgz', '@sample/web depends on @sample/base at 1.2.0, where a comparison build packs the same project''s packages at 0.0.0-fingerprint.')
+            'an npm peer dependency on the same project at a release''s version' = @(@(, @('package/package.json', '{ "name": "@sample/web", "version": "0.0.0-fingerprint", "peerDependencies": { "@sample/base": "^1.2.0" } }')), 'sample-web-0.0.0-fingerprint.tgz', '@sample/web depends on @sample/base at ^1.2.0, where a comparison build packs the same project''s packages at 0.0.0-fingerprint.')
+            'an npm alias of the same project''s package at a release''s version' = @(@(, @('package/package.json', '{ "name": "@sample/web", "version": "0.0.0-fingerprint", "dependencies": { "base": "npm:@sample/base@1.2.0" } }')), 'sample-web-0.0.0-fingerprint.tgz', '@sample/web depends on @sample/base at 1.2.0, where a comparison build packs the same project''s packages at 0.0.0-fingerprint.')
+            'a repository naming the commit' = @(@(, @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '0.0.0-fingerprint' '' '<repository type="git" url="https://github.com/sample-org/sample" commit="5ff2f2edc665e16401c522a8fef512fb157851a3" />'))), 'Sample.Core.0.0.0-fingerprint.nupkg', 'Sample.Core''s repository names the commit 5ff2f2edc665e16401c522a8fef512fb157851a3, where a comparison build sets RepositoryCommit and RepositoryBranch to fingerprint.')
+            'a repository naming the branch' = @(@(, @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '0.0.0-fingerprint' '' '<repository type="git" url="https://github.com/sample-org/sample" branch="refs/heads/main" commit="fingerprint" />'))), 'Sample.Core.0.0.0-fingerprint.nupkg', 'Sample.Core''s repository names the branch refs/heads/main, where a comparison build sets RepositoryCommit and RepositoryBranch to fingerprint.')
+            'a path holding a control character' = @(@(, @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '0.0.0-fingerprint')); , @("lib/net10.0/a`nb.dll", 'core-1')), 'Sample.Core.0.0.0-fingerprint.nupkg', 'Sample.Core holds an entry whose path holds a control character: "lib/net10.0/a\nb.dll".')
+            'an entry twice' = @(@(, @('package/package.json', '{ "name": "@sample/web", "version": "0.0.0-fingerprint" }'); , @('package/index.js', 'export const web = 1;'); , @('package/index.js', 'export const web = 2;')), 'sample-web-0.0.0-fingerprint.tgz', '@sample/web holds the entry package/index.js more than once.')
+            'one package twice' = @($base, 'Sample.Base.copy.nupkg', 'holds the NuGet package Sample.Base more than once.')
+        }
+
+        foreach ($name in $refusals.Keys) {
+            $entries, $file, $message = $refusals[$name]
+            $folder = Join-Path $directory "refused-$([array]::IndexOf(@($refusals.Keys), $name))"
+            & $write $folder 'Sample.Base.0.0.0-fingerprint.nupkg' $base $early
+            & $write $folder 'sample-base-0.0.0-fingerprint.tgz' @(, @('package/package.json', '{ "name": "@sample/base", "version": "0.0.0-fingerprint" }')) $early
+            & $write $folder $file $entries $early
+            $refusal = try { $null = Get-PackageFingerprint -Directory $folder; 'nothing' } catch { $_.Exception.Message }
+            if (-not $refusal.EndsWith($message)) { "$name was refused as: $refusal" }
+        }
+
+        $empty = Join-Path $directory 'empty'
+        $null = New-Item -ItemType Directory -Force -Path $empty
+        $emptyRefusal = try { $null = Get-PackageFingerprint -Directory $empty; 'nothing' } catch { $_.Exception.Message }
+        if ($emptyRefusal -cne "$empty holds no package.") { "a folder holding no package was refused as: $emptyRefusal" }
+    }
+
     'packages publish after the packages of the release they depend on, and a cycle is refused' = {
         $package = { param($Ecosystem, $Id, [string[]] $Dependencies) [pscustomobject]@{ Ecosystem = $Ecosystem; Id = $Id; Dependencies = @($Dependencies) } }
         $order = @(Get-PublicationOrder -Package @(
