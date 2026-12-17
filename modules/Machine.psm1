@@ -127,8 +127,11 @@ exit `$(if (`$global:LASTEXITCODE) { `$global:LASTEXITCODE } elseif (`$commandSu
     $directoryLiteral = ConvertTo-QuotedLiteral $directory
     $exitPartLiteral = ConvertTo-QuotedLiteral "$exitPath.part"
 
+    # The window's console reads and writes UTF-8, so a program's UTF-8 output keeps its characters, in the window and in
+    # the log, and the run's PowerShell, which shares the console, writes UTF-8 too.
     $script = @"
 try { `$Host.UI.RawUI.WindowTitle = $titleLiteral } catch { }
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(`$false)
 Set-Location -LiteralPath $directoryLiteral
 `$started = [datetime]::UtcNow
 '== {0}, started {1} in {2}' -f $titleLiteral, [DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz', [cultureinfo]::InvariantCulture), $directoryLiteral | Tee-Object -FilePath $logLiteral

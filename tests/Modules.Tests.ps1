@@ -1276,7 +1276,7 @@ jobs:
         if (-not ($found -ccontains "e.nupkg isn't in SHA256SUMS")) { 'a package listed under its name in another case wasn''t found' }
     }
 
-    'a visible run keeps its output in the log and its exit code beside it, in place of what a run before it left' = {
+    'a visible run keeps its output in the log, its characters kept, and its exit code beside it, in place of what a run before it left' = {
         $directory = Join-Path $scratch 'visible'
         $failingLog = Join-Path $directory 'failing.log'
         $passingLog = Join-Path $directory 'passing.log'
@@ -1285,7 +1285,9 @@ jobs:
         [System.IO.File]::WriteAllText("$passingLog.exit", '7')
 
         $failing = Start-VisibleRun -Hidden -Title 'A failing run' -Command "Write-Output 'from the failing run'; exit 3" -Log $failingLog -WorkingDirectory $scratch
-        $passing = Start-VisibleRun -Hidden -Title 'A passing run' -Command 'Write-Output "in $((Get-Location).Path) with $((Get-Command Start-VisibleRun).Source)"' -Log $passingLog -WorkingDirectory $scratch
+        # A program writes a check mark in UTF-8, whatever the console's code page, and PowerShell writes one too.
+        $marks = "& '$(Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' }))' -NoProfile -NonInteractive -Command '`$out = [Console]::OpenStandardOutput(); `$out.Write([byte[]](0xE2, 0x9C, 0x93, 0x20, 0x61, 0x0A), 0, 6); `$out.Flush()'; Write-Output ([string][char]0x2713 + ' b')"
+        $passing = Start-VisibleRun -Hidden -Title 'A passing run' -Command ('Write-Output "in $((Get-Location).Path) with $((Get-Command Start-VisibleRun).Source)"; ' + $marks) -Log $passingLog -WorkingDirectory $scratch
         Wait-Process -Id $failing.ProcessId, $passing.ProcessId -Timeout 120
 
         $failingCode = Get-Content -LiteralPath $failing.ExitPath -Raw
@@ -1298,6 +1300,7 @@ jobs:
         if ($failingText -cnotmatch ': A failing run: failed \(3\) after \d\d:\d\d:\d\d') { "the failing run's log didn't close with its result: $failingText" }
         if ($passingCode -cne '0') { "the passing run's exit code read as '$passingCode'" }
         if (-not $passingText.Contains("in $scratch with Dev-Workflows")) { "the passing run didn't run in its directory with the module: $passingText" }
+        if (-not $passingText.Contains("$([char]0x2713) a") -or -not $passingText.Contains("$([char]0x2713) b")) { "the passing run's log didn't keep the check marks a program and PowerShell wrote: $passingText" }
         if ($passingText -cmatch 'earlier run') { 'the passing run''s log kept what an earlier run left' }
         if ($passingText -cnotmatch ': A passing run: passed after') { "the passing run's log didn't close with its result: $passingText" }
     }
