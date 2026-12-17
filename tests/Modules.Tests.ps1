@@ -427,15 +427,27 @@ $cases = [ordered]@{
         $graph = [ordered]@{ 'Product.Charts' = @('Product.Core'); 'Product.Core' = @(); 'Product.Localization' = @(); 'Product.Localization.Json' = @('Product.Localization'); 'Product.Maps' = @('Product.Localization.Json', 'Other.Lib') }
         $packages = { param([string[]] $Changed = @()) foreach ($id in $graph.Keys) { [pscustomobject]@{ Ecosystem = 'NuGet'; Id = $id; Fingerprint = "sha256:$id-$(if ($Changed -contains $id) { 2 } else { 1 })"; Dependencies = $graph[$id] } } }
         $manifest = {
-            param([string] $Version, [hashtable] $Versions, [int] $Algorithm = 1, [string[]] $Without = @())
+            param([string] $Version, [hashtable] $Versions, [int] $Algorithm = 1, [string[]] $Without = @(), [string[]] $Unfingerprinted = @())
             $listed = @($graph.Keys | Where-Object { $Without -notcontains $_ })
             $text = @{ manifest = 1; version = $Version; packages = [ordered]@{}; fingerprints = @{ algorithm = $Algorithm; packages = [ordered]@{} } }
-            foreach ($id in $listed) { $text.packages[$id] = $(if ($Versions.ContainsKey($id)) { $Versions[$id] } else { $Version }); $text.fingerprints.packages[$id] = "sha256:$id-1" }
+            foreach ($id in $listed) { $text.packages[$id] = $(if ($Versions.ContainsKey($id)) { $Versions[$id] } else { $Version }); if ($Unfingerprinted -notcontains $id) { $text.fingerprints.packages[$id] = "sha256:$id-1" } }
             $text | ConvertTo-Json -Depth 5 | ConvertFrom-Json
         }
         $summary = { param([object[]] $Decisions) @($Decisions | ForEach-Object { "$($_.Id)=$($_.Version -replace '^1\.0\.0-', '')/$($_.Reason)" }) -join ', ' }
         $decide = { param([string] $Version, [object] $Baseline, [string[]] $Changed = @(), [object[]] $Earlier = @(), [object[]] $Package = (& $packages $Changed)) try { & $summary @(Get-PackageDecision -Package $Package -Version $Version -Baseline $Baseline -Earlier $Earlier) } catch { "Refused: $($_.Exception.Message)" } }
+        # The problems with every pack job's decisions together, each job deciding its own packages in turn.
+        $check = {
+            param([string] $Version, [object] $Baseline, [object[][]] $Jobs)
+            $decided = [System.Collections.Generic.List[object]]::new()
+            try { foreach ($job in $Jobs) { $decided.AddRange([object[]]@(Get-PackageDecision -Package $job -Version $Version -Baseline $Baseline -Earlier $decided.ToArray())) } } catch { return "Refused: $($_.Exception.Message)" }
+            @(Test-PackageDecision -Decision $decided.ToArray() -Version $Version -Baseline $Baseline) -join '; '
+        }
         $preview32 = & $manifest '1.0.0-preview.32' @{}
+        $native = [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Native'; Fingerprint = 'sha256:Product.Native-1'; Dependencies = @() }
+        $preview32WithNative = $preview32 | ConvertTo-Json -Depth 5 | ConvertFrom-Json
+        $preview32WithNative.packages | Add-Member -NotePropertyName 'Product.Native' -NotePropertyValue '1.0.0-preview.32'
+        $preview32WithNative.fingerprints.packages | Add-Member -NotePropertyName 'Product.Native' -NotePropertyValue 'sha256:Product.Native-1'
+        $nothing = '1.0.0-rc.2 publishes no package and promotes no stage, so its release would carry nothing a consumer can install'
 
         $expectations = [ordered]@{
             'a first release' = @((& $decide '1.0.0-preview.32' $null), 'Product.Charts=preview.32/first, Product.Core=preview.32/first, Product.Localization=preview.32/first, Product.Localization.Json=preview.32/first, Product.Maps=preview.32/first')
@@ -445,18 +457,28 @@ $cases = [ordered]@{
             'a change reaching a package listed before what it depends on' = @((& $decide '1.0.0-preview.33' $preview32 -Package @(& $packages 'Product.Localization' | ForEach-Object { if ($_.Id -ceq 'Product.Charts') { $_.Dependencies = @('Product.Maps') }; $_ })), 'Product.Charts=preview.33/propagated, Product.Core=preview.32/unchanged, Product.Localization=preview.33/changed, Product.Localization.Json=preview.33/propagated, Product.Maps=preview.33/propagated')
             'a change low in the graph, under a release' = @((& $decide '1.2.1' (& $manifest '1.2.0' @{}) 'Product.Localization'), 'Product.Charts=1.2.0/unchanged, Product.Core=1.2.0/unchanged, Product.Localization=1.2.1/changed, Product.Localization.Json=1.2.0/unchanged, Product.Maps=1.2.0/unchanged')
             'a new package' = @((& $decide '1.0.0-preview.33' (& $manifest '1.0.0-preview.32' @{} -Without 'Product.Charts')), 'Product.Charts=preview.33/new, Product.Core=preview.32/unchanged, Product.Localization=preview.32/unchanged, Product.Localization.Json=preview.32/unchanged, Product.Maps=preview.32/unchanged')
+            'a package the baseline lists without its fingerprint' = @((& $decide '1.0.0-preview.33' (& $manifest '1.0.0-preview.32' @{} -Unfingerprinted 'Product.Charts')), 'Product.Charts=preview.33/new, Product.Core=preview.32/unchanged, Product.Localization=preview.32/unchanged, Product.Localization.Json=preview.32/unchanged, Product.Maps=preview.32/unchanged')
             'another fingerprint algorithm' = @((& $decide '1.0.0-preview.33' (& $manifest '1.0.0-preview.32' @{} -Algorithm 0)), 'Product.Charts=preview.33/algorithm, Product.Core=preview.33/algorithm, Product.Localization=preview.33/algorithm, Product.Localization.Json=preview.33/algorithm, Product.Maps=preview.33/algorithm')
             # A package that depends on a package being published is decided by that, ahead of its own promotion.
             'a preview promoted to a release candidate' = @((& $decide '1.0.0-rc.1' (& $manifest '1.0.0-preview.33' @{ 'Product.Core' = '1.0.0-preview.31' })), 'Product.Charts=rc.1/propagated, Product.Core=rc.1/promoted, Product.Localization=rc.1/promoted, Product.Localization.Json=rc.1/propagated, Product.Maps=rc.1/propagated')
             'release candidates promoted to a release' = @((& $decide '1.0.0' (& $manifest '1.0.0-rc.2' @{ 'Product.Core' = '1.0.0-rc.1' }) 'Product.Maps'), 'Product.Charts=1.0.0/promoted, Product.Core=1.0.0/promoted, Product.Localization=1.0.0/promoted, Product.Localization.Json=1.0.0/promoted, Product.Maps=1.0.0/changed')
             'a minor release''s previews promoted' = @((& $decide '1.1.0' (& $manifest '1.1.0-preview.2' @{ 'Product.Core' = '1.0.0'; 'Product.Charts' = '1.0.0'; 'Product.Localization' = '1.0.0'; 'Product.Localization.Json' = '1.0.0' })), 'Product.Charts=1.0.0/unchanged, Product.Core=1.0.0/unchanged, Product.Localization=1.0.0/unchanged, Product.Localization.Json=1.0.0/unchanged, Product.Maps=1.1.0/promoted')
             'a promotion that publishes nothing' = @((& $decide '1.1.0' (& $manifest '1.1.0-preview.2' @{ 'Product.Core' = '1.0.0'; 'Product.Charts' = '1.0.0'; 'Product.Localization' = '1.0.0'; 'Product.Localization.Json' = '1.0.0'; 'Product.Maps' = '1.0.0' })), 'Product.Charts=1.0.0/unchanged, Product.Core=1.0.0/unchanged, Product.Localization=1.0.0/unchanged, Product.Localization.Json=1.0.0/unchanged, Product.Maps=1.0.0/unchanged')
-            'a pre-release with nothing to publish' = @((& $decide '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{})), 'Refused: 1.0.0-rc.2 publishes no package and promotes no stage, so its release would carry nothing a consumer can install.')
-            'a minor release''s first preview with nothing to publish' = @((& $decide '1.1.0-preview.1' (& $manifest '1.0.0' @{})), 'Refused: 1.1.0-preview.1 publishes no package and promotes no stage, so its release would carry nothing a consumer can install.')
+            'a pre-release with nothing to publish, decided' = @((& $decide '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{})), 'Product.Charts=rc.1/unchanged, Product.Core=rc.1/unchanged, Product.Localization=rc.1/unchanged, Product.Localization.Json=rc.1/unchanged, Product.Maps=rc.1/unchanged')
+            'a pre-release with nothing to publish, checked' = @((& $check '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{}) @(, @(& $packages))), $nothing)
+            'a minor release''s first preview with nothing to publish' = @((& $check '1.1.0-preview.1' (& $manifest '1.0.0' @{}) @(, @(& $packages))), '1.1.0-preview.1 publishes no package and promotes no stage, so its release would carry nothing a consumer can install')
+            'a promotion that publishes nothing, checked' = @((& $check '1.1.0' (& $manifest '1.1.0-preview.2' @{ 'Product.Core' = '1.0.0'; 'Product.Charts' = '1.0.0'; 'Product.Localization' = '1.0.0'; 'Product.Localization.Json' = '1.0.0'; 'Product.Maps' = '1.0.0' }) @(, @(& $packages))), '')
+            'a later job with nothing of its own to publish' = @((& $check '1.0.0-preview.33' $preview32WithNative @(@(& $packages 'Product.Maps'), @($native))), '')
+            'an earlier job with nothing of its own to publish' = @((& $check '1.0.0-preview.33' $preview32WithNative @(@($native), @(& $packages 'Product.Maps'))), '')
+            'two jobs with nothing to publish' = @((& $check '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{}) @(@(& $packages | Where-Object Id -cne 'Product.Core'), @(& $packages | Where-Object Id -ceq 'Product.Core'))), $nothing)
+            'a package two jobs decided' = @((@(Test-PackageDecision -Decision @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Core'; Published = $true }, [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'product.core'; Published = $true }) -Version '1.0.0-preview.33' -Baseline $preview32) -join '; '), 'more than one pack job decided the NuGet package Product.Core')
             'an earlier job''s package published' = @((& $decide '1.0.0-preview.33' $preview32 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.33'; Published = $true }) -Package @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Charts'; Fingerprint = 'sha256:Product.Charts-1'; Dependencies = @('Product.Core') })), 'Product.Charts=preview.33/propagated')
             'an earlier job''s package carried forward' = @((& $decide '1.0.0-preview.33' $preview32 'Product.Maps' -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.32'; Published = $false }) -Package @(& $packages 'Product.Maps' | Where-Object Id -cne 'Product.Core')), 'Product.Charts=preview.32/unchanged, Product.Localization=preview.32/unchanged, Product.Localization.Json=preview.32/unchanged, Product.Maps=preview.33/changed')
             'a package an earlier job decided' = @((& $decide '1.0.0-preview.33' $preview32 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.32'; Published = $false })), 'Refused: An earlier pack job decided Product.Core already.')
             'a version the rules don''t allow' = @((& $decide '1.0.0-preview' $preview32), 'Refused: The product version 1.0.0-preview isn''t one by the version rules.')
+            'an alpha' = @((& $decide '1.1.0-alpha.1' $preview32), 'Refused: 1.1.0-alpha.1 is an alpha, and an alpha publishes no package.')
+            'a baseline above the version' = @((& $decide '1.0.0-preview.33' (& $manifest '1.0.0-rc.1' @{})), 'Refused: The baseline 1.0.0-rc.1 isn''t below the product version 1.0.0-preview.33.')
+            'a baseline at the version' = @((& $decide '1.0.0-preview.32' $preview32), 'Refused: The baseline 1.0.0-preview.32 isn''t below the product version 1.0.0-preview.32.')
         }
 
         foreach ($name in $expectations.Keys) {
@@ -467,7 +489,8 @@ $cases = [ordered]@{
 
     'a release''s baseline is the highest release below it that isn''t an alpha, and its release manifest is read from its GitHub release once its digest holds' = {
         $directory = Join-Path $scratch 'baseline'
-        $manifestOf = { param([string] $Version, [string] $Repository = 'sample-org/sample') "{ `"manifest`": 1, `"repository`": `"$Repository`", `"version`": `"$Version`", `"commit`": `"0123`", `"packages`": { `"Sample.Core`": `"$Version`" }, `"fingerprints`": { `"algorithm`": 1, `"packages`": { `"Sample.Core`": `"sha256:1`" } } }" }
+        $fingerprint = "sha256:$('a' * 64)"
+        $manifestOf = { param([string] $Version, [string] $Repository = 'sample-org/sample') "{ `"manifest`": 1, `"repository`": `"$Repository`", `"version`": `"$Version`", `"commit`": `"0123`", `"packages`": { `"Sample.Core`": `"$Version`" }, `"fingerprints`": { `"algorithm`": 1, `"packages`": { `"Sample.Core`": `"$fingerprint`" } } }" }
         $digestOf = { param([string] $Text) [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant() }
 
         # GitHub, as gh answers it: the tags $global:BaselineState.Tags names, and each GitHub release's files in
@@ -503,7 +526,8 @@ $cases = [ordered]@{
         $read = { param([string] $Version) try { $found = Read-BaselineManifest -Repository sample-org/sample -Version $Version -Directory (Join-Path $directory ([guid]::NewGuid().ToString('N'))); "$($found.Version)|$(if ($found.Manifest) { $found.Manifest.version } else { 'none' })" } catch { "Refused: $($_.Exception.Message)" } }
 
         try {
-            $global:BaselineState.Tags = @('1.0.0-preview.31', '1.0.0-preview.32', '1.1.0-alpha.1', 'tooling-2')
+            # 1.0.0-preview.32.1 is a version, but not one by the version rules.
+            $global:BaselineState.Tags = @('1.0.0-preview.31', '1.0.0-preview.32', '1.0.0-preview.32.1', '1.1.0-alpha.1', 'tooling-2')
             $global:BaselineState.Releases = @{ 'v1.0.0-preview.31' = (& $release '1.0.0-preview.31'); 'v1.0.0-preview.32' = (& $release '1.0.0-preview.32') }
             $expectations = [ordered]@{
                 'the release before a preview'       = @((& $read '1.0.0-preview.33'), '1.0.0-preview.32|1.0.0-preview.32')
@@ -529,7 +553,42 @@ $cases = [ordered]@{
             $expectations['a release manifest of another version'] = @((& $read '1.0.4'), 'Refused: The release manifest attached to v1.0.3 names the version ''1.0.2'', not 1.0.3.')
             $expectations['a release manifest of another repository'] = @((& $read '1.0.5'), 'Refused: The release manifest attached to v1.0.4 names the repository ''other-org/sample'', not sample-org/sample.')
             $expectations['a release manifest without its digests'] = @((& $read '1.0.6'), 'Refused: The GitHub release v1.0.5 holds a release manifest without the digests that check it.')
-            $expectations['a release manifest that isn''t JSON'] = @((& $read '1.0.7'), 'Refused: The release manifest attached to v1.0.6 isn''t JSON.')
+            $expectations['a release manifest that isn''t JSON'] = @((& $read '1.0.7'), 'Refused: The release manifest attached to v1.0.6 isn''t a JSON object.')
+            $global:BaselineState.Tags += '1.0.7'
+            $global:BaselineState.Releases['v1.0.7'] = @{ 'release-manifest.json' = (& $manifestOf '1.0.7'); 'SHA256SUMS' = "$('0' * 64)  Sample.Core.1.0.7.nupkg`n" }
+            $expectations['digests that don''t list the release manifest'] = @((& $read '1.0.8'), 'Refused: The release manifest attached to v1.0.7 doesn''t match its digest.')
+
+            # Each release manifest below is attached to v2.0.0 with its digest, changed from a valid one as given.
+            $malformed = {
+                param([scriptblock] $Change, [switch] $InList)
+                $document = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = '2.0.0'; commit = '0123'; packages = [ordered]@{ 'Sample.Core' = '2.0.0'; 'Sample.Web' = '1.0.0' }; fingerprints = [ordered]@{ algorithm = 1; packages = [ordered]@{ 'Sample.Core' = $fingerprint; 'Sample.Web' = $fingerprint } } }
+                & $Change $document
+                $text = ConvertTo-Json -InputObject $document -Depth 5
+                if ($InList) { $text = "[ $text ]" }
+                $global:BaselineState.Tags = @('2.0.0')
+                $global:BaselineState.Releases = @{ 'v2.0.0' = (& $release '2.0.0' -Text $text) }
+                (& $read '2.0.1') -replace '^Refused: The release manifest attached to v2\.0\.0 ', ''
+            }
+            $expectations['a valid release manifest'] = @((& $malformed { }), '2.0.0|2.0.0')
+            $expectations['a release manifest in a list'] = @((& $malformed { } -InList), 'isn''t a JSON object.')
+            $expectations['a format given as true'] = @((& $malformed { param($d) $d.manifest = $true }), 'isn''t of the format 1.')
+            $expectations['a format given as text'] = @((& $malformed { param($d) $d.manifest = '1' }), 'isn''t of the format 1.')
+            $expectations['a format of another number'] = @((& $malformed { param($d) $d.manifest = 2 }), 'isn''t of the format 1.')
+            $expectations['no packages'] = @((& $malformed { param($d) $d.packages = [ordered]@{}; $d.fingerprints.packages = [ordered]@{} }), 'lists no packages.')
+            $expectations['packages as a list'] = @((& $malformed { param($d) $d.packages = @('Sample.Core') }), 'lists no packages.')
+            $expectations['a package at no version'] = @((& $malformed { param($d) $d.packages['Sample.Web'] = '' }), 'gives Sample.Web the version "", where each package is at a release''s version no higher than 2.0.0.')
+            $expectations['a package at a version no release has'] = @((& $malformed { param($d) $d.packages['Sample.Web'] = 'banana' }), 'gives Sample.Web the version "banana", where each package is at a release''s version no higher than 2.0.0.')
+            $expectations['a package at a number'] = @((& $malformed { param($d) $d.packages['Sample.Web'] = 5 }), 'gives Sample.Web the version 5, where each package is at a release''s version no higher than 2.0.0.')
+            $expectations['a package at nothing'] = @((& $malformed { param($d) $d.packages['Sample.Web'] = $null }), 'gives Sample.Web the version null, where each package is at a release''s version no higher than 2.0.0.')
+            $expectations['a package above the release'] = @((& $malformed { param($d) $d.packages['Sample.Web'] = '9.9.9' }), 'gives Sample.Web the version "9.9.9", where each package is at a release''s version no higher than 2.0.0.')
+            $expectations['no fingerprints'] = @((& $malformed { param($d) $d.Remove('fingerprints') }), 'lists no fingerprints.')
+            $expectations['fingerprints as text'] = @((& $malformed { param($d) $d.fingerprints.packages = 'sha256:1' }), 'lists no fingerprints.')
+            $expectations['an algorithm as a list'] = @((& $malformed { param($d) $d.fingerprints.algorithm = @(1, 2) }), 'lists no fingerprints.')
+            $expectations['an algorithm missing'] = @((& $malformed { param($d) $d.fingerprints.Remove('algorithm') }), 'lists no fingerprints.')
+            $expectations['a fingerprint that isn''t a digest'] = @((& $malformed { param($d) $d.fingerprints.packages['Sample.Web'] = 'sha256:1' }), 'gives Sample.Web the fingerprint "sha256:1", where a fingerprint is sha256: and 64 hexadecimal digits.')
+            $expectations['a package without a fingerprint'] = @((& $malformed { param($d) $d.fingerprints.packages.Remove('Sample.Web') }), 'fingerprints Sample.Core, where it lists Sample.Core, Sample.Web.')
+            $global:BaselineState.Tags = @('1.0.0-preview.31', '1.0.0-preview.32')
+            $global:BaselineState.Releases = @{ 'v1.0.0-preview.32' = (& $release '1.0.0-preview.32') }
             $global:BaselineState.Fails = $true
             $expectations['a download that fails'] = @((& $read '1.0.0-preview.33'), "Refused: Downloading the release manifest of v1.0.0-preview.32 failed: HTTP 502: Bad Gateway")
 

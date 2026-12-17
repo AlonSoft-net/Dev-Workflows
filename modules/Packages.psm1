@@ -519,9 +519,8 @@ function Get-VersionStage {
 # Each package's version and the reason it's published, or that it isn't: a package that changed, or that the baseline
 # doesn't hold, is published at the product version; so is one that depends on a package being published, while the
 # release is a pre-release, and one at a pre-release of a stage the release leaves; every other package is carried
-# forward at its baseline version. The baseline is the release manifest of the release before this one on its line,
-# and the earlier packages are those an earlier pack job decided. A release that publishes nothing is refused, unless
-# it leaves the pre-release stage its baseline was at.
+# forward at its baseline version. The baseline is the release manifest of the release this one compares against, and
+# the earlier packages are those an earlier pack job decided.
 function Get-PackageDecision {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Package,
@@ -532,6 +531,14 @@ function Get-PackageDecision {
 
     if (-not (Test-VersionRule -Version $Version)) {
         throw "The product version $Version isn't one by the version rules."
+    }
+
+    if ($Version -cmatch '-alpha\.') {
+        throw "$Version is an alpha, and an alpha publishes no package."
+    }
+
+    if ($Baseline -and (Compare-Version -Left "$($Baseline.version)" -Right $Version) -ge 0) {
+        throw "The baseline $($Baseline.version) isn't below the product version $Version."
     }
 
     $earlierIds = @($Earlier | ForEach-Object { $_.Id })
@@ -616,13 +623,27 @@ function Get-PackageDecision {
         }
     }
 
-    $promotes = $Baseline -and "$($Baseline.version)".Contains('-') -and (Compare-Version -Left (Get-VersionStage -Version "$($Baseline.version)") -Right $stage) -lt 0
+    $decisions
+}
 
-    if ($Package.Count -gt 0 -and @($decisions | Where-Object Published).Count -eq 0 -and -not $promotes) {
-        throw "$Version publishes no package and promotes no stage, so its release would carry nothing a consumer can install."
+# The problems with a release's package decisions, every pack job's together: a package more than one job decided, and
+# a release that publishes nothing, unless it leaves the pre-release stage its baseline was at.
+function Test-PackageDecision {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Decision,
+        [Parameter(Mandatory)] [string] $Version,
+        [object] $Baseline
+    )
+
+    foreach ($group in $Decision | Group-Object -Property { "$($_.Ecosystem) $("$($_.Id)".ToLowerInvariant())" } | Where-Object Count -gt 1 | Sort-Object -Property Name) {
+        "more than one pack job decided the $($group.Group[0].Ecosystem) package $($group.Group[0].Id)"
     }
 
-    $decisions
+    $promotes = $Baseline -and "$($Baseline.version)".Contains('-') -and (Compare-Version -Left (Get-VersionStage -Version "$($Baseline.version)") -Right (Get-VersionStage -Version $Version)) -lt 0
+
+    if ($Decision.Count -gt 0 -and @($Decision | Where-Object Published).Count -eq 0 -and -not $promotes) {
+        "$Version publishes no package and promotes no stage, so its release would carry nothing a consumer can install"
+    }
 }
 
 # A release's release manifest, read from its GitHub release and checked against the digests attached there and
@@ -663,15 +684,39 @@ function Read-ReleaseManifest {
         throw "The release manifest attached to $tag doesn't match its digest."
     }
 
-    $manifest = try { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } catch { $null }
+    $manifest = try { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -NoEnumerate } catch { $null }
+    $isInteger = { param($Value) $Value -is [int] -or $Value -is [long] }
     $problems = @(
-        if (-not $manifest) { "isn't JSON" }
+        if ($manifest -isnot [System.Management.Automation.PSCustomObject]) { "isn't a JSON object" }
         else {
-            if (-not ($manifest.PSObject.Properties['manifest'] -and $manifest.manifest -eq 1)) { "isn't of the format 1" }
+            if (-not ($manifest.PSObject.Properties['manifest'] -and (& $isInteger $manifest.manifest) -and $manifest.manifest -eq 1)) { "isn't of the format 1" }
             if (-not $manifest.PSObject.Properties['version'] -or "$($manifest.version)" -cne $Version) { "names the version '$(if ($manifest.PSObject.Properties['version']) { $manifest.version })', not $Version" }
             if (-not $manifest.PSObject.Properties['repository'] -or "$($manifest.repository)" -ine $Repository) { "names the repository '$(if ($manifest.PSObject.Properties['repository']) { $manifest.repository })', not $Repository" }
-            if (-not $manifest.PSObject.Properties['packages'] -or $manifest.packages -isnot [pscustomobject]) { 'lists no packages' }
-            if (-not $manifest.PSObject.Properties['fingerprints'] -or $manifest.fingerprints -isnot [pscustomobject] -or -not $manifest.fingerprints.PSObject.Properties['packages'] -or -not $manifest.fingerprints.PSObject.Properties['algorithm']) { 'lists no fingerprints' }
+            $packages = @(if ($manifest.PSObject.Properties['packages'] -and $manifest.packages -is [System.Management.Automation.PSCustomObject]) { $manifest.packages.PSObject.Properties })
+
+            if ($packages.Count -eq 0) { 'lists no packages' }
+
+            foreach ($package in $packages) {
+                if ($package.Value -isnot [string] -or -not (Test-VersionRule -Version $package.Value) -or (Compare-Version -Left $package.Value -Right $Version) -gt 0) {
+                    "gives $($package.Name) the version $(ConvertTo-Json -InputObject $package.Value -Compress), where each package is at a release's version no higher than $Version"
+                }
+            }
+
+            $fingerprints = $manifest.PSObject.Properties['fingerprints'] -and $manifest.fingerprints -is [System.Management.Automation.PSCustomObject] -and $manifest.fingerprints.PSObject.Properties['algorithm'] -and (& $isInteger $manifest.fingerprints.algorithm) -and $manifest.fingerprints.PSObject.Properties['packages'] -and $manifest.fingerprints.packages -is [System.Management.Automation.PSCustomObject]
+
+            if (-not $fingerprints) { 'lists no fingerprints' }
+            else {
+                foreach ($fingerprint in $manifest.fingerprints.packages.PSObject.Properties) {
+                    if ($fingerprint.Value -isnot [string] -or $fingerprint.Value -cnotmatch '^sha256:[0-9a-f]{64}$') {
+                        "gives $($fingerprint.Name) the fingerprint $(ConvertTo-Json -InputObject $fingerprint.Value -Compress), where a fingerprint is sha256: and 64 hexadecimal digits"
+                    }
+                }
+
+                $packageNames = (@($packages | ForEach-Object Name) | Sort-Object) -join ', '
+                $fingerprintNames = (@($manifest.fingerprints.packages.PSObject.Properties | ForEach-Object Name) | Sort-Object) -join ', '
+
+                if ($packages.Count -gt 0 -and $packageNames -cne $fingerprintNames) { "fingerprints $fingerprintNames, where it lists $packageNames" }
+            }
         }
     )
 
@@ -701,4 +746,4 @@ function Read-BaselineManifest {
 
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
     New-DigestFile, Test-DigestFile, Test-TipPackage, Get-PackageFingerprint, Test-PackageFingerprint, Get-PackageDecision,
-    Read-ReleaseManifest, Read-BaselineManifest
+    Test-PackageDecision, Read-ReleaseManifest, Read-BaselineManifest

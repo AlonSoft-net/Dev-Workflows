@@ -22,12 +22,19 @@ the plan retires once the last one has.
    of earlier pack jobs, and gives each package its version and its reason, propagating exact pins under a
    pre-release and promoting a stage. A candidate that publishes nothing and promotes no stage is refused. The
    decision is done: a package that both depends on one being published and leaves a stage is published for the
-   first, as the design's order of reasons gives it. The pass is next, to the interface the asking project confirmed.
+   first, as the design's order of reasons gives it. Each pack job decides its own packages, and the refusal of a
+   release that publishes nothing, with that of a package two jobs decided, is a check over every job's decisions
+   together, which the step gathering the packages runs. The pass is next, to the interface the asking project
+   confirmed. Open for the pass: which release the gate on `dev` compares against while the declared version is
+   already released.
 5. **The baseline:** a command that finds the release before the product version on its line and reads its release
    manifest from its GitHub release, checked against the digests attached there. A baseline without one makes the
    release the first under the design. Done. The baseline is the highest release below the version that isn't an
    alpha, since an alpha publishes no package; for a patch that's its line's previous release, since no other line's
-   release falls between.
+   release falls between. It departs from the design's "the release before this one on its line" for `main`'s first
+   release after a long-term patch: `1.3.0` after `1.2.1` on `release/1.2` compares against `1.2.1`, not `1.2.0`. A
+   consumer moving up from the baseline then never sees a package's version go down, and a package equal to `1.2.1`'s
+   is carried forward at `1.2.1`. Open for the maintainer: keep it and change the design's Terms, or follow the line.
 6. **The release pass:** the versions file, written as MSBuild for .NET and applied to each `package.json` for npm;
    the carried-forward packages' rebuilds dropped from the pack's folder; the release manifest, merged from every pack
    job's decisions and written beside the packages the release publishes; and the check that the packages kept are
