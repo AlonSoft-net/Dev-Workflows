@@ -6,6 +6,72 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The upgrade command refuses one of the product's packages taken as an MSBuild SDK
+
+*December 17, 2026, by the maintainer, on an independent review's finding*
+
+- **Decided:** the upgrade command refuses, naming the file, a package the release lists that the consumer takes as an
+  MSBuild SDK: in `global.json`'s `msbuild-sdks`, or in an MSBuild file through a `Project`'s `Sdk`, alone or with its
+  version, an `Sdk` element or an `Import`'s `Sdk`, in either quote. The
+  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+- **Why:** an SDK takes the version `global.json` or the file naming it gives, which no package reference sets. The
+  command reported the upgrade done while the consumer still built with the earlier SDK.
+- **Turned down:**
+  - moving the SDK's version, which sets versions outside the package references the command moves;
+  - ignoring it, which leaves the consumer on the earlier SDK.
+
+## The upgrade command restores a project with no assets file to read what it resolves
+
+*December 17, 2026, by the maintainer, on an independent review's finding; its reach to the projects such a project
+references by Dev-Workflows' session, on a second review's finding; a project with a lock file and the refusal by the
+orchestrating session, on a third and a fourth*
+
+- **Decided:** each project in the restore graph of a project outside the solution, that project and each project it
+  references wherever it is, that restores through `PackageReference` and has no assets file, as in a fresh clone, is
+  restored once, alone and with its own configuration, where its references name none of the product's packages: as the
+  consumer's own restore restores it, through a copy of its lock file in the consumer's `.sandbox`, so its pins hold
+  where they're current and its lock file and its references' stay as they are, or else without writing one. With a
+  feed, a project in such a restore graph that resolves one of the product's packages, as its references, its lock file
+  or its assets file show, fails the command before it sets a version where no restore of the pre-test writes its assets
+  file, naming it. The command then reads whether the graph resolves one of the product's packages, as for any other
+  project outside the solution. The [package versions design](docs/package-versions-design.md#consumers) sets this out.
+- **Why:** such a project can reach one of the product's packages only through another package, which no file shows
+  until it's restored. Left out, it kept the earlier version after the upgrade. A pre-test restores a project outside
+  the solution alone, so a project it references that was never restored, such as a library beside the consumer that the
+  search of its folder never reaches, had no assets file, and the pre-test failed where the consumer's own restore
+  succeeds. A lock file is no assets file: a project that kept one with no `obj`, as in a fresh clone, had nothing to
+  read, and the pre-test failed late, after changing the consumer's files. A locked restore fails on a lock file out of
+  step with its project, where the consumer's own restore passes and rewrites it, so the restore reads and rewrites a
+  copy of it. An assets file an earlier build left is no current one either: the pre-test failed late on it, or passed
+  without restoring that project against the candidate. A project that references the product's packages can't be
+  restored before its versions are set, so where no pre-test restore writes its assets file, the command can only refuse
+  it, and does so first.
+- **Turned down:**
+  - refusing such a project, which fails the command on a fresh clone;
+  - skipping it, which leaves it at the earlier version while the command reports the upgrade done;
+  - restoring a project with a lock file in locked mode, which fails where the consumer's own restore passes;
+  - naming why no pre-test restore writes the project's assets file, which took a check and a case for each way the
+    search can leave a project out, where the project's path and the rule already show it.
+
+## The upgrade command lists a project MSBuild can't read where its files name none of the product's packages
+
+*December 17, 2026, by the maintainer, on an independent review's finding*
+
+- **Decided:** the upgrade command reads every project file under the consumer's folder outside the solution, of any
+  kind. A project the solution file lists, `.slnx` or `.sln`, is the solution's, even where its restore graph leaves it
+  out, as it leaves out a shared project. Where MSBuild can't read a project's restore graph, the command reads the
+  project's text, its lock file and its last restore's assets file beside it. Where one of them names one of the
+  product's packages, MSBuild's error fails the command, and so does a lock file or an assets file that can't be read,
+  naming it. Otherwise the command leaves the project as it is and returns it as not read, naming it. The
+  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+- **Why:** a consumer can hold a project MSBuild can't read on the machine, such as a test's fixture or a sample for a
+  workload the machine lacks, which has nothing to do with the product. Reading C#, F# and VB projects alone missed a
+  `.proj` that references the product.
+- **Turned down:**
+  - failing the command on any project MSBuild can't read, which blocks the upgrade over a project unrelated to the
+    product;
+  - skipping such a project silently, which hides one that references the product.
+
 ## A pre-test restores the feed's own files
 
 *December 17, 2026, by Dev-Workflows' session*
@@ -24,49 +90,123 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     own install made and extracts every package again;
   - trusting the mapping alone, which a consumer's configuration can widen.
 
-## A pre-test refuses a solution whose project reads a configuration of its own
+## The pre-test's NuGet configuration keeps the consumer's credentials
+
+*December 17, 2026, by Dev-Workflows' session; its access on Windows and the sources it keeps credentials for by the
+maintainer, on independent reviews' findings; disabled audit sources, the two sets and the keys' case by the
+orchestrating session, on a third; disabling lines whatever their value on a fourth*
+
+- **Decided:** the NuGet configuration a pre-test restores with holds the sources the restore reads, with their
+  credentials and client certificates, and none of the configuration's API keys. Its package sources are the enabled
+  sources the final mapping names, the consumer's or the one the command writes, and every enabled source where NuGet
+  Audit reads them, as where the merged configuration enables no audit source; its audit sources are the enabled ones.
+  Audit is on unless a project turns it off, which the configuration can't tell, so the file holds its sources whatever
+  the projects set. It keeps the credentials and client certificates of the package sources and audit sources it keeps.
+  A credential is read by the source's key that its element's name encodes, and a client certificate by its source, each
+  by the exact case of the key, as NuGet reads them, and so is a disabled source's key, which each
+  `disabledPackageSources` line after the section's last `<clear />` disables whatever its value; a mapping names its
+  source without case. The configuration leaves out every other source, a disabled package source or audit source and
+  the line disabling it included. It stays in the consumer's `.sandbox`, created its owner's alone, replacing any file
+  at its path. On Windows, its access list holds the current user alone, with full control and no entry inherited from
+  its folder, as the maintainer decided. Elsewhere, its mode lets its owner alone read and write it. The
+  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+- **Why:** a restore given one configuration file reads that file alone, so a private source needs its credentials
+  there. The consumer's fast gate restores the candidate after the command, as
+  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out, and this file gives it
+  the feed beside the consumer's own sources. A restore never reads an API key, nor the credentials of a source it
+  doesn't read, and the location of a source it doesn't read can carry a token. Audit is part of the restore: without an
+  audit source's credentials, the pre-test's restore warned NU1900 where the consumer's own restore authenticated, and
+  failed where the consumer takes warnings as errors. NuGet skips a disabled audit source and reads the package sources
+  where no audit source is left, so keeping one enabled sent it the consumer's credentials and dropped the sources the
+  consumer's audit reads. A source an audit source shares a key with is read as a package source only where the mapping
+  names it, and a credential under a key in another case is read for no source, as probes of NuGet's own configuration
+  reader and of a restore showed. On Windows, a file takes its folder's access list, which can let other users read it,
+  and a handle opened before its access changes keeps reading after.
+- **Turned down:**
+  - leaving the credentials out, which fails every restore from a private source;
+  - keeping every credential the consumer's configuration gives, which copies those of sources the restore never
+    reads;
+  - keeping only the credentials of the sources the mapping names, which leaves NuGet Audit unauthenticated;
+  - one set of keys both for the package sources kept and for the credentials kept, which keeps the location of a
+    package source nothing reads where an audit source shares its key;
+  - comparing keys without case, which keeps a credential nothing reads;
+  - removing the file once the command's restores end, which leaves the consumer's gate without it;
+  - leaving the file its folder's access list on Windows;
+  - setting the access after creating the file, which leaves a moment when another user can open it.
+
+## The upgrade command reads NuGet's restore graph
 
 *December 17, 2026, by Dev-Workflows' session*
 
-- **Decided:** against a candidate's feed, the upgrade command refuses a project of the solution that reads a NuGet
-  configuration its solution's folder doesn't. Each other project it restores reads a configuration merged for its
-  own folder.
+- **Decided:** the upgrade command learns what it restores from the restore graph NuGet builds, as MSBuild evaluates
+  it: the projects a solution or a project reaches, where each writes its assets file, the configuration files and
+  sources each reads, and the packages each references in any of its frameworks. A project with no assets file where
+  its graph names one fails the command. The [package versions design](docs/package-versions-design.md#consumers)
+  sets this out.
+- **Why:** MSBuild decides each of these: a solution lists projects of any kind, an output path can read `SolutionDir`
+  or `ArtifactsPath`, an imported file or a framework's condition can add a reference, and MSBuild can add a source.
+  Reading the files' text answers otherwise than the restore in each of those.
+- **Turned down:** reading the solution, the project files and NuGet's configuration files directly, which repeats
+  MSBuild's evaluation and misses what it adds.
+
+## A pre-test refuses a solution whose projects read different configurations
+
+*December 17, 2026, by Dev-Workflows' session*
+
+- **Decided:** against a candidate's feed, the upgrade command refuses a solution whose projects read different NuGet
+  configuration files, as their restore graph names them. Each other project it restores restores alone, without the
+  projects it references, with a configuration merged from the files its own restore graph names for it. The
+  [package versions design](docs/package-versions-design.md#consumers) sets this out.
 - **Why:** a solution restore reads each project's own folder's configuration, and a restore given one configuration
-  file reads that file alone, so a project's own sources would drop out of the pre-test.
-- **Turned down:** restoring each project of the solution on its own, with its own configuration, which differs from
-  the restore the consumer's gate runs and multiplies the restores.
+  file reads that file alone, so a project's own sources would drop out of the pre-test. A project's own restore reads
+  its configuration for it and each project it references reads its own, so a sample that reads a configuration of its
+  own and references a project of the solution restores for the consumer, and was refused by the pre-test.
+- **Turned down:**
+  - restoring each project of the solution on its own, with its own configuration, which differs from the restore the
+    consumer's gate runs and multiplies the restores;
+  - holding a project outside the solution and the projects it references to one configuration, which refuses a
+    sample the consumer restores.
 
 ## A pre-test pins what the candidate's feed matches approximately
 
 *December 17, 2026, by Dev-Workflows' session*
 
-- **Decided:** against a candidate's feed, the upgrade command's first restore takes NuGet's warnings as warnings.
+- **Decided:** against a candidate's feed, the upgrade command's first restore takes NuGet's warnings as warnings,
+  and the approximate match's, NU1603, as a message, which a response file's `-warnaserror` can't make an error.
   The command pins each package of the product that the restore resolved by an approximate match, where a package
-  depends on an earlier version than the feed holds, as it pins one that resolves to another version. It then
-  restores again with the consumer's own warning settings. The
+  depends on an earlier version than the feed holds, as it pins one that resolves to another version. It knows such a
+  package by NuGet's warning, or, for a project that keeps a lock file, by a version above the highest that any
+  package of the same target asks for at least. It then restores again with the consumer's own warning settings. The
   [package versions design](docs/package-versions-design.md#consumers) sets this out.
 - **Why:** the feed holds only the release's version of each of the candidate's packages. A carried-forward package
   that depends on an earlier version of a moved one resolves the release's version by an approximate match. For a
   project that keeps no lock file NuGet warns, NU1603, so a consumer that takes warnings as errors failed its pre-test
   on it. A pin clears the warning, as it does for the release itself, where the consumer's sources hold the earlier
-  version and the command pins it.
+  version and the command pins it. NuGet logs no warning for a project that keeps a lock file, so such a project went
+  unpinned, and its restore against the published release resolves the earlier version.
 - **Turned down:**
   - mapping the candidate's packages to the consumer's own sources as well as the feed, which would let a restore
     take a published package's bytes in place of the candidate's;
-  - leaving the warning to fail the pre-test, which fails it for the feed's shape rather than for the candidate.
+  - leaving the warning to fail the pre-test, which fails it for the feed's shape rather than for the candidate;
+  - MSBuild's `-warnNotAsError`, which MSBuild refuses unless `-warnaserror` is given too, so it failed every restore
+    of a consumer without one.
 
 ## The upgrade command installs with npm alone
 
 *December 17, 2026, by Dev-Workflows' session*
 
-- **Decided:** the upgrade command installs each npm folder with npm, and refuses a folder that depends on the product
-  and installs through a `yarn.lock` or a `pnpm-lock.yaml`: the nearest lock file at or above it within the consumer,
-  its own or its workspace's, where that isn't a `package-lock.json`. The
+- **Decided:** the upgrade command installs with npm each npm folder whose `package.json` or npm lock file names one of
+  the product's packages, the lock file being `npm-shrinkwrap.json`, which npm reads first, or `package-lock.json`. It
+  refuses a folder that depends on the product and installs through a `yarn.lock`, a `pnpm-lock.yaml` or a bun lock
+  file: the nearest lock file at or above it within the consumer, its own or its workspace's, where that isn't npm's.
+  It refuses as well any such lock file under the consumer's folder that names one of the product's packages, where a
+  name within a scope is never the unscoped one it ends in. The
   [package versions design](docs/package-versions-design.md#consumers) sets this out.
-- **Why:** yarn and pnpm keep their own pins, `resolutions` and `pnpm.overrides`, and their own lock files, which an
-  npm install neither reads nor rewrites. Editing such a folder's `package.json` and leaving its lock file alone would
-  leave the consumer's install at the old versions while the command reported the upgrade done.
-- **Turned down:** installing with yarn or pnpm where the folder keeps their lock file, which waits for a consumer
+- **Why:** yarn, pnpm and bun keep their own pins, such as `resolutions` and `pnpm.overrides`, and their own lock
+  files, which an npm install neither reads nor rewrites. Editing such a folder's `package.json` and leaving its lock
+  file alone would leave the consumer's install at the old versions while the command reported the upgrade done. A
+  folder can reach the product through another package, which its `package.json` doesn't name.
+- **Turned down:** installing with yarn, pnpm or bun where the folder keeps their lock file, which waits for a consumer
   that needs it.
 
 ## The upgrade command also reads a file of versions

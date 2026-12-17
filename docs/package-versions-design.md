@@ -335,14 +335,19 @@ holds the version.
 
 **One command upgrades a consumer to a product release.** Dev-Workflows' command reads a release manifest, from the
 product's GitHub release or from a candidate's feed, and sets the version of every reference the consumer already has
-to one of the product's packages:
+to one of the product's packages. It reads an MSBuild attribute in either quote, as MSBuild does, and keeps the quote
+a version is given in:
 
 - a `PackageReference`'s version;
 - a `PackageVersion` in `Directory.Packages.props`;
+- a `GlobalPackageReference`'s version, which applies to every project that takes its versions from that file;
 - a version property its references share, which it replaces with each reference's own version, since the product's
-  packages no longer share one, removing its definition from each `PropertyGroup` once nothing reads it, unless the
-  .NET SDK reads it to version the consumer's own build, as it reads `VersionPrefix`;
-- a dependency in `package.json`, in each field npm installs from, leaving `peerDependencies` as they are.
+  packages no longer share one, removing its definition from each `PropertyGroup` once no MSBuild file reads it,
+  through a property function included, unless the .NET SDK reads it to version the consumer's own build, as it reads
+  `VersionPrefix`;
+- a dependency in `package.json`, in each field npm installs from, leaving `peerDependencies` as they are, so a folder
+  that names a package of the product as a peer alone fails the check after restoring where it resolves another
+  version.
 
 The command also reads the versions from a file that lists them as a release manifest does. The product's own examples
 upgrade this way to the versions their build's pack jobs decided, since no release holds those packages yet.
@@ -352,6 +357,10 @@ packages it installs. It knows the product's packages by the release manifest's 
 so another project's package under the same prefix is left alone. It never changes a tool manifest, such as
 `.config/dotnet-tools.json`, since a consumer takes a tool on its own, even one the release manifest lists. It refuses
 a `packages.config` that lists one of the product's packages, since it sets versions in MSBuild files alone.
+
+It refuses one of the product's packages taken as an MSBuild SDK, naming the file: in `global.json`'s `msbuild-sdks`,
+or in an MSBuild file through a `Project`'s `Sdk`, alone or with its version, an `Sdk` element or an `Import`'s `Sdk`.
+An SDK takes the version `global.json` or the file naming it gives, which no package reference sets.
 
 **Every package of the product a consumer resolves takes the release manifest's version,** the ones a project or an
 npm folder reaches only through another as well as the ones it references. NuGet resolves a dependency's lowest
@@ -372,19 +381,40 @@ project referencing a package directly doesn't move the version this one resolve
 - **On npm,** it pins each such package through `overrides`.
 - **It adds each pin in a group of its own,** at the end of the file, so a pin never lands inside a reference or a
   conditional group.
-- **It restores the consumer's whole solution,** every project in it, and each other project under the consumer's
-  folder that resolves one of the product's packages, as its own text, its lock file or its last restore's assets
-  file shows, such as a sample outside the solution, or one whose reference comes from a file it imports. It restores
-  never in locked mode, and with `--force-evaluate`, so every lock file is rewritten, its tests' included, and a locked
-  restore elsewhere reads what the command pinned. A restore that fails, such as for a workload the machine lacks or an
-  advisory the consumer refuses, fails the command with the restore's own message.
-- **It installs with npm alone,** and refuses a folder that depends on the product and installs with yarn or pnpm,
-  through a lock file of its own or of the workspace it belongs to, since those keep pins and lock files of their own.
-- **After restoring,** it reads the resolved graph and fails where any of the product's packages resolves to a version
-  other than the release manifest's. It reads the lock files where the consumer keeps them, `packages.lock.json` or
-  `package-lock.json`, and each project's assets file otherwise, wherever the consumer's build writes it. A project
-  the restore writes neither for, such as a shared project or one that keeps `packages.config`, resolves no package
-  through NuGet's restore.
+- **It restores what NuGet's restore graph names,** as MSBuild evaluates it for a restore: the consumer's whole
+  solution, every project in it whatever its kind and each project they reference, and each other project under the
+  consumer's folder, of any kind, whose restore graph resolves one of the product's packages, as its references, its
+  lock file or its last restore's assets file show. Such a project is a sample outside the solution, or one whose
+  reference comes from a file it imports or applies to one of its frameworks. A project the solution file lists is the
+  solution's, even where its restore graph leaves it out, as it leaves out a shared project. It restores never in locked
+  mode, and with `--force-evaluate`, so every lock file is rewritten, its tests' included, and a locked restore
+  elsewhere reads what the command pinned. A restore that fails, such as for a workload the machine lacks or an advisory
+  the consumer refuses, fails the command with the restore's own message.
+- **A project with no assets file,** as in a fresh clone, is restored once, alone and with its own configuration, where
+  its references name none of the product's packages, so its assets file shows whether it reaches one through another
+  package. It restores as the consumer's own restore does: a project that keeps a lock file restores through a copy of
+  it in the consumer's `.sandbox`, so its pins hold where they're current, and its lock file and its references' stay as
+  they are; one without restores without writing one. This holds for each project in the restore graph of a project
+  outside the solution, the projects it references included, wherever they are, since a pre-test restores that project
+  alone.
+- **A project whose restore graph MSBuild can't read,** such as a test's fixture or a project for a workload the machine
+  lacks, is read from its text, its lock file and its last restore's assets file beside it. Where one of them names one
+  of the product's packages, MSBuild's error fails the command, and so does a lock file or an assets file that can't be
+  read, naming that file. Otherwise the command leaves the project as it is and lists it among what it returns as not
+  read, naming it.
+- **It searches the consumer's folder without following a link,** a symbolic link or a junction, which may lead
+  outside the folder or above it.
+- **It installs with npm alone.** It installs each folder that keeps npm's lock file, `npm-shrinkwrap.json`, which npm
+  reads first, or `package-lock.json`, and whose `package.json` or lock file names one of the product's packages. It
+  refuses a folder that depends on the product and installs with yarn, pnpm or bun, through a lock file of its own or
+  of the workspace it belongs to, and any such lock file under the consumer's folder that names one of the product's
+  packages, such as one it reaches through another, since those keep pins and lock files of their own. A name within a
+  scope, such as `@other/charts`, is never taken for the unscoped package it ends in.
+- **After restoring,** it reads what each project resolves from the assets file its restore graph names, wherever the
+  consumer's build writes it, and what each npm folder resolves from its lock file. It fails where any of the
+  product's packages resolves to a version other than the release manifest's, and where a project has no assets file
+  where its restore graph names one. A project the restore writes no assets file for, such as one that keeps
+  `packages.config`, resolves no package through NuGet's restore.
 - **It leaves the build and the tests** to the consumer's gate, and the consumer's own documents to the consumer.
 
 **Pre-testing a candidate uses the same command against the candidate's actual release manifest and packages,** in the
@@ -395,19 +425,45 @@ version names and checked by its artifact digest. The command checks the feed ag
 package the manifest lists, at its version, in one file, and no other package.
 
 - **The command writes a NuGet configuration file in the consumer's `.sandbox`** for each solution or project it
-  restores, holding the configuration NuGet reads for that folder, merged from each of its files as NuGet merges them,
-  its sources, mappings and credentials included. It adds the feed, and maps each package the feed holds to it by its
-  exact id, and removes that exact id from any other source's mapping, which would make that source eligible too.
-  Every other package stays on the source the consumer maps it to. A consumer whose own configuration clears its
-  sources still finds the candidate's packages, and a package the feed doesn't hold is never sent to it. Since the
-  feed holds the complete set, no package of the product is sent anywhere else.
+  restores, holding the configuration the restore graph names for it, merged from each of its files as NuGet merges
+  them, its sources and mappings included, and the sources the restore reads. Its package sources are the enabled
+  sources its mapping names, and every enabled source where NuGet Audit, on unless a project turns it off, reads them,
+  as where the configuration enables no audit source. Its audit sources are the enabled ones. It keeps the credentials
+  and client certificates of the sources it keeps. NuGet matches a mapping to its source without case, and a credential,
+  a client certificate or a disabled source to its source by the exact case of its key, and the file matches each the
+  same way. A line of `disabledPackageSources` after the section's last `<clear />` disables the source it names
+  whatever its value, `false` included. The file is read alone, so it leaves out every other source, a disabled one and
+  the line disabling it included, since a source's location can carry a token. It adds the feed, and maps each package
+  the feed holds to it by its exact id, and removes that exact id from any other source's mapping, which would make that
+  source eligible too. Every other package stays on the source the consumer maps it to. A consumer whose own
+  configuration clears its sources still finds the candidate's packages, and a package the feed doesn't hold is never
+  sent to it. Since the feed holds the complete set, no package of the product is sent anywhere else.
+- **A consumer that maps no package keeps every source its restore takes:** the command maps every other package to
+  each source its configuration enables and to each source MSBuild adds, such as through
+  `RestoreAdditionalProjectSources`, which NuGet names by its location.
+- **The file stays for the consumer's own restore against the feed,** so it holds the credentials a restore reads and
+  never the API keys a push reads, and is created its owner's alone, replacing any file at its path, so no one else
+  opens it at any moment. On Windows, its access list holds the current user alone, with full control and no entry
+  inherited from its folder. Elsewhere, its mode lets its owner alone read and write it.
 - **A solution restores with one configuration,** where NuGet reads each project's own folder, so the command refuses
-  a project of the solution that reads a configuration its solution's folder doesn't.
+  a solution whose projects read different configuration files, as their restore graph names them.
+- **Each other project restores alone,** without the projects it references, with a configuration merged from the files
+  its restore graph names for it. The consumer's own restore of it reads that configuration for it alone, and each
+  project it references reads its own, so a sample that reads a configuration of its own and references a project of the
+  solution restores as the consumer's own restore restores it. A pre-test's restores write the assets files of the
+  projects the solution's restore reaches and of each project restored alone. A project such a restore reaches that
+  resolves one of the product's packages, as its references, its lock file or its assets file show, fails the command
+  before it sets a version where no restore of a pre-test writes its assets file, since an assets file an earlier build
+  left is no current one. The command names it. A project the search collects restores alone where it resolves one of
+  the product's packages, since the other project's restore graph reads it as its own does.
 - **The feed holds only the release's version of each of the candidate's packages,** so where a package depends on an
   earlier version of another, NuGet resolves the release's version by an approximate match, and warns for a project
-  that keeps no lock file. The command's first restore takes that warning as a warning, and the command pins each
-  package NuGet matched that way, which clears it. It then restores again with the consumer's own warning settings, so
-  a warning the consumer takes as an error still fails the pre-test.
+  that keeps no lock file. The command's first restore takes NuGet's other warnings as warnings, and that one as a
+  message, which a `-warnaserror` in a response file can't make an error. The command pins each package NuGet matched
+  that way, which clears the warning. It knows such a package by the warning, or, for a project that keeps
+  a lock file, by a version above the highest that any package of the same target asks for at least. It then restores
+  again with the consumer's own warning settings, so a warning the consumer takes as an error still fails the
+  pre-test.
 - **npm installs each of the product's packages from its file in the feed,** since a folder serves no registry. The
   command pins each of the feed's packages that a folder using the product doesn't depend on directly before it
   installs, since npm finds a package reached through another in the feed alone.

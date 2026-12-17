@@ -2,14 +2,27 @@
 
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Packages.psm1')
 
 # The folders a search of a consumer's files leaves out: build output, installed packages, git's and the sandbox.
 $script:SkippedFolders = 'bin', 'obj', 'artifacts', 'node_modules', '.git', '.sandbox', '.vs'
 
-# The MSBuild files that can reference a package or read a property, and the project files a restore takes.
-$script:MSBuildFiles = '*.props', '*.targets', '*.csproj', '*.fsproj', '*.vbproj', '*.proj', '*.projitems'
-$script:ProjectFiles = '*.csproj', '*.fsproj', '*.vbproj'
+# The MSBuild files that can reference a package or read a property, and the projects the command restores on their own
+# where a solution doesn't restore them.
+$script:MSBuildFiles = '*.props', '*.targets', '*.*proj', '*.projitems', '*.pubxml'
+$script:ProjectFiles = '*.*proj'
+
+# The items of an MSBuild file that reference a package or set its version.
+$script:PackageItems = 'PackageVersion', 'PackageReference', 'GlobalPackageReference'
+
+# An XML attribute's value, in the quote it's given in, as the groups quote and value.
+$script:AttributeValue = '(?<quote>["''])(?<value>.*?)\k<quote>'
+
+# npm's lock files, in the order npm reads them, and those of the package managers other than npm that install a
+# package.json's dependencies.
+$script:NpmLockFiles = 'npm-shrinkwrap.json', 'package-lock.json'
+$script:OtherLockFiles = 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb'
 
 # The properties the .NET SDK versions a project's own build and package by, which it reads where no file of the
 # consumer's does.
@@ -19,14 +32,16 @@ $script:SdkVersionProperties = 'Version', 'VersionPrefix', 'VersionSuffix', 'Pac
 $script:InstalledFields = 'dependencies', 'devDependencies', 'optionalDependencies'
 $script:DirectFields = 'dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'
 
-# The names NuGet reads a folder's configuration file by, in the order it looks for them.
-$script:NuGetConfigNames = 'nuget.config', 'NuGet.config', 'NuGet.Config'
-
-# The files under a folder whose names match a pattern, past the folders a search leaves out.
+# The files under a folder whose names match a pattern, past the folders a search leaves out and past a link, which
+# names a file or a folder that may be elsewhere or above it.
 function Find-ConsumerFile {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Include)
 
     foreach ($item in Get-ChildItem -LiteralPath $Path -Force | Sort-Object -Property Name) {
+        if ($item.Attributes.HasFlag([System.IO.FileAttributes]::ReparsePoint)) {
+            continue
+        }
+
         if ($item.PSIsContainer) {
             if ($script:SkippedFolders -notcontains $item.Name) {
                 Find-ConsumerFile -Path $item.FullName -Include $Include
@@ -197,18 +212,19 @@ function Get-MSBuildEvaluation {
     [pscustomobject]@{ Properties = $evaluation['Properties']; Items = $items }
 }
 
-# Sets the version of each reference an MSBuild file makes to one of the product's packages, a PackageVersion or a
-# PackageReference, by its Version or its VersionOverride, an attribute or an element within the reference, keeping
-# the file's text otherwise. Returns each version it set, with the properties the version it replaced read.
+# Sets the version of each reference an MSBuild file makes to one of the product's packages, a PackageVersion, a
+# PackageReference or a GlobalPackageReference, by its Version or its VersionOverride, an attribute in either quote or
+# an element within the reference, keeping the file's text otherwise, the attribute's quote included. Returns each
+# version it set, with the properties the version it replaced read.
 function Set-MSBuildPackageVersion {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [hashtable] $Versions)
 
     $file = Read-ConsumerFile -Path $Path
     $set = [System.Collections.Generic.List[object]]::new()
-    $updated = [regex]::Replace($file.Text, '(?s)<(PackageVersion|PackageReference)\b([^>]*?)(/>|>(.*?)(</\1\s*>))', {
+    $updated = [regex]::Replace($file.Text, "(?s)<($($script:PackageItems -join '|'))\b([^>]*?)(/>|>(.*?)(</\1\s*>))", {
             param($reference)
 
-            $id = [regex]::Match($reference.Groups[2].Value, '\b(?:Include|Update)\s*=\s*"([^"]*)"').Groups[1].Value
+            $id = [regex]::Match($reference.Groups[2].Value, "\b(?:Include|Update)\s*=\s*$script:AttributeValue").Groups['value'].Value
 
             if (-not $id -or -not $Versions.ContainsKey($id)) {
                 return $reference.Value
@@ -224,7 +240,7 @@ function Set-MSBuildPackageVersion {
 
                 $Versions[$id]
             }
-            $attributes = [regex]::Replace($reference.Groups[2].Value, '\b(Version|VersionOverride)(\s*=\s*")([^"]*)"', { param($attribute) $attribute.Groups[1].Value + $attribute.Groups[2].Value + (& $setVersion $attribute.Groups[3].Value) + '"' })
+            $attributes = [regex]::Replace($reference.Groups[2].Value, "\b(Version|VersionOverride)(\s*=\s*)$script:AttributeValue", { param($attribute) $attribute.Groups[1].Value + $attribute.Groups[2].Value + $attribute.Groups['quote'].Value + (& $setVersion $attribute.Groups['value'].Value) + $attribute.Groups['quote'].Value })
             $end = if ($reference.Groups[4].Success) {
                 $content = [regex]::Replace($reference.Groups[4].Value, '(<(Version|VersionOverride)\s*>)([^<]*)(</\2\s*>)', { param($element) $element.Groups[1].Value + (& $setVersion $element.Groups[3].Value) + $element.Groups[4].Value })
                 ">$content$($reference.Groups[5].Value)"
@@ -243,11 +259,12 @@ function Set-MSBuildPackageVersion {
     $set
 }
 
-# Whether an MSBuild file's text reads a property, whose name MSBuild takes in any case.
+# Whether an MSBuild file's text reads a property, whose name MSBuild takes in any case: by its value, or through a
+# property function called on it.
 function Test-MSBuildPropertyRead {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text, [Parameter(Mandatory)] [string] $Name)
 
-    [regex]::IsMatch($Text, '\$\(\s*' + [regex]::Escape($Name) + '\s*\)', 'IgnoreCase')
+    [regex]::IsMatch($Text, '\$\(\s*' + [regex]::Escape($Name) + '\s*[).]', 'IgnoreCase')
 }
 
 # Removes each definition of a property in a PropertyGroup of an MSBuild file, keeping the file's text otherwise.
@@ -416,6 +433,139 @@ function Set-JsonMember {
     $Text.Substring(0, $last + 1) + ',' + $newline + $indent + $level + $entry + $Text.Substring($last + 1)
 }
 
+# The packages an MSBuild file references or sets the version of, by id.
+function Get-MSBuildReference {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    foreach ($match in [regex]::Matches($Text, "<(?:$($script:PackageItems -join '|'))\b[^>]*\b(?:Include|Update)\s*=\s*$script:AttributeValue")) {
+        $match.Groups['value'].Value
+    }
+}
+
+# The MSBuild SDKs an MSBuild file takes, by id: through its Project's Sdk, an Sdk element or an Import's Sdk, each of
+# them given alone or with its version, in either quote.
+function Get-MSBuildSdk {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    $named = @(
+        foreach ($match in [regex]::Matches($Text, "<(?:Project|Import)\b[^>]*?\bSdk\s*=\s*$script:AttributeValue")) {
+            $match.Groups['value'].Value -split ';'
+        }
+
+        foreach ($match in [regex]::Matches($Text, "<Sdk\b[^>]*?\bName\s*=\s*$script:AttributeValue")) {
+            $match.Groups['value'].Value
+        }
+    )
+
+    foreach ($sdk in $named) {
+        $id = ($sdk -split '/', 2)[0].Trim()
+
+        if ($id) {
+            $id
+        }
+    }
+}
+
+# The packages a NuGet lock file or assets file lists, by id: a lock file's in each of its frameworks, and an assets
+# file's libraries. Fails naming the file where it can't be read as one.
+function Get-RecordedPackage {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [ValidateSet('Lock', 'Assets')] [string] $Kind)
+
+    try {
+        $record = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
+        $listing = if ($Kind -ceq 'Lock') { 'dependencies' } else { 'libraries' }
+
+        if ($record -isnot [System.Collections.IDictionary] -or $record[$listing] -isnot [System.Collections.IDictionary]) {
+            throw "it holds no $listing object"
+        }
+
+        if ($Kind -ceq 'Assets') {
+            return @($record['libraries'].Keys | ForEach-Object { ($_ -split '/', 2)[0] })
+        }
+
+        @(foreach ($framework in $record['dependencies'].GetEnumerator()) {
+                if ($framework.Value -isnot [System.Collections.IDictionary]) {
+                    throw "its dependencies for $($framework.Key) aren't an object"
+                }
+
+                $framework.Value.Keys
+            })
+    }
+    catch {
+        throw "$Path can't be read as a NuGet $(if ($Kind -ceq 'Lock') { 'lock' } else { 'assets' }) file: $($_.Exception.Message)"
+    }
+}
+
+# The lock file NuGet reads for a project that names none: packages.<project name>.lock.json in its folder, with each
+# space as an underscore, where that file exists, and otherwise packages.lock.json.
+function Get-LockFilePath {
+    param([Parameter(Mandatory)] [string] $Folder, [string] $Name)
+
+    $named = if ($Name) { Join-Path $Folder "packages.$($Name.Replace(' ', '_')).lock.json" }
+
+    if ($named -and (Test-Path -LiteralPath $named -PathType Leaf)) { $named } else { Join-Path $Folder 'packages.lock.json' }
+}
+
+# Whether a project resolves one of the product's packages, as its own text, its lock file or the assets file of its last
+# restore beside it show, for a project whose restore graph MSBuild can't read.
+function Test-ProductProject {
+    param([Parameter(Mandatory)] [string] $Project, [Parameter(Mandatory)] [hashtable] $Versions)
+
+    $folder = Split-Path -Parent $Project
+    $lock = Get-LockFilePath -Folder $folder -Name ([System.IO.Path]::GetFileNameWithoutExtension($Project))
+    $assets = Join-Path $folder 'obj' 'project.assets.json'
+    $ids = @(
+        Get-MSBuildReference -Text ([System.IO.File]::ReadAllText($Project))
+
+        if (Test-Path -LiteralPath $lock -PathType Leaf) {
+            Get-RecordedPackage -Path $lock -Kind Lock
+        }
+
+        if (Test-Path -LiteralPath $assets -PathType Leaf) {
+            Get-RecordedPackage -Path $assets -Kind Assets
+        }
+    )
+
+    @($ids | Where-Object { $Versions.ContainsKey($_) }).Count -gt 0
+}
+
+# The projects a solution file lists, .slnx or .sln, by their full paths: each it names that's a file, which leaves out
+# a .sln's solution folders.
+function Get-SolutionProject {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $text = [System.IO.File]::ReadAllText($Path)
+    $listed = if ($Path.EndsWith('.slnx', [StringComparison]::OrdinalIgnoreCase)) {
+        $document = try { [xml]$text } catch { throw "$Path isn't XML: $($_.Exception.Message)" }
+        $document.SelectNodes('//Project[@Path]') | ForEach-Object { $_.GetAttribute('Path') }
+    }
+    else {
+        [regex]::Matches($text, '(?m)^\s*Project\(\s*"[^"]*"\s*\)\s*=\s*"[^"]*"\s*,\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+    }
+
+    foreach ($item in $listed) {
+        $project = [System.IO.Path]::GetFullPath(($item -replace '[\\/]', [System.IO.Path]::DirectorySeparatorChar), (Split-Path -Parent $Path))
+
+        if (Test-Path -LiteralPath $project -PathType Leaf) {
+            $project
+        }
+    }
+}
+
+# The lock file npm installs a folder through: its npm-shrinkwrap.json, which npm reads first, or its package-lock.json.
+# Nothing where the folder keeps neither.
+function Get-NpmLockFile {
+    param([Parameter(Mandatory)] [string] $Folder)
+
+    foreach ($name in $script:NpmLockFiles) {
+        $path = Join-Path $Folder $name
+
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            return $path
+        }
+    }
+}
+
 # The packages a package.json makes direct dependencies, by name.
 function Get-NpmDirectDependency {
     param([Parameter(Mandatory)] [string] $Path)
@@ -487,160 +637,114 @@ function Add-NpmOverride {
     Write-ConsumerFile -File $file -Text $text
 }
 
-# The C#, F# and Visual Basic projects a solution lists, .sln or .slnx, as full paths.
-function Get-SolutionProject {
-    param([Parameter(Mandatory)] [string] $Solution)
+# The restore graph NuGet builds for a solution or a project, as MSBuild evaluates it for a restore: each project the
+# restore reaches, the solution's projects whatever their kind and each project they reference, with what the restore
+# takes for it. Its assets file is where the restore writes it, for a project that restores through PackageReference
+# alone, and its references are the packages it references in any of its frameworks, from any file it imports.
+function Get-RestoreGraph {
+    param([Parameter(Mandatory)] [string] $Target, [Parameter(Mandatory)] [string] $Folder)
 
-    $folder = Split-Path -Parent $Solution
-    $text = [System.IO.File]::ReadAllText($Solution)
-    $paths = if ($Solution -like '*.slnx') {
-        @(([xml]$text).SelectNodes('//Project') | ForEach-Object { $_.GetAttribute('Path') } | Where-Object { $_ -match '\.(?:cs|fs|vb)proj$' })
+    $null = New-Item -ItemType Directory -Force -Path $Folder
+    $file = Join-Path $Folder "restore-graph-$([guid]::NewGuid().ToString('N')).json"
+
+    try {
+        Invoke-UpgradeStep -Name "Reading the restore graph of $Target" -Command 'dotnet' -Argument @('msbuild', $Target, '-t:GenerateRestoreGraphFile', "-p:RestoreGraphOutputPath=$file", '-nodeReuse:false', '-nologo', '-verbosity:quiet')
+        $graph = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable
     }
-    else {
-        @([regex]::Matches($text, '(?m)^Project\("[^"]*"\)\s*=\s*"[^"]*",\s*"([^"]+\.(?:cs|fs|vb)proj)"') | ForEach-Object { $_.Groups[1].Value })
+    finally {
+        if (Test-Path -LiteralPath $file) {
+            Remove-Item -LiteralPath $file -Force
+        }
     }
 
-    foreach ($path in $paths) {
-        [System.IO.Path]::GetFullPath((Join-Path $folder ($path -replace '[\\/]', [System.IO.Path]::DirectorySeparatorChar)))
+    foreach ($entry in @(if ($graph.Contains('projects')) { $graph['projects'].Values })) {
+        $restore = $entry['restore']
+        $project = [System.IO.Path]::GetFullPath("$($restore['projectPath'])")
+        $style = "$($restore['projectStyle'])"
+        $lockPath = if ($restore.Contains('restoreLockProperties')) { "$($restore['restoreLockProperties']['nuGetLockFilePath'])" } else { '' }
+
+        [pscustomobject]@{
+            Project     = $project
+            Assets      = if ($style -ceq 'PackageReference' -and "$($restore['outputPath'])") { Join-Path "$($restore['outputPath'])" 'project.assets.json' } else { '' }
+            Lock        = if ($lockPath) { [System.IO.Path]::GetFullPath($lockPath, (Split-Path -Parent $project)) } else { Get-LockFilePath -Folder (Split-Path -Parent $project) -Name "$($restore['projectName'])" }
+            ConfigFiles = @(if ($restore.Contains('configFilePaths')) { $restore['configFilePaths'] })
+            Sources     = @(if ($restore.Contains('sources')) { $restore['sources'].Keys })
+            References  = @(@(if ($entry.Contains('frameworks')) { $entry['frameworks'].Values | Where-Object { $_.Contains('dependencies') } | ForEach-Object { $_['dependencies'].Keys } }) | Sort-Object -Unique)
+        }
     }
 }
 
-# The ids of the packages an MSBuild file's text references.
-function Get-MSBuildReference {
-    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+# Whether a restore graph resolves one of the product's packages: one a project references, or one the lock file or the
+# assets file of a project's last restore lists, such as one it reaches through another.
+function Test-ProductGraph {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Graph, [Parameter(Mandatory)] [hashtable] $Versions)
 
-    foreach ($match in [regex]::Matches($Text, '<PackageReference\b[^>]*\b(?:Include|Update)\s*=\s*"([^"]*)"')) {
-        $match.Groups[1].Value
-    }
+    @($Graph | ForEach-Object { Get-ProductPackage -Entry $_ -Versions $Versions }).Count -gt 0
 }
 
-# Whether a project resolves one of the product's packages: one its own text references, or one its lock file or the
-# assets file of its last restore lists, such as one a file it imports references or one it reaches through another.
-function Test-ProductProject {
-    param([Parameter(Mandatory)] [string] $Project, [Parameter(Mandatory)] [hashtable] $Versions)
+# The product's packages a project of a restore graph resolves, by id: those it references, and those its lock file or
+# its last restore's assets file lists.
+function Get-ProductPackage {
+    param([Parameter(Mandatory)] [object] $Entry, [Parameter(Mandatory)] [hashtable] $Versions)
 
-    $folder = Split-Path -Parent $Project
-    $lock = Join-Path $folder 'packages.lock.json'
-    $assets = Join-Path $folder 'obj' 'project.assets.json'
     $ids = @(
-        Get-MSBuildReference -Text ([System.IO.File]::ReadAllText($Project))
+        $Entry.References
 
-        if (Test-Path -LiteralPath $lock -PathType Leaf) {
-            foreach ($framework in @((Get-Content -LiteralPath $lock -Raw | ConvertFrom-Json -AsHashtable)['dependencies'].Values)) {
-                $framework.Keys
-            }
+        if (Test-Path -LiteralPath $Entry.Lock -PathType Leaf) {
+            Get-RecordedPackage -Path $Entry.Lock -Kind Lock
         }
 
-        if (Test-Path -LiteralPath $assets -PathType Leaf) {
-            (Get-Content -LiteralPath $assets -Raw | ConvertFrom-Json -AsHashtable)['libraries'].Keys | ForEach-Object { ($_ -split '/', 2)[0] }
+        if ($Entry.Assets -and (Test-Path -LiteralPath $Entry.Assets -PathType Leaf)) {
+            Get-RecordedPackage -Path $Entry.Assets -Kind Assets
         }
     )
 
-    @($ids | Where-Object { $Versions.ContainsKey($_) }).Count -gt 0
-}
-
-# The NuGet configuration files NuGet reads for a folder before the user's own: one in the folder and in each folder
-# above it, closest first. Windows reads the name in any case, each named as it's written, and elsewhere NuGet reads the
-# first of its names that's there.
-function Get-NuGetConfigChain {
-    param([Parameter(Mandatory)] [string] $Folder)
-
-    $options = [System.IO.EnumerationOptions]@{ IgnoreInaccessible = $true; AttributesToSkip = [System.IO.FileAttributes]::None }
-
-    for ($current = [System.IO.DirectoryInfo]::new($Folder); $current; $current = $current.Parent) {
-        $path = if ($IsWindows) {
-            $current.GetFiles($script:NuGetConfigNames[0], $options) | Select-Object -First 1 -ExpandProperty FullName
-        }
-        else {
-            $script:NuGetConfigNames | ForEach-Object { Join-Path $current.FullName $_ } | Where-Object { [System.IO.File]::Exists($_) } | Select-Object -First 1
-        }
-
-        if ($path) {
-            $path
-        }
-    }
-}
-
-# The assets file MSBuild names for a project, read once into a table the caller keeps for one run of the command, since
-# a restore rewrites the file where MSBuild names it.
-function Get-AssetsFile {
-    param([Parameter(Mandatory)] [string] $Project, [Parameter(Mandatory)] [hashtable] $Known)
-
-    if (-not $Known.ContainsKey($Project)) {
-        $Known[$Project] = (Get-MSBuildProperty -Project $Project -Name 'ProjectAssetsFile')['ProjectAssetsFile']
-    }
-
-    $Known[$Project]
+    $ids | Where-Object { $Versions.ContainsKey($_) } | Sort-Object -Unique
 }
 
 # Each version of the product's packages a consumer resolves, with the project or npm folder that resolves it, the file
 # it's read from and whether that project or folder depends on it directly, in any of its frameworks. A project's are
-# read from its lock file where it keeps one, and from its assets file otherwise, and a folder's from its
-# package-lock.json. A project the restore wrote neither for, such as one that keeps packages.config, resolves none.
+# read from the assets file its restore wrote, where the restore graph names it, and a folder's from its npm lock file.
+# A project that restores through PackageReference and has no assets file fails, since its packages can't be read; one
+# that restores otherwise, such as one that keeps packages.config, resolves none.
 function Get-ResolvedPackage {
     param(
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Project,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Graph,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $NpmFolder,
-        [Parameter(Mandatory)] [hashtable] $Versions,
-        [Parameter(Mandatory)] [hashtable] $AssetsFiles
+        [Parameter(Mandatory)] [hashtable] $Versions
     )
 
-    foreach ($file in $Project) {
-        $lock = Join-Path (Split-Path -Parent $file) 'packages.lock.json'
-
-        if (Test-Path -LiteralPath $lock -PathType Leaf) {
-            $frameworks = @((Get-Content -LiteralPath $lock -Raw | ConvertFrom-Json -AsHashtable)['dependencies'].Values)
-            $direct = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-
-            foreach ($framework in $frameworks) {
-                foreach ($package in $framework.GetEnumerator() | Where-Object { "$($_.Value['type'])" -ceq 'Direct' }) {
-                    $null = $direct.Add($package.Key)
-                }
-            }
-
-            foreach ($framework in $frameworks) {
-                foreach ($package in $framework.GetEnumerator()) {
-                    if ($Versions.ContainsKey($package.Key) -and $package.Value.Contains('resolved')) {
-                        [pscustomobject]@{ Ecosystem = 'NuGet'; Project = $file; File = $lock; Id = $package.Key; Version = "$($package.Value['resolved'])"; Direct = $direct.Contains($package.Key) }
-                    }
-                }
-            }
-
-            continue
+    foreach ($entry in $Graph | Where-Object Assets) {
+        if (-not (Test-Path -LiteralPath $entry.Assets -PathType Leaf)) {
+            throw "After restoring, $($entry.Project) has no assets file at $($entry.Assets), where its restore graph names it."
         }
 
-        $assets = Get-AssetsFile -Project $file -Known $AssetsFiles
-
-        if (-not $assets -or -not (Test-Path -LiteralPath $assets -PathType Leaf)) {
-            continue
-        }
-
-        $graph = Get-Content -LiteralPath $assets -Raw | ConvertFrom-Json -AsHashtable
+        $assets = Get-Content -LiteralPath $entry.Assets -Raw | ConvertFrom-Json -AsHashtable
         $direct = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
-        foreach ($framework in $graph['project']['frameworks'].Values) {
+        foreach ($framework in $assets['project']['frameworks'].Values) {
             if ($framework.Contains('dependencies')) {
                 foreach ($name in $framework['dependencies'].Keys) { $null = $direct.Add($name) }
             }
         }
 
-        foreach ($library in $graph['libraries'].GetEnumerator()) {
+        foreach ($library in $assets['libraries'].GetEnumerator()) {
             $id, $version = $library.Key -split '/', 2
 
             if ($library.Value['type'] -ceq 'package' -and $Versions.ContainsKey($id)) {
-                [pscustomobject]@{ Ecosystem = 'NuGet'; Project = $file; File = $assets; Id = $id; Version = $version; Direct = $direct.Contains($id) }
+                [pscustomobject]@{ Ecosystem = 'NuGet'; Project = $entry.Project; File = $entry.Assets; Id = $id; Version = $version; Direct = $direct.Contains($id) }
             }
         }
     }
 
     foreach ($folder in $NpmFolder) {
-        $lock = Join-Path $folder 'package-lock.json'
+        $lock = Get-NpmLockFile -Folder $folder
         $direct = @(Get-NpmDirectDependency -Path (Join-Path $folder 'package.json'))
         # A lock file names its own folder's package by the empty key, which only a hashtable holds.
-        $graph = Get-Content -LiteralPath $lock -Raw | ConvertFrom-Json -AsHashtable
+        $installed = Get-Content -LiteralPath $lock -Raw | ConvertFrom-Json -AsHashtable
 
-        if ($graph.Contains('packages')) {
-            foreach ($package in $graph['packages'].GetEnumerator()) {
+        if ($installed.Contains('packages')) {
+            foreach ($package in $installed['packages'].GetEnumerator()) {
                 $id = $package.Key -replace '^.*node_modules/', ''
 
                 if ($package.Key -and $Versions.ContainsKey($id) -and $package.Value.Contains('version')) {
@@ -651,49 +755,77 @@ function Get-ResolvedPackage {
     }
 }
 
+# The lowest version a NuGet version range takes, where the range takes that version itself, as 1.0.0, [1.0.0, ) and
+# [1.0.0] do. Nothing for a range whose lower bound is exclusive or absent, or that isn't a Semantic Versioning version.
+function Get-VersionRangeFloor {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Range)
+
+    $match = [regex]::Match($Range, '^\s*(?:\[\s*([^,\]\s]+)\s*(?:,[^\]\)]*)?[\]\)]|([^\[\(\]\),\s]+))\s*$')
+    $floor = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
+
+    if ($match.Success -and (ConvertTo-SemanticVersion -Version $floor)) {
+        $floor
+    }
+}
+
 # Each package of the product a project resolved by an approximate match, where no source holds the version a dependency
-# asks for and NuGet resolved a later one, as the project's assets file logs it. A project the restore wrote no assets
-# file for resolves none.
+# asks for and NuGet resolved a later one: as the project's assets file logs it, for a project without a lock file, or
+# where a target resolves the package above the highest version any of its libraries asks for at least.
 function Get-ApproximatePackage {
     param(
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Project,
-        [Parameter(Mandatory)] [hashtable] $Versions,
-        [Parameter(Mandatory)] [hashtable] $AssetsFiles
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Graph,
+        [Parameter(Mandatory)] [hashtable] $Versions
     )
 
-    foreach ($file in $Project) {
-        $assets = Get-AssetsFile -Project $file -Known $AssetsFiles
+    foreach ($entry in $Graph | Where-Object Assets) {
+        $assets = Get-Content -LiteralPath $entry.Assets -Raw | ConvertFrom-Json -AsHashtable
 
-        if (-not $assets -or -not (Test-Path -LiteralPath $assets -PathType Leaf)) {
-            continue
+        foreach ($log in @(if ($assets.Contains('logs')) { $assets['logs'] })) {
+            if ("$($log['code'])" -ceq 'NU1603' -and $Versions.ContainsKey("$($log['libraryId'])")) {
+                [pscustomobject]@{ Project = $entry.Project; Id = "$($log['libraryId'])" }
+            }
         }
 
-        $graph = Get-Content -LiteralPath $assets -Raw | ConvertFrom-Json -AsHashtable
+        # NuGet logs NU1603 only for a project that keeps no lock file.
+        foreach ($target in @(if ($assets.Contains('targets')) { $assets['targets'].Values })) {
+            $floors = @{}
 
-        foreach ($log in @(if ($graph.Contains('logs')) { $graph['logs'] })) {
-            if ("$($log['code'])" -ceq 'NU1603' -and $Versions.ContainsKey("$($log['libraryId'])")) {
-                [pscustomobject]@{ Project = $file; Id = "$($log['libraryId'])" }
+            foreach ($library in $target.Values | Where-Object { $_.Contains('dependencies') }) {
+                foreach ($dependency in $library['dependencies'].GetEnumerator() | Where-Object { $Versions.ContainsKey($_.Key) }) {
+                    $floor = Get-VersionRangeFloor -Range "$($dependency.Value)"
+
+                    if ($floor -and (-not $floors.ContainsKey($dependency.Key) -or (Compare-Version -Left $floor -Right $floors[$dependency.Key]) -gt 0)) {
+                        $floors[$dependency.Key] = $floor
+                    }
+                }
+            }
+
+            foreach ($library in $target.GetEnumerator() | Where-Object { "$($_.Value['type'])" -ceq 'package' }) {
+                $id, $version = $library.Key -split '/', 2
+
+                if ($floors.ContainsKey($id) -and (ConvertTo-SemanticVersion -Version $version) -and (Compare-Version -Left $version -Right $floors[$id]) -gt 0) {
+                    [pscustomobject]@{ Project = $entry.Project; Id = $id }
+                }
             }
         }
     }
 }
 
-# Writes the NuGet configuration a pre-test restores with: the configuration NuGet reads for a folder, merged from each
-# of its files as NuGet merges them, and the candidate's feed, to which each package the feed holds is mapped by its
-# exact id, and only the feed. A consumer without a mapping keeps every other package on each source it enables.
+# Writes the NuGet configuration a pre-test restores with: the configuration a restore reads from its files, closest
+# first, merged as NuGet merges them, without the API keys a restore never reads, and the candidate's feed, to which each
+# package the feed holds is mapped by its exact id, and only the feed. A consumer without a mapping keeps every other
+# package on each source the restore takes, one its configuration gives or one MSBuild adds. The file holds the sources
+# the restore reads, the enabled sources its mapping names and the sources NuGet Audit reads, with their credentials and
+# client certificates, so it's created its owner's alone: on Windows by an access list that holds the owner alone, and
+# elsewhere by its mode.
 function New-PreTestNuGetConfig {
     param(
-        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $ConfigFile,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Source,
         [Parameter(Mandatory)] [string] $Feed,
         [Parameter(Mandatory)] [string[]] $Id,
         [Parameter(Mandatory)] [string] $Target
     )
-
-    $listed = @(& dotnet nuget config paths --working-directory $Path 2>&1 | ForEach-Object { "$_".Trim() })
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "Listing the NuGet configuration files $Path restores with failed: $($listed -join "`n")"
-    }
 
     $document = [xml]::new()
     $document.LoadXml('<configuration />')
@@ -702,15 +834,15 @@ function New-PreTestNuGetConfig {
     $cleared = @{}
 
     # The files come closest first: an item a closer file gives wins, and a file's <clear /> ends a section's reading.
-    foreach ($path in $listed | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }) {
-        $source = [xml]::new()
-        $source.Load($path)
+    foreach ($path in $ConfigFile | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }) {
+        $file = [xml]::new()
+        $file.Load($path)
         $folder = Split-Path -Parent $path
 
-        foreach ($section in @($source.DocumentElement.ChildNodes | Where-Object NodeType -EQ 'Element')) {
+        foreach ($section in @($file.DocumentElement.ChildNodes | Where-Object NodeType -EQ 'Element')) {
             $name = $section.LocalName
 
-            if ($cleared[$name]) {
+            if ($cleared[$name] -or $name -ceq 'apikeys') {
                 continue
             }
 
@@ -725,22 +857,28 @@ function New-PreTestNuGetConfig {
 
             if (-not $merged) {
                 $merged = $configuration.AppendChild($document.CreateElement($name))
-                $taken[$name] = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                $taken[$name] = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             }
 
+            # An item is named by its key, a client certificate by its source, each without case, a credential by its
+            # element and a disabled source by its key, each by exact case, as NuGet tells them apart.
             foreach ($item in $items | Select-Object -Skip ($clear + 1)) {
-                if (-not $taken[$name].Add("$($item.LocalName)|$($item.GetAttribute('key'))|$($item.GetAttribute('name'))")) {
+                $identity = if ($name -ceq 'packageSourceCredentials') { $item.LocalName } elseif ($name -ceq 'disabledPackageSources') { "$($item.LocalName)|$($item.GetAttribute('key'))" } else { "$($item.LocalName)|$($item.GetAttribute('key'))|$($item.GetAttribute('name'))|$($item.GetAttribute('packageSource'))".ToLowerInvariant() }
+
+                if (-not $taken[$name].Add($identity)) {
                     continue
                 }
 
                 $copy = $document.ImportNode($item, $true)
-                $location = $copy.GetAttribute('value')
-                $isPath = $name -in 'packageSources', 'fallbackPackageFolders' -or ($name -ceq 'config' -and $copy.GetAttribute('key') -in 'globalPackagesFolder', 'repositoryPath')
+                # A client certificate's file is given by its path, and every other location by its value.
+                $attribute = if ($name -ceq 'clientCertificates') { 'path' } else { 'value' }
+                $location = $copy.GetAttribute($attribute)
+                $isPath = $name -in 'packageSources', 'auditSources', 'fallbackPackageFolders' -or ($name -ceq 'clientCertificates' -and $copy.LocalName -ceq 'fileCert') -or ($name -ceq 'config' -and $copy.GetAttribute('key') -in 'globalPackagesFolder', 'repositoryPath')
                 $expanded = [Environment]::ExpandEnvironmentVariables($location)
 
                 # NuGet reads a relative path from the folder of the file that gives it, so each is written in full.
                 if ($isPath -and $location -and -not [System.IO.Path]::IsPathRooted($expanded) -and $expanded -notmatch '^[A-Za-z][A-Za-z0-9+.-]*://') {
-                    $copy.SetAttribute('value', [System.IO.Path]::GetFullPath((Join-Path $folder $expanded)))
+                    $copy.SetAttribute($attribute, [System.IO.Path]::GetFullPath((Join-Path $folder $expanded)))
                 }
 
                 $null = $merged.AppendChild($copy)
@@ -758,7 +896,20 @@ function New-PreTestNuGetConfig {
         $sources = $configuration.AppendChild($document.CreateElement('packageSources'))
     }
 
-    $disabled = @($configuration.SelectNodes('disabledPackageSources/add') | Where-Object { $_.GetAttribute('value') -ieq 'true' } | ForEach-Object { $_.GetAttribute('key') })
+    # The file is read alone, so a disabled package source or audit source stays out, with the line disabling it, since
+    # its location can carry a token. NuGet disables the source each line names by the exact case of its key, whatever
+    # the line's value.
+    $disabled = @($configuration.SelectNodes('disabledPackageSources/add') | ForEach-Object { $_.GetAttribute('key') })
+
+    foreach ($item in @($configuration.SelectNodes('packageSources/add | auditSources/add') | Where-Object { $disabled -ccontains $_.GetAttribute('key') })) {
+        $null = $item.ParentNode.RemoveChild($item)
+    }
+
+    foreach ($section in @($configuration.SelectNodes('disabledPackageSources'))) {
+        $null = $configuration.RemoveChild($section)
+    }
+
+    $enabledKeys = @($sources.SelectNodes('add') | ForEach-Object { $_.GetAttribute('key') })
     $mapping = $configuration.SelectSingleNode('packageSourceMapping')
 
     if (-not $mapping -or -not $mapping.SelectSingleNode('packageSource')) {
@@ -767,9 +918,13 @@ function New-PreTestNuGetConfig {
             $mapping = $configuration.AppendChild($document.CreateElement('packageSourceMapping'))
         }
 
-        foreach ($source in $sources.SelectNodes('add') | Where-Object { $disabled -notcontains $_.GetAttribute('key') }) {
+        $given = @($sources.SelectNodes('add') | ForEach-Object { $_.GetAttribute('value').TrimEnd('/', '\') })
+        # NuGet names a source MSBuild adds, such as through RestoreAdditionalProjectSources, by its location.
+        $added = @($Source | Where-Object { $given -notcontains $_.TrimEnd('/', '\') })
+
+        foreach ($key in $enabledKeys + $added) {
             $element = $mapping.AppendChild($document.CreateElement('packageSource'))
-            $element.SetAttribute('key', $source.GetAttribute('key'))
+            $element.SetAttribute('key', $key)
             $pattern = $element.AppendChild($document.CreateElement('package'))
             $pattern.SetAttribute('pattern', '*')
         }
@@ -777,11 +932,36 @@ function New-PreTestNuGetConfig {
 
     # An exact id mapped to another source too would let that source serve the package.
     foreach ($pattern in @($mapping.SelectNodes('packageSource/package') | Where-Object { $Id -contains $_.GetAttribute('pattern') })) {
-        $source = $pattern.ParentNode
-        $null = $source.RemoveChild($pattern)
+        $mapped = $pattern.ParentNode
+        $null = $mapped.RemoveChild($pattern)
 
-        if (-not $source.SelectSingleNode('package')) {
-            $null = $mapping.RemoveChild($source)
+        if (-not $mapped.SelectSingleNode('package')) {
+            $null = $mapping.RemoveChild($mapped)
+        }
+    }
+
+    # The restore reads the enabled sources the mapping names, matched without case, and NuGet Audit, on unless a project
+    # turns it off, reads the enabled audit sources, or every enabled package source where the configuration enables
+    # none. Any other package source stays out, since its location can carry a token. The credentials and the client
+    # certificates kept are those of the package sources kept and of the audit sources, matched by the exact case of
+    # their key: a credential by its element's name, decoded, and a certificate by its source.
+    $auditKeys = @($configuration.SelectNodes('auditSources/add') | ForEach-Object { $_.GetAttribute('key') })
+    $mappedKeys = @($mapping.SelectNodes('packageSource') | ForEach-Object { $_.GetAttribute('key') })
+    $kept = @($enabledKeys | Where-Object { $auditKeys.Count -eq 0 -or $mappedKeys -contains $_ })
+
+    foreach ($item in @($sources.SelectNodes('add') | Where-Object { $kept -cnotcontains $_.GetAttribute('key') })) {
+        $null = $sources.RemoveChild($item)
+    }
+
+    $authorized = @($kept) + @($auditKeys)
+
+    foreach ($section in @($configuration.SelectNodes('packageSourceCredentials | clientCertificates'))) {
+        foreach ($item in @($section.ChildNodes | Where-Object NodeType -EQ 'Element')) {
+            $sourceKey = if ($section.LocalName -ceq 'clientCertificates') { $item.GetAttribute('packageSource') } else { [System.Xml.XmlConvert]::DecodeName($item.LocalName) }
+
+            if ($authorized -cnotcontains $sourceKey) {
+                $null = $section.RemoveChild($item)
+            }
         }
     }
 
@@ -798,7 +978,33 @@ function New-PreTestNuGetConfig {
     }
 
     $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Target)
-    $document.Save($Target)
+
+    # The file is created its owner's alone, so no one else can open it at any moment, and a file already at its path,
+    # whose access may be wider, goes first.
+    if (Test-Path -LiteralPath $Target) {
+        Remove-Item -LiteralPath $Target -Force
+    }
+
+    $stream = if ($IsWindows) {
+        $access = [System.Security.AccessControl.FileSecurity]::new()
+        $access.SetAccessRuleProtection($true, $false)
+        $access.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new([System.Security.Principal.WindowsIdentity]::GetCurrent().User, [System.Security.AccessControl.FileSystemRights]::FullControl, [System.Security.AccessControl.AccessControlType]::Allow))
+        [System.IO.FileSystemAclExtensions]::Create([System.IO.FileInfo]::new($Target), [System.IO.FileMode]::CreateNew, [System.Security.AccessControl.FileSystemRights]::Write, [System.IO.FileShare]::None, 4096, [System.IO.FileOptions]::None, $access)
+    }
+    else {
+        $options = [System.IO.FileStreamOptions]::new()
+        $options.Mode = [System.IO.FileMode]::CreateNew
+        $options.Access = [System.IO.FileAccess]::Write
+        $options.UnixCreateMode = [System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite
+        [System.IO.FileStream]::new($Target, $options)
+    }
+
+    try {
+        $document.Save($stream)
+    }
+    finally {
+        $stream.Dispose()
+    }
 }
 
 # Runs a native command, and throws with what it wrote where it fails.
@@ -824,35 +1030,60 @@ function Update-ProductRelease {
     such as the versions the pack jobs of a build decided.
 
     Sets the version of each reference the consumer makes to one of the product's packages: a PackageVersion, a
-    PackageReference and a dependency a package.json installs. A version property the references read is replaced by
-    each reference's own version, and its definition in a PropertyGroup removed once nothing reads it, unless the .NET
-    SDK reads it to version the consumer's own build. It adds no package the consumer doesn't resolve and removes none,
-    and it never changes a tool manifest. A packages.config that lists one of the product's packages is refused.
+    PackageReference, a GlobalPackageReference and a dependency a package.json installs. A version property the
+    references read is replaced by each reference's own version, and its definition in a PropertyGroup removed once
+    nothing reads it, unless the .NET SDK reads it to version the consumer's own build. It adds no package the consumer
+    doesn't resolve and removes none, and it never changes a tool manifest. A packages.config that lists one of the
+    product's packages is refused, and so is one of them taken as an MSBuild SDK, in a global.json or an MSBuild file.
+    It reads an MSBuild attribute in either quote, and keeps the quote where it sets a version.
 
-    It restores the solution whole and each other project that resolves one of the product's packages, as its own
-    text, its lock file or its last restore's assets file shows, never in locked mode, rewriting every lock file, and
-    installs each npm folder that keeps a package-lock.json. It pins each package of the product that a project or a
-    folder reaches only through another and resolves at another version: with central package management through a
+    It reads the restore graph NuGet builds for the solution, and for each other project whose restore graph resolves
+    one of the product's packages, as its references, its lock file or its last restore's assets file show. A project
+    the solution file lists is the solution's, even where its restore graph leaves it out. Each project of another
+    project's restore graph with no assets file, as in a fresh clone, is restored once, alone, to read what it resolves,
+    where its references name none of the product's packages: as the consumer's own restore restores it, through a copy
+    of its lock file in the consumer's .sandbox, so its pins hold where they're current and its lock file stays as it
+    is, or else without one. A project whose restore graph MSBuild can't read fails the command with MSBuild's error
+    where its text, its lock file or its assets file names one of the product's packages, or where that lock file or
+    assets file can't be read, and is otherwise returned as not read. It restores each of them whole, never in locked
+    mode, rewriting every lock file, and installs each npm folder that keeps an npm-shrinkwrap.json or a
+    package-lock.json and whose package.json or lock file names one of the product's packages. It reads what each
+    project resolves from the assets file its restore graph names. It pins each package of the product that a project or
+    a folder reaches only through another and resolves at another version: with central package management through a
     PackageVersion in the central file the project takes its versions from, where the project evaluates none, turning
-    transitive pinning on there; without it through a PackageReference in the project; and on npm through overrides.
-    It restores again where it pinned one, and fails where a package of the product resolves to a version other than
-    the release manifest's, where a project it pins is outside the consumer, and where a project keeps transitive
-    pinning off. A restore that fails fails the command with the restore's own message. An npm folder that installs
-    through a yarn.lock or a pnpm-lock.yaml, its own or its workspace's, is refused.
+    transitive pinning on there; without it through a PackageReference in the project; and on npm through overrides. It
+    restores again where it pinned one, and fails where a package of the product resolves to a version other than the
+    release manifest's, where a project has no assets file after restoring, where a project it pins is outside the
+    consumer, and where a project keeps transitive pinning off. A restore that fails fails the command with the
+    restore's own message. It searches the consumer's files without following a link. A package.json that depends on one
+    of the product's packages and installs through a yarn.lock, a pnpm-lock.yaml or a bun lock file, its own or its
+    workspace's, is refused, and so is such a lock file anywhere in the consumer that names one of the product's
+    packages.
 
-    With -Feed, each restore reads a NuGet configuration in the consumer's .sandbox: the configuration NuGet reads for
-    the folder of the solution or the project it restores, merged from each of its files, and the feed, to which each
-    package the feed holds is mapped by its exact id, and to no other source. A project of the solution that reads a
-    configuration its solution's folder doesn't is refused. The restores take a package folder of their own,
-    .sandbox/packages/<version>/<digest>, named for the feed's digests, and the command fails where a package of the
-    feed a project resolves isn't the feed's file. The first restore takes NuGet's warnings as warnings, since the feed
-    holds only the release's version of each of its packages and NuGet resolves it by an approximate match where a
-    dependency asks for an earlier one, warning for a project without a lock file. The command pins each package it
-    warned of, which clears the warning, and restores again with the consumer's own warning settings. npm installs each
-    of the product's packages from its file in the feed, copied into a folder named for the feed's digests, pinning each
-    package of the product a folder doesn't depend on directly before it installs.
+    With -Feed, each restore reads a NuGet configuration in the consumer's .sandbox: the configuration files the restore
+    graph names for the projects it restores, merged as NuGet merges them, without their API keys, and the feed, to
+    which each package the feed holds is mapped by its exact id, and to no other source. Where the consumer maps no
+    package to a source, every other package stays on each source the restore takes, one MSBuild adds included. The
+    configuration keeps the package sources the restore reads: the enabled sources it maps, and every enabled source
+    where NuGet Audit reads them, as where the configuration enables no audit source. It keeps the enabled audit
+    sources, and the credentials and client certificates of the sources it keeps, matched by the exact case of their
+    key, as NuGet matches them. It leaves out every other source, and each source a disabledPackageSources line names by
+    the exact case of its key, whatever the line's value, and is created its owner's alone: on Windows through an access
+    list that holds the current user alone, and elsewhere through its mode. A solution whose projects read different
+    configuration files is refused, and each other project restores alone, with the configuration it reads. A project
+    such a restore reaches that resolves one of the product's packages, as its references, its lock file or its assets
+    file show, is refused before a version is set where no restore of a pre-test writes its assets file. The restores
+    take a package folder of their own, .sandbox/packages/<version>/<digest>, named for the feed's digests, and the
+    command fails where a package of the feed a project resolves isn't the feed's file. The first restore takes NuGet's
+    warnings as warnings, and the approximate match's as a message, which a response file's -warnaserror can't make an
+    error, since the feed holds only the release's version of each of its packages and NuGet resolves it by an
+    approximate match where a dependency asks for an earlier one, warning for a project without a lock file. The command
+    pins each package matched that way, as the warning or the versions a project's packages ask for show, which clears
+    the warning, and restores again with the consumer's own warning settings. npm installs each of the product's
+    packages from its file in the feed, copied into a folder named for the feed's digests, pinning each package of the
+    product a folder doesn't depend on directly before it installs.
 
-    Returns each change it made, as the file and the change.
+    Returns each change it made, and each project it didn't read, as the file and what it did.
 
     .PARAMETER Repository
     The product's repository, as owner/name.
@@ -943,29 +1174,55 @@ function Update-ProductRelease {
         }
     }
 
+    $msbuildFiles = @(Find-ConsumerFile -Path $Path -Include $script:MSBuildFiles)
+
+    # An MSBuild SDK takes the version global.json or the file naming it gives, which no package reference sets.
+    foreach ($file in Find-ConsumerFile -Path $Path -Include 'global.json') {
+        $settings = try { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable } catch { throw "$file isn't JSON: $($_.Exception.Message)" }
+        $sdks = @(if ($settings -is [System.Collections.IDictionary] -and $settings['msbuild-sdks'] -is [System.Collections.IDictionary]) { $settings['msbuild-sdks'].Keys })
+        $listed = @($sdks | Where-Object { $versions.ContainsKey($_) })
+
+        if ($listed.Count -gt 0) {
+            throw "$file takes $($listed -join ', ') as an MSBuild SDK, and the upgrade command sets the versions of package references alone."
+        }
+    }
+
+    foreach ($file in $msbuildFiles) {
+        $listed = @(Get-MSBuildSdk -Text ([System.IO.File]::ReadAllText($file)) | Where-Object { $versions.ContainsKey($_) } | Select-Object -Unique)
+
+        if ($listed.Count -gt 0) {
+            throw "$file takes $($listed -join ', ') as an MSBuild SDK, and the upgrade command sets the versions of package references alone."
+        }
+    }
+
     $solutions = @(if ($Solution) { & $resolve $Solution } else { Get-ChildItem -LiteralPath $Path -File | Where-Object { $_.Extension -in '.sln', '.slnx' } | ForEach-Object FullName })
 
     if ($solutions.Count -gt 1) {
         throw "$Path holds more than one solution: $(($solutions | ForEach-Object { Split-Path -Leaf $_ }) -join ', '). Name the one to restore with -Solution."
     }
 
-    $msbuildFiles = @(Find-ConsumerFile -Path $Path -Include $script:MSBuildFiles)
     $npmFiles = @(Find-ConsumerFile -Path $Path -Include 'package.json')
 
-    if ($solutions.Count -eq 0 -and @($msbuildFiles | Where-Object { [System.IO.File]::ReadAllText($_) -match '<(?:PackageVersion|PackageReference)\b' }).Count -gt 0) {
+    if ($solutions.Count -eq 0 -and @($msbuildFiles | Where-Object { [System.IO.File]::ReadAllText($_) -match "<(?:$($script:PackageItems -join '|'))\b" }).Count -gt 0) {
         throw "$Path holds no solution at its root to restore. Name the one to restore with -Solution."
     }
 
     # A folder installs through the nearest lock file at or above it within the consumer, as a workspace's member does
     # through its workspace's.
-    foreach ($file in $npmFiles | Where-Object { @(Get-NpmDirectDependency -Path $_ | Where-Object { $versions.ContainsKey($_) }).Count -gt 0 }) {
+    foreach ($file in $npmFiles) {
+        $ids = @(Get-NpmDirectDependency -Path $file | Where-Object { $versions.ContainsKey($_) })
+
+        if ($ids.Count -eq 0) {
+            continue
+        }
+
         $folder = Split-Path -Parent $file
 
-        while (-not (Test-Path -LiteralPath (Join-Path $folder 'package-lock.json') -PathType Leaf)) {
-            $other = @('yarn.lock', 'pnpm-lock.yaml' | Where-Object { Test-Path -LiteralPath (Join-Path $folder $_) -PathType Leaf })
+        while (-not (Get-NpmLockFile -Folder $folder)) {
+            $other = @($script:OtherLockFiles | Where-Object { Test-Path -LiteralPath (Join-Path $folder $_) -PathType Leaf })
 
             if ($other.Count -gt 0) {
-                throw "$folder keeps $($other[0]), and the upgrade command installs with npm alone."
+                throw "$file depends on $($ids -join ', '), which $(Join-Path $folder $other[0]) installs, and the upgrade command installs with npm alone."
             }
 
             if (-not (& $within $folder)) {
@@ -976,9 +1233,111 @@ function Update-ProductRelease {
         }
     }
 
-    # The solution's projects, and each other project that resolves one of the product's packages.
-    $projects = @(if ($solutions.Count -eq 1) { Get-SolutionProject -Solution $solutions[0] })
-    $others = @(Find-ConsumerFile -Path $Path -Include $script:ProjectFiles | Where-Object { $projects -notcontains $_ -and (Test-ProductProject -Project $_ -Versions $versions) })
+    # Another package manager's lock file that names one of the product's packages installs it, directly or through
+    # another package. A name within a scope, such as @other/charts, isn't the unscoped one it ends in.
+    foreach ($lock in Find-ConsumerFile -Path $Path -Include $script:OtherLockFiles) {
+        $text = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($lock))
+        $named = @($versions.Keys | Sort-Object | Where-Object { [regex]::IsMatch($text, '(?<![\w.-]|@[\w.~-]+/)' + [regex]::Escape($_) + '(?=[@"'':\s/])') })
+
+        if ($named.Count -gt 0) {
+            throw "$lock installs $($named -join ', '), and the upgrade command installs with npm alone."
+        }
+    }
+
+    # The restore graph of the solution, and of each other project that resolves one of the product's packages, as its
+    # references, its lock file or its last restore's assets file show.
+    $graphs = [ordered]@{}
+
+    if ($solutions.Count -eq 1) {
+        $graphs[$solutions[0]] = @(Get-RestoreGraph -Target $solutions[0] -Folder $work)
+    }
+
+    # A project the solution lists stays out of the search even where its restore graph leaves it out, as a shared
+    # project's, whose references its .projitems give the projects importing it.
+    $inSolution = @(@($graphs.Values | ForEach-Object { $_ } | ForEach-Object Project) + @($solutions | ForEach-Object { Get-SolutionProject -Path $_ }))
+
+    foreach ($file in Find-ConsumerFile -Path $Path -Include $script:ProjectFiles | Where-Object { $inSolution -notcontains $_ }) {
+        try {
+            $graph = @(Get-RestoreGraph -Target $file -Folder $work)
+        }
+        catch {
+            # A project whose restore graph MSBuild can't read, such as a test's fixture or one for a workload the
+            # machine lacks, is left as it is where its own files name none of the product's packages.
+            $failure = $_
+            $named = try { Test-ProductProject -Project $file -Versions $versions } catch { throw "$($failure.Exception.Message)`n$($_.Exception.Message)" }
+
+            if ($named) {
+                throw $failure
+            }
+
+            [pscustomobject]@{ File = $file; Change = 'isn''t read: MSBuild can''t read its restore graph, and its text, its lock file and its assets file name none of the product''s packages' }
+            continue
+        }
+
+        # Each project of the graph that restores through PackageReference and has no assets file, as in a fresh clone,
+        # is restored once, alone and with its own configuration, to read what it resolves, where its references name
+        # none of the product's packages: as the consumer's own restore restores it, through a copy of its lock file in
+        # the consumer's .sandbox, so its pins hold where they're current and its lock file stays as it is, or else with
+        # no lock file. A pre-test restores this project alone, so the projects it references keep the assets files this
+        # restore writes.
+        $unrestored = @($graph | Where-Object { $_.Assets -and -not (Test-Path -LiteralPath $_.Assets -PathType Leaf) -and @($_.References | Where-Object { $versions.ContainsKey($_) }).Count -eq 0 } | Group-Object -Property Project | ForEach-Object { $_.Group[0] })
+
+        foreach ($entry in $unrestored) {
+            $copy = Join-Path $work ([guid]::NewGuid().ToString('N')) 'packages.lock.json'
+
+            try {
+                $locking = if (Test-Path -LiteralPath $entry.Lock -PathType Leaf) {
+                    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy)
+                    Copy-Item -LiteralPath $entry.Lock -Destination $copy
+                    @("-p:NuGetLockFilePath=$copy")
+                }
+                else {
+                    @('-p:RestoreLockedMode=false', '-p:RestorePackagesWithLockFile=false')
+                }
+
+                Invoke-UpgradeStep -Name "Restoring $(Split-Path -Leaf $entry.Project) to read what it resolves" -Command 'dotnet' -Argument (@('restore', $entry.Project, '-p:RestoreRecursive=false') + $locking + '-nodeReuse:false')
+            }
+            finally {
+                if (Test-Path -LiteralPath (Split-Path -Parent $copy)) {
+                    Remove-Item -LiteralPath (Split-Path -Parent $copy) -Recurse -Force
+                }
+            }
+        }
+
+        if (Test-ProductGraph -Graph $graph -Versions $versions) {
+            $graphs[$file] = $graph
+        }
+    }
+
+    # A pre-test writes the assets files of the projects its solution's restore reaches and of each project it restores
+    # alone. A project another one's restore reaches that resolves one of the product's packages, as its references, its
+    # lock file or its assets file show, has nothing current to read where no restore of the pre-test writes it, so the
+    # command refuses it before it sets a version. A project the search collects reads its own restore graph as the
+    # other project's restore graph reads it, which passes it no property of its own, so it restores alone.
+    if ($Feed) {
+        $written = @(@($solutions | ForEach-Object { $graphs[$_] | Where-Object Assets | ForEach-Object Project }) + @($graphs.Keys))
+
+        foreach ($target in @($graphs.Keys | Where-Object { $solutions -notcontains $_ })) {
+            foreach ($entry in @($graphs[$target] | Where-Object { $_.Assets -and $written -notcontains $_.Project })) {
+                $ids = @(Get-ProductPackage -Entry $entry -Versions $versions)
+
+                if ($ids.Count -eq 0) {
+                    continue
+                }
+
+                throw "$($entry.Project), which the restore of $target reaches, resolves $($ids -join ', '), and no restore of a pre-test writes its assets file, so a pre-test can't read what it resolves."
+            }
+        }
+    }
+
+    # Each project a restore reaches, once for each place a restore writes its assets file.
+    $entries = [System.Collections.Generic.Dictionary[string, object]]::new()
+
+    foreach ($entry in $graphs.Values | ForEach-Object { $_ }) {
+        $entries["$($entry.Project)|$($entry.Assets)"] = $entry
+    }
+
+    $entries = @($entries.Values)
     $restoreArguments = @('--force-evaluate', '-p:RestoreLockedMode=false', '-nodeReuse:false')
     $configFor = @{}
     $specs = $versions.Clone()
@@ -993,35 +1352,32 @@ function Update-ProductRelease {
         $restoreArguments += '--packages', $packagesFolder
         $nugetIds = @($feedPackages | Where-Object Ecosystem -ceq 'NuGet' | ForEach-Object Id)
 
-        # Each restore reads a configuration merged for its own folder, and a solution's projects each read the one its
-        # folder's merged into.
+        # Each restore reads a configuration merged from the files its projects read, and from the sources they take,
+        # which every project it restores has to share. A project other than a solution's restores alone, as its own
+        # restore reads its own configuration alone, and the projects it references restore with theirs.
         if ($nugetIds.Count -gt 0) {
-            if ($solutions.Count -eq 1) {
-                $solutionChain = @(Get-NuGetConfigChain -Folder (Split-Path -Parent $solutions[0]))
-
-                foreach ($project in $projects) {
-                    $chain = @(Get-NuGetConfigChain -Folder (Split-Path -Parent $project))
-
-                    if (($chain -join "`n") -cne ($solutionChain -join "`n")) {
-                        $named = { param([string[]] $Files) if ($Files.Count -gt 0) { $Files -join ', ' } else { 'none' } }
-                        throw "$project reads the NuGet configuration files $(& $named $chain), where its solution's folder reads $(& $named $solutionChain), and a pre-test restores the solution with one configuration."
-                    }
-                }
-            }
-
             $configs = [System.Collections.Generic.Dictionary[string, string]]::new()
+            $named = { param([string[]] $Files) if ($Files.Count -gt 0) { $Files -join ', ' } else { 'none' } }
 
-            foreach ($target in @($solutions) + $others) {
-                $folder = Split-Path -Parent $target
-                $chain = @(Get-NuGetConfigChain -Folder $folder) -join "`n"
+            foreach ($target in $graphs.Keys) {
+                $restored = @($graphs[$target] | Where-Object { $_.Assets -and ($solutions -contains $target -or $_.Project -eq $target) } | Sort-Object -Property Project)
+                $files = @(if ($restored.Count -gt 0) { $restored[0].ConfigFiles })
+                $other = @($restored | Where-Object { ($_.ConfigFiles -join "`n") -cne ($files -join "`n") })
 
-                if (-not $configs.ContainsKey($chain)) {
-                    $config = Join-Path $feedWork $(if ($configs.Count -eq 0) { 'nuget.config' } else { "nuget-$($configs.Count + 1).config" })
-                    New-PreTestNuGetConfig -Path $folder -Feed $Feed -Id $nugetIds -Target $config
-                    $configs[$chain] = $config
+                if ($other.Count -gt 0) {
+                    throw "$($other[0].Project) reads the NuGet configuration files $(& $named $other[0].ConfigFiles), where $($restored[0].Project) reads $(& $named $files), and a pre-test restores $target with one configuration."
                 }
 
-                $configFor[$target] = $configs[$chain]
+                $sources = @($restored | ForEach-Object { $_.Sources } | Sort-Object -Unique)
+                $reads = "$($files -join "`n")`n`n$($sources -join "`n")"
+
+                if (-not $configs.ContainsKey($reads)) {
+                    $config = Join-Path $feedWork $(if ($configs.Count -eq 0) { 'nuget.config' } else { "nuget-$($configs.Count + 1).config" })
+                    New-PreTestNuGetConfig -ConfigFile $files -Source $sources -Feed $Feed -Id $nugetIds -Target $config
+                    $configs[$reads] = $config
+                }
+
+                $configFor[$target] = $configs[$reads]
             }
         }
 
@@ -1061,19 +1417,28 @@ function Update-ProductRelease {
         Set-NpmPackageVersion -Path $file -Specs $specs
     }
 
-    $npmFolders = @($npmFiles | ForEach-Object { Split-Path -Parent $_ } | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'package-lock.json') -PathType Leaf })
+    # npm installs each folder that keeps a lock file and whose package.json or lock file names one of the product's
+    # packages.
+    $npmFolders = @(
+        foreach ($folder in $npmFiles | ForEach-Object { Split-Path -Parent $_ } | Where-Object { Get-NpmLockFile -Folder $_ }) {
+            $direct = @(Get-NpmDirectDependency -Path (Join-Path $folder 'package.json') | Where-Object { $versions.ContainsKey($_) })
 
-    # A candidate's package reaches the packages it depends on from the feed alone, so each npm folder that resolves the
-    # product pins each of the feed's packages it doesn't depend on directly before it installs.
+            if ($direct.Count -gt 0 -or @(Get-ResolvedPackage -Graph @() -NpmFolder $folder -Versions $versions).Count -gt 0) {
+                $folder
+            }
+        }
+    )
+
+    # A candidate's package reaches the packages it depends on from the feed alone, so each npm folder pins each of the
+    # feed's packages it doesn't depend on directly before it installs.
     if ($Feed) {
         $feedNpm = @($feedPackages | Where-Object Ecosystem -ceq 'npm' | ForEach-Object Id | Sort-Object -Unique)
 
         foreach ($folder in $npmFolders) {
             $direct = @(Get-NpmDirectDependency -Path (Join-Path $folder 'package.json'))
-            $uses = @($direct | Where-Object { $versions.ContainsKey($_) }).Count -gt 0 -or @(Get-ResolvedPackage -Project @() -NpmFolder $folder -Versions $versions -AssetsFiles @{}).Count -gt 0
             $ids = @($feedNpm | Where-Object { $direct -cnotcontains $_ })
 
-            if ($uses -and $ids.Count -gt 0) {
+            if ($ids.Count -gt 0) {
                 Add-NpmOverride -Path (Join-Path $folder 'package.json') -Specs $specs -Id $ids
             }
         }
@@ -1082,9 +1447,10 @@ function Update-ProductRelease {
     $restore = {
         param([string[]] $Extra = @())
 
-        foreach ($target in @($solutions) + $others) {
+        foreach ($target in $graphs.Keys) {
             $config = @(if ($configFor.ContainsKey($target)) { '--configfile', $configFor[$target] })
-            Invoke-UpgradeStep -Name "Restoring $(Split-Path -Leaf $target)" -Command 'dotnet' -Argument (@('restore', $target) + $restoreArguments + $config + $Extra)
+            $alone = @(if ($Feed -and $solutions -notcontains $target) { '-p:RestoreRecursive=false' })
+            Invoke-UpgradeStep -Name "Restoring $(Split-Path -Leaf $target)" -Command 'dotnet' -Argument (@('restore', $target) + $restoreArguments + $config + $alone + $Extra)
         }
     }
     $install = {
@@ -1102,13 +1468,13 @@ function Update-ProductRelease {
 
     # A feed holds only the release's version of each of its packages, so where a dependency asks for an earlier one,
     # NuGet resolves the release's by an approximate match, warning for a project without a lock file. The first restore
-    # against a feed takes that warning as a warning, and the pins that follow clear it.
-    & $restore @(if ($Feed) { '-p:TreatWarningsAsErrors=false', '-p:WarningsAsErrors=' })
+    # against a feed takes NuGet's warnings as warnings, through the properties NuGet reads itself, and that warning as a
+    # message, which a response file's -warnaserror can't make an error; NuGet still logs it in the assets file. The pins
+    # that follow clear it.
+    & $restore @(if ($Feed) { '-p:TreatWarningsAsErrors=false', '-p:WarningsAsErrors=', '-warnAsMessage:NU1603' })
     & $install
-    $restored = @($projects) + $others
-    $assetsFiles = @{}
-    $resolved = @(Get-ResolvedPackage -Project $restored -NpmFolder $npmFolders -Versions $versions -AssetsFiles $assetsFiles)
-    $approximate = @(if ($Feed) { Get-ApproximatePackage -Project $restored -Versions $versions -AssetsFiles $assetsFiles | ForEach-Object { "$($_.Project)|$($_.Id)" } })
+    $resolved = @(Get-ResolvedPackage -Graph $entries -NpmFolder $npmFolders -Versions $versions)
+    $approximate = @(if ($Feed) { Get-ApproximatePackage -Graph $entries -Versions $versions | ForEach-Object { "$($_.Project)|$($_.Id)" } })
     $pinnedNuGet = $false
     $pinnedNpm = $false
 
@@ -1127,7 +1493,7 @@ function Update-ProductRelease {
 
         if ("$($properties['ManagePackageVersionsCentrally'])" -ine 'true') {
             if (-not (& $within $group.Name)) {
-                throw "$($group.Name) is outside $Path, and it reaches $($ids -join ', ') through another package at another version."
+                throw "$($group.Name) is outside $Path, so the command can't pin $($ids -join ', '), which it reaches through another package."
             }
 
             $own[$group.Name] = $ids
@@ -1182,7 +1548,7 @@ function Update-ProductRelease {
 
         foreach ($entry in $pinning[$file]) {
             if ("$((Get-MSBuildProperty -Project $entry.Project -Name 'CentralPackageTransitivePinningEnabled')['CentralPackageTransitivePinningEnabled'])" -ine 'true') {
-                throw "Transitive pinning stays off for $($entry.Project) after $file turns it on, so the command can't pin $($entry.Ids -join ', ') for it."
+                throw "Transitive pinning stays off for $($entry.Project), though $file turns it on, so the command can't pin $($entry.Ids -join ', ') for it."
             }
         }
 
@@ -1210,7 +1576,7 @@ function Update-ProductRelease {
         & $install
     }
 
-    $final = @(Get-ResolvedPackage -Project $restored -NpmFolder $npmFolders -Versions $versions -AssetsFiles $assetsFiles)
+    $final = @(Get-ResolvedPackage -Graph $entries -NpmFolder $npmFolders -Versions $versions)
     $differing = @($final | Where-Object { $_.Version -cne $versions[$_.Id] })
 
     if ($differing.Count -gt 0) {
@@ -1226,9 +1592,9 @@ function Update-ProductRelease {
         }
 
         $foreign = @(foreach ($package in $final | Where-Object { $_.Ecosystem -ceq 'NuGet' -and $digests.ContainsKey($_.Id) }) {
-                $id = $package.Id.ToLowerInvariant()
-                $version = $package.Version.ToLowerInvariant()
-                $kept = Join-Path $packagesFolder $id $version "$id.$version.nupkg"
+                $folderId = $package.Id.ToLowerInvariant()
+                $folderVersion = $package.Version.ToLowerInvariant()
+                $kept = Join-Path $packagesFolder $folderId $folderVersion "$folderId.$folderVersion.nupkg"
 
                 if (-not (Test-Path -LiteralPath $kept -PathType Leaf) -or (Get-FileHash -LiteralPath $kept -Algorithm SHA256).Hash -cne $digests[$package.Id]) {
                     "$($package.File) resolves $($package.Id) $($package.Version), which isn't the feed's package"

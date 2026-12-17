@@ -20,11 +20,12 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 ## Work outstanding
 
-- **Dev-Workflows' gate, past its two-minute aim.** A run takes about two and a half minutes on a quiet machine,
-  past the aim [the README](../README.md#dev-workflows-releases) sets. Its slowest case, the automation sync
-  command's, takes about 17 s, down from 22, now that its stand-in reads and writes its state once a run. Each of its
-  runs keeps a process of its own, which the case checks. The slowest cases after it are a first candidate's, about
-  13 s, a release's, about 9 s, and the release check's two, 6 to 8 s each.
+- **Dev-Workflows' gate, past its budget.** A run takes nine to fourteen minutes while other projects' runs load the
+  machine, past the two-minute aim and the five-minute budget [the README](../README.md#dev-workflows-releases) sets.
+  The Modules part takes five to seven minutes of it, and the upgrade command's two cases most of that, about three to
+  four minutes and two and a half to three: they run the command about forty times against stand-in feeds, each run
+  restoring NuGet projects or installing npm folders. Actions, Commands and Build take about a minute each. The upgrade
+  command's cases are the ones to speed up first.
 
 ## Decisions open
 

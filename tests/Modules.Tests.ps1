@@ -655,8 +655,9 @@ $cases = [ordered]@{
         # The product released Core, Localization and Maps at 1.0.0, then Core at 1.2.0 and Localization at 1.2.1,
         # carrying Maps forward at 1.0.0, whose dependency on Localization reaches 1.0.0. On npm it released Charts and
         # Icons at 1.0.0, then Icons at 1.2.0, depending on Web, new at 1.2.1, carrying Charts forward at 1.0.0.
-        # Extras shares the product's prefix and isn't one of its packages. The old feed holds what was out before the
-        # release, and the extras feed holds Extras.
+        # Extras shares the product's prefix and isn't one of its packages, and Widgets, another project's package,
+        # depends on Localization 1.0.0. The old feed holds what was out before the release, and the extras feed holds
+        # Extras.
         $published = Join-Path $directory 'published'
         $old = Join-Path $directory 'old'
         $extras = Join-Path $directory 'extras'
@@ -668,6 +669,7 @@ $cases = [ordered]@{
         & $pack $published 'Product.Core' '1.2.0'
         & $pack $published 'Product.Localization' '1.2.1'
         & $pack $published 'Product.Extras' '1.0.0'
+        & $pack $published 'Other.Widgets' '1.0.0' 'Product.Localization 1.0.0'
         & $pack $extras 'Product.Extras' '1.0.0'
         & $packNpm $old '@product/charts' '1.0.0'
         & $packNpm $old '@product/icons' '1.0.0'
@@ -732,10 +734,11 @@ $cases = [ordered]@{
             # Central package management and lock files, from a file listing the release's packages. Localization has a
             # package version, which applies to it once transitive pinning, turned off, is on. Maps reads the .NET SDK's
             # version prefix, which stays, and App gives an item metadata of the version property's name, which stays
-            # too. A sample outside the solution references Core, another references it in a file it imports, and a
-            # tool manifest names Core.
+            # too. Localization's version property is read through a property function as well, so it stays. A sample
+            # outside the solution references Core, another references it in a file it imports, and a tool manifest
+            # names Core.
             $central = Join-Path $directory 'central'
-            & $consumer $central $published -Locked -Props 'central', '    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>', '    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>', '    <VersionPrefix>1.0.0</VersionPrefix>', '    <SampleVersion>1.0.0</SampleVersion>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageVersion Include="Product.Core" Version="$(SampleVersion)" />', '    <PackageVersion Include="Product.Maps" Version="$(VersionPrefix)" />', '    <PackageVersion Include="Product.Localization" Version="$(SampleVersion)" />', '    <PackageVersion Include="Product.Extras" Version="1.0.0" />', '  </ItemGroup>' -App '    <PackageReference Include="Product.Core" VersionOverride="$(SampleVersion)" />', '    <PackageReference Include="Product.Maps" />', '    <PackageReference Include="Product.Extras" />', '    <SampleNote Include="notes">', '      <SampleVersion>1.0.0</SampleVersion>', '    </SampleNote>'
+            & $consumer $central $published -Locked -Props 'central', '    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>', '    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>', '    <VersionPrefix>1.0.0</VersionPrefix>', '    <SampleVersion>1.0.0</SampleVersion>', '    <ToolVersion>1.0.0</ToolVersion>', '    <ToolMajor>$(ToolVersion.Split(''.'')[0])</ToolMajor>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageVersion Include="Product.Core" Version="$(SampleVersion)" />', '    <PackageVersion Include="Product.Maps" Version="$(VersionPrefix)" />', '    <PackageVersion Include="Product.Localization" Version="$(ToolVersion)" />', '    <PackageVersion Include="Product.Extras" Version="1.0.0" />', '  </ItemGroup>' -App '    <PackageReference Include="Product.Core" VersionOverride="$(SampleVersion)" />', '    <PackageReference Include="Product.Maps" />', '    <PackageReference Include="Product.Extras" />', '    <SampleNote Include="notes">', '      <SampleVersion>1.0.0</SampleVersion>', '    </SampleNote>'
             $sample = Join-Path $central 'samples' 'Sample' 'Sample.csproj'
             & $put $central 'samples/Sample/Sample.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>", '    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageReference Include="Product.Core" />', '  </ItemGroup>', '</Project>'
             & $restoreOf $sample
@@ -748,7 +751,7 @@ $cases = [ordered]@{
             $changes = & $changesOf @(Update-ProductRelease -Manifest $manifest -Path $central)
             if ($changes -cne 'Directory.Packages.props: sets Product.Core to 1.2.0; Directory.Packages.props: sets Product.Maps to 1.0.0; Directory.Packages.props: sets Product.Localization to 1.2.1; App.csproj: sets Product.Core to 1.2.0; Directory.Packages.props: removes the property SampleVersion, which nothing reads; Directory.Packages.props: turns on transitive pinning') { "with central package management, the command made the changes: $changes" }
             $props = & $textOf (Join-Path $central 'Directory.Packages.props')
-            if ($props -cne (@('<Project>', '  <PropertyGroup>', '    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>', '    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>', '    <VersionPrefix>1.0.0</VersionPrefix>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageVersion Include="Product.Core" Version="1.2.0" />', '    <PackageVersion Include="Product.Maps" Version="1.0.0" />', '    <PackageVersion Include="Product.Localization" Version="1.2.1" />', '    <PackageVersion Include="Product.Extras" Version="1.0.0" />', '  </ItemGroup>', '</Project>') -join "`n")) { "with central package management, Directory.Packages.props reads:`n$props" }
+            if ($props -cne (@('<Project>', '  <PropertyGroup>', '    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>', '    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>', '    <VersionPrefix>1.0.0</VersionPrefix>', '    <ToolVersion>1.0.0</ToolVersion>', '    <ToolMajor>$(ToolVersion.Split(''.'')[0])</ToolMajor>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageVersion Include="Product.Core" Version="1.2.0" />', '    <PackageVersion Include="Product.Maps" Version="1.0.0" />', '    <PackageVersion Include="Product.Localization" Version="1.2.1" />', '    <PackageVersion Include="Product.Extras" Version="1.0.0" />', '  </ItemGroup>', '</Project>') -join "`n")) { "with central package management, Directory.Packages.props reads:`n$props" }
             $project = & $textOf (Join-Path $central 'src/App/App.csproj') '  <ItemGroup>'
             if ($project -cne (@('    <PackageReference Include="Product.Core" VersionOverride="1.2.0" />', '    <PackageReference Include="Product.Maps" />', '    <PackageReference Include="Product.Extras" />', '    <SampleNote Include="notes">', '      <SampleVersion>1.0.0</SampleVersion>', '    </SampleNote>', '  </ItemGroup>', '</Project>') -join "`n")) { "with central package management, App.csproj reads:`n$project" }
             $locked = & $lockedOf (Join-Path $central 'src/App/App.csproj')
@@ -784,8 +787,16 @@ $cases = [ordered]@{
             [System.IO.File]::WriteAllText($plainApp, $pinned.Replace("  <ItemGroup>`n    <PackageReference Include=`"Product.Localization`" Version=`"1.2.1`" />`n  </ItemGroup>`n", ''))
             $toolFolder = Join-Path $plain 'src' 'Tool'
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Path $toolFolder -Solution (Join-Path $plain 'Consumer.slnx') }
-            if ($failed -cne "$plainApp is outside $toolFolder, and it reaches Product.Localization through another package at another version.") { "a project outside the consumer's folder, to pin in, was refused as: $failed" }
+            if ($failed -cne "$plainApp is outside $toolFolder, so the command can't pin Product.Localization, which it reaches through another package.") { "a project outside the consumer's folder, to pin in, was refused as: $failed" }
             [System.IO.File]::WriteAllText($plainApp, $pinned)
+
+            # Tool targets two frameworks, and references Localization in one and reaches it through Maps in the other,
+            # so it references Localization, and the framework that reaches it at 1.0.0 fails the command.
+            $toolText = [System.IO.File]::ReadAllText($tool)
+            & $put $plain 'src/Tool/Tool.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFrameworks>$framework;netstandard2.0</TargetFrameworks>", '    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>', '  </PropertyGroup>', '  <ItemGroup>', "    <PackageReference Include=`"Product.Localization`" Version=`"1.2.1`" Condition=`"'`$(TargetFramework)' == '$framework'`" />", "    <PackageReference Include=`"Product.Maps`" Version=`"1.0.0`" Condition=`"'`$(TargetFramework)' == 'netstandard2.0'`" />", '  </ItemGroup>', '</Project>'
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Path $plain }
+            if ($failed -cne "After restoring, $(Join-Path $plain 'src' 'Tool' 'obj' 'project.assets.json') resolves Product.Localization 1.0.0, where sample-org/product 1.2.1 gives 1.2.1.") { "a project referencing a package in one of its frameworks was refused as: $failed" }
+            [System.IO.File]::WriteAllText($tool, $toolText, [System.Text.UTF8Encoding]::new($true))
 
             # A candidate's feed: the consumer restores from a source that has only what was out before, named and mapped
             # in a configuration above its folder, Core by its exact id too, and from the extras feed, named by its
@@ -793,9 +804,10 @@ $cases = [ordered]@{
             # above it that names extras elsewhere, and the candidate's packages come from the feed.
             # The consumer keeps no lock file and takes warnings as errors, and App reaches Localization through Maps,
             # whose dependency on it the feed's Localization meets only by an approximate match. The solution lists a
-            # shared project and a legacy one, neither of which restores through NuGet, and a sample outside it reads a
-            # configuration of its own, adding the source of a package it takes. Its npm folder reaches Web only through
-            # Icons, and a folder without a lock file has peer dependencies and a dependency in two fields.
+            # shared project, which the restore graph leaves out and MSBuild can't read alone, and a legacy one, neither
+            # of which restores through NuGet, and a sample outside it reads a configuration of its own, adding the
+            # source of a package it takes. Its npm folder reaches Web only through Icons, and a folder without a lock
+            # file has peer dependencies and a dependency in two fields.
             $feed = Join-Path $directory 'feed'
             & $pack $feed 'Product.Core' '1.2.0'
             & $pack $feed 'Product.Localization' '1.2.1'
@@ -808,7 +820,7 @@ $cases = [ordered]@{
             $above = Join-Path $directory 'pretest'
             & $put $above 'NuGet.Config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', "    <add key=`"old`" value=`"$old`" />", '    <add key="extras" value="nowhere" />', '  </packageSources>', '  <packageSourceMapping>', '    <clear />', '    <packageSource key="old">', '      <package pattern="Product.*" />', '      <package pattern="product.core" />', '    </packageSource>', '  </packageSourceMapping>', '</configuration>'
             $pretest = Join-Path $above 'consumer'
-            $ownConfig = '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <add key="extras" value="../../extras" />', '  </packageSources>', '  <packageSourceMapping>', '    <packageSource key="extras">', '      <package pattern="Product.Extras" />', '    </packageSource>', '  </packageSourceMapping>', '  <packageSourceCredentials>', '    <extras>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </extras>', '  </packageSourceCredentials>', '</configuration>'
+            $ownConfig = '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <add key="extras" value="../../extras" />', '  </packageSources>', '  <packageSourceMapping>', '    <packageSource key="extras">', '      <package pattern="Product.Extras" />', '    </packageSource>', '  </packageSourceMapping>', '  <packageSourceCredentials>', '    <extras>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </extras>', '  </packageSourceCredentials>', '  <apikeys>', '    <add key="https://example.org/" value="sample" />', '  </apikeys>', '</configuration>'
             & $put $pretest 'nuget.config' $ownConfig
             & $consumer $pretest -Props 'central', '    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>', '    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>', '    <SampleVersion>1.0.0</SampleVersion>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageVersion Include="Product.Core" Version="$(SampleVersion)" />', '    <PackageVersion Include="Product.Maps" Version="$(SampleVersion)" />', '    <PackageVersion Include="Product.Extras" Version="1.0.0" />', '  </ItemGroup>' -App '    <PackageReference Include="Product.Core" VersionOverride="$(SampleVersion)" />', '    <PackageReference Include="Product.Maps" />', '    <PackageReference Include="Product.Extras" />'
             & $put $pretest 'Consumer.slnx' '<Solution>', '  <Project Path="src/App/App.csproj" />', '  <Project Path="shared/Shared.shproj" />', '  <Project Path="legacy/Legacy.csproj" />', '</Solution>'
@@ -848,6 +860,8 @@ $cases = [ordered]@{
             $mapping = @($config.configuration.packageSourceMapping.packageSource | ForEach-Object { "$($_.key): $(@($_.package | ForEach-Object pattern) -join ' ')" }) -join '; '
             if ($mapping -cne 'extras: Product.Extras; old: Product.*; dev-workflows-candidate: Product.Core Product.Localization Product.Maps') { "against a candidate's feed, the restore's mapping was $mapping" }
             if (-not $config.SelectSingleNode('/configuration/packageSourceCredentials/extras')) { "against a candidate's feed, the restore's configuration lost the extras feed's credentials" }
+            if ($config.SelectSingleNode('/configuration/apikeys')) { "against a candidate's feed, the restore's configuration kept the consumer's API keys" }
+            if (-not $IsWindows -and [System.IO.File]::GetUnixFileMode((Join-Path $pretest '.sandbox' 'upgrade' '1.2.1' $key 'nuget.config')) -ne ([System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite)) { "against a candidate's feed, the restore's configuration, which holds credentials, can be read by others" }
             $sampleConfig = [xml](Get-Content -LiteralPath (Join-Path $pretest '.sandbox' 'upgrade' '1.2.1' $key 'nuget-2.config') -Raw)
             $sources = @($sampleConfig.configuration.packageSources.add | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
             if ($sources -cne "tools=$toolsFeed, extras=$extras, old=$old, dev-workflows-candidate=$feed") { "against a candidate's feed, the sample's restore's sources were $sources" }
@@ -855,6 +869,48 @@ $cases = [ordered]@{
             if ($assets -cne 'Product.Core/1.2.0, Sample.Tools/1.0.0') { "against a candidate's feed, the sample's assets file resolves $assets" }
             if (-not (Test-Path -LiteralPath (Join-Path $pretest '.sandbox' 'packages' '1.2.1' $key 'product.core' '1.2.0'))) { "against a candidate's feed, the restore didn't use a package folder of its own" }
             if ((& $textOf (Join-Path $pretest 'nuget.config')) -cne ($ownConfig -join "`n")) { "against a candidate's feed, the command changed the consumer's own configuration" }
+
+            # A consumer without a mapping, whose solution's projects keep their builds under the solution's folder, one
+            # of them in a .proj file, and one taking Extras from a source MSBuild adds. A sample outside the solution,
+            # never restored, references Maps in a file it imports and keeps its build under an artifacts folder. Each
+            # reaches Localization through Maps, by an approximate match. Two other samples reach it only through
+            # Widgets: one keeps a lock file and no build, as a fresh clone does, and the other keeps its last restore's
+            # build and no lock file. A link in the consumer names its own folder.
+            $elsewhere = Join-Path $directory 'elsewhere'
+            $referencing = { param([string[]] $Line) @('<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>") + $Line + @('  <ItemGroup>', '    <PackageReference Include="Product.Maps" Version="1.0.0" />') }
+            & $put $elsewhere 'nuget.config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', "    <add key=`"product`" value=`"$published`" />", '  </packageSources>', '</configuration>'
+            & $put $elsewhere 'Consumer.slnx' '<Solution>', '  <Project Path="src/App/App.csproj" />', '  <Project Path="pack/Pack.proj" Type="C#" />', '</Solution>'
+            & $put $elsewhere 'Directory.Build.props' '<Project>', '  <PropertyGroup>', '    <BaseIntermediateOutputPath>$(SolutionDir)obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>', '  </PropertyGroup>', '</Project>'
+            & $put $elsewhere 'src/App/App.csproj' ((& $referencing "    <RestoreAdditionalProjectSources>$extras</RestoreAdditionalProjectSources>", '  </PropertyGroup>') + @('    <PackageReference Include="Product.Extras" Version="1.0.0" />', '  </ItemGroup>', '</Project>'))
+            & $put $elsewhere 'pack/Pack.proj' ((& $referencing '  </PropertyGroup>') + @('  </ItemGroup>', '</Project>'))
+            & $put $elsewhere 'samples/Sample/Directory.Build.props' '<Project>', '  <PropertyGroup>', '    <ArtifactsPath>$(MSBuildThisFileDirectory)out</ArtifactsPath>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageReference Include="Product.Maps" Version="1.0.0" />', '  </ItemGroup>', '</Project>'
+            & $put $elsewhere 'samples/Sample/Sample.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>", '  </PropertyGroup>', '</Project>'
+            foreach ($name in 'Locked', 'Restored') {
+                & $put $elsewhere "samples/$name/$name.csproj" (@('<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>") + @(if ($name -ceq 'Locked') { '    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>' }) + @('  </PropertyGroup>', '  <ItemGroup>', '    <PackageReference Include="Other.Widgets" Version="1.0.0" />', '  </ItemGroup>', '</Project>'))
+                & $restoreOf (Join-Path $elsewhere 'samples' $name "$name.csproj")
+            }
+            Remove-Item -LiteralPath (Join-Path $elsewhere 'samples' 'Locked' 'obj') -Recurse -Force
+            & $restoreOf (Join-Path $elsewhere 'Consumer.slnx')
+            $loop = Join-Path $elsewhere 'loop'
+            $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $loop -Target $elsewhere
+
+            try {
+                $changes = & $changesOf @(Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $elsewhere)
+            }
+            finally {
+                Remove-Item -LiteralPath $loop -Force
+            }
+
+            if ($changes -cne 'Pack.proj: pins Product.Localization at 1.2.1; Locked.csproj: pins Product.Localization at 1.2.1; Restored.csproj: pins Product.Localization at 1.2.1; Sample.csproj: pins Product.Localization at 1.2.1; App.csproj: pins Product.Localization at 1.2.1') { "against a candidate's feed, a consumer whose builds are elsewhere had the changes: $changes" }
+            $assetsAt = { param([string] $File) @((Get-Content -LiteralPath $File -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name | Sort-Object) -join ', ' }
+            foreach ($pair in @('obj/App', 'Product.Extras/1.0.0, Product.Localization/1.2.1, Product.Maps/1.0.0'), @('obj/Pack', 'Product.Localization/1.2.1, Product.Maps/1.0.0'), @('samples/Sample/out/obj/Sample', 'Product.Localization/1.2.1, Product.Maps/1.0.0'), @('samples/Locked/obj/Locked', 'Other.Widgets/1.0.0, Product.Localization/1.2.1'), @('samples/Restored/obj/Restored', 'Other.Widgets/1.0.0, Product.Localization/1.2.1')) {
+                $file = Join-Path $elsewhere $pair[0] 'project.assets.json'
+                $assets = if (Test-Path -LiteralPath $file) { & $assetsAt $file } else { 'nothing' }
+                if ($assets -cne $pair[1]) { "against a candidate's feed, $($pair[0]) resolves $assets" }
+            }
+            $config = [xml](Get-Content -LiteralPath (Join-Path $elsewhere '.sandbox' 'upgrade' '1.2.1' $key 'nuget.config') -Raw)
+            $mapped = @($config.configuration.packageSourceMapping.packageSource | Where-Object { @($_.package | ForEach-Object pattern) -ceq '*' } | ForEach-Object { $_.key.TrimEnd('/', '\') })
+            if ($mapped -cnotcontains 'product' -or $mapped -cnotcontains $extras) { "against a candidate's feed, a consumer without a mapping mapped every package to $($mapped -join ', ')" }
 
             # The candidate cut again under the same version, Core and Web changed in it: the restore and the install
             # take the files cut again.
@@ -873,12 +929,22 @@ $cases = [ordered]@{
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
             if ($failed -cne "After restoring, $(Join-Path $pretest 'src' 'App' 'obj' 'project.assets.json') resolves Product.Core 1.2.0, which isn't the feed's package; $(Join-Path $pretest 'samples' 'Sample' 'obj' 'project.assets.json') resolves Product.Core 1.2.0, which isn't the feed's package.") { "a package the feed doesn't hold, in the package folder, was refused as: $failed" }
             Remove-Item -LiteralPath (Split-Path -Parent (Split-Path -Parent $kept)) -Recurse -Force
-            $app = Join-Path $pretest 'src' 'App' 'App.csproj'
-            $appText = [System.IO.File]::ReadAllText($app)
-            [System.IO.File]::WriteAllText($app, $appText.Replace('    <PackageReference Include="Product.Extras" />', "    <PackageReference Include=`"Product.Extras`" />`n    <PackageReference Include=`"Product.Extras`" />"))
+            # Extras asks for a version its source doesn't hold, which NuGet matches approximately, warning only as it
+            # restores.
+            $pretestProps = Join-Path $pretest 'Directory.Packages.props'
+            $pretestPropsText = [System.IO.File]::ReadAllText($pretestProps)
+            [System.IO.File]::WriteAllText($pretestProps, $pretestPropsText.Replace('<PackageVersion Include="Product.Extras" Version="1.0.0" />', '<PackageVersion Include="Product.Extras" Version="0.9.0" />'))
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
-            if (-not ($failed.StartsWith('Restoring Consumer.slnx failed: ') -and $failed.Contains('NU1504'))) { "against a candidate's feed, a warning the consumer takes as an error was refused as: $failed" }
-            [System.IO.File]::WriteAllText($app, $appText)
+            if (-not ($failed.StartsWith('Restoring Consumer.slnx failed: ') -and $failed.Contains('NU1603'))) { "against a candidate's feed, a warning the consumer takes as an error was refused as: $failed" }
+            [System.IO.File]::WriteAllText($pretestProps, $pretestPropsText)
+
+            # A folder that takes Icons only as a peer, which npm installs at the version its lock file gives, and which
+            # the command leaves as it is, so the check after installing fails it.
+            & $put $pretest 'peer/package.json' '{', '  "name": "consumer-peer",', '  "peerDependencies": {', "    `"@product/icons`": `"$(& $fileSpec $old 'product-icons-1.0.0.tgz')`"", '  }', '}'
+            & $installOf (Join-Path $pretest 'peer')
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
+            if ($failed -cne "After restoring, $(Join-Path $pretest 'peer' 'package-lock.json') resolves @product/icons 1.0.0, where sample-org/product 1.2.1 gives 1.2.0.") { "a folder taking one of the product's packages only as a peer was refused as: $failed" }
+            Remove-Item -LiteralPath (Join-Path $pretest 'peer') -Recurse -Force
 
             # A version the restore can't take: none the source holds, and one the source holds only a later one of,
             # which NuGet resolves in its place.
@@ -888,7 +954,7 @@ $cases = [ordered]@{
             $between = Join-Path $directory 'between.json'
             & $put $directory 'between.json' '{ "packages": { "Product.Core": "1.1.0" } }'
             $failed = & $refused { Update-ProductRelease -Manifest $between -Path $central }
-            if ($failed -cne "After restoring, $(Join-Path $central 'src' 'App' 'packages.lock.json') resolves Product.Core 1.2.0, where $between gives 1.1.0; $(Join-Path $central 'samples' 'Imported' 'packages.lock.json') resolves Product.Core 1.2.0, where $between gives 1.1.0; $(Join-Path $central 'samples' 'Sample' 'packages.lock.json') resolves Product.Core 1.2.0, where $between gives 1.1.0.") { "a version the restore resolved past was refused as: $failed" }
+            if ($failed -cne "After restoring, $(Join-Path $central 'src' 'App' 'obj' 'project.assets.json') resolves Product.Core 1.2.0, where $between gives 1.1.0; $(Join-Path $central 'samples' 'Imported' 'obj' 'project.assets.json') resolves Product.Core 1.2.0, where $between gives 1.1.0; $(Join-Path $central 'samples' 'Sample' 'obj' 'project.assets.json') resolves Product.Core 1.2.0, where $between gives 1.1.0.") { "a version the restore resolved past was refused as: $failed" }
 
             # What's refused before anything changes.
             & $put $directory 'empty.json' '{ "packages": { } }'
@@ -911,11 +977,16 @@ $cases = [ordered]@{
             New-DigestFile -Directory $partial -Path (Join-Path $partial 'SHA256SUMS')
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $partial -Path $pretest }
             if ($failed -cne "The feed $partial holds Product.Extras 1.0.0, which its release manifest doesn't list; holds Product.Localization 1.2.0, where its release manifest lists 1.2.1; lacks Product.Maps 1.0.0, which its release manifest lists.") { "a feed that doesn't hold its release manifest's packages was refused as: $failed" }
-            $appConfig = Join-Path $pretest 'src' 'App' 'nuget.config'
-            & $put $pretest 'src/App/nuget.config' '<configuration />'
+            # The sample, which reads a configuration of its own, listed in the solution too. NuGet names a configuration
+            # file as it finds it, by the name it looks for where names are read in any case.
+            $configNamed = { param([string] $Folder, [string] $Name) Join-Path $Folder $(if ($IsWindows -or $IsMacOS) { 'NuGet.Config' } else { $Name }) }
+            $slnx = Join-Path $pretest 'Consumer.slnx'
+            $slnxText = [System.IO.File]::ReadAllText($slnx)
+            [System.IO.File]::WriteAllText($slnx, $slnxText.Replace('</Solution>', "  <Project Path=`"samples/Sample/Sample.csproj`" />`n</Solution>"))
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
-            if ($failed -cne "$(Join-Path $pretest 'src' 'App' 'App.csproj') reads the NuGet configuration files $appConfig, $(Join-Path $pretest 'nuget.config'), $(Join-Path $above 'NuGet.Config'), where its solution's folder reads $(Join-Path $pretest 'nuget.config'), $(Join-Path $above 'NuGet.Config'), and a pre-test restores the solution with one configuration.") { "a project of the solution reading a configuration of its own was refused as: $failed" }
-            Remove-Item -LiteralPath $appConfig
+            $shared = "$(& $configNamed $pretest 'nuget.config'), $(& $configNamed $above 'NuGet.Config')"
+            if (-not ($failed.StartsWith("$(Join-Path $pretest 'src' 'App' 'App.csproj') reads the NuGet configuration files $shared") -and $failed.Contains(", where $pretestSample reads $(& $configNamed (Join-Path $pretest 'samples') 'nuget.config'), $shared") -and $failed.EndsWith(", and a pre-test restores $slnx with one configuration."))) { "projects of the solution reading configurations of their own were refused as: $failed" }
+            [System.IO.File]::WriteAllText($slnx, $slnxText)
             & $pack (Join-Path $feed 'more') 'Product.Core' '1.2.0'
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
             if ($failed -cne "The feed $feed doesn't match its digests: more/Product.Core.1.2.0.nupkg isn't in SHA256SUMS.") { "a package in a subfolder of the feed was refused as: $failed" }
@@ -943,7 +1014,17 @@ $cases = [ordered]@{
             & $put $yarn 'yarn.lock' '# yarn lockfile v1'
             & $put $yarn 'packages/member/package.json' '{ "name": "member", "dependencies": { "@product/icons": "1.0.0" } }'
             $failed = & $refused { Update-ProductRelease -Manifest $manifest -Path $yarn }
-            if ($failed -cne "$yarn keeps yarn.lock, and the upgrade command installs with npm alone.") { "a member of a workspace that installs with yarn was refused as: $failed" }
+            if ($failed -cne "$(Join-Path $yarn 'packages' 'member' 'package.json') depends on @product/icons, which $(Join-Path $yarn 'yarn.lock') installs, and the upgrade command installs with npm alone.") { "a member of a workspace that installs with yarn was refused as: $failed" }
+            $pnpm = Join-Path $directory 'pnpm'
+            & $put $pnpm 'package.json' '{ "name": "consumer-pnpm", "dependencies": { "@product/charts": "1.0.0" } }'
+            & $put $pnpm 'pnpm-lock.yaml' "lockfileVersion: '9.0'"
+            $failed = & $refused { Update-ProductRelease -Manifest $manifest -Path $pnpm }
+            if ($failed -cne "$(Join-Path $pnpm 'package.json') depends on @product/charts, which $(Join-Path $pnpm 'pnpm-lock.yaml') installs, and the upgrade command installs with npm alone.") { "a folder that installs with pnpm was refused as: $failed" }
+            $bun = Join-Path $directory 'bun'
+            & $put $bun 'package.json' '{ "name": "consumer-bun", "dependencies": { "sample-ui": "1.0.0" } }'
+            & $put $bun 'bun.lock' '{', '  "packages": {', '    "@product/charts": ["@product/charts@1.0.0", "", {}, "sha512-sample"],', '    "@product/charts-extra": ["@product/charts-extra@1.0.0", "", {}, "sha512-sample"],', '    "sample-ui": ["sample-ui@1.0.0", "", { "dependencies": { "@product/charts": "1.0.0" } }, "sha512-sample"]', '  }', '}'
+            $failed = & $refused { Update-ProductRelease -Manifest $manifest -Path $bun }
+            if ($failed -cne "$(Join-Path $bun 'bun.lock') installs @product/charts, and the upgrade command installs with npm alone.") { "a folder that installs one of the product's packages through another with bun was refused as: $failed" }
             & $put $central 'Other.slnx' '<Solution />'
             $failed = & $refused { Update-ProductRelease -Manifest $manifest -Path $central }
             if ($failed -cne "$central holds more than one solution: Consumer.slnx, Other.slnx. Name the one to restore with -Solution.") { "two solutions were refused as: $failed" }
@@ -984,12 +1065,344 @@ $cases = [ordered]@{
             $splitApp = Join-Path $split 'src' 'App' 'App.csproj'
             [System.IO.File]::WriteAllText($splitApp, [System.IO.File]::ReadAllText($splitApp).Replace("  </PropertyGroup>`n", "    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>`n  </PropertyGroup>`n"))
             $failed = & $refused { Update-ProductRelease -Manifest $manifest -Path $split }
-            if ($failed -cne "Transitive pinning stays off for $splitApp after $splitProps turns it on, so the command can't pin Product.Localization for it.") { "a project keeping transitive pinning off was refused as: $failed" }
+            if ($failed -cne "Transitive pinning stays off for $splitApp, though $splitProps turns it on, so the command can't pin Product.Localization for it.") { "a project keeping transitive pinning off was refused as: $failed" }
         }
         finally {
             foreach ($name in $saved.Keys) { if ($null -eq $saved[$name]) { Remove-Item -Path "Env:\$name" -ErrorAction SilentlyContinue } else { Set-Item -Path "Env:\$name" -Value $saved[$name] } }
             Remove-Item -Path Function:\gh
             Remove-Variable -Scope Global -Name UpgradeRelease
+        }
+    }
+
+    'the upgrade command restores every project and npm folder that resolves the product, refuses one of its packages taken as an MSBuild SDK, and gives a pre-test the configuration of the sources it reads, its owner''s alone' = {
+        $directory = Join-Path $scratch 'upgrade-reach'
+        $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
+        # Writes a NuGet package holding its nuspec alone, depending on each package given as its id and its range.
+        $pack = {
+            param([string] $Folder, [string] $Id, [string] $Version, [string[]] $Dependency = @())
+
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+            $group = if ($Dependency) { '<dependencies><group>' + (($Dependency | ForEach-Object { $name, $range = $_ -split ' '; "<dependency id=`"$name`" version=`"$range`" />" }) -join '') + '</group></dependencies>' } else { '' }
+            $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $Folder "$Id.$Version.nupkg"), 'Create')
+
+            try {
+                $writer = [System.IO.StreamWriter]::new($archive.CreateEntry("$Id.nuspec").Open())
+                $writer.Write('<?xml version="1.0" encoding="utf-8"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>' + $Id + '</id><version>' + $Version + '</version><authors>sample</authors><description>sample</description>' + $group + '</metadata></package>')
+                $writer.Dispose()
+            }
+            finally {
+                $archive.Dispose()
+            }
+        }
+        # Writes an npm package holding its package.json alone.
+        $packNpm = {
+            param([string] $Folder, [string] $Id, [string] $Version)
+
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+            $tar = [System.Formats.Tar.TarWriter]::new([System.IO.Compression.GZipStream]::new([System.IO.File]::Create((Join-Path $Folder "$($Id.TrimStart('@') -replace '/', '-')-$Version.tgz")), [System.IO.Compression.CompressionMode]::Compress))
+
+            try {
+                $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, 'package/package.json')
+                $entry.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes((@{ name = $Id; version = $Version } | ConvertTo-Json -Compress)))
+                $tar.WriteEntry($entry)
+            }
+            finally {
+                $tar.Dispose()
+            }
+        }
+        # Writes a file under a folder, its lines ended by LF.
+        $put = { param([string] $Folder, [string] $Name, [string[]] $Line) $path = Join-Path $Folder $Name; $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path); [System.IO.File]::WriteAllText($path, ($Line -join "`n") + "`n") }
+        $restoreOf = { param([string] $Target) $output = dotnet restore $Target -nodeReuse:false 2>&1; if ($LASTEXITCODE -ne 0) { throw "$Target didn't restore: $($output -join "`n")" } }
+        $project = { param([string[]] $Property, [string[]] $Item) @('<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>") + $Property + @('  </PropertyGroup>', '  <ItemGroup>') + $Item + @('  </ItemGroup>', '</Project>') }
+        $sourcesOf = { param([string] $Folder) '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', "    <add key=`"published`" value=`"$Folder`" />", '  </packageSources>', '</configuration>' }
+        $changesOf = { param([object[]] $Changes) @($Changes | ForEach-Object { "$(Split-Path -Leaf $_.File): $($_.Change)" }) -join '; ' }
+        $assetsOf = { param([string] $Folder) $file = Join-Path $Folder 'project.assets.json'; if (Test-Path -LiteralPath $file) { @((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).libraries.PSObject.Properties | ForEach-Object Name | Sort-Object) -join ', ' } else { 'nothing' } }
+        $refused = { param([scriptblock] $Run) try { $null = & $Run; 'nothing' } catch { $_.Exception.Message } }
+        $saved = @{ NUGET_PACKAGES = $env:NUGET_PACKAGES; npm_config_cache = $env:npm_config_cache; npm_config_offline = $env:npm_config_offline; npm_config_update_notifier = $env:npm_config_update_notifier; UPGRADE_FALLBACK = $env:UPGRADE_FALLBACK }
+        $env:NUGET_PACKAGES = Join-Path $directory 'packages'
+        $env:npm_config_cache = Join-Path $directory 'npm-cache'
+        $env:npm_config_offline = 'true'
+        $env:npm_config_update_notifier = 'false'
+        $env:UPGRADE_FALLBACK = 'fallback'
+
+        try {
+            # The product released Core at 1.2.0 and Localization at 1.2.1, which Widgets, another project's package,
+            # reaches at 1.0.0. The candidate's feed holds the release, and Charts on npm.
+            $published = Join-Path $directory 'published'
+            & $pack $published 'Product.Core' '1.0.0'
+            & $pack $published 'Product.Core' '1.2.0'
+            & $pack $published 'Product.Localization' '1.0.0'
+            & $pack $published 'Product.Localization' '1.2.1'
+            & $pack $published 'Other.Widgets' '1.0.0' 'Product.Localization 1.0.0'
+            $tools = Join-Path $directory 'tools'
+            & $pack $tools 'Sample.Tools' '1.0.0'
+            $extra = Join-Path $directory 'extra'
+            & $pack $extra 'Sample.Extra' '1.0.0'
+            $old = Join-Path $directory 'old'
+            & $packNpm $old '@product/charts' '1.0.0'
+            $feed = Join-Path $directory 'feed'
+            & $pack $feed 'Product.Core' '1.2.0'
+            & $pack $feed 'Product.Localization' '1.2.1'
+            & $packNpm $feed '@product/charts' '1.2.0'
+            $releasePackages = [ordered]@{ '@product/charts' = '1.2.0'; 'Product.Core' = '1.2.0'; 'Product.Localization' = '1.2.1' }
+            $fingerprints = [ordered]@{}
+            foreach ($id in $releasePackages.Keys) { $fingerprints[$id] = "sha256:$('a' * 64)" }
+            & $put $feed 'release-manifest.json' ([ordered]@{ manifest = 1; repository = 'sample-org/product'; version = '1.2.1'; packages = $releasePackages; fingerprints = [ordered]@{ algorithm = 1; packages = $fingerprints } } | ConvertTo-Json -Depth 5)
+            New-DigestFile -Directory $feed -Path (Join-Path $feed 'SHA256SUMS')
+            $key = (Get-FileHash -LiteralPath (Join-Path $feed 'SHA256SUMS') -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant()
+            $manifest = Join-Path $directory 'release-manifest.json'
+            & $put $directory 'release-manifest.json' '{ "packages": { "Product.Core": "1.2.0", "Product.Localization": "1.2.1" } }'
+
+            # A consumer whose configuration clears the sources and the mapping the one above it gives, names a source
+            # by a key a name encodes, maps no package to another, disables a third, gives client certificates and
+            # credentials for each, and gives a fallback folder through an environment variable and a repository path,
+            # each relative to its folder. A response file takes warnings as errors. Outside its solution: a sample that
+            # reads a configuration of its own and references App; a .proj that references a library beside the
+            # consumer, never restored, and a project with a lock file and no assets file, and gives its reference in
+            # single quotes; a project never restored that reaches Localization through Widgets; a test's fixture
+            # MSBuild can't read; and two projects sharing a folder, one keeping its lock file at a path of its own and
+            # its build elsewhere. An npm folder installs through npm-shrinkwrap.json, and another keeps a lock file
+            # naming none of the product's packages.
+            $above = Join-Path $directory 'above'
+            & $put $above 'NuGet.Config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', "    <add key=`"cleared`" value=`"$published`" />", '  </packageSources>', '  <packageSourceMapping>', '    <packageSource key="cleared">', '      <package pattern="Product.*" />', '    </packageSource>', '  </packageSourceMapping>', '  <packageSourceCredentials>', '    <cleared>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </cleared>', '  </packageSourceCredentials>', '</configuration>'
+            $consumer = Join-Path $above 'consumer'
+            $nowhere = Join-Path $directory 'nowhere'
+            & $put $consumer 'nuget.config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', "    <add key=`"published`" value=`"$published`" />", "    <add key=`"sample tools`" value=`"$tools`" />", "    <add key=`"unmapped`" value=`"$old`" />", "    <add key=`"disabled`" value=`"$nowhere`" />", '  </packageSources>', '  <disabledPackageSources>', '    <clear />', '    <add key="disabled" value="false" />', '  </disabledPackageSources>', '  <packageSourceMapping>', '    <clear />', '    <packageSource key="published">', '      <package pattern="*" />', '    </packageSource>', '    <packageSource key="sample tools">', '      <package pattern="Sample.Tools" />', '    </packageSource>', '  </packageSourceMapping>', '  <packageSourceCredentials>', '    <sample_x0020_tools>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </sample_x0020_tools>', '    <unmapped>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </unmapped>', '    <disabled>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </disabled>', '  </packageSourceCredentials>', '  <clientCertificates>', '    <fileCert packageSource="published" path="certificates/published.pfx" clearTextPassword="sample" />', '    <fileCert packageSource="sample tools" path="certificates/tools.pfx" clearTextPassword="sample" />', '    <fileCert packageSource="unmapped" path="certificates/unmapped.pfx" clearTextPassword="sample" />', '    <fileCert packageSource="disabled" path="certificates/disabled.pfx" clearTextPassword="sample" />', '  </clientCertificates>', '  <fallbackPackageFolders>', '    <clear />', '    <add key="fallback" value="%UPGRADE_FALLBACK%" />', '  </fallbackPackageFolders>', '  <config>', '    <clear />', '    <add key="repositoryPath" value="repository" />', '  </config>', '</configuration>'
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $consumer 'fallback')
+            # NuGet loads each client certificate's file as it reads the configuration.
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $consumer 'certificates')
+            $signer = [System.Security.Cryptography.RSA]::Create(2048)
+            $certificate = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=sample', $signer, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1).CreateSelfSigned([datetimeoffset]::UtcNow.AddDays(-1), [datetimeoffset]::UtcNow.AddDays(1))
+            foreach ($name in 'published', 'tools', 'unmapped', 'disabled') { [System.IO.File]::WriteAllBytes((Join-Path $consumer 'certificates' "$name.pfx"), $certificate.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, 'sample')) }
+            $certificate.Dispose()
+            $signer.Dispose()
+            & $put $consumer 'Directory.Build.rsp' '-warnaserror'
+            & $put $consumer 'Consumer.slnx' '<Solution>', '  <Project Path="src/App/App.csproj" />', '</Solution>'
+            & $put $consumer 'src/App/App.csproj' (& $project -Item '    <PackageReference Include="Product.Core" Version="1.0.0" />', '    <PackageReference Include="Sample.Tools" Version="1.0.0" />')
+            & $restoreOf (Join-Path $consumer 'Consumer.slnx')
+            & $put $consumer 'samples/nuget.config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', "    <add key=`"extra`" value=`"$extra`" />", '  </packageSources>', '  <disabledPackageSources>', '    <add key="DISABLED" value="true" />', '  </disabledPackageSources>', '  <packageSourceMapping>', '    <packageSource key="extra">', '      <package pattern="Sample.Extra" />', '    </packageSource>', '  </packageSourceMapping>', '</configuration>'
+            # Sample's own configuration gives audit sources: one with credentials, one sharing an unmapped package
+            # source's key, and one it disables. It disables a key in another case, and gives credentials and a client
+            # certificate under keys in another case, which NuGet reads for no source.
+            $credential = { param([string] $Name) "    <$Name>", '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', "    </$Name>" }
+            & $put $consumer 'samples/Sample/nuget.config' (@('<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <auditSources>', '    <clear />', '    <add key="audit" value="audit" />', '    <add key="unmapped" value="audit" />', '    <add key="retired" value="retired" />', '  </auditSources>', '  <disabledPackageSources>', '    <add key="retired" value="true" />', '    <add key="AUDIT" value="true" />', '  </disabledPackageSources>', '  <packageSourceCredentials>') + (& $credential 'audit') + (& $credential 'retired') + (& $credential 'Sample_x0020_Tools') + @('  </packageSourceCredentials>', '  <clientCertificates>', '    <fileCert packageSource="EXTRA" path="../../certificates/tools.pfx" clearTextPassword="sample" />', '  </clientCertificates>', '</configuration>'))
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $consumer 'samples' 'Sample' 'audit')
+            $sample = Join-Path $consumer 'samples' 'Sample' 'Sample.csproj'
+            # Sample turns NuGet Audit off, which its configuration can't tell.
+            & $put $consumer 'samples/Sample/Sample.csproj' (& $project -Property '    <NuGetAudit>false</NuGetAudit>' -Item '    <ProjectReference Include="../../src/App/App.csproj" />', '    <PackageReference Include="Sample.Extra" Version="1.0.0" />')
+            & $restoreOf $sample
+            & $put $above 'shared/Lib/Lib.csproj' (& $project)
+            $util = Join-Path $consumer 'samples' 'Util'
+            & $put $util 'Util.csproj' (& $project -Property '    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>' -Item '    <PackageReference Include="Sample.Tools" Version="1.*" />')
+            & $restoreOf (Join-Path $util 'Util.csproj')
+            Remove-Item -LiteralPath (Join-Path $util 'obj') -Recurse -Force
+            # Util keeps its lock file under its project's name, which NuGet reads for it.
+            Move-Item -LiteralPath (Join-Path $util 'packages.lock.json') -Destination (Join-Path $util 'packages.Util.lock.json')
+            # A later Sample.Tools, which Util's lock file doesn't pin.
+            & $pack $tools 'Sample.Tools' '1.1.0'
+            $utilLock = [System.IO.File]::ReadAllText((Join-Path $util 'packages.Util.lock.json'))
+            $pack = Join-Path $consumer 'samples' 'Pack' 'Pack.proj'
+            & $put $consumer 'samples/Pack/Pack.proj' (& $project -Item '    <ProjectReference Include="../../../shared/Lib/Lib.csproj" />', '    <ProjectReference Include="../Util/Util.csproj" />', "    <PackageReference Include='Product.Core' Version='1.0.0' />")
+            $widgets = Join-Path $consumer 'samples' 'Widgets' 'Widgets.csproj'
+            & $put $consumer 'samples/Widgets/Widgets.csproj' (& $project -Item '    <PackageReference Include="Other.Widgets" Version="1.0.0" />')
+            & $put $consumer 'samples/Widgets/nuget.config' (@('<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <auditSources>', '    <clear />', '    <add key="gone" value="gone" />', '  </auditSources>', '  <disabledPackageSources>', '    <add key="gone" value="true" />', '  </disabledPackageSources>', '  <packageSourceCredentials>') + (& $credential 'gone') + @('  </packageSourceCredentials>', '</configuration>'))
+            $broken = Join-Path $consumer 'samples' 'Broken' 'Broken.csproj'
+            & $put $consumer 'samples/Broken/Broken.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <Import Project="$(FixtureRoot)missing.props" />', '</Project>'
+            $pair = Join-Path $consumer 'samples' 'Pair'
+            & $put $pair 'Directory.Build.props' '<Project>', '  <PropertyGroup>', '    <BaseIntermediateOutputPath>obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>', '  </PropertyGroup>', '</Project>'
+            & $put $pair 'One.csproj' (& $project -Property '    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>', '    <NuGetLockFilePath>$(MSBuildProjectDirectory)/packages.One.lock.json</NuGetLockFilePath>' -Item '    <PackageReference Include="Other.Widgets" Version="1.0.0" />')
+            & $put $pair 'Two.csproj' (& $project -Property '    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>' -Item '    <PackageReference Include="Sample.Tools" Version="1.0.0" />')
+            & $restoreOf (Join-Path $pair 'One.csproj')
+            & $restoreOf (Join-Path $pair 'Two.csproj')
+            Remove-Item -LiteralPath (Join-Path $pair 'obj') -Recurse -Force
+            # Two references nothing since its lock file was written, which a locked restore refuses.
+            & $put $pair 'Two.csproj' (& $project -Property '    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>')
+            $twoLock = [System.IO.File]::ReadAllText((Join-Path $pair 'packages.lock.json'))
+            $web = Join-Path $consumer 'web'
+            & $put $web 'package.json' '{', '  "name": "consumer-web",', '  "private": true,', '  "dependencies": {', "    `"@product/charts`": `"file:$((Join-Path $old 'product-charts-1.0.0.tgz') -replace '\\', '/')`"", '  }', '}'
+            Push-Location -LiteralPath $web
+            try { $output = npm install --no-audit --no-fund 2>&1 } finally { Pop-Location }
+            if ($LASTEXITCODE -ne 0) { throw "$web didn't install: $($output -join "`n")" }
+            Move-Item -LiteralPath (Join-Path $web 'package-lock.json') -Destination (Join-Path $web 'npm-shrinkwrap.json')
+            & $put $consumer 'tool/package.json' '{', '  "name": "consumer-tool",', '  "private": true,', '  "dependencies": {', '    "sample-left": "1.0.0"', '  }', '}'
+            & $put $consumer 'tool/package-lock.json' '{', '  "name": "consumer-tool",', '  "lockfileVersion": 3,', '  "requires": true,', '  "packages": {', '    "": {', '      "name": "consumer-tool",', '      "dependencies": {', '        "sample-left": "1.0.0"', '      }', '    },', '    "node_modules/sample-left": {', '      "version": "1.0.0",', '      "resolved": "https://registry.npmjs.org/sample-left/-/sample-left-1.0.0.tgz",', "      `"integrity`": `"sha512-$('A' * 86)==`"", '    }', '  }', '}'
+            # A file already where the pre-test writes its configuration, which others can read.
+            $configPath = Join-Path $consumer '.sandbox' 'upgrade' '1.2.1' $key 'nuget.config'
+            & $put (Split-Path -Parent $configPath) 'nuget.config' '<configuration />'
+            if ($IsWindows) {
+                $access = Get-Acl -LiteralPath $configPath
+                $access.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new([System.Security.Principal.SecurityIdentifier]::new('S-1-1-0'), 'Read', 'Allow'))
+                Set-Acl -LiteralPath $configPath -AclObject $access
+            }
+            else {
+                [System.IO.File]::SetUnixFileMode($configPath, [System.IO.UnixFileMode]'UserRead, UserWrite, GroupRead, OtherRead')
+            }
+            $changes = try { & $changesOf @(Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $consumer) } catch { "it failed: $($_.Exception.Message)" }
+            $charts = "file:$((Join-Path $consumer '.sandbox' 'upgrade' '1.2.1' $key 'npm' 'product-charts-1.2.0.tgz') -replace '\\', '/')"
+            if ($changes -cne "Broken.csproj: isn't read: MSBuild can't read its restore graph, and its text, its lock file and its assets file name none of the product's packages; Pack.proj: sets Product.Core to 1.2.0; App.csproj: sets Product.Core to 1.2.0; package.json: sets @product/charts to $charts; One.csproj: pins Product.Localization at 1.2.1; Widgets.csproj: pins Product.Localization at 1.2.1") { "against a candidate's feed, the command made the changes: $changes" }
+            foreach ($resolved in @('src/App/obj', 'Product.Core/1.2.0, Sample.Tools/1.0.0'), @('samples/Sample/obj', 'App/1.0.0, Product.Core/1.2.0, Sample.Extra/1.0.0, Sample.Tools/1.0.0'), @('samples/Pack/obj', 'Lib/1.0.0, Product.Core/1.2.0, Sample.Tools/1.1.0, Util/1.0.0'), @('../shared/Lib/obj', ''), @('samples/Util/obj', 'Sample.Tools/1.0.0'), @('samples/Pair/obj/Two', ''), @('samples/Widgets/obj', 'Other.Widgets/1.0.0, Product.Localization/1.2.1'), @('samples/Pair/obj/One', 'Other.Widgets/1.0.0, Product.Localization/1.2.1')) {
+                $assets = & $assetsOf (Join-Path $consumer $resolved[0])
+                if ($assets -cne $resolved[1]) { "against a candidate's feed, $($resolved[0]) resolves $assets" }
+            }
+            if ([System.IO.File]::ReadAllText((Join-Path $consumer 'samples' 'Pack' 'Pack.proj')) -notmatch "<PackageReference Include='Product.Core' Version='1.2.0' />") { "against a candidate's feed, the command set a version in single quotes as: $([System.IO.File]::ReadAllText((Join-Path $consumer 'samples' 'Pack' 'Pack.proj')))" }
+            $appConfig = @((Get-Content -LiteralPath (Join-Path $consumer 'src' 'App' 'obj' 'project.assets.json') -Raw | ConvertFrom-Json).project.restore.configFilePaths) -join ', '
+            if ($appConfig -cne $configPath) { "against a candidate's feed, App restored last with the configuration $appConfig" }
+            if ([System.IO.File]::ReadAllText((Join-Path $util 'packages.Util.lock.json')) -cne $utilLock -or [System.IO.File]::ReadAllText((Join-Path $pair 'packages.lock.json')) -cne $twoLock) { "against a candidate's feed, the command changed the lock file of a project it restored to read what it resolves" }
+            $lockFile = Join-Path $consumer 'samples' 'Pair' 'packages.One.lock.json'
+            $locked = @((Get-Content -LiteralPath $lockFile -Raw | ConvertFrom-Json).dependencies.PSObject.Properties | ForEach-Object { $_.Value.PSObject.Properties } | ForEach-Object { "$($_.Name)=$($_.Value.resolved)" } | Sort-Object -Unique) -join ', '
+            if ($locked -cne 'Other.Widgets=1.0.0, Product.Localization=1.2.1') { "against a candidate's feed, the lock file at a project's own path resolves $locked" }
+            $shrinkwrap = Get-Content -LiteralPath (Join-Path $web 'npm-shrinkwrap.json') -Raw | ConvertFrom-Json -AsHashtable
+            if ("$($shrinkwrap['packages']['node_modules/@product/charts']['version'])" -cne '1.2.0' -or (Test-Path -LiteralPath (Join-Path $web 'package-lock.json'))) { "against a candidate's feed, npm-shrinkwrap.json installs Charts at $($shrinkwrap['packages']['node_modules/@product/charts']['version'])" }
+            if (Test-Path -LiteralPath (Join-Path $consumer 'tool' 'node_modules')) { "against a candidate's feed, the command installed an npm folder that names none of the product's packages" }
+            $config = [xml](Get-Content -LiteralPath $configPath -Raw)
+            $read = [ordered]@{
+                'sources' = @($config.configuration.packageSources.add | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
+                # A source the .NET SDK adds on the machine, named by its location, is left out.
+                'mapping' = @($config.configuration.packageSourceMapping.packageSource | Where-Object { -not [System.IO.Path]::IsPathRooted($_.key) } | ForEach-Object { "$($_.key): $(@($_.package | ForEach-Object pattern) -join ' ')" }) -join '; '
+                'disabled sources' = @($config.SelectNodes('/configuration/disabledPackageSources/add') | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
+                'credentials' = @($config.configuration.packageSourceCredentials.ChildNodes | ForEach-Object LocalName) -join ', '
+                'client certificates' = @($config.configuration.clientCertificates.ChildNodes | ForEach-Object { "$($_.GetAttribute('packageSource'))=$($_.GetAttribute('path'))" }) -join ', '
+                'fallback folders' = @($config.configuration.fallbackPackageFolders.add | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
+                'settings' = @($config.configuration.config.add | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
+            }
+            $expected = [ordered]@{
+                'sources' = "published=$published, sample tools=$tools, unmapped=$old, dev-workflows-candidate=$feed"
+                'mapping' = 'published: *; sample tools: Sample.Tools; dev-workflows-candidate: Product.Core Product.Localization'
+                'disabled sources' = ''
+                # NuGet Audit reads every enabled source where the configuration gives no audit source.
+                'credentials' = 'sample_x0020_tools, unmapped'
+                'client certificates' = "published=$(Join-Path $consumer 'certificates' 'published.pfx'), sample tools=$(Join-Path $consumer 'certificates' 'tools.pfx'), unmapped=$(Join-Path $consumer 'certificates' 'unmapped.pfx')"
+                'fallback folders' = "fallback=$(Join-Path $consumer 'fallback')"
+                'settings' = "repositoryPath=$(Join-Path $consumer 'repository')"
+            }
+            foreach ($name in $expected.Keys) {
+                if ($read[$name] -cne $expected[$name]) { "against a candidate's feed, the restore's configuration gave the $name $($read[$name])" }
+            }
+            # Sample's configuration enables two audit sources, so NuGet Audit reads them alone, and the source the
+            # mapping doesn't name goes, though an audit source shares its key; Widgets' disables its only one, so NuGet
+            # Audit reads every enabled package source.
+            $audit = Join-Path $consumer 'samples' 'Sample' 'audit'
+            foreach ($restored in @('Sample', "sources extra, published, sample tools, dev-workflows-candidate; audit sources audit=$audit, unmapped=$audit; credentials audit, sample_x0020_tools, unmapped; client certificates published, sample tools, unmapped"), @('Widgets', 'sources extra, published, sample tools, unmapped, dev-workflows-candidate; audit sources ; credentials sample_x0020_tools, unmapped; client certificates published, sample tools, unmapped')) {
+                $ownPath = @((Get-Content -LiteralPath (Join-Path $consumer 'samples' $restored[0] 'obj' 'project.assets.json') -Raw | ConvertFrom-Json).project.restore.configFilePaths)[0]
+                $own = [xml](Get-Content -LiteralPath $ownPath -Raw)
+                $ownRead = "sources $(@($own.SelectNodes('/configuration/packageSources/add') | ForEach-Object { $_.GetAttribute('key') }) -join ', '); audit sources $(@($own.SelectNodes('/configuration/auditSources/add') | ForEach-Object { "$($_.GetAttribute('key'))=$($_.GetAttribute('value'))" }) -join ', '); credentials $(@($own.SelectNodes('/configuration/packageSourceCredentials/*') | ForEach-Object LocalName) -join ', '); client certificates $(@($own.SelectNodes('/configuration/clientCertificates/*') | ForEach-Object { $_.GetAttribute('packageSource') }) -join ', ')"
+                if ($ownPath -ceq $configPath -or $own.SelectNodes('/configuration/disabledPackageSources').Count -ne 0 -or $ownRead -cne $restored[1]) { "against a candidate's feed, $($restored[0])'s configuration at $ownPath gave the $ownRead" }
+            }
+            if ($IsWindows) {
+                $access = Get-Acl -LiteralPath $configPath
+                $rules = @($access.Access | ForEach-Object { "$($_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier])) $($_.FileSystemRights) $($_.AccessControlType) $($_.IsInherited)" }) -join ', '
+                if (-not $access.AreAccessRulesProtected -or $rules -cne "$([System.Security.Principal.WindowsIdentity]::GetCurrent().User) FullControl Allow False") { "against a candidate's feed, the restore's configuration, which holds credentials, has the access list $rules, inherited $(-not $access.AreAccessRulesProtected)" }
+            }
+            elseif ([System.IO.File]::GetUnixFileMode($configPath) -ne ([System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite)) { "against a candidate's feed, the restore's configuration, which holds credentials, has the mode $([System.IO.File]::GetUnixFileMode($configPath))" }
+
+            # A project one of the consumer's projects reaches that resolves one of the product's packages, and that no
+            # restore of a pre-test writes the assets file of: outside the consumer's folder, with no assets file,
+            # before and after it has a lock file, and with an assets file an earlier build left; and where the solution
+            # reaches that one, one in a folder the search skips.
+            $lib = Join-Path $above 'shared' 'Lib' 'Lib.csproj'
+            & $put (Split-Path -Parent $lib) 'Lib.csproj' (& $project -Item '    <PackageReference Include="Product.Core" Version="1.0.0" />')
+            Remove-Item -LiteralPath (Join-Path $above 'shared' 'Lib' 'obj') -Recurse -Force
+            $unwritten = { param([string] $Project, [string] $Target) "$Project, which the restore of $Target reaches, resolves Product.Core, and no restore of a pre-test writes its assets file, so a pre-test can't read what it resolves." }
+            $outside = & $unwritten $lib $pack
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $consumer }
+            if ($failed -cne $outside) { "a project outside the consumer with no assets file that references the product was refused as: $failed" }
+            $app = Join-Path $consumer 'src' 'App' 'App.csproj'
+            $appText = [System.IO.File]::ReadAllText($app)
+            $widgetsText = [System.IO.File]::ReadAllText($widgets)
+            [System.IO.File]::WriteAllText($app, $appText.Replace('<ItemGroup>', "<ItemGroup>`n    <ProjectReference Include=`"../../../shared/Lib/Lib.csproj`" />"))
+            $generated = Join-Path $consumer 'artifacts' 'Generated' 'Generated.csproj'
+            & $put (Split-Path -Parent $generated) 'Generated.csproj' (& $project -Item '    <PackageReference Include="Product.Core" Version="1.0.0" />')
+            [System.IO.File]::WriteAllText($widgets, $widgetsText.Replace('<ItemGroup>', "<ItemGroup>`n    <ProjectReference Include=`"../../artifacts/Generated/Generated.csproj`" />"))
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $consumer }
+            if ($failed -cne (& $unwritten $generated $widgets)) { "with the solution reaching the project outside, a project in a folder the search skips with no assets file was refused as: $failed" }
+            [System.IO.File]::WriteAllText($app, $appText)
+            [System.IO.File]::WriteAllText($widgets, $widgetsText)
+            Remove-Item -LiteralPath (Join-Path $consumer 'artifacts') -Recurse -Force
+            & $put (Split-Path -Parent $lib) 'packages.lock.json' '{ "version": 1, "dependencies": { "net8.0": { "Product.Core": { "type": "Direct", "requested": "[1.0.0, )", "resolved": "1.0.0" } } } }'
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $consumer }
+            if ($failed -cne $outside) { "a project outside the consumer with a lock file and no assets file that references the product was refused as: $failed" }
+            Remove-Item -LiteralPath (Join-Path (Split-Path -Parent $lib) 'packages.lock.json')
+            & $put (Split-Path -Parent $lib) 'Lib.csproj' (& $project)
+            & $put (Split-Path -Parent $lib) 'obj/project.assets.json' '{ "version": 3, "libraries": { "Product.Core/1.0.0": { "type": "package" } } }'
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $consumer }
+            if ($failed -cne $outside) { "a project outside the consumer whose earlier build's assets file resolves the product was refused as: $failed" }
+            Remove-Item -LiteralPath (Join-Path (Split-Path -Parent $lib) 'obj') -Recurse -Force
+
+            # The fixture names one of the product's packages, in its text, in single quotes, in its lock file or in its
+            # assets file, so MSBuild's error stands, and where its lock file can't be read, the error names it too.
+            $brokenText = [System.IO.File]::ReadAllText($broken)
+            $brokenLock = Join-Path $consumer 'samples' 'Broken' 'packages.lock.json'
+            $brokenAssets = Join-Path $consumer 'samples' 'Broken' 'obj' 'project.assets.json'
+            $named = [ordered]@{
+                'text' = @($broken, $brokenText.Replace('</Project>', "  <ItemGroup>`n    <PackageReference Include='Product.Core' Version='1.2.0' />`n  </ItemGroup>`n</Project>"))
+                'lock file' = @($brokenLock, '{ "version": 1, "dependencies": { "net8.0": { "Other.Widgets": { "type": "Direct" }, "Product.Localization": { "type": "Transitive" } } } }')
+                'assets file' = @($brokenAssets, '{ "version": 3, "libraries": { "Product.Core/1.0.0": { "type": "package" } } }')
+                'unreadable lock file' = @($brokenLock, '{ "version": 2 }')
+                'unreadable assets file' = @($brokenAssets, '{ "version": 3 }')
+            }
+            $causes = @{
+                'unreadable lock file' = "`n$brokenLock can't be read as a NuGet lock file: it holds no dependencies object"
+                'unreadable assets file' = "`n$brokenAssets can't be read as a NuGet assets file: it holds no libraries object"
+            }
+            foreach ($way in $named.Keys) {
+                & $put (Split-Path -Parent $named[$way][0]) (Split-Path -Leaf $named[$way][0]) $named[$way][1]
+                $failed = & $refused { Update-ProductRelease -Manifest $manifest -Path $consumer }
+                $cause = if ($causes.ContainsKey($way)) { $causes[$way] } else { '' }
+                if (-not $failed.StartsWith("Reading the restore graph of $broken failed: ") -or -not $failed.EndsWith($cause)) { "a project MSBuild can't read that names one of the product's packages in its $way was refused as: $failed" }
+                if ($way -ceq 'text') { [System.IO.File]::WriteAllText($broken, $brokenText) } else { Remove-Item -LiteralPath $named[$way][0] }
+            }
+
+            # A project the restore writes its assets file elsewhere for than its restore graph names.
+            $elsewhere = Join-Path $directory 'elsewhere'
+            & $put $elsewhere 'nuget.config' (& $sourcesOf $published)
+            & $put $elsewhere 'Consumer.slnx' '<Solution>', '  <Project Path="App/App.csproj" />', '</Solution>'
+            $elsewhereApp = Join-Path $elsewhere 'App' 'App.csproj'
+            & $put $elsewhere 'App/App.csproj' (& $project -Property '    <RestoreOutputPath Condition="''$(RestoreGraphOutputPath)'' != ''''">$(MSBuildProjectDirectory)/graph/</RestoreOutputPath>' -Item '    <PackageReference Include="Product.Core" Version="1.0.0" />')
+            $failed = & $refused { Update-ProductRelease -Manifest $manifest -Path $elsewhere }
+            if ($failed -cne "After restoring, $elsewhereApp has no assets file at $(Join-Path $elsewhere 'App' 'graph' 'project.assets.json'), where its restore graph names it.") { "a project without an assets file where its restore graph names one was refused as: $failed" }
+
+            # A package every project references through a GlobalPackageReference.
+            $global = Join-Path $directory 'global'
+            & $put $global 'nuget.config' (& $sourcesOf $published)
+            # Its solution, a .sln, lists a shared project by a path with forward slashes, which its restore graph leaves
+            # out, and a solution folder.
+            & $put $global 'Consumer.sln' '', 'Microsoft Visual Studio Solution File, Format Version 12.00', 'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "App", "App\App.csproj", "{2C4A1F3E-5B7D-4E8A-9C1B-3D2E4F5A6B7C}"', 'EndProject', 'Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Shared", "Shared/Shared.shproj", "{8E1D2C3B-4A5F-4B6E-8D7C-9A0B1C2D3E4F}"', 'EndProject', 'Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{5F6E7D8C-9B0A-4C1D-8E2F-3A4B5C6D7E8F}"', 'EndProject', 'Global', '	GlobalSection(SolutionConfigurationPlatforms) = preSolution', '		Debug|Any CPU = Debug|Any CPU', '	EndGlobalSection', '	GlobalSection(ProjectConfigurationPlatforms) = postSolution', '		{2C4A1F3E-5B7D-4E8A-9C1B-3D2E4F5A6B7C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU', '		{2C4A1F3E-5B7D-4E8A-9C1B-3D2E4F5A6B7C}.Debug|Any CPU.Build.0 = Debug|Any CPU', '	EndGlobalSection', 'EndGlobal'
+            & $put $global 'Shared/Shared.shproj' '<?xml version="1.0" encoding="utf-8"?>', '<Project ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">', '  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\CodeSharing\Microsoft.CodeSharing.Common.Default.props" />', '</Project>'
+            & $put $global 'Directory.Packages.props' '<Project>', '  <PropertyGroup>', '    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>', '  </PropertyGroup>', '  <ItemGroup>', '    <GlobalPackageReference Include="Product.Core" Version="1.0.0" />', '  </ItemGroup>', '</Project>'
+            & $put $global 'App/App.csproj' (& $project)
+            & $restoreOf (Join-Path $global 'Consumer.sln')
+            $changes = try { & $changesOf @(Update-ProductRelease -Manifest $manifest -Path $global) } catch { "it failed: $($_.Exception.Message)" }
+            if ($changes -cne 'Directory.Packages.props: sets Product.Core to 1.2.0') { "with a GlobalPackageReference, the command made the changes: $changes" }
+            $assets = & $assetsOf (Join-Path $global 'App' 'obj')
+            if ($assets -cne 'Product.Core/1.2.0') { "with a GlobalPackageReference, the assets file resolves $assets" }
+
+            # One of the product's packages taken as an MSBuild SDK, in each way MSBuild takes one.
+            & $put $directory 'sdk.json' '{ "packages": { "Product.Sdk": "1.2.0" } }'
+            $sdkFiles = [ordered]@{
+                'global.json' = '{', '  "msbuild-sdks": {', '    "Product.Sdk": "1.0.0"', '  }', '}'
+                'Project.csproj' = '<Project Sdk="Microsoft.NET.Sdk; Product.Sdk/1.0.0">', '</Project>'
+                'Element.csproj' = '<Project Sdk="Microsoft.NET.Sdk">', '  <Sdk Name="Product.Sdk" Version="1.0.0" />', '</Project>'
+                'Import.targets' = '<Project>', '  <Import Project="Sdk.targets" Sdk="Product.Sdk" />', '</Project>'
+                'Quoted.props' = '<Project>', "  <Sdk Name='Product.Sdk' Version='1.0.0' />", '</Project>'
+            }
+            foreach ($name in $sdkFiles.Keys) {
+                $folder = Join-Path $directory 'sdk' ($name -replace '\W', '-')
+                & $put $folder $name $sdkFiles[$name]
+                $failed = & $refused { Update-ProductRelease -Manifest (Join-Path $directory 'sdk.json') -Path $folder }
+                if ($failed -cne "$(Join-Path $folder $name) takes Product.Sdk as an MSBuild SDK, and the upgrade command sets the versions of package references alone.") { "one of the product's packages taken as an MSBuild SDK in $name was refused as: $failed" }
+            }
+
+            # Another package manager's lock file naming a package within a scope, whose name ends in one of the
+            # product's unscoped packages.
+            & $put $directory 'charts.json' '{ "packages": { "charts": "1.2.0" } }'
+            $scoped = Join-Path $directory 'scoped'
+            & $put $scoped 'package.json' '{ "name": "consumer-scoped", "private": true, "dependencies": { "@other/charts": "^1.0.0" } }'
+            & $put $scoped 'yarn.lock' '# yarn lockfile v1', '', '"@other/charts@^1.0.0":', '  version "1.0.0"', '  resolved "https://registry.yarnpkg.com/@other/charts/-/charts-1.0.0.tgz"'
+            $failed = & $refused { Update-ProductRelease -Manifest (Join-Path $directory 'charts.json') -Path $scoped }
+            if ($failed -cne 'nothing') { "a lock file of another package manager naming a package within a scope was refused as: $failed" }
+        }
+        finally {
+            foreach ($name in $saved.Keys) { if ($null -eq $saved[$name]) { Remove-Item -Path "Env:\$name" -ErrorAction SilentlyContinue } else { Set-Item -Path "Env:\$name" -Value $saved[$name] } }
         }
     }
 
