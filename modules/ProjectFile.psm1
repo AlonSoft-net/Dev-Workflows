@@ -7,12 +7,13 @@ Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 function ConvertFrom-ProjectFile {
     <#
     .SYNOPSIS
-    Reads a project's dev-workflows.json: the jobs of Dev-Workflows' automation the project enables, and their settings.
+    Reads a project's dev-workflows.json: the jobs of Dev-Workflows' automation the project enables, their settings,
+    and how its packages are versioned.
 
     .DESCRIPTION
-    Reads the text of the file a project keeps at its repository's root, and returns the jobs it enables, or throws,
-    naming the repository and what's wrong, where the text isn't such a file. Each job is a property of the file's
-    object, and a job the file leaves out is off:
+    Reads the text of the file a project keeps at its repository's root, and returns the jobs it enables and its
+    package versioning, or throws, naming the repository and what's wrong, where the text isn't such a file. Each job
+    is a property of the file's object, and a job the file leaves out is off:
 
     - watcher: the CI watcher watches the repository's runs. Its schedules each name a workflow file and the period it
       runs at, as 30m, 6h or 1d, and minutesBudget is the count of CI minutes a month the repository keeps within.
@@ -20,6 +21,10 @@ function ConvertFrom-ProjectFile {
     - rulesets: the automation sync command keeps the repository's rulesets as Set-Rulesets defines them, with the name
       of the gate's check as gateCheck, and of the promotion's as promotionCheck for an earlier release's definitions,
       which require it.
+
+    The property packageVersioning is how the release tooling versions the project's packages: single, the default,
+    where every package carries the product version, or individual, where each package carries the product version of
+    the most recent release that changed it.
 
     The result's Enrolled holds where the file enables a job the App runs, the watcher or the SDK taker, so the
     App's installation is to reach the repository.
@@ -52,16 +57,26 @@ function ConvertFrom-ProjectFile {
         throw "$name isn't an object."
     }
 
-    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets' })
+    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'packageVersioning' })
 
     if ($unknown.Count -gt 0) {
-        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker and rulesets."
+        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets and packageVersioning."
     }
 
-    foreach ($job in $file.Keys) {
+    foreach ($job in @($file.Keys | Where-Object { $_ -cne 'packageVersioning' })) {
         if ($file[$job] -isnot [System.Collections.IDictionary]) {
             throw "$name gives $job as something other than an object."
         }
+    }
+
+    $packageVersioning = 'single'
+
+    if ($file.Contains('packageVersioning')) {
+        if ($file['packageVersioning'] -isnot [string] -or $file['packageVersioning'] -cnotin 'single', 'individual') {
+            throw "$name gives packageVersioning as $(ConvertTo-Json -InputObject $file['packageVersioning'] -Compress), where it takes single or individual."
+        }
+
+        $packageVersioning = $file['packageVersioning']
     }
 
     $watcher = $null
@@ -149,13 +164,14 @@ function ConvertFrom-ProjectFile {
     $owner, $repositoryName = $Repository.Split('/')
 
     [pscustomobject]@{
-        Repository = $Repository
-        Owner      = $owner
-        Name       = $repositoryName
-        Watcher    = $watcher
-        SdkTaker   = $sdkTaker
-        Rulesets   = $rulesets
-        Enrolled   = [bool] ($watcher -or $sdkTaker)
+        Repository        = $Repository
+        Owner             = $owner
+        Name              = $repositoryName
+        Watcher           = $watcher
+        SdkTaker          = $sdkTaker
+        Rulesets          = $rulesets
+        PackageVersioning = $packageVersioning
+        Enrolled          = [bool] ($watcher -or $sdkTaker)
     }
 }
 

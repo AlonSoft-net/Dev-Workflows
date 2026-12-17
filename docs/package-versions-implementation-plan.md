@@ -6,11 +6,11 @@ the plan retires once the last one has.
 
 ## Steps
 
-1. **The design and this plan,** written before the first change that builds them.
+1. **The design and this plan,** written before the first change that builds them. Done.
 2. **The setting:** `dev-workflows.json` accepts `packageVersioning`, `single` or `individual`, and refuses any other
    value. Checks hold a project publishing a NuGet and an npm package to the record, the release check, the release's
    packages and their publication exactly as `1.0.0-rc.2` gives them, without the setting, with `single`, and with a
-   release manifest left in its packages directory.
+   release manifest left in its packages directory, with the setting or without it. Done.
 3. **Fingerprints:** a command that fingerprints the packages in a directory by the design's algorithm, NuGet's and
    npm's, and one that holds two comparison builds' fingerprints to each other, naming each package that differs. The
    comparison pass's .NET properties are global properties on its pack command.
@@ -27,7 +27,8 @@ the plan retires once the last one has.
    exactly those published, each at its version with the dependencies its plan gives it.
 7. **The release actions:** under `individual`, the release check holds the release manifest to the record, the tag's
    version and the carried-forward packages' digests on their own releases, and release-packages lists the packages
-   published in the release's notes.
+   published in the release's notes. The README states the setting, and the changelog gains request 16's line, once
+   `individual` works through a release.
 8. **The candidate feed:** a command that fills a folder with the candidate's packages and every carried-forward
    package, each taken from its own release and checked by its digest.
 9. **The consumer commands:** the command that reads a release's release manifest, and the upgrade command, which
@@ -36,6 +37,8 @@ the plan retires once the last one has.
    `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
 10. **The rules:** [Versions](versions.md), [Packages](packages.md), [Releases](releases.md) and
     [Requests](requests.md) state individual package versioning for a project that chooses it, saying "release
-    manifest" in full, and the README the setting, the commands and the exception to the freeze.
+    manifest" in full, and the README the commands and the exception to the freeze.
 11. **Pre-testing:** the project that asked chooses `individual` against the `1.0.0-rc.3` candidate, and its
-    consumers upgrade through the upgrade command.
+    consumers upgrade through the upgrade command. The setting stays off the project's `dev` until `1.0.0-rc.3` is
+    released, since the automation reads `dev` with the newest release's reader, which refuses a property it doesn't
+    take.

@@ -1055,6 +1055,192 @@ function global:gh {
             Remove-Variable -Scope Global -Name PublishFeeds
         }
     }
+    'a project whose packages share the product version comes through the record, the release check, the release''s packages and their publication alike, with single or without packageVersioning, and with a release manifest left among its packages' = {
+        $recordScript = Join-Path $root 'actions' 'gate-record' 'Save-GateRecord.ps1'
+        $checkScript = Join-Path $root 'actions' 'release-check' 'Test-Release.ps1'
+        $saveScript = Join-Path $root 'actions' 'release-packages' 'Save-ReleasePackage.ps1'
+        $publishScript = Join-Path $root 'actions' 'publish-packages' 'Publish-ReleasePackage.ps1'
+        $leftover = '{ "manifest": 1, "repository": "sample-org/sample", "version": "1.2.0-preview.2", "packages": { "Sample.Core": "1.2.0-preview.2" } }'
+
+        # GitHub, as the release check's PowerShell reads it: the tag's signature verified, and the full gate passed on a
+        # push of candidate at CHECK_COMMIT, keeping the record CHECK_RECORD and every artifact asked for, with no
+        # GitHub release yet.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $path = "$($args[1])"
+    if ($path -like '*/git/tags/*') { '{"verification":{"verified":true,"reason":"valid"}}'; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CHECK_COMMIT*") { '{"workflow_runs":[{"id":31,"head_sha":"' + $env:CHECK_COMMIT + '","status":"completed","conclusion":"success"}]}'; return }
+    if ($path -match '/actions/runs/31/artifacts\?name=([^&]+)') { '{"artifacts":[{"name":"' + [uri]::UnescapeDataString($Matches[1]) + '","expired":false}]}'; return }
+    if ($path -like '*/releases/tags/*') { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
+    if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+        $directory = $args[$args.IndexOf('--dir') + 1]
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'gate-record.json'), $env:CHECK_RECORD)
+        return
+    }
+    '{"workflow_runs":[]}'
+}
+'@
+        $saved = @{ CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_RECORD = $env:CHECK_RECORD; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
+        $env:GITHUB_OUTPUT = $null
+        $env:GITHUB_STEP_SUMMARY = $null
+        $outcomes = [ordered]@{}
+
+        try {
+            $configurations = 'without the setting', 'with single', 'with single and a leftover release manifest', 'with a leftover release manifest and no setting'
+
+            foreach ($configuration in $configurations) {
+                $repository = New-TestRepository -Name "single-$([array]::IndexOf($configurations, $configuration))"
+                $clone = $repository.Clone
+                [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "1.2.0-preview.3`n")
+                [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.2.0-preview.3```n`n*December 17, 2026*`n`n- A change.`n")
+                $tracked = @('VERSION', 'CHANGELOG.md')
+
+                if ($configuration -clike 'with single*') {
+                    [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"single`" }`n")
+                    $tracked += 'dev-workflows.json'
+                }
+
+                $null = Invoke-TestGit -Path $clone -Arguments (@('add', '--') + $tracked)
+                $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.2.0-preview.3'
+                $commit = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+                $null = Invoke-TestGit -Path $clone -Arguments 'tag', '-a', 'v1.2.0-preview.3', '-m', 'sample 1.2.0-preview.3'
+                $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:main', 'refs/tags/v1.2.0-preview.3'
+                $packages = Join-Path $repository.Directory 'packages'
+                $null = New-TestNuGetPackage -Directory $packages -Id 'Sample.Core' -Version '1.2.0-preview.3'
+                $null = New-TestNpmPackage -Directory $packages -Id '@sample/web' -Version '1.2.0-preview.3'
+
+                if ($configuration -clike '*a leftover release manifest*') {
+                    [System.IO.File]::WriteAllText((Join-Path $packages 'release-manifest.json'), $leftover)
+                }
+
+                $built = @(Get-ChildItem -LiteralPath $packages -File | Sort-Object -Property Name | ForEach-Object { "$($_.Name)=$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" }) -join ', '
+                $outcome = [ordered]@{ Built = $built }
+                $env:RUNNER_TEMP = Join-Path $repository.Directory 'runner'
+                $null = New-Item -ItemType Directory -Path $env:RUNNER_TEMP
+
+                # The gate's record, made in the checkout as the full gate's workflow makes it.
+                $path = Join-Path $repository.Directory 'record' 'gate-record.json'
+                $recording = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "try { & '$recordScript' -Commit $commit -VersionCommand '(Get-Content VERSION -Raw).Trim()' -Packages '$packages' -Path '$path' } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+
+                if ($LASTEXITCODE -ne 0) { "$configuration, the record wasn't saved: $recording"; continue }
+
+                $env:CHECK_RECORD = Get-Content -LiteralPath $path -Raw
+                $record = $env:CHECK_RECORD | ConvertFrom-Json
+                $outcome.Record = @($record.packages | Sort-Object -Property name | ForEach-Object { "$($_.name)=$($_.sha256)" }) -join ', '
+                $outcome.Fields = "$($record.PSObject.Properties.Name -join ', '): $(if ($record.commit -ceq $commit) { 'the commit' } else { $record.commit }) at $($record.version)"
+
+                # The release check, in the checkout of the tag.
+                $env:CHECK_COMMIT = $commit
+                $checked = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$checkScript' -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()' -PackagesArtifact packages; exit `$LASTEXITCODE" 2>&1) -join "`n"
+                $outcome.Check = "exit $LASTEXITCODE"
+
+                if ($LASTEXITCODE -ne 0) { "$configuration, the release check failed: $checked" }
+
+                # The release's packages, attached to its GitHub release from the gate run's artifact, and published from
+                # the folder they're saved in.
+                $assets = Join-Path $repository.Directory 'assets'
+                $null = New-Item -ItemType Directory -Path $assets
+                $global:SingleRelease = @{ Created = $false; Release = ''; Gate = $packages; Assets = $assets; Ids = @{}; Next = 0; Pushed = [System.Collections.Generic.List[string]]::new() }
+
+                function global:gh {
+                    $global:LASTEXITCODE = 0
+                    $state = $global:SingleRelease
+
+                    if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
+                        if (-not $state.Created) { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
+                        return @{ assets = @(Get-ChildItem -LiteralPath $state.Assets -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name } }) } | ConvertTo-Json -Depth 5 -Compress
+                    }
+
+                    if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+                        $target = $args[[array]::IndexOf($args, '--dir') + 1]
+                        $null = New-Item -ItemType Directory -Force -Path $target
+                        Copy-Item -Path (Join-Path $state.Gate '*') -Destination $target
+                        return
+                    }
+
+                    if ($args[0] -ceq 'release' -and $args[1] -ceq 'create') { $state.Created = $true; $state.Release = ($args | ForEach-Object { "$_" }) -join ' '; return }
+
+                    if ($args[0] -ceq 'release' -and $args[1] -ceq 'upload') {
+                        foreach ($file in @($args | Select-Object -Skip 5)) {
+                            Copy-Item -LiteralPath $file -Destination $state.Assets
+                            $state.Next++
+                            $state.Ids[(Split-Path -Leaf $file)] = $state.Next
+                        }
+
+                        return
+                    }
+
+                    if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
+                        Copy-Item -Path (Join-Path $state.Assets '*') -Destination $args[[array]::IndexOf($args, '--dir') + 1] -Force
+                        return
+                    }
+
+                    $global:LASTEXITCODE = 1
+                    "the stand-in has no answer for gh $($args -join ' ')"
+                }
+
+                function global:dotnet { $global:LASTEXITCODE = 0; $global:SingleRelease.Pushed.Add("NuGet $(Split-Path -Leaf $args[2])"); 'Your package was pushed.' }
+                function global:npm { $global:LASTEXITCODE = 0; $global:SingleRelease.Pushed.Add("npm $(Split-Path -Leaf $args[1]) $($args[3])"); '+ @sample/web@1.2.0-preview.3' }
+                function global:Invoke-RestMethod {
+                    throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
+                }
+
+                $release = Join-Path $repository.Directory 'release'
+                Push-Location -LiteralPath $clone
+
+                try {
+                    $refusal = try { & $saveScript -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateRunId 31 -PackagesArtifact packages -Directory $release -Name Sample 6>$null; '' } catch { $_.Exception.Message }
+                    if ($refusal) { "$configuration, the release's packages weren't saved: $refusal" }
+                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>$null; '' } catch { $_.Exception.Message }
+                    if ($refusal) { "$configuration, the release's packages weren't published: $refusal" }
+                }
+                finally {
+                    Pop-Location
+                    Remove-Item -Path Function:\gh, Function:\dotnet, Function:\npm, Function:\Invoke-RestMethod
+                    $outcome.Release = $global:SingleRelease.Release
+                    $outcome.Pushed = @($global:SingleRelease.Pushed) -join ', '
+                    Remove-Variable -Scope Global -Name SingleRelease
+                }
+
+                $outcome.Attached = @(Get-ChildItem -LiteralPath $assets -File | Where-Object Name -cne 'SHA256SUMS' | Sort-Object -Property Name | ForEach-Object { "$($_.Name)=$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" }) -join ', '
+                $outcome.Digests = Test-Path -LiteralPath (Join-Path $assets 'SHA256SUMS')
+                $outcomes[$configuration] = $outcome
+            }
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+
+        # Each configuration records the commit, its version and every file its packages directory holds, a leftover
+        # release manifest among them, attaches and digests each file to a pre-release whose notes point at the changelog,
+        # and publishes the two packages alone, each to its own feed.
+        $release = 'release create v1.2.0-preview.3 --repo sample-org/sample --verify-tag --title Sample 1.2.0-preview.3 --notes What Sample 1.2.0-preview.3 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0-preview.3/CHANGELOG.md). --prerelease'
+
+        foreach ($configuration in $outcomes.Keys) {
+            $outcome = $outcomes[$configuration]
+            if ($outcome.Record -cne $outcome.Built) { "$configuration, the record named $($outcome.Record), where the packages directory held $($outcome.Built)" }
+            if ($outcome.Fields -cne 'commit, version, packages: the commit at 1.2.0-preview.3') { "$configuration, the record held $($outcome.Fields)" }
+            if ($outcome.Release -cne $release) { "$configuration, the GitHub release was created as: $($outcome.Release)" }
+            if ($outcome.Attached -cne $outcome.Built -or -not $outcome.Digests) { "$configuration, the release attached $($outcome.Attached), digests $($outcome.Digests), where the packages directory held $($outcome.Built)" }
+            if ($outcome.Pushed -cne 'NuGet Sample.Core.1.2.0-preview.3.nupkg, npm sample-web-1.2.0-preview.3.tgz preview') { "$configuration, the publication pushed $($outcome.Pushed)" }
+            if ($outcome.Check -cne 'exit 0') { "$configuration, the release check ended with $($outcome.Check)" }
+        }
+
+        $names = { param([string[]] $Listed) @($Listed | ForEach-Object { $_ -replace '=.*$', '' } | Sort-Object) -join ', ' }
+        $packaged = 'Sample.Core.1.2.0-preview.3.nupkg', 'sample-web-1.2.0-preview.3.tgz'
+        $expected = @{ 'without the setting' = $packaged; 'with single' = $packaged; 'with single and a leftover release manifest' = $packaged + 'release-manifest.json'; 'with a leftover release manifest and no setting' = $packaged + 'release-manifest.json' }
+
+        foreach ($configuration in $expected.Keys) {
+            if (-not $outcomes.Contains($configuration)) { "$configuration didn't come through"; continue }
+            $built = & $names ($outcomes[$configuration].Built -split ', ')
+            if ($built -cne (& $names $expected[$configuration])) { "$configuration, the packages directory held $built, not $(& $names $expected[$configuration])" }
+        }
+    }
+
 }
 
 try {

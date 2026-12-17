@@ -1286,6 +1286,8 @@ jobs:
         $watcherOnly = ConvertFrom-ProjectFile -Repository 'sample-org/watched' -Text '{ "watcher": {} }'
         $nothing = ConvertFrom-ProjectFile -Repository 'sample-org/idle' -Text '{}'
         $rulesetsOnly = ConvertFrom-ProjectFile -Repository 'sample-org/ruled' -Text '{ "rulesets": { "gateCheck": "Gate" } }'
+        $single = ConvertFrom-ProjectFile -Repository 'sample-org/single' -Text '{ "packageVersioning": "single" }'
+        $individual = ConvertFrom-ProjectFile -Repository 'sample-org/individual' -Text '{ "packageVersioning": "individual", "sdkTaker": {} }'
 
         if ($full.Repository -cne 'sample-org/sample' -or $full.Owner -cne 'sample-org' -or $full.Name -cne 'sample' -or -not $full.Enrolled) { "the full file read as $($full | ConvertTo-Json -Compress -Depth 4)" }
         if ((($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',') -cne 'ci.yml@1.00:00:00,canary.yaml@00:30:00') { "the schedules read as $(($full.Watcher.Schedules | ForEach-Object { "$($_.Workflow)@$($_.Period)" }) -join ',')" }
@@ -1297,11 +1299,18 @@ jobs:
         if ($nothing.Enrolled) { 'a file enabling no job read as enrolled' }
         if ($rulesetsOnly.Enrolled -or $null -eq $rulesetsOnly.Rulesets) { 'a file enabling the rulesets alone read as enrolled in the App, or without its rulesets' }
         elseif ($rulesetsOnly.Rulesets.GateCheck -cne 'Gate' -or $rulesetsOnly.Rulesets.PromotionCheck -cne '') { "rulesets naming no promotion check read as $($rulesetsOnly.Rulesets | ConvertTo-Json -Compress)" }
+        if ($full.PackageVersioning -cne 'single' -or $nothing.PackageVersioning -cne 'single') { "a file without packageVersioning read as $($full.PackageVersioning) and $($nothing.PackageVersioning), not single" }
+        if ($single.PackageVersioning -cne 'single' -or $single.Enrolled) { "packageVersioning single read as $($single.PackageVersioning), enrolled $($single.Enrolled)" }
+        if ($individual.PackageVersioning -cne 'individual' -or -not $individual.Enrolled -or $null -eq $individual.SdkTaker) { "packageVersioning individual beside the taker read as $($individual | ConvertTo-Json -Compress -Depth 4)" }
 
         $refusals = [ordered]@{
             'not JSON'                  = @('{ watcher', "isn't JSON")
             'a list'                    = @('[]', "isn't an object")
-            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker and rulesets')
+            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets and packageVersioning')
+            'another versioning'        = @('{ "packageVersioning": "derived" }', 'gives packageVersioning as "derived", where it takes single or individual')
+            'a versioning in capitals'  = @('{ "packageVersioning": "Individual" }', 'gives packageVersioning as "Individual", where it takes single or individual')
+            'a versioning as an object' = @('{ "packageVersioning": { "mode": "individual" } }', 'gives packageVersioning as {"mode":"individual"}, where it takes single or individual')
+            'a versioning as a list'    = @('{ "packageVersioning": ["single"] }', 'gives packageVersioning as ["single"], where it takes single or individual')
             'a job that is no object'   = @('{ "sdkTaker": true }', 'gives sdkTaker as something other than an object')
             'an unknown watcher key'    = @('{ "watcher": { "period": "1d" } }', 'gives watcher period, where it takes schedules and minutesBudget')
             'a budget of no minutes'    = @('{ "watcher": { "minutesBudget": 0 } }', "gives watcher a minutesBudget that isn't a count of minutes")
