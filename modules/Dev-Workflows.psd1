@@ -17,6 +17,7 @@
         'Checks.psm1'
         'Integration.psm1'
         'ProjectFile.psm1'
+        'Upgrade.psm1'
     )
     FunctionsToExport = @(
         'Test-VersionRule', 'Compare-Version', 'Invoke-GitHubApi', 'Get-ReleaseVersion', 'Get-HighestVersion',
@@ -32,7 +33,8 @@
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',
         'Test-DocumentLink', 'Test-DocumentDiagram', 'Get-TipVersion', 'Test-TipPackage', 'Test-LineVersion',
         'New-GateRecord', 'Test-GateRecord', 'Get-PackageFingerprint', 'Test-PackageFingerprint',
-        'Get-PackageDecision', 'Test-PackageDecision', 'Read-ReleaseManifest', 'Read-BaselineManifest'
+        'Get-PackageDecision', 'Test-PackageDecision', 'Read-ReleaseManifest', 'Read-BaselineManifest',
+        'Update-ProductRelease'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

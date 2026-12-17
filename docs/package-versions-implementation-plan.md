@@ -48,7 +48,7 @@ the plan retires once the last one has.
 9. **The consumer commands:** the command that reads a release's release manifest, done with the baseline, and the
    upgrade command, which moves a consumer to a release from its release manifest, central package management,
    project references and npm alike, and writes the pre-test's NuGet configuration for a candidate's feed. Each reads
-   its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
+   its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does. Done.
 10. **The rules:** [Versions](versions.md), [Packages](packages.md), [Releases](releases.md) and
     [Requests](requests.md) state individual package versioning for a project that chooses it, saying "release
     manifest" in full, and the README the commands and the exception to the freeze.

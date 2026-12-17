@@ -646,6 +646,52 @@ function Test-PackageDecision {
     }
 }
 
+# The problems with a release manifest, read as JSON, against the release it's read for: each part of the format 1 that
+# it lacks or gives in another form.
+function Test-ReleaseManifest {
+    param(
+        [Parameter(Mandatory)] [AllowNull()] [object] $Manifest,
+        [Parameter(Mandatory)] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Version
+    )
+
+    $isInteger = { param($Value) $Value -is [int] -or $Value -is [long] }
+
+    if ($Manifest -isnot [System.Management.Automation.PSCustomObject]) {
+        return "isn't a JSON object"
+    }
+
+    if (-not ($Manifest.PSObject.Properties['manifest'] -and (& $isInteger $Manifest.manifest) -and $Manifest.manifest -eq 1)) { "isn't of the format 1" }
+    if (-not $Manifest.PSObject.Properties['version'] -or "$($Manifest.version)" -cne $Version) { "names the version '$(if ($Manifest.PSObject.Properties['version']) { $Manifest.version })', not $Version" }
+    if (-not $Manifest.PSObject.Properties['repository'] -or "$($Manifest.repository)" -ine $Repository) { "names the repository '$(if ($Manifest.PSObject.Properties['repository']) { $Manifest.repository })', not $Repository" }
+    $packages = @(if ($Manifest.PSObject.Properties['packages'] -and $Manifest.packages -is [System.Management.Automation.PSCustomObject]) { $Manifest.packages.PSObject.Properties })
+
+    if ($packages.Count -eq 0) { 'lists no packages' }
+
+    foreach ($package in $packages) {
+        if ($package.Value -isnot [string] -or -not (Test-VersionRule -Version $package.Value) -or (Compare-Version -Left $package.Value -Right $Version) -gt 0) {
+            "gives $($package.Name) the version $(ConvertTo-Json -InputObject $package.Value -Compress), where each package is at a release's version no higher than $Version"
+        }
+    }
+
+    $fingerprints = $Manifest.PSObject.Properties['fingerprints'] -and $Manifest.fingerprints -is [System.Management.Automation.PSCustomObject] -and $Manifest.fingerprints.PSObject.Properties['algorithm'] -and (& $isInteger $Manifest.fingerprints.algorithm) -and $Manifest.fingerprints.PSObject.Properties['packages'] -and $Manifest.fingerprints.packages -is [System.Management.Automation.PSCustomObject]
+
+    if (-not $fingerprints) {
+        return 'lists no fingerprints'
+    }
+
+    foreach ($fingerprint in $Manifest.fingerprints.packages.PSObject.Properties) {
+        if ($fingerprint.Value -isnot [string] -or $fingerprint.Value -cnotmatch '^sha256:[0-9a-f]{64}$') {
+            "gives $($fingerprint.Name) the fingerprint $(ConvertTo-Json -InputObject $fingerprint.Value -Compress), where a fingerprint is sha256: and 64 hexadecimal digits"
+        }
+    }
+
+    $packageNames = (@($packages | ForEach-Object Name) | Sort-Object) -join ', '
+    $fingerprintNames = (@($Manifest.fingerprints.packages.PSObject.Properties | ForEach-Object Name) | Sort-Object) -join ', '
+
+    if ($packages.Count -gt 0 -and $packageNames -cne $fingerprintNames) { "fingerprints $fingerprintNames, where it lists $packageNames" }
+}
+
 # A release's release manifest, read from its GitHub release and checked against the digests attached there and
 # against the release it's read for. Nothing where the release has no GitHub release, or its GitHub release holds no
 # release manifest.
@@ -685,40 +731,7 @@ function Read-ReleaseManifest {
     }
 
     $manifest = try { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -NoEnumerate } catch { $null }
-    $isInteger = { param($Value) $Value -is [int] -or $Value -is [long] }
-    $problems = @(
-        if ($manifest -isnot [System.Management.Automation.PSCustomObject]) { "isn't a JSON object" }
-        else {
-            if (-not ($manifest.PSObject.Properties['manifest'] -and (& $isInteger $manifest.manifest) -and $manifest.manifest -eq 1)) { "isn't of the format 1" }
-            if (-not $manifest.PSObject.Properties['version'] -or "$($manifest.version)" -cne $Version) { "names the version '$(if ($manifest.PSObject.Properties['version']) { $manifest.version })', not $Version" }
-            if (-not $manifest.PSObject.Properties['repository'] -or "$($manifest.repository)" -ine $Repository) { "names the repository '$(if ($manifest.PSObject.Properties['repository']) { $manifest.repository })', not $Repository" }
-            $packages = @(if ($manifest.PSObject.Properties['packages'] -and $manifest.packages -is [System.Management.Automation.PSCustomObject]) { $manifest.packages.PSObject.Properties })
-
-            if ($packages.Count -eq 0) { 'lists no packages' }
-
-            foreach ($package in $packages) {
-                if ($package.Value -isnot [string] -or -not (Test-VersionRule -Version $package.Value) -or (Compare-Version -Left $package.Value -Right $Version) -gt 0) {
-                    "gives $($package.Name) the version $(ConvertTo-Json -InputObject $package.Value -Compress), where each package is at a release's version no higher than $Version"
-                }
-            }
-
-            $fingerprints = $manifest.PSObject.Properties['fingerprints'] -and $manifest.fingerprints -is [System.Management.Automation.PSCustomObject] -and $manifest.fingerprints.PSObject.Properties['algorithm'] -and (& $isInteger $manifest.fingerprints.algorithm) -and $manifest.fingerprints.PSObject.Properties['packages'] -and $manifest.fingerprints.packages -is [System.Management.Automation.PSCustomObject]
-
-            if (-not $fingerprints) { 'lists no fingerprints' }
-            else {
-                foreach ($fingerprint in $manifest.fingerprints.packages.PSObject.Properties) {
-                    if ($fingerprint.Value -isnot [string] -or $fingerprint.Value -cnotmatch '^sha256:[0-9a-f]{64}$') {
-                        "gives $($fingerprint.Name) the fingerprint $(ConvertTo-Json -InputObject $fingerprint.Value -Compress), where a fingerprint is sha256: and 64 hexadecimal digits"
-                    }
-                }
-
-                $packageNames = (@($packages | ForEach-Object Name) | Sort-Object) -join ', '
-                $fingerprintNames = (@($manifest.fingerprints.packages.PSObject.Properties | ForEach-Object Name) | Sort-Object) -join ', '
-
-                if ($packages.Count -gt 0 -and $packageNames -cne $fingerprintNames) { "fingerprints $fingerprintNames, where it lists $packageNames" }
-            }
-        }
-    )
+    $problems = @(Test-ReleaseManifest -Manifest $manifest -Repository $Repository -Version $Version)
 
     if ($problems.Count -gt 0) {
         throw "The release manifest attached to $tag $($problems -join ', ')."
@@ -746,4 +759,4 @@ function Read-BaselineManifest {
 
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
     New-DigestFile, Test-DigestFile, Test-TipPackage, Get-PackageFingerprint, Test-PackageFingerprint, Get-PackageDecision,
-    Test-PackageDecision, Read-ReleaseManifest, Read-BaselineManifest
+    Test-PackageDecision, Test-ReleaseManifest, Read-ReleaseManifest, Read-BaselineManifest

@@ -6,6 +6,85 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A pre-test restores the feed's own files
+
+*December 17, 2026, by Dev-Workflows' session*
+
+- **Decided:** against a candidate's feed, the upgrade command restores into a package folder named for the feed's
+  digests, and npm installs from copies of the feed's files in a folder named the same way. The command checks the
+  feed against its release manifest, removes each of the feed's exact ids from any other source's mapping, and fails
+  where a package of the feed that a project resolves isn't the feed's file. The
+  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+- **Why:** a candidate cut again under the same version kept the earlier cut's packages: NuGet reuses a package it
+  extracted, and npm keeps what it installed from a path while the path stays the same. A consumer's own mapping of
+  an exact id to another source makes that source eligible for the package too, and a fallback folder serves a
+  package without the feed.
+- **Turned down:**
+  - emptying the package folder and the consumer's installed packages at each run, which deletes what the consumer's
+    own install made and extracts every package again;
+  - trusting the mapping alone, which a consumer's configuration can widen.
+
+## A pre-test refuses a solution whose project reads a configuration of its own
+
+*December 17, 2026, by Dev-Workflows' session*
+
+- **Decided:** against a candidate's feed, the upgrade command refuses a project of the solution that reads a NuGet
+  configuration its solution's folder doesn't. Each other project it restores reads a configuration merged for its
+  own folder.
+- **Why:** a solution restore reads each project's own folder's configuration, and a restore given one configuration
+  file reads that file alone, so a project's own sources would drop out of the pre-test.
+- **Turned down:** restoring each project of the solution on its own, with its own configuration, which differs from
+  the restore the consumer's gate runs and multiplies the restores.
+
+## A pre-test pins what the candidate's feed matches approximately
+
+*December 17, 2026, by Dev-Workflows' session*
+
+- **Decided:** against a candidate's feed, the upgrade command's first restore takes NuGet's warnings as warnings.
+  The command pins each package of the product that the restore resolved by an approximate match, where a package
+  depends on an earlier version than the feed holds, as it pins one that resolves to another version. It then
+  restores again with the consumer's own warning settings. The
+  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+- **Why:** the feed holds only the release's version of each of the candidate's packages. A carried-forward package
+  that depends on an earlier version of a moved one resolves the release's version by an approximate match. For a
+  project that keeps no lock file NuGet warns, NU1603, so a consumer that takes warnings as errors failed its pre-test
+  on it. A pin clears the warning, as it does for the release itself, where the consumer's sources hold the earlier
+  version and the command pins it.
+- **Turned down:**
+  - mapping the candidate's packages to the consumer's own sources as well as the feed, which would let a restore
+    take a published package's bytes in place of the candidate's;
+  - leaving the warning to fail the pre-test, which fails it for the feed's shape rather than for the candidate.
+
+## The upgrade command installs with npm alone
+
+*December 17, 2026, by Dev-Workflows' session*
+
+- **Decided:** the upgrade command installs each npm folder with npm, and refuses a folder that depends on the product
+  and installs through a `yarn.lock` or a `pnpm-lock.yaml`: the nearest lock file at or above it within the consumer,
+  its own or its workspace's, where that isn't a `package-lock.json`. The
+  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+- **Why:** yarn and pnpm keep their own pins, `resolutions` and `pnpm.overrides`, and their own lock files, which an
+  npm install neither reads nor rewrites. Editing such a folder's `package.json` and leaving its lock file alone would
+  leave the consumer's install at the old versions while the command reported the upgrade done.
+- **Turned down:** installing with yarn or pnpm where the folder keeps their lock file, which waits for a consumer
+  that needs it.
+
+## The upgrade command also reads a file of versions
+
+*December 17, 2026, by Dev-Workflows' session, at the asking project's request*
+
+- **Decided:** the upgrade command also takes the product's packages and their versions from a file that lists them
+  as a release manifest does, beside a GitHub release's release manifest and a candidate feed's. It holds the file to
+  listing at least one package and to giving each version as text. The
+  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+- **Why:** the asking project's own examples build against the packages their build packed, at the versions its pack
+  jobs decided. No release holds those packages yet, so neither a GitHub release nor a candidate's feed can give their
+  versions.
+- **Turned down:**
+  - a command of its own for a build's examples, which would repeat each step of the upgrade command;
+  - holding the file to every check a release manifest gets, which a pack job's versions file can't pass, since it
+    carries no fingerprints and names no release.
+
 ## The comparison pass builds at one fixed path, twice in turn, the second time as another commit
 
 *December 17, 2026, by Dev-Workflows' session, on the asking project's evidence*

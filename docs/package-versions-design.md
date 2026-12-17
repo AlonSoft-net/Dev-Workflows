@@ -340,46 +340,82 @@ to one of the product's packages:
 - a `PackageReference`'s version;
 - a `PackageVersion` in `Directory.Packages.props`;
 - a version property its references share, which it replaces with each reference's own version, since the product's
-  packages no longer share one;
-- a dependency in `package.json`.
+  packages no longer share one, removing its definition from each `PropertyGroup` once nothing reads it, unless the
+  .NET SDK reads it to version the consumer's own build, as it reads `VersionPrefix`;
+- a dependency in `package.json`, in each field npm installs from, leaving `peerDependencies` as they are.
+
+The command also reads the versions from a file that lists them as a release manifest does. The product's own examples
+upgrade this way to the versions their build's pack jobs decided, since no release holds those packages yet.
 
 It adds no package the consumer doesn't already resolve and removes none, so the consumer keeps choosing which
 packages it installs. It knows the product's packages by the release manifest's ids, never by a prefix they share,
 so another project's package under the same prefix is left alone. It never changes a tool manifest, such as
-`.config/dotnet-tools.json`, since a consumer takes a tool on its own, even one the release manifest lists.
+`.config/dotnet-tools.json`, since a consumer takes a tool on its own, even one the release manifest lists. It refuses
+a `packages.config` that lists one of the product's packages, since it sets versions in MSBuild files alone.
 
-**Every package of the product a consumer resolves takes the release manifest's version,** the ones it reaches only
-through another as well as the ones it references. NuGet resolves a dependency's lowest applicable version, so a
-consumer referencing `Product.Core 1.2.0` alone would otherwise keep `Product.Localization` at the `1.2.0` floor where
-the release carries `1.2.1`.
+**Every package of the product a consumer resolves takes the release manifest's version,** the ones a project or an
+npm folder reaches only through another as well as the ones it references. NuGet resolves a dependency's lowest
+applicable version, so a consumer referencing `Product.Core 1.2.0` alone would otherwise keep `Product.Localization`
+at the `1.2.0` floor where the release carries `1.2.1`. Each project is pinned for what it resolves, since another
+project referencing a package directly doesn't move the version this one resolves.
 
-- **With central package management,** the command pins each such package with a `PackageVersion` and turns on
-  `CentralPackageTransitivePinningEnabled`, which pins a version without adding a reference.
-- **Without it,** the command adds a reference to each such package at the release manifest's version, a package the
-  consumer already resolves.
+- **With central package management,** the command pins each such package with a `PackageVersion` in the central
+  file the project takes its versions from, where the project evaluates none, and turns on
+  `CentralPackageTransitivePinningEnabled` in that file, which pins a version without adding a reference. It reads both
+  through MSBuild for each project, so another central file's versions and settings never stand in for the project's
+  own. A project that keeps transitive pinning off after that fails the command.
+- **Without it,** the command adds a reference to each such package at the release manifest's version in the project
+  that reaches it, a package the project already resolves. A project outside the consumer's folder fails the command.
+- **A package a project references in any of its frameworks is one it references,** so a framework that reaches it
+  only through another is never pinned with a second reference, and the check after restoring finds the framework
+  that resolves another version.
 - **On npm,** it pins each such package through `overrides`.
-- **It restores the consumer's whole solution,** every project in it, never in locked mode, and with
-  `--force-evaluate` where the consumer keeps lock files, so every lock file is rewritten, its tests' included, and a
-  locked restore elsewhere reads what the command pinned. A restore that fails, such as for a workload the machine
-  lacks or an advisory the consumer refuses, fails the command with the restore's own message.
+- **It adds each pin in a group of its own,** at the end of the file, so a pin never lands inside a reference or a
+  conditional group.
+- **It restores the consumer's whole solution,** every project in it, and each other project under the consumer's
+  folder that resolves one of the product's packages, as its own text, its lock file or its last restore's assets
+  file shows, such as a sample outside the solution, or one whose reference comes from a file it imports. It restores
+  never in locked mode, and with `--force-evaluate`, so every lock file is rewritten, its tests' included, and a locked
+  restore elsewhere reads what the command pinned. A restore that fails, such as for a workload the machine lacks or an
+  advisory the consumer refuses, fails the command with the restore's own message.
+- **It installs with npm alone,** and refuses a folder that depends on the product and installs with yarn or pnpm,
+  through a lock file of its own or of the workspace it belongs to, since those keep pins and lock files of their own.
 - **After restoring,** it reads the resolved graph and fails where any of the product's packages resolves to a version
   other than the release manifest's. It reads the lock files where the consumer keeps them, `packages.lock.json` or
-  `package-lock.json`, and each project's assets file otherwise, wherever the consumer's build writes it.
+  `package-lock.json`, and each project's assets file otherwise, wherever the consumer's build writes it. A project
+  the restore writes neither for, such as a shared project or one that keeps `packages.config`, resolves no package
+  through NuGet's restore.
 - **It leaves the build and the tests** to the consumer's gate, and the consumer's own documents to the consumer.
 
 **Pre-testing a candidate uses the same command against the candidate's actual release manifest and packages,** in the
 consumer's snapshot worktree, committing nothing, as
 [How a consumer tests a candidate](requests.md#how-a-consumer-tests-a-candidate) sets out. The candidate's feed holds
 the complete set: the packages the gate built, and every carried-forward package taken from the GitHub release its
-version names and checked by its artifact digest.
+version names and checked by its artifact digest. The command checks the feed against its release manifest: each
+package the manifest lists, at its version, in one file, and no other package.
 
-- **The command writes a NuGet configuration file in the consumer's `.sandbox`** that holds the consumer's own
-  sources and mappings, adds the feed, and maps each package the feed holds to it by its exact id. Every other package
-  stays on the source the consumer maps it to. A consumer whose own configuration clears its sources still finds the
-  candidate's packages, and a package the feed doesn't hold is never sent to it. Since the feed holds the complete
-  set, no package of the product is sent anywhere else.
+- **The command writes a NuGet configuration file in the consumer's `.sandbox`** for each solution or project it
+  restores, holding the configuration NuGet reads for that folder, merged from each of its files as NuGet merges them,
+  its sources, mappings and credentials included. It adds the feed, and maps each package the feed holds to it by its
+  exact id, and removes that exact id from any other source's mapping, which would make that source eligible too.
+  Every other package stays on the source the consumer maps it to. A consumer whose own configuration clears its
+  sources still finds the candidate's packages, and a package the feed doesn't hold is never sent to it. Since the
+  feed holds the complete set, no package of the product is sent anywhere else.
+- **A solution restores with one configuration,** where NuGet reads each project's own folder, so the command refuses
+  a project of the solution that reads a configuration its solution's folder doesn't.
+- **The feed holds only the release's version of each of the candidate's packages,** so where a package depends on an
+  earlier version of another, NuGet resolves the release's version by an approximate match, and warns for a project
+  that keeps no lock file. The command's first restore takes that warning as a warning, and the command pins each
+  package NuGet matched that way, which clears it. It then restores again with the consumer's own warning settings, so
+  a warning the consumer takes as an error still fails the pre-test.
+- **npm installs each of the product's packages from its file in the feed,** since a folder serves no registry. The
+  command pins each of the feed's packages that a folder using the product doesn't depend on directly before it
+  installs, since npm finds a package reached through another in the feed alone.
 - **Each test restores into a package folder of its own,** since the candidate carries the version its release will
-  publish.
+  publish. The folder is named for the feed's digests, so a candidate cut again under the same version is restored
+  afresh, and npm installs from copies of the feed's files in a folder named the same way, since npm keeps what it
+  installed from a path while the path stays the same. After restoring, the command fails where a package of the feed
+  that a project resolves isn't the feed's file.
 
 **A tool built against a product release** reads the release manifest through Dev-Workflows' command that downloads
 it from the release and checks it against the release's record. The tool writes its own record of what it was built
