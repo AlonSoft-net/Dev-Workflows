@@ -131,12 +131,21 @@ installs the package. A package holding a path twice, or a path with a control c
 | ZIP timestamps, the OPC parts `[Content_Types].xml`, `_rels/` and `package/services/`, and `.signature.p7s` | No |
 | Symbols, the `.snupkg` | No, since they follow the assemblies they describe |
 
-**Deterministic.** The comparison build is deterministic: the compiler derives each assembly's identity from its
-content, and those properties leave no folder, date or commit in it. Fingerprints are taken only in a full gate, on
-the operating system and the SDK the project pins, and a fingerprint taken anywhere else is never compared. The gate makes the comparison build twice, each a clean build of its own with its own
-intermediate and output directories, so a compiler's nondeterminism shows as well as a packer's, and fails where any
-package's two fingerprints differ. A source of nondeterminism is then found as a failure rather than as a package
-published for nothing.
+**Deterministic.** The compiler derives each assembly's identity from its content, and those properties leave no
+commit in it. What a build can still pick up is its surroundings: a static web assets manifest records the folder it
+was built in and each file's modification time, and a Razor component library's assembly varies with its folder. The
+comparison pass holds those constant too:
+
+- **It builds at one fixed path,** under the runner's temporary folder, the same for every release.
+- **It sets every checked-out file's modification time** to one fixed instant, 2000-01-01 UTC, before it builds.
+- **It builds twice, in turn,** each time in a fresh checkout at that path with its own intermediate and output
+  directories. The second checks out the same tree as another commit, on a branch of its own, so whatever a package
+  takes from the commit or the branch differs between the two.
+
+The gate fails where any package's two fingerprints differ, so a compiler's or a packer's nondeterminism shows, and so
+does a package that names the commit. A source of nondeterminism is then found as a failure rather than as a package
+published for nothing. Fingerprints are taken only in a full gate, on the operating system and the SDK the project
+pins, and a fingerprint taken anywhere else is never compared.
 
 **No missed change.** Every byte a consumer receives is in the fingerprint, but for what's constant by construction
 and what propagation decides, so a change to what a package ships always changes it. A change to a dependency of
@@ -248,8 +257,9 @@ release manifest is never needed to install a package, only to take a release's 
 
 The candidate's full gate builds in two passes:
 
-1. **The comparison pass** packs every package at `0.0.0-fingerprint`, twice, takes the fingerprints, reads the
-   baseline's release manifest from its GitHub release, and decides what's published and at which version.
+1. **The comparison pass** packs every package at `0.0.0-fingerprint`, twice at one fixed path, as
+   [Fingerprints](#fingerprints) sets out, takes the fingerprints, reads the baseline's release manifest from its
+   GitHub release, and decides what's published and at which version.
 2. **The release pass** writes each package's version and floors to a versions file for the run, packs every package
    from it, and keeps those being published. It drops each carried-forward package's rebuild before anything restores
    from its folder, since the rebuild has the published package's id and version with other bytes. A check that needs
@@ -457,6 +467,8 @@ Each step lands in its own project, through its own session and gates.
   building.
 - **Packing the same compiled assemblies twice for the reproducibility check,** which can't see a compiler's
   nondeterminism.
+- **Leaving a static web assets manifest's folder and file times out of the fingerprint,** which puts the SDK's format
+  into Dev-Workflows and still leaves a Razor component library's assembly varying with its folder.
 - **Making it the rule for every project at once,** which a release candidate can't do. A project chooses it.
 - **The release manifest's presence choosing the model,** where a file a pass writes, or one left behind, would change
   how a project releases. The setting chooses, and the release manifest records the outcome.

@@ -6,6 +6,30 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The comparison pass builds at one fixed path, twice in turn, the second time as another commit
+
+*December 17, 2026, by Dev-Workflows' session, on the asking project's evidence*
+
+- **Decided:** the comparison pass builds at one fixed path under the runner's temporary folder, with every
+  checked-out file's modification time set to 2000-01-01 UTC. It builds twice there in turn, each time in a fresh
+  checkout, the second time as another commit of the same tree on a branch of its own. A NuGet comparison build also
+  sets `RepositoryCommit` and `RepositoryBranch` to `fingerprint`. The
+  [package versions design](docs/package-versions-design.md#fingerprints) sets this out.
+- **Why:**
+  - Two checkouts of one commit, packed in two folders with the design's properties, differed in 15 of the asking
+    project's 63 packages. Its static web assets manifests recorded the build folder and each file's modification
+    time, and its Razor component libraries' assemblies varied with the folder. A checkout's file times differ at
+    every release, so those packages would publish at every release, and two folders fail the comparison of the two
+    passes.
+  - The nuspec's repository named the commit and the branch whatever Source Link was set to, so every NuGet package
+    would publish at every release. Two passes of one commit can't show that, and two of different commits can.
+  - Turning off source control queries removed the commit but unmapped the assembly's debug path, putting the folder
+    back.
+- **Turned down:**
+  - leaving the static web assets manifest's folder and file times out of the fingerprint, which puts the SDK's format
+    into Dev-Workflows and leaves the Razor assemblies varying;
+  - `EnableSourceControlManagerQueries=false`, which brings the folder back into the assembly.
+
 ## A project chooses its package versioning in `dev-workflows.json`
 
 *December 17, 2026, by the maintainer*
