@@ -45,6 +45,8 @@ beside the features, and the decisions open. The [README](../README.md) states e
     starts from the build, and only what a check reads as published files is published;
   - request 20 keeps a failure an agent finds while it works on its items with another agent, so its work isn't held,
     and sends the agent's leftovers and the defects it found back to it once it has reported.
+
+  The asking project agrees with these wordings.
 - **Request 16's baseline after a long-term patch:** step 5 of the
   [implementation plan](package-versions-implementation-plan.md) compares `main`'s first release after a long-term
   patch with that patch, where the design names the release before it on its line. The proposal is to keep it and
