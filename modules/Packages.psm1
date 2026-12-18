@@ -165,9 +165,10 @@ $script:RegistryTimeout = 30
 # Whether an ecosystem's public registry holds a version of a package. A lookup that may pass on its own, after a
 # network failure, a timeout, a server error or a rate limit, is asked again after each of the registry's retry delays,
 # or after the longer wait its Retry-After gives. With -Expected, a version the registry lacks is asked again alike,
-# over the longer listing delays. A lookup ends by its deadline: a wait ends there, and a Retry-After that reaches past
-# it fails the lookup at once. Any other failure, such as one of authentication or an answer that lists no versions,
-# fails at once. A failure names the registry, the package and the version.
+# over the longer listing delays. A lookup ends by its deadline: a try waits no longer than what's left of it, a wait
+# leaves the next try its whole timeout where it can, and a Retry-After that leaves no time for a try fails the lookup at
+# once. Any other failure, such as one of authentication or an answer that lists no versions, fails at once. A failure
+# names the registry, the package and the version.
 function Test-FeedVersion {
     param(
         [Parameter(Mandatory)] [ValidateSet('NuGet', 'npm')] [string] $Ecosystem,
@@ -186,14 +187,27 @@ function Test-FeedVersion {
     $asked = "Asking $Ecosystem's registry for $Id $Version"
     $delays = @(if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays })
     $deadline = [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline)
+    $tries = { param([int] $Count) if ($Count -eq 1) { '1 try' } else { "$Count tries" } }
+    $failure = $null
 
     for ($attempt = 0; ; $attempt++) {
+        $timeout = [int][math]::Min($script:RegistryTimeout, [math]::Floor(($deadline - [datetimeoffset](Get-Date)).TotalSeconds))
+
+        # A wait that overran leaves no time for another try.
+        if ($timeout -lt 1) {
+            if ($failure) {
+                throw "$asked failed after $(& $tries $attempt) in the $($script:RegistryDeadline) s a lookup takes: $($failure.Exception.Message)"
+            }
+
+            return $false
+        }
+
         $failure = $null
         $retryAfter = $null
 
         try {
             # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds each pause within it.
-            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $script:RegistryTimeout -OperationTimeoutSeconds $script:RegistryTimeout
+            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $timeout -OperationTimeoutSeconds $timeout
 
             if ($null -eq $document -or $document -is [string] -or -not $document.PSObject.Properties['versions'] -or $null -eq $document.versions) {
                 throw "$asked failed: the answer from $uri lists no versions."
@@ -244,20 +258,21 @@ function Test-FeedVersion {
 
         $left = [int][math]::Floor(($deadline - [datetimeoffset](Get-Date)).TotalSeconds)
 
-        if ($null -ne $retryAfter -and $retryAfter -gt $left) {
-            throw "$asked failed: $($failure.Exception.Message) The registry asks to be asked again in $retryAfter s, past the $($script:RegistryDeadline) s a lookup takes."
-        }
-
         if ($attempt -ge $delays.Count -or $left -le 0) {
             if ($failure) {
                 $spent = if ($attempt -lt $delays.Count) { " in the $($script:RegistryDeadline) s a lookup takes" } else { '' }
-                throw "$asked failed after $($attempt + 1) tries${spent}: $($failure.Exception.Message)"
+                throw "$asked failed after $(& $tries ($attempt + 1))${spent}: $($failure.Exception.Message)"
             }
 
             return $false
         }
 
-        $wait = [math]::Min($left, [math]::Max($delays[$attempt], $(if ($null -ne $retryAfter) { $retryAfter } else { 0 })))
+        if ($null -ne $retryAfter -and $retryAfter -ge $left) {
+            throw "$asked failed: $($failure.Exception.Message) The registry asks to be asked again in $retryAfter s, and the lookup has $left s left of the $($script:RegistryDeadline) s it takes."
+        }
+
+        # The wait leaves the next try its whole timeout before the deadline, unless the registry asks to wait longer.
+        $wait = [math]::Max([math]::Min($delays[$attempt], [math]::Max(0, $left - $script:RegistryTimeout)), $(if ($null -ne $retryAfter) { $retryAfter } else { 0 }))
         $reason = if ($failure) { $failure.Exception.Message } else { "it lists no $Version yet" }
         Write-Host "$asked again in $wait s: $reason"
         Start-Sleep -Seconds $wait

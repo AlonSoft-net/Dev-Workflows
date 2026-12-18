@@ -2259,16 +2259,21 @@ $cases = [ordered]@{
         # answer or during it, a connection reset, a certificate refused, a body that isn't JSON, which
         # Invoke-RestMethod returns as a string, an answer without versions, or the versions it lists. Each lookup starts
         # at the start of 2026, by a clock that moves only by each wait, recorded rather than slept, and each answer's
-        # time. Each lookup is asked with both timeouts.
+        # time. A timeout lasts the try's whole timeout, as does an answer slower than it, and a wait overruns by
+        # RegistryOversleep seconds. Each lookup is asked with both timeouts, and each try's is recorded.
         $global:RegistryAnswers = [System.Collections.Generic.Queue[object]]::new()
         $global:RegistryWaits = [System.Collections.Generic.List[int]]::new()
+        $global:RegistryTimeouts = [System.Collections.Generic.List[int]]::new()
+        $global:RegistryOversleep = 0
         $global:RegistryStart = [datetimeoffset]::new(2026, 1, 1, 0, 0, 0, [timespan]::Zero)
         $global:RegistryNow = $global:RegistryStart
 
         function global:Invoke-RestMethod {
             param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds)
             if ($TimeoutSec -le 0 -or $OperationTimeoutSeconds -le 0) { throw 'the lookup was asked without both timeouts' }
+            $global:RegistryTimeouts.Add($TimeoutSec)
             $answer = $global:RegistryAnswers.Dequeue()
+            $stalled = "The request was canceled due to the configured HttpClient.Timeout of $TimeoutSec seconds elapsing."
 
             if ($answer -is [int]) {
                 $message = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer)
@@ -2276,6 +2281,7 @@ $cases = [ordered]@{
             }
 
             if ($answer -is [hashtable]) {
+                if ($answer.Contains('Took') -and $answer.Took -gt $TimeoutSec) { $global:RegistryNow = $global:RegistryNow.AddSeconds($TimeoutSec); throw [System.Threading.Tasks.TaskCanceledException]::new($stalled) }
                 if ($answer.Contains('Took')) { $global:RegistryNow = $global:RegistryNow.AddSeconds($answer.Took) }
                 $message = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer.Status)
                 if ($answer.Contains('RetryAfter')) { $message.Headers.RetryAfter = if ($answer.RetryAfter -is [datetimeoffset]) { [System.Net.Http.Headers.RetryConditionHeaderValue]::new($answer.RetryAfter) } else { [System.Net.Http.Headers.RetryConditionHeaderValue]::new([timespan]::FromSeconds($answer.RetryAfter)) } }
@@ -2283,8 +2289,8 @@ $cases = [ordered]@{
             }
 
             if ($answer -ceq 'unreachable') { throw [System.Net.Http.HttpRequestException]::new('No such host is known. (api.nuget.org:443)') }
-            if ($answer -ceq 'stalled') { throw [System.Threading.Tasks.TaskCanceledException]::new('The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.') }
-            if ($answer -ceq 'stopped') { throw [System.TimeoutException]::new('The operation was canceled.', [System.Threading.Tasks.TaskCanceledException]::new()) }
+            if ($answer -ceq 'stalled') { $global:RegistryNow = $global:RegistryNow.AddSeconds($TimeoutSec); throw [System.Threading.Tasks.TaskCanceledException]::new($stalled) }
+            if ($answer -ceq 'stopped') { $global:RegistryNow = $global:RegistryNow.AddSeconds($OperationTimeoutSeconds); throw [System.TimeoutException]::new('The operation was canceled.', [System.Threading.Tasks.TaskCanceledException]::new()) }
             if ($answer -ceq 'reset') { throw [System.IO.IOException]::new('The response ended prematurely. (ResponseEnded)') }
             if ($answer -ceq 'untrusted') { throw [System.Net.Http.HttpRequestException]::new('The SSL connection could not be established, see inner exception.', [System.Security.Authentication.AuthenticationException]::new('The remote certificate is invalid.')) }
             if ($answer -ceq 'unreadable') { return '<html>Service Unavailable</html>' }
@@ -2292,21 +2298,30 @@ $cases = [ordered]@{
             [pscustomobject]@{ versions = @($answer) }
         }
 
-        function global:Start-Sleep { param([int] $Seconds) $global:RegistryWaits.Add($Seconds); $global:RegistryNow = $global:RegistryNow.AddSeconds($Seconds) }
+        function global:Start-Sleep { param([int] $Seconds) $global:RegistryWaits.Add($Seconds); $global:RegistryNow = $global:RegistryNow.AddSeconds($Seconds + $global:RegistryOversleep) }
         function global:Get-Date { $global:RegistryNow.UtcDateTime }
         $asked = "Asking NuGet's registry for Sample.Core 1.1.0"
 
         try {
             $lookup = {
-                param([object[]] $Answers, [switch] $Expected)
+                param([object[]] $Answers, [switch] $Expected, [int] $Oversleep)
+                $global:RegistryOversleep = $Oversleep
                 $global:RegistryAnswers.Clear()
                 $global:RegistryWaits.Clear()
+                $global:RegistryTimeouts.Clear()
                 $global:RegistryNow = $global:RegistryStart
                 foreach ($answer in $Answers) { $global:RegistryAnswers.Enqueue($answer) }
                 $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 -Expected:$Expected 6>$null)" } catch { "refused: $($_.Exception.Message)" }
                 "$result after $(@($global:RegistryWaits) -join ', ' | ForEach-Object { if ($_) { $_ } else { 'no wait' } }), $($global:RegistryAnswers.Count) answers left"
             }
-            $limit = "The registry asks to be asked again in 601 s, past the 600 s a lookup takes."
+            # A lookup's result, the timeout each try waited, and when the lookup ended.
+            $timed = {
+                param([object[]] $Answers, [switch] $Expected)
+                $found = & $lookup $Answers -Expected:$Expected
+                "$found; each try waited $(@($global:RegistryTimeouts) -join ', ') s; the lookup ended $([int]($global:RegistryNow - $global:RegistryStart).TotalSeconds) s in"
+            }
+            $limit = { param([int] $Seconds, [int] $Left) "The registry asks to be asked again in $Seconds s, and the lookup has $Left s left of the 600 s it takes." }
+            $stalled = 'The request was canceled due to the configured HttpClient.Timeout of'
             $expectations = [ordered]@{
                 'a version listed'                          = @((& $lookup @(, @('1.0.0', '1.1.0'))), 'True after no wait, 0 answers left')
                 'a version not listed'                      = @((& $lookup @(, @('1.0.0'))), 'False after no wait, 0 answers left')
@@ -2320,16 +2335,19 @@ $cases = [ordered]@{
                 'a Retry-After as a date'                   = @((& $lookup @(@{ Status = 503; RetryAfter = $global:RegistryStart.AddSeconds(120) }, @('1.1.0'))), 'True after 120, 0 answers left')
                 'a Retry-After of the longest wait'         = @((& $lookup @(@{ Status = 429; RetryAfter = 300 }, @('1.1.0'))), 'True after 300, 0 answers left')
                 'a server error that stays'                 = @((& $lookup @(503, 503, 503, 503, 503, 503, 503)), "refused: $asked failed after 6 tries: Response status code does not indicate success: 503. after 5, 10, 20, 40, 80, 1 answers left")
-                'a rate limit longer than a lookup takes'   = @((& $lookup @(@{ Status = 429; RetryAfter = 601 }, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 429. $limit after no wait, 1 answers left")
-                'a rate limit as long as a lookup takes'    = @((& $lookup @(@{ Status = 429; RetryAfter = 600 }, @('1.1.0'))), 'True after 600, 0 answers left')
-                'a Retry-After past what''s left'           = @((& $lookup @(@{ Status = 429; RetryAfter = 300 }, @{ Status = 429; RetryAfter = 301 }, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 429. The registry asks to be asked again in 301 s, past the 600 s a lookup takes. after 300, 1 answers left")
-                'slow answers that reach the deadline'      = @((& $lookup @(@{ Status = 503; Took = 150 }, @{ Status = 503; Took = 150 }, @{ Status = 503; Took = 150 }, @{ Status = 503; Took = 150 }, @('1.1.0'), @('1.1.0'))), "refused: $asked failed after 4 tries in the 600 s a lookup takes: Response status code does not indicate success: 503. after 5, 10, 20, 2 answers left")
+                'a rate limit longer than a lookup takes'   = @((& $lookup @(@{ Status = 429; RetryAfter = 601 }, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 429. $(& $limit 601 600) after no wait, 1 answers left")
+                'a rate limit that leaves no time for a try' = @((& $lookup @(@{ Status = 429; RetryAfter = 600 }, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 429. $(& $limit 600 600) after no wait, 1 answers left")
+                'a Retry-After past what''s left'           = @((& $lookup @(@{ Status = 429; RetryAfter = 300 }, @{ Status = 429; RetryAfter = 301 }, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 429. $(& $limit 301 300) after 300, 1 answers left")
+                'a Retry-After that leaves a try a second'  = @((& $timed @(@{ Status = 429; RetryAfter = 300 }, @{ Status = 429; RetryAfter = 299 }, @('1.1.0'))), 'True after 300, 299, 0 answers left; each try waited 30, 30, 1 s; the lookup ended 599 s in')
+                'a wait that overruns the deadline'         = @((& $lookup @(@{ Status = 429; RetryAfter = 599 }, @('1.1.0')) -Oversleep 1), "refused: $asked failed after 1 try in the 600 s a lookup takes: Response status code does not indicate success: 429. after 599, 1 answers left")
+                'tries that reach the deadline'             = @((& $timed @(@{ Status = 503; RetryAfter = 500; Took = 20 }, 'stalled', 'stalled', 'stalled', @('1.1.0'))), "refused: $asked failed after 4 tries in the 600 s a lookup takes: $stalled 10 seconds elapsing. after 500, 10, 0, 1 answers left; each try waited 30, 30, 30, 10 s; the lookup ended 600 s in")
+                'answers that never start, to the deadline' = @((& $timed @('stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled') -Expected), "refused: $asked failed after 8 tries: $stalled 30 seconds elapsing. after 5, 10, 20, 40, 80, 160, 45, 1 answers left; each try waited 30, 30, 30, 30, 30, 30, 30, 30 s; the lookup ended 600 s in")
                 'an authentication error'                   = @((& $lookup @(401, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 401. after no wait, 1 answers left")
                 'a certificate refused'                     = @((& $lookup @('untrusted', @('1.1.0'))), "refused: $asked failed: The SSL connection could not be established, see inner exception. The remote certificate is invalid. after no wait, 1 answers left")
                 'an answer that can''t be read'             = @((& $lookup @('unreadable', @('1.1.0'))), "refused: $asked failed: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json lists no versions. after no wait, 1 answers left")
                 'an answer without versions'                = @((& $lookup @('empty', @('1.1.0'))), "refused: $asked failed: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json lists no versions. after no wait, 1 answers left")
                 'an expected version listed in time'        = @((& $lookup @(404, @('1.0.0'), @('1.1.0')) -Expected), 'True after 5, 10, 0 answers left')
-                'an expected version never listed'          = @((& $lookup @(404, 404, 404, @('1.0.0'), 404, 404, 404, 404, @('1.1.0')) -Expected), 'False after 5, 10, 20, 40, 80, 160, 285, 1 answers left')
+                'an expected version never listed'          = @((& $timed @(404, 404, 404, @('1.0.0'), 404, 404, 404, 404, @('1.1.0')) -Expected), 'False after 5, 10, 20, 40, 80, 160, 255, 1 answers left; each try waited 30, 30, 30, 30, 30, 30, 30, 30 s; the lookup ended 570 s in')
             }
 
             foreach ($name in $expectations.Keys) {
@@ -2339,7 +2357,7 @@ $cases = [ordered]@{
         }
         finally {
             Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep, Function:\Get-Date
-            Remove-Variable -Scope Global -Name RegistryAnswers, RegistryWaits, RegistryStart, RegistryNow
+            Remove-Variable -Scope Global -Name RegistryAnswers, RegistryWaits, RegistryTimeouts, RegistryOversleep, RegistryStart, RegistryNow
         }
     }
 

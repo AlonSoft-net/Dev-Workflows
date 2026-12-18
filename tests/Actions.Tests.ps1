@@ -1595,7 +1595,7 @@ function global:Get-Date { $global:CheckNow }
             # Each release the check refuses, with the line it fails on.
             # A registry that lacks a carried-forward package, or fails, is asked again after each retry delay first.
             $refusals = [ordered]@{}
-            $retried = '5, 10, 20, 40, 80, 160, 285'
+            $retried = '5, 10, 20, 40, 80, 160, 255'
             $env:CHECK_REGISTRY = '@sample/web 1.1.0'
             $refusals['a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward")
             if ((& $waited) -cne $retried) { 'the release check didn''t ask again for a carried-forward package its registry lacked' }
