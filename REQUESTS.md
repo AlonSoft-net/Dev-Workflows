@@ -3,6 +3,55 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 20. A follow-up goes to the agent that did the work
+
+*Open: the maintainer plans the release that answers it*
+
+- **Needed:** work an agent left, and a defect it found beside its items, go back to that agent, whose context is
+  warm, unless the follow-up needs a reading that isn't anchored on its own. A fresh agent spends 15 to 20 minutes
+  reading the rules, skills and code before its first edit.
+  [An agent does only its part](docs/agents.md#an-agent-does-only-its-part) has another agent investigate a failure
+  outside an agent's items.
+  - The case: a project spent a fresh agent's start on the leftovers of an agent that had just reported.
+
+## 19. A filtered check run builds once, and starts its hosts from that build
+
+*Open: the maintainer plans the release that answers it*
+
+- **Needed:** a run filtered to some checks builds once, and publishes only what its selected checks read as
+  published files. It starts its hosts from that build, rather than publishing every host before its first check.
+  [The inner loop](docs/verification.md#the-inner-loop) has a filtered run build, pack and publish only what its
+  checks need.
+  - The case: a project's chart checks in two runtimes went from four minutes of building and publishing to about
+    one.
+
+## 18. A build outside CI stamps nothing that changes with each commit
+
+*Open: the maintainer plans the release that answers it*
+
+- **Needed:** a build that stamps the commit, such as .NET's source revision in every assembly, leaves every project
+  out of date after any commit, so the incremental build compiles everything again. The commit is stamped only in
+  CI's builds, where the stamp is read.
+  - The case: a project's build after a commit that changed nothing it compiles went from a full compile of its
+    solution to 50 seconds.
+
+## 17. A batch of fixes is proven in two builds
+
+*Open: the maintainer plans the release that answers it*
+
+- **Needed:** [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes) proves each fix by its own probe,
+  failing before the fix and passing after it, so a batch of fixes pays two builds for each fix. A batch is proven in
+  two builds:
+  1. The batch's fixes and their tests are written first.
+  2. One build, and one run of every new test through one filter, in which each passes.
+  3. Every fixed source put back as it was before the batch, one build more, and the same run, in which each new test
+     fails for its finding's reason.
+
+  A single test is isolated only where the batch shows something unexpected, and each fix is still committed on its
+  own.
+  - The case: a project's agents, with 6 to 12 fixes each, went from two builds for each fix to two for each batch,
+    and each new test was still seen failing before its fix.
+
 ## 16. A release publishes only the packages that changed
 
 *Open: planned for `1.0.0-rc.3`, as [the decision](DECISIONS.md#request-16-goes-into-100-rc3-as-an-opt-in) and [the design](docs/package-versions-design.md) set out*
