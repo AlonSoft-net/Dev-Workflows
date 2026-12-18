@@ -66,7 +66,7 @@ the plan retires once the last one has.
     product version has then, through one implementation. A publication run again uses the release manifest and the
     packages first checked. Done.
 12. **What a restore resolved:** `Test-PackageResolution` holds what each project and npm folder resolved to a release
-    manifest, from the upgrade command's own reading, which the upgrade command then calls.
+    manifest, from the upgrade command's own reading, which the upgrade command then calls. Done.
 13. **Registry retries:** the shared registry lookup retries what may pass on its own, as
     [Publication](package-versions-design.md#publication) sets out.
 14. **A GitHub release that exists:** `release-packages` checks every attachment before it changes anything, and

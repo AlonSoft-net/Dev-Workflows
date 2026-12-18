@@ -20,8 +20,9 @@ is cut, and reads *Unreleased* until then.
   - `actions/release-check` holds the release to its release manifest, and gives how the project versions its
     packages as its `versioning` output. `actions/release-packages` takes it as its `versioning` input, and lists the
     packages the release publishes in its notes.
-  - `Update-ProductRelease` moves a consumer's references to a release's versions, and `New-CandidateFeed` fills a
-    candidate's feed for its pre-test.
+  - `Update-ProductRelease` moves a consumer's references to a release's versions, `Test-PackageResolution` checks
+    what a consumer's restore resolved against them, and `New-CandidateFeed` fills a candidate's feed for its
+    pre-test.
   - A project that leaves the setting out, or sets it to `single`, releases as before.
 - A heavy run nested in another in the same PowerShell runs in the other's run slot, as
   [The tooling](README.md#the-tooling) states. A script that takes its own slot, run through `Invoke-HeavyRun`, then

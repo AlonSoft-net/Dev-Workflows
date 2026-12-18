@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 
 Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Packages.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Checks.psm1')
 
 # The folders a search of a consumer's files leaves out: build output, installed packages, git's and the sandbox.
 $script:SkippedFolders = 'bin', 'obj', 'artifacts', 'node_modules', '.git', '.sandbox', '.vs'
@@ -1018,6 +1019,325 @@ function Invoke-UpgradeStep {
     }
 }
 
+# The release manifest a consumer moves to or is checked against: one a file holds, one a candidate's feed holds, checked
+# against the digests beside it and against the packages the feed holds, or else the product's GitHub release's, checked
+# against the digests attached there.
+function Read-ProductManifest {
+    param([string] $Repository, [string] $Version, [string] $Feed, [string] $Manifest, [Parameter(Mandatory)] [string] $Work)
+
+    if ($Manifest) {
+        return Read-ManifestFile -Path $Manifest
+    }
+
+    if ($Feed) {
+        return Read-FeedManifest -Feed $Feed -Repository $Repository -Version $Version
+    }
+
+    $read = Read-ReleaseManifest -Repository $Repository -Version $Version -Directory (Join-Path $Work $Version)
+
+    if (-not $read) {
+        throw "The GitHub release v$Version of $Repository holds no release manifest."
+    }
+
+    $read
+}
+
+# The solution a consumer restores: the one given, or else the one solution at its root, if any. Fails where its root
+# holds more than one.
+function Get-ConsumerSolution {
+    param([Parameter(Mandatory)] [string] $Path, [string] $Solution)
+
+    $solutions = @(if ($Solution) { $Solution } else { Get-ChildItem -LiteralPath $Path -File | Where-Object { $_.Extension -in '.sln', '.slnx' } | ForEach-Object FullName })
+
+    if ($solutions.Count -gt 1) {
+        throw "$Path holds more than one solution: $(($solutions | ForEach-Object { Split-Path -Leaf $_ }) -join ', '). Name the one to restore with -Solution."
+    }
+
+    $solutions
+}
+
+# Each lock file of a package manager other than npm that names one of the product's packages, with the packages it
+# names. A name within a scope, such as @other/charts, isn't the unscoped one it ends in.
+function Find-OtherInstall {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [hashtable] $Versions)
+
+    foreach ($lock in Find-ConsumerFile -Path $Path -Include $script:OtherLockFiles) {
+        $text = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($lock))
+        $named = @($Versions.Keys | Sort-Object | Where-Object { [regex]::IsMatch($text, '(?<![\w.-]|@[\w.~-]+/)' + [regex]::Escape($_) + '(?=[@"'':\s/])') })
+
+        if ($named.Count -gt 0) {
+            [pscustomobject]@{ Lock = $lock; Named = $named }
+        }
+    }
+}
+
+# The restore graphs of a consumer that can resolve the product's packages: the solution's, and each other project's
+# whose restore graph resolves one of them, as its references, its lock file or its last restore's assets file show,
+# by the solution or project. A project whose restore graph MSBuild can't read is returned as not read where its own
+# files name none of the product's packages, and fails otherwise. With -Restore, each project of another project's
+# restore graph that has no assets file, and whose references name none of the product's packages, is restored once,
+# alone, to read what it resolves.
+function Get-ProductRestoreGraph {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Solution,
+        [Parameter(Mandatory)] [hashtable] $Versions,
+        [Parameter(Mandatory)] [string] $Work,
+        [switch] $Restore
+    )
+
+    $graphs = [ordered]@{}
+    $unread = [System.Collections.Generic.List[string]]::new()
+
+    if ($Solution.Count -eq 1) {
+        $graphs[$Solution[0]] = @(Get-RestoreGraph -Target $Solution[0] -Folder $Work)
+    }
+
+    # A project the solution lists stays out of the search even where its restore graph leaves it out, as a shared
+    # project's, whose references its .projitems give the projects importing it.
+    $inSolution = @(@($graphs.Values | ForEach-Object { $_ } | ForEach-Object Project) + @($Solution | ForEach-Object { Get-SolutionProject -Path $_ }))
+
+    foreach ($file in Find-ConsumerFile -Path $Path -Include $script:ProjectFiles | Where-Object { $inSolution -notcontains $_ }) {
+        try {
+            $graph = @(Get-RestoreGraph -Target $file -Folder $Work)
+        }
+        catch {
+            # A project whose restore graph MSBuild can't read, such as a test's fixture or one for a workload the
+            # machine lacks, is left as it is where its own files name none of the product's packages.
+            $failure = $_
+            $named = try { Test-ProductProject -Project $file -Versions $Versions } catch { throw "$($failure.Exception.Message)`n$($_.Exception.Message)" }
+
+            if ($named) {
+                throw $failure
+            }
+
+            $unread.Add($file)
+            continue
+        }
+
+        # Each project of the graph that restores through PackageReference and has no assets file, as in a fresh clone,
+        # is restored once, alone and with its own configuration, to read what it resolves, where its references name
+        # none of the product's packages: as the consumer's own restore restores it, through a copy of its lock file in
+        # the consumer's .sandbox, so its pins hold where they're current and its lock file stays as it is, or else with
+        # no lock file. A pre-test restores this project alone, so the projects it references keep the assets files this
+        # restore writes.
+        $unrestored = @(if ($Restore) { $graph | Where-Object { $_.Assets -and -not (Test-Path -LiteralPath $_.Assets -PathType Leaf) -and @($_.References | Where-Object { $Versions.ContainsKey($_) }).Count -eq 0 } | Group-Object -Property Project | ForEach-Object { $_.Group[0] } })
+
+        foreach ($entry in $unrestored) {
+            $copy = Join-Path $Work ([guid]::NewGuid().ToString('N')) 'packages.lock.json'
+
+            try {
+                $locking = if (Test-Path -LiteralPath $entry.Lock -PathType Leaf) {
+                    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy)
+                    Copy-Item -LiteralPath $entry.Lock -Destination $copy
+                    @("-p:NuGetLockFilePath=$copy")
+                }
+                else {
+                    @('-p:RestoreLockedMode=false', '-p:RestorePackagesWithLockFile=false')
+                }
+
+                Invoke-UpgradeStep -Name "Restoring $(Split-Path -Leaf $entry.Project) to read what it resolves" -Command 'dotnet' -Argument (@('restore', $entry.Project, '-p:RestoreRecursive=false') + $locking + '-nodeReuse:false')
+            }
+            finally {
+                if (Test-Path -LiteralPath (Split-Path -Parent $copy)) {
+                    Remove-Item -LiteralPath (Split-Path -Parent $copy) -Recurse -Force
+                }
+            }
+        }
+
+        if (Test-ProductGraph -Graph $graph -Versions $Versions) {
+            $graphs[$file] = $graph
+        }
+    }
+
+    [pscustomobject]@{ Graphs = $graphs; Unread = @($unread) }
+}
+
+# Each folder of a consumer's package.json files that keeps an npm lock file, and whose package.json or lock file names
+# one of the product's packages.
+function Get-ProductNpmFolder {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $File, [Parameter(Mandatory)] [hashtable] $Versions)
+
+    foreach ($folder in $File | ForEach-Object { Split-Path -Parent $_ } | Where-Object { Get-NpmLockFile -Folder $_ }) {
+        $direct = @(Get-NpmDirectDependency -Path (Join-Path $folder 'package.json') | Where-Object { $Versions.ContainsKey($_) })
+
+        if ($direct.Count -gt 0 -or @(Get-ResolvedPackage -Graph @() -NpmFolder $folder -Versions $Versions).Count -gt 0) {
+            $folder
+        }
+    }
+}
+
+# Each package of the product resolved at a version other than the one its release manifest gives, as the project or
+# npm folder that resolves it and what it resolves, directly or through another package.
+function Get-ResolutionProblem {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Resolved,
+        [Parameter(Mandatory)] [hashtable] $Versions,
+        [Parameter(Mandatory)] [string] $Source
+    )
+
+    foreach ($package in $Resolved | Where-Object { $_.Version -cne $Versions[$_.Id] }) {
+        $through = if ($package.Direct) { '' } else { ' through another package' }
+        [pscustomobject]@{ Project = $package.Project; Problem = "resolves $($package.Id) $($package.Version)$through, where $Source gives $($Versions[$package.Id])" }
+    }
+}
+
+function Test-PackageResolution {
+    <#
+    .SYNOPSIS
+    Checks what a consumer's restore resolved against a product release: each package of the product each project and
+    npm folder resolves, at the version the release's release manifest lists.
+
+    .DESCRIPTION
+    Reads the release manifest as Update-ProductRelease does: from the product's GitHub release, checked against the
+    digests attached there; from a candidate's feed, checked against the digests beside it and against the packages the
+    feed holds; or from a file.
+
+    Reads the restore graph NuGet builds for the solution, and for each other project whose restore graph resolves one
+    of the product's packages, as its references, its lock file or its last restore's assets file show. It reads what
+    each project resolves from the assets file its restore graph names, wherever the consumer's build writes it, and what
+    each npm folder that keeps an npm-shrinkwrap.json or a package-lock.json resolves from that file, directly and
+    through other packages. It restores and installs nothing, and changes none of the consumer's files.
+
+    Returns a check result for each project and npm folder that resolves one of the product's packages, which holds
+    where it resolves each at the release manifest's version, and names each it resolves at another. A project whose
+    restore graph names an assets file it lacks fails, and so does a lock file of a package manager other than npm
+    that names one of the product's packages. A project that restores otherwise, such as one that keeps
+    packages.config, resolves none of them. A consumer that resolves none of them fails, since nothing is checked.
+    With -Complete, a result also fails where no project or npm folder resolves a package the release manifest lists.
+
+    .PARAMETER Repository
+    The product's repository, as owner/name.
+
+    .PARAMETER Version
+    The product release.
+
+    .PARAMETER Feed
+    A candidate's feed: the folder holding its packages, its release manifest and their digests.
+
+    .PARAMETER Manifest
+    A file listing the product's packages and their versions, as a release manifest does.
+
+    .PARAMETER Solution
+    The solution the consumer restores, by default the one solution at the consumer's root.
+
+    .PARAMETER Path
+    The consumer's root, by default the current folder.
+
+    .PARAMETER Complete
+    Checks too that the consumer resolves every package the release manifest lists, as a check of a product's whole
+    set of packages does.
+
+    .EXAMPLE
+    Write-CheckResult -Title 'Product 1.2.0' -Result (Test-PackageResolution -Repository sample-org/product -Version 1.2.0)
+
+    .EXAMPLE
+    Test-PackageResolution -Repository sample-org/product -Version 1.2.0-rc.1 -Feed ../product/.sandbox/feed/1.2.0-rc.1 -Complete
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Release')]
+    param(
+        [Parameter(Mandatory, ParameterSetName = 'Release')]
+        [Parameter(Mandatory, ParameterSetName = 'Feed')]
+        [ValidatePattern('^[\w.-]+/[\w.-]+$')]
+        [string] $Repository,
+
+        [Parameter(Mandatory, ParameterSetName = 'Release')]
+        [Parameter(Mandatory, ParameterSetName = 'Feed')]
+        [string] $Version,
+
+        [Parameter(Mandatory, ParameterSetName = 'Feed')]
+        [string] $Feed,
+
+        [Parameter(Mandatory, ParameterSetName = 'Manifest')]
+        [string] $Manifest,
+
+        [string] $Solution,
+
+        [string] $Path = '.',
+
+        [switch] $Complete
+    )
+
+    # .NET reads a relative path from the process's directory, so each is resolved from PowerShell's location.
+    $resolve = { param([string] $Item) $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Item).TrimEnd('\', '/') }
+    $Path = & $resolve $Path
+    $work = Join-Path $Path '.sandbox' "resolution-$([guid]::NewGuid().ToString('N'))"
+
+    try {
+        $Feed = if ($Feed) { & $resolve $Feed } else { '' }
+        $Manifest = if ($Manifest) { & $resolve $Manifest } else { '' }
+        $release = Read-ProductManifest -Repository $Repository -Version $Version -Feed $Feed -Manifest $Manifest -Work $work
+        $source = if ($Manifest) { $Manifest } else { "$Repository $Version" }
+        $versions = @{}
+
+        foreach ($package in $release.packages.PSObject.Properties) {
+            $versions[$package.Name] = "$($package.Value)"
+        }
+
+        $relative = { param([string] $Item) $named = [System.IO.Path]::GetRelativePath($Path, $Item).Replace('\', '/'); if ($named.StartsWith('../')) { $Item } else { $named } }
+        $solutions = @(Get-ConsumerSolution -Path $Path -Solution $(if ($Solution) { & $resolve $Solution } else { '' }))
+        $graphs = (Get-ProductRestoreGraph -Path $Path -Solution $solutions -Versions $versions -Work $work).Graphs
+
+        # Each project a restore reaches, once for each place a restore writes its assets file, of those whose restore
+        # graph names one.
+        $entries = [System.Collections.Generic.Dictionary[string, object]]::new()
+
+        foreach ($entry in $graphs.Values | ForEach-Object { $_ } | Where-Object Assets) {
+            $entries["$($entry.Project)|$($entry.Assets)"] = $entry
+        }
+
+        $read = @($entries.Values | Where-Object { Test-Path -LiteralPath $_.Assets -PathType Leaf })
+        $npmFolders = @(Get-ProductNpmFolder -File @(Find-ConsumerFile -Path $Path -Include 'package.json') -Versions $versions)
+        $resolved = @(Get-ResolvedPackage -Graph $read -NpmFolder $npmFolders -Versions $versions)
+        $problems = @(Get-ResolutionProblem -Resolved $resolved -Versions $versions -Source $source)
+        $results = [System.Collections.Generic.List[object]]::new()
+
+        foreach ($entry in $entries.Values | Where-Object { -not (Test-Path -LiteralPath $_.Assets -PathType Leaf) } | Sort-Object -Property Project, Assets) {
+            $results.Add((New-CheckResult -Check (& $relative $entry.Project) -Holds $false -Detail "has no assets file at $($entry.Assets), where its restore graph names it, so what it resolves can't be read"))
+        }
+
+        foreach ($group in $resolved | Group-Object -Property Project | Sort-Object -Property Name) {
+            $failed = @($problems | Where-Object Project -eq $group.Name | ForEach-Object Problem | Sort-Object -Unique)
+            $detail = if ($failed.Count -gt 0) {
+                $failed -join '; '
+            }
+            else {
+                $listed = @($group.Group | ForEach-Object { "$($_.Id) $($_.Version)" } | Sort-Object -Unique)
+                "resolves $($listed -join ', '), as $source gives them"
+            }
+
+            $results.Add((New-CheckResult -Check (& $relative $group.Name) -Holds ($failed.Count -eq 0) -Detail $detail))
+        }
+
+        foreach ($other in Find-OtherInstall -Path $Path -Versions $versions) {
+            $results.Add((New-CheckResult -Check (& $relative $other.Lock) -Holds $false -Detail "installs $($other.Named -join ', '), and only npm's lock files are read"))
+        }
+
+        if ($resolved.Count -eq 0 -and $results.Count -eq 0) {
+            $results.Add((New-CheckResult -Check 'Product' -Holds $false -Detail "No project or npm folder of $Path resolves one of the packages $source lists, so nothing is checked"))
+        }
+
+        if ($Complete) {
+            $unresolved = @($versions.Keys | Where-Object { @($resolved | Where-Object Id -ceq $_).Count -eq 0 } | Sort-Object)
+            $detail = if ($unresolved.Count -gt 0) {
+                "No project or npm folder resolves $($unresolved -join ', '), which $source lists"
+            }
+            else {
+                "Each of the $($versions.Count) packages $source lists is resolved"
+            }
+
+            $results.Add((New-CheckResult -Check 'Complete set' -Holds ($unresolved.Count -eq 0) -Detail $detail))
+        }
+
+        $results.ToArray()
+    }
+    finally {
+        if (Test-Path -LiteralPath $work) {
+            Remove-Item -LiteralPath $work -Recurse -Force
+        }
+    }
+}
+
 function Update-ProductRelease {
     <#
     .SYNOPSIS
@@ -1136,26 +1456,9 @@ function Update-ProductRelease {
     $Path = & $resolve $Path
     $work = Join-Path $Path '.sandbox' 'upgrade'
 
-    $release = switch ($PSCmdlet.ParameterSetName) {
-        'Release' {
-            $read = Read-ReleaseManifest -Repository $Repository -Version $Version -Directory (Join-Path $work $Version)
-
-            if (-not $read) {
-                throw "The GitHub release v$Version of $Repository holds no release manifest."
-            }
-
-            $read
-        }
-        'Feed' {
-            $Feed = & $resolve $Feed
-            Read-FeedManifest -Feed $Feed -Repository $Repository -Version $Version
-        }
-        'Manifest' {
-            $Manifest = & $resolve $Manifest
-            Read-ManifestFile -Path $Manifest
-        }
-    }
-
+    $Feed = if ($Feed) { & $resolve $Feed } else { '' }
+    $Manifest = if ($Manifest) { & $resolve $Manifest } else { '' }
+    $release = Read-ProductManifest -Repository $Repository -Version $Version -Feed $Feed -Manifest $Manifest -Work $work
     $source = if ($Manifest) { $Manifest } else { "$Repository $Version" }
     $versions = @{}
 
@@ -1195,12 +1498,7 @@ function Update-ProductRelease {
         }
     }
 
-    $solutions = @(if ($Solution) { & $resolve $Solution } else { Get-ChildItem -LiteralPath $Path -File | Where-Object { $_.Extension -in '.sln', '.slnx' } | ForEach-Object FullName })
-
-    if ($solutions.Count -gt 1) {
-        throw "$Path holds more than one solution: $(($solutions | ForEach-Object { Split-Path -Leaf $_ }) -join ', '). Name the one to restore with -Solution."
-    }
-
+    $solutions = @(Get-ConsumerSolution -Path $Path -Solution $(if ($Solution) { & $resolve $Solution } else { '' }))
     $npmFiles = @(Find-ConsumerFile -Path $Path -Include 'package.json')
 
     if ($solutions.Count -eq 0 -and @($msbuildFiles | Where-Object { [System.IO.File]::ReadAllText($_) -match "<(?:$($script:PackageItems -join '|'))\b" }).Count -gt 0) {
@@ -1235,78 +1533,17 @@ function Update-ProductRelease {
 
     # Another package manager's lock file that names one of the product's packages installs it, directly or through
     # another package. A name within a scope, such as @other/charts, isn't the unscoped one it ends in.
-    foreach ($lock in Find-ConsumerFile -Path $Path -Include $script:OtherLockFiles) {
-        $text = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($lock))
-        $named = @($versions.Keys | Sort-Object | Where-Object { [regex]::IsMatch($text, '(?<![\w.-]|@[\w.~-]+/)' + [regex]::Escape($_) + '(?=[@"'':\s/])') })
-
-        if ($named.Count -gt 0) {
-            throw "$lock installs $($named -join ', '), and the upgrade command installs with npm alone."
-        }
+    foreach ($other in Find-OtherInstall -Path $Path -Versions $versions) {
+        throw "$($other.Lock) installs $($other.Named -join ', '), and the upgrade command installs with npm alone."
     }
 
     # The restore graph of the solution, and of each other project that resolves one of the product's packages, as its
     # references, its lock file or its last restore's assets file show.
-    $graphs = [ordered]@{}
+    $found = Get-ProductRestoreGraph -Path $Path -Solution $solutions -Versions $versions -Work $work -Restore
+    $graphs = $found.Graphs
 
-    if ($solutions.Count -eq 1) {
-        $graphs[$solutions[0]] = @(Get-RestoreGraph -Target $solutions[0] -Folder $work)
-    }
-
-    # A project the solution lists stays out of the search even where its restore graph leaves it out, as a shared
-    # project's, whose references its .projitems give the projects importing it.
-    $inSolution = @(@($graphs.Values | ForEach-Object { $_ } | ForEach-Object Project) + @($solutions | ForEach-Object { Get-SolutionProject -Path $_ }))
-
-    foreach ($file in Find-ConsumerFile -Path $Path -Include $script:ProjectFiles | Where-Object { $inSolution -notcontains $_ }) {
-        try {
-            $graph = @(Get-RestoreGraph -Target $file -Folder $work)
-        }
-        catch {
-            # A project whose restore graph MSBuild can't read, such as a test's fixture or one for a workload the
-            # machine lacks, is left as it is where its own files name none of the product's packages.
-            $failure = $_
-            $named = try { Test-ProductProject -Project $file -Versions $versions } catch { throw "$($failure.Exception.Message)`n$($_.Exception.Message)" }
-
-            if ($named) {
-                throw $failure
-            }
-
-            [pscustomobject]@{ File = $file; Change = 'isn''t read: MSBuild can''t read its restore graph, and its text, its lock file and its assets file name none of the product''s packages' }
-            continue
-        }
-
-        # Each project of the graph that restores through PackageReference and has no assets file, as in a fresh clone,
-        # is restored once, alone and with its own configuration, to read what it resolves, where its references name
-        # none of the product's packages: as the consumer's own restore restores it, through a copy of its lock file in
-        # the consumer's .sandbox, so its pins hold where they're current and its lock file stays as it is, or else with
-        # no lock file. A pre-test restores this project alone, so the projects it references keep the assets files this
-        # restore writes.
-        $unrestored = @($graph | Where-Object { $_.Assets -and -not (Test-Path -LiteralPath $_.Assets -PathType Leaf) -and @($_.References | Where-Object { $versions.ContainsKey($_) }).Count -eq 0 } | Group-Object -Property Project | ForEach-Object { $_.Group[0] })
-
-        foreach ($entry in $unrestored) {
-            $copy = Join-Path $work ([guid]::NewGuid().ToString('N')) 'packages.lock.json'
-
-            try {
-                $locking = if (Test-Path -LiteralPath $entry.Lock -PathType Leaf) {
-                    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy)
-                    Copy-Item -LiteralPath $entry.Lock -Destination $copy
-                    @("-p:NuGetLockFilePath=$copy")
-                }
-                else {
-                    @('-p:RestoreLockedMode=false', '-p:RestorePackagesWithLockFile=false')
-                }
-
-                Invoke-UpgradeStep -Name "Restoring $(Split-Path -Leaf $entry.Project) to read what it resolves" -Command 'dotnet' -Argument (@('restore', $entry.Project, '-p:RestoreRecursive=false') + $locking + '-nodeReuse:false')
-            }
-            finally {
-                if (Test-Path -LiteralPath (Split-Path -Parent $copy)) {
-                    Remove-Item -LiteralPath (Split-Path -Parent $copy) -Recurse -Force
-                }
-            }
-        }
-
-        if (Test-ProductGraph -Graph $graph -Versions $versions) {
-            $graphs[$file] = $graph
-        }
+    foreach ($file in $found.Unread) {
+        [pscustomobject]@{ File = $file; Change = 'isn''t read: MSBuild can''t read its restore graph, and its text, its lock file and its assets file name none of the product''s packages' }
     }
 
     # A pre-test writes the assets files of the projects its solution's restore reaches and of each project it restores
@@ -1419,15 +1656,7 @@ function Update-ProductRelease {
 
     # npm installs each folder that keeps a lock file and whose package.json or lock file names one of the product's
     # packages.
-    $npmFolders = @(
-        foreach ($folder in $npmFiles | ForEach-Object { Split-Path -Parent $_ } | Where-Object { Get-NpmLockFile -Folder $_ }) {
-            $direct = @(Get-NpmDirectDependency -Path (Join-Path $folder 'package.json') | Where-Object { $versions.ContainsKey($_) })
-
-            if ($direct.Count -gt 0 -or @(Get-ResolvedPackage -Graph @() -NpmFolder $folder -Versions $versions).Count -gt 0) {
-                $folder
-            }
-        }
-    )
+    $npmFolders = @(Get-ProductNpmFolder -File $npmFiles -Versions $versions)
 
     # A candidate's package reaches the packages it depends on from the feed alone, so each npm folder pins each of the
     # feed's packages it doesn't depend on directly before it installs.
@@ -1577,10 +1806,10 @@ function Update-ProductRelease {
     }
 
     $final = @(Get-ResolvedPackage -Graph $entries -NpmFolder $npmFolders -Versions $versions)
-    $differing = @($final | Where-Object { $_.Version -cne $versions[$_.Id] })
+    $differing = @(Get-ResolutionProblem -Resolved $final -Versions $versions -Source $source)
 
     if ($differing.Count -gt 0) {
-        throw "After restoring, $(($differing | ForEach-Object { "$($_.File) resolves $($_.Id) $($_.Version), where $source gives $($versions[$_.Id])" }) -join '; ')."
+        throw "After restoring, $(($differing | ForEach-Object { "$($_.Project) $($_.Problem)" }) -join '; ')."
     }
 
     # Each of a candidate's NuGet packages a project resolves is the feed's file, which NuGet keeps in the package folder.
@@ -1607,5 +1836,5 @@ function Update-ProductRelease {
     }
 }
 
-Export-ModuleMember -Function Update-ProductRelease, Find-ConsumerFile, Read-ConsumerFile, Write-ConsumerFile, Find-JsonMember,
-    Set-JsonMember
+Export-ModuleMember -Function Update-ProductRelease, Test-PackageResolution, Find-ConsumerFile, Read-ConsumerFile,
+    Write-ConsumerFile, Find-JsonMember, Set-JsonMember

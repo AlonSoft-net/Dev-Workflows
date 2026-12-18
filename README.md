@@ -412,6 +412,7 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
 | Command | What it does |
 | --- | --- |
 | `Update-ProductRelease` | Moves a consumer to a release: each reference to the product's packages to the version the release manifest lists, and each package of the product the consumer reaches only through another pinned there, then restores |
+| `Test-PackageResolution` | Checks what a consumer's restore resolved: each package of the product each project and npm folder resolves, directly or through another package, at the version the release manifest lists, changing nothing |
 | `New-CandidateFeed` | Fills an empty folder as a candidate's feed: the candidate's packages, each package it carries forward, taken from the release that published it and checked by that release's digests, the release manifest, and a SHA256SUMS of them all |
 | `Read-ReleaseManifest` | Reads a release's release manifest from its GitHub release, checked against the digests attached there |
 
@@ -433,7 +434,16 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
   Update-ProductRelease -Repository sample-org/product -Version 1.2.0-rc.1 -Feed ../product/.sandbox/feed/1.2.0-rc.1
   ```
 
-- **`Update-ProductRelease`'s help** gives what it reads, refuses and returns: `Get-Help Update-ProductRelease -Full`.
+- **A consumer checks what its restore resolved** against a release, or a candidate's feed, without changing anything.
+  `-Complete` also fails where no project or npm folder resolves a package the release manifest lists, as a check of
+  the product's whole set does:
+
+  ```powershell
+  Write-CheckResult -Title 'Product 1.2.0' -Result (Test-PackageResolution -Repository sample-org/product -Version 1.2.0)
+  ```
+
+- **`Update-ProductRelease`'s and `Test-PackageResolution`'s help** give what each reads, refuses and returns:
+  `Get-Help Update-ProductRelease -Full`.
 
 ## The candidate command
 
