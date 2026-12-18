@@ -1302,7 +1302,9 @@ $cases = [ordered]@{
         $resolvedAll = 'Product.Core=1.2.0, Product.Extras=1.0.0, Product.Localization=1.2.1, Product.Maps=1.0.0'
         $refused = { param([scriptblock] $Run) try { $null = & $Run; 'nothing' } catch { $_.Exception.Message } }
         $digestOf = { param([string] $Text) [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant() }
-        $saved = @{ NUGET_PACKAGES = $env:NUGET_PACKAGES; npm_config_cache = $env:npm_config_cache; npm_config_offline = $env:npm_config_offline; npm_config_update_notifier = $env:npm_config_update_notifier }
+        $saved = @{ NUGET_PACKAGES = $env:NUGET_PACKAGES; npm_config_cache = $env:npm_config_cache; npm_config_offline = $env:npm_config_offline; npm_config_update_notifier = $env:npm_config_update_notifier; DOTNET_CLI_TELEMETRY_OPTOUT = $env:DOTNET_CLI_TELEMETRY_OPTOUT }
+        # Each dotnet command the case and the command run starts without sending telemetry, which no check reads.
+        $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
         $env:NUGET_PACKAGES = Join-Path $directory 'packages'
         $env:npm_config_cache = Join-Path $directory 'npm-cache'
         $env:npm_config_offline = 'true'
@@ -1715,7 +1717,9 @@ $cases = [ordered]@{
         $changesOf = { param([object[]] $Changes) @($Changes | ForEach-Object { "$(Split-Path -Leaf $_.File): $($_.Change)" }) -join '; ' }
         $assetsOf = { param([string] $Folder) $file = Join-Path $Folder 'project.assets.json'; if (Test-Path -LiteralPath $file) { @((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).libraries.PSObject.Properties | ForEach-Object Name | Sort-Object) -join ', ' } else { 'nothing' } }
         $refused = { param([scriptblock] $Run) try { $null = & $Run; 'nothing' } catch { $_.Exception.Message } }
-        $saved = @{ NUGET_PACKAGES = $env:NUGET_PACKAGES; npm_config_cache = $env:npm_config_cache; npm_config_offline = $env:npm_config_offline; npm_config_update_notifier = $env:npm_config_update_notifier; UPGRADE_FALLBACK = $env:UPGRADE_FALLBACK }
+        $saved = @{ NUGET_PACKAGES = $env:NUGET_PACKAGES; npm_config_cache = $env:npm_config_cache; npm_config_offline = $env:npm_config_offline; npm_config_update_notifier = $env:npm_config_update_notifier; UPGRADE_FALLBACK = $env:UPGRADE_FALLBACK; DOTNET_CLI_TELEMETRY_OPTOUT = $env:DOTNET_CLI_TELEMETRY_OPTOUT }
+        # Each dotnet command the case and the command run starts without sending telemetry, which no check reads.
+        $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
         $env:NUGET_PACKAGES = Join-Path $directory 'packages'
         $env:npm_config_cache = Join-Path $directory 'npm-cache'
         $env:npm_config_offline = 'true'
