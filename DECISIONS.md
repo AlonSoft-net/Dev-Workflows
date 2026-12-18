@@ -30,10 +30,16 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   runs the candidate feed command on them into a folder of its own. The command holds the packages to the release
   manifest, and each carried-forward package to the digest its own GitHub release recorded. The check then holds the
   release manifest to the tag's commit, and asks each carried-forward package's public registry whether it holds the
-  package, as the release command asks of the packages it releases. The
+  package, as the release command asks of the packages it releases. It reads the release manifest of the release
+  before too, which `release-packages` reads for the notes. The
   [releases rules](docs/releases.md#the-release-check) state it.
-- **Why:** the pre-test and the release hold the set by one implementation, so they can't disagree.
-- **Turned down:** a copy of the feed's checks in the release check.
+- **Why:** the pre-test and the release hold the set by one implementation, so they can't disagree. Where the release
+  manifest of the release before doesn't match its digest, the check fails before anything is published, rather than
+  every run of `release-packages`.
+- **Turned down:**
+  - a copy of the feed's checks in the release check;
+  - notes that leave out the packages the release no longer lists where the release before can't be read, which would
+    pass a release manifest that doesn't match its digest.
 
 ## The release pass's versions file reaches MSBuild through arguments
 
