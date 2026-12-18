@@ -8,9 +8,12 @@ Saves a release's packages, as its GitHub release holds them, into a directory t
 .DESCRIPTION
 The first run for a tag takes the packages the full-gate run built, attaches them to the tag's GitHub release with a
 SHA256SUMS file naming each package's digest, the digests last, and saves what the release then holds. A later run
-for the same tag saves the attached packages again; a release whose digests were never attached is attached afresh
-from the full-gate run. Every saved package is checked against its digest, and the directory is written to the
-step's outputs. An alpha's release is its tag alone, so its run attaches nothing, and saves no package beside an
+for the same tag saves the attached packages again. A GitHub release that exists without its digests, as one an
+earlier run left partway or one created by hand, has each file it holds checked before anything on it changes: a file
+the release attaches, by name and digest, is kept, and any other file, or one an upload left unfinished, refuses the
+run. The workflow writes its part of the notes between markers of its own, so notes written by hand beside it stay.
+Notes that name dev-workflows:notes anywhere but in one start marker followed by one end marker refuse the run. Every
+saved package is checked against its digest, and the directory is written to the step's outputs. An alpha's release is its tag alone, so its run attaches nothing, and saves no package beside an
 empty digests file. Where the project versions its packages individually, the packages are attached only where the
 baseline the release manifest records is the release's baseline still, and the GitHub release's notes list the
 packages the release publishes, from its release manifest, and name each package that baseline listed that it no
@@ -104,6 +107,35 @@ function Get-ReleaseNote {
     $lines -join "`n"
 }
 
+# The markers the workflow writes its part of a GitHub release's notes between.
+$script:NotesStart = '<!-- dev-workflows:notes -->'
+$script:NotesEnd = '<!-- /dev-workflows:notes -->'
+
+# A GitHub release's notes with the workflow's part in them, between its markers: in place of the part the notes hold,
+# or before the notes where they hold none. Fails where the markers are malformed or given more than once.
+function Merge-ReleaseNote {
+    param([AllowEmptyString()] [string] $Body, [Parameter(Mandatory)] [string] $Part)
+
+    $block = "$script:NotesStart`n$Part`n$script:NotesEnd"
+    $named = [regex]::Matches($Body, 'dev-workflows:notes').Count
+
+    if ($named -eq 0) {
+        if ($Body.Trim()) { return "$block`n`n$($Body.TrimStart())" }
+        return $block
+    }
+
+    $from = $Body.IndexOf($script:NotesStart, [StringComparison]::Ordinal)
+    $to = $Body.IndexOf($script:NotesEnd, [StringComparison]::Ordinal)
+    $once = [regex]::Matches($Body, [regex]::Escape($script:NotesStart)).Count -eq 1 -and [regex]::Matches($Body, [regex]::Escape($script:NotesEnd)).Count -eq 1
+
+    if ($named -ne 2 -or -not $once -or $from -gt $to) {
+        $markers = "one $script:NotesStart followed by one $script:NotesEnd"
+        throw "The GitHub release $Tag's notes name dev-workflows:notes other than in $markers, so the workflow's part can't be told from notes written by hand. Correct the markers in its notes, and run the release again."
+    }
+
+    $Body.Substring(0, $from) + $block + $Body.Substring($to + $script:NotesEnd.Length)
+}
+
 function Invoke-GitHubCli {
     param([Parameter(Mandatory)] [string[]] $Argument)
 
@@ -129,12 +161,13 @@ if ($version -cmatch '-alpha\.') {
 }
 
 $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$Tag" -AllowNotFound
-$attached = $release -and @($release.assets | ForEach-Object { $_.name }) -ccontains 'SHA256SUMS'
+$attached = $release -and @($release.assets | Where-Object state -CEQ 'uploaded' | ForEach-Object { $_.name }) -ccontains 'SHA256SUMS'
 
 if (-not $attached) {
     # The run's packages are staged in the runner's temporary folder, or the checkout's ignored .sandbox off a runner.
     $staging = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $PSScriptRoot '..' '..' '.sandbox' }) "release-packages-$([guid]::NewGuid().ToString('N'))"
     $baseline = "$staging-baseline"
+    $existing = "$staging-existing"
 
     try {
         Save-RunArtifact -Repository $Repository -RunId $GateRunId -Name $PackagesArtifact -Directory $staging
@@ -162,27 +195,61 @@ if (-not $attached) {
             $notes += "`n`n" + (Get-ReleaseNote -Manifest $manifest -Baseline $baseline)
         }
 
+        $kept = @()
+
         if (-not $release) {
             $prerelease = if ($version.Contains('-')) { '--prerelease' } else { '--latest' }
-            Invoke-GitHubCli -Argument 'release', 'create', $Tag, '--repo', $Repository, '--verify-tag', '--title', "$Name $version", '--notes', $notes, $prerelease
+            Invoke-GitHubCli -Argument 'release', 'create', $Tag, '--repo', $Repository, '--verify-tag', '--title', "$Name $version", '--notes', (Merge-ReleaseNote -Body '' -Part $notes), $prerelease
         }
         else {
-            # A release whose digests were never attached published nothing, so what it holds is attached again. Under
-            # individual package versioning, its notes list the packages it publishes, whoever created it.
+            # A release whose digests were never attached published nothing. Each file it holds is kept where the release
+            # attaches it, by name and digest, and refuses the run otherwise, every one checked before anything changes.
+            $attaches = [System.Collections.Generic.Dictionary[string, System.IO.FileInfo]]::new([StringComparer]::Ordinal)
+            foreach ($file in $files) { $attaches[$file.Name] = $file }
+            $kept = @($release.assets | Where-Object { $_.state -ceq 'uploaded' -and $attaches.ContainsKey($_.name) } | ForEach-Object { "$($_.name)" })
+            $problems = [System.Collections.Generic.List[string]]::new()
+
             foreach ($asset in $release.assets) {
-                Invoke-GitHubCli -Argument 'api', '--method', 'DELETE', "repos/$Repository/releases/assets/$($asset.id)"
+                if ($asset.state -cne 'uploaded') {
+                    $problems.Add("$($asset.name), which an upload left unfinished")
+                }
+                elseif (-not $attaches.ContainsKey($asset.name)) {
+                    $problems.Add("$($asset.name), which the release doesn't attach")
+                }
             }
 
-            if ($Versioning -ceq 'individual') {
-                Invoke-GitHubCli -Argument 'release', 'edit', $Tag, '--repo', $Repository, '--notes', $notes
+            if ($kept.Count -gt 0) {
+                $patterns = @($kept | ForEach-Object { '--pattern', $_ })
+                Invoke-GitHubCli -Argument (@('release', 'download', $Tag, '--repo', $Repository, '--dir', $existing, '--clobber') + $patterns)
+
+                foreach ($name in $kept) {
+                    $theirs = (Get-FileHash -LiteralPath (Join-Path $existing $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+                    $ours = (Get-FileHash -LiteralPath $attaches[$name].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+
+                    if ($theirs -cne $ours) {
+                        $problems.Add("$name, whose digest $theirs isn't the full-gate run's $ours")
+                    }
+                }
             }
+
+            if ($problems.Count -gt 0) {
+                throw "The GitHub release $Tag holds files the release can't keep: $($problems -join '; '). Remove them from the GitHub release, and run the release again."
+            }
+
+            $body = if ($release.PSObject.Properties['body'] -and $release.body) { "$($release.body)" } else { '' }
+            Invoke-GitHubCli -Argument 'release', 'edit', $Tag, '--repo', $Repository, '--notes', (Merge-ReleaseNote -Body $body -Part $notes)
         }
 
-        Invoke-GitHubCli -Argument (@('release', 'upload', $Tag, '--repo', $Repository) + $files.FullName)
+        $unattached = @($files | Where-Object { $kept -cnotcontains $_.Name })
+
+        if ($unattached.Count -gt 0) {
+            Invoke-GitHubCli -Argument (@('release', 'upload', $Tag, '--repo', $Repository) + $unattached.FullName)
+        }
+
         Invoke-GitHubCli -Argument 'release', 'upload', $Tag, '--repo', $Repository, $digests
     }
     finally {
-        Remove-Item -LiteralPath $staging, $baseline -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $staging, $baseline, $existing -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 

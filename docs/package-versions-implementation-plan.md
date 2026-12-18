@@ -70,7 +70,7 @@ the plan retires once the last one has.
 13. **Registry retries:** the shared registry lookup retries what may pass on its own, as
     [Publication](package-versions-design.md#publication) sets out. Done.
 14. **A GitHub release that exists:** `release-packages` checks every attachment before it changes anything, and
-    keeps the notes written outside its markers, under either package versioning.
+    keeps the notes written outside its markers, under either package versioning. Done.
 15. **The publishing destinations:** one configuration that the release command, the release check and the
     publication workflow read, whose design is proposed to the maintainer before it's built.
 16. **Pre-testing:** the project that asked chooses `individual` against the `1.0.0-rc.3` candidate, and its

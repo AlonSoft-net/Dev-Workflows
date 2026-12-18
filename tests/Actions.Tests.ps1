@@ -847,8 +847,9 @@ function global:gh {
         $digestsOf = { param($Folder) @(Get-ChildItem -LiteralPath $Folder -File | Where-Object { $_.Name -cne 'SHA256SUMS' } | Sort-Object -Property Name | ForEach-Object { "$($_.Name)=$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }) -join ', ' }
 
         # GitHub, as gh answers it: the gate run's artifact in gate, and the GitHub release, once created, holding the
-        # files in assets, each under the ID its upload gave it.
-        $global:ReleaseState = @{ Created = $false; Gate = $gate; Assets = $assets; Ids = @{}; Next = 0 }
+        # files in assets, each under the ID its upload gave it, the ones Open names left unfinished, and its notes in
+        # Body.
+        $global:ReleaseState = @{ Created = $false; Gate = $gate; Assets = $assets; Ids = @{}; Next = 0; Body = ''; Open = @() }
         $global:ReleaseCalls = [System.Collections.Generic.List[string]]::new()
 
         function global:gh {
@@ -859,14 +860,7 @@ function global:gh {
 
             if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
                 if (-not $state.Created) { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
-                return @{ assets = @(Get-ChildItem -LiteralPath $state.Assets -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name } }) } | ConvertTo-Json -Depth 5 -Compress
-            }
-
-            if ($args[0] -ceq 'api' -and $args[1] -ceq '--method' -and $args[2] -ceq 'DELETE') {
-                $id = [int]("$($args[3])" -replace '^.*/', '')
-                $name = @($state.Ids.Keys | Where-Object { $state.Ids[$_] -eq $id })[0]
-                Remove-Item -LiteralPath (Join-Path $state.Assets $name)
-                return
+                return @{ assets = @(Get-ChildItem -LiteralPath $state.Assets -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name; state = $(if ($state.Open -ccontains $_.Name) { 'open' } else { 'uploaded' }) } }); body = $state.Body } | ConvertTo-Json -Depth 5 -Compress
             }
 
             if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
@@ -877,10 +871,14 @@ function global:gh {
                 return
             }
 
-            if ($args[0] -ceq 'release' -and $args[1] -ceq 'create') { $state.Created = $true; return }
+            if ($args[0] -ceq 'release' -and $args[1] -ceq 'create') { $state.Created = $true; $state.Body = $args[[array]::IndexOf($args, '--notes') + 1]; return }
+            if ($args[0] -ceq 'release' -and $args[1] -ceq 'edit') { $state.Body = $args[[array]::IndexOf($args, '--notes') + 1]; return }
 
             if ($args[0] -ceq 'release' -and $args[1] -ceq 'upload') {
-                foreach ($file in @($args | Select-Object -Skip 5)) {
+                $uploads = @($args | Select-Object -Skip 5)
+                if ($uploads.Count -eq 0) { $global:LASTEXITCODE = 1; return 'requires at least 2 arg(s), only received 1' }
+
+                foreach ($file in $uploads) {
                     Copy-Item -LiteralPath $file -Destination $state.Assets
                     $state.Next++
                     $state.Ids[(Split-Path -Leaf $file)] = $state.Next
@@ -890,7 +888,11 @@ function global:gh {
             }
 
             if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
-                Copy-Item -Path (Join-Path $state.Assets '*') -Destination $args[[array]::IndexOf($args, '--dir') + 1] -Force
+                $target = $args[[array]::IndexOf($args, '--dir') + 1]
+                $patterns = @(for ($index = 0; $index -lt $args.Count; $index++) { if ($args[$index] -ceq '--pattern') { $args[$index + 1] } })
+                if ($patterns.Count -eq 0) { $patterns = @('*') }
+                $null = New-Item -ItemType Directory -Force -Path $target
+                foreach ($pattern in $patterns) { Copy-Item -Path (Join-Path $state.Assets $pattern) -Destination $target -Force }
                 return
             }
 
@@ -903,6 +905,25 @@ function global:gh {
         $env:GITHUB_OUTPUT = $null
         $env:RUNNER_TEMP = $runner
         $save = { param($Target) try { & $script -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateRunId 41 -PackagesArtifact packages -Directory $Target -Name Sample 6>$null; '' } catch { $_.Exception.Message } }
+        $block = "<!-- dev-workflows:notes -->`nWhat Sample 1.2.0-preview.3 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0-preview.3/CHANGELOG.md).`n<!-- /dev-workflows:notes -->"
+
+        # A GitHub release created before the run, without its digests: its notes Body, holding a copy of each of Paths,
+        # and the ones Open names left unfinished.
+        $existing = {
+            param([string] $Body, [string[]] $Paths, [string[]] $Open = @())
+            Remove-Item -Path (Join-Path $assets '*')
+            $global:ReleaseState.Ids = @{}
+            $global:ReleaseState.Body = $Body
+            $global:ReleaseState.Open = $Open
+
+            foreach ($path in $Paths) {
+                Copy-Item -LiteralPath $path -Destination $assets
+                $global:ReleaseState.Next++
+                $global:ReleaseState.Ids[(Split-Path -Leaf $path)] = $global:ReleaseState.Next
+            }
+
+            $global:ReleaseCalls.Clear()
+        }
 
         try {
             $first = Join-Path $directory 'first'
@@ -911,7 +932,8 @@ function global:gh {
 
             if ($firstRefusal) { "the first run failed: $firstRefusal" }
             elseif ((& $digestsOf $first) -cne (& $digestsOf $gate)) { "the first run saved $(& $digestsOf $first), not the gate run's $(& $digestsOf $gate)" }
-            if (-not ($firstCalls -match '^release create v1\.2\.0-preview\.3 .*--prerelease')) { "the first run didn't create the release as a pre-release: $($firstCalls -join ' | ')" }
+            if (-not ($firstCalls -match '(?s)^release create v1\.2\.0-preview\.3 .*--prerelease')) { "the first run didn't create the release as a pre-release: $($firstCalls -join ' | ')" }
+            if ($global:ReleaseState.Body -cne $block) { "the first run created the release with the notes: $($global:ReleaseState.Body)" }
             if (-not (Test-Path -LiteralPath (Join-Path $assets 'SHA256SUMS'))) { 'the first run attached no digests' }
             if (-not "$($global:ReleaseState.Staged)".StartsWith($runner)) { "the first run staged the gate run's packages in $($global:ReleaseState.Staged), outside the runner's folder" }
             if (@(Get-ChildItem -LiteralPath $runner).Count -gt 0) { "the first run left $(@(Get-ChildItem -LiteralPath $runner).Name -join ', ') in the runner's folder" }
@@ -924,24 +946,102 @@ function global:gh {
 
             if ($laterRefusal) { "the later run failed: $laterRefusal" }
             elseif ((& $digestsOf $later) -cne (& $digestsOf $first)) { "the later run saved $(& $digestsOf $later), not the attached $(& $digestsOf $first)" }
-            if ($global:ReleaseCalls -match '^(run download|release create|release upload)') { "the later run read the gate run or attached again: $($global:ReleaseCalls -join ' | ')" }
+            if ($global:ReleaseCalls -match '^(run download|release create|release edit|release upload)') { "the later run read the gate run or changed the release: $($global:ReleaseCalls -join ' | ')" }
 
-            # A release whose digests were never attached published nothing, so its files are attached again.
-            Remove-Item -Path (Join-Path $assets '*')
-            Copy-Item -LiteralPath $npm -Destination $assets
-            $global:ReleaseState.Ids = @{ (Split-Path -Leaf $npm) = 7 }
-            $global:ReleaseCalls.Clear()
+            # A release whose digests were never attached published nothing. A file it holds that the release attaches,
+            # with the same digest, is kept, the others are attached, and the workflow's part of the notes goes before
+            # the notes written by hand.
+            & $existing "Written by hand.`n" $npm
             $again = Join-Path $directory 'again'
             $againRefusal = & $save $again
 
             if ($againRefusal) { "the run after an unfinished attach failed: $againRefusal" }
             elseif ((& $digestsOf $again) -cne (& $digestsOf $gate)) { "the run after an unfinished attach saved $(& $digestsOf $again), not the gate run's $(& $digestsOf $gate)" }
-            if (-not ($global:ReleaseCalls -ceq 'api --method DELETE repos/sample-org/sample/releases/assets/7')) { "the unfinished attach's file wasn't removed: $($global:ReleaseCalls -join ' | ')" }
+            if ($global:ReleaseCalls -match '--method DELETE' -or $global:ReleaseCalls -match '^release upload .*sample-web') { "the unfinished attach's file wasn't kept as it was: $($global:ReleaseCalls -join ' | ')" }
+            if ($global:ReleaseState.Body -cne "$block`n`nWritten by hand.`n") { "the notes written by hand became: $($global:ReleaseState.Body)" }
 
             # A file the release holds that differs from its digest is refused.
             [System.IO.File]::AppendAllText((Join-Path $assets (Split-Path -Leaf $npm)), 'changed')
             $changed = & $save (Join-Path $directory 'changed')
             if ($changed -notmatch "The packages attached to v1\.2\.0-preview\.3 don't match their digests: sample-web-1\.2\.0-preview\.3\.tgz doesn't match its digest") { "a changed attached file wasn't refused: '$changed'" }
+
+            # The part the notes already hold between the markers is replaced, and the notes around it stay.
+            & $existing "Above.`n`n<!-- dev-workflows:notes -->`nAn earlier part.`n<!-- /dev-workflows:notes -->`n`nBelow.`n"
+            $marked = & $save (Join-Path $directory 'marked')
+            if ($marked) { "the run on a release with marked notes failed: $marked" }
+            elseif ($global:ReleaseState.Body -cne "Above.`n`n$block`n`nBelow.`n") { "the marked notes became: $($global:ReleaseState.Body)" }
+
+            # Markers out of order, alone or given twice, refuse the run before the release changes.
+            $markers = 'one <!-- dev-workflows:notes --> followed by one <!-- /dev-workflows:notes -->'
+            $malformed = @(
+                "<!-- /dev-workflows:notes -->`nA part.`n<!-- dev-workflows:notes -->`n"
+                "<!-- dev-workflows:notes -->`nA part.`n"
+                "<!-- dev-workflows:notes -->`nOne.`n<!-- /dev-workflows:notes -->`n<!-- dev-workflows:notes -->`nTwo.`n<!-- /dev-workflows:notes -->`n"
+                "<!--dev-workflows:notes-->`nA part.`n<!--/dev-workflows:notes-->`n"
+                "The part below is dev-workflows:notes.`n<!-- dev-workflows:notes -->`nA part.`n<!-- /dev-workflows:notes -->`n"
+            )
+
+            foreach ($notes in $malformed) {
+                & $existing $notes
+                $refused = & $save (Join-Path $directory 'malformed')
+                $expected = "The GitHub release v1.2.0-preview.3's notes name dev-workflows:notes other than in $markers, so the workflow's part can't be told from notes written by hand. Correct the markers in its notes, and run the release again."
+                if ($refused -cne $expected) { "the notes '$notes' weren't refused: $refused" }
+                if ($global:ReleaseCalls -match '^release (edit|upload)' -or $global:ReleaseState.Body -cne $notes) { "the notes '$notes' changed the release: $($global:ReleaseCalls -join ' | ')" }
+            }
+
+            # A file the release doesn't attach, and one it attaches under another digest, refuse the run, each named,
+            # before the release changes.
+            $elsewhere = Join-Path $directory 'elsewhere'
+            $null = New-Item -ItemType Directory -Path $elsewhere
+            $note = Join-Path $elsewhere 'notes.txt'
+            $other = Join-Path $elsewhere (Split-Path -Leaf $npm)
+            [System.IO.File]::WriteAllText($note, "a note`n")
+            [System.IO.File]::WriteAllText($other, 'another package')
+            & $existing "Written by hand.`n" $note, $other
+            $theirs = (Get-FileHash -LiteralPath $other -Algorithm SHA256).Hash.ToLowerInvariant()
+            $ours = (Get-FileHash -LiteralPath $npm -Algorithm SHA256).Hash.ToLowerInvariant()
+            $refused = & $save (Join-Path $directory 'held')
+            $expected = "The GitHub release v1.2.0-preview.3 holds files the release can't keep: notes.txt, which the release doesn't attach; sample-web-1.2.0-preview.3.tgz, whose digest $theirs isn't the full-gate run's $ours. Remove them from the GitHub release, and run the release again."
+            if ($refused -cne $expected) { "the files the release can't keep weren't refused: $refused" }
+            if ($global:ReleaseCalls -match '^release (edit|upload)' -or $global:ReleaseState.Body -cne "Written by hand.`n") { "the files the release can't keep didn't stop the run before it changed the release: $($global:ReleaseCalls -join ' | ')" }
+
+            # A release holding every package but not their digests attaches the digests alone, and notes of whitespace
+            # alone become the workflow's part.
+            & $existing "  `r`n" $nuget, $npm
+            $every = & $save (Join-Path $directory 'every')
+            $uploads = @($global:ReleaseCalls -match '^release upload ')
+            if ($every) { "the run on a release holding every package failed: $every" }
+            elseif ($uploads.Count -ne 1 -or $uploads[0] -notmatch 'SHA256SUMS$') { "the run on a release holding every package uploaded: $($uploads -join ' | ')" }
+            if ($global:ReleaseState.Body -cne $block) { "notes of whitespace alone became: $($global:ReleaseState.Body)" }
+
+            # Each kept file is held to its digest, the later of two as well as the first.
+            & $existing "Written by hand.`n" $nuget, $npm
+            $second = @(Get-ChildItem -LiteralPath $assets -File | Sort-Object -Property Name)[1]
+            $secondOurs = (Get-FileHash -LiteralPath (Join-Path $gate $second.Name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            [System.IO.File]::AppendAllText($second.FullName, 'changed')
+            $secondTheirs = (Get-FileHash -LiteralPath $second.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $refused = & $save (Join-Path $directory 'two')
+            $expected = "The GitHub release v1.2.0-preview.3 holds files the release can't keep: $($second.Name), whose digest $secondTheirs isn't the full-gate run's $secondOurs. Remove them from the GitHub release, and run the release again."
+            if ($refused -cne $expected) { "the later of two kept files wasn't held to its digest: $refused" }
+            if ($global:ReleaseCalls -match '^release (edit|upload)') { "the later of two kept files changed the release: $($global:ReleaseCalls -join ' | ')" }
+
+            # A file named as one the release attaches in another case isn't that file.
+            $otherCase = Join-Path $elsewhere ((Split-Path -Leaf $nuget).ToLowerInvariant())
+            Copy-Item -LiteralPath $nuget -Destination $otherCase
+            & $existing "Written by hand.`n" $otherCase
+            $refused = & $save (Join-Path $directory 'case')
+            $expected = "The GitHub release v1.2.0-preview.3 holds files the release can't keep: $(Split-Path -Leaf $otherCase), which the release doesn't attach. Remove them from the GitHub release, and run the release again."
+            if ($refused -cne $expected) { "a file named in another case wasn't refused: $refused" }
+
+            # A file an upload left unfinished is refused, the digests among them, rather than kept or read as attached.
+            $sums = Join-Path $elsewhere 'SHA256SUMS'
+            [System.IO.File]::WriteAllText($sums, 'unfinished')
+            & $existing "Written by hand.`n" $npm, $sums -Open (Split-Path -Leaf $npm), 'SHA256SUMS'
+            $refused = & $save (Join-Path $directory 'open')
+            $expected = "The GitHub release v1.2.0-preview.3 holds files the release can't keep: sample-web-1.2.0-preview.3.tgz, which an upload left unfinished; SHA256SUMS, which an upload left unfinished. Remove them from the GitHub release, and run the release again."
+            if ($refused -cne $expected) { "files an upload left unfinished weren't refused: $refused" }
+            if ($global:ReleaseCalls -match '^release (edit|upload)') { "files an upload left unfinished didn't stop the run before it changed the release: $($global:ReleaseCalls -join ' | ')" }
+            if (@(Get-ChildItem -LiteralPath $runner).Count -gt 0) { "the refused runs left $(@(Get-ChildItem -LiteralPath $runner).Name -join ', ') in the runner's folder" }
         }
         finally {
             Remove-Item -Path Function:\gh
@@ -1246,7 +1346,8 @@ function global:gh {
         # Each configuration records the commit, its version and every file its packages directory holds, a leftover
         # release manifest among them, attaches and digests each file to a pre-release whose notes point at the changelog,
         # and publishes the two packages alone, each to its own feed.
-        $release = 'release create v1.2.0-preview.3 --repo sample-org/sample --verify-tag --title Sample 1.2.0-preview.3 --notes What Sample 1.2.0-preview.3 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0-preview.3/CHANGELOG.md). --prerelease'
+        $notes = "<!-- dev-workflows:notes -->`nWhat Sample 1.2.0-preview.3 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0-preview.3/CHANGELOG.md).`n<!-- /dev-workflows:notes -->"
+        $release = "release create v1.2.0-preview.3 --repo sample-org/sample --verify-tag --title Sample 1.2.0-preview.3 --notes $notes --prerelease"
 
         foreach ($configuration in $outcomes.Keys) {
             $outcome = $outcomes[$configuration]
@@ -1590,7 +1691,7 @@ function global:Start-Sleep { param([int] $Seconds) Add-Content -LiteralPath $en
 
                     if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
                         $folder = if ("$($args[1])" -like '*/v1.1.0') { $state.Before } elseif ($state.Created) { $state.Assets } else { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
-                        return @{ assets = @(Get-ChildItem -LiteralPath $folder -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name } }) } | ConvertTo-Json -Depth 5 -Compress
+                        return @{ assets = @(Get-ChildItem -LiteralPath $folder -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name; state = 'uploaded' } }) } | ConvertTo-Json -Depth 5 -Compress
                     }
 
                     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
@@ -1658,10 +1759,12 @@ function global:Start-Sleep { param([int] $Seconds) Add-Content -LiteralPath $en
             }
 
             $expectedNotes = @(
+                '<!-- dev-workflows:notes -->'
                 'What Sample 1.2.0 changed is in the [changelog](https://github.com/sample-org/sample/blob/v1.2.0/CHANGELOG.md).', ''
                 'The packages it publishes:', '', '| Package | Version |', '| --- | --- |', '| Sample.Charts | 1.2.0 |', ''
                 'It carries every other package it lists forward, at the version its release manifest gives.', ''
                 'It no longer lists Sample.Old, which 1.1.0 listed.'
+                '<!-- /dev-workflows:notes -->'
             ) -join "`n"
 
             $run = $runs[$stale]

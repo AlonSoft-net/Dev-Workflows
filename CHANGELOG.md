@@ -35,6 +35,14 @@ is cut, and reads *Unreleased* until then.
   publishes a hidden package as it does any other. A package the digests don't list fails the check wherever it is,
   such as one in a subfolder, which `publish-packages` published unchecked, and so does one the digests list in
   another case.
+- `actions/release-packages` checks every file a GitHub release that exists for the tag holds before it changes
+  anything, rather than removing them all. It keeps a file the release attaches, by name and digest, and refuses any
+  other, or one an upload left unfinished, naming each: remove such a file from the GitHub release, and run the
+  release again. It writes its part of the release's notes between `<!-- dev-workflows:notes -->` and
+  `<!-- /dev-workflows:notes -->`, under either package versioning, and replaces that part alone, so notes written by
+  hand beside it stay. Notes that name `dev-workflows:notes` anywhere but in one start marker followed by one end
+  marker refuse the release. A release an earlier release's action left partway holds notes without the markers,
+  which the next run keeps as notes written by hand.
 - A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, asks again after
   a network failure, a timeout, a server error or a rate limit, waiting longer each time or as the registry's
   `Retry-After` asks. `actions/release-check` also asks again for a carried-forward package its registry doesn't list

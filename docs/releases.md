@@ -128,8 +128,16 @@ Publication runs only once every check holds, and publishes the packages the ful
   The GitHub release's notes list the packages it publishes, and name each package that baseline listed that this
   one doesn't.
 - A failed publication runs again for the same tag. The rerun publishes the attached packages the feeds lack, each
-  once its digest matches. A run that failed before attaching every package published nothing, so the run after it
-  takes them from the full-gate run afresh.
+  once its digest matches. A run that failed before attaching the digests published nothing, so the run after it
+  takes the packages from the full-gate run afresh.
+- A GitHub release that exists for the tag without its digests, as one a run left partway or one created by hand, has
+  every file it holds checked before anything on it changes. A file the release attaches, by name and digest, is
+  kept. A file of that name with another digest, a file the release doesn't attach, and a file an upload left
+  unfinished refuse the release, each named, until it's removed from the GitHub release.
+- The release workflow writes its part of the GitHub release's notes between the markers
+  `<!-- dev-workflows:notes -->` and `<!-- /dev-workflows:notes -->`, before any notes the GitHub release already
+  holds, and replaces only that part on a later run, so notes written by hand outside it stay. Notes that name
+  `dev-workflows:notes` anywhere but in one start marker followed by one end marker refuse the release.
 - A release's contents are fixed once it's published, and a fix to them is the next version.
 - A published version is never deleted. One that consumers should leave is deprecated or unlisted, and the next
   release replaces it.
