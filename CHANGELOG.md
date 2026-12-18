@@ -7,6 +7,19 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- Answers request 16: a project that sets `"packageVersioning": "individual"` in its
+  [`dev-workflows.json`](README.md#a-projects-dev-workflowsjson) versions each package on its own, as
+  [Individual package versions](README.md#individual-package-versions) sets out. Each release publishes the packages
+  that changed at the product version, carries every other one forward at the version of the release that published
+  it, and lists each package's version in its release manifest.
+  - `actions/comparison-pass` decides each package's version in a pack job, and `actions/release-manifest` writes the
+    release manifest beside the packages.
+  - `actions/release-check` holds the release to its release manifest, and gives how the project versions its
+    packages as its `versioning` output. `actions/release-packages` takes it as its `versioning` input, and lists the
+    packages the release publishes in its notes.
+  - `Update-ProductRelease` moves a consumer's references to a release's versions, and `New-CandidateFeed` fills a
+    candidate's feed for its pre-test.
+  - A project that leaves the setting out, or sets it to `single`, releases as before.
 - A heavy run nested in another in the same PowerShell runs in the other's run slot, as
   [The tooling](README.md#the-tooling) states. A script that takes its own slot, run through `Invoke-HeavyRun`, then
   holds one slot rather than two. This takes effect once the PowerShell that starts the outer run imports this

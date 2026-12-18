@@ -11,7 +11,9 @@ SHA256SUMS file naming each package's digest, the digests last, and saves what t
 for the same tag saves the attached packages again; a release whose digests were never attached is attached afresh
 from the full-gate run. Every saved package is checked against its digest, and the directory is written to the
 step's outputs. An alpha's release is its tag alone, so its run attaches nothing, and saves no package beside an
-empty digests file.
+empty digests file. Where the project versions its packages individually, the GitHub release's notes list the packages
+the release publishes, from its release manifest, and name each package the release before it listed that it no
+longer lists.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -34,6 +36,9 @@ The project's name, which titles the GitHub release with the version.
 .PARAMETER Changelog
 The changelog's path in the repository, which the GitHub release links to at the tag.
 
+.PARAMETER Versioning
+How the project versions its packages, as the release check gives it: single or individual.
+
 .EXAMPLE
 ./Save-ReleasePackage.ps1 -Repository <owner>/<repository> -Tag v1.0.0-preview.1 -GateRunId 123 -PackagesArtifact packages -Directory release -Name <Project>
 #>
@@ -46,12 +51,50 @@ param(
     [Parameter(Mandatory)] [string] $PackagesArtifact,
     [Parameter(Mandatory)] [string] $Directory,
     [Parameter(Mandatory)] [string] $Name,
-    [string] $Changelog = 'CHANGELOG.md'
+    [string] $Changelog = 'CHANGELOG.md',
+    [ValidateSet('single', 'individual')] [string] $Versioning = 'single'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
+
+# The part of the GitHub release's notes that lists the packages the release publishes, from the release manifest among
+# its files, and names each package the release before it listed that it no longer lists.
+function Get-ReleaseNote {
+    param([Parameter(Mandatory)] [System.IO.FileInfo[]] $Files, [Parameter(Mandatory)] [string] $Baseline)
+
+    $manifestFile = @($Files | Where-Object Name -CEQ 'release-manifest.json')
+
+    if ($manifestFile.Count -ne 1) {
+        $holds = "holds $($manifestFile.Count) release-manifest.json files"
+        throw "The artifact $PackagesArtifact of run $GateRunId $holds, where the project versions its packages individually and its release has one."
+    }
+
+    $manifest = try { Get-Content -LiteralPath $manifestFile[0].FullName -Raw | ConvertFrom-Json -NoEnumerate } catch { $null }
+    $problems = @(Test-ReleaseManifest -Manifest $manifest -Repository $Repository -Version $version)
+
+    if ($problems.Count -gt 0) {
+        throw "The release manifest in the artifact $PackagesArtifact of run $GateRunId $($problems -join ', ')."
+    }
+
+    $listed = @($manifest.packages.PSObject.Properties | ForEach-Object Name)
+    $published = @($manifest.packages.PSObject.Properties | Where-Object { "$($_.Value)" -ceq $version })
+    $rows = @($published | ForEach-Object { "| $($_.Name) | $version |" })
+    $carried = 'It carries every other package it lists forward, at the version its release manifest gives.'
+    $lines = @('The packages it publishes:', '', '| Package | Version |', '| --- | --- |') + $rows + @('', $carried)
+    $before = Read-BaselineManifest -Repository $Repository -Version $version -Directory $Baseline
+
+    if ($before.Manifest) {
+        $removed = @($before.Manifest.packages.PSObject.Properties | ForEach-Object Name | Where-Object { $listed -notcontains $_ })
+
+        if ($removed.Count -gt 0) {
+            $lines += @('', "It no longer lists $($removed -join ', '), which $($before.Version) listed.")
+        }
+    }
+
+    $lines -join "`n"
+}
 
 function Invoke-GitHubCli {
     param([Parameter(Mandatory)] [string[]] $Argument)
@@ -83,6 +126,7 @@ $attached = $release -and @($release.assets | ForEach-Object { $_.name }) -ccont
 if (-not $attached) {
     # The run's packages are staged in the runner's temporary folder, or the checkout's ignored .sandbox off a runner.
     $staging = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $PSScriptRoot '..' '..' '.sandbox' }) "release-packages-$([guid]::NewGuid().ToString('N'))"
+    $baseline = "$staging-baseline"
 
     try {
         Save-RunArtifact -Repository $Repository -RunId $GateRunId -Name $PackagesArtifact -Directory $staging
@@ -97,6 +141,10 @@ if (-not $attached) {
 
         if (-not $release) {
             $notes = "What $Name $version changed is in the [changelog](https://github.com/$Repository/blob/$Tag/$Changelog)."
+
+            if ($Versioning -ceq 'individual') {
+                $notes += "`n`n" + (Get-ReleaseNote -Files $files -Baseline $baseline)
+            }
             $prerelease = if ($version.Contains('-')) { '--prerelease' } else { '--latest' }
             Invoke-GitHubCli -Argument 'release', 'create', $Tag, '--repo', $Repository, '--verify-tag', '--title', "$Name $version", '--notes', $notes, $prerelease
         }
@@ -111,7 +159,7 @@ if (-not $attached) {
         Invoke-GitHubCli -Argument 'release', 'upload', $Tag, '--repo', $Repository, $digests
     }
     finally {
-        Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $staging, $baseline -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 

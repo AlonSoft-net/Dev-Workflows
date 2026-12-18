@@ -35,7 +35,7 @@
         'Test-DocumentLink', 'Test-DocumentDiagram', 'Get-TipVersion', 'Test-TipPackage', 'Test-LineVersion',
         'New-GateRecord', 'Test-GateRecord', 'Get-ComparisonBuildSetting', 'Get-PackageFingerprint',
         'Test-PackageFingerprint',
-        'Get-PackageDecision', 'Test-PackageDecision', 'Read-PackageDecision', 'Read-ReleaseManifest',
+        'Get-PackageDecision', 'Test-PackageDecision', 'Read-PackageDecision', 'Test-ReleaseManifest', 'Read-ReleaseManifest',
         'Read-BaselineManifest', 'New-CandidateFeed', 'Update-ProductRelease', 'Write-PackageVersionFile',
         'Set-PackageJsonVersion', 'Remove-CarriedForwardPackage', 'New-ReleaseManifest'
     )

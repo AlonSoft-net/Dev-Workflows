@@ -12,8 +12,11 @@ patch of a long-term line, the line's branch, release/X.Y, holds it and the vers
 the project's full-gate workflow passed on that commit on a push to candidate, or to the line's branch; the full
 gate's record names that commit and the tag's version; the tag's version is the one the commit declares; the changelog
 holds the version's entry, dated; and the release's packages are held by the full-gate run or attached to the tag's
-GitHub release. The release's version and the full-gate run are written to the step's outputs. Every result is
-written to the log and the job's summary, and any check that fails fails the step.
+GitHub release. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
+the packages names the commit and the tag's version, the packages are exactly those it publishes, and each package it
+carries forward matches the digest its own GitHub release recorded and is on its registry. The release's version, the
+full-gate run and how the project versions its packages are written to the step's outputs. Every result is written
+to the log and the job's summary, and any check that fails fails the step.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -188,8 +191,119 @@ else {
     $results.Add((New-CheckResult -Check 'Packages' -Holds ([bool]($attached -or $held)) -Detail $packagesDetail))
 }
 
+# How the project versions its packages, as the tag's dev-workflows.json sets it.
+$projectFile = Join-Path (Get-Location).Path 'dev-workflows.json'
+$versioning = 'single'
+$versioningProblem = ''
+
+if (Test-Path -LiteralPath $projectFile -PathType Leaf) {
+    try {
+        $project = ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectFile)) -Repository $Repository
+        $versioning = $project.PackageVersioning
+    }
+    catch {
+        $versioning = ''
+        $versioningProblem = $_.Exception.Message
+    }
+}
+
+# Under individual package versioning, the release manifest beside the packages lists the release's whole set: the
+# packages it publishes at its version, and each it carries forward from the release its version names.
+if ($versioningProblem) {
+    $versioningDetail = "The release check can't read how the project versions its packages: $versioningProblem"
+    $results.Add((New-CheckResult -Check 'Release manifest' -Holds $false -Detail $versioningDetail))
+}
+elseif ($versioning -ceq 'individual') {
+    $manifestProblems = [System.Collections.Generic.List[string]]::new()
+    $manifestDetail = ''
+
+    if ($tagVersion -cmatch '-alpha\.') {
+        $manifestDetail = "$Tag is an alpha, whose release is its tag alone, so it has no release manifest"
+    }
+    elseif (-not $PackagesArtifact) {
+        $manifestProblems.Add('the project versions its packages individually, and the release check is given no packages artifact')
+    }
+    elseif (-not ($attached -or ($held -and $record))) {
+        $holders = 'neither the GitHub release nor a recorded full-gate run holds'
+        $manifestProblems.Add("the release manifest is read with the packages, which $holders")
+    }
+    else {
+        # The packages are read in the runner's temporary folder, or the checkout's ignored .sandbox off a runner.
+        $temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $PSScriptRoot '..' '..' '.sandbox' }
+        $staging = Join-Path $temporary "release-manifest-$([guid]::NewGuid().ToString('N'))"
+        $folder = Join-Path $staging 'packages'
+        $feed = Join-Path $staging 'feed'
+
+        try {
+            $null = New-Item -ItemType Directory -Force -Path $folder
+
+            if ($attached) {
+                $output = gh release download $Tag --repo $Repository --dir $folder 2>&1
+
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Downloading the packages attached to $Tag failed: $(($output | ForEach-Object { "$_" }) -join "`n")"
+                }
+
+                $digestProblems = @(Test-DigestFile -Directory $folder)
+
+                if ($digestProblems.Count -gt 0) {
+                    throw "The packages attached to $Tag don't match their digests: $($digestProblems -join '; ')."
+                }
+
+                Remove-Item -LiteralPath (Join-Path $folder 'SHA256SUMS')
+            }
+            else {
+                Save-RunArtifact -Repository $Repository -RunId $run.id -Name $PackagesArtifact -Directory $folder
+            }
+
+            if ($run -and $record) {
+                foreach ($problem in Test-GateRecord -Record $record -Commit $commit -Version $tagVersion -PackagesDirectory $folder) {
+                    $manifestProblems.Add($problem)
+                }
+            }
+
+            # The candidate's feed holds the release to its release manifest: the packages it publishes, exactly, and each it
+            # carries forward, taken from the GitHub release its version names and checked by the digest recorded there.
+            $set = @(New-CandidateFeed -Repository $Repository -Version $tagVersion -Packages $folder -Path $feed)
+            $manifest = Get-Content -LiteralPath (Join-Path $folder 'release-manifest.json') -Raw | ConvertFrom-Json
+
+            if ("$($manifest.commit)" -cne $commit) {
+                $manifestProblems.Add("the release manifest names the commit '$($manifest.commit)', not $commit")
+            }
+
+            $carried = @($set | Where-Object Release)
+            $inventory = @(Get-PackageInventory -Directory $feed)
+
+            foreach ($package in $carried) {
+                $ecosystem = @($inventory | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })[0].Ecosystem
+
+                if (-not (Test-FeedVersion -Ecosystem $ecosystem -Id $package.Id -Version $package.Version)) {
+                    $lacked = "$($package.Id) $($package.Version)"
+                    $manifestProblems.Add("$ecosystem's registry lacks $lacked, which the release carries forward")
+                }
+            }
+
+            $published = $set.Count - $carried.Count
+            $counted = "$published published at $tagVersion, and $($carried.Count) carried forward"
+            $manifestDetail = "The release manifest names $commit and lists $($set.Count) packages: $counted, " +
+                'each matching the digest its own release recorded and held by its registry'
+        }
+        catch {
+            $manifestProblems.Add($_.Exception.Message)
+        }
+        finally {
+            Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    $manifestHolds = $manifestProblems.Count -eq 0
+    $manifestDetail = if ($manifestHolds) { $manifestDetail } else { $manifestProblems -join '; ' }
+    $results.Add((New-CheckResult -Check 'Release manifest' -Holds $manifestHolds -Detail $manifestDetail))
+}
+
 if ($env:GITHUB_OUTPUT) {
-    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "version=$tagVersion", "gate-run-id=$(if ($run) { $run.id })"
+    $gateRunId = if ($run) { $run.id }
+    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "version=$tagVersion", "gate-run-id=$gateRunId", "versioning=$versioning"
 }
 
 $failed = Write-CheckResult -Title 'The release check' -Result $results.ToArray()

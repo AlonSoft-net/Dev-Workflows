@@ -45,7 +45,11 @@ the plan retires once the last one has.
 7. **The release actions:** under `individual`, the release check holds the release manifest to the record, the tag's
    version and the carried-forward packages' digests on their own releases, and release-packages lists the packages
    published in the release's notes. The README states the setting and lists the comparison pass among its actions,
-   and the changelog gains request 16's line, once `individual` works through a release.
+   and the changelog gains request 16's line, once `individual` works through a release. Done. The release check
+   reads the setting from the tag and gives it to release-packages as an output, holds the set through the candidate
+   feed command, and asks each carried-forward package's public registry whether it holds it, as
+   [Verification](package-versions-design.md#verification) sets out. The release's notes also name each package the
+   release before it listed and this one doesn't. The README lists the release manifest action too.
 8. **The candidate feed:** a command that fills a folder with the candidate's packages and every carried-forward
    package, each taken from its own release and checked by its digest. Done. The command also refuses a rebuild of a
    carried-forward package among the candidate's packages, and removes a feed that stops partway, so no folder of

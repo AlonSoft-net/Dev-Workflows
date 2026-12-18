@@ -6,6 +6,35 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The release check gives how the project versions its packages
+
+*December 18, 2026, by Dev-Workflows' session*
+
+- **Decided:** the release check reads `packageVersioning` from the tag's `dev-workflows.json` and gives it as its
+  `versioning` output. `release-packages` takes it as its `versioning` input, `single` by default, and under
+  `individual` lists the packages the release publishes in its notes. The
+  [README](README.md#individual-package-versions) states it.
+- **Why:** the release check runs in the tag's checkout, and `release-packages` runs without one. A release manifest
+  left among a shared-version project's packages leaves that project's release as it was.
+- **Turned down:**
+  - `release-packages` deciding by whether the packages hold a release manifest, which a leftover one would decide
+    wrongly;
+  - `release-packages` reading the file through GitHub's contents API, a second reading of what the check read.
+
+## The release check holds the set through the candidate feed command
+
+*December 18, 2026, by Dev-Workflows' session*
+
+- **Decided:** under individual package versioning, the release check takes the packages from the tag's GitHub
+  release where they're attached, checked by their digests, or else from the full-gate run, held to its record. It
+  runs the candidate feed command on them into a folder of its own. The command holds the packages to the release
+  manifest, and each carried-forward package to the digest its own GitHub release recorded. The check then holds the
+  release manifest to the tag's commit, and asks each carried-forward package's public registry whether it holds the
+  package, as the release command asks of the packages it releases. The
+  [releases rules](docs/releases.md#the-release-check) state it.
+- **Why:** the pre-test and the release hold the set by one implementation, so they can't disagree.
+- **Turned down:** a copy of the feed's checks in the release check.
+
 ## The release pass's versions file reaches MSBuild through arguments
 
 *December 18, 2026, by Dev-Workflows' session*

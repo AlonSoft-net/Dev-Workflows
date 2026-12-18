@@ -20,6 +20,9 @@ inputs:
   changelog:
     description: The changelog's path in the repository, which the GitHub release links to at the tag.
     default: CHANGELOG.md
+  versioning:
+    description: How the project versions its packages, the release check's versioning output; under individual, the GitHub release's notes list the packages it publishes.
+    default: single
   token:
     description: A token that reads the run's artifacts and writes the repository's releases.
     default: ${{ github.token }}
@@ -43,7 +46,9 @@ runs:
         PROJECT_NAME: ${{ inputs.name }}
         PACKAGES_DIRECTORY: ${{ inputs.directory }}
         CHANGELOG_PATH: ${{ inputs.changelog }}
+        PACKAGE_VERSIONING: ${{ inputs.versioning }}
       run: >-
         & (Join-Path $env:GITHUB_ACTION_PATH 'Save-ReleasePackage.ps1') -Repository $env:GITHUB_REPOSITORY
         -Tag $env:GITHUB_REF_NAME -GateRunId $env:GATE_RUN_ID -PackagesArtifact $env:PACKAGES_ARTIFACT
         -Directory $env:PACKAGES_DIRECTORY -Name $env:PROJECT_NAME -Changelog $env:CHANGELOG_PATH
+        -Versioning $env:PACKAGE_VERSIONING
