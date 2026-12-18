@@ -108,7 +108,7 @@ The release check runs on the tag's push, before anything is published, and hold
 | Gate | The project's full-gate workflow passed on that exact SHA, in a run on a push to `candidate`, or to a long-term line's branch for its patch, in this repository |
 | Record | The full gate's record names that commit and the tag's version |
 | Version | The tag's version equals the product version's declaration at the tagged commit |
-| Packages | The full-gate run holds the packages it built, or an earlier run of the release attached them to the tag's GitHub release |
+| Packages | The full-gate run holds the packages it built, or an earlier run of the release attached them to the tag's GitHub release, and the GitHub release holds no file an upload left unfinished |
 | Changelog | The changelog at the tagged commit holds the version's entry, dated |
 | Release manifest | Under [individual package versioning](package-versions-design.md), the release manifest beside the packages names the tagged commit and the tag's version, the packages are exactly those it publishes, each package it carries forward matches the digest its own GitHub release recorded and is on nuget.org or the npm registry, and the baseline the release manifest records is the release's baseline still, its release manifest matching the digest recorded, until the packages are attached to the tag's GitHub release |
 
@@ -129,7 +129,8 @@ Publication runs only once every check holds, and publishes the packages the ful
   one doesn't.
 - A failed publication runs again for the same tag. The rerun publishes the attached packages the feeds lack, each
   once its digest matches. A run that failed before the upload of the digests finished published nothing, so the run
-  after it takes the packages from the full-gate run afresh.
+  after it takes the packages from the full-gate run afresh, once each file an upload left unfinished is removed from
+  the GitHub release.
 - A GitHub release that exists for the tag without its digests, as one a run left partway or one created by hand, has
   every file it holds checked before anything on it changes. A file the release attaches, by name and digest, is
   kept. A file of that name with another digest, a file the release doesn't attach, and a file an upload left

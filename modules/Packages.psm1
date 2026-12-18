@@ -911,13 +911,18 @@ function Read-ReleaseManifest {
     $tag = "v$Version"
     $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$tag" -AllowNotFound
     $assets = @(Get-ReleaseAttachment -Release $release)
+    $unfinished = @(Get-ReleaseAttachment -Release $release -Unfinished)
 
-    if (@(Get-ReleaseAttachment -Release $release -Unfinished) -ccontains 'release-manifest.json') {
+    if ($unfinished -ccontains 'release-manifest.json') {
         throw "The GitHub release $tag holds release-manifest.json, which an upload left unfinished, so its release manifest can't be read."
     }
 
     if ($assets -cnotcontains 'release-manifest.json') {
         return
+    }
+
+    if ($unfinished -ccontains 'SHA256SUMS') {
+        throw "The GitHub release $tag holds a release manifest whose digests an upload left unfinished."
     }
 
     if ($assets -cnotcontains 'SHA256SUMS') {
@@ -1140,6 +1145,13 @@ function New-CandidateFeed {
                     throw "Downloading $Pattern from the GitHub release $tag of $Repository failed: $text"
                 }
             }
+            # A file an upload left unfinished holds nothing to read.
+            $unfinished = @(Get-ReleaseAttachment -Release (Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$tag" -AllowNotFound) -Unfinished)
+
+            if ($unfinished -ccontains 'SHA256SUMS') {
+                throw "The GitHub release $tag holds SHA256SUMS, which an upload left unfinished, so the candidate can't carry its packages forward from it."
+            }
+
             & $download 'SHA256SUMS' $folder
             $digests = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
 
@@ -1170,6 +1182,10 @@ function New-CandidateFeed {
                         $own = Join-Path $folder $name
 
                         if (-not $downloaded.Contains($name)) {
+                            if ($unfinished -ccontains $name) {
+                                throw "The GitHub release $tag holds $name, which an upload left unfinished, so the candidate can't carry $of forward from it."
+                            }
+
                             $null = New-Item -ItemType Directory -Force -Path $own
                             & $download $name $own
 

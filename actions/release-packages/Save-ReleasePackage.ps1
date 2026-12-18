@@ -162,6 +162,12 @@ if ($version -cmatch '-alpha\.') {
 
 $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$Tag" -AllowNotFound
 $attached = @(Get-ReleaseAttachment -Release $release) -ccontains 'SHA256SUMS'
+$unfinished = @(Get-ReleaseAttachment -Release $release -Unfinished)
+
+# A release whose digests were attached holds no file an upload left unfinished, which would hold nothing to read.
+if ($attached -and $unfinished.Count -gt 0) {
+    throw "The GitHub release $Tag holds files the release can't keep: $(($unfinished | ForEach-Object { "$_, which an upload left unfinished" }) -join '; '). Remove them from the GitHub release, and run the release again."
+}
 
 if (-not $attached) {
     # The run's packages are staged in the runner's temporary folder, or the checkout's ignored .sandbox off a runner.

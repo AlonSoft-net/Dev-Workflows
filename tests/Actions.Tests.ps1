@@ -1041,6 +1041,12 @@ function global:gh {
             $expected = "The GitHub release v1.2.0-preview.3 holds files the release can't keep: sample-web-1.2.0-preview.3.tgz, which an upload left unfinished; SHA256SUMS, which an upload left unfinished. Remove them from the GitHub release, and run the release again."
             if ($refused -cne $expected) { "files an upload left unfinished weren't refused: $refused" }
             if ($global:ReleaseCalls -match '^release (edit|upload)') { "files an upload left unfinished didn't stop the run before it changed the release: $($global:ReleaseCalls -join ' | ')" }
+            # Beside digests that were attached, a file an upload left unfinished is refused alike, before anything is read.
+            & $existing "Written by hand.`n" $npm, $sums -Open (Split-Path -Leaf $npm)
+            $refused = & $save (Join-Path $directory 'open-attached')
+            $expected = "The GitHub release v1.2.0-preview.3 holds files the release can't keep: sample-web-1.2.0-preview.3.tgz, which an upload left unfinished. Remove them from the GitHub release, and run the release again."
+            if ($refused -cne $expected) { "a file an upload left unfinished beside the digests wasn't refused: $refused" }
+            if ($global:ReleaseCalls -match '^release (edit|upload|download)') { "a file an upload left unfinished beside the digests didn't stop the run before it read or changed the release: $($global:ReleaseCalls -join ' | ')" }
             if (@(Get-ChildItem -LiteralPath $runner).Count -gt 0) { "the refused runs left $(@(Get-ChildItem -LiteralPath $runner).Name -join ', ') in the runner's folder" }
         }
         finally {
@@ -1539,7 +1545,8 @@ function global:Get-Date { $global:CheckNow }
         $saved = @{}
         foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 
-        # The release check in the checkout of a tag: its exit code, its line for the release manifest and its outputs.
+        # The release check in the checkout of a tag: its exit code, its lines for the release manifest and the packages,
+        # and its outputs.
         $check = {
             param([string] $Tag = 'v1.2.0', [string] $Artifact = '-PackagesArtifact packages')
             $outputPath = Join-Path $repository.Directory "output-$([guid]::NewGuid().ToString('N'))"
@@ -1547,8 +1554,9 @@ function global:Get-Date { $global:CheckNow }
             $output = @(& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$checkScript' -Repository sample-org/sample -Tag $Tag -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()' $Artifact; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
             $code = $LASTEXITCODE
             $line = @($output | Where-Object { $_ -match '^\s+(holds|FAILS)\s+Release manifest ' })
+            $packagesLine = @($output | ForEach-Object { if ($_ -match '^\s+(holds|FAILS)\s+Packages\s+(.*)$') { "$($Matches[1])  Packages $($Matches[2])" } })
             $values = @(if (Test-Path -LiteralPath $outputPath) { Get-Content -LiteralPath $outputPath })
-            [pscustomobject]@{ Code = $code; Line = $(if ($line.Count -eq 1) { $line[0].Trim() } else { "$($line.Count) release manifest lines in: $($output -join "`n")" }); Outputs = $values -join ', ' }
+            [pscustomobject]@{ Code = $code; Line = $(if ($line.Count -eq 1) { $line[0].Trim() } else { "$($line.Count) release manifest lines in: $($output -join "`n")" }); Packages = "$packagesLine"; Outputs = $values -join ', ' }
         }
         $recordOf = { param([string] $Folder) New-GateRecord -Commit $commit -Version '1.2.0' -PackagesDirectory $Folder | ConvertTo-Json -Depth 5 }
         $variant = {
@@ -1674,19 +1682,31 @@ function global:Get-Date { $global:CheckNow }
             # The release's packages, attached to its GitHub release from the gate run's artifact, with notes that list the
             # packages it publishes and the one it no longer lists, and published from the folder they're saved in. A
             # GitHub release created elsewhere, with nothing attached, takes the same notes. A release whose baseline changed
-            # since its release check is refused before anything is attached, its GitHub release left as it was.
+            # since its release check is refused before anything is attached, its GitHub release left as it was, and so is
+            # one whose digests an upload left unfinished, as the release check refuses it.
             $runs = [ordered]@{}
             $stale = 'a release whose baseline changed since its release check'
+            $interrupted = 'a release whose digests an upload left unfinished'
+            $refusedUnfinished = "The GitHub release v1.2.0 holds files the release can't keep: SHA256SUMS, which an upload left unfinished. Remove them from the GitHub release, and run the release again"
 
-            foreach ($attempt in 'a release the workflow creates', 'a release created elsewhere', $stale) {
+            foreach ($attempt in 'a release the workflow creates', 'a release created elsewhere', $stale, $interrupted) {
                 $assets = Join-Path $repository.Directory "assets-$($runs.Count)"
                 $null = New-Item -ItemType Directory -Path $assets
-                $global:IndividualRelease = @{ Created = $attempt -cne 'a release the workflow creates'; Notes = ''; Edited = ''; Gate = $packages; Before = $before; Assets = $assets; Ids = @{}; Next = 0; Pushed = [System.Collections.Generic.List[string]]::new() }
+                $global:IndividualRelease = @{ Created = $attempt -cne 'a release the workflow creates'; Notes = ''; Edited = ''; Gate = $packages; Before = $before; Assets = $assets; Ids = @{}; Next = 0; Open = @(); Pushed = [System.Collections.Generic.List[string]]::new() }
 
                 if ($attempt -ceq $stale) {
                     $global:IndividualRelease.Before = $replaced
                     [System.IO.File]::WriteAllText((Join-Path $assets 'notes.txt'), "a note`n")
                     $global:IndividualRelease.Ids['notes.txt'] = 99
+                }
+
+                if ($attempt -ceq $interrupted) {
+                    $global:IndividualRelease.Open = @('SHA256SUMS')
+
+                    foreach ($file in Get-ChildItem -LiteralPath $runs['a release the workflow creates'].Assets -File) {
+                        Copy-Item -LiteralPath $file.FullName -Destination $assets
+                        $global:IndividualRelease.Ids[$file.Name] = 90 + $global:IndividualRelease.Ids.Count
+                    }
                 }
 
                 function global:gh {
@@ -1698,7 +1718,8 @@ function global:Get-Date { $global:CheckNow }
 
                     if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
                         $folder = if ("$($args[1])" -like '*/v1.1.0') { $state.Before } elseif ($state.Created) { $state.Assets } else { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
-                        return @{ assets = @(Get-ChildItem -LiteralPath $folder -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name; state = 'uploaded' } }) } | ConvertTo-Json -Depth 5 -Compress
+                        $open = @(if ($folder -ceq $state.Assets) { $state.Open })
+                        return @{ assets = @(Get-ChildItem -LiteralPath $folder -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name; state = $(if ($open -ccontains $_.Name) { 'open' } else { 'uploaded' }) } }) } | ConvertTo-Json -Depth 5 -Compress
                     }
 
                     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
@@ -1753,6 +1774,11 @@ function global:Get-Date { $global:CheckNow }
                         continue
                     }
 
+                    if ($attempt -ceq $interrupted) {
+                        if ($refusal -cne "$refusedUnfinished.") { "$attempt, the release's packages were refused as: $refusal" }
+                        continue
+                    }
+
                     if ($refusal) { "$attempt, the release's packages weren't saved: $refusal" }
                     $refusal = try { & $publishScript -Directory $release -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>$null; '' } catch { $_.Exception.Message }
                     if ($refusal) { "$attempt, the release's packages weren't published: $refusal" }
@@ -1777,8 +1803,11 @@ function global:Get-Date { $global:CheckNow }
             $run = $runs[$stale]
             $attached = @(Get-ChildItem -LiteralPath $run.Assets -File | ForEach-Object Name) -join ', '
             if ($run.Notes -or $run.Edited -or $run.Pushed -or $attached -cne 'notes.txt') { "$stale, the GitHub release was changed: notes $($run.Notes)$($run.Edited), pushed $($run.Pushed), attached $attached" }
+            $run = $runs[$interrupted]
+            $attached = @(Get-ChildItem -LiteralPath $run.Assets -File | ForEach-Object Name | Sort-Object) -join ', '
+            if ($run.Notes -or $run.Edited -or $run.Pushed -or $attached -cne 'release-manifest.json, Sample.Charts.1.2.0.nupkg, SHA256SUMS') { "$interrupted, the GitHub release was changed: notes $($run.Notes)$($run.Edited), pushed $($run.Pushed), attached $attached" }
 
-            foreach ($attempt in @($runs.Keys | Where-Object { $_ -cne $stale })) {
+            foreach ($attempt in @($runs.Keys | Where-Object { $_ -cne $stale -and $_ -cne $interrupted })) {
                 $run = $runs[$attempt]
                 $written = if ($attempt -ceq 'a release the workflow creates') { $run.Notes } else { $run.Edited }
                 if ($written -cne $expectedNotes -or ($run.Notes -and $run.Edited)) { "$attempt, the GitHub release's notes were created as:`n$($run.Notes)`nand edited to:`n$($run.Edited)" }
@@ -1799,11 +1828,13 @@ function global:Get-Date { $global:CheckNow }
             $result = & $check
             if ($result.Code -ne 0 -or $result.Line -cne $heldAttached) { "with the packages attached and the baseline changed since, the release check ended with $($result.Code), and read: $($result.Line)" }
             $env:CHECK_BEFORE = $before
-            # A GitHub release whose digests an upload left unfinished attached nothing, so the packages are read from the
-            # run.
+            # The release check refuses the GitHub release whose digests an upload left unfinished as release-packages
+            # refuses it.
+            $env:CHECK_ATTACHED = $runs[$interrupted].Assets
             $env:CHECK_OPEN = 'SHA256SUMS'
             $result = & $check
-            if ($result.Code -ne 0 -or $result.Line -cne $held) { "with the digests' upload unfinished, the release check ended with $($result.Code), and read: $($result.Line)" }
+            if ($result.Code -eq 0 -or $result.Packages -cne "FAILS  Packages $refusedUnfinished") { "$interrupted, the release check ended with $($result.Code), and read: $($result.Packages)" }
+            $env:CHECK_ATTACHED = $assets
             $env:CHECK_OPEN = ''
             $attachedRefusals = [ordered]@{}
             $env:CHECK_ATTACHED = Join-Path $repository.Directory 'assets-altered'

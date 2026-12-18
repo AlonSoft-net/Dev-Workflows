@@ -177,10 +177,15 @@ if (-not $PackagesArtifact) {
 }
 else {
     $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$Tag" -AllowNotFound
+    $unfinished = @(Get-ReleaseAttachment -Release $release -Unfinished)
     $attached = @(Get-ReleaseAttachment -Release $release) -ccontains 'SHA256SUMS'
     $held = $run -and (Get-RunArtifact -Repository $Repository -RunId $run.id -Name $PackagesArtifact)
 
-    $packagesDetail = if ($attached) {
+    # A file an upload left unfinished refuses the release, as release-packages refuses it, until it's removed.
+    $packagesDetail = if ($unfinished.Count -gt 0) {
+        "The GitHub release $Tag holds files the release can't keep: $(($unfinished | ForEach-Object { "$_, which an upload left unfinished" }) -join '; '). Remove them from the GitHub release, and run the release again"
+    }
+    elseif ($attached) {
         "An earlier run attached the packages to the GitHub release $Tag"
     }
     elseif ($held) {
@@ -190,7 +195,7 @@ else {
         "Neither the full-gate run nor the GitHub release $Tag holds the packages"
     }
 
-    $results.Add((New-CheckResult -Check 'Packages' -Holds ([bool]($attached -or $held)) -Detail $packagesDetail))
+    $results.Add((New-CheckResult -Check 'Packages' -Holds ([bool]($unfinished.Count -eq 0 -and ($attached -or $held))) -Detail $packagesDetail))
 }
 
 # How the project versions its packages, as the tag's dev-workflows.json sets it.

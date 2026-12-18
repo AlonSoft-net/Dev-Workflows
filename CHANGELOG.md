@@ -47,10 +47,10 @@ is cut, and reads *Unreleased* until then.
   hand beside it stay. Notes that name `dev-workflows:notes` anywhere but in one start marker followed by one end
   marker refuse the release. A release an earlier release's action left partway holds notes without the markers,
   which the next run keeps as notes written by hand.
-- `actions/release-check` reads a GitHub release as holding the packages only once the upload of its digests has
-  finished, as `actions/release-packages` reads it, so a run after an interrupted upload reads the packages from the
-  full-gate run. A release manifest an upload left unfinished is refused wherever it's read, where it was read as no
-  release manifest.
+- `actions/release-check` and `actions/release-packages` decide alike which files a GitHub release holds. A file an
+  upload left unfinished refuses the release in both, named, until it's removed from the GitHub release, where the
+  release check read digests left so as attached. `New-CandidateFeed` and each reader of a release manifest refuse such
+  a file too, where they failed on its download or read a release manifest left so as none.
 - A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, takes ten minutes
   at most, its tries and waits together. Each try waits 30 seconds at most for an answer to start, and as long at any
   pause within it, or what's left of the ten minutes where that's less. An answer still arriving as the ten minutes

@@ -728,7 +728,7 @@ $cases = [ordered]@{
             $global:BaselineState.Releases['v1.0.9'] = & $release '1.0.9'
             $global:BaselineState.Open['v1.0.9'] = @('SHA256SUMS')
             $expectations['a release manifest an upload left unfinished'] = @((& $read '1.0.9'), 'Refused: The GitHub release v1.0.8 holds release-manifest.json, which an upload left unfinished, so its release manifest can''t be read.')
-            $expectations['digests an upload left unfinished'] = @((& $read '1.0.10'), 'Refused: The GitHub release v1.0.9 holds a release manifest without the digests that check it.')
+            $expectations['digests an upload left unfinished'] = @((& $read '1.0.10'), 'Refused: The GitHub release v1.0.9 holds a release manifest whose digests an upload left unfinished.')
 
             # Each release manifest below is attached to v2.0.0 with its digest, changed from a valid one as given.
             $malformed = {
@@ -848,13 +848,19 @@ $cases = [ordered]@{
             $Folder
         }
 
-        # GitHub, as gh answers it: each GitHub release's folder of files in $global:FeedReleases, by tag, and
-        # $global:FeedOnDownload run before each download.
+        # GitHub, as gh answers it: each GitHub release's folder of files in $global:FeedReleases, by tag, those
+        # $global:FeedOpen names left unfinished by their upload, and $global:FeedOnDownload run before each download.
         $global:FeedReleases = @{}
+        $global:FeedOpen = @()
         $global:FeedOnDownload = {}
 
         function global:gh {
             $global:LASTEXITCODE = 0
+
+            if ($args[0] -ceq 'api' -and "$($args[1])" -match '^repos/sample-org/sample/releases/tags/(.+)$') {
+                if (-not $global:FeedReleases.ContainsKey($Matches[1])) { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
+                return @{ assets = @(Get-ChildItem -LiteralPath $global:FeedReleases[$Matches[1]] -File | ForEach-Object { @{ name = $_.Name; state = $(if ($global:FeedOpen -ccontains $_.Name) { 'open' } else { 'uploaded' }) } }) } | ConvertTo-Json -Depth 4 -Compress
+            }
 
             if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
                 & $global:FeedOnDownload
@@ -964,6 +970,12 @@ $cases = [ordered]@{
             $global:FeedReleases['v1.0.0'] = $unattached
             $expectations['a release whose digests name a file it doesn''t hold'] = @((& $feedOf), 'Downloading sample.localization-1.0.0.tgz from the GitHub release v1.0.0 of sample-org/sample failed: no assets match the file pattern')
             $global:FeedReleases['v1.0.0'] = $oldest
+            # A file an upload left unfinished holds nothing to read, so neither digests nor a package left so is read.
+            $global:FeedOpen = @('SHA256SUMS')
+            $expectations['digests an upload left unfinished'] = @((& $feedOf), 'The GitHub release v1.0.0 holds SHA256SUMS, which an upload left unfinished, so the candidate can''t carry its packages forward from it.')
+            $global:FeedOpen = @('sample.localization-1.0.0.tgz')
+            $expectations['a package an upload left unfinished'] = @((& $feedOf), 'The GitHub release v1.0.0 holds sample.localization-1.0.0.tgz, which an upload left unfinished, so the candidate can''t carry Sample.Localization 1.0.0 forward from it.')
+            $global:FeedOpen = @()
             # A built package gone once its inventory is read stops the copy, rather than leaving a feed without it, under
             # a caller that goes on after an error.
             $vanishing = Join-Path $directory 'vanishing'
@@ -1004,7 +1016,7 @@ $cases = [ordered]@{
         }
         finally {
             Remove-Item -Path Function:\gh
-            Remove-Variable -Scope Global -Name FeedReleases, FeedOnDownload
+            Remove-Variable -Scope Global -Name FeedReleases, FeedOpen, FeedOnDownload
         }
     }
 
