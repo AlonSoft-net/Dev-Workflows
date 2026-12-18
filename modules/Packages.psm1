@@ -796,6 +796,8 @@ function New-CandidateFeed {
         [Parameter(Mandatory)] [string] $Path
     )
 
+    # A cmdlet that fails stops the feed, rather than leaving it without the file the cmdlet was writing.
+    $ErrorActionPreference = 'Stop'
     # .NET reads a relative path from the process's directory, so each folder is resolved from PowerShell's location.
     $Packages = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Packages)
     $Path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
@@ -855,7 +857,17 @@ function New-CandidateFeed {
     $carried = @(foreach ($id in $listed.Keys | Where-Object { $listed[$_] -cne $Version }) {
             [pscustomobject]@{ Id = $id; Version = $listed[$id] }
         })
-    $created = -not (Test-Path -LiteralPath $Path)
+    # The outermost folder the command makes, which a feed that stops partway removes.
+    $created = $null
+
+    if (-not (Test-Path -LiteralPath $Path)) {
+        $created = $Path
+
+        while (($parent = Split-Path -Parent $created) -and -not (Test-Path -LiteralPath $parent)) {
+            $created = $parent
+        }
+    }
+
     $null = New-Item -ItemType Directory -Force -Path $Path
     $releases = Join-Path $Path '.releases'
     $taken = [System.Collections.Generic.List[object]]::new()
@@ -865,6 +877,7 @@ function New-CandidateFeed {
             $tag = "v$($group.Name)"
             $folder = Join-Path $releases $tag
             $null = New-Item -ItemType Directory -Force -Path $folder
+            $downloaded = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             $download = {
                 param([string] $Pattern)
 
@@ -888,32 +901,38 @@ function New-CandidateFeed {
 
             foreach ($package in $group.Group) {
                 # NuGet names a package's file by its id and version, and npm by its name without the @ and with - for
-                # the /, then its version.
+                # the /, then its version. A NuGet id can name another package's npm file, so the file kept is the one
+                # holding the package.
                 $npmName = $package.Id.TrimStart('@') -replace '/', '-'
                 $names = "$($package.Id).$($package.Version).nupkg", "$npmName-$($package.Version).tgz"
-                $files = @($digests.Keys | Where-Object { $names -contains $_ })
+                $files = @($digests.Keys | Where-Object { $names -contains $_ } | Sort-Object)
+                $of = "$($package.Id) $($package.Version)"
 
-                if ($files.Count -ne 1) {
-                    $named = if ($files.Count -eq 0) { 'no file' } else { "$($files.Count) files" }
-                    $of = "$($package.Id) $($package.Version)"
-                    throw "The SHA256SUMS of the GitHub release $tag names $named of $of, which the candidate carries forward."
+                if ($files.Count -eq 0) {
+                    throw "The SHA256SUMS of the GitHub release $tag names no file of $of, which the candidate carries forward."
                 }
 
-                & $download $files[0]
-                $file = Join-Path $folder $files[0]
+                foreach ($name in $files | Where-Object { -not $downloaded.Contains($_) }) {
+                    & $download $name
 
-                if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digests[$files[0]]) {
-                    throw "$($files[0]), attached to the GitHub release $tag, doesn't match the digest its SHA256SUMS gives."
+                    if ((Get-FileHash -LiteralPath (Join-Path $folder $name) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digests[$name]) {
+                        throw "$name, attached to the GitHub release $tag, doesn't match the digest its SHA256SUMS gives."
+                    }
+
+                    $null = $downloaded.Add($name)
                 }
 
-                $held = @(Get-PackageInventory -Directory $folder | Where-Object Path -EQ $file)
+                # A file is matched by its name, since a folder's path can be written in more than one form.
+                $inventory = @(Get-PackageInventory -Directory $folder | Where-Object { $files -contains (Split-Path -Leaf $_.Path) })
+                $held = @($inventory | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })
 
-                if ($held.Count -ne 1 -or $held[0].Id -ne $package.Id -or $held[0].Version -cne $package.Version) {
-                    $holds = if ($held.Count -eq 1) { "$($held[0].Id) $($held[0].Version)" } else { 'no package' }
-                    throw "$($files[0]), attached to the GitHub release $tag, holds $holds, not $($package.Id) $($package.Version)."
+                if ($held.Count -ne 1) {
+                    $holds = if ($inventory.Count -gt 0) { @($inventory | ForEach-Object { "$($_.Id) $($_.Version)" }) -join ' and ' } else { 'no package' }
+                    $verb = if ($files.Count -eq 1) { 'holds' } else { 'hold' }
+                    throw "$($files -join ' and '), attached to the GitHub release $tag, $verb $holds, not $of."
                 }
 
-                $taken.Add([pscustomobject]@{ Id = $package.Id; Version = $package.Version; Release = $tag; File = $file })
+                $taken.Add([pscustomobject]@{ Id = $package.Id; Version = $package.Version; Release = $tag; File = $held[0].Path })
             }
         }
 
@@ -928,8 +947,17 @@ function New-CandidateFeed {
             Copy-Item -LiteralPath $file -Destination $Path
         }
 
-        Remove-Item -LiteralPath $releases -Recurse -Force
+        if (Test-Path -LiteralPath $releases) {
+            Remove-Item -LiteralPath $releases -Recurse -Force
+        }
+
         Copy-Item -LiteralPath $manifestPath -Destination $Path
+
+        # A copy keeps its file's Hidden attribute, which would leave the file out of the feed's digests.
+        foreach ($copy in Get-ChildItem -LiteralPath $Path -File -Force | Where-Object { $_.Attributes.HasFlag([System.IO.FileAttributes]::Hidden) }) {
+            $copy.Attributes = $copy.Attributes -bxor [System.IO.FileAttributes]::Hidden
+        }
+
         New-DigestFile -Directory $Path -Path (Join-Path $Path 'SHA256SUMS')
     }
     catch {
@@ -937,10 +965,11 @@ function New-CandidateFeed {
         $failure = $_
 
         try {
-            Get-ChildItem -LiteralPath $Path -Force | Remove-Item -Recurse -Force
-
             if ($created) {
-                Remove-Item -LiteralPath $Path -Force
+                Remove-Item -LiteralPath $created -Recurse -Force
+            }
+            else {
+                Get-ChildItem -LiteralPath $Path -Force | Remove-Item -Recurse -Force
             }
         }
         catch {
