@@ -298,7 +298,7 @@ $cases = [ordered]@{
         if ($downstream -cne 'the next command failed') { "an error after the read was reported as: $downstream" }
 
         # Each file that can't be read as a package, in a folder of its own, by the start of what the read says. Where the
-        # archive itself is unreadable, the rest is the platform's own message.
+        # archive itself is unreadable, the rest is the reader's own message, without PowerShell's call or the file's path.
         $unreadable = [ordered]@{
             'Sample.Bad.1.0.0.nupkg' = @('not a zip', 'Sample.Bad.1.0.0.nupkg can''t be read as a package: ')
             'Sample.Empty.1.0.0.nupkg' = @('lib/readme.txt', 'Sample.Empty.1.0.0.nupkg can''t be read as a package: it holds no .nuspec at its root, so it isn''t a NuGet package.')
@@ -337,7 +337,8 @@ $cases = [ordered]@{
             }
 
             $refusal = try { $null = Get-PackageInventory -Directory $folder; '' } catch { $_.Exception.Message }
-            $matched = if ($expected.EndsWith(': ')) { $refusal.StartsWith($expected, [System.StringComparison]::Ordinal) -and $refusal.Length -gt $expected.Length } else { $refusal -ceq $expected }
+            $reason = if ($refusal.StartsWith($expected, [System.StringComparison]::Ordinal)) { $refusal.Substring($expected.Length) } else { '' }
+            $matched = if ($expected.EndsWith(': ')) { $reason -and -not $reason.Contains('Exception calling') -and -not $reason.Contains($folder) } else { $refusal -ceq $expected }
             if (-not $matched) { "$name, the read said: $refusal" }
         }
     }
@@ -882,6 +883,10 @@ $cases = [ordered]@{
             Move-Item -LiteralPath (New-TestNuGetPackage -Directory $older -Id 'Sample.Maps' -Version '1.1.1') -Destination (Join-Path $older 'Sample.Maps.1.1.0.nupkg')
             $null = & $releaseOf $older
             $expectations['a file holding another package'] = @((& $feedOf), 'Sample.Maps.1.1.0.nupkg, attached to the GitHub release v1.1.0, holds Sample.Maps 1.1.1, not Sample.Maps 1.1.0.')
+            $unread = [System.IO.Compression.ZipFile]::Open((Join-Path $older 'Sample.Maps.1.1.0.nupkg'), 'Update')
+            try { $unread.GetEntry('Sample.Maps.nuspec').Delete(); $null = $unread.CreateEntry('lib/readme.txt') } finally { $unread.Dispose() }
+            $null = & $releaseOf $older
+            $expectations['a file that can''t be read as a package'] = @((& $feedOf), 'Sample.Maps.1.1.0.nupkg, attached to the GitHub release v1.1.0, holds no package, not Sample.Maps 1.1.0. Sample.Maps.1.1.0.nupkg can''t be read as a package: it holds no .nuspec at its root, so it isn''t a NuGet package.')
 
             foreach ($name in $expectations.Keys) {
                 $found, $expected = $expectations[$name]

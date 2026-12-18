@@ -92,7 +92,14 @@ function Get-PackageInventory {
             }
         }
         catch {
-            throw "$($file.Name) can't be read as a package: $($_.Exception.GetBaseException().Message)"
+            # PowerShell's own exceptions repeat the call that failed, and the first exception beneath them is the reader's.
+            $reason = $_.Exception
+
+            while ($reason.InnerException -and $reason.GetType().Namespace -ceq 'System.Management.Automation') {
+                $reason = $reason.InnerException
+            }
+
+            throw "$($file.Name) can't be read as a package: $($reason.Message)"
         }
 
         if ($package) {
@@ -1002,7 +1009,7 @@ function New-CandidateFeed {
                     $holds = @($read | ForEach-Object Packages | ForEach-Object { "$($_.Id) $($_.Version)" })
                     $holds = if ($holds.Count -gt 0) { $holds -join ' and ' } else { 'no package' }
                     $verb = if ($files.Count -eq 1) { 'holds' } else { 'hold' }
-                    $failures = @($read | Where-Object Failure | ForEach-Object { " Reading $($_.Name) failed: $($_.Failure)" })
+                    $failures = @($read | Where-Object Failure | ForEach-Object { " $($_.Failure)" })
                     throw "$($files -join ' and '), attached to the GitHub release $tag, $verb $holds, not $of.$($failures -join '')"
                 }
 
