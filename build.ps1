@@ -161,8 +161,9 @@ $caseParts = [ordered]@{
 # patterns of its cases' names, beside one more share that runs the part's other cases.
 $partShares = @{
     Modules = @(
-        , @('the upgrade command moves *')
-        , @('the upgrade command restores *')
+        , @('the upgrade command moves a consumer''s references *')
+        , @('the upgrade command moves a consumer to a candidate''s feed *')
+        , @('the upgrade command restores every project *')
     )
     Actions = @(
         , @('a project that versions its packages individually *')
