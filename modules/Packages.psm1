@@ -154,12 +154,20 @@ function Test-DuplicatePush {
     ($Output -join "`n") -match '(?i)\bconflict\b|already exists|cannot publish over|EPUBLISHCONFLICT'
 }
 
-# Whether an ecosystem's public registry holds a version of a package.
+# The waits, in seconds, before a registry lookup asks again, and the longest wait a registry's Retry-After can ask for.
+$script:RegistryRetryDelays = 5, 10, 20, 40, 80
+$script:RegistryRetryAfterLimit = 300
+
+# Whether an ecosystem's public registry holds a version of a package. A lookup that may pass on its own, after a
+# network failure, a timeout, a server error or a rate limit, is asked again after each of the registry's retry delays,
+# or after the wait its Retry-After gives. With -Expected, a version the registry lacks is asked again alike. Any other
+# failure, such as one of authentication, fails at once.
 function Test-FeedVersion {
     param(
         [Parameter(Mandatory)] [ValidateSet('NuGet', 'npm')] [string] $Ecosystem,
         [Parameter(Mandatory)] [string] $Id,
-        [Parameter(Mandatory)] [string] $Version
+        [Parameter(Mandatory)] [string] $Version,
+        [switch] $Expected
     )
 
     $uri = if ($Ecosystem -eq 'NuGet') {
@@ -169,22 +177,63 @@ function Test-FeedVersion {
         "https://registry.npmjs.org/$($Id -replace '/', '%2F')"
     }
 
-    try {
-        $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' }
-    }
-    catch [Microsoft.PowerShell.Commands.HttpResponseException] {
-        if ([int]$_.Exception.Response.StatusCode -eq 404) {
+    for ($attempt = 0; ; $attempt++) {
+        $failure = $null
+        $retryAfter = $null
+
+        try {
+            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' }
+            $holds = if ($Ecosystem -eq 'NuGet') {
+                @($document.versions) -contains $Version.ToLowerInvariant()
+            }
+            else {
+                @($document.versions.PSObject.Properties.Name) -ccontains $Version
+            }
+
+            if ($holds -or -not $Expected) {
+                return $holds
+            }
+        }
+        catch [Microsoft.PowerShell.Commands.HttpResponseException] {
+            $status = [int]$_.Exception.Response.StatusCode
+
+            if ($status -eq 404) {
+                if (-not $Expected) {
+                    return $false
+                }
+            }
+            elseif ($status -eq 408 -or $status -eq 429 -or $status -ge 500) {
+                $failure = $_
+                $header = $_.Exception.Response.Headers.RetryAfter
+
+                if ($header -and $header.Delta) {
+                    $retryAfter = [int][math]::Ceiling($header.Delta.TotalSeconds)
+                }
+                elseif ($header -and $header.Date) {
+                    $retryAfter = [int][math]::Max(0, [math]::Ceiling(($header.Date - [datetimeoffset]::UtcNow).TotalSeconds))
+                }
+            }
+            else {
+                throw
+            }
+        }
+        catch [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException] {
+            $failure = $_
+        }
+
+        if ($null -ne $retryAfter -and $retryAfter -gt $script:RegistryRetryAfterLimit) {
+            throw "$($failure.Exception.Message) The registry asks to be asked again in $retryAfter s, past the $($script:RegistryRetryAfterLimit) s a lookup waits."
+        }
+
+        if ($attempt -ge $script:RegistryRetryDelays.Count) {
+            if ($failure) {
+                throw $failure
+            }
+
             return $false
         }
 
-        throw
-    }
-
-    if ($Ecosystem -eq 'NuGet') {
-        @($document.versions) -contains $Version.ToLowerInvariant()
-    }
-    else {
-        @($document.versions.PSObject.Properties.Name) -ccontains $Version
+        Start-Sleep -Seconds $(if ($null -ne $retryAfter) { $retryAfter } else { $script:RegistryRetryDelays[$attempt] })
     }
 }
 

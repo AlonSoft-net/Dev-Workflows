@@ -2141,6 +2141,70 @@ $cases = [ordered]@{
         if (-not $cycle) { 'packages depending on each other in a cycle were ordered' }
     }
 
+    'a registry lookup asks again after a failure that may pass on its own, as long as the registry asks, and a missing version only where it''s expected' = {
+        # The registry answers each lookup with the next of RegistryAnswers: a status, a status with a Retry-After, a
+        # network failure, or the versions it lists. Each wait is recorded rather than slept.
+        $global:RegistryAnswers = [System.Collections.Generic.Queue[object]]::new()
+        $global:RegistryWaits = [System.Collections.Generic.List[int]]::new()
+
+        function global:Invoke-RestMethod {
+            param([string] $Uri, [hashtable] $Headers)
+            $answer = $global:RegistryAnswers.Dequeue()
+
+            if ($answer -is [int]) {
+                $message = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer)
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $answer.", $message)
+            }
+
+            if ($answer -is [hashtable] -and $answer.Contains('RetryAfter')) {
+                $message = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer.Status)
+                $message.Headers.RetryAfter = [System.Net.Http.Headers.RetryConditionHeaderValue]::new([timespan]::FromSeconds($answer.RetryAfter))
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $($answer.Status).", $message)
+            }
+
+            if ($answer -ceq 'unreachable') { throw [System.Net.Http.HttpRequestException]::new('No such host is known. (api.nuget.org:443)') }
+            if ($answer -ceq 'unreadable') { throw [System.InvalidOperationException]::new('The answer is no JSON.') }
+            [pscustomobject]@{ versions = @($answer) }
+        }
+
+        function global:Start-Sleep { param([int] $Seconds) $global:RegistryWaits.Add($Seconds) }
+
+        try {
+            $lookup = {
+                param([object[]] $Answers, [switch] $Expected)
+                $global:RegistryAnswers.Clear()
+                $global:RegistryWaits.Clear()
+                foreach ($answer in $Answers) { $global:RegistryAnswers.Enqueue($answer) }
+                $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 -Expected:$Expected)" } catch { "refused: $($_.Exception.Message)" }
+                "$result after $(@($global:RegistryWaits) -join ', ' | ForEach-Object { if ($_) { $_ } else { 'no wait' } }), $($global:RegistryAnswers.Count) answers left"
+            }
+            $limit = "The registry asks to be asked again in 600 s, past the 300 s a lookup waits."
+            $expectations = [ordered]@{
+                'a version listed'                          = @((& $lookup @(, @('1.0.0', '1.1.0'))), 'True after no wait, 0 answers left')
+                'a version not listed'                      = @((& $lookup @(, @('1.0.0'))), 'False after no wait, 0 answers left')
+                'a package the registry lacks'              = @((& $lookup @(404)), 'False after no wait, 0 answers left')
+                'server errors that pass'                   = @((& $lookup @(503, 500, @('1.1.0'))), 'True after 5, 10, 0 answers left')
+                'a timeout and a network failure that pass' = @((& $lookup @(408, 'unreachable', @('1.1.0'))), 'True after 5, 10, 0 answers left')
+                'a rate limit, waited as the registry asks' = @((& $lookup @(@{ Status = 429; RetryAfter = 7 }, @('1.1.0'))), 'True after 7, 0 answers left')
+                'a server error that stays'                 = @((& $lookup @(503, 503, 503, 503, 503, 503, 503)), 'refused: Response status code does not indicate success: 503. after 5, 10, 20, 40, 80, 1 answers left')
+                'a rate limit longer than a lookup waits'   = @((& $lookup @(@{ Status = 429; RetryAfter = 600 }, @('1.1.0'))), "refused: Response status code does not indicate success: 429. $limit after no wait, 1 answers left")
+                'an authentication error'                   = @((& $lookup @(401, @('1.1.0'))), 'refused: Response status code does not indicate success: 401. after no wait, 1 answers left')
+                'an answer that can''t be read'             = @((& $lookup @('unreadable', @('1.1.0'))), 'refused: The answer is no JSON. after no wait, 1 answers left')
+                'an expected version listed in time'        = @((& $lookup @(404, @('1.0.0'), @('1.1.0')) -Expected), 'True after 5, 10, 0 answers left')
+                'an expected version never listed'          = @((& $lookup @(404, 404, 404, @('1.0.0'), 404, 404, @('1.1.0')) -Expected), 'False after 5, 10, 20, 40, 80, 1 answers left')
+            }
+
+            foreach ($name in $expectations.Keys) {
+                $found, $expected = $expectations[$name]
+                if ($found -cne $expected) { "$name, the lookup gave: $found" }
+            }
+        }
+        finally {
+            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep
+            Remove-Variable -Scope Global -Name RegistryAnswers, RegistryWaits
+        }
+    }
+
     'the release check''s settings are read as text from a release workflow, a block scalar''s lines kept' = {
         $workflow = Join-Path $scratch 'release.yml'
         [System.IO.File]::WriteAllText($workflow, @'

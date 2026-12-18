@@ -35,6 +35,10 @@ is cut, and reads *Unreleased* until then.
   publishes a hidden package as it does any other. A package the digests don't list fails the check wherever it is,
   such as one in a subfolder, which `publish-packages` published unchecked, and so does one the digests list in
   another case.
+- A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, asks again after
+  a network failure, a timeout, a server error or a rate limit, waiting longer each time or as the registry's
+  `Retry-After` asks. `actions/release-check` also asks again for a carried-forward package its registry doesn't list
+  yet.
 - A registry that can't be reached fails `actions/publish-packages` and the release command with the registry's own
   error, where they named a property the error lacks. A package file that can't be read fails them,
   `actions/tip-build` and `actions/release-check` naming the file, where the error named none.

@@ -293,7 +293,7 @@ elseif ($versioning -ceq 'individual') {
 
                 $lacked = "$($package.Id) $($package.Version)"
                 $holds = try {
-                    Test-FeedVersion -Ecosystem $ecosystem -Id $package.Id -Version $package.Version
+                    Test-FeedVersion -Ecosystem $ecosystem -Id $package.Id -Version $package.Version -Expected
                 }
                 catch {
                     throw "Asking $ecosystem's registry for $lacked failed: $($_.Exception.Message)"

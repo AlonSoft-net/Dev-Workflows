@@ -1381,7 +1381,7 @@ function global:gh {
         # of candidate at CHECK_COMMIT keeping the record CHECK_RECORD and the packages in CHECK_PACKAGES, the release
         # before holding CHECK_BEFORE, and the tag's GitHub release holding CHECK_ATTACHED where it's set. The registries
         # hold each package CHECK_REGISTRY names, answer an error where it's 'unavailable', and can't be reached where it's
-        # 'unreachable'.
+        # 'unreachable'. Each wait before a registry is asked again is written to CHECK_WAITS rather than slept.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
@@ -1426,8 +1426,9 @@ function global:Invoke-RestMethod {
     if ($Uri -ceq 'https://registry.npmjs.org/@sample%2Fweb' -and $held -ccontains '@sample/web 1.1.0') { return [pscustomobject]@{ versions = [pscustomobject]@{ '1.1.0' = @{} } } }
     throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
 }
+function global:Start-Sleep { param([int] $Seconds) Add-Content -LiteralPath $env:CHECK_WAITS -Value $Seconds }
 '@
-        $names = 'CHECK_COMMIT', 'CHECK_RECORD', 'CHECK_PACKAGES', 'CHECK_BEFORE', 'CHECK_ATTACHED', 'CHECK_REGISTRY', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'RUNNER_TEMP'
+        $names = 'CHECK_COMMIT', 'CHECK_RECORD', 'CHECK_PACKAGES', 'CHECK_BEFORE', 'CHECK_ATTACHED', 'CHECK_REGISTRY', 'CHECK_WAITS', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'RUNNER_TEMP'
         $saved = @{}
         foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 
@@ -1459,6 +1460,12 @@ function global:Invoke-RestMethod {
             $env:CHECK_BEFORE = $before
             $env:CHECK_ATTACHED = ''
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
+            $env:CHECK_WAITS = Join-Path $repository.Directory 'waits.txt'
+            # The waits the release check's last run took before it asked a registry again.
+            $waited = {
+                $taken = @(if (Test-Path -LiteralPath $env:CHECK_WAITS) { Get-Content -LiteralPath $env:CHECK_WAITS; Remove-Item -LiteralPath $env:CHECK_WAITS })
+                if ($taken.Count -gt 0) { $taken -join ', ' } else { 'none' }
+            }
 
             # The gate's record, made in the checkout as the full gate's workflow makes it, names the release manifest.
             $path = Join-Path $repository.Directory 'record' 'gate-record.json'
@@ -1475,15 +1482,21 @@ function global:Invoke-RestMethod {
             $result = & $check
             if ($result.Code -ne 0 -or $result.Line -cne $held) { "the release check ended with $($result.Code), and read: $($result.Line)" }
             if ($result.Outputs -cne 'version=1.2.0, gate-run-id=31, versioning=individual') { "the release check gave the outputs $($result.Outputs)" }
+            if ((& $waited) -cne 'none') { 'the release check waited on registries that held each package' }
 
             # Each release the check refuses, with the line it fails on.
+            # A registry that lacks a carried-forward package, or fails, is asked again after each retry delay first.
             $refusals = [ordered]@{}
+            $retried = '5, 10, 20, 40, 80'
             $env:CHECK_REGISTRY = '@sample/web 1.1.0'
             $refusals['a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward")
+            if ((& $waited) -cne $retried) { 'the release check didn''t ask again for a carried-forward package its registry lacked' }
             $env:CHECK_REGISTRY = 'unavailable'
             $refusals['a registry that answers an error'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed: Response status code does not indicate success: 503 (Service Unavailable).")
+            if ((& $waited) -cne $retried) { 'the release check didn''t ask again a registry that answered an error' }
             $env:CHECK_REGISTRY = 'unreachable'
             $refusals['a registry that can''t be reached'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed: No such host is known. (registry.npmjs.org:443)")
+            if ((& $waited) -cne $retried) { 'the release check didn''t ask again a registry it couldn''t reach' }
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
 
             $env:CHECK_PACKAGES = & $variant 'another-commit' { param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), (& $manifestOf '1.2.0' ('c' * 40) $listed $decidedAgainst)) }
