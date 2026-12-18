@@ -36,3 +36,9 @@ beside the features, and the decisions open. The [README](../README.md) states e
 - **The release the gate on `dev` compares against while the declared version is already released:** step 4 of the
   implementation plan compares with that release, names the packages changed since and decides nothing. The proposal
   is to keep it, since no release can take that version again, and the next version's candidate decides.
+- **Which check holds each row of request 16's verification:** the design's
+  [Verification](package-versions-design.md#verification) has the candidate's full gate and the release check hold the
+  release to every row. The release check can't remake the comparison builds the Reproducible and Reasons rows need,
+  and holds each package to the release manifest's version rather than to the baseline's. The proposal is to name the
+  full gate alone for Reproducible, Reasons and The set, and for Versions the release check's part: each package at the
+  version the release manifest lists.
