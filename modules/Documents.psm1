@@ -395,9 +395,10 @@ function Get-MermaidBlock {
 
 # The Mermaid parser, installed under the folder given where it isn't already: Node.js, and the script that parses,
 # with the package and the script in the module's mermaid folder and the packages its lock pins. The install's folder
-# is named for those files' hash, so a change to any of them installs afresh. One run at a time makes it in place, and
-# it's complete once its mark, written last, is in its folder. It stays until the folder it's in is removed. An install
-# that fails leaves nothing behind it, and one that stopped is made afresh by the next run.
+# is named for those files' hash, so a change to any of them installs afresh. One run at a time makes it in place, each
+# holding the lock file beside it, and it's complete once its mark, written last, is in its folder. The install and its
+# lock file stay until the folder they're in is removed. An install that fails leaves no folder behind it, and one that
+# stopped is made afresh by the next run.
 function Install-MermaidParser {
     param([Parameter(Mandatory)] [string] $ToolRoot)
 
@@ -482,26 +483,24 @@ function Install-MermaidParser {
             throw
         }
         finally {
-            Exit-InstallLock -Lock $lock
+            $lock.Dispose()
         }
     }
 
     [pscustomobject]@{ Node = $node.Source; Script = Join-Path $folder 'parse.mjs' }
 }
 
-# Takes the lock file at the path given once no other run holds it, and holds it until Exit-InstallLock frees it. The
-# file is held open, so the system frees it however its holder ends. It's removed as it's freed: on Windows by the
-# system, as its handle closes, and elsewhere by Exit-InstallLock. While another run holds it, the call waits, and says
-# so once.
+# The lock file at the path given, held open once no other run holds it, until its holder disposes of it. The system
+# frees it however its holder ends. The file stays at its path, so every run locks the same file. While another run
+# holds it, the call waits, and says so once.
 function Enter-InstallLock {
     param([Parameter(Mandatory)] [string] $Path)
 
-    $options = if ($IsWindows) { [System.IO.FileOptions]::DeleteOnClose } else { [System.IO.FileOptions]::None }
     $hasSaidWaiting = $false
 
     while ($true) {
         try {
-            $lock = [System.IO.FileStream]::new($Path, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None, 1, $options)
+            return [System.IO.FileStream]::new($Path, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
         }
         catch [System.IO.IOException] {
             if (-not $hasSaidWaiting) {
@@ -510,30 +509,7 @@ function Enter-InstallLock {
             }
 
             Start-Sleep -Milliseconds 200
-            continue
         }
-
-        # A lock file its holder removed as this run opened it guards nothing, so this run takes the one at the path.
-        if (Test-Path -LiteralPath $Path -PathType Leaf) {
-            return $lock
-        }
-
-        $lock.Dispose()
-    }
-}
-
-# Frees a lock file Enter-InstallLock took. Elsewhere than on Windows, it's removed before it's freed, so no run takes
-# a lock file no longer at its path.
-function Exit-InstallLock {
-    param([Parameter(Mandatory)] [System.IO.FileStream] $Lock)
-
-    try {
-        if (-not $IsWindows) {
-            [System.IO.File]::Delete($Lock.Name)
-        }
-    }
-    finally {
-        $Lock.Dispose()
     }
 }
 

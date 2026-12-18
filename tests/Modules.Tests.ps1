@@ -3506,7 +3506,8 @@ jobs:
             $message = & $failure $tools
 
             if ($message -notlike "npm couldn't install the parser of the documents' Mermaid diagrams into *: npm broke") { "with npm failing, the check gave: $message" }
-            if (@(Get-ChildItem -LiteralPath $tools -Force).Count -gt 0) { "a failed install left $(@(Get-ChildItem -LiteralPath $tools -Force).Name -join ', ') in $tools" }
+            $left = @(Get-ChildItem -LiteralPath $tools -Force)
+            if ($left.Count -ne 1 -or $left[0].Name -notmatch '^mermaid-[0-9a-f]{16}\.lock$' -or $left[0] -isnot [System.IO.FileInfo]) { "a failed install left $(($left | ForEach-Object Name) -join ', ') in $tools, where its lock file alone belongs" }
 
             & $set 'v22.13.0' 0
             $message = & $failure (Join-Path $scratch 'diagram-failures-tools-4')
@@ -3611,7 +3612,8 @@ while (-not (Test-Path -LiteralPath $Holding)) {
             $left = @(Get-ChildItem -LiteralPath $tools -Force)
 
             if ($result.Diagrams -ne 1 -or @($result.Problems).Count -gt 0) { "$($result.Diagrams) diagrams were found, with the problems: $(@($result.Problems) -join ' | ')" }
-            if ($left.Count -ne 1 -or $left[0].Name -notmatch '^mermaid-[0-9a-f]{16}$' -or -not (Test-Path -LiteralPath (Join-Path $left[0].FullName '.installed') -PathType Leaf)) { "the install left $(($left | ForEach-Object Name) -join ', ') in $tools, where its complete install alone belongs" }
+            $install = @($left | Where-Object { $_ -is [System.IO.DirectoryInfo] })
+            if ($left.Count -ne 2 -or $install.Count -ne 1 -or $install[0].Name -notmatch '^mermaid-[0-9a-f]{16}$' -or -not (Test-Path -LiteralPath (Join-Path $install[0].FullName '.installed') -PathType Leaf) -or -not (Test-Path -LiteralPath "$($install[0].FullName).lock" -PathType Leaf)) { "the install left $(($left | ForEach-Object Name) -join ', ') in $tools, where its complete install and its lock file alone belong" }
         }
     }
 
@@ -3693,7 +3695,8 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
         if (-not $secondWaited) { 'the second run didn''t wait while the first installed' }
         if (($outputs -join ' | ') -cne '1 diagrams, 0 problems | 1 diagrams, 0 problems') { "the runs gave: $($outputs -join ' | ')" }
         if ($runs -ne 1) { "npm ran $runs times, where the second run uses the first's install" }
-        if ($left.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $left[0].FullName '.installed') -PathType Leaf)) { "the runs left $(($left | ForEach-Object Name) -join ', ') in $tools, where their complete install alone belongs" }
+        $install = @($left | Where-Object { $_ -is [System.IO.DirectoryInfo] })
+        if ($left.Count -ne 2 -or $install.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $install[0].FullName '.installed') -PathType Leaf) -or -not (Test-Path -LiteralPath "$($install[0].FullName).lock" -PathType Leaf)) { "the runs left $(($left | ForEach-Object Name) -join ', ') in $tools, where their complete install and its lock file alone belong" }
     }
 
     'an install a run stopped is made afresh, without what it left behind' = {
@@ -3744,7 +3747,7 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
 
         if ($second -cne '1 diagrams, 0 problems') { "the run after a stopped install gave: $second" }
         if ($runs -ne 2) { "npm ran $runs times, where the stopped install is made afresh once" }
-        if ($left.Count -ne 1 -or $left[0].FullName -cne $folder) { "the runs left $(($left | ForEach-Object Name) -join ', ') in $tools, where their complete install alone belongs" }
+        if ((@($left | ForEach-Object FullName | Sort-Object) -join ', ') -cne "$folder, $folder.lock") { "the runs left $(($left | ForEach-Object Name) -join ', ') in $tools, where their complete install and its lock file alone belong" }
         if (-not (Test-Path -LiteralPath (Join-Path $folder '.installed') -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $folder 'node_modules' 'fresh.txt') -PathType Leaf)) { 'the install made afresh isn''t complete' }
         if (Test-Path -LiteralPath (Join-Path $folder 'node_modules' 'stale.txt')) { 'what the stopped install left stayed in the install made afresh' }
     }
