@@ -784,7 +784,182 @@ function Read-BaselineManifest {
     [pscustomobject]@{ Version = $baseline; Manifest = $manifest }
 }
 
+# Writes a candidate's feed into an empty folder: the candidate's packages, each package its release manifest carries
+# forward, taken from the GitHub release its version names and checked against the digests attached there, the release
+# manifest, and last a SHA256SUMS naming each file's digest. Returns each package with the tag of the release it was
+# taken from, empty for each of the candidate's own.
+function New-CandidateFeed {
+    param(
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Version,
+        [Parameter(Mandatory)] [string] $Packages,
+        [Parameter(Mandatory)] [string] $Path
+    )
+
+    # .NET reads a relative path from the process's directory, so each folder is resolved from PowerShell's location.
+    $Packages = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Packages)
+    $Path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    $manifestPath = Join-Path $Packages 'release-manifest.json'
+
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        throw "$Packages holds no release-manifest.json beside the candidate's packages."
+    }
+
+    $manifest = try { Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -NoEnumerate } catch { $null }
+    $problems = @(Test-ReleaseManifest -Manifest $manifest -Repository $Repository -Version $Version)
+
+    if ($problems.Count -gt 0) {
+        throw "The release manifest in $Packages $($problems -join ', ')."
+    }
+
+    if ((Test-Path -LiteralPath $Path) -and @(Get-ChildItem -LiteralPath $Path -Force).Count -gt 0) {
+        throw "$Path isn't empty, and a candidate's feed holds its own files alone."
+    }
+
+    $listed = [ordered]@{}
+
+    foreach ($package in $manifest.packages.PSObject.Properties) {
+        $listed[$package.Name] = "$($package.Value)"
+    }
+
+    # The candidate publishes each package it holds at the candidate's version. A package at an earlier version is
+    # carried forward, so its rebuild, which has the published package's id and version with other bytes, never stands
+    # in for it.
+    $built = @(Get-PackageInventory -Directory $Packages)
+    $problems = @(
+        foreach ($group in $built | Group-Object -Property Id | Where-Object Count -GT 1) {
+            "holds $($group.Name) in $($group.Count) files"
+        }
+
+        foreach ($package in $built) {
+            if (-not $listed.Contains($package.Id)) {
+                "holds $($package.Id) $($package.Version), which its release manifest doesn't list"
+            }
+            elseif ($package.Version -cne $listed[$package.Id]) {
+                "holds $($package.Id) $($package.Version), where its release manifest lists $($listed[$package.Id])"
+            }
+            elseif ($package.Version -cne $Version) {
+                "holds $($package.Id) $($package.Version), which the candidate carries forward from its own release"
+            }
+        }
+
+        foreach ($id in $listed.Keys | Where-Object { $listed[$_] -ceq $Version -and -not ($built | Where-Object Id -EQ $_) }) {
+            "lacks $id $Version, which the candidate publishes"
+        }
+    )
+
+    if ($problems.Count -gt 0) {
+        throw "$Packages $($problems -join '; ')."
+    }
+
+    $carried = @(foreach ($id in $listed.Keys | Where-Object { $listed[$_] -cne $Version }) {
+            [pscustomobject]@{ Id = $id; Version = $listed[$id] }
+        })
+    $created = -not (Test-Path -LiteralPath $Path)
+    $null = New-Item -ItemType Directory -Force -Path $Path
+    $releases = Join-Path $Path '.releases'
+    $taken = [System.Collections.Generic.List[object]]::new()
+
+    try {
+        foreach ($group in $carried | Group-Object -Property Version) {
+            $tag = "v$($group.Name)"
+            $folder = Join-Path $releases $tag
+            $null = New-Item -ItemType Directory -Force -Path $folder
+            $download = {
+                param([string] $Pattern)
+
+                $output = gh release download $tag --repo $Repository --pattern $Pattern --dir $folder 2>&1
+
+                if ($LASTEXITCODE -ne 0) {
+                    $text = ($output | ForEach-Object { "$_" }) -join "`n"
+                    throw "Downloading $Pattern from the GitHub release $tag of $Repository failed: $text"
+                }
+            }
+            & $download 'SHA256SUMS'
+            $digests = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+
+            foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $folder 'SHA256SUMS'))) {
+                $match = [regex]::Match($line, '^([0-9a-f]{64})  (.+)$')
+
+                if ($match.Success) {
+                    $digests[$match.Groups[2].Value] = $match.Groups[1].Value
+                }
+            }
+
+            foreach ($package in $group.Group) {
+                # NuGet names a package's file by its id and version, and npm by its name without the @ and with - for
+                # the /, then its version.
+                $npmName = $package.Id.TrimStart('@') -replace '/', '-'
+                $names = "$($package.Id).$($package.Version).nupkg", "$npmName-$($package.Version).tgz"
+                $files = @($digests.Keys | Where-Object { $names -contains $_ })
+
+                if ($files.Count -ne 1) {
+                    $named = if ($files.Count -eq 0) { 'no file' } else { "$($files.Count) files" }
+                    $of = "$($package.Id) $($package.Version)"
+                    throw "The SHA256SUMS of the GitHub release $tag names $named of $of, which the candidate carries forward."
+                }
+
+                & $download $files[0]
+                $file = Join-Path $folder $files[0]
+
+                if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digests[$files[0]]) {
+                    throw "$($files[0]), attached to the GitHub release $tag, doesn't match the digest its SHA256SUMS gives."
+                }
+
+                $held = @(Get-PackageInventory -Directory $folder | Where-Object Path -EQ $file)
+
+                if ($held.Count -ne 1 -or $held[0].Id -ne $package.Id -or $held[0].Version -cne $package.Version) {
+                    $holds = if ($held.Count -eq 1) { "$($held[0].Id) $($held[0].Version)" } else { 'no package' }
+                    throw "$($files[0]), attached to the GitHub release $tag, holds $holds, not $($package.Id) $($package.Version)."
+                }
+
+                $taken.Add([pscustomobject]@{ Id = $package.Id; Version = $package.Version; Release = $tag; File = $file })
+            }
+        }
+
+        $files = @(@($built | ForEach-Object Path) + @($taken | ForEach-Object File))
+        $shared = $files | Group-Object -Property { Split-Path -Leaf $_ } | Where-Object Count -GT 1 | Select-Object -First 1
+
+        if ($shared) {
+            throw "Two packages share the file name $($shared.Name), which a feed's folder can't hold."
+        }
+
+        foreach ($file in $files) {
+            Copy-Item -LiteralPath $file -Destination $Path
+        }
+
+        Remove-Item -LiteralPath $releases -Recurse -Force
+        Copy-Item -LiteralPath $manifestPath -Destination $Path
+        New-DigestFile -Directory $Path -Path (Join-Path $Path 'SHA256SUMS')
+    }
+    catch {
+        # A feed that stopped partway is removed, so no folder of some of the candidate's packages stands in for it.
+        $failure = $_
+
+        try {
+            Get-ChildItem -LiteralPath $Path -Force | Remove-Item -Recurse -Force
+
+            if ($created) {
+                Remove-Item -LiteralPath $Path -Force
+            }
+        }
+        catch {
+            throw "$($failure.Exception.Message) Removing $Path, which stopped partway, failed too: $($_.Exception.Message)"
+        }
+
+        throw $failure
+    }
+
+    foreach ($package in $built) {
+        [pscustomobject]@{ Id = $package.Id; Version = $package.Version; Release = '' }
+    }
+
+    foreach ($package in $taken) {
+        [pscustomobject]@{ Id = $package.Id; Version = $package.Version; Release = $package.Release }
+    }
+}
+
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
     New-DigestFile, Test-DigestFile, Test-TipPackage, Get-ComparisonBuildSetting, Get-PackageFingerprint,
     Test-PackageFingerprint, Get-PackageDecision,
-    Test-PackageDecision, Test-ReleaseManifest, Read-ReleaseManifest, Read-BaselineManifest
+    Test-PackageDecision, Test-ReleaseManifest, Read-ReleaseManifest, Read-BaselineManifest, New-CandidateFeed

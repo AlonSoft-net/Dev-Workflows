@@ -44,7 +44,9 @@ the plan retires once the last one has.
    published in the release's notes. The README states the setting and lists the comparison pass among its actions,
    and the changelog gains request 16's line, once `individual` works through a release.
 8. **The candidate feed:** a command that fills a folder with the candidate's packages and every carried-forward
-   package, each taken from its own release and checked by its digest.
+   package, each taken from its own release and checked by its digest. Done. The command also refuses a rebuild of a
+   carried-forward package among the candidate's packages, and removes a feed that stops partway, so no folder of
+   some of the packages stands in for the whole set.
 9. **The consumer commands:** the command that reads a release's release manifest, done with the baseline, and the
    upgrade command, which moves a consumer to a release from its release manifest, central package management,
    project references and npm alike, and writes the pre-test's NuGet configuration for a candidate's feed. Each reads

@@ -35,7 +35,7 @@
         'New-GateRecord', 'Test-GateRecord', 'Get-ComparisonBuildSetting', 'Get-PackageFingerprint',
         'Test-PackageFingerprint',
         'Get-PackageDecision', 'Test-PackageDecision', 'Read-ReleaseManifest', 'Read-BaselineManifest',
-        'Update-ProductRelease'
+        'New-CandidateFeed', 'Update-ProductRelease'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

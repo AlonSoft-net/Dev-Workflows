@@ -655,6 +655,152 @@ $cases = [ordered]@{
         }
     }
 
+    'a candidate''s feed holds its packages and each package it carries forward, taken from the release its version names once its digest holds, and a feed that can''t be made whole is refused and removed' = {
+        $directory = Join-Path $scratch 'candidate-feed'
+        $fingerprint = "sha256:$('a' * 64)"
+        # Writes an npm package holding its package.json alone.
+        $packNpm = {
+            param([string] $Folder, [string] $Id, [string] $Version)
+
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+            $tar = [System.Formats.Tar.TarWriter]::new([System.IO.Compression.GZipStream]::new([System.IO.File]::Create((Join-Path $Folder "$($Id.TrimStart('@') -replace '/', '-')-$Version.tgz")), [System.IO.Compression.CompressionMode]::Compress))
+
+            try {
+                $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, 'package/package.json')
+                $entry.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes((@{ name = $Id; version = $Version } | ConvertTo-Json -Compress)))
+                $tar.WriteEntry($entry)
+            }
+            finally {
+                $tar.Dispose()
+            }
+        }
+        # Writes a release manifest of 1.2.0 listing each package given as its id and its version.
+        $manifestIn = {
+            param([string] $Folder, [string[]] $Package)
+
+            $packages = [ordered]@{}
+            $fingerprints = [ordered]@{}
+            foreach ($item in $Package) { $id, $version = $item -split ' '; $packages[$id] = $version; $fingerprints[$id] = $fingerprint }
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+            [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), ([ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = '1.2.0'; commit = '0123'; packages = $packages; fingerprints = [ordered]@{ algorithm = 1; packages = $fingerprints } } | ConvertTo-Json -Depth 5))
+        }
+        # A GitHub release holding the files in a folder, and a SHA256SUMS listing each.
+        $releaseOf = {
+            param([string] $Folder)
+
+            New-DigestFile -Directory $Folder -Path (Join-Path $Folder 'SHA256SUMS')
+            $Folder
+        }
+
+        # GitHub, as gh answers it: each GitHub release's folder of files in $global:FeedReleases, by tag.
+        $global:FeedReleases = @{}
+
+        function global:gh {
+            $global:LASTEXITCODE = 0
+
+            if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
+                if (-not $global:FeedReleases.ContainsKey($args[2])) { $global:LASTEXITCODE = 1; return 'release not found' }
+                $pattern = $args[[array]::IndexOf($args, '--pattern') + 1]
+                $file = Join-Path $global:FeedReleases[$args[2]] $pattern
+                if (-not (Test-Path -LiteralPath $file)) { $global:LASTEXITCODE = 1; return 'no assets match the file pattern' }
+                Copy-Item -LiteralPath $file -Destination $args[[array]::IndexOf($args, '--dir') + 1]
+                return
+            }
+
+            $global:LASTEXITCODE = 1
+            "the stand-in has no answer for gh $($args -join ' ')"
+        }
+
+        $refused = { param([scriptblock] $Run) try { $null = & $Run; 'nothing' } catch { $_.Exception.Message } }
+
+        try {
+            # The candidate 1.2.0 publishes Core and Web, and carries Maps and Icons forward from 1.1.0, and
+            # Localization from 1.0.0, whose release names its file in lowercase. 1.1.0's release holds a package
+            # 1.2.0 doesn't list.
+            $candidate = Join-Path $directory 'candidate'
+            $published = 'Sample.Core 1.2.0', '@sample/web 1.2.0', 'Sample.Maps 1.1.0', '@sample/icons 1.1.0', 'Sample.Localization 1.0.0'
+            $null = New-TestNuGetPackage -Directory $candidate -Id 'Sample.Core' -Version '1.2.0'
+            & $packNpm (Join-Path $candidate 'npm') '@sample/web' '1.2.0'
+            & $manifestIn $candidate $published
+            $older = Join-Path $directory 'v1.1.0'
+            $null = New-TestNuGetPackage -Directory $older -Id 'Sample.Maps' -Version '1.1.0'
+            $null = New-TestNuGetPackage -Directory $older -Id 'Sample.Charts' -Version '1.1.0'
+            & $packNpm $older '@sample/icons' '1.1.0'
+            $oldest = Join-Path $directory 'v1.0.0'
+            Move-Item -LiteralPath (New-TestNuGetPackage -Directory $oldest -Id 'Sample.Localization' -Version '1.0.0') -Destination (Join-Path $oldest 'sample.localization.1.0.0.nupkg')
+            $global:FeedReleases['v1.1.0'] = & $releaseOf $older
+            $global:FeedReleases['v1.0.0'] = & $releaseOf $oldest
+            $feed = Join-Path $directory 'feed'
+            # Lists are compared in ordinal order, which no culture changes.
+            $ordered = { param([string[]] $Item) [Array]::Sort($Item, [StringComparer]::Ordinal); $Item -join ', ' }
+            $taken = & $ordered @(New-CandidateFeed -Repository sample-org/sample -Version 1.2.0 -Packages $candidate -Path $feed | ForEach-Object { "$($_.Id) $($_.Version) $(if ($_.Release) { $_.Release } else { 'built' })" })
+            if ($taken -cne '@sample/icons 1.1.0 v1.1.0, @sample/web 1.2.0 built, Sample.Core 1.2.0 built, Sample.Localization 1.0.0 v1.0.0, Sample.Maps 1.1.0 v1.1.0') { "the feed took its packages as: $taken" }
+            $files = & $ordered @(Get-ChildItem -LiteralPath $feed -Recurse -Force | ForEach-Object Name)
+            if ($files -cne 'SHA256SUMS, Sample.Core.1.2.0.nupkg, Sample.Maps.1.1.0.nupkg, release-manifest.json, sample-icons-1.1.0.tgz, sample-web-1.2.0.tgz, sample.localization.1.0.0.nupkg') { "the feed holds $files" }
+            $digests = @(Test-DigestFile -Directory $feed)
+            if ($digests.Count -gt 0) { "the feed doesn't match its digests: $($digests -join '; ')" }
+            foreach ($name in 'Sample.Maps.1.1.0.nupkg', 'sample-icons-1.1.0.tgz') {
+                if ((Get-FileHash -LiteralPath (Join-Path $feed $name)).Hash -cne (Get-FileHash -LiteralPath (Join-Path $older $name)).Hash) { "the feed's $name isn't the file 1.1.0's release holds" }
+            }
+            # The upgrade command takes the feed for a pre-test.
+            $consumer = Join-Path $directory 'consumer'
+            $null = New-Item -ItemType Directory -Force -Path $consumer
+            $read = & $refused { Update-ProductRelease -Repository sample-org/sample -Version 1.2.0 -Feed $feed -Path $consumer }
+            if ($read -cne 'nothing') { "the upgrade command refused the feed: $read" }
+
+            # Each feed below is refused, and removed where the command made its folder.
+            $expectations = [ordered]@{}
+            $target = Join-Path $directory 'refused'
+            $feedOf = { param([string] $Packages = $candidate, [string] $Version = '1.2.0') & $refused { New-CandidateFeed -Repository sample-org/sample -Version $Version -Packages $Packages -Path $target } }
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $target 'kept')
+            $expectations['a folder that isn''t empty'] = @((& $feedOf), "$target isn't empty, and a candidate's feed holds its own files alone.")
+            Remove-Item -LiteralPath $target -Recurse -Force
+            $expectations['a release manifest of another version'] = @((& $feedOf -Version '1.2.1'), "The release manifest in $candidate names the version '1.2.0', not 1.2.1.")
+            $bare = Join-Path $directory 'bare'
+            $null = New-TestNuGetPackage -Directory $bare -Id 'Sample.Core' -Version '1.2.0'
+            $expectations['no release manifest'] = @((& $feedOf $bare), "$bare holds no release-manifest.json beside the candidate's packages.")
+            $wrong = Join-Path $directory 'wrong'
+            $null = New-TestNuGetPackage -Directory $wrong -Id 'Sample.Core' -Version '1.1.9'
+            $null = New-TestNuGetPackage -Directory $wrong -Id 'Sample.Extra' -Version '1.2.0'
+            $null = New-TestNuGetPackage -Directory $wrong -Id 'Sample.Maps' -Version '1.1.0'
+            $null = New-TestNuGetPackage -Directory (Join-Path $wrong 'again') -Id 'Sample.Maps' -Version '1.1.0'
+            & $manifestIn $wrong $published
+            $expectations['packages the candidate doesn''t publish'] = @((& $feedOf $wrong), "$wrong holds Sample.Maps in 2 files; holds Sample.Core 1.1.9, where its release manifest lists 1.2.0; holds Sample.Extra 1.2.0, which its release manifest doesn't list; holds Sample.Maps 1.1.0, which the candidate carries forward from its own release; holds Sample.Maps 1.1.0, which the candidate carries forward from its own release; lacks @sample/web 1.2.0, which the candidate publishes.")
+            $shared = Join-Path $directory 'shared'
+            & $packNpm $shared '@sample/web-kit' '1.2.0'
+            & $packNpm (Join-Path $shared 'other') '@sample-web/kit' '1.2.0'
+            & $manifestIn $shared '@sample/web-kit 1.2.0', '@sample-web/kit 1.2.0'
+            $expectations['two packages of one file name'] = @((& $feedOf $shared), 'Two packages share the file name sample-web-kit-1.2.0.tgz, which a feed''s folder can''t hold.')
+            $global:FeedReleases.Remove('v1.0.0')
+            $expectations['a release missing'] = @((& $feedOf), "Downloading SHA256SUMS from the GitHub release v1.0.0 of sample-org/sample failed: release not found")
+            $missing = Join-Path $directory 'missing'
+            $null = New-Item -ItemType Directory -Force -Path $missing
+            $global:FeedReleases['v1.0.0'] = & $releaseOf $missing
+            $expectations['a release whose digests don''t name the package'] = @((& $feedOf), 'The SHA256SUMS of the GitHub release v1.0.0 names no file of Sample.Localization 1.0.0, which the candidate carries forward.')
+            $global:FeedReleases['v1.0.0'] = $oldest
+            [System.IO.File]::WriteAllText((Join-Path $older 'Sample.Maps.1.1.0.nupkg'), 'changed')
+            $null = New-Item -ItemType Directory -Force -Path $target
+            $expectations['a package that doesn''t match its digest'] = @((& $feedOf), 'Sample.Maps.1.1.0.nupkg, attached to the GitHub release v1.1.0, doesn''t match the digest its SHA256SUMS gives.')
+            if (-not (Test-Path -LiteralPath $target) -or @(Get-ChildItem -LiteralPath $target -Force).Count -gt 0) { 'a feed refused in a folder it was given didn''t leave the folder empty' }
+            Remove-Item -LiteralPath $target -Recurse -Force
+            Remove-Item -LiteralPath (Join-Path $older 'Sample.Maps.1.1.0.nupkg')
+            Move-Item -LiteralPath (New-TestNuGetPackage -Directory $older -Id 'Sample.Maps' -Version '1.1.1') -Destination (Join-Path $older 'Sample.Maps.1.1.0.nupkg')
+            $null = & $releaseOf $older
+            $expectations['a file holding another package'] = @((& $feedOf), 'Sample.Maps.1.1.0.nupkg, attached to the GitHub release v1.1.0, holds Sample.Maps 1.1.1, not Sample.Maps 1.1.0.')
+
+            foreach ($name in $expectations.Keys) {
+                $found, $expected = $expectations[$name]
+                if ($found -cne $expected) { "$name was refused as: $found" }
+            }
+
+            if (Test-Path -LiteralPath $target) { 'a refused feed left the folder the command made' }
+        }
+        finally {
+            Remove-Item -Path Function:\gh
+            Remove-Variable -Scope Global -Name FeedReleases
+        }
+    }
+
     'the upgrade command moves a consumer''s references to the product''s packages to a release manifest''s versions, pins what it reaches through another, and restores to them' = {
         $directory = Join-Path $scratch 'upgrade'
         $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
