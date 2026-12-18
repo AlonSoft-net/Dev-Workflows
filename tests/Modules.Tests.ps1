@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-#Requires -Version 7
+#Requires -Version 7.6
 
 <#
 .SYNOPSIS
@@ -191,6 +191,25 @@ $env:GIT_CEILING_DIRECTORIES = $scratch
 # Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
 [System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 $cases = [ordered]@{
+    'every script requires the PowerShell the module''s manifest names' = {
+        $required = (Import-PowerShellDataFile -LiteralPath $module).PowerShellVersion
+        $files = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -notin '.sandbox', '.git', 'node_modules' } | ForEach-Object {
+                if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Include '*.ps1', '*.psm1' } elseif ($_.Extension -in '.ps1', '.psm1') { $_ }
+            } | Where-Object { $_.FullName.Substring($root.Length) -notmatch '[\\/]node_modules[\\/]' })
+
+        foreach ($file in $files) {
+            $relative = [System.IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
+            $requirements = @([System.IO.File]::ReadAllLines($file.FullName) | Where-Object { $_ -match '^#Requires\s+-Version\b' })
+
+            if ($file.Extension -eq '.ps1' -and $requirements.Count -eq 0) { "$relative states no PowerShell it requires" }
+            foreach ($line in $requirements) {
+                if ($line -cne "#Requires -Version $required") { "$relative requires '$line', where the module's manifest requires PowerShell $required" }
+            }
+        }
+
+        if ($files.Count -lt 20) { "only $($files.Count) scripts were found under $root" }
+    }
+
     'a version the version rules allow passes, and any other fails' = {
         foreach ($version in '1.0.0', '1.0.0-alpha.1', '1.0.0-beta.3', '1.0.0-preview.1', '1.0.0-rc.10', '10.20.30', '2.0.0-preview.12') {
             if (-not (Test-VersionRule -Version $version)) { "$version was refused" }

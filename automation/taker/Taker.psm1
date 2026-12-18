@@ -1,4 +1,4 @@
-#Requires -Version 7
+#Requires -Version 7.6
 
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1')

@@ -4,7 +4,7 @@
     ModuleVersion = '1.0.0'
     GUID = '95dcfa3b-0893-4fb3-85e4-19a119889f27'
     Description = 'The functions Dev-Workflows'' checks and commands share, and the commands a session runs.'
-    PowerShellVersion = '7.0'
+    PowerShellVersion = '7.6'
     NestedModules = @(
         'Versions.psm1'
         'GitHub.psm1'

@@ -184,20 +184,14 @@ function Test-FeedVersion {
 
     $asked = "Asking $Ecosystem's registry for $Id $Version"
     $delays = @(if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays })
-    # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds, from PowerShell 7.4, each pause
-    # within it.
-    $bounds = @{ TimeoutSec = $script:RegistryTimeout }
-
-    if ((Get-Command -Name Invoke-RestMethod).Parameters.ContainsKey('OperationTimeoutSeconds')) {
-        $bounds['OperationTimeoutSeconds'] = $script:RegistryTimeout
-    }
 
     for ($attempt = 0; ; $attempt++) {
         $failure = $null
         $retryAfter = $null
 
         try {
-            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } @bounds
+            # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds each pause within it.
+            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $script:RegistryTimeout -OperationTimeoutSeconds $script:RegistryTimeout
 
             if ($null -eq $document -or $document -is [string] -or -not $document.PSObject.Properties['versions'] -or $null -eq $document.versions) {
                 throw "$asked failed: the answer from $uri lists no versions."

@@ -227,6 +227,9 @@ below, and the commands are [the candidate command](#the-candidate-command), [th
 [the rulesets command](#the-rulesets-command), [the automation sync command](#set-up-automation) and
 [the install command](#installing-them).
 
+They run on PowerShell 7.6 or later, the version Dev-Workflows' CI runs its checks on. The module's manifest and each
+script state it, so an earlier PowerShell refuses them before running anything.
+
 The module, [`modules/Dev-Workflows.psd1`](modules/Dev-Workflows.psd1), holds the functions the checks share and the
 commands a session runs while it works, in a component module beside it for each area. A project's scripts and its
 sessions import it from the checkout of the release the project follows, the one its `.claude/dev-workflows.json`

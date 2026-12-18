@@ -38,6 +38,17 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
 
+      # The tooling declares the lowest PowerShell it runs on, and the checks run on that version, so the version it
+      # declares is one they test.
+      - name: Check that the checks run on the PowerShell the tooling requires
+        shell: pwsh
+        run: |
+          $required = [version](Import-PowerShellDataFile -LiteralPath modules/Dev-Workflows.psd1).PowerShellVersion
+          $running = $PSVersionTable.PSVersion
+          if ($running.Major -ne $required.Major -or $running.Minor -ne $required.Minor) {
+            throw "The checks run on PowerShell $running, where the tooling requires $required. Run them on $required, or change the version the tooling requires."
+          }
+
       - name: Run the cases of the modules, actions, commands and the build
         shell: pwsh
         run: ./build.ps1 -Part Modules,Actions,Commands,Build

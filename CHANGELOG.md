@@ -7,6 +7,10 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+- The tooling requires PowerShell 7.6 or later, as [The tooling](README.md#the-tooling) states: the module, the
+  actions, the commands and the automation refuse an earlier PowerShell before running anything. GitHub's hosted
+  runners already run 7.6. A machine or a self-hosted runner on an earlier version installs PowerShell 7.6 before it
+  takes this release.
 - Answers request 16: a project that sets `"packageVersioning": "individual"` in its
   [`dev-workflows.json`](README.md#a-projects-dev-workflowsjson) versions each package on its own, as
   [Individual package versions](README.md#individual-package-versions) sets out. Each release publishes the packages
@@ -44,7 +48,7 @@ is cut, and reads *Unreleased* until then.
   marker refuse the release. A release an earlier release's action left partway holds notes without the markers,
   which the next run keeps as notes written by hand.
 - A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, waits 30 seconds
-  for an answer to start and, on PowerShell 7.4 or later, 30 seconds at most at any pause within it. It asks again
+  for an answer to start, and 30 seconds at most at any pause within it. It asks again
   after a network failure, a timeout, a server error or a rate limit, waiting longer each time, and longer still where
   the registry's `Retry-After` asks. `actions/release-check` also asks again, for up to ten minutes, for a
   carried-forward package its registry doesn't list yet. A lookup that fails names the registry, the package and the
