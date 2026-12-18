@@ -154,14 +154,19 @@ function Test-DuplicatePush {
     ($Output -join "`n") -match '(?i)\bconflict\b|already exists|cannot publish over|EPUBLISHCONFLICT'
 }
 
-# The waits, in seconds, before a registry lookup asks again, and the longest wait a registry's Retry-After can ask for.
+# The waits, in seconds, before a registry lookup asks again: after a failure that may pass on its own, and, where the
+# lookup expects the version, for as long as nuget.org can take to list a package it accepted. The longest wait a
+# registry's Retry-After can ask for, and how long a lookup waits for an answer.
 $script:RegistryRetryDelays = 5, 10, 20, 40, 80
+$script:RegistryListingDelays = 5, 10, 20, 40, 80, 160, 320
 $script:RegistryRetryAfterLimit = 300
+$script:RegistryTimeout = 30
 
 # Whether an ecosystem's public registry holds a version of a package. A lookup that may pass on its own, after a
 # network failure, a timeout, a server error or a rate limit, is asked again after each of the registry's retry delays,
-# or after the wait its Retry-After gives. With -Expected, a version the registry lacks is asked again alike. Any other
-# failure, such as one of authentication, fails at once.
+# or after the longer wait its Retry-After gives. With -Expected, a version the registry lacks is asked again alike,
+# over the longer listing delays. Any other failure, such as one of authentication or an answer that lists no
+# versions, fails at once. A failure names the registry, the package and the version.
 function Test-FeedVersion {
     param(
         [Parameter(Mandatory)] [ValidateSet('NuGet', 'npm')] [string] $Ecosystem,
@@ -177,12 +182,20 @@ function Test-FeedVersion {
         "https://registry.npmjs.org/$($Id -replace '/', '%2F')"
     }
 
+    $asked = "Asking $Ecosystem's registry for $Id $Version"
+    $delays = if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays }
+
     for ($attempt = 0; ; $attempt++) {
         $failure = $null
         $retryAfter = $null
 
         try {
-            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' }
+            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $script:RegistryTimeout
+
+            if ($null -eq $document -or $document -is [string] -or -not $document.PSObject.Properties['versions']) {
+                throw "$asked failed: the answer from $uri lists no versions."
+            }
+
             $holds = if ($Ecosystem -eq 'NuGet') {
                 @($document.versions) -contains $Version.ToLowerInvariant()
             }
@@ -214,26 +227,34 @@ function Test-FeedVersion {
                 }
             }
             else {
-                throw
+                throw "$asked failed: $($_.Exception.Message)"
             }
         }
-        catch [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException] {
+        catch [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException], [System.IO.IOException] {
+            # A connection whose certificate isn't trusted fails the same way each time.
+            if ($_.Exception.InnerException -is [System.Security.Authentication.AuthenticationException]) {
+                throw "$asked failed: $($_.Exception.Message) $($_.Exception.InnerException.Message)"
+            }
+
             $failure = $_
         }
 
         if ($null -ne $retryAfter -and $retryAfter -gt $script:RegistryRetryAfterLimit) {
-            throw "$($failure.Exception.Message) The registry asks to be asked again in $retryAfter s, past the $($script:RegistryRetryAfterLimit) s a lookup waits."
+            throw "$asked failed: $($failure.Exception.Message) The registry asks to be asked again in $retryAfter s, past the $($script:RegistryRetryAfterLimit) s a lookup waits."
         }
 
-        if ($attempt -ge $script:RegistryRetryDelays.Count) {
+        if ($attempt -ge $delays.Count) {
             if ($failure) {
-                throw $failure
+                throw "$asked failed after $($attempt + 1) tries: $($failure.Exception.Message)"
             }
 
             return $false
         }
 
-        Start-Sleep -Seconds $(if ($null -ne $retryAfter) { $retryAfter } else { $script:RegistryRetryDelays[$attempt] })
+        $wait = [math]::Max($delays[$attempt], $(if ($null -ne $retryAfter) { $retryAfter } else { 0 }))
+        $reason = if ($failure) { $failure.Exception.Message } else { "it lists no $Version yet" }
+        Write-Host "$asked again in $wait s: $reason"
+        Start-Sleep -Seconds $wait
     }
 }
 

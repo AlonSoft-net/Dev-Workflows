@@ -291,16 +291,8 @@ elseif ($versioning -ceq 'individual') {
             foreach ($package in $carried) {
                 $ecosystem = @($inventory | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })[0].Ecosystem
 
-                $lacked = "$($package.Id) $($package.Version)"
-                $holds = try {
-                    Test-FeedVersion -Ecosystem $ecosystem -Id $package.Id -Version $package.Version -Expected
-                }
-                catch {
-                    throw "Asking $ecosystem's registry for $lacked failed: $($_.Exception.Message)"
-                }
-
-                if (-not $holds) {
-                    $manifestProblems.Add("$ecosystem's registry lacks $lacked, which the release carries forward")
+                if (-not (Test-FeedVersion -Ecosystem $ecosystem -Id $package.Id -Version $package.Version -Expected)) {
+                    $manifestProblems.Add("$ecosystem's registry lacks $($package.Id) $($package.Version), which the release carries forward")
                 }
             }
 

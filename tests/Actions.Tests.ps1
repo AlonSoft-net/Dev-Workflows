@@ -1517,7 +1517,8 @@ function global:gh {
     "the stand-in has no answer for gh $($args -join ' ')"
 }
 function global:Invoke-RestMethod {
-    param([string] $Uri, [hashtable] $Headers)
+    param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec)
+    if ($TimeoutSec -le 0) { throw 'the lookup was asked without a timeout' }
     if ($env:CHECK_REGISTRY -ceq 'unreachable') { throw [System.Net.Http.HttpRequestException]::new("No such host is known. ($(([uri]$Uri).Host):443)") }
     if ($env:CHECK_REGISTRY -ceq 'unavailable') {
         throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 503 (Service Unavailable).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::ServiceUnavailable))
@@ -1588,15 +1589,15 @@ function global:Start-Sleep { param([int] $Seconds) Add-Content -LiteralPath $en
             # Each release the check refuses, with the line it fails on.
             # A registry that lacks a carried-forward package, or fails, is asked again after each retry delay first.
             $refusals = [ordered]@{}
-            $retried = '5, 10, 20, 40, 80'
+            $retried = '5, 10, 20, 40, 80, 160, 320'
             $env:CHECK_REGISTRY = '@sample/web 1.1.0'
             $refusals['a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward")
             if ((& $waited) -cne $retried) { 'the release check didn''t ask again for a carried-forward package its registry lacked' }
             $env:CHECK_REGISTRY = 'unavailable'
-            $refusals['a registry that answers an error'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed: Response status code does not indicate success: 503 (Service Unavailable).")
+            $refusals['a registry that answers an error'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed after 8 tries: Response status code does not indicate success: 503 (Service Unavailable).")
             if ((& $waited) -cne $retried) { 'the release check didn''t ask again a registry that answered an error' }
             $env:CHECK_REGISTRY = 'unreachable'
-            $refusals['a registry that can''t be reached'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed: No such host is known. (registry.npmjs.org:443)")
+            $refusals['a registry that can''t be reached'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed after 8 tries: No such host is known. (registry.npmjs.org:443)")
             if ((& $waited) -cne $retried) { 'the release check didn''t ask again a registry it couldn''t reach' }
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
 
