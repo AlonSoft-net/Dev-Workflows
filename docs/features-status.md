@@ -20,12 +20,14 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 ## Work outstanding
 
-- **Dev-Workflows' gate, past its budget.** A run takes nine to fourteen minutes while other projects' runs load the
-  machine, past the two-minute aim and the five-minute budget [the README](../README.md#dev-workflows-releases) sets.
-  The Modules part takes five to seven minutes of it, and the upgrade command's two cases most of that, about three to
-  four minutes and two and a half to three: they run the command about forty times against stand-in feeds, each run
-  restoring NuGet projects or installing npm folders. Actions, Commands and Build take about a minute each. The upgrade
-  command's cases are the ones to speed up first.
+- **Dev-Workflows' gate, past its budget.** A full run took nine to fourteen minutes while other projects' runs
+  loaded the machine, past the two-minute aim and the five-minute budget
+  [the README](../README.md#dev-workflows-releases) sets. The Modules part takes most of it, and the upgrade command's
+  two cases the largest share. Under that load, the cases take about three minutes and one and a half, a minute less
+  each since they restore and install less and turn .NET's telemetry off. They still run the command about forty times
+  against stand-in feeds. What remains is inside the command: a project outside the solution takes an MSBuild run of
+  its own, each property read is an MSBuild run of its own, and every target restores again once the command pins a
+  package or restores against a candidate's feed. Actions, Commands and Build take about a minute each.
 
 ## Decisions open
 
