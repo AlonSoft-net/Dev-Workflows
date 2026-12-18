@@ -6,6 +6,34 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The resolution check needs no lock record of an npm peer
+
+*December 18, 2026, by Dev-Workflows' session*
+
+- **Decided:** `Test-PackageResolution`, and `Update-ProductRelease` after it installs, need an npm lock file to record
+  each of the product's packages a `package.json` names in `dependencies`, `devDependencies` or
+  `optionalDependencies`, and no peer dependency. A peer the lock file records is checked at its version as any other
+  package, as [the package versions design](docs/package-versions-design.md#consumers) states.
+- **Why:** npm installs a peer only as its configuration asks. It leaves out a peer marked optional, and every peer
+  where `legacy-peer-deps` is set, so a check that needed a record of each peer failed a consumer that installed as
+  configured.
+- **Turned down:**
+  - reading `legacy-peer-deps` from the consumer's npm configuration, which npm gathers from the project's, the
+    user's and the global `.npmrc` and the environment;
+  - leaving out only the peers marked optional, which still fails a consumer under `legacy-peer-deps`.
+
+## A failed restore fails the resolution check
+
+*December 18, 2026, by Dev-Workflows' session*
+
+- **Decided:** `Test-PackageResolution` fails each project whose last restore logged an error, naming each error's
+  code and package, whether or not the package is one of the product's, as
+  [the package versions design](docs/package-versions-design.md#consumers) states.
+- **Why:** a restore that failed resolved part of the project's graph at most. The product's packages the project
+  would reach through the package that failed go unrecorded, so the check can't tell which they are.
+- **Turned down:** failing only an error that names one of the product's packages, which passes a project that
+  reaches them through the package that failed.
+
 ## Request 16's pre-test shows mixed package versions from producer to consumer
 
 *December 18, 2026, by the maintainer*

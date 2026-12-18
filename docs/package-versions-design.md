@@ -497,8 +497,12 @@ what each project resolves from the assets file its restore graph names, whereve
 what each npm folder resolves from its lock file, directly and through other packages. It fails where any of the
 product's packages resolves to a version other than the release manifest's, naming the project or folder, the version
 expected and the version resolved, and where a project has no assets file where its restore graph names one. A project
-the restore writes no assets file for, such as one that keeps `packages.config`, resolves no package through NuGet's
-restore. A consumer resolves only the product's packages it uses. A check of the complete set also fails where a
+whose last restore logged an error fails too, whatever package the error names, since that restore resolved part of the
+project's graph at most. A project the restore writes no assets file for, such as one that keeps `packages.config`,
+resolves no package through NuGet's restore. An npm lock file records each package a `package.json` names in
+`dependencies`, `devDependencies` or `optionalDependencies`, and a peer dependency only where npm's configuration
+installs it, so a peer needs no record, and a peer the lock file records is checked as any other package. A consumer
+resolves only the product's packages it uses. A check of the complete set also fails where a
 package the release manifest lists is resolved by no project or folder it checks.
 
 **Pre-testing a candidate uses the same command against the candidate's actual release manifest and packages,** in the
