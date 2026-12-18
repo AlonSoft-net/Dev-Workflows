@@ -401,8 +401,9 @@ carries every other package forward at the version of the release that last publ
   - `Set-PackageJsonVersion` sets each npm package's `package.json`;
   - `Remove-CarriedForwardPackage` removes the rebuilds of the packages the release carries forward.
 - **The job that gathers the packages** runs `actions/release-manifest`, which writes the release manifest beside them.
-- **The release check** holds the release manifest to the gate's record and the tag, and each package it carries
-  forward to the digest its own GitHub release recorded.
+- **The release check** holds the release manifest to the gate's record and the tag, and the release manifest of
+  the release before it to its digest. It holds each package the release carries forward to the digest its own GitHub
+  release recorded, and to its registry: nuget.org for a NuGet package, the npm registry for an npm package.
 
 ## The candidate command
 

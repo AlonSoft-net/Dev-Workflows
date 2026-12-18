@@ -13,10 +13,11 @@ the project's full-gate workflow passed on that commit on a push to candidate, o
 gate's record names that commit and the tag's version; the tag's version is the one the commit declares; the changelog
 holds the version's entry, dated; and the release's packages are held by the full-gate run or attached to the tag's
 GitHub release. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
-the packages names the commit and the tag's version, the packages are exactly those it publishes, and each package it
-carries forward matches the digest its own GitHub release recorded and is on its registry. The release's version, the
-full-gate run and how the project versions its packages are written to the step's outputs. Every result is written
-to the log and the job's summary, and any check that fails fails the step.
+the packages names the commit and the tag's version, the packages are exactly those it publishes, each package it
+carries forward matches the digest its own GitHub release recorded and is on nuget.org or the npm registry, and the
+release manifest of the release before it matches its digest. The release's version, the full-gate run and how the
+project versions its packages are written to the step's outputs. Every result is written to the log and the job's
+summary, and any check that fails fails the step.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -230,7 +231,9 @@ elseif ($versioning -ceq 'individual') {
     else {
         # The packages are read in the runner's temporary folder, or the checkout's ignored .sandbox off a runner.
         $temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $PSScriptRoot '..' '..' '.sandbox' }
+        # The folder is resolved as New-CandidateFeed resolves it, so a refusal names it as the check names it.
         $staging = Join-Path $temporary "release-manifest-$([guid]::NewGuid().ToString('N'))"
+        $staging = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($staging)
         $folder = Join-Path $staging 'packages'
         $feed = Join-Path $staging 'feed'
 
@@ -263,8 +266,20 @@ elseif ($versioning -ceq 'individual') {
             }
 
             # The candidate's feed holds the release to its release manifest: the packages it publishes, exactly, and each it
-            # carries forward, taken from the GitHub release its version names and checked by the digest recorded there.
-            $set = @(New-CandidateFeed -Repository $Repository -Version $tagVersion -Packages $folder -Path $feed)
+            # carries forward, taken from the GitHub release its version names and checked by the digest recorded there. Its
+            # refusal names the packages by where the check took them from.
+            $source = if ($attached) { "the GitHub release $Tag" } else { "the artifact $PackagesArtifact of run $($run.id)" }
+            $set = @(
+                try {
+                    New-CandidateFeed -Repository $Repository -Version $tagVersion -Packages $folder -Path $feed
+                }
+                catch {
+                    throw $_.Exception.Message.Replace($folder, $source)
+                }
+            )
+
+            # The release before it is read too, since release-packages reads its release manifest for the notes.
+            $null = Read-BaselineManifest -Repository $Repository -Version $tagVersion -Directory (Join-Path $staging 'baseline')
             $manifest = Get-Content -LiteralPath (Join-Path $folder 'release-manifest.json') -Raw | ConvertFrom-Json
 
             if ("$($manifest.commit)" -cne $commit) {
@@ -277,8 +292,15 @@ elseif ($versioning -ceq 'individual') {
             foreach ($package in $carried) {
                 $ecosystem = @($inventory | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })[0].Ecosystem
 
-                if (-not (Test-FeedVersion -Ecosystem $ecosystem -Id $package.Id -Version $package.Version)) {
-                    $lacked = "$($package.Id) $($package.Version)"
+                $lacked = "$($package.Id) $($package.Version)"
+                $holds = try {
+                    Test-FeedVersion -Ecosystem $ecosystem -Id $package.Id -Version $package.Version
+                }
+                catch {
+                    throw "Asking $ecosystem's registry for $lacked failed: $($_.Exception.Message)"
+                }
+
+                if (-not $holds) {
                     $manifestProblems.Add("$ecosystem's registry lacks $lacked, which the release carries forward")
                 }
             }

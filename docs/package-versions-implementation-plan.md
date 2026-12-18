@@ -49,7 +49,9 @@ the plan retires once the last one has.
    reads the setting from the tag and gives it to release-packages as an output, holds the set through the candidate
    feed command, and asks each carried-forward package's public registry whether it holds it, as
    [Verification](package-versions-design.md#verification) sets out. The release's notes also name each package the
-   release before it listed and this one doesn't. The README lists the release manifest action too.
+   release before it listed and this one doesn't, so the release check reads that release's release manifest too, and
+   release-packages writes the notes on a GitHub release created outside the workflow as well. The README lists the
+   release manifest action too.
 8. **The candidate feed:** a command that fills a folder with the candidate's packages and every carried-forward
    package, each taken from its own release and checked by its digest. Done. The command also refuses a rebuild of a
    carried-forward package among the candidate's packages, and removes a feed that stops partway, so no folder of

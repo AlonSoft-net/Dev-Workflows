@@ -139,19 +139,25 @@ if (-not $attached) {
         $digests = Join-Path $staging 'SHA256SUMS'
         New-DigestFile -Directory $staging -Path $digests
 
-        if (-not $release) {
-            $notes = "What $Name $version changed is in the [changelog](https://github.com/$Repository/blob/$Tag/$Changelog)."
+        $notes = "What $Name $version changed is in the [changelog](https://github.com/$Repository/blob/$Tag/$Changelog)."
 
-            if ($Versioning -ceq 'individual') {
-                $notes += "`n`n" + (Get-ReleaseNote -Files $files -Baseline $baseline)
-            }
+        if ($Versioning -ceq 'individual') {
+            $notes += "`n`n" + (Get-ReleaseNote -Files $files -Baseline $baseline)
+        }
+
+        if (-not $release) {
             $prerelease = if ($version.Contains('-')) { '--prerelease' } else { '--latest' }
             Invoke-GitHubCli -Argument 'release', 'create', $Tag, '--repo', $Repository, '--verify-tag', '--title', "$Name $version", '--notes', $notes, $prerelease
         }
         else {
-            # A release whose digests were never attached published nothing, so what it holds is attached again.
+            # A release whose digests were never attached published nothing, so what it holds is attached again. Under
+            # individual package versioning, its notes list the packages it publishes, whoever created it.
             foreach ($asset in $release.assets) {
                 Invoke-GitHubCli -Argument 'api', '--method', 'DELETE', "repos/$Repository/releases/assets/$($asset.id)"
+            }
+
+            if ($Versioning -ceq 'individual') {
+                Invoke-GitHubCli -Argument 'release', 'edit', $Tag, '--repo', $Repository, '--notes', $notes
             }
         }
 

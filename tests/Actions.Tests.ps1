@@ -1375,7 +1375,7 @@ function global:gh {
         # GitHub, as the release check's PowerShell reads it: the tag's signature verified, the full gate passed on a push
         # of candidate at CHECK_COMMIT keeping the record CHECK_RECORD and the packages in CHECK_PACKAGES, the release
         # before holding CHECK_BEFORE, and the tag's GitHub release holding CHECK_ATTACHED where it's set. The registries
-        # hold each package CHECK_REGISTRY names.
+        # hold each package CHECK_REGISTRY names, and answer an error where it's 'unavailable'.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
@@ -1384,9 +1384,10 @@ function global:gh {
     if ($path -like '*/git/tags/*') { '{"verification":{"verified":true,"reason":"valid"}}'; return }
     if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CHECK_COMMIT*") { '{"workflow_runs":[{"id":31,"head_sha":"' + $env:CHECK_COMMIT + '","status":"completed","conclusion":"success"}]}'; return }
     if ($path -match '/actions/runs/31/artifacts\?name=([^&]+)') { '{"artifacts":[{"name":"' + [uri]::UnescapeDataString($Matches[1]) + '","expired":false}]}'; return }
+    if ($path -ceq 'repos/sample-org/sample/git/matching-refs/tags') { 'refs/tags/v1.1.0', 'refs/tags/v1.2.0', 'refs/tags/v1.2.0-alpha.1'; return }
     if ($path -like '*/releases/tags/*') {
-        if ($path -notlike '*/releases/tags/v1.2.0' -or -not $env:CHECK_ATTACHED) { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
-        '{"assets":[' + (@(Get-ChildItem -LiteralPath $env:CHECK_ATTACHED -File | ForEach-Object { '{"name":"' + $_.Name + '"}' }) -join ',') + ']}'
+        $from = if ($path -like '*/releases/tags/v1.1.0') { $env:CHECK_BEFORE } elseif ($path -like '*/releases/tags/v1.2.0' -and $env:CHECK_ATTACHED) { $env:CHECK_ATTACHED } else { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
+        '{"assets":[' + (@(Get-ChildItem -LiteralPath $from -File | ForEach-Object { '{"name":"' + $_.Name + '"}' }) -join ',') + ']}'
         return
     }
     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
@@ -1399,9 +1400,10 @@ function global:gh {
     if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
         $directory = & $after $args '--dir'
         $from = if ($args[2] -ceq 'v1.1.0') { $env:CHECK_BEFORE } elseif ($args[2] -ceq 'v1.2.0' -and $env:CHECK_ATTACHED) { $env:CHECK_ATTACHED } else { $global:LASTEXITCODE = 1; return "release not found: $($args[2])" }
-        $pattern = if ($args -ccontains '--pattern') { & $after $args '--pattern' } else { '*' }
+        $patterns = @(for ($index = 0; $index -lt $args.Count; $index++) { if ($args[$index] -ceq '--pattern') { $args[$index + 1] } })
+        if ($patterns.Count -eq 0) { $patterns = @('*') }
         $null = New-Item -ItemType Directory -Force -Path $directory
-        Copy-Item -Path (Join-Path $from $pattern) -Destination $directory
+        foreach ($pattern in $patterns) { Copy-Item -Path (Join-Path $from $pattern) -Destination $directory -Force }
         return
     }
     $global:LASTEXITCODE = 1
@@ -1409,6 +1411,9 @@ function global:gh {
 }
 function global:Invoke-RestMethod {
     param([string] $Uri, [hashtable] $Headers)
+    if ($env:CHECK_REGISTRY -ceq 'unavailable') {
+        throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 503 (Service Unavailable).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::ServiceUnavailable))
+    }
     $held = @($env:CHECK_REGISTRY -split ',' | Where-Object { $_ })
     if ($Uri -ceq 'https://api.nuget.org/v3-flatcontainer/sample.core/index.json' -and $held -ccontains 'Sample.Core 1.1.0') { return [pscustomobject]@{ versions = @('1.1.0') } }
     if ($Uri -ceq 'https://registry.npmjs.org/@sample%2Fweb' -and $held -ccontains '@sample/web 1.1.0') { return [pscustomobject]@{ versions = [pscustomobject]@{ '1.1.0' = @{} } } }
@@ -1467,6 +1472,8 @@ function global:Invoke-RestMethod {
             $refusals = [ordered]@{}
             $env:CHECK_REGISTRY = '@sample/web 1.1.0'
             $refusals['a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward")
+            $env:CHECK_REGISTRY = 'unavailable'
+            $refusals['a registry that answers an error'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed: Response status code does not indicate success: 503 (Service Unavailable).")
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
 
             $env:CHECK_PACKAGES = & $variant 'another-commit' { param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), (& $manifestOf '1.2.0' ('c' * 40) $listed)) }
@@ -1475,7 +1482,11 @@ function global:Invoke-RestMethod {
 
             $env:CHECK_PACKAGES = & $variant 'rebuilt' { param($Folder) $null = New-TestNuGetPackage -Directory $Folder -Id 'Sample.Core' -Version '1.1.0' }
             $env:CHECK_RECORD = & $recordOf $env:CHECK_PACKAGES
-            $refusals['a rebuild of a carried-forward package'] = @((& $check), 'FAILS  Release manifest * holds Sample.Core 1.1.0, which the candidate carries forward from its own release.')
+            $refusals['a rebuild of a carried-forward package'] = @((& $check), 'FAILS  Release manifest the artifact packages of run 31 holds Sample.Core 1.1.0, which the candidate carries forward from its own release.')
+            # Off a runner, the check reads the packages in the checkout's .sandbox, and names them by their source alike.
+            $runnerTemp, $env:RUNNER_TEMP = $env:RUNNER_TEMP, $null
+            $refusals['a rebuild of a carried-forward package, off a runner'] = @((& $check), 'FAILS  Release manifest the artifact packages of run 31 holds Sample.Core 1.1.0, which the candidate carries forward from its own release.')
+            $env:RUNNER_TEMP = $runnerTemp
 
             $env:CHECK_PACKAGES = & $variant 'unrecorded' { param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder 'notes.txt'), "a note`n") }
             $env:CHECK_RECORD = $record
@@ -1486,6 +1497,10 @@ function global:Invoke-RestMethod {
             Copy-Item -LiteralPath $before -Destination $env:CHECK_BEFORE -Recurse
             [System.IO.File]::AppendAllText((Join-Path $env:CHECK_BEFORE 'Sample.Core.1.1.0.nupkg'), 'altered')
             $refusals['a carried-forward package its own release''s digest doesn''t match'] = @((& $check), 'FAILS  Release manifest Sample.Core.1.1.0.nupkg, attached to the GitHub release v1.1.0, doesn''t match the digest its SHA256SUMS gives.')
+            $env:CHECK_BEFORE = Join-Path $repository.Directory 'v1.1.0-manifest-altered'
+            Copy-Item -LiteralPath $before -Destination $env:CHECK_BEFORE -Recurse
+            [System.IO.File]::AppendAllText((Join-Path $env:CHECK_BEFORE 'release-manifest.json'), ' ')
+            $refusals['a release before whose release manifest doesn''t match its digest'] = @((& $check), 'FAILS  Release manifest The release manifest attached to v1.1.0 doesn''t match its digest.')
             $env:CHECK_BEFORE = $before
 
             $refusals['no packages artifact'] = @((& $check -Artifact ''), 'FAILS  Release manifest the project versions its packages individually, and the release check is given no packages artifact')
@@ -1495,84 +1510,89 @@ function global:Invoke-RestMethod {
 
             foreach ($name in $refusals.Keys) {
                 $result, $expected = $refusals[$name]
-                if ($result.Code -eq 0 -or $result.Line -cnotlike $expected) { "$name, the release check ended with $($result.Code), and read: $($result.Line)" }
+                if ($result.Code -eq 0 -or $result.Line -cne $expected) { "$name, the release check ended with $($result.Code), and read: $($result.Line)" }
             }
 
             $alpha = & $check -Tag 'v1.2.0-alpha.1'
             if ($alpha.Line -cne 'holds  Release manifest v1.2.0-alpha.1 is an alpha, whose release is its tag alone, so it has no release manifest') { "an alpha, the release check read: $($alpha.Line)" }
 
             # The release's packages, attached to its GitHub release from the gate run's artifact, with notes that list the
-            # packages it publishes and the one it no longer lists, and published from the folder they're saved in.
-            $assets = Join-Path $repository.Directory 'assets'
-            $null = New-Item -ItemType Directory -Path $assets
-            $global:IndividualRelease = @{ Created = $false; Notes = ''; Gate = $packages; Before = $before; Assets = $assets; Ids = @{}; Next = 0; Pushed = [System.Collections.Generic.List[string]]::new() }
+            # packages it publishes and the one it no longer lists, and published from the folder they're saved in. A
+            # GitHub release created elsewhere, with nothing attached, takes the same notes.
+            $runs = [ordered]@{}
 
-            function global:gh {
-                $global:LASTEXITCODE = 0
-                $state = $global:IndividualRelease
-                $after = { param([object[]] $List, [string] $Name) $List[[array]::IndexOf($List, $Name) + 1] }
+            foreach ($attempt in 'a release the workflow creates', 'a release created elsewhere') {
+                $assets = Join-Path $repository.Directory "assets-$($runs.Count)"
+                $null = New-Item -ItemType Directory -Path $assets
+                $global:IndividualRelease = @{ Created = $attempt -ceq 'a release created elsewhere'; Notes = ''; Edited = ''; Gate = $packages; Before = $before; Assets = $assets; Ids = @{}; Next = 0; Pushed = [System.Collections.Generic.List[string]]::new() }
 
-                if ($args[0] -ceq 'api' -and "$($args[1])" -ceq 'repos/sample-org/sample/git/matching-refs/tags') { return 'refs/tags/v1.1.0', 'refs/tags/v1.2.0' }
+                function global:gh {
+                    $global:LASTEXITCODE = 0
+                    $state = $global:IndividualRelease
+                    $after = { param([object[]] $List, [string] $Name) $List[[array]::IndexOf($List, $Name) + 1] }
 
-                if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
-                    $folder = if ("$($args[1])" -like '*/v1.1.0') { $state.Before } elseif ($state.Created) { $state.Assets } else { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
-                    return @{ assets = @(Get-ChildItem -LiteralPath $folder -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name } }) } | ConvertTo-Json -Depth 5 -Compress
-                }
+                    if ($args[0] -ceq 'api' -and "$($args[1])" -ceq 'repos/sample-org/sample/git/matching-refs/tags') { return 'refs/tags/v1.1.0', 'refs/tags/v1.2.0' }
 
-                if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
-                    $target = & $after $args '--dir'
-                    $null = New-Item -ItemType Directory -Force -Path $target
-                    Copy-Item -Path (Join-Path $state.Gate '*') -Destination $target
-                    return
-                }
-
-                if ($args[0] -ceq 'release' -and $args[1] -ceq 'create') { $state.Created = $true; $state.Notes = & $after $args '--notes'; return }
-
-                if ($args[0] -ceq 'release' -and $args[1] -ceq 'upload') {
-                    foreach ($file in @($args | Select-Object -Skip 5)) {
-                        Copy-Item -LiteralPath $file -Destination $state.Assets
-                        $state.Next++
-                        $state.Ids[(Split-Path -Leaf $file)] = $state.Next
+                    if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
+                        $folder = if ("$($args[1])" -like '*/v1.1.0') { $state.Before } elseif ($state.Created) { $state.Assets } else { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
+                        return @{ assets = @(Get-ChildItem -LiteralPath $folder -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name } }) } | ConvertTo-Json -Depth 5 -Compress
                     }
 
-                    return
+                    if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+                        $target = & $after $args '--dir'
+                        $null = New-Item -ItemType Directory -Force -Path $target
+                        Copy-Item -Path (Join-Path $state.Gate '*') -Destination $target
+                        return
+                    }
+
+                    if ($args[0] -ceq 'release' -and $args[1] -ceq 'create') { $state.Created = $true; $state.Notes = & $after $args '--notes'; return }
+                    if ($args[0] -ceq 'release' -and $args[1] -ceq 'edit') { $state.Edited = & $after $args '--notes'; return }
+
+                    if ($args[0] -ceq 'release' -and $args[1] -ceq 'upload') {
+                        foreach ($file in @($args | Select-Object -Skip 5)) {
+                            Copy-Item -LiteralPath $file -Destination $state.Assets
+                            $state.Next++
+                            $state.Ids[(Split-Path -Leaf $file)] = $state.Next
+                        }
+
+                        return
+                    }
+
+                    if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
+                        $folder = if ($args[2] -ceq 'v1.1.0') { $state.Before } else { $state.Assets }
+                        $target = & $after $args '--dir'
+                        $patterns = @(for ($index = 0; $index -lt $args.Count; $index++) { if ($args[$index] -ceq '--pattern') { $args[$index + 1] } })
+                        if ($patterns.Count -eq 0) { $patterns = @('*') }
+                        $null = New-Item -ItemType Directory -Force -Path $target
+                        foreach ($pattern in $patterns) { Copy-Item -Path (Join-Path $folder $pattern) -Destination $target -Force }
+                        return
+                    }
+
+                    $global:LASTEXITCODE = 1
+                    "the stand-in has no answer for gh $($args -join ' ')"
                 }
 
-                if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
-                    $folder = if ($args[2] -ceq 'v1.1.0') { $state.Before } else { $state.Assets }
-                    $target = & $after $args '--dir'
-                    $patterns = @(for ($index = 0; $index -lt $args.Count; $index++) { if ($args[$index] -ceq '--pattern') { $args[$index + 1] } })
-                    if ($patterns.Count -eq 0) { $patterns = @('*') }
-                    $null = New-Item -ItemType Directory -Force -Path $target
-                    foreach ($pattern in $patterns) { Copy-Item -Path (Join-Path $folder $pattern) -Destination $target -Force }
-                    return
+                function global:dotnet { $global:LASTEXITCODE = 0; $global:IndividualRelease.Pushed.Add("NuGet $(Split-Path -Leaf $args[2])"); 'Your package was pushed.' }
+                function global:npm { $global:LASTEXITCODE = 0; $global:IndividualRelease.Pushed.Add("npm $(Split-Path -Leaf $args[1])"); '+ published' }
+                function global:Invoke-RestMethod {
+                    throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
                 }
 
-                $global:LASTEXITCODE = 1
-                "the stand-in has no answer for gh $($args -join ' ')"
-            }
+                $release = Join-Path $repository.Directory "release-$($runs.Count)"
+                Push-Location -LiteralPath $clone
 
-            function global:dotnet { $global:LASTEXITCODE = 0; $global:IndividualRelease.Pushed.Add("NuGet $(Split-Path -Leaf $args[2])"); 'Your package was pushed.' }
-            function global:npm { $global:LASTEXITCODE = 0; $global:IndividualRelease.Pushed.Add("npm $(Split-Path -Leaf $args[1])"); '+ published' }
-            function global:Invoke-RestMethod {
-                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
-            }
-
-            $release = Join-Path $repository.Directory 'release'
-            Push-Location -LiteralPath $clone
-
-            try {
-                $refusal = try { & $saveScript -Repository sample-org/sample -Tag v1.2.0 -GateRunId 31 -PackagesArtifact packages -Directory $release -Name Sample -Versioning individual 6>$null; '' } catch { $_.Exception.Message }
-                if ($refusal) { "the release's packages weren't saved: $refusal" }
-                $refusal = try { & $publishScript -Directory $release -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>$null; '' } catch { $_.Exception.Message }
-                if ($refusal) { "the release's packages weren't published: $refusal" }
-            }
-            finally {
-                Pop-Location
-                Remove-Item -Path Function:\gh, Function:\dotnet, Function:\npm, Function:\Invoke-RestMethod
-                $notes = $global:IndividualRelease.Notes
-                $pushed = @($global:IndividualRelease.Pushed) -join ', '
-                Remove-Variable -Scope Global -Name IndividualRelease
+                try {
+                    $refusal = try { & $saveScript -Repository sample-org/sample -Tag v1.2.0 -GateRunId 31 -PackagesArtifact packages -Directory $release -Name Sample -Versioning individual 6>$null; '' } catch { $_.Exception.Message }
+                    if ($refusal) { "$attempt, the release's packages weren't saved: $refusal" }
+                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>$null; '' } catch { $_.Exception.Message }
+                    if ($refusal) { "$attempt, the release's packages weren't published: $refusal" }
+                }
+                finally {
+                    Pop-Location
+                    Remove-Item -Path Function:\gh, Function:\dotnet, Function:\npm, Function:\Invoke-RestMethod
+                    $runs[$attempt] = @{ Notes = $global:IndividualRelease.Notes; Edited = $global:IndividualRelease.Edited; Pushed = @($global:IndividualRelease.Pushed) -join ', '; Assets = $assets }
+                    Remove-Variable -Scope Global -Name IndividualRelease
+                }
             }
 
             $expectedNotes = @(
@@ -1581,21 +1601,38 @@ function global:Invoke-RestMethod {
                 'It carries every other package it lists forward, at the version its release manifest gives.', ''
                 'It no longer lists Sample.Old, which 1.1.0 listed.'
             ) -join "`n"
-            if ($notes -cne $expectedNotes) { "the GitHub release's notes read:`n$notes" }
-            if ($pushed -cne 'NuGet Sample.Charts.1.2.0.nupkg') { "the publication pushed $pushed" }
-            $attached = @(Get-ChildItem -LiteralPath $assets -File | ForEach-Object Name | Sort-Object) -join ', '
-            if ($attached -cne 'release-manifest.json, Sample.Charts.1.2.0.nupkg, SHA256SUMS') { "the release attached $attached" }
 
-            # A later run of the release check reads the packages the GitHub release holds, and refuses one that doesn't
-            # match its digest.
+            foreach ($attempt in $runs.Keys) {
+                $run = $runs[$attempt]
+                $written = if ($attempt -ceq 'a release the workflow creates') { $run.Notes } else { $run.Edited }
+                if ($written -cne $expectedNotes -or ($run.Notes -and $run.Edited)) { "$attempt, the GitHub release's notes were created as:`n$($run.Notes)`nand edited to:`n$($run.Edited)" }
+                if ($run.Pushed -cne 'NuGet Sample.Charts.1.2.0.nupkg') { "$attempt, the publication pushed $($run.Pushed)" }
+                $attached = @(Get-ChildItem -LiteralPath $run.Assets -File | ForEach-Object Name | Sort-Object) -join ', '
+                if ($attached -cne 'release-manifest.json, Sample.Charts.1.2.0.nupkg, SHA256SUMS') { "$attempt, the release attached $attached" }
+            }
+
+            # A later run of the release check reads the packages the GitHub release holds, held to their digests and to the
+            # gate's record, and refuses those that don't match either.
+            $assets = $runs['a release the workflow creates'].Assets
             $env:CHECK_ATTACHED = $assets
             $result = & $check
             if ($result.Code -ne 0 -or $result.Line -cne $held) { "with the packages attached, the release check ended with $($result.Code), and read: $($result.Line)" }
+            $attachedRefusals = [ordered]@{}
             $env:CHECK_ATTACHED = Join-Path $repository.Directory 'assets-altered'
             Copy-Item -LiteralPath $assets -Destination $env:CHECK_ATTACHED -Recurse
             [System.IO.File]::AppendAllText((Join-Path $env:CHECK_ATTACHED 'Sample.Charts.1.2.0.nupkg'), 'altered')
-            $result = & $check
-            if ($result.Code -eq 0 -or $result.Line -cne "FAILS  Release manifest The packages attached to v1.2.0 don't match their digests: Sample.Charts.1.2.0.nupkg doesn't match its digest.") { "with an attached package altered, the release check ended with $($result.Code), and read: $($result.Line)" }
+            $attachedRefusals['an attached package altered'] = @((& $check), "FAILS  Release manifest The packages attached to v1.2.0 don't match their digests: Sample.Charts.1.2.0.nupkg doesn't match its digest.")
+            $env:CHECK_ATTACHED = Join-Path $repository.Directory 'assets-added'
+            Copy-Item -LiteralPath $assets -Destination $env:CHECK_ATTACHED -Recurse
+            [System.IO.File]::WriteAllText((Join-Path $env:CHECK_ATTACHED 'notes.txt'), "a note`n")
+            Remove-Item -LiteralPath (Join-Path $env:CHECK_ATTACHED 'SHA256SUMS')
+            New-DigestFile -Directory $env:CHECK_ATTACHED -Path (Join-Path $env:CHECK_ATTACHED 'SHA256SUMS')
+            $attachedRefusals['a file attached with its digest, which the record doesn''t name'] = @((& $check), "FAILS  Release manifest the run holds notes.txt, which the record doesn't name")
+
+            foreach ($name in $attachedRefusals.Keys) {
+                $result, $expected = $attachedRefusals[$name]
+                if ($result.Code -eq 0 -or $result.Line -cne $expected) { "$name, the release check ended with $($result.Code), and read: $($result.Line)" }
+            }
         }
         finally {
             foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
