@@ -6,23 +6,30 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
-## The release pass's versions file reaches MSBuild through an argument
+## The release pass's versions file reaches MSBuild through arguments
 
 *December 18, 2026, by Dev-Workflows' session*
 
-- **Decided:** the release pass writes its versions file as an MSBuild file, and gives the pack job the argument
-  `-p:CustomAfterDirectoryBuildTargets=<file>`, so MSBuild reads the file after each project's
-  `Directory.Build.targets`. The file sets each project's `Version` and `PackageVersion` by its package id: its
-  `PackageId`, else its assembly's name, else its project's name. Under a pre-release, it pins each project reference
-  exactly where the project hasn't. A pack fails where the file gives its project no version, or where the project's
-  id or version is set again after the file. The
-  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+- **Decided:** the release pass writes its versions file as an MSBuild file, and gives the pack job two arguments:
+  - `-p:CustomAfterDirectoryBuildTargets=<file>`, so MSBuild reads the file after each project's
+    `Directory.Build.targets`;
+  - `-p:CustomAfterMicrosoftCommonCrossTargetingTargets=<file>`, so a multi-targeted project's outer build, which
+    packs it, reads the file too. The outer build reads it before `Directory.Build.targets`, so a target there reads
+    the project's id again once its `PackageId` is final, before the build gives its version or packs.
+
+  The file sets each project's `Version` and `PackageVersion` by its package id: its `PackageId`, else its assembly's
+  name, else its project's name. Under a pre-release, it pins each project reference exactly where the project hasn't.
+  A packable project's pack fails where the file gives it no version, or where its id or version is set again after
+  the file. The [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this
+  out.
 - **Why:** no project adds an import, and the file comes after `Directory.Build.targets`, where the asking project sets
-  its packages' ids.
+  its packages' ids. A project that sets either property itself gives it up to the release pass's pack.
 - **Turned down:**
   - an import each project adds to its own `Directory.Build.targets`, past which a project that lacks it packs at the
     product version;
-  - leaving a pre-release's exact pins to each project's own target, which a project without one packs as floors.
+  - leaving a pre-release's exact pins to each project's own target, which a project without one packs as floors;
+  - the first argument alone, past which a multi-targeted project packs at the product version, unpinned and
+    unchecked.
 
 ## The step that gathers the packages runs the release manifest action
 

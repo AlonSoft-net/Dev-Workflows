@@ -49,9 +49,10 @@ function ConvertTo-MSBuildText {
 }
 
 # Writes the MSBuild file that packs each .NET project of a release at the version its pack job's comparison pass
-# decided, and returns the MSBuild argument that has MSBuild read the file after each project's Directory.Build.targets.
-# Under a pre-release, a project reference packs as a dependency on its project's version exactly. A project's pack
-# fails where its package isn't among the versions, or where its id or its version is set again after the file.
+# decided, and returns the MSBuild arguments that have MSBuild read the file: after each project's
+# Directory.Build.targets, and in a multi-targeted project's outer build, which packs it. Under a pre-release, a project
+# reference packs as a dependency on its project's version exactly. A packable project's pack fails where its package
+# isn't among the versions, or where its id or its version is set again after the file.
 function Write-PackageVersionFile {
     param(
         [Parameter(Mandatory)] [string] $Decisions,
@@ -65,7 +66,23 @@ function Write-PackageVersionFile {
     # .NET reads a relative path from the process's directory, so the path is resolved from PowerShell's location.
     $Path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
 
-    # A project's package id is its PackageId, or the assembly name NuGet's pack falls back to, or its project's name.
+    # Each package's version, given to the project whose package id names it.
+    $versionGroups = @(
+        foreach ($id in $listed.Keys) {
+            "<PropertyGroup Condition=`"'`$(DevWorkflowsPackageId)' == '$(ConvertTo-MSBuildText $id)'`">"
+            "  <DevWorkflowsPackageVersion>$(ConvertTo-MSBuildText $listed[$id])</DevWorkflowsPackageVersion>"
+            '</PropertyGroup>'
+        }
+
+        "<PropertyGroup Condition=`"'`$(DevWorkflowsPackageVersion)' != ''`">"
+        '  <Version>$(DevWorkflowsPackageVersion)</Version>'
+        '  <PackageVersion>$(DevWorkflowsPackageVersion)</PackageVersion>'
+        '</PropertyGroup>'
+    )
+
+    # A project's package id is its PackageId, or the assembly name NuGet's pack falls back to, or its project's name. A
+    # multi-targeted project's outer build reads the file before its Directory.Build.targets, so a target reads its id
+    # again once its PackageId is final, before the outer build gives its version or packs.
     $lines = @(
         '<Project>'
         "  <!-- Each package's version in $(ConvertTo-MSBuildText $product), as its pack job's comparison pass decided it. -->"
@@ -76,16 +93,15 @@ function Write-PackageVersionFile {
         "    <DevWorkflowsProductVersion>$(ConvertTo-MSBuildText $product)</DevWorkflowsProductVersion>"
         '  </PropertyGroup>'
 
-        foreach ($id in $listed.Keys) {
-            "  <PropertyGroup Condition=`"'`$(DevWorkflowsPackageId)' == '$(ConvertTo-MSBuildText $id)'`">"
-            "    <DevWorkflowsPackageVersion>$(ConvertTo-MSBuildText $listed[$id])</DevWorkflowsPackageVersion>"
-            '  </PropertyGroup>'
-        }
-
-        "  <PropertyGroup Condition=`"'`$(DevWorkflowsPackageVersion)' != ''`">"
-        '    <Version>$(DevWorkflowsPackageVersion)</Version>'
-        '    <PackageVersion>$(DevWorkflowsPackageVersion)</PackageVersion>'
-        '  </PropertyGroup>'
+        $versionGroups | ForEach-Object { "  $_" }
+        $outerTargets = '_GetProjectVersion;_GetProjectReferenceVersions;GenerateNuspec'
+        "  <Target Name=`"DevWorkflowsSetOuterPackageVersion`" BeforeTargets=`"$outerTargets`" Condition=`"'`$(IsCrossTargetingBuild)' == 'true'`">"
+        '    <PropertyGroup>'
+        '      <DevWorkflowsPackageId>$(PackageId)</DevWorkflowsPackageId>'
+        '      <DevWorkflowsPackageVersion></DevWorkflowsPackageVersion>'
+        '    </PropertyGroup>'
+        $versionGroups | ForEach-Object { "    $_" }
+        '  </Target>'
         "  <Target Name=`"DevWorkflowsPinProjectReferences`" AfterTargets=`"_GetProjectReferenceVersions`" Condition=`"`$(DevWorkflowsProductVersion.Contains('-'))`">"
         '    <ItemGroup>'
         "      <_ProjectReferencesWithVersions Condition=`"'%(_ProjectReferencesWithVersions.ProjectVersion)' != '' and !`$([System.String]::Copy('%(_ProjectReferencesWithVersions.ProjectVersion)').StartsWith('['))`">"
@@ -93,7 +109,7 @@ function Write-PackageVersionFile {
         '      </_ProjectReferencesWithVersions>'
         '    </ItemGroup>'
         '  </Target>'
-        '  <Target Name="DevWorkflowsCheckPackageVersion" BeforeTargets="GenerateNuspec">'
+        "  <Target Name=`"DevWorkflowsCheckPackageVersion`" BeforeTargets=`"GenerateNuspec`" Condition=`"'`$(IsPackable)' == 'true'`">"
         "    <Error Condition=`"'`$(DevWorkflowsPackageVersion)' == ''`" Text=`"`$(DevWorkflowsPackageId) isn't among the packages its pack job's comparison pass decided, so the release pass has no version to pack it at.`" />"
         "    <Error Condition=`"'`$(DevWorkflowsPackageVersion)' != '' and '`$(PackageId)' != '`$(DevWorkflowsPackageId)'`" Text=`"`$(MSBuildProjectName) packs as `$(PackageId), an id set after the release pass read it as `$(DevWorkflowsPackageId).`" />"
         "    <Error Condition=`"'`$(DevWorkflowsPackageVersion)' != '' and '`$(PackageVersion)' != '`$(DevWorkflowsPackageVersion)'`" Text=`"`$(PackageId) packs at `$(PackageVersion), a version set after the release pass gave it `$(DevWorkflowsPackageVersion).`" />"
@@ -104,6 +120,7 @@ function Write-PackageVersionFile {
     $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path)
     [System.IO.File]::WriteAllText($Path, (($lines -join "`n") + "`n"))
     "-p:CustomAfterDirectoryBuildTargets=$Path"
+    "-p:CustomAfterMicrosoftCommonCrossTargetingTargets=$Path"
 }
 
 # Sets each package.json under a folder that names one of a release's packages to the package's version in its pack
@@ -120,6 +137,8 @@ function Set-PackageJsonVersion {
     $ErrorActionPreference = 'Stop'
     $product = (Read-PackageDecision -Path $Decisions).Version
     $listed = Read-PackageVersionFile -Path $Versions
+    # npm compares package names by case, where the versions file's map doesn't.
+    [string[]] $ids = @($listed.Keys)
     $Path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
 
     foreach ($file in Find-ConsumerFile -Path $Path -Include 'package.json') {
@@ -129,7 +148,7 @@ function Set-PackageJsonVersion {
 
         $named = $manifest -is [System.Collections.IDictionary] -and $manifest.Contains('name') -and $manifest['name'] -is [string]
 
-        if (-not $named -or -not $listed.Contains($manifest['name'])) {
+        if (-not $named -or $ids -cnotcontains $manifest['name']) {
             continue
         }
 
@@ -146,7 +165,7 @@ function Set-PackageJsonVersion {
                 continue
             }
 
-            foreach ($dependency in @($manifest[$field].Keys | Where-Object { $listed.Contains($_) })) {
+            foreach ($dependency in @($manifest[$field].Keys | Where-Object { $ids -ccontains $_ })) {
                 $spec = if ($product.Contains('-')) { $listed[$dependency] } else { "^$($listed[$dependency])" }
 
                 if ("$($manifest[$field][$dependency])" -ceq $spec) {
@@ -281,6 +300,17 @@ function New-ReleaseManifest {
 
     $parts = @(foreach ($file in $files) { Read-PackageDecision -Path $file.FullName })
     $first = $parts[0]
+
+    foreach ($part in $parts) {
+        if ($part.Decisions.Count -eq 0) {
+            throw "The pack job's decisions in $($part.Path) list no package."
+        }
+
+        foreach ($item in $part.Decisions | Where-Object { $_.Published -and $_.Version -cne $part.Version }) {
+            $gives = "$($item.Id) at $($item.Version), where a release publishes each package at its own version, $($part.Version)"
+            throw "The pack job's decisions in $($part.Path) publish $gives."
+        }
+    }
 
     foreach ($part in $parts | Select-Object -Skip 1) {
         foreach ($name in 'Version', 'Baseline', 'Algorithm') {

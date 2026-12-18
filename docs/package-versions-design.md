@@ -267,10 +267,11 @@ The candidate's full gate builds in two passes:
 
 Dev-Workflows ships what reads the versions file into each ecosystem's build:
 
-- for .NET, a targets file MSBuild reads after each project's `Directory.Build.targets`, through an argument the job
-  gives its pack, so no project imports it. It sets each project's `Version` and `PackageVersion`, so a project
-  reference packs as a dependency at its package version and, under a pre-release, at it exactly. It fails the pack of
-  a project it gives no version, and of one whose id or version is set again after it;
+- for .NET, a targets file MSBuild reads after each project's `Directory.Build.targets`, and in a multi-targeted
+  project's outer build, which packs it, through arguments the job gives its pack, so no project imports it. It sets
+  each project's `Version` and `PackageVersion`, so a project reference packs as a dependency at its package version
+  and, under a pre-release, at it exactly. It fails the pack of a packable project it gives no version, and of one
+  whose id or version is set again after it;
 - for npm, a step that writes each `package.json`'s version and its dependencies on the same project's packages
   before `npm pack`.
 
@@ -520,8 +521,8 @@ against from there. Dev-Workflows reads and verifies release manifests, and neve
 ### A project that chooses it
 
 - **Its `dev-workflows.json`** sets `"packageVersioning": "individual"`.
-- **Its build** imports Dev-Workflows' targets for the versions file. Its exact pinning of pre-release dependencies
-  stays as it is, now reading each referenced project's package version.
+- **Its pack jobs** pack through the arguments that read Dev-Workflows' targets for the versions file. Its exact
+  pinning of pre-release dependencies stays as it is, now reading each referenced project's package version.
 - **Its package metadata that names a release,** such as a release-notes link, reads the package's own version, so
   it's constant at the comparison version.
 - **Its full gate** runs both passes, the reproducibility check, and the full-set install check at the release
