@@ -6,9 +6,118 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The tooling requires PowerShell 7.6, the version its CI tests
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** Dev-Workflows' tooling, its module and the scripts of its actions, its commands and its automation,
+  requires PowerShell 7.6, a long-term release Microsoft supports until November 14, 2028. The lowest PowerShell
+  version the tooling declares is one its CI tests. The module's manifest, each script's requirement, the documents
+  and CI state the same version.
+- **Why:** PowerShell 7.4 and 7.5 reached the end of Microsoft's support on November 10, 2026. The tooling declared 7.0
+  while only 7.6 was tested, so nothing tested the version it declared, and a registry lookup's bound on a stalled
+  answer needs 7.4 or later.
+- **Turned down:**
+  - PowerShell 7.4, past its support;
+  - keeping 7.0, with a branch for the versions before 7.4.
+
+## Dev-Workflows' gate runs its independent parts in parallel
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** Dev-Workflows keeps one gate, as
+  [Dev-Workflows keeps one gate, within a time budget](#dev-workflows-keeps-one-gate-within-a-time-budget) sets out. Its
+  independent parts run in parallel, a bounded number at once, within the one run slot the gate takes. The upgrade
+  command's repeated MSBuild property queries are consolidated, and its redundant restores removed where correctness
+  permits. The two-minute aim and the five-minute budget hold, and the gate's time is measured in representative runs
+  while other projects work on the machine.
+- **Why:** the upgrade command's two cases alone took about four and a half minutes under load, so running the parts in
+  parallel may fall short on its own. One gate is simpler to keep than two.
+- **Turned down:**
+  - a separate fast and full gate;
+  - running the parts in parallel alone.
+
+## A registry lookup ends by one deadline
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** a registry lookup ends by one overall deadline, which its tries and waits share, apart from each try's
+  own timeout. The changelog states that deadline, and the lookup's tests show it apart from a try's timeout.
+- **Why:** the waits for a carried-forward package to be listed added up to 635 seconds, before any try's own time or
+  a longer `Retry-After`, where the changelog promised ten minutes.
+- **Turned down:** bounding each wait alone.
+
+## Both release actions decide alike that a file is attached
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** one shared function decides whether a GitHub release holds a file the release attaches, and both
+  `release-check` and `release-packages` use it. A regression test covers both actions.
+- **Why:** `release-check` took `SHA256SUMS` as attached by its name alone, where `release-packages` also needed its
+  upload finished, so an interrupted upload led the two to different conclusions.
+- **Turned down:** each action deciding on its own.
+
+## A publishing destination added after releases is filled from their verified packages
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** the design of [the publishing destinations](#the-publishing-destinations-have-one-configuration) gives
+  an explicit way to fill a destination a project adds after it has released. Each package the current release needs
+  is published there at its original version, from the verified artifacts of the release that published it. A
+  configuration that's missing or invalid never falls back to publishing to a public registry, the npm publication's
+  request for public access included. The maintainer reviews the design before it's built.
+- **Why:** under individual package versioning, an unchanged package is carried forward and never published again, so
+  a destination added later would lack packages the current release needs.
+- **Turned down:** a new destination holding only what's published after it was added.
+
+## A script sets the encoding it reads and writes
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** a script that reads or writes another program's text sets the encoding it uses itself, as
+  Dev-Workflows' tooling does. The machine's own settings are left as they are.
+- **Why:** an encoding a script sets holds wherever the script runs, where a machine-wide setting holds only on the
+  machine that has it, and changes every other program there.
+- **Turned down:** setting UTF-8 for the whole machine, for other projects' scripts.
+
+## The pre-test configuration is built through NuGet's own implementation
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** the NuGet configuration the upgrade command writes for a pre-test is built through NuGet's own
+  configuration implementation, `NuGet.Configuration`, rather than the command's own reading of NuGet's files. Its
+  design and the release that carries it are proposed to the maintainer before it's built.
+- **Why:** each review of the command's own reading found another place where it read NuGet's files differently from
+  NuGet, and NuGet's implementation is what the restore itself reads.
+- **Turned down:** keeping the command's own reading, which matched NuGet's in every case the last review probed.
+
+## Requests 17 to 20 are answered in `1.1.0`
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** [requests 17](REQUESTS.md#17-a-batch-of-fixes-is-proven-in-two-builds),
+  [18](REQUESTS.md#18-a-build-outside-ci-stamps-nothing-that-changes-with-each-commit),
+  [19](REQUESTS.md#19-a-filtered-check-run-builds-once-and-starts-its-hosts-from-that-build) and
+  [20](REQUESTS.md#20-a-follow-up-goes-to-the-agent-that-did-the-work) are answered in `1.1.0`, beside the affected
+  set's rule, worded so:
+  - request 17 runs the batch's tests against the commit before it in a snapshot worktree, since putting the fixed
+    sources back in the working tree is a restore, which [Permissions](docs/permissions.md#after-asking-the-maintainer)
+    leaves to the maintainer's word;
+  - request 18 states the practice in the verifying skill, as the way the inner loop's build already on disk stays
+    incremental, so no project falls out of compliance;
+  - request 19 sharpens the inner loop's filtered run, which already publishes only what its checks need: a host
+    starts from the build, and only what a check reads as published files is published;
+  - request 20 keeps a failure an agent finds while it works on its items with another agent, so its work isn't held,
+    and sends the agent's leftovers and the defects it found back to it once it has reported.
+
+  The asking project agreed to these wordings.
+- **Why:** each adds to Verification or Agents, which
+  [the freeze](#dev-workflows-freezes-its-rules-at-100-rc1) leaves to a minor release for a rule a project may take up.
+- **Turned down:** answering them before `1.1.0`.
+
 ## The resolution check needs no lock record of an npm peer
 
-*December 18, 2026, by Dev-Workflows' session*
+*December 18, 2026, by Dev-Workflows' session. Confirmed by the maintainer on December 19, 2026.*
 
 - **Decided:** `Test-PackageResolution`, and `Update-ProductRelease` after it installs, need an npm lock file to record
   each of the product's packages a `package.json` names in `dependencies`, `devDependencies` or
@@ -24,7 +133,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## A failed restore fails the resolution check
 
-*December 18, 2026, by Dev-Workflows' session*
+*December 18, 2026, by Dev-Workflows' session. Confirmed by the maintainer on December 19, 2026.*
 
 - **Decided:** `Test-PackageResolution` fails each project whose last restore logged an error, naming each error's
   code and package, whether or not the package is one of the product's, as

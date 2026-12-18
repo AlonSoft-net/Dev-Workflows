@@ -14,6 +14,8 @@ beside the features, and the decisions open. The [README](../README.md) states e
 - **The affected set's rule and tooling,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-affected-sets-design-is-approved-for-110) sets out. Its
   [design](affected-set-design.md) is approved, and building it starts once `1.1.0` opens.
+- **Requests 17 to 20,** planned for `1.1.0`, as
+  [the decision](../DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out, with the wordings it gives.
 - **A tip build in two jobs,** one that packs without a token and one that publishes, planned for `1.1.0`, as
   [the decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) sets out. Its design waits
   for the maintainer's approval.
@@ -27,25 +29,17 @@ beside the features, and the decisions open. The [README](../README.md) states e
   each since they restore and install less and turn .NET's telemetry off. They still run the command about forty times
   against stand-in feeds. What remains is inside the command: a project outside the solution takes an MSBuild run of
   its own, each property read is an MSBuild run of its own, and every target restores again once the command pins a
-  package or restores against a candidate's feed. Actions, Commands and Build take about a minute each.
+  package or restores against a candidate's feed. Actions, Commands and Build take about a minute each. The gate is
+  sped up as [the decision](../DECISIONS.md#dev-workflows-gate-runs-its-independent-parts-in-parallel) sets out.
 
 ## Decisions open
 
-- **When and how requests 17 to 20 are answered:**
-  [request 17](../REQUESTS.md#17-a-batch-of-fixes-is-proven-in-two-builds),
-  [18](../REQUESTS.md#18-a-build-outside-ci-stamps-nothing-that-changes-with-each-commit),
-  [19](../REQUESTS.md#19-a-filtered-check-run-builds-once-and-starts-its-hosts-from-that-build) and
-  [20](../REQUESTS.md#20-a-follow-up-goes-to-the-agent-that-did-the-work) each add to Verification or Agents, which
-  [the freeze](../DECISIONS.md#dev-workflows-freezes-its-rules-at-100-rc1) leaves to `1.1.0` for a rule a project may
-  take up. The proposal is to answer the four in `1.1.0`, beside the affected set's rule, worded so:
-  - request 17 runs the batch's tests against the commit before it in a snapshot worktree, since putting the fixed
-    sources back in the working tree is a restore, which [Permissions](permissions.md#after-asking-the-maintainer)
-    leaves to the maintainer's word;
-  - request 18 states the practice in the verifying skill, as the way the inner loop's build already on disk stays
-    incremental, so no project falls out of compliance;
-  - request 19 sharpens the inner loop's filtered run, which already publishes only what its checks need: a host
-    starts from the build, and only what a check reads as published files is published;
-  - request 20 keeps a failure an agent finds while it works on its items with another agent, so its work isn't held,
-    and sends the agent's leftovers and the defects it found back to it once it has reported.
-
-  The asking project agrees with these wordings.
+- **The publishing destinations' design and the trial repository's,** proposed to the maintainer on December 19,
+  2026, as [the publishing destinations](../DECISIONS.md#the-publishing-destinations-have-one-configuration),
+  [a destination added after releases](../DECISIONS.md#a-publishing-destination-added-after-releases-is-filled-from-their-verified-packages)
+  and [the trial repository](../DECISIONS.md#a-private-trial-repository-tests-the-release-tooling-end-to-end) set out.
+  Neither is built nor created before the maintainer approves it.
+- **The release that builds the pre-test configuration through NuGet's own implementation,** as
+  [the decision](../DECISIONS.md#the-pre-test-configuration-is-built-through-nugets-own-implementation) sets out. The
+  proposal is `1.1.0`: the command's own reading matched NuGet's in every case the last review probed, and `1.0.0-rc.3`
+  carries request 16.

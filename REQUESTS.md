@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 20. A follow-up goes to the agent that did the work
 
-*Open: the maintainer plans the release that answers it*
+*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out*
 
 - **Needed:** work an agent left, and a defect it found beside its items, go back to that agent, whose context is
   warm, unless the follow-up needs a reading that isn't anchored on its own. A fresh agent spends 15 to 20 minutes
@@ -16,7 +16,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 19. A filtered check run builds once, and starts its hosts from that build
 
-*Open: the maintainer plans the release that answers it*
+*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out*
 
 - **Needed:** a run filtered to some checks builds once, and publishes only what its selected checks read as
   published files. It starts its hosts from that build, rather than publishing every host before its first check.
@@ -27,7 +27,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 18. A build outside CI stamps nothing that changes with each commit
 
-*Open: the maintainer plans the release that answers it*
+*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out*
 
 - **Needed:** a build that stamps the commit, such as .NET's source revision in every assembly, leaves every project
   out of date after any commit, so the incremental build compiles everything again. The commit is stamped only in
@@ -37,7 +37,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 17. A batch of fixes is proven in two builds
 
-*Open: the maintainer plans the release that answers it*
+*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out*
 
 - **Needed:** [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes) proves each fix by its own probe,
   failing before the fix and passing after it, so a batch of fixes pays two builds for each fix. A batch is proven in
