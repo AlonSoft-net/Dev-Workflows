@@ -1802,9 +1802,7 @@ $cases = [ordered]@{
             # A later Sample.Tools, which Util's lock file doesn't pin.
             & $pack $tools 'Sample.Tools' '1.1.0'
             $utilLock = [System.IO.File]::ReadAllText((Join-Path $util 'packages.Util.lock.json'))
-            $pack = Join-Path $consumer 'samples' 'Pack' 'Pack.proj'
             & $put $consumer 'samples/Pack/Pack.proj' (& $project -Item '    <ProjectReference Include="../../../shared/Lib/Lib.csproj" />', '    <ProjectReference Include="../Util/Util.csproj" />', "    <PackageReference Include='Product.Core' Version='1.0.0' />")
-            $widgets = Join-Path $consumer 'samples' 'Widgets' 'Widgets.csproj'
             & $put $consumer 'samples/Widgets/Widgets.csproj' (& $project -Item '    <PackageReference Include="Other.Widgets" Version="1.0.0" />')
             & $put $consumer 'samples/Widgets/nuget.config' (@('<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <auditSources>', '    <clear />', '    <add key="gone" value="gone" />', '  </auditSources>', '  <disabledPackageSources>', '    <add key="gone" value="true" />', '  </disabledPackageSources>', '  <packageSourceCredentials>') + (& $credential 'gone') + @('  </packageSourceCredentials>', '</configuration>'))
             $broken = Join-Path $consumer 'samples' 'Broken' 'Broken.csproj'
@@ -1899,33 +1897,39 @@ $cases = [ordered]@{
             # A project one of the consumer's projects reaches that resolves one of the product's packages, and that no
             # restore of a pre-test writes the assets file of: outside the consumer's folder, with no assets file,
             # before and after it has a lock file, and with an assets file an earlier build left; and where the solution
-            # reaches that one, one in a folder the search skips.
+            # reaches that one, one in a folder the search skips. The consumer holds only the projects that reach it, as
+            # the command reads every project's restore graph before it refuses one.
+            $reach = Join-Path $above 'reach'
+            & $put $reach 'nuget.config' (& $sourcesOf $published)
+            & $put $reach 'Consumer.slnx' '<Solution>', '  <Project Path="src/App/App.csproj" />', '</Solution>'
+            $app = Join-Path $reach 'src' 'App' 'App.csproj'
+            & $put (Split-Path -Parent $app) 'App.csproj' (& $project)
+            $reacher = Join-Path $reach 'samples' 'Pack' 'Pack.proj'
+            & $put (Split-Path -Parent $reacher) 'Pack.proj' (& $project -Item '    <ProjectReference Include="../../../shared/Lib/Lib.csproj" />', "    <PackageReference Include='Product.Core' Version='1.0.0' />")
             $lib = Join-Path $above 'shared' 'Lib' 'Lib.csproj'
             & $put (Split-Path -Parent $lib) 'Lib.csproj' (& $project -Item '    <PackageReference Include="Product.Core" Version="1.0.0" />')
             Remove-Item -LiteralPath (Join-Path $above 'shared' 'Lib' 'obj') -Recurse -Force
             $unwritten = { param([string] $Project, [string] $Target) "$Project, which the restore of $Target reaches, resolves Product.Core, and no restore of a pre-test writes its assets file, so a pre-test can't read what it resolves." }
-            $outside = & $unwritten $lib $pack
-            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $consumer }
+            $outside = & $unwritten $lib $reacher
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $reach }
             if ($failed -cne $outside) { "a project outside the consumer with no assets file that references the product was refused as: $failed" }
-            $app = Join-Path $consumer 'src' 'App' 'App.csproj'
             $appText = [System.IO.File]::ReadAllText($app)
-            $widgetsText = [System.IO.File]::ReadAllText($widgets)
             [System.IO.File]::WriteAllText($app, $appText.Replace('<ItemGroup>', "<ItemGroup>`n    <ProjectReference Include=`"../../../shared/Lib/Lib.csproj`" />"))
-            $generated = Join-Path $consumer 'artifacts' 'Generated' 'Generated.csproj'
+            $generated = Join-Path $reach 'artifacts' 'Generated' 'Generated.csproj'
             & $put (Split-Path -Parent $generated) 'Generated.csproj' (& $project -Item '    <PackageReference Include="Product.Core" Version="1.0.0" />')
-            [System.IO.File]::WriteAllText($widgets, $widgetsText.Replace('<ItemGroup>', "<ItemGroup>`n    <ProjectReference Include=`"../../artifacts/Generated/Generated.csproj`" />"))
-            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $consumer }
+            $widgets = Join-Path $reach 'samples' 'Widgets' 'Widgets.csproj'
+            & $put (Split-Path -Parent $widgets) 'Widgets.csproj' (& $project -Item '    <ProjectReference Include="../../artifacts/Generated/Generated.csproj" />', '    <PackageReference Include="Product.Core" Version="1.0.0" />')
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $reach }
             if ($failed -cne (& $unwritten $generated $widgets)) { "with the solution reaching the project outside, a project in a folder the search skips with no assets file was refused as: $failed" }
             [System.IO.File]::WriteAllText($app, $appText)
-            [System.IO.File]::WriteAllText($widgets, $widgetsText)
-            Remove-Item -LiteralPath (Join-Path $consumer 'artifacts') -Recurse -Force
+            Remove-Item -LiteralPath (Join-Path $reach 'artifacts'), (Split-Path -Parent $widgets) -Recurse -Force
             & $put (Split-Path -Parent $lib) 'packages.lock.json' '{ "version": 1, "dependencies": { "net8.0": { "Product.Core": { "type": "Direct", "requested": "[1.0.0, )", "resolved": "1.0.0" } } } }'
-            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $consumer }
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $reach }
             if ($failed -cne $outside) { "a project outside the consumer with a lock file and no assets file that references the product was refused as: $failed" }
             Remove-Item -LiteralPath (Join-Path (Split-Path -Parent $lib) 'packages.lock.json')
             & $put (Split-Path -Parent $lib) 'Lib.csproj' (& $project)
             & $put (Split-Path -Parent $lib) 'obj/project.assets.json' '{ "version": 3, "libraries": { "Product.Core/1.0.0": { "type": "package" } } }'
-            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $consumer }
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $reach }
             if ($failed -cne $outside) { "a project outside the consumer whose earlier build's assets file resolves the product was refused as: $failed" }
             Remove-Item -LiteralPath (Join-Path (Split-Path -Parent $lib) 'obj') -Recurse -Force
 
