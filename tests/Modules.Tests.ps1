@@ -1607,6 +1607,8 @@ $cases = [ordered]@{
             if ($failed -cne "$loose holds no solution at its root to restore. Name the one to restore with -Solution.") { "a consumer without a solution was refused as: $failed" }
             $legacy = Join-Path $directory 'legacy'
             & $put $legacy 'packages.config' '<?xml version="1.0" encoding="utf-8"?>', '<packages>', '  <package id="Product.Core" version="1.0.0" targetFramework="net48" />', '</packages>'
+            # The packages.config refuses the upgrade before the global.json after it is read.
+            & $put $legacy 'global.json' '{ "msbuild-sdks": '
             $failed = & $refused { Update-ProductRelease -Manifest $manifest -Path $legacy }
             if ($failed -cne "$(Join-Path $legacy 'packages.config') lists Product.Core, and the upgrade command sets versions in MSBuild files alone.") { "a packages.config listing one of the product's packages was refused as: $failed" }
             $yarn = Join-Path $directory 'yarn'
@@ -2092,34 +2094,51 @@ $cases = [ordered]@{
 
             # A consumer whose restores left packages unresolved, or that uses them where no restore graph or npm lock
             # file records them: App depends on Product.Core and its restore failed on Product.Charts, resolving
-            # neither, and reaches Product.Maps at another version; web resolves @product/web at another version and
-            # depends on @product/icons, which its lock file lacks; a workspace's member depends on a package the
-            # workspace's lock file lacks; a package.json depends on one with no lock file at or above it; a lock file
-            # of lockfileVersion 1 names one; a packages.config lists one, and global.json takes one as an MSBuild SDK.
+            # neither, and reaches Product.Maps at another version; Svc's restore failed on a package outside the
+            # product; web resolves @product/web at another version and depends on @product/icons, which its lock file
+            # lacks; plugin and a workspace's member take @product/icons as an optional peer, which no lock file needs
+            # to record; the member depends on a package the workspace's lock file lacks; a package.json depends on
+            # one with no lock file at or above it; lock files of lockfileVersion 1 name one, or install one for their
+            # own folder or a workspace's member; a packages.config lists one, and global.json takes one as an MSBuild
+            # SDK.
             $unresolved = Join-Path $scratch 'resolution' 'unresolved'
-            $env:RESOLUTION_GRAPH = & $graphOf $unresolved @{ App = @('Product.Core') }
+            $env:RESOLUTION_GRAPH = & $graphOf $unresolved @{ App = @('Product.Core'); Svc = @() }
             $failedAssets = & $assetsOf @('Product.Core') @{ 'Product.Maps' = '1.0.0' }
-            $failedAssets['logs'] = @(@{ code = 'NU1102'; level = 'Error'; libraryId = 'Product.Charts'; message = 'Unable to find package Product.Charts with version (>= 1.1.0)' })
+            $failedAssets['logs'] = @(@{ code = 'NU1102'; level = 'Error'; libraryId = 'Product.Charts'; message = 'Unable to find package Product.Charts with version (>= 1.1.0)' }, @{ code = 'NU1603'; level = 'Warning'; libraryId = 'Product.Maps'; message = 'Product.Maps 1.0.0 was resolved' })
             & $put (Join-Path $unresolved 'src' 'App' 'obj') 'project.assets.json' $failedAssets
+            $otherFailure = & $assetsOf @('Other.Package') @{}
+            $otherFailure['logs'] = @(@{ code = 'NU1101'; level = 'Error'; libraryId = 'Other.Package'; message = 'Unable to find package Other.Package' })
+            & $put (Join-Path $unresolved 'src' 'Svc' 'obj') 'project.assets.json' $otherFailure
+            & $put (Join-Path $unresolved 'plugin') 'package.json' ([ordered]@{ name = 'plugin'; dependencies = [ordered]@{ '@product/web' = '1.2.0' }; peerDependencies = [ordered]@{ '@product/icons' = '1.1.0' }; peerDependenciesMeta = [ordered]@{ '@product/icons' = @{ optional = $true } } })
+            & $put (Join-Path $unresolved 'plugin') 'package-lock.json' ([ordered]@{ lockfileVersion = 3; packages = [ordered]@{ '' = @{ name = 'plugin' }; 'node_modules/@product/web' = @{ version = '1.2.0' } } })
             & $put (Join-Path $unresolved 'web') 'package.json' ([ordered]@{ name = 'web'; dependencies = [ordered]@{ '@product/icons' = '1.1.0'; '@product/web' = '1.2.0' } })
             & $put (Join-Path $unresolved 'web') 'package-lock.json' ([ordered]@{ lockfileVersion = 3; packages = [ordered]@{ '' = @{ name = 'web' }; 'node_modules/@product/web' = @{ version = '1.0.0' } } })
             & $put (Join-Path $unresolved 'workspace') 'package.json' ([ordered]@{ name = 'workspace'; workspaces = @('member') })
             & $put (Join-Path $unresolved 'workspace') 'package-lock.json' ([ordered]@{ lockfileVersion = 3; packages = [ordered]@{ '' = @{ name = 'workspace' }; 'node_modules/left-pad' = @{ version = '1.3.0' } } })
-            & $put (Join-Path $unresolved 'workspace' 'member') 'package.json' ([ordered]@{ name = 'member'; dependencies = [ordered]@{ '@product/web' = '1.2.0' } })
+            & $put (Join-Path $unresolved 'workspace' 'member') 'package.json' ([ordered]@{ name = 'member'; dependencies = [ordered]@{ '@product/web' = '1.2.0' }; peerDependencies = [ordered]@{ '@product/icons' = '1.1.0' }; peerDependenciesMeta = [ordered]@{ '@product/icons' = @{ optional = $true } } })
             & $put (Join-Path $unresolved 'loose') 'package.json' ([ordered]@{ name = 'loose'; dependencies = [ordered]@{ '@product/web' = '1.2.0' } })
             & $put (Join-Path $unresolved 'old') 'package.json' ([ordered]@{ name = 'old'; dependencies = [ordered]@{ 'left-pad' = '1.3.0' } })
             & $put (Join-Path $unresolved 'old') 'package-lock.json' ([ordered]@{ lockfileVersion = 1; dependencies = [ordered]@{ '@product/web' = @{ version = '1.0.0' } } })
+            & $put (Join-Path $unresolved 'aged') 'package.json' ([ordered]@{ name = 'aged'; dependencies = [ordered]@{ '@product/icons' = '1.1.0' } })
+            & $put (Join-Path $unresolved 'aged') 'package-lock.json' ([ordered]@{ lockfileVersion = 1; dependencies = [ordered]@{ 'left-pad' = @{ version = '1.3.0' } } })
+            & $put (Join-Path $unresolved 'stale') 'package.json' ([ordered]@{ name = 'stale'; workspaces = @('member') })
+            & $put (Join-Path $unresolved 'stale') 'package-lock.json' ([ordered]@{ lockfileVersion = 1; dependencies = [ordered]@{ 'left-pad' = @{ version = '1.3.0' } } })
+            & $put (Join-Path $unresolved 'stale' 'member') 'package.json' ([ordered]@{ name = 'member'; dependencies = [ordered]@{ '@product/web' = '1.2.0' } })
             & $put (Join-Path $unresolved 'legacy') 'packages.config' "<?xml version=`"1.0`"?>`n<packages>`n  <package id=`"Product.Core`" version=`"1.0.0`" />`n</packages>"
             & $put $unresolved 'global.json' ([ordered]@{ 'msbuild-sdks' = [ordered]@{ 'Product.Charts' = '1.0.0' } })
             $found = & $lines (Test-PackageResolution -Manifest $manifest -Path $unresolved -Complete)
             $expected = @(
-                "FAILS src/App/App.csproj: resolves no version of Product.Charts through another package, where $manifest gives 1.1.0; resolves no version of Product.Core, where $manifest gives 1.2.0; resolves Product.Maps 1.0.0 through another package, where $manifest gives 1.1.0"
+                "holds plugin/package.json: resolves @product/web 1.2.0, as $manifest gives them"
+                "FAILS src/App/App.csproj: its last restore failed with NU1102 on Product.Charts; resolves no version of Product.Charts through another package, where $manifest gives 1.1.0; resolves no version of Product.Core, where $manifest gives 1.2.0; resolves Product.Maps 1.0.0 through another package, where $manifest gives 1.1.0"
+                "FAILS src/Svc/Svc.csproj: its last restore failed with NU1101 on Other.Package"
                 "FAILS web/package.json: resolves @product/web 1.0.0, where $manifest gives 1.2.0; resolves no version of @product/icons, where $manifest gives 1.1.0"
                 "FAILS legacy/packages.config: lists Product.Core, and only the restores of package references are read"
                 "FAILS global.json: takes Product.Charts as an MSBuild SDK, and only the restores of package references are read"
                 "FAILS loose/package.json: depends on @product/web, and no npm lock file at or above it records what it installs"
                 "FAILS workspace/member/package.json: depends on @product/web, which workspace/package-lock.json records no version of"
-                "FAILS old/package-lock.json: names @product/web in lockfileVersion 1, whose packages aren't read: install with npm 7 or later to rewrite it"
+                "FAILS aged/package-lock.json: installs @product/icons in lockfileVersion 1, which isn't read: install with npm 7 or later to rewrite it"
+                "FAILS old/package-lock.json: installs @product/web in lockfileVersion 1, which isn't read: install with npm 7 or later to rewrite it"
+                "FAILS stale/package-lock.json: installs @product/web in lockfileVersion 1, which isn't read: install with npm 7 or later to rewrite it"
                 "FAILS Complete set: No project or npm folder resolves @product/icons, Product.Charts, Product.Core, which $manifest lists"
             )
             if (($found -join "`n") -cne ($expected -join "`n")) { "the check of a consumer that left packages unresolved or unread found:`n$($found -join "`n")" }
