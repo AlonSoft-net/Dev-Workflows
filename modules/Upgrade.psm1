@@ -596,19 +596,16 @@ function Find-NpmInstall {
     }
 }
 
-# The packages a package.json makes direct dependencies, by name. With -Required, a peer its peerDependenciesMeta marks
-# optional is left out, since npm doesn't install it.
+# The packages a package.json makes direct dependencies, by name. With -Installed, those of the fields npm installs from
+# alone, without its peer dependencies, which npm installs only as its configuration asks.
 function Get-NpmDirectDependency {
-    param([Parameter(Mandatory)] [string] $Path, [switch] $Required)
+    param([Parameter(Mandatory)] [string] $Path, [switch] $Installed)
 
     $manifest = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
-    $optional = @(if ($Required -and $manifest['peerDependenciesMeta'] -is [System.Collections.IDictionary]) {
-            $manifest['peerDependenciesMeta'].GetEnumerator() | Where-Object { $_.Value -is [System.Collections.IDictionary] -and $_.Value['optional'] -eq $true } | ForEach-Object Key
-        })
 
-    foreach ($field in $script:DirectFields) {
+    foreach ($field in $(if ($Installed) { $script:InstalledFields } else { $script:DirectFields })) {
         if ($manifest.Contains($field) -and $manifest[$field] -is [System.Collections.IDictionary]) {
-            $manifest[$field].Keys | Where-Object { $field -cne 'peerDependencies' -or $optional -cnotcontains $_ }
+            $manifest[$field].Keys
         }
     }
 }
@@ -803,9 +800,9 @@ function Get-ResolvedPackage {
                 }
             }
 
-            $required = @(Get-NpmDirectDependency -Path (Join-Path $folder 'package.json') -Required)
+            $installedDependencies = @(Get-NpmDirectDependency -Path (Join-Path $folder 'package.json') -Installed)
 
-            foreach ($id in $required | Where-Object { $Versions.ContainsKey($_) -and $listed -cnotcontains $_ } | Sort-Object -Unique) {
+            foreach ($id in $installedDependencies | Where-Object { $Versions.ContainsKey($_) -and $listed -cnotcontains $_ } | Sort-Object -Unique) {
                 [pscustomobject]@{ Ecosystem = 'npm'; Project = $folder; File = $lock; Id = $id; Version = ''; Direct = $true }
             }
         }
@@ -1303,9 +1300,9 @@ function Test-PackageResolution {
 
     Returns a check result for each project and npm folder that resolves one of the product's packages, which holds
     where it resolves each at the release manifest's version. It names each it resolves at another version, and each
-    it depends on, or whose restore failed, that it resolved no version of. An npm peer dependency that
-    peerDependenciesMeta marks optional needs no version, since npm doesn't install it. These fail too, each naming its
-    file:
+    it depends on, or whose restore failed, that it resolved no version of. An npm peer dependency needs no version,
+    since npm installs one only as its configuration asks, and one npm installed is checked as any other. These fail
+    too, each naming its file:
     - a project whose last restore logged an error, or whose restore graph names an assets file it lacks;
     - a packages.config that lists one of the product's packages, and an MSBuild SDK a global.json or an MSBuild file
       takes, which no assets file records;
@@ -1466,7 +1463,7 @@ function Test-PackageResolution {
         $installedThrough = [ordered]@{}
 
         foreach ($file in Find-ConsumerFile -Path $Path -Include 'package.json' | Sort-Object) {
-            $ids = @(Get-NpmDirectDependency -Path $file -Required | Where-Object { $versions.ContainsKey($_) })
+            $ids = @(Get-NpmDirectDependency -Path $file -Installed | Where-Object { $versions.ContainsKey($_) })
             $install = if ($ids.Count -gt 0) { Find-NpmInstall -File $file -Path $Path }
 
             if ($install -and $install.Lock) {

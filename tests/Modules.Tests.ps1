@@ -2096,11 +2096,11 @@ $cases = [ordered]@{
             # file records them: App depends on Product.Core and its restore failed on Product.Charts, resolving
             # neither, and reaches Product.Maps at another version; Svc's restore failed on a package outside the
             # product; web resolves @product/web at another version and depends on @product/icons, which its lock file
-            # lacks; plugin and a workspace's member take @product/icons as an optional peer, which no lock file needs
-            # to record; the member depends on a package the workspace's lock file lacks; a package.json depends on
-            # one with no lock file at or above it; lock files of lockfileVersion 1 name one, or install one for their
-            # own folder or a workspace's member; a packages.config lists one, and global.json takes one as an MSBuild
-            # SDK.
+            # lacks; plugin and a workspace's member take @product/icons as a peer, which plugin's .npmrc leaves
+            # uninstalled and the member marks optional, so no lock file needs to record it; the member depends on a
+            # package the workspace's lock file lacks; a package.json depends on one with no lock file at or above it;
+            # lock files of lockfileVersion 1 name one, or install one for their own folder or a workspace's member; a
+            # packages.config lists one, and global.json takes one as an MSBuild SDK.
             $unresolved = Join-Path $scratch 'resolution' 'unresolved'
             $env:RESOLUTION_GRAPH = & $graphOf $unresolved @{ App = @('Product.Core'); Svc = @() }
             $failedAssets = & $assetsOf @('Product.Core') @{ 'Product.Maps' = '1.0.0' }
@@ -2109,7 +2109,8 @@ $cases = [ordered]@{
             $otherFailure = & $assetsOf @('Other.Package') @{}
             $otherFailure['logs'] = @(@{ code = 'NU1101'; level = 'Error'; libraryId = 'Other.Package'; message = 'Unable to find package Other.Package' })
             & $put (Join-Path $unresolved 'src' 'Svc' 'obj') 'project.assets.json' $otherFailure
-            & $put (Join-Path $unresolved 'plugin') 'package.json' ([ordered]@{ name = 'plugin'; dependencies = [ordered]@{ '@product/web' = '1.2.0' }; peerDependencies = [ordered]@{ '@product/icons' = '1.1.0' }; peerDependenciesMeta = [ordered]@{ '@product/icons' = @{ optional = $true } } })
+            & $put (Join-Path $unresolved 'plugin') 'package.json' ([ordered]@{ name = 'plugin'; dependencies = [ordered]@{ '@product/web' = '1.2.0' }; peerDependencies = [ordered]@{ '@product/icons' = '1.1.0' } })
+            & $put (Join-Path $unresolved 'plugin') '.npmrc' 'legacy-peer-deps=true'
             & $put (Join-Path $unresolved 'plugin') 'package-lock.json' ([ordered]@{ lockfileVersion = 3; packages = [ordered]@{ '' = @{ name = 'plugin' }; 'node_modules/@product/web' = @{ version = '1.2.0' } } })
             & $put (Join-Path $unresolved 'web') 'package.json' ([ordered]@{ name = 'web'; dependencies = [ordered]@{ '@product/icons' = '1.1.0'; '@product/web' = '1.2.0' } })
             & $put (Join-Path $unresolved 'web') 'package-lock.json' ([ordered]@{ lockfileVersion = 3; packages = [ordered]@{ '' = @{ name = 'web' }; 'node_modules/@product/web' = @{ version = '1.0.0' } } })
