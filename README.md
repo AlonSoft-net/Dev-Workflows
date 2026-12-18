@@ -405,6 +405,35 @@ carries every other package forward at the version of the release that last publ
   the release before it to its digest. It holds each package the release carries forward to the digest its own GitHub
   release recorded, and to its registry: nuget.org for a NuGet package, the npm registry for an npm package.
 
+A consumer of such a project takes its releases, and pre-tests its candidates, through the module's commands. Each
+reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
+
+| Command | What it does |
+| --- | --- |
+| `Update-ProductRelease` | Moves a consumer to a release: each reference to the product's packages to the version the release manifest lists, and each package of the product the consumer reaches only through another pinned there, then restores |
+| `New-CandidateFeed` | Fills an empty folder as a candidate's feed: the candidate's packages, each package it carries forward, taken from the release that published it and checked by that release's digests, the release manifest, and a SHA256SUMS of them all |
+| `Read-ReleaseManifest` | Reads a release's release manifest from its GitHub release, checked against the digests attached there |
+
+- **A consumer takes a release** in a commit of its own, as [Taking a release](docs/requests.md#taking-a-release) sets
+  out:
+
+  ```powershell
+  Update-ProductRelease -Repository sample-org/product -Version 1.2.0
+  ```
+
+- **A pre-test reads the candidate's feed.** The producer fills it in its `.sandbox` from the packages of the
+  candidate's full-gate run, and the consumer upgrades to it in a snapshot worktree of its own, as
+  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out. Each restore then reads the feed for
+  the product's packages, through a NuGet configuration in the consumer's `.sandbox`:
+
+  ```powershell
+  gh run download $runId --repo sample-org/product --name packages --dir .sandbox/gate/packages
+  New-CandidateFeed -Repository sample-org/product -Version 1.2.0-rc.1 -Packages .sandbox/gate/packages -Path .sandbox/feed/1.2.0-rc.1
+  Update-ProductRelease -Repository sample-org/product -Version 1.2.0-rc.1 -Feed ../product/.sandbox/feed/1.2.0-rc.1
+  ```
+
+- **`Update-ProductRelease`'s help** gives what it reads, refuses and returns: `Get-Help Update-ProductRelease -Full`.
+
 ## The candidate command
 
 [`commands/New-Candidate.ps1`](commands/New-Candidate.ps1) makes `dev`'s tip a project's release candidate once the
@@ -786,11 +815,12 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - A rule a project may take up is an addition.
   - A rewording that changes no obligation is a fix.
 - **Its compatibility** follows its version's [stage](docs/versions.md#stages). From `1.0.0-rc.1` on, the rules are
-  frozen: a release changes them only by compatible fixes until `2.0.0`. A project reads its own release's rules, skills
-  and tooling, so a later release changes nothing in it until it takes that release, when it needs something in it. What
-  every project on a machine shares, the machine rules, the run slots and what the automation asks of a project, stays
-  compatible with every release a project on the machine follows. A machine therefore installs the machine rules of the
-  newest of them.
+  frozen: a release changes them only by compatible fixes until `2.0.0`. `1.0.0-rc.3` adds one rule as the exception,
+  [individual package versions](#individual-package-versions), which changes nothing for a project that leaves it off. A
+  project reads its own release's rules, skills and tooling, so a later release changes nothing in it until it takes
+  that release, when it needs something in it. What every project on a machine shares, the machine rules, the run slots
+  and what the automation asks of a project, stays compatible with every release a project on the machine follows. A
+  machine therefore installs the machine rules of the newest of them.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in

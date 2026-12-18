@@ -3,7 +3,7 @@ description: Packs the release in development as a tip build, X.Y.Z-0.tip.YYYYMM
 
 inputs:
   version-command:
-    description: PowerShell that writes to its output the package version the checked-out commit declares. What it writes to the host isn't read.
+    description: PowerShell that writes to its output the product version the checked-out commit declares. What it writes to the host isn't read.
     required: true
   pack-command:
     description: PowerShell that packs the checked-out commit at the version $env:TIP_VERSION holds, into the folder $env:TIP_PACKAGES names.

@@ -29,7 +29,7 @@ The release tag.
 The file name of the project's full-gate workflow, such as full.yml.
 
 .PARAMETER VersionCommand
-PowerShell that prints the package version the checked-out commit declares.
+PowerShell that prints the product version the checked-out commit declares.
 
 .PARAMETER Changelog
 The changelog's path in the repository.

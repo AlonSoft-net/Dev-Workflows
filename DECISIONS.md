@@ -6,6 +6,18 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A release's version is the product version
+
+*December 18, 2026, by Dev-Workflows' session*
+
+- **Decided:** the rules, the README and the actions' help call a release's version the product version, as the
+  [package versions design](docs/package-versions-design.md) does. A package version is the version a package
+  carries, which under individual package versioning is the product version of the release that last published it.
+  [What carries a version](docs/versions.md#what-carries-a-version) states it.
+- **Why:** a concept keeps one name, and under individual package versioning the two are different versions.
+- **Turned down:** keeping "package version" for the release's version and naming a package's own another way, which
+  would rename what the design, the code and the commands already call the product version.
+
 ## The release check gives how the project versions its packages
 
 *December 18, 2026, by Dev-Workflows' session*

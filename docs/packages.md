@@ -8,8 +8,10 @@ are in [releases](releases.md).
 
 - **A package has one id,** which it keeps once published. A package published under a new id is a new package. The
   package it replaces is deprecated, and the deprecation names the new one.
-- **Every package a release publishes carries the release's package version,** as the
-  [version rules](versions.md#what-carries-a-version) set out.
+- **Every package a release publishes carries the release's product version,** as the
+  [version rules](versions.md#what-carries-a-version) set out. A project that
+  [versions its packages individually](versions.md#individual-package-versions) carries each other package forward,
+  at the version of the release that last published it.
 
 ## Contents
 
@@ -27,8 +29,9 @@ are in [releases](releases.md).
 
 - **A package declares every package it needs at run time,** each with the lowest version it works with. What only its
   build or its tests use stays undeclared to consumers.
-- **A dependency on another package of the same project names the same release's version.** A consumer installing one
-  package of a release then resolves the others to that release, or to a later compatible one.
+- **A dependency on another package of the same project names that package's version in the same release.** A
+  consumer installing one package of a release then resolves the others to that release, or to a later compatible
+  one.
   - While the release is a pre-release, the dependency names that version exactly, since pre-releases may break each
     other.
   - From the stable release on, the dependency names that version as its lowest.
@@ -76,6 +79,8 @@ The full gate runs the verification on the packages it builds, and those are the
   then never finds a package whose dependency of the same release is missing.
 - **A release is published once every package is on every feed.** A publication that stops partway
   [runs again](releases.md#publication).
+- **A release pushes only the packages it publishes.** A package it carries forward is on every feed already, from the
+  release that published it.
 
 ## npm
 

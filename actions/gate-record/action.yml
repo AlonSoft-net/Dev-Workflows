@@ -6,7 +6,7 @@ inputs:
     description: The repository's checkout, relative to the workspace, as actions/checkout's own path input takes it. The version command runs there, and packages is read from there.
     default: .
   version-command:
-    description: PowerShell that writes to its output the package version the checked-out commit declares. What it writes to the host isn't read.
+    description: PowerShell that writes to its output the product version the checked-out commit declares. What it writes to the host isn't read.
     required: true
   packages:
     description: The directory the run uploads as its packages artifact, holding those files alone; empty for a project that publishes none.

@@ -88,7 +88,7 @@ A [tip build](versions.md#tip) is published by the project's nightly workflow, t
 
 ## The tag
 
-- A release's tag is named `v` and the package version, as `v1.0.0-preview.1`. It marks the commit the release moved
+- A release's tag is named `v` and the product version, as `v1.0.0-preview.1`. It marks the commit the release moved
   `main` to, or a long-term line's patch on its branch.
 - It's annotated, with the project's name and the version as its message, as `<Project> 1.0.0-preview.1`.
 - The release command signs it with the maintainer's key, one their GitHub account holds, under an email that account
@@ -106,7 +106,7 @@ The release check runs on the tag's push, before anything is published, and hold
 | Commit | `main`'s history holds its commit; for a long-term line's patch, its line's branch holds it, and its version follows every release of its line |
 | Gate | The project's full-gate workflow passed on that exact SHA, in a run on a push to `candidate`, or to a long-term line's branch for its patch, in this repository |
 | Record | The full gate's record names that commit and the tag's version |
-| Version | The tag's version equals the package version's declaration at the tagged commit |
+| Version | The tag's version equals the product version's declaration at the tagged commit |
 | Packages | The full-gate run holds the packages it built, or an earlier run of the release attached them to the tag's GitHub release |
 | Changelog | The changelog at the tagged commit holds the version's entry, dated |
 | Release manifest | Under [individual package versioning](package-versions-design.md), the release manifest beside the packages names the tagged commit and the tag's version, the packages are exactly those it publishes, each package it carries forward matches the digest its own GitHub release recorded and is on nuget.org or the npm registry, and the release manifest of the release before it matches its digest |
@@ -121,6 +121,9 @@ Publication runs only once every check holds, and publishes the packages the ful
   passed on its commit, and builds none. The release workflow's first run attaches them to the tag's GitHub release,
   with each package's SHA-256 digest, before it publishes any. It then publishes them as
   [packages](packages.md#publication) sets out.
+- Under [individual package versioning](versions.md#individual-package-versions), the full gate builds the packages
+  the release publishes, beside its release manifest, which the first run attaches with them. The GitHub release's
+  notes list the packages it publishes, and name each package the release before it listed that this one doesn't.
 - A failed publication runs again for the same tag. The rerun publishes the attached packages the feeds lack, each
   once its digest matches. A run that failed before attaching every package published nothing, so the run after it
   takes them from the full-gate run afresh.

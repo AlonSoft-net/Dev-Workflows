@@ -15,7 +15,7 @@ read the record as data, so the release takes the commit, the version and the pa
 The commit the run checked, which the workflow has checked out.
 
 .PARAMETER VersionCommand
-PowerShell that prints the package version the checked-out commit declares.
+PowerShell that prints the product version the checked-out commit declares.
 
 .PARAMETER Packages
 The directory the run uploads as its packages artifact, holding those files alone; empty for a project that publishes none.

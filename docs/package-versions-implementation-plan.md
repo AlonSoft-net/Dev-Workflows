@@ -62,7 +62,9 @@ the plan retires once the last one has.
    its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does. Done.
 10. **The rules:** [Versions](versions.md), [Packages](packages.md), [Releases](releases.md) and
     [Requests](requests.md) state individual package versioning for a project that chooses it, saying "release
-    manifest" in full, and the README the commands and the exception to the freeze.
+    manifest" in full, and the README the commands and the exception to the freeze. Done. The rules, the README and
+    the actions' help call a release's version the product version, as the design does, where they called it the
+    package version.
 11. **Pre-testing:** the project that asked chooses `individual` against the `1.0.0-rc.3` candidate, and its
     consumers upgrade through the upgrade command. The setting stays off the project's `dev` until `1.0.0-rc.3` is
     released, since the automation reads `dev` with the newest release's reader, which refuses a property it doesn't

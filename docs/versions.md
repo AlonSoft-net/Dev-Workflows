@@ -5,18 +5,41 @@ version is higher, by SemVer's precedence, than the version of every release bef
 
 ## What carries a version
 
-- **The package version** is the version of a project's release. Every package the project publishes carries it,
-  and the release's tag names it.
+- **The product version** is the version of a project's release, which the release's tag names. Every package the
+  release publishes carries it as its package version. A project that
+  [versions its packages individually](#individual-package-versions) carries each other package forward, at the
+  version of the release that last published it.
 - **A contract version** is the version of a specification or a language the project defines. It moves
-  independently of the package version:
+  independently of the product version:
   - a release records the contract versions it implements;
-  - a release that fixes only the implementation advances the package version and keeps the contract versions it
+  - a release that fixes only the implementation advances the product version and keeps the contract versions it
     had.
 
   A contract version is released with the release that records it, under that release's tag.
 - **Each version has one declaration,** the one place in the project's sources that states it. Everything else
   that names the version repeats it from there: the package metadata the build writes, the changelog and the
   histories, and a link to a past release.
+
+## Individual package versions
+
+A project whose packages change at different paces versions each on its own, by setting
+`"packageVersioning": "individual"` in its [`dev-workflows.json`](../README.md#a-projects-dev-workflowsjson). The
+default, `single`, gives every package the product version.
+
+- **A release publishes a package for one of three reasons,** each at the product version:
+  - it changed since the release before it, its baseline, or the baseline doesn't hold it;
+  - it pins exactly a package the release publishes, while the release is a pre-release;
+  - it's a pre-release of a stage the release leaves, as every `1.0.0-preview.N` package is when the release is
+    `1.0.0-rc.1`.
+- **Every other package is carried forward** at its version in the baseline. A candidate that publishes no package is
+  refused, unless it promotes a stage.
+- **A package's change is decided by its fingerprint,** the digest of its content packed at a fixed version, compared
+  with the baseline's.
+- **The release manifest lists every package's version in the release,** the carried-forward packages included. It's
+  attached to the release's GitHub release as `release-manifest.json`, and a consumer takes the release's whole set
+  through it.
+
+The [package versions design](package-versions-design.md) sets out the fingerprint, the baseline and the build.
 
 ## Stages
 
@@ -107,7 +130,7 @@ A project states its public contract in its own documentation, and the stages' p
 
 ## Advancing a version
 
-- **The declared package version is the version the next release carries.**
+- **The declared product version is the version the next release carries.**
 - **After a release,** the first change a consumer can notice advances the declaration and opens the changelog's
   next entry, in the same commit.
 - **The declaration advances by the smallest step that change requires:**
@@ -123,7 +146,7 @@ A project states its public contract in its own documentation, and the stages' p
   last alpha is followed by the first beta or preview, the last beta by `X.0.0-preview.1`, the last preview,
   `X.0.0-preview.N`, by `X.0.0-rc.1`, and the last release candidate by `X.0.0`.
 - **A contract version advances when its contract changes, or when the maintainer moves it to its next stage.** It
-  advances by the same stages and steps as the package version.
+  advances by the same stages and steps as the product version.
   - The first change to the contract after a release advances its declaration and opens the next entry of its
     history, in the same commit.
   - Each later change before the next release joins that entry.

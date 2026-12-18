@@ -6,7 +6,7 @@ inputs:
     description: The file name of the project's full-gate workflow, such as full.yml.
     required: true
   version-command:
-    description: PowerShell that writes to its output the package version the checked-out commit declares. What it writes to the host isn't read.
+    description: PowerShell that writes to its output the product version the checked-out commit declares. What it writes to the host isn't read.
     required: true
   changelog:
     description: The changelog's path in the repository.

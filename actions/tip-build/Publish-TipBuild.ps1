@@ -21,7 +21,7 @@ by saying how many packages it published and skipped, or that it published nothi
 The repository's owner, whose GitHub feed the build is published to.
 
 .PARAMETER VersionCommand
-PowerShell that prints the package version the checked-out commit declares.
+PowerShell that prints the product version the checked-out commit declares.
 
 .PARAMETER PackCommand
 PowerShell that packs the checked-out commit at the version $env:TIP_VERSION holds, into the folder

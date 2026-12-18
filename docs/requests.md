@@ -88,6 +88,11 @@ pinned.
 
   The consumer restores the candidate into a package cache of its own for the run. The candidate carries the version
   its release will publish, so a cached copy of it would stand in for the published one afterwards.
+
+  A producer that [versions its packages individually](versions.md#individual-package-versions) fills the feed through
+  Dev-Workflows' [`New-CandidateFeed`](../README.md#individual-package-versions), which adds each package the
+  candidate carries forward from the release that published it. The consumer runs `Update-ProductRelease` against that
+  feed in place of overriding its pinned version.
 - **A tip build** stands in for a packed candidate where the producer publishes [tip builds](versions.md#tip).
   The producer's nightly run builds the candidate's commit, and the consumer takes that build from the producer's
   GitHub feed.
@@ -133,6 +138,10 @@ The others stay on the release they pin.
 - **A consumer pins exactly and restores locked.** It depends on each release of another project at one exact
   version, restored from a lock file. A lock out of step with what's declared then fails the restore. A release
   reaches a consumer only by a commit that names it.
+  - A consumer of a producer that [versions its packages individually](versions.md#individual-package-versions)
+    takes a release through Dev-Workflows' [`Update-ProductRelease`](../README.md#individual-package-versions). The
+    command moves each reference to the producer's packages to the version the release manifest gives, and pins each
+    package it reaches only through another.
 - **Each release is taken in a commit of its own,** between pieces of work, never inside a feature, with its own
   checks. A regression then points at the release or at the change, never both.
 - **A release is taken whole, in that commit.** Every part of it the consumer pins moves to it together, such as the
