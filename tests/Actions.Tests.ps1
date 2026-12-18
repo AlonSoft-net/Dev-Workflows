@@ -1517,8 +1517,8 @@ function global:gh {
     "the stand-in has no answer for gh $($args -join ' ')"
 }
 function global:Invoke-RestMethod {
-    param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec)
-    if ($TimeoutSec -le 0) { throw 'the lookup was asked without a timeout' }
+    param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds)
+    if ($TimeoutSec -le 0 -or $OperationTimeoutSeconds -le 0) { throw 'the lookup was asked without both timeouts' }
     if ($env:CHECK_REGISTRY -ceq 'unreachable') { throw [System.Net.Http.HttpRequestException]::new("No such host is known. ($(([uri]$Uri).Host):443)") }
     if ($env:CHECK_REGISTRY -ceq 'unavailable') {
         throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 503 (Service Unavailable).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::ServiceUnavailable))

@@ -2225,15 +2225,17 @@ $cases = [ordered]@{
 
     'a registry lookup asks again after a failure that may pass on its own, as long as the registry asks, and a missing version only where it''s expected' = {
         # The registry answers each lookup with the next of RegistryAnswers: a status, a status with a Retry-After of
-        # seconds or of a date, a network failure, a timeout, a connection reset, a certificate refused, a body that
-        # isn't JSON, which Invoke-RestMethod returns as a string, or the versions it lists. Each wait is recorded rather
-        # than slept, and each lookup is asked with a timeout.
+        # seconds or of a date, a network failure, a timeout before the answer or during it, a connection reset, a
+        # certificate refused, a body that isn't JSON, which Invoke-RestMethod returns as a string, an answer without
+        # versions, or the versions it lists. Each wait is recorded rather than slept, the clock stands at the start of
+        # 2026, and each lookup is asked with both timeouts.
         $global:RegistryAnswers = [System.Collections.Generic.Queue[object]]::new()
         $global:RegistryWaits = [System.Collections.Generic.List[int]]::new()
+        $global:RegistryNow = [datetimeoffset]::new(2026, 1, 1, 0, 0, 0, [timespan]::Zero)
 
         function global:Invoke-RestMethod {
-            param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec)
-            if ($TimeoutSec -le 0) { throw 'the lookup was asked without a timeout' }
+            param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds)
+            if ($TimeoutSec -le 0 -or $OperationTimeoutSeconds -le 0) { throw 'the lookup was asked without both timeouts' }
             $answer = $global:RegistryAnswers.Dequeue()
 
             if ($answer -is [int]) {
@@ -2249,13 +2251,16 @@ $cases = [ordered]@{
 
             if ($answer -ceq 'unreachable') { throw [System.Net.Http.HttpRequestException]::new('No such host is known. (api.nuget.org:443)') }
             if ($answer -ceq 'stalled') { throw [System.Threading.Tasks.TaskCanceledException]::new('The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.') }
+            if ($answer -ceq 'stopped') { throw [System.TimeoutException]::new('The operation was canceled.', [System.Threading.Tasks.TaskCanceledException]::new()) }
             if ($answer -ceq 'reset') { throw [System.IO.IOException]::new('The response ended prematurely. (ResponseEnded)') }
             if ($answer -ceq 'untrusted') { throw [System.Net.Http.HttpRequestException]::new('The SSL connection could not be established, see inner exception.', [System.Security.Authentication.AuthenticationException]::new('The remote certificate is invalid.')) }
             if ($answer -ceq 'unreadable') { return '<html>Service Unavailable</html>' }
+            if ($answer -ceq 'empty') { return [pscustomobject]@{ versions = $null } }
             [pscustomobject]@{ versions = @($answer) }
         }
 
         function global:Start-Sleep { param([int] $Seconds) $global:RegistryWaits.Add($Seconds) }
+        function global:Get-Date { $global:RegistryNow.UtcDateTime }
         $asked = "Asking NuGet's registry for Sample.Core 1.1.0"
 
         try {
@@ -2274,17 +2279,18 @@ $cases = [ordered]@{
                 'a package the registry lacks'              = @((& $lookup @(404)), 'False after no wait, 0 answers left')
                 'server errors that pass'                   = @((& $lookup @(503, 500, @('1.1.0'))), 'True after 5, 10, 0 answers left')
                 'a timeout and a network failure that pass' = @((& $lookup @(408, 'unreachable', @('1.1.0'))), 'True after 5, 10, 0 answers left')
-                'a stalled answer and a reset that pass'    = @((& $lookup @('stalled', 'reset', @('1.1.0'))), 'True after 5, 10, 0 answers left')
+                'stalled answers and a reset that pass'     = @((& $lookup @('stalled', 'stopped', 'reset', @('1.1.0'))), 'True after 5, 10, 20, 0 answers left')
                 'a rate limit, waited as the registry asks' = @((& $lookup @(@{ Status = 429; RetryAfter = 7 }, @('1.1.0'))), 'True after 7, 0 answers left')
                 'a Retry-After shorter than the delay'      = @((& $lookup @(@{ Status = 503; RetryAfter = 0 }, @{ Status = 503; RetryAfter = 3 }, @('1.1.0'))), 'True after 5, 10, 0 answers left')
                 'a server error with a Retry-After'         = @((& $lookup @(@{ Status = 503; RetryAfter = 30 }, @('1.1.0'))), 'True after 30, 0 answers left')
-                'a Retry-After as a date'                   = @((& $lookup @(@{ Status = 503; RetryAfter = [datetimeoffset]::UtcNow.AddSeconds(120) }, @('1.1.0'))), 'True after 120, 0 answers left')
+                'a Retry-After as a date'                   = @((& $lookup @(@{ Status = 503; RetryAfter = $global:RegistryNow.AddSeconds(120) }, @('1.1.0'))), 'True after 120, 0 answers left')
                 'a Retry-After of the longest wait'         = @((& $lookup @(@{ Status = 429; RetryAfter = 300 }, @('1.1.0'))), 'True after 300, 0 answers left')
                 'a server error that stays'                 = @((& $lookup @(503, 503, 503, 503, 503, 503, 503)), "refused: $asked failed after 6 tries: Response status code does not indicate success: 503. after 5, 10, 20, 40, 80, 1 answers left")
                 'a rate limit longer than a lookup waits'   = @((& $lookup @(@{ Status = 429; RetryAfter = 600 }, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 429. $limit after no wait, 1 answers left")
                 'an authentication error'                   = @((& $lookup @(401, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 401. after no wait, 1 answers left")
                 'a certificate refused'                     = @((& $lookup @('untrusted', @('1.1.0'))), "refused: $asked failed: The SSL connection could not be established, see inner exception. The remote certificate is invalid. after no wait, 1 answers left")
                 'an answer that can''t be read'             = @((& $lookup @('unreadable', @('1.1.0'))), "refused: $asked failed: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json lists no versions. after no wait, 1 answers left")
+                'an answer without versions'                = @((& $lookup @('empty', @('1.1.0'))), "refused: $asked failed: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json lists no versions. after no wait, 1 answers left")
                 'an expected version listed in time'        = @((& $lookup @(404, @('1.0.0'), @('1.1.0')) -Expected), 'True after 5, 10, 0 answers left')
                 'an expected version never listed'          = @((& $lookup @(404, 404, 404, @('1.0.0'), 404, 404, 404, 404, @('1.1.0')) -Expected), 'False after 5, 10, 20, 40, 80, 160, 320, 1 answers left')
             }
@@ -2295,8 +2301,8 @@ $cases = [ordered]@{
             }
         }
         finally {
-            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep
-            Remove-Variable -Scope Global -Name RegistryAnswers, RegistryWaits
+            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep, Function:\Get-Date
+            Remove-Variable -Scope Global -Name RegistryAnswers, RegistryWaits, RegistryNow
         }
     }
 

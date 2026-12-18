@@ -44,10 +44,11 @@ is cut, and reads *Unreleased* until then.
   marker refuse the release. A release an earlier release's action left partway holds notes without the markers,
   which the next run keeps as notes written by hand.
 - A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, waits 30 seconds
-  for an answer. It asks again after a network failure, a timeout, a server error or a rate limit, waiting longer
-  each time, and longer still where the registry's `Retry-After` asks. `actions/release-check` also asks again, for up
-  to ten minutes, for a carried-forward package its registry doesn't list yet. A lookup that fails names the
-  registry, the package and the version.
+  for an answer to start and, on PowerShell 7.4 or later, 30 seconds at most at any pause within it. It asks again
+  after a network failure, a timeout, a server error or a rate limit, waiting longer each time, and longer still where
+  the registry's `Retry-After` asks. `actions/release-check` also asks again, for up to ten minutes, for a
+  carried-forward package its registry doesn't list yet. A lookup that fails names the registry, the package and the
+  version.
 - A registry that can't be reached fails `actions/publish-packages` and the release command with the registry's own
   error, where they named a property the error lacks. A package file that can't be read fails them,
   `actions/tip-build` and `actions/release-check` naming the file, where the error named none.

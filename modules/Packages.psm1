@@ -183,16 +183,23 @@ function Test-FeedVersion {
     }
 
     $asked = "Asking $Ecosystem's registry for $Id $Version"
-    $delays = if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays }
+    $delays = @(if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays })
+    # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds, from PowerShell 7.4, each pause
+    # within it.
+    $bounds = @{ TimeoutSec = $script:RegistryTimeout }
+
+    if ((Get-Command -Name Invoke-RestMethod).Parameters.ContainsKey('OperationTimeoutSeconds')) {
+        $bounds['OperationTimeoutSeconds'] = $script:RegistryTimeout
+    }
 
     for ($attempt = 0; ; $attempt++) {
         $failure = $null
         $retryAfter = $null
 
         try {
-            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $script:RegistryTimeout
+            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } @bounds
 
-            if ($null -eq $document -or $document -is [string] -or -not $document.PSObject.Properties['versions']) {
+            if ($null -eq $document -or $document -is [string] -or -not $document.PSObject.Properties['versions'] -or $null -eq $document.versions) {
                 throw "$asked failed: the answer from $uri lists no versions."
             }
 
@@ -223,14 +230,14 @@ function Test-FeedVersion {
                     $retryAfter = [int][math]::Ceiling($header.Delta.TotalSeconds)
                 }
                 elseif ($header -and $header.Date) {
-                    $retryAfter = [int][math]::Max(0, [math]::Ceiling(($header.Date - [datetimeoffset]::UtcNow).TotalSeconds))
+                    $retryAfter = [int][math]::Max(0, [math]::Ceiling(($header.Date - [datetimeoffset](Get-Date)).TotalSeconds))
                 }
             }
             else {
                 throw "$asked failed: $($_.Exception.Message)"
             }
         }
-        catch [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException], [System.IO.IOException] {
+        catch [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException], [System.TimeoutException], [System.IO.IOException] {
             # A connection whose certificate isn't trusted fails the same way each time.
             if ($_.Exception.InnerException -is [System.Security.Authentication.AuthenticationException]) {
                 throw "$asked failed: $($_.Exception.Message) $($_.Exception.InnerException.Message)"
