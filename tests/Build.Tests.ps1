@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Runs the cases of the gate's own -Since.
+Runs the cases of the gate itself: how it runs its parts, and its -Since.
 
 .DESCRIPTION
 Each case runs build.ps1 for real, in a PowerShell of its own, in a repository made for it: this checkout's build.ps1

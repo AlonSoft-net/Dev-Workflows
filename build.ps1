@@ -15,7 +15,7 @@ Runs the gate's parts and reports each one's time, each problem they find listed
 - Commands: the cases of the commands.
 - Watcher: the cases of the CI watcher.
 - Taker: the cases of the SDK taker.
-- Build: the cases of the gate's own -Since.
+- Build: the cases of the gate itself: how it runs its parts, and its -Since.
 
 The documents' check runs in the gate's own PowerShell, and each other part's cases in a PowerShell of their own beside
 it, a bounded number at once. A part whose cases would be the longest path runs them in shares, each in a PowerShell of
@@ -154,7 +154,7 @@ $caseParts = [ordered]@{
     Commands = 'The cases of the commands:', 'Commands.Tests.ps1'
     Watcher  = 'The cases of the CI watcher:', 'Watcher.Tests.ps1'
     Taker    = 'The cases of the SDK taker:', 'Taker.Tests.ps1'
-    Build    = 'The cases of the gate''s own -Since:', 'Build.Tests.ps1'
+    Build    = 'The cases of the gate itself:', 'Build.Tests.ps1'
 }
 
 # The cases of a part that run in a PowerShell of their own, so the parts' work balances: each share by the wildcard

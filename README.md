@@ -853,7 +853,7 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **Its gate,** `./build.ps1`, is both its fast and its full gate. It checks that every link and anchor the documents
   give resolves, that every Mermaid diagram they hold parses, and that `VERSION`, the changelog's newest entry and the
   module's manifest agree. It runs the cases of the module's functions, the actions, the commands, the CI watcher, the
-  SDK taker and its own `-Since`.
+  SDK taker and the gate itself.
 - **The gate aims to finish within two minutes,** with a budget of five under normal operating conditions, judged
   across representative runs rather than one slow run. Where it costs too much, its slowest checks are sped up first.
   It splits into a separate fast and full gate only once the cost that remains justifies keeping two, as
