@@ -1538,12 +1538,13 @@ $cases = [ordered]@{
             [System.IO.File]::WriteAllText($pretestProps, $pretestPropsText)
 
             # A folder that takes Icons only as a peer, which npm installs at the version its lock file gives, and which
-            # the command leaves as it is, so the check after installing fails it.
-            & $put $pretest 'peer/package.json' '{', '  "name": "consumer-peer",', '  "peerDependencies": {', "    `"@product/icons`": `"$(& $fileSpec $old 'product-icons-1.0.0.tgz')`"", '  }', '}'
-            & $installOf (Join-Path $pretest 'peer')
-            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
-            if ($failed -cne "After restoring, $(Join-Path $pretest 'peer' 'package-lock.json') resolves @product/icons 1.0.0, where sample-org/product 1.2.1 gives 1.2.0.") { "a folder taking one of the product's packages only as a peer was refused as: $failed" }
-            Remove-Item -LiteralPath (Join-Path $pretest 'peer') -Recurse -Force
+            # the command leaves as it is, so the check after installing fails it. The consumer holds that folder alone,
+            # as the restores of the consumer above are checked already.
+            $peer = Join-Path $directory 'peer'
+            & $put $peer 'package.json' '{', '  "name": "consumer-peer",', '  "peerDependencies": {', "    `"@product/icons`": `"$(& $fileSpec $old 'product-icons-1.0.0.tgz')`"", '  }', '}'
+            & $installOf $peer
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $peer }
+            if ($failed -cne "After restoring, $(Join-Path $peer 'package-lock.json') resolves @product/icons 1.0.0, where sample-org/product 1.2.1 gives 1.2.0.") { "a folder taking one of the product's packages only as a peer was refused as: $failed" }
 
             # A version the restore can't take: none the source holds, and one the source holds only a later one of,
             # which NuGet resolves in its place.
