@@ -1482,7 +1482,8 @@ function global:gh {
         # of candidate at CHECK_COMMIT keeping the record CHECK_RECORD and the packages in CHECK_PACKAGES, the release
         # before holding CHECK_BEFORE, and the tag's GitHub release holding CHECK_ATTACHED where it's set. The registries
         # hold each package CHECK_REGISTRY names, answer an error where it's 'unavailable', and can't be reached where it's
-        # 'unreachable'. Each wait before a registry is asked again is written to CHECK_WAITS rather than slept.
+        # 'unreachable'. Each wait before a registry is asked again is written to CHECK_WAITS rather than slept, and the
+        # clock, which starts at the start of 2026, moves by those waits alone.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
@@ -1528,7 +1529,9 @@ function global:Invoke-RestMethod {
     if ($Uri -ceq 'https://registry.npmjs.org/@sample%2Fweb' -and $held -ccontains '@sample/web 1.1.0') { return [pscustomobject]@{ versions = [pscustomobject]@{ '1.1.0' = @{} } } }
     throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
 }
-function global:Start-Sleep { param([int] $Seconds) Add-Content -LiteralPath $env:CHECK_WAITS -Value $Seconds }
+$global:CheckNow = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+function global:Start-Sleep { param([int] $Seconds) Add-Content -LiteralPath $env:CHECK_WAITS -Value $Seconds; $global:CheckNow = $global:CheckNow.AddSeconds($Seconds) }
+function global:Get-Date { $global:CheckNow }
 '@
         $names = 'CHECK_COMMIT', 'CHECK_RECORD', 'CHECK_PACKAGES', 'CHECK_BEFORE', 'CHECK_ATTACHED', 'CHECK_REGISTRY', 'CHECK_WAITS', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'RUNNER_TEMP'
         $saved = @{}
@@ -1589,7 +1592,7 @@ function global:Start-Sleep { param([int] $Seconds) Add-Content -LiteralPath $en
             # Each release the check refuses, with the line it fails on.
             # A registry that lacks a carried-forward package, or fails, is asked again after each retry delay first.
             $refusals = [ordered]@{}
-            $retried = '5, 10, 20, 40, 80, 160, 320'
+            $retried = '5, 10, 20, 40, 80, 160, 285'
             $env:CHECK_REGISTRY = '@sample/web 1.1.0'
             $refusals['a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward")
             if ((& $waited) -cne $retried) { 'the release check didn''t ask again for a carried-forward package its registry lacked' }

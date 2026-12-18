@@ -47,10 +47,11 @@ is cut, and reads *Unreleased* until then.
   hand beside it stay. Notes that name `dev-workflows:notes` anywhere but in one start marker followed by one end
   marker refuse the release. A release an earlier release's action left partway holds notes without the markers,
   which the next run keeps as notes written by hand.
-- A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, waits 30 seconds
-  for an answer to start, and 30 seconds at most at any pause within it. It asks again
-  after a network failure, a timeout, a server error or a rate limit, waiting longer each time, and longer still where
-  the registry's `Retry-After` asks. `actions/release-check` also asks again, for up to ten minutes, for a
+- A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, takes ten minutes
+  at most, its tries and waits together. Each try waits 30 seconds for an answer to start, and 30 seconds at most at
+  any pause within it. The lookup asks again after a network failure, a timeout, a server error or a rate limit,
+  waiting longer each time, and longer still where the registry's `Retry-After` asks, but never past the ten minutes:
+  a `Retry-After` that reaches past them fails the lookup at once. `actions/release-check` also asks again for a
   carried-forward package its registry doesn't list yet. A lookup that fails names the registry, the package and the
   version.
 - A registry that can't be reached fails `actions/publish-packages` and the release command with the registry's own
