@@ -864,6 +864,19 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher`, `Taker` and `Build`, each run
   alone with `-Part`. `ci.yml` runs them all on each trigger that runs it, through `checks.yml`. The nightly run
   runs them only where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
+- **The gate runs its parts side by side, inside the one run slot it takes.** The documents' check runs in the gate's
+  own PowerShell. Each other part runs its cases in a PowerShell of its own, started in the parts' order, with at
+  most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. A part whose cases would be
+  the longest path is divided into shares, each a PowerShell of its own: `build.ps1` names the cases of each share by
+  patterns of their names, and one more share runs the part's other cases. Then:
+  - each part's output is written whole, its shares in turn, once the part ends and every part before it is written,
+    so the output keeps the parts' order whichever part ends first;
+  - the gate lists the problems in the parts' order, gives each part's time from its first share's start to its last
+    one's end, and gives its own time after them;
+  - a part whose cases stop, or whose PowerShell ends without giving its result, fails the gate, naming the part, and
+    a share's pattern that names no case is a problem;
+  - `-Part`, `-Since` and the passes record work as they do with the parts run in turn. A part divided keeps its
+    reach, since its cases stay in its one file.
 - **The gate records each pass on the machine:** a run that covers every part, on a commit the working tree holds
   unchanged, adds the commit and its configuration to `.sandbox/gate/passes.txt` in the repository's main working
   tree. The configuration is the operating system and the PowerShell, git and Node.js versions.
