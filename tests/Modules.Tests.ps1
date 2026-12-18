@@ -1328,7 +1328,8 @@ $cases = [ordered]@{
 
         # Writes a consumer whose solution lists App, and Tool where it's given, with central package management or
         # without, a lock file or none, which it restores to in locked mode after writing it, and its own NuGet
-        # configuration restoring from a feed or none. It restores the solution.
+        # configuration restoring from a feed or none. It restores the solution where it keeps a lock file, which the
+        # restore writes; the command restores every other consumer before it reads what it resolves.
         $consumer = {
             param([string] $Folder, [string] $Source, [switch] $Locked, [string[]] $Props, [string[]] $App, [string[]] $Tool)
 
@@ -1338,7 +1339,7 @@ $cases = [ordered]@{
             & $put $Folder $(if ($Props[0] -ceq 'central') { 'Directory.Packages.props' } else { 'Directory.Build.props' }) (@('<Project>', '  <PropertyGroup>') + @($Props | Select-Object -Skip 1) + '</Project>')
             & $put $Folder 'src/App/App.csproj' ($head + $App + @('  </ItemGroup>', '</Project>'))
             if ($Tool) { & $put $Folder 'src/Tool/Tool.csproj' ($head + $Tool + @('  </ItemGroup>', '</Project>')) }
-            & $restoreOf (Join-Path $Folder 'Consumer.slnx')
+            if ($Locked) { & $restoreOf (Join-Path $Folder 'Consumer.slnx') }
         }
         $changesOf = { param([object[]] $Changes) @($Changes | ForEach-Object { "$(Split-Path -Leaf $_.File): $($_.Change)" }) -join '; ' }
         $lockedOf = { param([string] $Project) $graph = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $Project) 'packages.lock.json') -Raw | ConvertFrom-Json; @($graph.dependencies.PSObject.Properties | ForEach-Object { $_.Value.PSObject.Properties } | ForEach-Object { "$($_.Name)=$($_.Value.resolved)" } | Sort-Object -Unique) -join ', ' }
@@ -1389,11 +1390,9 @@ $cases = [ordered]@{
             & $consumer $central $published -Locked -Props 'central', '    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>', '    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>', '    <VersionPrefix>1.0.0</VersionPrefix>', '    <SampleVersion>1.0.0</SampleVersion>', '    <ToolVersion>1.0.0</ToolVersion>', '    <ToolMajor>$(ToolVersion.Split(''.'')[0])</ToolMajor>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageVersion Include="Product.Core" Version="$(SampleVersion)" />', '    <PackageVersion Include="Product.Maps" Version="$(VersionPrefix)" />', '    <PackageVersion Include="Product.Localization" Version="$(ToolVersion)" />', '    <PackageVersion Include="Product.Extras" Version="1.0.0" />', '  </ItemGroup>' -App '    <PackageReference Include="Product.Core" VersionOverride="$(SampleVersion)" />', '    <PackageReference Include="Product.Maps" />', '    <PackageReference Include="Product.Extras" />', '    <SampleNote Include="notes">', '      <SampleVersion>1.0.0</SampleVersion>', '    </SampleNote>'
             $sample = Join-Path $central 'samples' 'Sample' 'Sample.csproj'
             & $put $central 'samples/Sample/Sample.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>", '    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageReference Include="Product.Core" />', '  </ItemGroup>', '</Project>'
-            & $restoreOf $sample
             $imported = Join-Path $central 'samples' 'Imported' 'Imported.csproj'
             & $put $central 'samples/Imported/Directory.Build.props' '<Project>', '  <ItemGroup>', '    <PackageReference Include="Product.Core" />', '  </ItemGroup>', '</Project>'
             & $put $central 'samples/Imported/Imported.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>", '    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>', '  </PropertyGroup>', '</Project>'
-            & $restoreOf $imported
             $tools = '{', '  "version": 1,', '  "isRoot": true,', '  "tools": {', '    "product.core": {', '      "version": "1.0.0",', '      "commands": [ "product" ]', '    }', '  }', '}'
             & $put $central '.config/dotnet-tools.json' $tools
             $changes = & $changesOf @(Update-ProductRelease -Manifest $manifest -Path $central)
@@ -1480,7 +1479,6 @@ $cases = [ordered]@{
             & $put $pretest 'samples/nuget.config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', "    <add key=`"tools`" value=`"$toolsFeed`" />", '  </packageSources>', '  <packageSourceMapping>', '    <packageSource key="tools">', '      <package pattern="Sample.Tools" />', '    </packageSource>', '  </packageSourceMapping>', '</configuration>'
             $pretestSample = Join-Path $pretest 'samples' 'Sample' 'Sample.csproj'
             & $put $pretest 'samples/Sample/Sample.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>", '    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageReference Include="Product.Core" Version="1.0.0" />', '    <PackageReference Include="Sample.Tools" Version="1.0.0" />', '  </ItemGroup>', '</Project>'
-            & $restoreOf $pretestSample
             & $put $pretest 'web/package.json' '{', '  "name": "consumer-web",', '  "private": true,', '  "dependencies": {', "    `"@product/charts`": `"$(& $fileSpec $old 'product-charts-1.0.0.tgz')`"", '  },', '  "devDependencies": {', "    `"@product/icons`": `"$(& $fileSpec $old 'product-icons-1.0.0.tgz')`"", '  }', '}'
             & $installOf (Join-Path $pretest 'web')
             & $put $pretest 'lib/package.json' '{', '  "name": "consumer-lib",', '  "dependencies": {', '    "@product/charts": "1.0.0"', '  },', '  "devDependencies": {', '    "@product/charts": "1.0.0",', '    "@product/icons": "1.0.0"', '  },', '  "peerDependencies": {', '    "@product/icons": "^1.0.0"', '  }', '}'
@@ -1538,7 +1536,6 @@ $cases = [ordered]@{
                 & $restoreOf (Join-Path $elsewhere 'samples' $name "$name.csproj")
             }
             Remove-Item -LiteralPath (Join-Path $elsewhere 'samples' 'Locked' 'obj') -Recurse -Force
-            & $restoreOf (Join-Path $elsewhere 'Consumer.slnx')
             $loop = Join-Path $elsewhere 'loop'
             $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $loop -Target $elsewhere
 
@@ -1702,7 +1699,6 @@ $cases = [ordered]@{
             & $put $split 'tools/Directory.Packages.props' (& $centralOf '    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageVersion Include="Product.Localization" Version="1.0.0" />', '  </ItemGroup>', '</Project>')
             & $put $split 'src/App/App.csproj' (& $projectOf 'Product.Maps')
             & $put $split 'tools/Tool/Tool.csproj' (& $projectOf 'Product.Localization')
-            & $restoreOf (Join-Path $split 'Consumer.slnx')
             $changes = & $changesOf @(Update-ProductRelease -Manifest $manifest -Path $split)
             if ($changes -cne 'Directory.Packages.props: sets Product.Localization to 1.2.1; Directory.Packages.props: pins Product.Localization at 1.2.1; Directory.Packages.props: turns on transitive pinning') { "with two central files, the command made the changes: $changes" }
             $splitProps = Join-Path $split 'src' 'Directory.Packages.props'
