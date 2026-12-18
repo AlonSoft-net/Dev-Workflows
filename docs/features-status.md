@@ -42,3 +42,8 @@ beside the features, and the decisions open. The [README](../README.md) states e
   and holds each package to the release manifest's version rather than to the baseline's. The proposal is to name the
   full gate alone for Reproducible, Reasons and The set, and for Versions the release check's part: each package at the
   version the release manifest lists.
+- **Where a check takes a carried-forward package from:** the design's
+  [Building with individual versions](package-versions-design.md#building-with-individual-versions) has a check that
+  needs the complete set restore each carried-forward package from the GitHub release its version names. The asking
+  project's examples restore them from nuget.org, where their releases published them. The proposal is to let a check
+  take either, as published: the release check refuses a release whose carried-forward package its registry lacks.
