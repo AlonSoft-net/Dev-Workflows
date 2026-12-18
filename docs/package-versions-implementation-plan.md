@@ -23,17 +23,13 @@ the plan retires once the last one has.
    pre-release and promoting a stage. The decision is done: a package that both depends on one being published and
    leaves a stage is published for the first, as the design's order of reasons gives it. Each pack job decides its
    own packages. The pass is Dev-Workflows' comparison-pass action, to the interface the asking project confirmed.
-   Done. Open for the maintainer: which release the gate on `dev` compares against while the declared version is
-   already released. Until then, the pass compares with that release, names the packages changed since, and decides
-   nothing.
+   Done. Where the declared version is released already, the pass compares with that release, names the packages
+   changed since, and decides nothing, as the maintainer decided.
 5. **The baseline:** a command that finds the release before the product version on its line and reads its release
    manifest from its GitHub release, checked against the digests attached there. A baseline without one makes the
    release the first under the design. Done. The baseline is the highest release below the version that isn't an
-   alpha, since an alpha publishes no package; for a patch that's its line's previous release, since no other line's
-   release falls between. It departs from the design's "the release before this one on its line" for `main`'s first
-   release after a long-term patch: `1.3.0` after `1.2.1` on `release/1.2` compares against `1.2.1`, not `1.2.0`. A
-   consumer moving up from the baseline then never sees a package's version go down, and a package equal to `1.2.1`'s
-   is carried forward at `1.2.1`. Open for the maintainer: keep it and change the design's Terms, or follow the line.
+   alpha, which the maintainer made the design's: for a patch that's its line's previous release, and `main`'s first
+   release after a long-term patch compares against the patch.
 6. **The release pass:** the versions file, written as MSBuild for .NET and applied to each `package.json` for npm;
    the carried-forward packages' rebuilds dropped from the pack's folder; the release manifest, merged from every pack
    job's decisions and written beside the packages the release publishes, refusing a package two jobs decided and a
@@ -65,7 +61,21 @@ the plan retires once the last one has.
     manifest" in full, and the README the commands and the exception to the freeze. Done. The rules, the README and
     the actions' help call a release's version the product version, as the design does, where they called it the
     package version.
-11. **Pre-testing:** the project that asked chooses `individual` against the `1.0.0-rc.3` candidate, and its
+11. **The baseline's check:** the release manifest records its baseline, and the release command, before it signs,
+    promotes or pushes the tag, and the release check, before anything is published, hold it to the baseline the
+    product version has then, through one implementation. A publication run again uses the release manifest and the
+    packages first checked.
+12. **What a restore resolved:** `Test-PackageResolution` holds what each project and npm folder resolved to a release
+    manifest, from the upgrade command's own reading, which the upgrade command then calls.
+13. **Registry retries:** the shared registry lookup retries what may pass on its own, as
+    [Publication](package-versions-design.md#publication) sets out.
+14. **A GitHub release that exists:** `release-packages` checks every attachment before it changes anything, and
+    keeps the notes written outside its markers, under either package versioning.
+15. **The publishing destinations:** one configuration that the release command, the release check and the
+    publication workflow read, whose design is proposed to the maintainer before it's built.
+16. **Pre-testing:** the project that asked chooses `individual` against the `1.0.0-rc.3` candidate, and its
     consumers upgrade through the upgrade command. The setting stays off the project's `dev` until `1.0.0-rc.3` is
     released, since the automation reads `dev` with the newest release's reader, which refuses a property it doesn't
-    take.
+    take. The pre-test runs through isolated trial releases in a private trial repository, whose structure is approved
+    before it's created, and shows mixed package versions from producer to consumer, as
+    [the decision](../DECISIONS.md#request-16s-pre-test-shows-mixed-package-versions-from-producer-to-consumer) lists.

@@ -50,7 +50,7 @@ the assemblies' versions alone.
 | Product version | The version of a project's release: its declaration, its tag, its changelog entry, its candidate, and the release the request records name |
 | Package version | The version a package carries: the product version of the most recent release that changed it |
 | Release line | The releases that follow one another: `main`'s releases, or a long-term line's on `release/X.Y` |
-| Baseline | The release before this one on its line, whose release manifest this release compares against |
+| Baseline | The highest release below this one by Semantic Versioning's precedence that isn't an alpha, whose release manifest this release compares against |
 | Fingerprint | A digest of a package's content packed at a fixed comparison version, which decides whether the package changed |
 | Artifact digest | The SHA-256 of a package file as the full gate built it, which proves the file published is the file verified |
 | Release manifest | `release-manifest.json`, the complete package set of one product release, every package with its version |
@@ -224,6 +224,10 @@ included.
   "repository": "owner/product",
   "version": "1.0.0-preview.34",
   "commit": "<the tagged commit's SHA>",
+  "baseline": {
+    "version": "1.0.0-preview.33",
+    "manifest": "sha256:…"
+  },
   "packages": {
     "Product.Charts": "1.0.0-preview.34",
     "Product.Core": "1.0.0-preview.32",
@@ -245,6 +249,8 @@ included.
 - **`packages`** is what a consumer and a tool read: each package's version in this release.
 - **`fingerprints`** is what the next candidate compares against. It holds a fingerprint for every package, so the
   baseline is always one release manifest away.
+- **`baseline`** is the release this one was decided against: its product version, and the SHA-256 of its release
+  manifest, or `null` where that release holds none. `baseline` itself is `null` where no release is below this one.
 - **Artifact digests stay out of it.** They stay in the gate's record and beside each package on the GitHub release
   that published it.
 
@@ -263,7 +269,8 @@ The candidate's full gate builds in two passes:
 2. **The release pass** writes each package's version and floors to a versions file for the run, packs every package
    from it, and keeps those being published. It drops each carried-forward package's rebuild before anything restores
    from its folder, since the rebuild has the published package's id and version with other bytes. A check that needs
-   the complete set restores each carried-forward package as published, from the GitHub release its version names.
+   the complete set restores each carried-forward package as published, as
+   [Carried-forward packages](#carried-forward-packages) sets out.
 
 Dev-Workflows ships what reads the versions file into each ecosystem's build:
 
@@ -298,10 +305,27 @@ decisions, and the versions of its own and the earlier jobs' packages, which the
 decisions with the run, for the jobs after it and the step that gathers the packages, each leg of a matrix under a
 name of its own. For a project whose packages share the product version, it does nothing and says so.
 
-**Where the version the commit declares is released already, or is an alpha,** the action names the packages that
-changed since the release it compares against, and decides nothing. No release can take a released version again, and
-an alpha publishes no package, so decisions would serve no release. It reads no earlier job's decisions and keeps
-none.
+**Where the version the commit declares is released already, or is an alpha,** the action compares against that
+release, or for an alpha against its baseline, names the packages that changed since, still holds each package's two
+builds to each other, and decides nothing. No release can take a released version again, and an alpha publishes no
+package, so decisions would serve no release. It reads no earlier job's decisions and keeps none. The next candidate,
+of a product version not yet released, decides what's published.
+
+### Carried-forward packages
+
+A carried-forward package is taken as it was published, and never rebuilt:
+
+| Purpose | Source |
+| --- | --- |
+| Installation and integration tests | The GitHub release that published it, or the registry |
+| Its artifact digest | The GitHub release that published it |
+| Its availability | The registry |
+
+- **A check restores into a cache of its own,** so no copy an earlier restore left stands in for the package.
+- **It holds what the restore resolved to the release manifest** through `Test-PackageResolution`, as
+  [Consumers](#consumers) sets out.
+- **A rebuild of a carried-forward package never stands in for it,** since the rebuild has the published package's id
+  and version with other bytes.
 
 ### More than one pack job
 
@@ -322,18 +346,27 @@ A project can pack its packages in more than one job, such as one for each opera
 
 ## Verification
 
-The candidate's full gate and the release check hold the release to:
+The candidate's full gate shows the release correct, and the release check shows that what's released is exactly what
+passed:
 
-| Check | Holds when |
-| --- | --- |
-| Reproducible | Each package's two comparison builds fingerprint alike |
-| Versions | Each package published carries the product version, and each carried-forward package its baseline version |
-| Reasons | Each package published has one of the three reasons, and each carried-forward package has none |
-| Dependencies | Each dependency on the same project's package names its package version, exactly under a pre-release and as the release manifest's version for each package published from the stable release on, and no stable package depends on a pre-release |
-| Carried forward | Each carried-forward package is on every feed at its version, and its file, taken from the GitHub release its version names, matches the artifact digest that release recorded |
-| The set | The complete set installs and runs together at the release manifest's versions |
-| Release manifest | The release manifest names the tested set, and the gate's record names the release manifest |
-| Published | The packages published are exactly those the gate built and recorded, each by its artifact digest |
+| Check | Holds when | Full gate | Release check |
+| --- | --- | --- | --- |
+| Reproducible | Each package's two comparison builds fingerprint alike | Yes | No |
+| Reasons | Each package published has one of the three reasons, and each carried-forward package has none | Yes | No |
+| Versions derived | Each package published carries the product version, and each carried-forward package its baseline version | Yes | No |
+| Versions | Each package is at the version the release manifest lists | Yes | Yes |
+| Dependencies | Each dependency on the same project's package names its package version, exactly under a pre-release and as the release manifest's version for each package published from the stable release on, and no stable package depends on a pre-release | Yes | Through the files it holds to their digests |
+| The set | The complete set installs and runs together at the release manifest's versions | Yes | No |
+| Release manifest | The release manifest names the tested set, and the gate's record names the release manifest | Yes | Yes |
+| Carried forward | Each carried-forward package's file, taken from the GitHub release its version names, matches the artifact digest that release recorded | Yes | Yes |
+| On the registry | Each carried-forward package is on every destination it's published to, at its version | No | Yes |
+| Baseline | The baseline the release manifest records is still the product version's baseline, its release manifest by its digest | Records it | Yes |
+| Released files | The packages attached and published are exactly those the gate built and recorded, each by its artifact digest | Records them | Yes |
+
+**The baseline is checked twice, by one implementation:** by the release command before it signs, promotes or pushes
+the tag, and by the release check before anything is published. A baseline that changed since the candidate, as where
+a long-term patch is released during the pre-test, refuses the release until the candidate's full gate runs again,
+which compares afresh.
 
 **Trusted copies.** nuget.org repository-signs each package it accepts, so a package downloaded from it differs from
 the file the gate built. A carried-forward package is therefore checked against the file attached to the GitHub
@@ -344,9 +377,22 @@ holds the version.
 
 - **Only the packages published in this release are pushed,** in dependency order, to every feed.
 - **A publication that stops partway runs again** and pushes what the feeds lack, each once its artifact digest
-  matches. Carried-forward packages are never pushed.
+  matches. It uses the release manifest and the packages the first run checked and attached to the tag's GitHub
+  release, and never builds or decides again. Carried-forward packages are never pushed.
+- **A GitHub release that exists without its digests,** as one created by hand, is checked before anything changes
+  on it. An attachment with the name and the digest the release expects is kept. One with an expected name and
+  another digest, and any other attachment, refuse the release.
 - **The GitHub release's notes list the packages it published** and their versions, written by the release workflow
-  from the release manifest, beside the release manifest itself.
+  from the release manifest, beside the release manifest itself. The workflow writes them between markers of its own
+  and updates that part alone on each run, so notes written by hand outside it stay. Markers that are malformed or
+  ambiguous refuse the release.
+- **The destinations are set in one configuration,** which the release command, the release check and the
+  publication workflow read: nuget.org and the npm registry, unless the project configures others. Credentials stay
+  out of it.
+- **A registry lookup retries what may pass on its own:** a transient network failure, a server error or a rate
+  limit, a bounded number of times with increasing delays, honoring `Retry-After`. It retries a missing version only
+  where the version is expected, as for a carried-forward package, and fails at once on a permanent configuration or
+  authentication error. A version still missing fails, naming the registry, the package and the version.
 
 ## Kinds of release and their edges
 
@@ -357,6 +403,7 @@ holds the version.
 | A new package | Isn't in the baseline, so it's published at the product version |
 | A removed package | Is missing from the release manifest, and the release notes name it. Its deprecation stays the maintainer's step, as [Packages](packages.md#identity) sets out |
 | A long-term patch | Compares against its line's previous release, and publishes what changed at the patch's version |
+| A release after a long-term patch | Compares against the patch where it's the highest release below, as `1.3.0` on `main` against `1.2.1` on `release/1.2`, so a package unchanged since the patch keeps the patch's version |
 | A tip build | Publishes every package at the tip version, since a tip build promises nothing and the next replaces it. It serves development and early integration, and never stands in for a candidate's final pre-test, since a set of one version can pass where the candidate's mixed versions fail |
 | A single-package project | Follows the same rules with one entry, and needs no configuration |
 | A project without packages | Is released by its tag alone, as before |
@@ -440,12 +487,18 @@ project referencing a package directly doesn't move the version this one resolve
   of the workspace it belongs to, and any such lock file under the consumer's folder that names one of the product's
   packages, such as one it reaches through another, since those keep pins and lock files of their own. A name within a
   scope, such as `@other/charts`, is never taken for the unscoped package it ends in.
-- **After restoring,** it reads what each project resolves from the assets file its restore graph names, wherever the
-  consumer's build writes it, and what each npm folder resolves from its lock file. It fails where any of the
-  product's packages resolves to a version other than the release manifest's, and where a project has no assets file
-  where its restore graph names one. A project the restore writes no assets file for, such as one that keeps
-  `packages.config`, resolves no package through NuGet's restore.
+- **After restoring,** it holds what each project and npm folder resolved to the release manifest through
+  `Test-PackageResolution`.
 - **It leaves the build and the tests** to the consumer's gate, and the consumer's own documents to the consumer.
+
+**`Test-PackageResolution` checks what a restore resolved,** for NuGet and npm alike, and changes nothing. It reads
+what each project resolves from the assets file its restore graph names, wherever the consumer's build writes it, and
+what each npm folder resolves from its lock file, directly and through other packages. It fails where any of the
+product's packages resolves to a version other than the release manifest's, naming the project or folder, the version
+expected and the version resolved, and where a project has no assets file where its restore graph names one. A project
+the restore writes no assets file for, such as one that keeps `packages.config`, resolves no package through NuGet's
+restore. A consumer resolves only the product's packages it uses. A check of the complete set also fails where a
+package the release manifest lists is resolved by no project or folder it checks.
 
 **Pre-testing a candidate uses the same command against the candidate's actual release manifest and packages,** in the
 consumer's snapshot worktree, committing nothing, as

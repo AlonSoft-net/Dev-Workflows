@@ -27,7 +27,8 @@ A project whose packages change at different paces versions each on its own, by 
 default, `single`, gives every package the product version.
 
 - **A release publishes a package for one of three reasons,** each at the product version:
-  - it changed since the release before it, its baseline, or the baseline doesn't hold it;
+  - it changed since its baseline, the highest release below it that isn't an alpha, or the baseline doesn't hold
+    it;
   - it pins exactly a package the release publishes, while the release is a pre-release;
   - it's a pre-release of a stage the release leaves, as every `1.0.0-preview.N` package is when the release is
     `1.0.0-rc.1`.

@@ -6,6 +6,153 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Request 16's pre-test shows mixed package versions from producer to consumer
+
+*December 18, 2026, by the maintainer*
+
+- **Decided:** the asking project's pre-test of the `1.0.0-rc.3` candidate runs through isolated trial releases and
+  shows:
+  1. an initial release, which establishes the baseline;
+  2. a later release that changes only some of the packages;
+  3. propagation through exact dependency pins;
+  4. each unchanged package keeping its published version;
+  5. the right dependency versions in the packages published;
+  6. the complete mixed-version set installing and running;
+  7. consumers upgrading through `Update-ProductRelease`;
+  8. the right release notes, and only the packages needed published.
+
+  No artificial version reaches a public registry. The
+  [implementation plan](docs/package-versions-implementation-plan.md) holds the step.
+- **Why:** the first release under individual package versioning publishes every package, so a trial of that release
+  alone can't show that selective publication works.
+- **Turned down:** a pre-test of one release.
+
+## A private trial repository tests the release tooling end to end
+
+*December 18, 2026, by the maintainer*
+
+- **Decided:** a dedicated, reusable, private repository of the maintainer's organization tests the release tooling
+  end to end: candidates and their promotion, signed release tags, single and individual package versioning, a first
+  release and later ones, mixed package versions, dependency propagation, consumer upgrades, a publication interrupted
+  and run again, a GitHub release that exists already and its attachments, and a baseline that changes while a
+  candidate is checked. It publishes to isolated destinations with test credentials. It serves later changes to the
+  release tooling as well as request 16. Its structure, permissions, publishing destinations and cleanup are
+  presented for the maintainer's approval before it's created.
+- **Why:** a release can be shown to work only by releasing, and a trial must never publish an artificial version to
+  a public registry.
+- **Turned down:** trial releases in a project's own repository.
+
+## The publishing destinations have one configuration
+
+*December 18, 2026, by the maintainer*
+
+- **Decided:** where a project's packages are published is set in one authoritative configuration, which the release
+  command, the release check and the publication workflow all read. nuget.org and the npm registry are the defaults,
+  and a project can configure others. Each package's availability is checked on every destination it needs.
+  Credentials stay out of the configuration. A trial never publishes to a public registry by accident. Its design is
+  proposed to the maintainer before it's built.
+- **Why:** the release check asked nuget.org and the npm registry alone, so a release to any other destination, as a
+  trial's, failed it.
+- **Turned down:** a destination each step is given on its own, which can differ between them.
+
+## A GitHub release that exists is changed only where its files are known
+
+*December 18, 2026, by the maintainer*
+
+- **Decided:** under either package versioning, `release-packages` checks every attachment of a GitHub release that
+  exists without its digests before it changes anything:
+  - an attachment with the name and the digest the release expects is kept;
+  - one with an expected name and another digest is refused;
+  - any other attachment is refused.
+
+  The workflow writes its part of the notes between markers of its own, and updates that part alone on each run, so
+  notes written by hand outside them stay. Markers that are malformed or ambiguous are refused. Running it again is
+  safe after someone created or edited the release by hand.
+- **Why:** the workflow deleted every attachment of such a release, and under individual package versioning replaced
+  its notes, which loses whatever someone attached or wrote by hand.
+- **Turned down:** taking an attachment as the workflow's by its name alone, which can't tell the workflow's file from
+  another of the same name.
+
+## A registry lookup retries what may pass on its own
+
+*December 18, 2026, by the maintainer*
+
+- **Decided:** the shared registry lookup retries a transient network failure, a server error and a rate limit, a
+  bounded number of times with increasing delays, honoring `Retry-After`. It retries a missing version only where the
+  version is expected, as for a package the release carries forward, and fails at once on a permanent configuration or
+  authentication error. A version still missing after the retries fails with the registry, the package and the
+  version named, and a run can still be started again by hand. The tests replace the wait, so no test sleeps.
+- **Why:** nuget.org lists a package some minutes after it accepts it, and a registry's brief failure is no fault of
+  the release.
+- **Turned down:**
+  - leaving each to a run started again by hand;
+  - retrying a missing version everywhere, which would hold up every new package's publication by the whole retry.
+
+## A carried-forward package is installed from either source and checked against its GitHub release
+
+*December 18, 2026, by the maintainer*
+
+- **Decided:** a carried-forward package is taken from:
+
+  | Purpose | Source |
+  | --- | --- |
+  | Installation and integration tests | The GitHub release that published it, or the public registry |
+  | Its artifact digest | The GitHub release that published it |
+  | Its availability | The public registry |
+
+  A check restores into a cache of its own, and holds the versions resolved to the release manifest through one
+  shared command, `Test-PackageResolution`, which `Update-ProductRelease` uses too. A rebuild of a carried-forward
+  package never stands in for the package published. The
+  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+- **Why:** nuget.org repository-signs each package it accepts, which changes its bytes, so the artifact digest stays
+  tied to the GitHub release.
+- **Turned down:** the GitHub release as the only source to install from; each project checking what its restore
+  resolved its own way.
+
+## The full gate shows a release correct, and the release check that it's what passed
+
+*December 18, 2026, by the maintainer*
+
+- **Decided:** the candidate's full gate holds the release to every check of
+  [Verification](docs/package-versions-design.md#verification) but the registry's, and the release check holds it to
+  the checks of what's released: each package at the release manifest's version, the release manifest and every
+  carried-forward package by their digests, the dependencies through the verified files, the registry, and the
+  baseline. The release manifest records the baseline it was decided against, its version and its release manifest's
+  digest where it has one, or that there's none. The release command, before it signs, promotes or pushes the tag, and
+  the release check, before anything is published, hold it to the baseline the product version has then, through one
+  implementation. A baseline that changed refuses the release until the candidate's full gate runs again. A
+  publication run again uses the release manifest and the packages first checked.
+- **Why:** the release check can't make the comparison builds again, and a long-term patch released during the
+  pre-test would leave the candidate's decisions against a release that's no longer its baseline.
+- **Turned down:** the full gate and the release check each holding every row, which the release check can't.
+
+## The gate on `dev` compares a released product version with that release
+
+*December 18, 2026, by the maintainer*
+
+- **Supersedes:** [The comparison pass decides nothing for a released version or an
+  alpha](#the-comparison-pass-decides-nothing-for-a-released-version-or-an-alpha).
+- **Decided:** where the product version a commit declares is released already, as on `dev` between a release and the
+  change that declares the next version, the comparison pass compares against that release, names the packages that
+  changed since, still checks that every package builds reproducibly, and decides nothing. Where the version is an
+  alpha, it does the same against the alpha's baseline. It writes no decisions and no versions file, and reads no
+  earlier pack job's decisions. The next candidate, of a product version not yet released, decides what's published.
+  The [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+- **Why:** no release can take a released version again, and an alpha publishes no package, so decisions for either
+  would serve no release. The packages that changed since are what the next release publishes.
+- **Turned down:** comparing against the release below the declared version, and failing the pass.
+
+## A release's baseline is the highest release below it that isn't an alpha
+
+*December 18, 2026, by the maintainer*
+
+- **Decided:** a release compares against the highest release below its product version, by Semantic Versioning's
+  precedence, that isn't an alpha. Where `release/1.2` releases `1.2.1` before `main` releases `1.3.0`, `1.3.0`'s
+  baseline is `1.2.1`. The [package versions design](docs/package-versions-design.md#terms) states it.
+- **Why:** a consumer upgrading from the baseline then never receives an older version of a package that didn't
+  change. An alpha publishes no package, so it holds no release manifest to compare against.
+- **Turned down:** the release before it on its own line, which the design named.
+
 ## A release's version is the product version
 
 *December 18, 2026, by Dev-Workflows' session*
@@ -174,6 +321,9 @@ orchestrating session, on a third and a fourth*
 ## The comparison pass decides nothing for a released version or an alpha
 
 *December 17, 2026, by Dev-Workflows' session*
+
+*Superseded on December 18, 2026, by [The gate on `dev` compares a released product version with that
+release](#the-gate-on-dev-compares-a-released-product-version-with-that-release).*
 
 - **Decided:** where the product version a commit declares is released already, as on `dev` between a release and
   the change that declares the next version, the comparison pass reads that release's release manifest, names each

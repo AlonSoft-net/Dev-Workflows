@@ -47,21 +47,3 @@ beside the features, and the decisions open. The [README](../README.md) states e
     and sends the agent's leftovers and the defects it found back to it once it has reported.
 
   The asking project agrees with these wordings.
-- **Request 16's baseline after a long-term patch:** step 5 of the
-  [implementation plan](package-versions-implementation-plan.md) compares `main`'s first release after a long-term
-  patch with that patch, where the design names the release before it on its line. The proposal is to keep it and
-  change the design's Terms, so a consumer moving up never sees a package's version go down.
-- **The release the gate on `dev` compares against while the declared version is already released:** step 4 of the
-  implementation plan compares with that release, names the packages changed since and decides nothing. The proposal
-  is to keep it, since no release can take that version again, and the next version's candidate decides.
-- **Which check holds each row of request 16's verification:** the design's
-  [Verification](package-versions-design.md#verification) has the candidate's full gate and the release check hold the
-  release to every row. The release check can't remake the comparison builds the Reproducible and Reasons rows need,
-  and holds each package to the release manifest's version rather than to the baseline's. The proposal is to name the
-  full gate alone for Reproducible, Reasons and The set, and for Versions the release check's part: each package at the
-  version the release manifest lists.
-- **Where a check takes a carried-forward package from:** the design's
-  [Building with individual versions](package-versions-design.md#building-with-individual-versions) has a check that
-  needs the complete set restore each carried-forward package from the GitHub release its version names. The asking
-  project's examples restore them from nuget.org, where their releases published them. The proposal is to let a check
-  take either, as published: the release check refuses a release whose carried-forward package its registry lacks.
