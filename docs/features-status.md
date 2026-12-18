@@ -19,6 +19,10 @@ beside the features, and the decisions open. The [README](../README.md) states e
 - **A tip build in two jobs,** one that packs without a token and one that publishes, planned for `1.1.0`, as
   [the decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) sets out. Its design waits
   for the maintainer's approval.
+- **Standards for documentation and agent work,** the maintainer's
+  [proposal](proposals/documentation-and-agent-work/README.md), planned for `1.1.0`, as
+  [the decision](../DECISIONS.md#the-standards-for-documentation-and-agent-work-are-proposed-for-110) sets out. Its
+  parts are designed and approved once `1.1.0` opens.
 
 ## Work outstanding
 

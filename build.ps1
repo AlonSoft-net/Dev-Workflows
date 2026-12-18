@@ -146,8 +146,9 @@ $partTimes = [ordered]@{}
 $partClock = [System.Diagnostics.Stopwatch]::StartNew()
 
 if ($Part -contains 'Documents') {
-    # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone.
-    $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills'
+    # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone. A
+    # template's links are placeholders, which name nothing to check.
+    $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills' -Exclude '.git', '.sandbox', 'node_modules', 'templates'
 
     $diagramCheck = Test-DocumentDiagram -Root $root
 

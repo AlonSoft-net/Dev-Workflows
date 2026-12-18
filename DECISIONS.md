@@ -6,6 +6,20 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The standards for documentation and agent work are proposed for `1.1.0`
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** the maintainer's proposal of standards for documentation and agent work is taken up for `1.1.0`, not
+  `1.0.0-rc.3`. It's kept as the maintainer wrote it, with its templates and examples, in
+  [its folder](docs/proposals/documentation-and-agent-work/README.md). Its first part proposes the same records,
+  headings and update rules in every repository. Its second proposes which model does each job, the context each
+  receives, how an independent review runs, and the capacity a session may take beyond the default limits. Each part
+  is designed and approved once `1.1.0` opens, before any of it is built.
+- **Why:** `1.0.0-rc.3` carries the work already approved, and a rule a project may take up waits for a minor release
+  after `1.0.0`, as [the freeze](#dev-workflows-freezes-its-rules-at-100-rc1) sets out.
+- **Turned down:** taking any part of it into `1.0.0-rc.3`.
+
 ## The tooling requires PowerShell 7.6, the version its CI tests
 
 *December 19, 2026, by the maintainer*
