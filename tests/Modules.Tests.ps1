@@ -718,9 +718,10 @@ $cases = [ordered]@{
         $refused = { param([scriptblock] $Run) try { $null = & $Run; 'nothing' } catch { $_.Exception.Message } }
 
         try {
-            # The candidate 1.2.0 publishes Core, a hidden file on Windows, and Web, and carries Maps, Icons and Kit
-            # forward from 1.1.0, and Localization from 1.0.0, whose release names its file in lowercase. Kit's NuGet id
-            # names Icons' npm file too. 1.1.0's release holds a package 1.2.0 doesn't list.
+            # The candidate 1.2.0 publishes Core, a hidden file on Windows, and Web, and carries Maps, Icons and
+            # Sample-Icons forward from 1.1.0, and Localization from 1.0.0, whose release names its file in lowercase.
+            # Sample-Icons' NuGet id names Icons' npm file too, and Localization's names a file in its release that holds
+            # no package. 1.1.0's release holds a package 1.2.0 doesn't list.
             $candidate = Join-Path $directory 'candidate'
             $published = 'Sample.Core 1.2.0', '@sample/web 1.2.0', 'Sample.Maps 1.1.0', '@sample/icons 1.1.0', 'Sample-Icons 1.1.0', 'Sample.Localization 1.0.0'
             $core = New-TestNuGetPackage -Directory $candidate -Id 'Sample.Core' -Version '1.2.0'
@@ -734,6 +735,7 @@ $cases = [ordered]@{
             & $packNpm $older '@sample/icons' '1.1.0'
             $oldest = Join-Path $directory 'v1.0.0'
             Move-Item -LiteralPath (New-TestNuGetPackage -Directory $oldest -Id 'Sample.Localization' -Version '1.0.0') -Destination (Join-Path $oldest 'sample.localization.1.0.0.nupkg')
+            [System.IO.File]::WriteAllText((Join-Path $oldest 'sample.localization-1.0.0.tgz'), 'not a package')
             $global:FeedReleases['v1.1.0'] = & $releaseOf $older
             $global:FeedReleases['v1.0.0'] = & $releaseOf $oldest
             $feed = Join-Path $directory 'feed'
@@ -804,7 +806,7 @@ $cases = [ordered]@{
             $null = New-Item -ItemType Directory -Force -Path $unattached
             Copy-Item -LiteralPath (Join-Path $oldest 'SHA256SUMS') -Destination $unattached
             $global:FeedReleases['v1.0.0'] = $unattached
-            $expectations['a release whose digests name a file it doesn''t hold'] = @((& $feedOf), 'Downloading sample.localization.1.0.0.nupkg from the GitHub release v1.0.0 of sample-org/sample failed: no assets match the file pattern')
+            $expectations['a release whose digests name a file it doesn''t hold'] = @((& $feedOf), 'Downloading sample.localization-1.0.0.tgz from the GitHub release v1.0.0 of sample-org/sample failed: no assets match the file pattern')
             $global:FeedReleases['v1.0.0'] = $oldest
             # A built package gone once its inventory is read stops the copy, rather than leaving a feed without it, under
             # a caller that goes on after an error.

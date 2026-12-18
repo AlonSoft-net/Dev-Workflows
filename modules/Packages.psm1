@@ -796,8 +796,10 @@ function New-CandidateFeed {
         [Parameter(Mandatory)] [string] $Path
     )
 
-    # A cmdlet that fails stops the feed, rather than leaving it without the file the cmdlet was writing.
+    # A cmdlet that fails stops the feed, rather than leaving it without the file the cmdlet was writing. A failed gh
+    # call is reported in the command's own words, with gh's message.
     $ErrorActionPreference = 'Stop'
+    $PSNativeCommandUseErrorActionPreference = $false
     # .NET reads a relative path from the process's directory, so each folder is resolved from PowerShell's location.
     $Packages = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Packages)
     $Path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
@@ -879,16 +881,16 @@ function New-CandidateFeed {
             $null = New-Item -ItemType Directory -Force -Path $folder
             $downloaded = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             $download = {
-                param([string] $Pattern)
+                param([string] $Pattern, [string] $Into)
 
-                $output = gh release download $tag --repo $Repository --pattern $Pattern --dir $folder 2>&1
+                $output = gh release download $tag --repo $Repository --pattern $Pattern --dir $Into 2>&1
 
                 if ($LASTEXITCODE -ne 0) {
                     $text = ($output | ForEach-Object { "$_" }) -join "`n"
                     throw "Downloading $Pattern from the GitHub release $tag of $Repository failed: $text"
                 }
             }
-            & $download 'SHA256SUMS'
+            & $download 'SHA256SUMS' $folder
             $digests = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
 
             foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $folder 'SHA256SUMS'))) {
@@ -901,35 +903,48 @@ function New-CandidateFeed {
 
             foreach ($package in $group.Group) {
                 # NuGet names a package's file by its id and version, and npm by its name without the @ and with - for
-                # the /, then its version. A NuGet id can name another package's npm file, so the file kept is the one
-                # holding the package.
+                # the /, then its version. A NuGet id can name another package's npm file, or a file that holds no
+                # package, so the file kept is the one holding the package.
                 $npmName = $package.Id.TrimStart('@') -replace '/', '-'
                 $names = "$($package.Id).$($package.Version).nupkg", "$npmName-$($package.Version).tgz"
-                $files = @($digests.Keys | Where-Object { $names -contains $_ } | Sort-Object)
+                [string[]] $files = @($digests.Keys | Where-Object { $names -contains $_ })
+                [Array]::Sort($files, [StringComparer]::Ordinal)
                 $of = "$($package.Id) $($package.Version)"
 
                 if ($files.Count -eq 0) {
                     throw "The SHA256SUMS of the GitHub release $tag names no file of $of, which the candidate carries forward."
                 }
 
-                foreach ($name in $files | Where-Object { -not $downloaded.Contains($_) }) {
-                    & $download $name
+                # Each file is downloaded once, into a folder of its own, and read on its own.
+                $read = @(foreach ($name in $files) {
+                        $own = Join-Path $folder $name
 
-                    if ((Get-FileHash -LiteralPath (Join-Path $folder $name) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digests[$name]) {
-                        throw "$name, attached to the GitHub release $tag, doesn't match the digest its SHA256SUMS gives."
-                    }
+                        if (-not $downloaded.Contains($name)) {
+                            $null = New-Item -ItemType Directory -Force -Path $own
+                            & $download $name $own
 
-                    $null = $downloaded.Add($name)
-                }
+                            if ((Get-FileHash -LiteralPath (Join-Path $own $name) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digests[$name]) {
+                                throw "$name, attached to the GitHub release $tag, doesn't match the digest its SHA256SUMS gives."
+                            }
 
-                # A file is matched by its name, since a folder's path can be written in more than one form.
-                $inventory = @(Get-PackageInventory -Directory $folder | Where-Object { $files -contains (Split-Path -Leaf $_.Path) })
-                $held = @($inventory | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })
+                            $null = $downloaded.Add($name)
+                        }
+
+                        try {
+                            [pscustomobject]@{ Name = $name; Packages = @(Get-PackageInventory -Directory $own); Failure = '' }
+                        }
+                        catch {
+                            [pscustomobject]@{ Name = $name; Packages = @(); Failure = $_.Exception.Message }
+                        }
+                    })
+                $held = @($read | ForEach-Object Packages | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })
 
                 if ($held.Count -ne 1) {
-                    $holds = if ($inventory.Count -gt 0) { @($inventory | ForEach-Object { "$($_.Id) $($_.Version)" }) -join ' and ' } else { 'no package' }
+                    $holds = @($read | ForEach-Object Packages | ForEach-Object { "$($_.Id) $($_.Version)" })
+                    $holds = if ($holds.Count -gt 0) { $holds -join ' and ' } else { 'no package' }
                     $verb = if ($files.Count -eq 1) { 'holds' } else { 'hold' }
-                    throw "$($files -join ' and '), attached to the GitHub release $tag, $verb $holds, not $of."
+                    $failures = @($read | Where-Object Failure | ForEach-Object { " Reading $($_.Name) failed: $($_.Failure)" })
+                    throw "$($files -join ' and '), attached to the GitHub release $tag, $verb $holds, not $of.$($failures -join '')"
                 }
 
                 $taken.Add([pscustomobject]@{ Id = $package.Id; Version = $package.Version; Release = $tag; File = $held[0].Path })
