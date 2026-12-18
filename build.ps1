@@ -172,7 +172,7 @@ $partShares = @{
 }
 
 # The most PowerShells that run a part's cases at once, inside the one run slot the gate takes.
-$partsAtOnce = 3
+$partsAtOnce = 6
 
 $invariant = [System.Globalization.CultureInfo]::InvariantCulture
 $gateClock = [System.Diagnostics.Stopwatch]::StartNew()
