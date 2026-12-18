@@ -848,6 +848,193 @@ $cases = [ordered]@{
         }
     }
 
+    'the release pass packs each package at the version its pack job decided, pins a pre-release''s project references exactly, drops the rebuilds of what it carries forward, and merges every job''s decisions into a release manifest the packages are held to' = {
+        $directory = Join-Path $scratch 'release-pass'
+        $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
+        $put = { param([string] $Path, [string[]] $Line) $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path); [System.IO.File]::WriteAllText($Path, ($Line -join "`n") + "`n") }
+        # Lists are compared in ordinal order, which no culture changes.
+        $ordered = { param([string[]] $Item) [Array]::Sort($Item, [StringComparer]::Ordinal); $Item -join ', ' }
+        $fingerprintOf = { param([string] $Id) "sha256:$([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Id))).ToLowerInvariant())" }
+        # A pack job's decisions and versions in a folder, each package given as its ecosystem, its id, its version and
+        # whether the release publishes it or carries it forward.
+        $decide = {
+            param([string] $Folder, [string] $Version, [string] $Baseline, [string[]] $Package, [int] $Algorithm = 1)
+
+            $packages = @(foreach ($item in $Package) {
+                    $ecosystem, $id, $packageVersion, $state = $item -split ' '
+                    [ordered]@{ ecosystem = $ecosystem; id = $id; version = $packageVersion; reason = $(if ($state -ceq 'published') { 'changed' }); published = $state -ceq 'published'; fingerprint = (& $fingerprintOf $id) }
+                })
+            $versions = [ordered]@{}
+            foreach ($item in $packages) { $versions[$item.id] = $item.version }
+            & $put (Join-Path $Folder 'package-decisions.json') (ConvertTo-Json -Depth 5 -InputObject ([ordered]@{ version = $Version; baseline = $(if ($Baseline) { $Baseline }); algorithm = $Algorithm; packages = $packages }))
+            & $put (Join-Path $Folder 'package-versions.json') (ConvertTo-Json -Depth 5 -InputObject ([ordered]@{ packages = $versions; fingerprints = [ordered]@{ algorithm = $Algorithm; packages = [ordered]@{} } }))
+        }
+        # Writes a NuGet package holding its nuspec alone, depending on each package given as its id and its range.
+        $nupkg = {
+            param([string] $Folder, [string] $Id, [string] $Version, [string[]] $Dependency = @())
+
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+            $group = if ($Dependency) { '<dependencies><group>' + (($Dependency | ForEach-Object { $name, $range = $_ -split ' ', 2; "<dependency id=`"$name`" version=`"$range`" />" }) -join '') + '</group></dependencies>' } else { '' }
+            $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $Folder "$Id.$Version.nupkg"), 'Create')
+
+            try {
+                $writer = [System.IO.StreamWriter]::new($archive.CreateEntry("$Id.nuspec").Open())
+                $writer.Write('<?xml version="1.0" encoding="utf-8"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>' + $Id + '</id><version>' + $Version + '</version>' + $group + '</metadata></package>')
+                $writer.Dispose()
+            }
+            finally {
+                $archive.Dispose()
+            }
+        }
+        # Writes an npm package holding its package.json alone, depending on each package given as its name and its spec.
+        $tgz = {
+            param([string] $Folder, [string] $Id, [string] $Version, [string[]] $Dependency = @())
+
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+            $dependencies = [ordered]@{}
+            foreach ($item in $Dependency) { $name, $spec = $item -split ' ', 2; $dependencies[$name] = $spec }
+            $tar = [System.Formats.Tar.TarWriter]::new([System.IO.Compression.GZipStream]::new([System.IO.File]::Create((Join-Path $Folder "$($Id.TrimStart('@') -replace '/', '-')-$Version.tgz")), [System.IO.Compression.CompressionMode]::Compress))
+
+            try {
+                $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, 'package/package.json')
+                $entry.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress -InputObject ([ordered]@{ name = $Id; version = $Version; dependencies = $dependencies }))))
+                $tar.WriteEntry($entry)
+            }
+            finally {
+                $tar.Dispose()
+            }
+        }
+        $refused = { param([scriptblock] $Run) try { $null = & $Run; 'nothing' } catch { $_.Exception.Message } }
+        $packOf = {
+            param([string] $Target, [string] $Into, [string] $Argument)
+
+            $output = dotnet pack $Target -c Release -o $Into -nodeReuse:false $Argument 2>&1
+            [pscustomobject]@{ Code = $LASTEXITCODE; Output = (@($output | ForEach-Object { "$_" }) -join "`n") }
+        }
+        $heldIn = { param([string] $Folder) & $ordered @(Get-PackageInventory -Directory $Folder | ForEach-Object { "$($_.Id) $($_.Version) $(@($_.Ranges | ForEach-Object { "$($_.Id) $($_.Range)" }) -join ' ')".Trim() }) }
+
+        # A pre-release's product, whose Directory.Build.targets names each package but Plain, which packs by its
+        # assembly's name, and Unlisted, by its project's. Charts references Core. The pack job publishes Charts and
+        # carries Core and Plain forward.
+        $product = Join-Path $directory 'product'
+        & $put (Join-Path $product 'nuget.config') '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', '  </packageSources>', '</configuration>'
+        & $put (Join-Path $product 'Directory.Build.props') '<Project>', '  <PropertyGroup>', '    <VersionPrefix>1.0.0</VersionPrefix>', '    <VersionSuffix>preview.34</VersionSuffix>', '  </PropertyGroup>', '</Project>'
+        & $put (Join-Path $product 'Directory.Build.targets') '<Project>', "  <PropertyGroup Condition=`"'`$(MSBuildProjectName)' != 'Plain' and '`$(MSBuildProjectName)' != 'Unlisted'`">", '    <PackageId>Product.$(MSBuildProjectName)</PackageId>', '  </PropertyGroup>', '</Project>'
+        foreach ($pair in @('Core', ''), @('Plain', '    <AssemblyName>Product.Plain</AssemblyName>'), @('Unlisted', '')) { & $put (Join-Path $product $pair[0] "$($pair[0]).csproj") (@('<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>") + @($pair[1] | Where-Object { $_ }) + @('  </PropertyGroup>', '</Project>')) }
+        & $put (Join-Path $product 'Charts' 'Charts.csproj') '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>", '  </PropertyGroup>', '  <ItemGroup>', '    <ProjectReference Include="../Core/Core.csproj" />', '  </ItemGroup>', '</Project>'
+        # Late sets its id again in a target after the release pass read it, and Grid its version.
+        foreach ($pair in @('Late', '<PackageId>Product.Later</PackageId>'), @('Grid', '<PackageVersion>9.9.9</PackageVersion>')) {
+            & $put (Join-Path $product $pair[0] "$($pair[0]).csproj") '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>", '  </PropertyGroup>', '  <Target Name="SetLate" BeforeTargets="DevWorkflowsCheckPackageVersion">', '    <PropertyGroup>', "      $($pair[1])", '    </PropertyGroup>', '  </Target>', '</Project>'
+        }
+        & $put (Join-Path $product 'Product.slnx') '<Solution>', '  <Project Path="Core/Core.csproj" />', '  <Project Path="Charts/Charts.csproj" />', '  <Project Path="Plain/Plain.csproj" />', '</Solution>'
+        & $put (Join-Path $product 'Refused.slnx') '<Solution>', '  <Project Path="Unlisted/Unlisted.csproj" />', '  <Project Path="Late/Late.csproj" />', '  <Project Path="Grid/Grid.csproj" />', '</Solution>'
+        $job = Join-Path $directory 'decisions' 'package-decisions-pack'
+        & $decide $job '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Core 1.0.0-preview.32 carried', 'NuGet Product.Charts 1.0.0-preview.34 published', 'NuGet Product.Plain 1.0.0-preview.30 carried', 'NuGet Product.Late 1.0.0-preview.34 published', 'NuGet Product.Grid 1.0.0-preview.34 published'
+        $argument = Write-PackageVersionFile -Decisions (Join-Path $job 'package-decisions.json') -Versions (Join-Path $job 'package-versions.json') -Path (Join-Path $directory 'pass' 'package-versions.targets')
+        if ($argument -cne "-p:CustomAfterDirectoryBuildTargets=$(Join-Path $directory 'pass' 'package-versions.targets')") { "the versions file is read through the argument $argument" }
+        $packed = Join-Path $directory 'gathered' 'pack'
+        $result = & $packOf (Join-Path $product 'Product.slnx') $packed $argument
+        if ($result.Code -ne 0) { "the release pass's pack failed: $($result.Output)" }
+        $held = & $heldIn $packed
+        if ($held -cne 'Product.Charts 1.0.0-preview.34 Product.Core [1.0.0-preview.32], Product.Core 1.0.0-preview.32, Product.Plain 1.0.0-preview.30') { "the release pass packed $held" }
+        $result = & $packOf (Join-Path $product 'Refused.slnx') (Join-Path $directory 'refused-pack') $argument
+        foreach ($text in "Unlisted isn't among the packages its pack job's comparison pass decided, so the release pass has no version to pack it at.", 'Late packs as Product.Later, an id set after the release pass read it as Product.Late.', 'Product.Grid packs at 9.9.9, a version set after the release pass gave it 1.0.0-preview.34.') {
+            if ($result.Code -eq 0 -or -not $result.Output.Contains($text)) { "a pack the release pass can't version didn't fail with: $text" }
+        }
+
+        # The rebuilds of what the job carries forward are dropped, a symbol package with its package.
+        [System.IO.File]::WriteAllText((Join-Path $packed 'Product.Core.1.0.0-preview.32.snupkg'), 'symbols')
+        $removed = & $ordered @(Remove-CarriedForwardPackage -Decisions (Join-Path $job 'package-decisions.json') -Directory $packed | ForEach-Object { "$($_.Id) $($_.Version)" })
+        if ($removed -cne 'Product.Core 1.0.0-preview.32, Product.Plain 1.0.0-preview.30') { "the release pass dropped $removed" }
+        $left = & $ordered @(Get-ChildItem -LiteralPath $packed -File | ForEach-Object Name)
+        if ($left -cne 'Product.Charts.1.0.0-preview.34.nupkg') { "the pack's folder holds $left once the rebuilds are dropped" }
+
+        # Each package.json naming one of the release's packages takes its version and its dependencies' versions: exact
+        # under a pre-release, and with ^ from the stable release on. Another package.json, and installed packages,
+        # aren't changed.
+        $npm = Join-Path $directory 'npm'
+        & $put (Join-Path $npm 'web' 'package.json') '{', '  "name": "@product/web",', '  "version": "0.0.0-fingerprint",', '  "dependencies": {', '    "@product/icons": "0.0.0-fingerprint",', '    "left-pad": "^1.3.0"', '  },', '  "peerDependencies": {', '    "@product/core": "*"', '  },', '  "devDependencies": {', '    "@product/icons": "*"', '  }', '}'
+        & $put (Join-Path $npm 'icons' 'package.json') '{', '  "name": "@product/icons"', '}'
+        $examples = @('{', '  "name": "examples",', '  "dependencies": {', '    "@product/web": "file:../web"', '  }', '}')
+        & $put (Join-Path $npm 'examples' 'package.json') $examples
+        & $put (Join-Path $npm 'web' 'node_modules' '@product' 'icons' 'package.json') '{ "name": "@product/icons", "version": "1.0.0" }'
+        $npmJob = Join-Path $directory 'npm-job'
+        $setOf = { param([string] $Version, [string[]] $Package) & $decide $npmJob $Version '1.0.0' $Package; @(Set-PackageJsonVersion -Decisions (Join-Path $npmJob 'package-decisions.json') -Versions (Join-Path $npmJob 'package-versions.json') -Path $npm | ForEach-Object { "$([System.IO.Path]::GetRelativePath($npm, $_.File) -replace '\\', '/'): $($_.Change)" }) -join '; ' }
+        $changes = & $setOf '1.1.0-preview.2' 'npm @product/web 1.1.0-preview.2 published', 'npm @product/icons 1.1.0-preview.1 carried', 'npm @product/core 1.0.0 carried'
+        if ($changes -cne 'icons/package.json: sets its version to 1.1.0-preview.1; web/package.json: sets its version to 1.1.0-preview.2; web/package.json: sets @product/icons in dependencies to 1.1.0-preview.1; web/package.json: sets @product/core in peerDependencies to 1.0.0') { "under a pre-release, the package.json files took the changes: $changes" }
+        $web = [System.IO.File]::ReadAllText((Join-Path $npm 'web' 'package.json'))
+        if ($web -cne (@('{', '  "name": "@product/web",', '  "version": "1.1.0-preview.2",', '  "dependencies": {', '    "@product/icons": "1.1.0-preview.1",', '    "left-pad": "^1.3.0"', '  },', '  "peerDependencies": {', '    "@product/core": "1.0.0"', '  },', '  "devDependencies": {', '    "@product/icons": "*"', '  }', '}') -join "`n") + "`n") { "under a pre-release, web's package.json reads:`n$web" }
+        $icons = [System.IO.File]::ReadAllText((Join-Path $npm 'icons' 'package.json'))
+        if ($icons -cne (@('{', '  "name": "@product/icons",', '  "version": "1.1.0-preview.1"', '}') -join "`n") + "`n") { "icons' package.json, which named no version, reads:`n$icons" }
+        $changes = & $setOf '1.1.0' 'npm @product/web 1.1.0 published', 'npm @product/icons 1.1.0 published', 'npm @product/core 1.0.0 carried'
+        if ($changes -cne 'icons/package.json: sets its version to 1.1.0; web/package.json: sets its version to 1.1.0; web/package.json: sets @product/icons in dependencies to ^1.1.0; web/package.json: sets @product/core in peerDependencies to ^1.0.0') { "under a release, the package.json files took the changes: $changes" }
+        if ([System.IO.File]::ReadAllText((Join-Path $npm 'examples' 'package.json')) -cne (($examples -join "`n") + "`n") -or [System.IO.File]::ReadAllText((Join-Path $npm 'web' 'node_modules' '@product' 'icons' 'package.json')) -cnotmatch '"1\.0\.0"') { 'the release pass changed a package.json that names none of its packages, or an installed one' }
+
+        # A second job publishes web on npm, which pins icons, carried forward, exactly. The release manifest merges both
+        # jobs' decisions beside the packages.
+        $webJob = Join-Path $directory 'decisions' 'package-decisions-web'
+        & $decide $webJob '1.0.0-preview.34' '1.0.0-preview.33' 'npm @product/web 1.0.0-preview.34 published', 'npm @product/icons 1.0.0-preview.20 carried'
+        & $tgz (Join-Path $directory 'gathered' 'web') '@product/web' '1.0.0-preview.34' '@product/icons 1.0.0-preview.20', 'left-pad ^1.3.0'
+        Remove-Item -LiteralPath (Join-Path $packed 'Product.Charts.1.0.0-preview.34.nupkg')
+        & $nupkg $packed 'Product.Charts' '1.0.0-preview.34' 'Product.Core [1.0.0-preview.32]', 'Other.Library 2.0.0'
+        & $nupkg $packed 'Product.Late' '1.0.0-preview.34'
+        & $nupkg $packed 'Product.Grid' '1.0.0-preview.34'
+        $gathered = Join-Path $directory 'gathered'
+        $commit = '0123456789abcdef0123456789abcdef01234567'
+        $manifestOf = { param([string] $Decisions = (Join-Path $directory 'decisions'), [string] $Packages = $gathered) & $refused { New-ReleaseManifest -Repository product-org/product -Commit $commit -Decisions $Decisions -Packages $Packages } }
+        $written = New-ReleaseManifest -Repository product-org/product -Commit $commit -Decisions (Join-Path $directory 'decisions') -Packages $gathered
+        if ($written -cne (Join-Path $gathered 'release-manifest.json')) { "the release manifest was written to $written" }
+        $text = [System.IO.File]::ReadAllText((Join-Path $gathered 'release-manifest.json'))
+        $manifest = $text | ConvertFrom-Json
+        $listed = @($manifest.packages.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', '
+        if ($listed -cne '@product/icons=1.0.0-preview.20, @product/web=1.0.0-preview.34, Product.Charts=1.0.0-preview.34, Product.Core=1.0.0-preview.32, Product.Grid=1.0.0-preview.34, Product.Late=1.0.0-preview.34, Product.Plain=1.0.0-preview.30') { "the release manifest lists $listed" }
+        if ("$($manifest.manifest) $($manifest.repository) $($manifest.version) $($manifest.commit) $($manifest.fingerprints.algorithm)" -cne "1 product-org/product 1.0.0-preview.34 $commit 1") { "the release manifest reads $text" }
+        if ($manifest.fingerprints.packages.'Product.Core' -cne (& $fingerprintOf 'Product.Core') -or $text.Contains("`r") -or -not $text.EndsWith("}`n")) { "the release manifest's fingerprints or its line endings read $text" }
+        $again = & $manifestOf
+        if ($again -cne "$gathered holds a release-manifest.json already.") { "a second release manifest was refused as: $again" }
+        Remove-Item -LiteralPath (Join-Path $gathered 'release-manifest.json')
+
+        # Each release manifest below is refused, and none is written.
+        $expectations = [ordered]@{}
+        $empty = Join-Path $directory 'no-decisions'
+        $null = New-Item -ItemType Directory -Force -Path $empty
+        $expectations['no pack job''s decisions'] = @((& $manifestOf $empty), "$empty holds no package-decisions.json of a pack job.")
+        $split = Join-Path $directory 'split'
+        & $decide (Join-Path $split 'a') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Core 1.0.0-preview.34 published'
+        & $decide (Join-Path $split 'b') '1.0.0-preview.35' '1.0.0-preview.33' 'NuGet Product.Maps 1.0.0-preview.35 published'
+        $expectations['jobs of two versions'] = @((& $manifestOf $split), "The pack jobs' decisions in $(Join-Path $split 'a' 'package-decisions.json') and $(Join-Path $split 'b' 'package-decisions.json') give the version '1.0.0-preview.34' and '1.0.0-preview.35'.")
+        & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Maps 1.0.0-preview.34 published' -Algorithm 2
+        $expectations['jobs of two fingerprint algorithms'] = @((& $manifestOf $split), "The pack jobs' decisions in $(Join-Path $split 'a' 'package-decisions.json') and $(Join-Path $split 'b' 'package-decisions.json') give the algorithm '1' and '2'.")
+        & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet product.core 1.0.0-preview.34 published'
+        $expectations['a package two jobs decided'] = @((& $manifestOf $split), "The pack jobs' decisions can't stand together: more than one pack job decided the NuGet package Product.Core.")
+        $idle = Join-Path $directory 'idle'
+        & $decide $idle '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Core 1.0.0-preview.32 carried'
+        $expectations['a release that publishes nothing'] = @((& $manifestOf $idle), "The pack jobs' decisions can't stand together: 1.0.0-preview.34 publishes no package and promotes no stage, so its release would carry nothing a consumer can install.")
+        # The gathered packages: a carried-forward rebuild left, a package no job decided, one at another version, one in
+        # two files, a pre-release's floor where it pins exactly, and a published package missing.
+        $wrong = Join-Path $directory 'wrong-packages'
+        & $nupkg $wrong 'Product.Core' '1.0.0-preview.32'
+        & $nupkg $wrong 'Product.Extra' '1.0.0-preview.34'
+        & $nupkg $wrong 'Product.Late' '1.0.0-preview.33'
+        & $nupkg $wrong 'Product.Charts' '1.0.0-preview.34' 'Product.Core 1.0.0-preview.32'
+        & $tgz $wrong '@product/web' '1.0.0-preview.34' '@product/icons ^1.0.0-preview.20'
+        & $tgz (Join-Path $wrong 'again') '@product/web' '1.0.0-preview.34' '@product/icons 1.0.0-preview.20'
+        $expectations['packages the release doesn''t publish as decided'] = @((& $manifestOf -Packages $wrong), "$wrong holds @product/web in 2 files; @product/web 1.0.0-preview.34 depends on @product/icons at '^1.0.0-preview.20', where the release gives it as '1.0.0-preview.20'; Product.Charts 1.0.0-preview.34 depends on Product.Core at '1.0.0-preview.32', where the release gives it as '[1.0.0-preview.32]'; holds Product.Core 1.0.0-preview.32, which the release carries forward from its own release; holds Product.Extra 1.0.0-preview.34, which no pack job decided; holds Product.Late 1.0.0-preview.33, where its pack job decided 1.0.0-preview.34; lacks Product.Grid 1.0.0-preview.34, which the release publishes.")
+        if (Test-Path -LiteralPath (Join-Path $wrong 'release-manifest.json')) { 'a refused release manifest was written' }
+        # From the stable release on, a dependency is a floor, and a stable package can't depend on a pre-release.
+        $stable = Join-Path $directory 'stable'
+        & $decide (Join-Path $stable 'decisions') '1.2.0' '1.1.0' 'NuGet Product.Core 1.1.0 carried', 'NuGet Product.Maps 1.1.0-preview.3 carried', 'NuGet Product.Charts 1.2.0 published', 'NuGet Product.Grid 1.2.0 published', 'npm @product/web 1.2.0 published', 'npm @product/icons 1.1.0 carried'
+        & $nupkg (Join-Path $stable 'packages') 'Product.Charts' '1.2.0' 'Product.Core 1.1.0'
+        & $nupkg (Join-Path $stable 'packages') 'Product.Grid' '1.2.0' 'Product.Core [1.1.0, )', 'Product.Maps 1.1.0-preview.3'
+        & $tgz (Join-Path $stable 'packages') '@product/web' '1.2.0' '@product/icons 1.1.0'
+        $expectations['a release''s floors'] = @((& $manifestOf (Join-Path $stable 'decisions') (Join-Path $stable 'packages')), "$(Join-Path $stable 'packages') @product/web 1.2.0 depends on @product/icons at '1.1.0', where the release gives it as '^1.1.0'; Product.Grid 1.2.0, a stable package, depends on the pre-release Product.Maps 1.1.0-preview.3.")
+
+        foreach ($name in $expectations.Keys) {
+            $found, $expected = $expectations[$name]
+            if ($found -cne $expected) { "$name was refused as: $found" }
+        }
+    }
+
     'the upgrade command moves a consumer''s references to the product''s packages to a release manifest''s versions, pins what it reaches through another, and restores to them' = {
         $directory = Join-Path $scratch 'upgrade'
         $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"

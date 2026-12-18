@@ -267,8 +267,10 @@ The candidate's full gate builds in two passes:
 
 Dev-Workflows ships what reads the versions file into each ecosystem's build:
 
-- for .NET, a targets file a project imports, which sets each project's `PackageVersion`, so a project reference packs
-  as a dependency at its package version and, under a pre-release, at it exactly;
+- for .NET, a targets file MSBuild reads after each project's `Directory.Build.targets`, through an argument the job
+  gives its pack, so no project imports it. It sets each project's `Version` and `PackageVersion`, so a project
+  reference packs as a dependency at its package version and, under a pre-release, at it exactly. It fails the pack of
+  a project it gives no version, and of one whose id or version is set again after it;
 - for npm, a step that writes each `package.json`'s version and its dependencies on the same project's packages
   before `npm pack`.
 
@@ -310,8 +312,10 @@ A project can pack its packages in more than one job, such as one for each opera
   manifest.
 - **A job reads the decisions of each earlier job,** so a package that pins an earlier job's package exactly is
   published where that package is, and its dependencies name their versions.
-- **The step that gathers the packages merges every job's decisions into one release manifest,** and refuses a package
-  that two jobs decided.
+- **The step that gathers the packages merges every job's decisions into one release manifest,** through
+  Dev-Workflows' release manifest action, and writes it beside the packages. The jobs' decisions agree on the version,
+  the baseline and the fingerprint algorithm. The step refuses a package that two jobs decided, and holds the packages
+  to the decisions, as [Verification](#verification) sets out.
 - **A job whose packages are never published,** such as one that packs them only to check them, packs at a version of
   its own choosing and takes no part in the decision.
 

@@ -1607,4 +1607,5 @@ function Update-ProductRelease {
     }
 }
 
-Export-ModuleMember -Function Update-ProductRelease
+Export-ModuleMember -Function Update-ProductRelease, Find-ConsumerFile, Read-ConsumerFile, Write-ConsumerFile, Find-JsonMember,
+    Set-JsonMember

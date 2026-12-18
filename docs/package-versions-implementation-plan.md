@@ -38,7 +38,10 @@ the plan retires once the last one has.
    the carried-forward packages' rebuilds dropped from the pack's folder; the release manifest, merged from every pack
    job's decisions and written beside the packages the release publishes, refusing a package two jobs decided and a
    candidate that publishes nothing and promotes no stage; and the check that the packages kept are exactly those
-   published, each at its version with the dependencies its plan gives it.
+   published, each at its version with the dependencies its plan gives it. Done. A pack job's script runs the pass
+   around its own pack through the module the comparison pass names, and the step that gathers the packages runs an
+   action of its own, since that job runs no comparison pass. Each job's decisions name the fingerprint algorithm,
+   which the release manifest takes from them.
 7. **The release actions:** under `individual`, the release check holds the release manifest to the record, the tag's
    version and the carried-forward packages' digests on their own releases, and release-packages lists the packages
    published in the release's notes. The README states the setting and lists the comparison pass among its actions,

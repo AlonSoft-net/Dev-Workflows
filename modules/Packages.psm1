@@ -6,8 +6,8 @@ Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Releases.psm1')
 
-# The packages in a directory, in its subfolders and hidden ones included, each with its ecosystem, id, version and the
-# ids it depends on, read from the package itself.
+# The packages in a directory, in its subfolders and hidden ones included, each with its ecosystem, id, version, the
+# ids it depends on and the range each of its dependencies gives, read from the package itself.
 function Get-PackageInventory {
     param([Parameter(Mandatory)] [string] $Directory)
 
@@ -27,8 +27,17 @@ function Get-PackageInventory {
                 }
 
                 $metadata = $nuspec.package.metadata
-                $dependencies = @($nuspec.SelectNodes("//*[local-name()='dependency']") | ForEach-Object { $_.GetAttribute('id') } | Sort-Object -Unique)
-                [pscustomobject]@{ Ecosystem = 'NuGet'; Id = $metadata.id; Version = $metadata.version; Dependencies = $dependencies; Path = $file.FullName }
+                $nodes = @($nuspec.SelectNodes("//*[local-name()='dependency']"))
+                $dependencies = @($nodes | ForEach-Object { $_.GetAttribute('id') } | Sort-Object -Unique)
+                $ranges = @(
+                    $nodes |
+                        ForEach-Object { [pscustomobject]@{ Id = $_.GetAttribute('id'); Range = $_.GetAttribute('version') } } |
+                        Sort-Object -Property Id, Range -Unique
+                )
+                [pscustomobject]@{
+                    Ecosystem = 'NuGet'; Id = $metadata.id; Version = $metadata.version; Dependencies = $dependencies; Ranges = $ranges
+                    Path = $file.FullName
+                }
             }
             finally {
                 $archive.Dispose()
@@ -58,12 +67,18 @@ function Get-PackageInventory {
                 throw "$($file.Name) doesn't hold package/package.json, so it isn't an npm package."
             }
 
-            $dependencies = @(@(foreach ($field in 'dependencies', 'peerDependencies', 'optionalDependencies') {
+            $ranges = @(@(foreach ($field in 'dependencies', 'peerDependencies', 'optionalDependencies') {
                         if ($manifest.PSObject.Properties[$field]) {
-                            $manifest.$field.PSObject.Properties.Name
+                            foreach ($dependency in $manifest.$field.PSObject.Properties) {
+                                [pscustomobject]@{ Id = $dependency.Name; Range = "$($dependency.Value)" }
+                            }
                         }
-                    }) | Sort-Object -Unique)
-            [pscustomobject]@{ Ecosystem = 'npm'; Id = $manifest.name; Version = $manifest.version; Dependencies = $dependencies; Path = $file.FullName }
+                    }) | Sort-Object -Property Id, Range -Unique)
+            $dependencies = @($ranges | ForEach-Object Id | Sort-Object -Unique)
+            [pscustomobject]@{
+                Ecosystem = 'npm'; Id = $manifest.name; Version = $manifest.version; Dependencies = $dependencies; Ranges = $ranges
+                Path = $file.FullName
+            }
         }
     }
 }
@@ -673,6 +688,32 @@ function Test-PackageDecision {
     }
 }
 
+# A pack job's decisions, read from the package-decisions.json its comparison pass wrote: the product version, the
+# release it compares against, the fingerprint algorithm and each package's decision.
+function Read-PackageDecision {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    try {
+        $part = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
+
+        [pscustomobject]@{
+            Path      = $Path
+            Version   = "$($part.version)"
+            Baseline  = "$($part.baseline)"
+            Algorithm = [int] $part.algorithm
+            Decisions = @(foreach ($package in $part.packages) {
+                    [pscustomobject]@{
+                        Ecosystem = $package.ecosystem; Id = $package.id; Version = $package.version; Reason = $package.reason
+                        Published = [bool] $package.published; Fingerprint = $package.fingerprint
+                    }
+                })
+        }
+    }
+    catch {
+        throw "The pack job's decisions in $Path can't be read: $($_.Exception.Message)"
+    }
+}
+
 # The problems with a release manifest, read as JSON, against the release it's read for: each part of the format 1 that
 # it lacks or gives in another form.
 function Test-ReleaseManifest {
@@ -1005,5 +1046,5 @@ function New-CandidateFeed {
 
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
     New-DigestFile, Test-DigestFile, Test-TipPackage, Get-ComparisonBuildSetting, Get-PackageFingerprint,
-    Test-PackageFingerprint, Get-PackageDecision,
+    Test-PackageFingerprint, Get-PackageDecision, Read-PackageDecision,
     Test-PackageDecision, Test-ReleaseManifest, Read-ReleaseManifest, Read-BaselineManifest, New-CandidateFeed

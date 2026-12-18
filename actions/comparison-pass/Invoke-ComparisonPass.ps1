@@ -145,6 +145,9 @@ if (-not (Test-VersionRule -Version $version)) {
 $released = @(Get-ReleaseVersion -Repository $Repository) -ccontains $version
 $decides = -not $released -and $version -cnotmatch '-alpha\.'
 
+# How the comparison builds pack and fingerprint, which every pack job of the release shares.
+$setting = Get-ComparisonBuildSetting
+
 # The decisions of the pack jobs this one follows.
 $earlierFiles = @(
     if ($decides -and $Earlier) {
@@ -161,26 +164,16 @@ if ($decides -and $Earlier -and $earlierFiles.Count -eq 0) {
 }
 
 # Each earlier job's decisions, read whole, so a file that can't be read is named.
-$earlierParts = @(foreach ($file in $earlierFiles) {
-        try {
-            $part = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
-            [pscustomobject]@{
-                Path      = $file.FullName
-                Version   = "$($part.version)"
-                Baseline  = "$($part.baseline)"
-                Decisions = @(foreach ($package in $part.packages) {
-                        [pscustomobject]@{ Ecosystem = $package.ecosystem; Id = $package.id; Version = $package.version; Reason = $package.reason; Published = [bool] $package.published; Fingerprint = $package.fingerprint }
-                    })
-            }
-        }
-        catch {
-            throw "The earlier pack job's decisions in $($file.FullName) can't be read: $($_.Exception.Message)"
-        }
-    })
+$earlierParts = @(foreach ($file in $earlierFiles) { Read-PackageDecision -Path $file.FullName })
 
 foreach ($item in $earlierParts) {
     if ($item.Version -cne $version) {
         throw "The earlier pack job's decisions in $($item.Path) are of $($item.Version), where this job packs $version."
+    }
+
+    if ($item.Algorithm -ne $setting.Algorithm) {
+        $algorithms = "the algorithm $($item.Algorithm), where this job takes them by $($setting.Algorithm)"
+        throw "The earlier pack job's decisions in $($item.Path) take fingerprints by $algorithms."
     }
 }
 
@@ -202,7 +195,6 @@ foreach ($item in $earlierParts) {
 }
 
 # The comparison builds, at one path in turn: the commit, then another commit of its tree on a branch of its own.
-$setting = Get-ComparisonBuildSetting
 $source = Join-Path $Comparison 'source'
 $branch = 'dev-workflows/comparison'
 $builds = @((Join-Path $Comparison 'first'), (Join-Path $Comparison 'second'))
@@ -323,8 +315,9 @@ $null = New-Item -ItemType Directory -Force -Path $Directory
 $decisionsPath = Join-Path $Directory 'package-decisions.json'
 $versionsPath = Join-Path $Directory 'package-versions.json'
 Write-PassFile -Path $decisionsPath -Value ([ordered]@{
-        version  = $version
-        baseline = $baseline.Version
+        version   = $version
+        baseline  = $baseline.Version
+        algorithm = $setting.Algorithm
         packages = @(foreach ($decision in $decisions) { [ordered]@{ ecosystem = $decision.Ecosystem; id = $decision.Id; version = $decision.Version; reason = $decision.Reason; published = $decision.Published; fingerprint = $decision.Fingerprint } })
     })
 $versioned = [ordered]@{}

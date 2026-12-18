@@ -6,6 +6,51 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The release pass's versions file reaches MSBuild through an argument
+
+*December 18, 2026, by Dev-Workflows' session*
+
+- **Decided:** the release pass writes its versions file as an MSBuild file, and gives the pack job the argument
+  `-p:CustomAfterDirectoryBuildTargets=<file>`, so MSBuild reads the file after each project's
+  `Directory.Build.targets`. The file sets each project's `Version` and `PackageVersion` by its package id: its
+  `PackageId`, else its assembly's name, else its project's name. Under a pre-release, it pins each project reference
+  exactly where the project hasn't. A pack fails where the file gives its project no version, or where the project's
+  id or version is set again after the file. The
+  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+- **Why:** no project adds an import, and the file comes after `Directory.Build.targets`, where the asking project sets
+  its packages' ids.
+- **Turned down:**
+  - an import each project adds to its own `Directory.Build.targets`, past which a project that lacks it packs at the
+    product version;
+  - leaving a pre-release's exact pins to each project's own target, which a project without one packs as floors.
+
+## The step that gathers the packages runs the release manifest action
+
+*December 18, 2026, by Dev-Workflows' session*
+
+- **Decided:** the job that gathers every pack job's packages runs Dev-Workflows' `release-manifest` action. It
+  downloads the decisions each comparison pass kept, merges them into `release-manifest.json` beside the packages, and
+  holds the packages to them. Where no pack job kept decisions, as under shared versions, for a released version or for
+  an alpha, it writes nothing and says so. A pack job's own script runs the release pass's other commands through the
+  module the comparison pass names. The
+  [package versions design](docs/package-versions-design.md#more-than-one-pack-job) sets this out.
+- **Why:** the gathering job runs no comparison pass, so it has no module to import the commands from.
+- **Turned down:**
+  - a checkout of Dev-Workflows in the gathering job to import its module, a step each project would write;
+  - reading the project's setting to tell missing decisions from none, since a released version or an alpha keeps
+    none under individual package versioning too.
+
+## A pack job's decisions name the fingerprint algorithm
+
+*December 18, 2026, by Dev-Workflows' session*
+
+- **Decided:** each pack job's `package-decisions.json` names the fingerprint algorithm its comparison pass took the
+  fingerprints by. A job refuses an earlier job's decisions of another algorithm, and the release manifest takes the
+  algorithm the jobs' decisions agree on.
+- **Why:** the step that gathers the packages can run another release of Dev-Workflows than the pack jobs, and the
+  release manifest's algorithm decides how the next candidate reads its fingerprints.
+- **Turned down:** the gathering step's own algorithm, which would label fingerprints another release took.
+
 ## The upgrade command refuses one of the product's packages taken as an MSBuild SDK
 
 *December 17, 2026, by the maintainer, on an independent review's finding*

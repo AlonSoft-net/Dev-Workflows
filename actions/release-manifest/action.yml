@@ -1,0 +1,40 @@
+name: Release manifest
+description: Merges every pack job's decisions into the release manifest of a project whose packages carry versions of their own, and writes it beside the packages the release publishes, once the packages are exactly those the decisions publish.
+
+inputs:
+  packages:
+    description: The folder holding the packages every pack job kept for the release, relative to the workspace.
+    required: true
+  pattern:
+    description: The name pattern of the artifacts the pack jobs' comparison passes kept their decisions in.
+    default: package-decisions-*
+  commit:
+    description: The commit the run checks.
+    default: ${{ github.sha }}
+
+outputs:
+  manifest:
+    description: The path of the release manifest; empty where no pack job decided, as for a project whose packages share the product version, a version released already or an alpha.
+    value: ${{ steps.manifest.outputs.manifest }}
+
+runs:
+  using: composite
+  steps:
+    # A pattern no artifact matches downloads nothing, which the next step reads as no pack job having decided.
+    - name: Download the pack jobs' decisions
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: ${{ inputs.pattern }}
+        path: ${{ runner.temp }}/release-manifest-decisions
+
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Write the release manifest beside the packages
+      id: manifest
+      shell: pwsh
+      env:
+        MANIFEST_COMMIT: ${{ inputs.commit }}
+        MANIFEST_PACKAGES: ${{ inputs.packages }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Write-ReleaseManifest.ps1') -Repository $env:GITHUB_REPOSITORY
+        -Commit $env:MANIFEST_COMMIT -Decisions (Join-Path $env:RUNNER_TEMP 'release-manifest-decisions')
+        -Packages $env:MANIFEST_PACKAGES
