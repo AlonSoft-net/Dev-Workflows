@@ -242,7 +242,7 @@ $cases = [ordered]@{
         }
     }
 
-    'a directory''s packages, a hidden one included, are read from the packages themselves' = {
+    'a directory''s packages, a hidden one included, are read from the packages themselves, and one that can''t be read is named' = {
         $directory = Join-Path $scratch 'packages'
         $null = New-Item -ItemType Directory -Path $directory
 
@@ -292,6 +292,54 @@ $cases = [ordered]@{
         elseif (($nuget[0].Dependencies -join ',') -cne 'Other.Library,Sample.Core') { "the NuGet package's dependencies were read as $($nuget[0].Dependencies -join ',')" }
         if (-not $npm) { 'the npm package wasn''t read' }
         elseif ($npm.Dependencies.Count -ne 0) { "the npm package without dependencies was read with $($npm.Dependencies.Count)" }
+
+        # An error a later command in the pipeline throws stays its own, never taken for the file's.
+        $downstream = try { Get-PackageInventory -Directory $directory | ForEach-Object { throw 'the next command failed' }; '' } catch { $_.Exception.Message }
+        if ($downstream -cne 'the next command failed') { "an error after the read was reported as: $downstream" }
+
+        # Each file that can't be read as a package, in a folder of its own, by the start of what the read says. Where the
+        # archive itself is unreadable, the rest is the platform's own message.
+        $unreadable = [ordered]@{
+            'Sample.Bad.1.0.0.nupkg' = @('not a zip', 'Sample.Bad.1.0.0.nupkg can''t be read as a package: ')
+            'Sample.Empty.1.0.0.nupkg' = @('lib/readme.txt', 'Sample.Empty.1.0.0.nupkg can''t be read as a package: it holds no .nuspec at its root, so it isn''t a NuGet package.')
+            'sample-bad-1.0.0.tgz' = @('not a gzip', 'sample-bad-1.0.0.tgz can''t be read as a package: ')
+            'sample-empty-1.0.0.tgz' = @('package/readme.txt', 'sample-empty-1.0.0.tgz can''t be read as a package: it doesn''t hold package/package.json, so it isn''t an npm package.')
+        }
+
+        foreach ($name in $unreadable.Keys) {
+            $content, $expected = $unreadable[$name]
+            $folder = Join-Path $scratch "unreadable-$name"
+            $null = New-Item -ItemType Directory -Path $folder
+            $path = Join-Path $folder $name
+
+            if ($content -notlike '*/*') {
+                [System.IO.File]::WriteAllText($path, $content)
+            }
+            elseif ($name -like '*.nupkg') {
+                $archive = [System.IO.Compression.ZipFile]::Open($path, 'Create')
+                try { $null = $archive.CreateEntry($content) } finally { $archive.Dispose() }
+            }
+            else {
+                $tarball = [System.IO.File]::Create($path)
+                $gzip = [System.IO.Compression.GZipStream]::new($tarball, [System.IO.Compression.CompressionMode]::Compress)
+                $tar = [System.Formats.Tar.TarWriter]::new($gzip)
+
+                try {
+                    $entry = [System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, $content)
+                    $entry.DataStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('a readme'))
+                    $tar.WriteEntry($entry)
+                }
+                finally {
+                    $tar.Dispose()
+                    $gzip.Dispose()
+                    $tarball.Dispose()
+                }
+            }
+
+            $refusal = try { $null = Get-PackageInventory -Directory $folder; '' } catch { $_.Exception.Message }
+            $matched = if ($expected.EndsWith(': ')) { $refusal.StartsWith($expected, [System.StringComparison]::Ordinal) -and $refusal.Length -gt $expected.Length } else { $refusal -ceq $expected }
+            if (-not $matched) { "$name, the read said: $refusal" }
+        }
     }
 
     'a package''s fingerprint is taken over what it ships, past its packaging parts, its signature, its entries'' order and their timestamps, and two builds'' differences are named' = {

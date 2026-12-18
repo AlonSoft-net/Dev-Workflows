@@ -31,6 +31,9 @@ is cut, and reads *Unreleased* until then.
   publishes a hidden package as it does any other. A package the digests don't list fails the check wherever it is,
   such as one in a subfolder, which `publish-packages` published unchecked, and so does one the digests list in
   another case.
+- A registry that can't be reached fails `actions/publish-packages` and the release command with the registry's own
+  error, where they named a property the error lacks. A package file that can't be read fails them,
+  `actions/tip-build` and `actions/release-check` naming the file, where the error named none.
 - `Start-VisibleRun`'s window reads and writes UTF-8, so a command's output keeps its characters, such as a check
   mark, in the window and in the log, whatever the console's code page.
 - `actions/tip-build`, `actions/gate-record` and `actions/release-check` run a project's `version-command` and

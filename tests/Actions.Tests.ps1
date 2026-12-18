@@ -1375,7 +1375,8 @@ function global:gh {
         # GitHub, as the release check's PowerShell reads it: the tag's signature verified, the full gate passed on a push
         # of candidate at CHECK_COMMIT keeping the record CHECK_RECORD and the packages in CHECK_PACKAGES, the release
         # before holding CHECK_BEFORE, and the tag's GitHub release holding CHECK_ATTACHED where it's set. The registries
-        # hold each package CHECK_REGISTRY names, and answer an error where it's 'unavailable'.
+        # hold each package CHECK_REGISTRY names, answer an error where it's 'unavailable', and can't be reached where it's
+        # 'unreachable'.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
@@ -1411,6 +1412,7 @@ function global:gh {
 }
 function global:Invoke-RestMethod {
     param([string] $Uri, [hashtable] $Headers)
+    if ($env:CHECK_REGISTRY -ceq 'unreachable') { throw [System.Net.Http.HttpRequestException]::new("No such host is known. ($(([uri]$Uri).Host):443)") }
     if ($env:CHECK_REGISTRY -ceq 'unavailable') {
         throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 503 (Service Unavailable).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::ServiceUnavailable))
     }
@@ -1474,6 +1476,8 @@ function global:Invoke-RestMethod {
             $refusals['a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward")
             $env:CHECK_REGISTRY = 'unavailable'
             $refusals['a registry that answers an error'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed: Response status code does not indicate success: 503 (Service Unavailable).")
+            $env:CHECK_REGISTRY = 'unreachable'
+            $refusals['a registry that can''t be reached'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed: No such host is known. (registry.npmjs.org:443)")
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
 
             $env:CHECK_PACKAGES = & $variant 'another-commit' { param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), (& $manifestOf '1.2.0' ('c' * 40) $listed)) }
@@ -1501,6 +1505,10 @@ function global:Invoke-RestMethod {
             Copy-Item -LiteralPath $before -Destination $env:CHECK_BEFORE -Recurse
             [System.IO.File]::AppendAllText((Join-Path $env:CHECK_BEFORE 'release-manifest.json'), ' ')
             $refusals['a release before whose release manifest doesn''t match its digest'] = @((& $check), 'FAILS  Release manifest The release manifest attached to v1.1.0 doesn''t match its digest.')
+            # The release before is read last, so its refusal follows the problems the checks before it found.
+            $env:CHECK_REGISTRY = '@sample/web 1.1.0'
+            $refusals['a release before like it, with a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward; The release manifest attached to v1.1.0 doesn't match its digest.")
+            $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
             $env:CHECK_BEFORE = $before
 
             $refusals['no packages artifact'] = @((& $check -Artifact ''), 'FAILS  Release manifest the project versions its packages individually, and the release check is given no packages artifact')

@@ -402,8 +402,9 @@ carries every other package forward at the version of the release that last publ
   - `Remove-CarriedForwardPackage` removes the rebuilds of the packages the release carries forward.
 - **The job that gathers the packages** runs `actions/release-manifest`, which writes the release manifest beside them.
 - **The release check** holds the release manifest to the gate's record and the tag, and the release manifest of
-  the release before it to its digest. It holds each package the release carries forward to the digest its own GitHub
-  release recorded, and to its registry: nuget.org for a NuGet package, the npm registry for an npm package.
+  the release before it, where that release has one, to its digest and to that release. It holds each package the
+  release carries forward to the digest its own GitHub release recorded, and to its registry: nuget.org for a NuGet
+  package, the npm registry for an npm package.
 
 A consumer of such a project takes its releases, and pre-tests its candidates, through the module's commands. Each
 reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.

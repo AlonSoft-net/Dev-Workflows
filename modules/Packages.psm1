@@ -12,73 +12,91 @@ function Get-PackageInventory {
     param([Parameter(Mandatory)] [string] $Directory)
 
     foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Recurse -Force | Sort-Object -Property Name) {
-        if ($file.Name -like '*.nupkg') {
-            $archive = [System.IO.Compression.ZipFile]::OpenRead($file.FullName)
+        # The reader's own error names no file, so a file that can't be read as a package is named with it. The package is
+        # written out after the read, so an error a later command in the pipeline throws is never taken for the file's.
+        $package = $null
 
-            try {
-                $entry = $archive.Entries | Where-Object { $_.FullName -notmatch '/' -and $_.Name -like '*.nuspec' } | Select-Object -First 1
-                $reader = [System.IO.StreamReader]::new($entry.Open())
+        try {
+            if ($file.Name -like '*.nupkg') {
+                $archive = [System.IO.Compression.ZipFile]::OpenRead($file.FullName)
 
                 try {
-                    $nuspec = [xml]$reader.ReadToEnd()
+                    $entry = $archive.Entries | Where-Object { $_.FullName -notmatch '/' -and $_.Name -like '*.nuspec' } | Select-Object -First 1
+
+                    if (-not $entry) {
+                        throw "it holds no .nuspec at its root, so it isn't a NuGet package."
+                    }
+
+                    $reader = [System.IO.StreamReader]::new($entry.Open())
+
+                    try {
+                        $nuspec = [xml]$reader.ReadToEnd()
+                    }
+                    finally {
+                        $reader.Dispose()
+                    }
+
+                    $metadata = $nuspec.package.metadata
+                    $nodes = @($nuspec.SelectNodes("//*[local-name()='dependency']"))
+                    $dependencies = @($nodes | ForEach-Object { $_.GetAttribute('id') } | Sort-Object -Unique)
+                    $ranges = @(
+                        $nodes |
+                            ForEach-Object { [pscustomobject]@{ Id = $_.GetAttribute('id'); Range = $_.GetAttribute('version') } } |
+                            Sort-Object -Property Id, Range -Unique
+                    )
+                    $package = [pscustomobject]@{
+                        Ecosystem = 'NuGet'; Id = $metadata.id; Version = $metadata.version; Dependencies = $dependencies; Ranges = $ranges
+                        Path = $file.FullName
+                    }
                 }
                 finally {
-                    $reader.Dispose()
+                    $archive.Dispose()
+                }
+            }
+            elseif ($file.Name -like '*.tgz') {
+                $stream = [System.IO.File]::OpenRead($file.FullName)
+                $gzip = [System.IO.Compression.GZipStream]::new($stream, [System.IO.Compression.CompressionMode]::Decompress)
+                $tar = [System.Formats.Tar.TarReader]::new($gzip)
+                $manifest = $null
+
+                try {
+                    while ($entry = $tar.GetNextEntry()) {
+                        if ($entry.Name -ceq 'package/package.json' -and $entry.DataStream) {
+                            $manifest = [System.IO.StreamReader]::new($entry.DataStream).ReadToEnd() | ConvertFrom-Json
+                            break
+                        }
+                    }
+                }
+                finally {
+                    $tar.Dispose()
+                    $gzip.Dispose()
+                    $stream.Dispose()
                 }
 
-                $metadata = $nuspec.package.metadata
-                $nodes = @($nuspec.SelectNodes("//*[local-name()='dependency']"))
-                $dependencies = @($nodes | ForEach-Object { $_.GetAttribute('id') } | Sort-Object -Unique)
-                $ranges = @(
-                    $nodes |
-                        ForEach-Object { [pscustomobject]@{ Id = $_.GetAttribute('id'); Range = $_.GetAttribute('version') } } |
-                        Sort-Object -Property Id, Range -Unique
-                )
-                [pscustomobject]@{
-                    Ecosystem = 'NuGet'; Id = $metadata.id; Version = $metadata.version; Dependencies = $dependencies; Ranges = $ranges
+                if (-not $manifest) {
+                    throw "it doesn't hold package/package.json, so it isn't an npm package."
+                }
+
+                $ranges = @(@(foreach ($field in 'dependencies', 'peerDependencies', 'optionalDependencies') {
+                            if ($manifest.PSObject.Properties[$field]) {
+                                foreach ($dependency in $manifest.$field.PSObject.Properties) {
+                                    [pscustomobject]@{ Id = $dependency.Name; Range = "$($dependency.Value)" }
+                                }
+                            }
+                        }) | Sort-Object -Property Id, Range -Unique)
+                $dependencies = @($ranges | ForEach-Object Id | Sort-Object -Unique)
+                $package = [pscustomobject]@{
+                    Ecosystem = 'npm'; Id = $manifest.name; Version = $manifest.version; Dependencies = $dependencies; Ranges = $ranges
                     Path = $file.FullName
                 }
             }
-            finally {
-                $archive.Dispose()
-            }
         }
-        elseif ($file.Name -like '*.tgz') {
-            $stream = [System.IO.File]::OpenRead($file.FullName)
-            $gzip = [System.IO.Compression.GZipStream]::new($stream, [System.IO.Compression.CompressionMode]::Decompress)
-            $tar = [System.Formats.Tar.TarReader]::new($gzip)
-            $manifest = $null
+        catch {
+            throw "$($file.Name) can't be read as a package: $($_.Exception.GetBaseException().Message)"
+        }
 
-            try {
-                while ($entry = $tar.GetNextEntry()) {
-                    if ($entry.Name -ceq 'package/package.json' -and $entry.DataStream) {
-                        $manifest = [System.IO.StreamReader]::new($entry.DataStream).ReadToEnd() | ConvertFrom-Json
-                        break
-                    }
-                }
-            }
-            finally {
-                $tar.Dispose()
-                $gzip.Dispose()
-                $stream.Dispose()
-            }
-
-            if (-not $manifest) {
-                throw "$($file.Name) doesn't hold package/package.json, so it isn't an npm package."
-            }
-
-            $ranges = @(@(foreach ($field in 'dependencies', 'peerDependencies', 'optionalDependencies') {
-                        if ($manifest.PSObject.Properties[$field]) {
-                            foreach ($dependency in $manifest.$field.PSObject.Properties) {
-                                [pscustomobject]@{ Id = $dependency.Name; Range = "$($dependency.Value)" }
-                            }
-                        }
-                    }) | Sort-Object -Property Id, Range -Unique)
-            $dependencies = @($ranges | ForEach-Object Id | Sort-Object -Unique)
-            [pscustomobject]@{
-                Ecosystem = 'npm'; Id = $manifest.name; Version = $manifest.version; Dependencies = $dependencies; Ranges = $ranges
-                Path = $file.FullName
-            }
+        if ($package) {
+            $package
         }
     }
 }
@@ -147,8 +165,8 @@ function Test-FeedVersion {
     try {
         $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' }
     }
-    catch {
-        if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
+    catch [Microsoft.PowerShell.Commands.HttpResponseException] {
+        if ([int]$_.Exception.Response.StatusCode -eq 404) {
             return $false
         }
 

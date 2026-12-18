@@ -109,7 +109,7 @@ The release check runs on the tag's push, before anything is published, and hold
 | Version | The tag's version equals the product version's declaration at the tagged commit |
 | Packages | The full-gate run holds the packages it built, or an earlier run of the release attached them to the tag's GitHub release |
 | Changelog | The changelog at the tagged commit holds the version's entry, dated |
-| Release manifest | Under [individual package versioning](package-versions-design.md), the release manifest beside the packages names the tagged commit and the tag's version, the packages are exactly those it publishes, each package it carries forward matches the digest its own GitHub release recorded and is on nuget.org or the npm registry, and the release manifest of the release before it matches its digest |
+| Release manifest | Under [individual package versioning](package-versions-design.md), the release manifest beside the packages names the tagged commit and the tag's version, the packages are exactly those it publishes, each package it carries forward matches the digest its own GitHub release recorded and is on nuget.org or the npm registry, and the release manifest of the release before it, where that release has one, matches its digest and is that release's |
 
 Publication runs only once every check holds, and publishes the packages the full gate built from the tagged commit.
 

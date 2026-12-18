@@ -15,9 +15,9 @@ holds the version's entry, dated; and the release's packages are held by the ful
 GitHub release. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
 the packages names the commit and the tag's version, the packages are exactly those it publishes, each package it
 carries forward matches the digest its own GitHub release recorded and is on nuget.org or the npm registry, and the
-release manifest of the release before it matches its digest. The release's version, the full-gate run and how the
-project versions its packages are written to the step's outputs. Every result is written to the log and the job's
-summary, and any check that fails fails the step.
+release manifest of the release before it, where that release has one, matches its digest and is that release's. The
+release's version, the full-gate run and how the project versions its packages are written to the step's outputs.
+Every result is written to the log and the job's summary, and any check that fails fails the step.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -278,8 +278,6 @@ elseif ($versioning -ceq 'individual') {
                 }
             )
 
-            # The release before it is read too, since release-packages reads its release manifest for the notes.
-            $null = Read-BaselineManifest -Repository $Repository -Version $tagVersion -Directory (Join-Path $staging 'baseline')
             $manifest = Get-Content -LiteralPath (Join-Path $folder 'release-manifest.json') -Raw | ConvertFrom-Json
 
             if ("$($manifest.commit)" -cne $commit) {
@@ -304,6 +302,10 @@ elseif ($versioning -ceq 'individual') {
                     $manifestProblems.Add("$ecosystem's registry lacks $lacked, which the release carries forward")
                 }
             }
+
+            # The release before it is read too, since release-packages reads its release manifest for the notes. It's read
+            # last, so a refusal of it follows every problem the checks before it found.
+            $null = Read-BaselineManifest -Repository $Repository -Version $tagVersion -Directory (Join-Path $staging 'baseline')
 
             $published = $set.Count - $carried.Count
             $counted = "$published published at $tagVersion, and $($carried.Count) carried forward"
