@@ -14,8 +14,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - `-p:CustomAfterDirectoryBuildTargets=<file>`, so MSBuild reads the file after each project's
     `Directory.Build.targets`;
   - `-p:CustomAfterMicrosoftCommonCrossTargetingTargets=<file>`, so a multi-targeted project's outer build, which
-    packs it, reads the file too. The outer build reads it before `Directory.Build.targets`, so a target there reads
-    the project's id again once its `PackageId` is final, before the build gives its version or packs.
+    packs it, reads the file too. The outer build reads it before `Directory.Build.targets`, so an initial target
+    reads the project's id again once its evaluation is final, before any other target runs.
 
   The file sets each project's `Version` and `PackageVersion` by its package id: its `PackageId`, else its assembly's
   name, else its project's name. Under a pre-release, it pins each project reference exactly where the project hasn't.

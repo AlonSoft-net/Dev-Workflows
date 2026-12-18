@@ -81,10 +81,10 @@ function Write-PackageVersionFile {
     )
 
     # A project's package id is its PackageId, or the assembly name NuGet's pack falls back to, or its project's name. A
-    # multi-targeted project's outer build reads the file before its Directory.Build.targets, so a target reads its id
-    # again once its PackageId is final, before the outer build gives its version or packs.
+    # multi-targeted project's outer build reads the file before its Directory.Build.targets, so an initial target reads
+    # its id again once its evaluation is final, before any other target runs.
     $lines = @(
-        '<Project>'
+        '<Project InitialTargets="DevWorkflowsSetOuterPackageVersion">'
         "  <!-- Each package's version in $(ConvertTo-MSBuildText $product), as its pack job's comparison pass decided it. -->"
         '  <PropertyGroup>'
         '    <DevWorkflowsPackageId>$(PackageId)</DevWorkflowsPackageId>'
@@ -94,8 +94,7 @@ function Write-PackageVersionFile {
         '  </PropertyGroup>'
 
         $versionGroups | ForEach-Object { "  $_" }
-        $outerTargets = '_GetProjectVersion;_GetProjectReferenceVersions;GenerateNuspec'
-        "  <Target Name=`"DevWorkflowsSetOuterPackageVersion`" BeforeTargets=`"$outerTargets`" Condition=`"'`$(IsCrossTargetingBuild)' == 'true'`">"
+        "  <Target Name=`"DevWorkflowsSetOuterPackageVersion`" Condition=`"'`$(IsCrossTargetingBuild)' == 'true'`">"
         '    <PropertyGroup>'
         '      <DevWorkflowsPackageId>$(PackageId)</DevWorkflowsPackageId>'
         '      <DevWorkflowsPackageVersion></DevWorkflowsPackageVersion>'
