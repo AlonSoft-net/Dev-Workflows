@@ -181,6 +181,76 @@ $cases = [ordered]@{
         if ($unknown.Code -eq 0 -or -not $unknown.Text.Contains("-Since names no-such-commit, which isn't a commit.")) { "a commit that isn't one ended $($unknown.Code): $($unknown.Text)" }
         if ($inside.Code -eq 0 -or -not $inside.Text.Contains("isn't the top of a git working tree")) { "a gate below the top of its repository ended $($inside.Code): $($inside.Text)" }
     }
+    'the gate runs the parts'' cases side by side, a bounded number at once, its shares in turn, and writes each part''s output whole, its problems and its time in the parts'' order' = {
+        $path = New-BuildRepository -Name 'side-by-side'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        $bound = [int]([regex]::Match($build, '(?m)^\$partsAtOnce = (\d+)$').Groups[1].Value)
+        # Modules is divided in two: the cases named held, and the rest.
+        $divided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', "`$partShares = @{`n    Modules = @(, @('held *'))`n}")
+        # Each stand-in notes the stand-ins running as it starts. Modules' share of the cases named held holds until
+        # Commands, which starts after it, has ended, so the two run side by side and Commands ends first.
+        $standIn = @'
+param([string] $Part, [string[]] $Case, [string[]] $Except, [string] $Problem = '', [string] $Hold = '')
+$name = "$Part$(if ($Case) { " share $($Case -join ', ')" } elseif ($Except) { " without $($Except -join ', ')" })"
+$key = $name -replace '\W', '-'
+$signals = Join-Path $PSScriptRoot '..' '.sandbox' 'signals'
+$null = New-Item -ItemType Directory -Force -Path (Join-Path $signals 'running'), (Join-Path $signals 'seen')
+[System.IO.File]::WriteAllText((Join-Path $signals 'running' $key), "$PID")
+[System.IO.File]::WriteAllText((Join-Path $signals 'seen' $key), "$(@(Get-ChildItem -LiteralPath (Join-Path $signals 'running')).Count)")
+Write-Host "ran $name"
+
+if ($Hold) {
+    $deadline = [datetime]::UtcNow.AddMinutes(1)
+    $ended = Join-Path $signals "ended-$Hold"
+
+    while (-not (Test-Path -LiteralPath $ended) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+    $holder = if (Test-Path -LiteralPath $ended) { [int][System.IO.File]::ReadAllText($ended) } else { 0 }
+    while ($holder -and (Get-Process -Id $holder -ErrorAction Ignore) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+    if ([datetime]::UtcNow -ge $deadline) { "$name held a minute, and $Hold didn't end beside it" }
+}
+
+Write-Host "$name's second line"
+Remove-Item -LiteralPath (Join-Path $signals 'running' $key)
+[System.IO.File]::WriteAllText((Join-Path $signals "ended-$key"), "$PID")
+if ($Problem) { $Problem }
+'@
+        $files = @{ 'build.ps1' = $divided; 'tests/standin.ps1' = $standIn }
+
+        foreach ($part in $parts) {
+            $arguments = switch ($part) { 'Modules' { "if (`$Case) { @{ Hold = 'Commands'; Problem = 'a problem of Modules' } } else { @{} }" } 'Commands' { "@{ Problem = 'a problem of Commands' }" } default { '@{}' } }
+            $files["tests/$part.Tests.ps1"] = "param([string[]] `$Case, [string[]] `$Except)`n`$more = $arguments`n& (Join-Path `$PSScriptRoot 'standin.ps1') -Part $part -Case `$Case -Except `$Except @more`n"
+        }
+
+        $null = New-BuildCommit -Path $path -File $files
+        $run = Invoke-Build -Path $path
+        $lines = @($run.Text -split "`n")
+        $names = @(foreach ($part in $parts) { if ($part -ceq 'Modules') { 'Modules share held *'; 'Modules without held *' } else { $part } })
+        $expected = @(foreach ($name in $names) { "ran $name"; "$name's second line" })
+        $written = @($lines | Where-Object { $_ -like 'ran *' -or $_ -like "*'s second line" })
+        $seen = @(Get-ChildItem -LiteralPath (Join-Path $path '.sandbox' 'signals' 'seen') -ErrorAction Ignore | ForEach-Object { [int][System.IO.File]::ReadAllText($_.FullName) })
+        $timeLine = @($lines | Where-Object { $_ -like "Each part's time: *" })
+        $timed = @(if ($timeLine) { [regex]::Matches($timeLine[0], '(\w+) \d+\.\d s') | ForEach-Object { $_.Groups[1].Value } })
+
+        if ($divided -ceq $build) { 'the gate names no share of a part''s cases, so the case divides none' }
+        if ($bound -lt 2) { "the gate's bound reads $bound, so its parts can't run side by side" }
+        if ($run.Code -ne 1 -or -not $run.Text.Contains("The gate failed: 2 problems.")) { "the run whose two parts found a problem ended $($run.Code): $($run.Text)" }
+        if (($written -join '|') -cne ($expected -join '|')) { "the parts' output read, in turn: $($written -join ' | ')" }
+        if (-not $run.Text.Contains("`n  a problem of Modules`n  a problem of Commands`nThe gate failed")) { "the problems were listed as: $($run.Text)" }
+        if ($run.Text.Contains('held a minute')) { "Modules and Commands didn't run side by side: $($run.Text)" }
+        if ($seen.Count -ne $names.Count -or ($seen | Measure-Object -Maximum).Maximum -gt $bound) { "the stand-ins saw $($seen -join ', ') running as they started, where the bound is $bound" }
+        if (($timed -join ',') -cne ((@('Documents') + $parts) -join ',') -or $timeLine[0] -notmatch "; the gate's, \d+\.\d s\.$") { "each part's time read: $timeLine" }
+    }
+
+    'a part whose cases stop, or whose PowerShell ends without its result, fails the gate, naming the part, and the other parts still run' = {
+        $path = New-BuildRepository -Name 'stopped'
+        $null = New-BuildCommit -Path $path -File @{ 'tests/Taker.Tests.ps1' = "Write-Host 'ran Taker'`nthrow 'the stand-in stopped'`n"; 'tests/Watcher.Tests.ps1' = "Write-Host 'ran Watcher'`n[Environment]::Exit(3)`n" }
+        $run = Invoke-Build -Path $path
+
+        if ($run.Code -ne 1 -or ($run.Ran -join ',') -cne ($parts -join ',')) { "the run whose parts stopped ran $($run.Ran -join ', ') and ended $($run.Code): $($run.Text)" }
+        if (-not $run.Text.Contains("  The Taker part's cases stopped: the stand-in stopped`n")) { "a part whose cases threw wasn't named: $($run.Text)" }
+        if (-not $run.Text.Contains("  The Watcher part's PowerShell ended with exit code 3 and gave no result.`n")) { "a part whose PowerShell ended without its result wasn't named: $($run.Text)" }
+        if (-not $run.Text.Contains('The gate failed: 2 problems.') -or (Test-Path -LiteralPath (Join-Path $path '.sandbox' 'gate' 'passes.txt'))) { "the run whose parts stopped passed, or recorded a pass: $($run.Text)" }
+    }
 }
 
 try {

@@ -11,7 +11,13 @@ writes each case's result and returns one line for each problem, so the gate can
 #>
 
 [CmdletBinding()]
-param()
+param(
+    # The cases it runs, by wildcard patterns of their names; every case unless named.
+    [string[]] $Case = @(),
+
+    # The cases it leaves out, by wildcard patterns of their names.
+    [string[]] $Except = @()
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -4281,6 +4287,23 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
         $differences = @(Compare-Ruleset -Definition $definition -Actual ($held | ConvertTo-Json -Depth 20 | ConvertFrom-Json))
         if (($differences -join '; ') -cne "its rule update's update_allows_fetch_and_merge is true rather than false") { "a rule letting a fetch and merge update main read as: $($differences -join '; ')" }
     }
+}
+
+# The cases named run, or else every case, apart from those left out. A pattern that names no case is a problem, so a
+# share the gate runs on its own can't quietly run nothing.
+$unmatched = @(@($Case) + @($Except) | Where-Object { $pattern = $_; -not @($cases.Keys | Where-Object { $_ -like $pattern }) })
+
+foreach ($name in @($cases.Keys)) {
+    $isNamed = $Case.Count -eq 0 -or @($Case | Where-Object { $name -like $_ }).Count -gt 0
+
+    if (-not $isNamed -or @($Except | Where-Object { $name -like $_ }).Count -gt 0) {
+        $cases.Remove($name)
+    }
+}
+
+foreach ($pattern in $unmatched) {
+    Write-Host "  FAIL no case's name matches $pattern"
+    "No case's name matches $pattern"
 }
 
 try {

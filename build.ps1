@@ -17,6 +17,10 @@ Runs the gate's parts and reports each one's time, each problem they find listed
 - Taker: the cases of the SDK taker.
 - Build: the cases of the gate's own -Since.
 
+The documents' check runs in the gate's own PowerShell, and each other part's cases in a PowerShell of their own beside
+it, a bounded number at once. A part whose cases would be the longest path runs them in shares, each in a PowerShell of
+its own. Each part's output is written whole, in the parts' order, whichever part ends first.
+
 A run that covers every part, on a commit the working tree holds unchanged, records its pass for this machine in
 .sandbox/gate/passes.txt of the repository's main working tree, with the configuration it ran under: the operating
 system and the PowerShell, git and Node.js versions.
@@ -142,119 +146,217 @@ $versionPath = Join-Path $root 'VERSION'
 $changelogPath = Join-Path $root 'CHANGELOG.md'
 $version = if (Test-Path -LiteralPath $versionPath) { (Get-Content -LiteralPath $versionPath -Raw).Trim() } else { $null }
 
-$partTimes = [ordered]@{}
-$partClock = [System.Diagnostics.Stopwatch]::StartNew()
-
-if ($Part -contains 'Documents') {
-    # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone. A
-    # template's links are placeholders, which name nothing to check.
-    $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills' -Exclude '.git', '.sandbox', 'node_modules', 'templates'
-
-    $diagramCheck = Test-DocumentDiagram -Root $root
-
-    foreach ($problem in @($documentCheck.Problems) + @($diagramCheck.Problems)) {
-        $problems.Add($problem)
-    }
-
-    if (-not $version) {
-        $problems.Add('VERSION is missing or empty')
-    }
-    elseif (-not (Test-VersionRule -Version $version)) {
-        $problems.Add("VERSION declares $version, which isn't a version by the version rules")
-    }
-
-    $newest = @(Get-ChangelogVersion -Path $changelogPath) | Select-Object -First 1
-
-    if (-not $newest) {
-        $problems.Add('The changelog doesn''t have an entry')
-    }
-    elseif ($version -and $newest -cne $version) {
-        $problems.Add("The changelog's newest entry is $newest, and VERSION declares $version")
-    }
-
-    $manifestVersion = (Import-PowerShellDataFile -LiteralPath (Join-Path $root 'modules' 'Dev-Workflows.psd1')).ModuleVersion
-
-    if ($version -and $manifestVersion -cne ($version -replace '-.*$', '')) {
-        $problems.Add("The module's manifest gives the version $manifestVersion, and VERSION declares $version")
-    }
-
-    $isOneDocument = $documentCheck.Documents -eq 1
-    Write-Host "Checked $($documentCheck.Documents) $(if ($isOneDocument) { 'document' } else { 'documents' }), the $($documentCheck.Links) $(if ($documentCheck.Links -eq 1) { 'link' } else { 'links' }) $(if ($isOneDocument) { 'it gives' } else { 'they give' }) and the $($diagramCheck.Diagrams) Mermaid $(if ($diagramCheck.Diagrams -eq 1) { 'diagram' } else { 'diagrams' }) $(if ($isOneDocument) { 'it holds' } else { 'they hold' }), and VERSION, $version."
-
-    $partTimes['Documents'] = $partClock.Elapsed
-    $partClock.Restart()
+# The parts whose cases run in a PowerShell of their own, each with the line that heads its output and its cases'
+# script, in the order their output and their problems are given.
+$caseParts = [ordered]@{
+    Modules  = 'The cases of the Dev-Workflows module''s functions:', 'Modules.Tests.ps1'
+    Actions  = 'The cases of the actions'' scripts:', 'Actions.Tests.ps1'
+    Commands = 'The cases of the commands:', 'Commands.Tests.ps1'
+    Watcher  = 'The cases of the CI watcher:', 'Watcher.Tests.ps1'
+    Taker    = 'The cases of the SDK taker:', 'Taker.Tests.ps1'
+    Build    = 'The cases of the gate''s own -Since:', 'Build.Tests.ps1'
 }
 
-if ($Part -contains 'Modules') {
-    Write-Host 'The cases of the Dev-Workflows module''s functions:'
-
-    foreach ($problem in @(& (Join-Path $root 'tests' 'Modules.Tests.ps1'))) {
-        $problems.Add($problem)
-    }
-
-    $partTimes['Modules'] = $partClock.Elapsed
-    $partClock.Restart()
+# The cases of a part that run in a PowerShell of their own, so the parts' work balances: each share by the wildcard
+# patterns of its cases' names, beside one more share that runs the part's other cases.
+$partShares = @{
+    Modules = @(
+        , @('the upgrade command moves *')
+        , @('the upgrade command restores *')
+    )
+    Actions = @(
+        , @('a project that versions its packages individually *')
+        , @('the comparison pass packs twice *', 'a project whose packages share the product version *')
+    )
 }
 
-if ($Part -contains 'Actions') {
-    Write-Host 'The cases of the actions'' scripts:'
-
-    foreach ($problem in @(& (Join-Path $root 'tests' 'Actions.Tests.ps1'))) {
-        $problems.Add($problem)
-    }
-
-    $partTimes['Actions'] = $partClock.Elapsed
-    $partClock.Restart()
-}
-
-if ($Part -contains 'Commands') {
-    Write-Host 'The cases of the commands:'
-
-    foreach ($problem in @(& (Join-Path $root 'tests' 'Commands.Tests.ps1'))) {
-        $problems.Add($problem)
-    }
-
-    $partTimes['Commands'] = $partClock.Elapsed
-    $partClock.Restart()
-}
-
-if ($Part -contains 'Watcher') {
-    Write-Host 'The cases of the CI watcher:'
-
-    foreach ($problem in @(& (Join-Path $root 'tests' 'Watcher.Tests.ps1'))) {
-        $problems.Add($problem)
-    }
-
-    $partTimes['Watcher'] = $partClock.Elapsed
-    $partClock.Restart()
-}
-
-if ($Part -contains 'Taker') {
-    Write-Host 'The cases of the SDK taker:'
-
-    foreach ($problem in @(& (Join-Path $root 'tests' 'Taker.Tests.ps1'))) {
-        $problems.Add($problem)
-    }
-
-    $partTimes['Taker'] = $partClock.Elapsed
-    $partClock.Restart()
-}
-
-if ($Part -contains 'Build') {
-    Write-Host 'The cases of the gate''s own -Since:'
-
-    foreach ($problem in @(& (Join-Path $root 'tests' 'Build.Tests.ps1'))) {
-        $problems.Add($problem)
-    }
-
-    $partTimes['Build'] = $partClock.Elapsed
-    $partClock.Restart()
-}
+# The most PowerShells that run a part's cases at once, inside the one run slot the gate takes.
+$partsAtOnce = 3
 
 $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+$gateClock = [System.Diagnostics.Stopwatch]::StartNew()
+$partTimes = [ordered]@{}
+$partProblems = @{}
+$order = @($caseParts.Keys | Where-Object { $Part -contains $_ })
+$shares = @{}
+$waiting = [System.Collections.Generic.Queue[object]]::new()
 
-if ($partTimes.Count -gt 0) {
-    Write-Host "Each part's time: $(@($partTimes.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value.TotalSeconds.ToString('0.0', $invariant)) s" }) -join ', ')."
+foreach ($name in $order) {
+    $named = @(if ($partShares.ContainsKey($name)) { $partShares[$name] })
+    $shares[$name] = @(@($named | ForEach-Object { @{ Case = @($_); Except = @() } }) + @{ Case = @(); Except = @($named | ForEach-Object { $_ }) } | ForEach-Object {
+            [pscustomobject]@{ Part = $name; Case = $_.Case; Except = $_.Except; Process = $null; Output = $null; Errors = $null; Exited = $null; Result = $null; Ended = $false }
+        })
+
+    foreach ($share in $shares[$name]) {
+        $waiting.Enqueue($share)
+    }
+}
+
+$running = [System.Collections.Generic.List[object]]::new()
+$work = Join-Path $root '.sandbox' 'tmp' "gate-$([guid]::NewGuid().ToString('N'))"
+$pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+
+# Starts a share of a part's cases in a PowerShell of its own, which writes their output, and their problems as JSON to
+# a file.
+function Start-GateShare {
+    param([Parameter(Mandatory)] [object] $Share)
+
+    $quote = { param([string] $Text) "'" + ($Text -replace "'", "''") + "'" }
+    $list = { param([string[]] $Pattern) if ($Pattern.Count -gt 0) { ($Pattern | ForEach-Object { & $quote $_ }) -join ', ' } else { '@()' } }
+    $result = Join-Path $work "$($Share.Part)-$([guid]::NewGuid().ToString('N')).json"
+    $script = & $quote (Join-Path $root 'tests' $caseParts[$Share.Part][1])
+    $arguments = if ($Share.Case.Count -gt 0) { " -Case $(& $list $Share.Case)" } elseif ($Share.Except.Count -gt 0) { " -Except $(& $list $Share.Except)" } else { '' }
+    $command = @(
+        '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)'
+        "`$found = @(try { & $script$arguments } catch { ""The $($Share.Part) part's cases stopped: `$(`$_.Exception.Message)"" })"
+        "[System.IO.File]::WriteAllText($(& $quote $result), (ConvertTo-Json -InputObject @(`$found | ForEach-Object { ""`$_"" }) -Compress))"
+    ) -join "`n"
+    $info = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+    foreach ($argument in '-NoProfile', '-NonInteractive', '-Command', $command) { $info.ArgumentList.Add($argument) }
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $info.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
+    $Share.Result = $result
+    $Share.Process = [System.Diagnostics.Process]::Start($info)
+    $Share.Output = $Share.Process.StandardOutput.ReadToEndAsync()
+    $Share.Errors = $Share.Process.StandardError.ReadToEndAsync()
+    $Share.Exited = $Share.Process.WaitForExitAsync()
+    $running.Add($Share)
+}
+
+# Starts shares while fewer than $partsAtOnce run.
+function Start-WaitingShare {
+    while ($waiting.Count -gt 0 -and $running.Count -lt $partsAtOnce) {
+        Start-GateShare -Share $waiting.Dequeue()
+    }
+}
+
+# Writes a part whose shares all ended: its heading, and each share's output and what it wrote as an error, in turn.
+# Keeps its time, from its first PowerShell's start to its last one's end, and its problems.
+function Write-GatePart {
+    param([Parameter(Mandatory)] [string] $Name)
+
+    Write-Host $caseParts[$Name][0]
+    $found = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($share in $shares[$Name]) {
+        $text = ($share.Output.Result + $share.Errors.Result).TrimEnd()
+
+        if ($text) {
+            foreach ($line in $text -split '\r?\n') {
+                Write-Host $line
+            }
+        }
+
+        if (Test-Path -LiteralPath $share.Result -PathType Leaf) {
+            foreach ($problem in @(ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($share.Result)))) {
+                $found.Add("$problem")
+            }
+        }
+        else {
+            $found.Add("The $Name part's PowerShell ended with exit code $($share.Process.ExitCode) and gave no result.")
+        }
+    }
+
+    $partTimes[$Name] = ($shares[$Name] | ForEach-Object { $_.Process.ExitTime } | Measure-Object -Maximum).Maximum - ($shares[$Name] | ForEach-Object { $_.Process.StartTime } | Measure-Object -Minimum).Minimum
+    $partProblems[$Name] = @($found)
+}
+
+$null = New-Item -ItemType Directory -Force -Path $work
+
+try {
+    # The shares start first, so the documents' check runs beside them.
+    Start-WaitingShare
+
+    if ($Part -contains 'Documents') {
+        $documentClock = [System.Diagnostics.Stopwatch]::StartNew()
+        # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone. A
+        # template's links are placeholders, which name nothing to check.
+        $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills' -Exclude '.git', '.sandbox', 'node_modules', 'templates'
+
+        $diagramCheck = Test-DocumentDiagram -Root $root
+
+        foreach ($problem in @($documentCheck.Problems) + @($diagramCheck.Problems)) {
+            $problems.Add($problem)
+        }
+
+        if (-not $version) {
+            $problems.Add('VERSION is missing or empty')
+        }
+        elseif (-not (Test-VersionRule -Version $version)) {
+            $problems.Add("VERSION declares $version, which isn't a version by the version rules")
+        }
+
+        $newest = @(Get-ChangelogVersion -Path $changelogPath) | Select-Object -First 1
+
+        if (-not $newest) {
+            $problems.Add('The changelog doesn''t have an entry')
+        }
+        elseif ($version -and $newest -cne $version) {
+            $problems.Add("The changelog's newest entry is $newest, and VERSION declares $version")
+        }
+
+        $manifestVersion = (Import-PowerShellDataFile -LiteralPath (Join-Path $root 'modules' 'Dev-Workflows.psd1')).ModuleVersion
+
+        if ($version -and $manifestVersion -cne ($version -replace '-.*$', '')) {
+            $problems.Add("The module's manifest gives the version $manifestVersion, and VERSION declares $version")
+        }
+
+        $isOneDocument = $documentCheck.Documents -eq 1
+        Write-Host "Checked $($documentCheck.Documents) $(if ($isOneDocument) { 'document' } else { 'documents' }), the $($documentCheck.Links) $(if ($documentCheck.Links -eq 1) { 'link' } else { 'links' }) $(if ($isOneDocument) { 'it gives' } else { 'they give' }) and the $($diagramCheck.Diagrams) Mermaid $(if ($diagramCheck.Diagrams -eq 1) { 'diagram' } else { 'diagrams' }) $(if ($isOneDocument) { 'it holds' } else { 'they hold' }), and VERSION, $version."
+
+        $partTimes['Documents'] = $documentClock.Elapsed
+    }
+
+    # Each part's output is written whole once its shares end and every part before it has been written, so the output
+    # keeps the parts' order whichever ends first. The wait ends every half second, so an interruption is taken between
+    # them.
+    $written = 0
+
+    while ($written -lt $order.Count) {
+        if ($running.Count -gt 0) {
+            $null = [System.Threading.Tasks.Task]::WaitAny([System.Threading.Tasks.Task[]] @($running | ForEach-Object Exited), 500)
+        }
+
+        foreach ($share in @($running | Where-Object { $_.Exited.IsCompleted })) {
+            $null = [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]] @($share.Output, $share.Errors))
+            $share.Ended = $true
+            $null = $running.Remove($share)
+        }
+
+        Start-WaitingShare
+
+        while ($written -lt $order.Count -and @($shares[$order[$written]] | Where-Object { -not $_.Ended }).Count -eq 0) {
+            Write-GatePart -Name $order[$written]
+            $written++
+        }
+    }
+}
+finally {
+    # A share still running, as when the gate is interrupted, is stopped with every process it started.
+    foreach ($share in @($shares.Values | ForEach-Object { $_ } | Where-Object Process)) {
+        if (-not $share.Process.HasExited) {
+            $share.Process.Kill($true)
+        }
+
+        $share.Process.Dispose()
+    }
+
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+foreach ($name in $order) {
+    foreach ($problem in $partProblems[$name]) {
+        $problems.Add($problem)
+    }
+}
+
+$timeOrder = @($allParts | Where-Object { $partTimes.Contains($_) })
+
+if ($timeOrder.Count -gt 0) {
+    Write-Host "Each part's time: $(@($timeOrder | ForEach-Object { "$_ $($partTimes[$_].TotalSeconds.ToString('0.0', $invariant)) s" }) -join ', '); the gate's, $($gateClock.Elapsed.TotalSeconds.ToString('0.0', $invariant)) s."
 }
 
 if ($problems.Count -gt 0) {
