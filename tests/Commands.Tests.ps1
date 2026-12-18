@@ -1051,8 +1051,8 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
         }
 
         # GitHub and NuGet, as a PowerShell of its own reads them: the release 1.0.0, holding what RELEASE_BEFORE holds,
-        # the full gate passed on a push of candidate at the tested commit, keeping the packages RELEASE_PACKAGES holds
-        # and the record RELEASE_RECORD holds, and NuGet holding Sample 1.0.0 alone.
+        # the full gate passed on a push of candidate at the tested commit, keeping the packages RELEASE_PACKAGES holds,
+        # unless RELEASE_ARTIFACTS is 'none', and the record RELEASE_RECORD holds, and NuGet holding Sample 1.0.0 alone.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
@@ -1060,7 +1060,7 @@ function global:gh {
     $after = { param([object[]] $List, [string] $Name) $List[[array]::IndexOf($List, $Name) + 1] }
     if ($path -like '*/git/matching-refs/tags') { 'refs/tags/v1.0.0'; return }
     if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:RELEASE_TESTED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:RELEASE_TESTED + '","status":"completed","conclusion":"success"}]}'; return }
-    if ($path -match '/actions/runs/21/artifacts\?name=([^&]+)') { '{"artifacts":[{"name":"' + [uri]::UnescapeDataString($Matches[1]) + '","expired":false}]}'; return }
+    if ($path -match '/actions/runs/21/artifacts\?name=([^&]+)') { if ($env:RELEASE_ARTIFACTS -ceq 'none') { '{"artifacts":[]}' } else { '{"artifacts":[{"name":"' + [uri]::UnescapeDataString($Matches[1]) + '","expired":false}]}' }; return }
     if ($path -like '*/releases/tags/v1.0.0') { '{"assets":[' + (@(Get-ChildItem -LiteralPath $env:RELEASE_BEFORE -File | ForEach-Object { '{"name":"' + $_.Name + '"}' }) -join ',') + ']}'; return }
     if ($path -like '*/releases/tags/*') { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
@@ -1083,16 +1083,16 @@ function global:gh {
 function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('1.0.0') } }
 '@
         $command = Join-Path $root 'commands' 'New-Release.ps1'
-        $names = 'RELEASE_TESTED', 'RELEASE_PACKAGES', 'RELEASE_RECORD', 'RELEASE_BEFORE'
+        $names = 'RELEASE_TESTED', 'RELEASE_PACKAGES', 'RELEASE_RECORD', 'RELEASE_BEFORE', 'RELEASE_ARTIFACTS'
         $saved = @{}
         foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
         # The release, described, given the packages a folder holds: its exit code, its Baseline line, and whether it
         # described pushing the tag.
         $release = {
-            param([string] $Packages)
+            param([string] $Packages, [string] $Version = '1.1.0')
             $env:RELEASE_PACKAGES = $Packages
-            $env:RELEASE_RECORD = New-GateRecord -Commit $tested -Version '1.1.0' -PackagesDirectory $Packages | ConvertTo-Json -Depth 5
-            $output = @(& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version 1.1.0 -Commit $tested -Path '$clone' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $env:RELEASE_RECORD = New-GateRecord -Commit $tested -Version $Version -PackagesDirectory $Packages | ConvertTo-Json -Depth 5
+            $output = @(& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version $Version -Commit $tested -Path '$clone' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
             $code = $LASTEXITCODE
             $line = @($output | Where-Object { $_ -match '^\s+(holds|FAILS)\s+Baseline ' } | ForEach-Object { $_.Trim() -replace '^(holds|FAILS)\s+Baseline\s+', '$1 Baseline ' })
             [pscustomobject]@{
@@ -1123,10 +1123,18 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('1.0.0') } }
             $malformed = & $packagesOf 'malformed' ([ordered]@{ version = '1.0.0'; manifest = 'none' })
             $refusals['a release manifest whose baseline is malformed'] = @((& $release $malformed), "FAILS Baseline the release manifest beside the packages records the baseline {`"version`":`"1.0.0`",`"manifest`":`"none`"}, where a baseline is a release below 1.1.0 that isn't an alpha, as its version and its release manifest's digest, sha256: and 64 hexadecimal digits, or null where that release holds none")
 
+            $env:RELEASE_ARTIFACTS = 'none'
+            $refusals['a full-gate run whose packages weren''t read'] = @((& $release $decided), "FAILS Baseline the release manifest is read from the full-gate run's packages, which weren't read")
+            $env:RELEASE_ARTIFACTS = ''
+
             foreach ($name in $refusals.Keys) {
                 $result, $expected = $refusals[$name]
                 if ($result.Code -eq 0 -or $result.Line -cne $expected -or $result.Pushes) { "$name, the release ended with $($result.Code), read: $($result.Line), and described a push: $($result.Pushes)" }
             }
+
+            # An alpha's release is its tag alone, whose full gate writes no release manifest.
+            $result = & $release (& $packagesOf 'alpha' $null -NoManifest) '1.1.0-alpha.1'
+            if ($result.Line -cne 'holds Baseline 1.1.0-alpha.1 is an alpha, whose release is its tag alone, so it has no release manifest') { "an alpha's release read: $($result.Output)" }
         }
         finally {
             foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }

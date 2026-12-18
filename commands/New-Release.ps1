@@ -23,7 +23,7 @@ every rule:
   attempt, before its tag is pushed, every feed lacks them at it.
 - Baseline: where the commit's dev-workflows.json versions the packages individually, the baseline the release
   manifest beside the packages records is the version's baseline still, its release manifest matching the digest
-  recorded.
+  recorded. An alpha's release is its tag alone, which has no release manifest.
 - Changelog: the changelog's newest entry at the commit names the version, dated.
 
 The project's release workflow at the commit names the full-gate workflow, the changelog and the packages' artifact,
@@ -325,14 +325,21 @@ try {
     }
 
     if ($versioning -ceq 'individual') {
+        # An alpha's release is its tag alone, which has no release manifest.
+        $isAlpha = $Version -cmatch '-alpha\.'
         $manifest = $null
         $manifestPath = if ($packagesDirectory) { Join-Path $packagesDirectory 'release-manifest.json' } else { '' }
 
-        if (-not $baselineProblem -and -not ($manifestPath -and (Test-Path -LiteralPath $manifestPath -PathType Leaf))) {
-            $baselineProblem = "the release manifest is read from the full-gate run's packages, which hold none"
+        if (-not $baselineProblem -and -not $isAlpha) {
+            if (-not $packagesDirectory) {
+                $baselineProblem = "the release manifest is read from the full-gate run's packages, which weren't read"
+            }
+            elseif (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+                $baselineProblem = "the release manifest is read from the full-gate run's packages, which hold none"
+            }
         }
 
-        if (-not $baselineProblem) {
+        if (-not $baselineProblem -and -not $isAlpha) {
             $manifest = try { Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -NoEnumerate } catch { $null }
             $manifestProblems = @(Test-ReleaseManifest -Manifest $manifest -Repository $Repository -Version $Version)
 
@@ -346,6 +353,7 @@ try {
         }
 
         $baselineDetail = if ($baselineProblem) { $baselineProblem }
+        elseif ($isAlpha) { "$Version is an alpha, whose release is its tag alone, so it has no release manifest" }
         elseif ($manifest.baseline) { "$Version's release manifest was decided against $($manifest.baseline.version), its baseline still" }
         else { "No release is below $Version still, as when its release manifest was decided" }
         $results.Add((New-CheckResult -Check 'Baseline' -Holds (-not $baselineProblem) -Detail $baselineDetail))

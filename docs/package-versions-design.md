@@ -363,10 +363,11 @@ passed:
 | Baseline | The baseline the release manifest records is still the product version's baseline, its release manifest by its digest | Records it | Yes |
 | Released files | The packages attached and published are exactly those the gate built and recorded, each by its artifact digest | Records them | Yes |
 
-**The baseline is checked twice, by one implementation:** by the release command before it signs, promotes or pushes
-the tag, and by the release check before anything is published. A baseline that changed since the candidate, as where
-a long-term patch is released during the pre-test, refuses the release until the candidate's full gate runs again,
-which compares afresh.
+**The baseline is checked by one implementation at each stage before the packages are attached:** by the release
+command before it signs, promotes or pushes the tag, by the release check, and by the release workflow again just
+before it attaches the packages, which starts their publication. A rerun after that goes on from what was attached. A
+baseline that changed since the candidate, as where a long-term patch is released during the pre-test, refuses the
+release until the candidate's full gate runs again, which compares afresh.
 
 **Trusted copies.** nuget.org repository-signs each package it accepts, so a package downloaded from it differs from
 the file the gate built. A carried-forward package is therefore checked against the file attached to the GitHub

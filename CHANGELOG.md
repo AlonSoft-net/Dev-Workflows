@@ -14,9 +14,9 @@ is cut, and reads *Unreleased* until then.
   it, and lists each package's version in its release manifest.
   - `actions/comparison-pass` decides each package's version in a pack job, and `actions/release-manifest` writes the
     release manifest beside the packages.
-  - The release manifest records the baseline its versions were decided against. The release command, and
-    `actions/release-check` until the packages are attached, refuse a release whose baseline has changed since, so
-    its candidate's full gate runs again.
+  - The release manifest records the baseline its versions were decided against. The release command,
+    `actions/release-check` and `actions/release-packages` refuse a release whose baseline has changed since, until
+    its packages are attached, so its candidate's full gate runs again.
   - `actions/release-check` holds the release to its release manifest, and gives how the project versions its
     packages as its `versioning` output. `actions/release-packages` takes it as its `versioning` input, and lists the
     packages the release publishes in its notes.

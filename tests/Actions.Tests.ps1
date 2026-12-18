@@ -1552,13 +1552,21 @@ function global:Invoke-RestMethod {
 
             # The release's packages, attached to its GitHub release from the gate run's artifact, with notes that list the
             # packages it publishes and the one it no longer lists, and published from the folder they're saved in. A
-            # GitHub release created elsewhere, with nothing attached, takes the same notes.
+            # GitHub release created elsewhere, with nothing attached, takes the same notes. A release whose baseline changed
+            # since its release check is refused before anything is attached, its GitHub release left as it was.
             $runs = [ordered]@{}
+            $stale = 'a release whose baseline changed since its release check'
 
-            foreach ($attempt in 'a release the workflow creates', 'a release created elsewhere') {
+            foreach ($attempt in 'a release the workflow creates', 'a release created elsewhere', $stale) {
                 $assets = Join-Path $repository.Directory "assets-$($runs.Count)"
                 $null = New-Item -ItemType Directory -Path $assets
-                $global:IndividualRelease = @{ Created = $attempt -ceq 'a release created elsewhere'; Notes = ''; Edited = ''; Gate = $packages; Before = $before; Assets = $assets; Ids = @{}; Next = 0; Pushed = [System.Collections.Generic.List[string]]::new() }
+                $global:IndividualRelease = @{ Created = $attempt -cne 'a release the workflow creates'; Notes = ''; Edited = ''; Gate = $packages; Before = $before; Assets = $assets; Ids = @{}; Next = 0; Pushed = [System.Collections.Generic.List[string]]::new() }
+
+                if ($attempt -ceq $stale) {
+                    $global:IndividualRelease.Before = $replaced
+                    [System.IO.File]::WriteAllText((Join-Path $assets 'notes.txt'), "a note`n")
+                    $global:IndividualRelease.Ids['notes.txt'] = 99
+                }
 
                 function global:gh {
                     $global:LASTEXITCODE = 0
@@ -1617,6 +1625,13 @@ function global:Invoke-RestMethod {
 
                 try {
                     $refusal = try { & $saveScript -Repository sample-org/sample -Tag v1.2.0 -GateRunId 31 -PackagesArtifact packages -Directory $release -Name Sample -Versioning individual 6>$null; '' } catch { $_.Exception.Message }
+
+                    if ($attempt -ceq $stale) {
+                        $changed = "1.2.0's release manifest was decided against 1.1.0, whose release manifest is $baselineDigest, where its baseline is now 1.1.0, whose release manifest is $replacedDigest, $rerun."
+                        if ($refusal -cne $changed) { "$attempt, the release's packages were refused as: $refusal" }
+                        continue
+                    }
+
                     if ($refusal) { "$attempt, the release's packages weren't saved: $refusal" }
                     $refusal = try { & $publishScript -Directory $release -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>$null; '' } catch { $_.Exception.Message }
                     if ($refusal) { "$attempt, the release's packages weren't published: $refusal" }
@@ -1636,7 +1651,11 @@ function global:Invoke-RestMethod {
                 'It no longer lists Sample.Old, which 1.1.0 listed.'
             ) -join "`n"
 
-            foreach ($attempt in $runs.Keys) {
+            $run = $runs[$stale]
+            $attached = @(Get-ChildItem -LiteralPath $run.Assets -File | ForEach-Object Name) -join ', '
+            if ($run.Notes -or $run.Edited -or $run.Pushed -or $attached -cne 'notes.txt') { "$stale, the GitHub release was changed: notes $($run.Notes)$($run.Edited), pushed $($run.Pushed), attached $attached" }
+
+            foreach ($attempt in @($runs.Keys | Where-Object { $_ -cne $stale })) {
                 $run = $runs[$attempt]
                 $written = if ($attempt -ceq 'a release the workflow creates') { $run.Notes } else { $run.Edited }
                 if ($written -cne $expectedNotes -or ($run.Notes -and $run.Edited)) { "$attempt, the GitHub release's notes were created as:`n$($run.Notes)`nand edited to:`n$($run.Edited)" }

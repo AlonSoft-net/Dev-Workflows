@@ -11,8 +11,9 @@ SHA256SUMS file naming each package's digest, the digests last, and saves what t
 for the same tag saves the attached packages again; a release whose digests were never attached is attached afresh
 from the full-gate run. Every saved package is checked against its digest, and the directory is written to the
 step's outputs. An alpha's release is its tag alone, so its run attaches nothing, and saves no package beside an
-empty digests file. Where the project versions its packages individually, the GitHub release's notes list the packages
-the release publishes, from its release manifest, and name each package the release before it listed that it no
+empty digests file. Where the project versions its packages individually, the packages are attached only where the
+baseline the release manifest records is the release's baseline still, and the GitHub release's notes list the
+packages the release publishes, from its release manifest, and name each package that baseline listed that it no
 longer lists.
 
 .PARAMETER Repository
@@ -59,10 +60,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
-# The part of the GitHub release's notes that lists the packages the release publishes, from the release manifest among
-# its files, and names each package the release before it listed that it no longer lists.
-function Get-ReleaseNote {
-    param([Parameter(Mandatory)] [System.IO.FileInfo[]] $Files, [Parameter(Mandatory)] [string] $Baseline)
+# The release manifest among the files of the full-gate run's packages, checked against the release.
+function Read-ArtifactManifest {
+    param([Parameter(Mandatory)] [System.IO.FileInfo[]] $Files)
 
     $manifestFile = @($Files | Where-Object Name -CEQ 'release-manifest.json')
 
@@ -78,12 +78,20 @@ function Get-ReleaseNote {
         throw "The release manifest in the artifact $PackagesArtifact of run $GateRunId $($problems -join ', ')."
     }
 
-    $listed = @($manifest.packages.PSObject.Properties | ForEach-Object Name)
-    $published = @($manifest.packages.PSObject.Properties | Where-Object { "$($_.Value)" -ceq $version })
+    $manifest
+}
+
+# The part of the GitHub release's notes that lists the packages the release publishes, from its release manifest, and
+# names each package the baseline it records listed that it no longer lists.
+function Get-ReleaseNote {
+    param([Parameter(Mandatory)] [object] $Manifest, [Parameter(Mandatory)] [string] $Baseline)
+
+    $listed = @($Manifest.packages.PSObject.Properties | ForEach-Object Name)
+    $published = @($Manifest.packages.PSObject.Properties | Where-Object { "$($_.Value)" -ceq $version })
     $rows = @($published | ForEach-Object { "| $($_.Name) | $version |" })
     $carried = 'It carries every other package it lists forward, at the version its release manifest gives.'
     $lines = @('The packages it publishes:', '', '| Package | Version |', '| --- | --- |') + $rows + @('', $carried)
-    $before = Read-RecordedBaseline -Repository $Repository -Manifest $manifest -Directory $Baseline
+    $before = Read-RecordedBaseline -Repository $Repository -Manifest $Manifest -Directory $Baseline
 
     if ($before.Manifest) {
         $removed = @($before.Manifest.packages.PSObject.Properties | ForEach-Object Name | Where-Object { $listed -notcontains $_ })
@@ -141,8 +149,17 @@ if (-not $attached) {
 
         $notes = "What $Name $version changed is in the [changelog](https://github.com/$Repository/blob/$Tag/$Changelog)."
 
+        # The release is held to the baseline its release manifest records until its packages are attached, which starts
+        # its publication.
         if ($Versioning -ceq 'individual') {
-            $notes += "`n`n" + (Get-ReleaseNote -Files $files -Baseline $baseline)
+            $manifest = Read-ArtifactManifest -Files $files
+            $baselineProblem = Test-ReleaseBaseline -Repository $Repository -Manifest $manifest -Directory $baseline
+
+            if ($baselineProblem) {
+                throw "$baselineProblem."
+            }
+
+            $notes += "`n`n" + (Get-ReleaseNote -Manifest $manifest -Baseline $baseline)
         }
 
         if (-not $release) {

@@ -123,9 +123,10 @@ Publication runs only once every check holds, and publishes the packages the ful
   with each package's SHA-256 digest, before it publishes any. It then publishes them as
   [packages](packages.md#publication) sets out.
 - Under [individual package versioning](versions.md#individual-package-versions), the full gate builds the packages
-  the release publishes, beside its release manifest, which the first run attaches with them. The GitHub release's
-  notes list the packages it publishes, and name each package its
-  [baseline](versions.md#individual-package-versions) listed that this one doesn't.
+  the release publishes, beside its release manifest, which the first run attaches with them, once the
+  [baseline](versions.md#individual-package-versions) the release manifest records is the release's baseline still.
+  The GitHub release's notes list the packages it publishes, and name each package that baseline listed that this
+  one doesn't.
 - A failed publication runs again for the same tag. The rerun publishes the attached packages the feeds lack, each
   once its digest matches. A run that failed before attaching every package published nothing, so the run after it
   takes them from the full-gate run afresh.
