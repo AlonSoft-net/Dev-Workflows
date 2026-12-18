@@ -633,7 +633,7 @@ $cases = [ordered]@{
     'a release''s baseline is the highest release below it that isn''t an alpha, and its release manifest is read from its GitHub release once its digest holds' = {
         $directory = Join-Path $scratch 'baseline'
         $fingerprint = "sha256:$('a' * 64)"
-        $manifestOf = { param([string] $Version, [string] $Repository = 'sample-org/sample') "{ `"manifest`": 1, `"repository`": `"$Repository`", `"version`": `"$Version`", `"commit`": `"0123`", `"packages`": { `"Sample.Core`": `"$Version`" }, `"fingerprints`": { `"algorithm`": 1, `"packages`": { `"Sample.Core`": `"$fingerprint`" } } }" }
+        $manifestOf = { param([string] $Version, [string] $Repository = 'sample-org/sample') "{ `"manifest`": 1, `"repository`": `"$Repository`", `"version`": `"$Version`", `"commit`": `"0123`", `"baseline`": null, `"packages`": { `"Sample.Core`": `"$Version`" }, `"fingerprints`": { `"algorithm`": 1, `"packages`": { `"Sample.Core`": `"$fingerprint`" } } }" }
         $digestOf = { param([string] $Text) [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant() }
 
         # GitHub, as gh answers it: the tags $global:BaselineState.Tags names, and each GitHub release's files in
@@ -704,7 +704,7 @@ $cases = [ordered]@{
             # Each release manifest below is attached to v2.0.0 with its digest, changed from a valid one as given.
             $malformed = {
                 param([scriptblock] $Change, [switch] $InList)
-                $document = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = '2.0.0'; commit = '0123'; packages = [ordered]@{ 'Sample.Core' = '2.0.0'; 'Sample.Web' = '1.0.0' }; fingerprints = [ordered]@{ algorithm = 1; packages = [ordered]@{ 'Sample.Core' = $fingerprint; 'Sample.Web' = $fingerprint } } }
+                $document = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = '2.0.0'; commit = '0123'; baseline = $null; packages = [ordered]@{ 'Sample.Core' = '2.0.0'; 'Sample.Web' = '1.0.0' }; fingerprints = [ordered]@{ algorithm = 1; packages = [ordered]@{ 'Sample.Core' = $fingerprint; 'Sample.Web' = $fingerprint } } }
                 & $Change $document
                 $text = ConvertTo-Json -InputObject $document -Depth 5
                 if ($InList) { $text = "[ $text ]" }
@@ -730,6 +730,42 @@ $cases = [ordered]@{
             $expectations['an algorithm missing'] = @((& $malformed { param($d) $d.fingerprints.Remove('algorithm') }), 'lists no fingerprints.')
             $expectations['a fingerprint that isn''t a digest'] = @((& $malformed { param($d) $d.fingerprints.packages['Sample.Web'] = 'sha256:1' }), 'gives Sample.Web the fingerprint "sha256:1", where a fingerprint is sha256: and 64 hexadecimal digits.')
             $expectations['a package without a fingerprint'] = @((& $malformed { param($d) $d.fingerprints.packages.Remove('Sample.Web') }), 'fingerprints Sample.Core, where it lists Sample.Core, Sample.Web.')
+            $baselineShape = "where a baseline is a release below 2.0.0 that isn't an alpha, as its version and its release manifest's digest, sha256: and 64 hexadecimal digits, or null where that release holds none."
+            $expectations['a baseline with its release manifest''s digest'] = @((& $malformed { param($d) $d.baseline = [ordered]@{ version = '1.0.0'; manifest = "sha256:$('b' * 64)" } }), '2.0.0|2.0.0')
+            $expectations['a baseline holding no release manifest'] = @((& $malformed { param($d) $d.baseline = [ordered]@{ version = '1.0.0'; manifest = $null } }), '2.0.0|2.0.0')
+            $expectations['no baseline recorded'] = @((& $malformed { param($d) $d.Remove('baseline') }), 'records no baseline, which is null where no release is below it.')
+            $expectations['a baseline as text'] = @((& $malformed { param($d) $d.baseline = '1.0.0' }), "records the baseline `"1.0.0`", $baselineShape")
+            $expectations['a baseline at the release'] = @((& $malformed { param($d) $d.baseline = [ordered]@{ version = '2.0.0'; manifest = $null } }), "records the baseline {`"version`":`"2.0.0`",`"manifest`":null}, $baselineShape")
+            $expectations['an alpha baseline'] = @((& $malformed { param($d) $d.baseline = [ordered]@{ version = '1.0.0-alpha.1'; manifest = $null } }), "records the baseline {`"version`":`"1.0.0-alpha.1`",`"manifest`":null}, $baselineShape")
+            $expectations['a baseline without its digest'] = @((& $malformed { param($d) $d.baseline = [ordered]@{ version = '1.0.0' } }), "records the baseline {`"version`":`"1.0.0`"}, $baselineShape")
+            $expectations['a baseline whose digest isn''t one'] = @((& $malformed { param($d) $d.baseline = [ordered]@{ version = '1.0.0'; manifest = 'sha256:1' } }), "records the baseline {`"version`":`"1.0.0`",`"manifest`":`"sha256:1`"}, $baselineShape")
+
+            # A release manifest of 1.0.0-preview.33 holds to its baseline where it records the release and the release
+            # manifest the baseline is now, and the release manifest it records is read from that release.
+            $global:BaselineState.Tags = @('1.0.0', '1.0.0-preview.31', '1.0.0-preview.32')
+            $global:BaselineState.Releases = @{ 'v1.0.0-preview.31' = (& $release '1.0.0-preview.31'); 'v1.0.0-preview.32' = (& $release '1.0.0-preview.32'); 'v1.0.0' = @{ 'SHA256SUMS' = "$('0' * 64)  Sample.Core.1.0.0.nupkg`n" } }
+            $digest31 = "sha256:$(& $digestOf (& $manifestOf '1.0.0-preview.31'))"
+            $digest32 = "sha256:$(& $digestOf (& $manifestOf '1.0.0-preview.32'))"
+            $decidedAgainst = { param([string] $Version, [string] $Baseline, [AllowNull()] [string] $Digest) [pscustomobject]@{ version = $Version; baseline = $(if ($Baseline) { [pscustomobject]@{ version = $Baseline; manifest = $(if ($Digest) { $Digest }) } }) } }
+            $holds = { param($Manifest) try { $problem = Test-ReleaseBaseline -Repository sample-org/sample -Manifest $Manifest -Directory (Join-Path $directory ([guid]::NewGuid().ToString('N'))); if ($problem) { $problem } else { 'holds' } } catch { "Refused: $($_.Exception.Message)" } }
+            $recorded = { param($Manifest) try { $found = Read-RecordedBaseline -Repository sample-org/sample -Manifest $Manifest -Directory (Join-Path $directory ([guid]::NewGuid().ToString('N'))); "$($found.Version)|$(if ($found.Manifest) { $found.Manifest.version } else { 'none' })" } catch { "Refused: $($_.Exception.Message)" } }
+            $found = Read-BaselineManifest -Repository sample-org/sample -Version '1.0.0-preview.33' -Directory (Join-Path $directory ([guid]::NewGuid().ToString('N')))
+            $expectations['the baseline''s digest'] = @("$($found.Digest)", $digest32)
+            $found = Read-BaselineManifest -Repository sample-org/sample -Version '1.0.1' -Directory (Join-Path $directory ([guid]::NewGuid().ToString('N')))
+            $expectations['the digest of a baseline holding no release manifest'] = @("$($found.Version)|$($null -eq $found.Digest)", '1.0.0|True')
+            $decide = "so the candidate's full gate runs again to decide against it"
+            $expectations['the baseline it was decided against'] = @((& $holds (& $decidedAgainst '1.0.0-preview.33' '1.0.0-preview.32' $digest32)), 'holds')
+            $expectations['a baseline holding no release manifest, as decided'] = @((& $holds (& $decidedAgainst '1.0.1' '1.0.0' $null)), 'holds')
+            $expectations['a baseline a release came above'] = @((& $holds (& $decidedAgainst '1.0.0-preview.33' '1.0.0-preview.31' $digest31)), "1.0.0-preview.33's release manifest was decided against 1.0.0-preview.31, whose release manifest is $digest31, where its baseline is now 1.0.0-preview.32, whose release manifest is $digest32, $decide")
+            $expectations['a baseline whose release manifest changed'] = @((& $holds (& $decidedAgainst '1.0.0-preview.33' '1.0.0-preview.32' $digest31)), "1.0.0-preview.33's release manifest was decided against 1.0.0-preview.32, whose release manifest is $digest31, where its baseline is now 1.0.0-preview.32, whose release manifest is $digest32, $decide")
+            $expectations['no baseline, where a release is below it now'] = @((& $holds (& $decidedAgainst '1.0.0-preview.33' '' $null)), "1.0.0-preview.33's release manifest was decided against no release, where its baseline is now 1.0.0-preview.32, whose release manifest is $digest32, $decide")
+            $expectations['a baseline that held no release manifest, and holds one now'] = @((& $holds (& $decidedAgainst '1.0.0-preview.33' '1.0.0-preview.32' $null)), "1.0.0-preview.33's release manifest was decided against 1.0.0-preview.32, which holds no release manifest, where its baseline is now 1.0.0-preview.32, whose release manifest is $digest32, $decide")
+            $expectations['the recorded baseline'] = @((& $recorded (& $decidedAgainst '1.0.0-preview.33' '1.0.0-preview.31' $digest31)), '1.0.0-preview.31|1.0.0-preview.31')
+            $expectations['a recorded baseline holding no release manifest'] = @((& $recorded (& $decidedAgainst '1.0.1' '1.0.0' $null)), '1.0.0|none')
+            $expectations['no recorded baseline'] = @((& $recorded (& $decidedAgainst '1.0.0-preview.31' '' $null)), '|none')
+            $expectations['a recorded baseline whose release manifest changed'] = @((& $recorded (& $decidedAgainst '1.0.0-preview.33' '1.0.0-preview.31' $digest32)), "Refused: The GitHub release v1.0.0-preview.31 holds the release manifest $digest31, where 1.0.0-preview.33's release manifest records $digest32 for its baseline.")
+            $expectations['a recorded baseline that holds no release manifest now'] = @((& $recorded (& $decidedAgainst '1.0.1' '1.0.0' $digest31)), "Refused: The GitHub release v1.0.0 holds no release manifest, where 1.0.1's release manifest records $digest31 for its baseline.")
+            $expectations['a recorded baseline that holds a release manifest now'] = @((& $recorded (& $decidedAgainst '1.0.0-preview.33' '1.0.0-preview.32' $null)), "Refused: The GitHub release v1.0.0-preview.32 holds the release manifest $digest32, where 1.0.0-preview.33's release manifest records none for its baseline.")
             $global:BaselineState.Tags = @('1.0.0-preview.31', '1.0.0-preview.32')
             $global:BaselineState.Releases = @{ 'v1.0.0-preview.32' = (& $release '1.0.0-preview.32') }
             $global:BaselineState.Fails = $true
@@ -773,7 +809,7 @@ $cases = [ordered]@{
             $fingerprints = [ordered]@{}
             foreach ($item in $Package) { $id, $version = $item -split ' '; $packages[$id] = $version; $fingerprints[$id] = $fingerprint }
             $null = New-Item -ItemType Directory -Force -Path $Folder
-            [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), ([ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = '1.2.0'; commit = '0123'; packages = $packages; fingerprints = [ordered]@{ algorithm = 1; packages = $fingerprints } } | ConvertTo-Json -Depth 5))
+            [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), ([ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = '1.2.0'; commit = '0123'; baseline = [ordered]@{ version = '1.1.0'; manifest = "sha256:$('c' * 64)" }; packages = $packages; fingerprints = [ordered]@{ algorithm = 1; packages = $fingerprints } } | ConvertTo-Json -Depth 5))
         }
         # A GitHub release holding the files in a folder, and a SHA256SUMS listing each.
         $releaseOf = {
@@ -953,7 +989,7 @@ $cases = [ordered]@{
         # A pack job's decisions and versions in a folder, each package given as its ecosystem, its id, its version and
         # whether the release publishes it or carries it forward.
         $decide = {
-            param([string] $Folder, [string] $Version, [string] $Baseline, [string[]] $Package, [int] $Algorithm = 1)
+            param([string] $Folder, [string] $Version, [string] $Baseline, [string[]] $Package, [int] $Algorithm = 1, [string] $BaselineManifest = "sha256:$('c' * 64)")
 
             $packages = @(foreach ($item in $Package) {
                     $ecosystem, $id, $packageVersion, $state = $item -split ' '
@@ -961,7 +997,7 @@ $cases = [ordered]@{
                 })
             $versions = [ordered]@{}
             foreach ($item in $packages) { $versions[$item.id] = $item.version }
-            & $put (Join-Path $Folder 'package-decisions.json') (ConvertTo-Json -Depth 5 -InputObject ([ordered]@{ version = $Version; baseline = $(if ($Baseline) { $Baseline }); algorithm = $Algorithm; packages = $packages }))
+            & $put (Join-Path $Folder 'package-decisions.json') (ConvertTo-Json -Depth 5 -InputObject ([ordered]@{ version = $Version; baseline = $(if ($Baseline) { $Baseline }); baselineManifest = $(if ($Baseline -and $BaselineManifest) { $BaselineManifest }); algorithm = $Algorithm; packages = $packages }))
             & $put (Join-Path $Folder 'package-versions.json') (ConvertTo-Json -Depth 5 -InputObject ([ordered]@{ packages = $versions; fingerprints = [ordered]@{ algorithm = $Algorithm; packages = [ordered]@{} } }))
         }
         # Writes a NuGet package holding its nuspec alone, depending on each package given as its id and its range.
@@ -1103,6 +1139,18 @@ $cases = [ordered]@{
         if ($listed -cne '@product/icons=1.0.0-preview.20, @product/web=1.0.0-preview.34, Product.Charts=1.0.0-preview.34, Product.Core=1.0.0-preview.32, Product.Grid=1.0.0-preview.34, Product.Late=1.0.0-preview.34, Product.Maps=1.0.0-preview.33, Product.Plain=1.0.0-preview.30, Product.Stamp=1.0.0-preview.34') { "the release manifest lists $listed" }
         if ("$($manifest.manifest) $($manifest.repository) $($manifest.version) $($manifest.commit) $($manifest.fingerprints.algorithm)" -cne "1 product-org/product 1.0.0-preview.34 $commit 1") { "the release manifest reads $text" }
         if ($manifest.fingerprints.packages.'Product.Core' -cne (& $fingerprintOf 'Product.Core') -or $text.Contains("`r") -or -not $text.EndsWith("}`n")) { "the release manifest's fingerprints or its line endings read $text" }
+        if ("$($manifest.baseline.version)|$($manifest.baseline.manifest)" -cne "1.0.0-preview.33|sha256:$('c' * 64)") { "the release manifest records the baseline as $(ConvertTo-Json -InputObject $manifest.baseline -Compress)" }
+
+        # A release with no release below it records no baseline, and one whose baseline holds no release manifest
+        # records the baseline's version alone.
+        foreach ($case in @(@('first', '', '', 'null'), @('unlisted', '1.0.0-preview.33', '', '{"version":"1.0.0-preview.33","manifest":null}'))) {
+            $folder = Join-Path $directory $case[0]
+            & $decide (Join-Path $folder 'decisions' 'package-decisions-pack') '1.0.0-preview.34' $case[1] 'NuGet Product.Solo 1.0.0-preview.34 published' -BaselineManifest $case[2]
+            & $nupkg (Join-Path $folder 'packages') 'Product.Solo' '1.0.0-preview.34'
+            $written = try { New-ReleaseManifest -Repository product-org/product -Commit $commit -Decisions (Join-Path $folder 'decisions') -Packages (Join-Path $folder 'packages') } catch { $_.Exception.Message }
+            $recorded = if (Test-Path -LiteralPath $written -PathType Leaf) { ConvertTo-Json -InputObject (Get-Content -LiteralPath $written -Raw | ConvertFrom-Json).baseline -Compress } else { $written }
+            if ($recorded -cne $case[3]) { "the $($case[0]) release manifest records the baseline as $recorded" }
+        }
         $again = & $manifestOf
         if ($again -cne "$gathered holds a release-manifest.json already.") { "a second release manifest was refused as: $again" }
         Remove-Item -LiteralPath (Join-Path $gathered 'release-manifest.json')
@@ -1120,6 +1168,8 @@ $cases = [ordered]@{
         $expectations['jobs of two fingerprint algorithms'] = @((& $manifestOf $split), "The pack jobs' decisions in $(Join-Path $split 'a' 'package-decisions.json') and $(Join-Path $split 'b' 'package-decisions.json') give the algorithm '1' and '2'.")
         & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.32' 'NuGet Product.Maps 1.0.0-preview.34 published'
         $expectations['jobs of two baselines'] = @((& $manifestOf $split), "The pack jobs' decisions in $(Join-Path $split 'a' 'package-decisions.json') and $(Join-Path $split 'b' 'package-decisions.json') give the baseline '1.0.0-preview.33' and '1.0.0-preview.32'.")
+        & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Maps 1.0.0-preview.34 published' -BaselineManifest "sha256:$('d' * 64)"
+        $expectations['jobs that read two release manifests of the baseline'] = @((& $manifestOf $split), "The pack jobs' decisions in $(Join-Path $split 'a' 'package-decisions.json') and $(Join-Path $split 'b' 'package-decisions.json') give the baseline's release manifest 'sha256:$('c' * 64)' and 'sha256:$('d' * 64)'.")
         & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Maps 1.0.0-preview.20 published'
         $expectations['a package published at another version'] = @((& $manifestOf $split), "The pack job's decisions in $(Join-Path $split 'b' 'package-decisions.json') publish Product.Maps at 1.0.0-preview.20, where a release publishes each package at its own version, 1.0.0-preview.34.")
         & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' @()
@@ -1223,7 +1273,7 @@ $cases = [ordered]@{
         $releasePackages = [ordered]@{ '@product/charts' = '1.0.0'; '@product/icons' = '1.2.0'; '@product/web' = '1.2.1'; 'Product.Core' = '1.2.0'; 'Product.Localization' = '1.2.1'; 'Product.Maps' = '1.0.0' }
         $fingerprints = [ordered]@{}
         foreach ($id in $releasePackages.Keys) { $fingerprints[$id] = "sha256:$('a' * 64)" }
-        $release = [ordered]@{ manifest = 1; repository = 'sample-org/product'; version = '1.2.1'; packages = $releasePackages; fingerprints = [ordered]@{ algorithm = 1; packages = $fingerprints } } | ConvertTo-Json -Depth 5
+        $release = [ordered]@{ manifest = 1; repository = 'sample-org/product'; version = '1.2.1'; baseline = $null; packages = $releasePackages; fingerprints = [ordered]@{ algorithm = 1; packages = $fingerprints } } | ConvertTo-Json -Depth 5
         & $put $directory 'release-manifest.json' $release
         $manifest = Join-Path $directory 'release-manifest.json'
 
@@ -1694,7 +1744,7 @@ $cases = [ordered]@{
             $releasePackages = [ordered]@{ '@product/charts' = '1.2.0'; 'Product.Core' = '1.2.0'; 'Product.Localization' = '1.2.1' }
             $fingerprints = [ordered]@{}
             foreach ($id in $releasePackages.Keys) { $fingerprints[$id] = "sha256:$('a' * 64)" }
-            & $put $feed 'release-manifest.json' ([ordered]@{ manifest = 1; repository = 'sample-org/product'; version = '1.2.1'; packages = $releasePackages; fingerprints = [ordered]@{ algorithm = 1; packages = $fingerprints } } | ConvertTo-Json -Depth 5)
+            & $put $feed 'release-manifest.json' ([ordered]@{ manifest = 1; repository = 'sample-org/product'; version = '1.2.1'; baseline = $null; packages = $releasePackages; fingerprints = [ordered]@{ algorithm = 1; packages = $fingerprints } } | ConvertTo-Json -Depth 5)
             New-DigestFile -Directory $feed -Path (Join-Path $feed 'SHA256SUMS')
             $key = (Get-FileHash -LiteralPath (Join-Path $feed 'SHA256SUMS') -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant()
             $manifest = Join-Path $directory 'release-manifest.json'

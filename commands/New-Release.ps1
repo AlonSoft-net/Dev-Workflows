@@ -21,6 +21,9 @@ every rule:
   being released and the packages the run holds, each file by name and digest.
 - Version: the version is higher than every release before it, the packages carry it, and on the release's first
   attempt, before its tag is pushed, every feed lacks them at it.
+- Baseline: where the commit's dev-workflows.json versions the packages individually, the baseline the release
+  manifest beside the packages records is the version's baseline still, its release manifest matching the digest
+  recorded.
 - Changelog: the changelog's newest entry at the commit names the version, dated.
 
 The project's release workflow at the commit names the full-gate workflow, the changelog and the packages' artifact,
@@ -303,6 +306,50 @@ try {
     }
 
     $results.Add((New-CheckResult -Check 'Version' -Holds ($versionProblems.Count -eq 0) -Detail $versionDetail))
+
+    # Under individual package versioning, the packages were decided against a baseline, which the release manifest
+    # records. That has to be the version's baseline still, as the release check holds it too.
+    $versioning = 'single'
+    $baselineProblem = ''
+
+    try {
+        $projectPath = Save-CandidateFile -RelativePath 'dev-workflows.json'
+
+        if ($projectPath) {
+            $versioning = (ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectPath)) -Repository $Repository).PackageVersioning
+        }
+    }
+    catch {
+        $versioning = 'individual'
+        $baselineProblem = "how the project versions its packages can't be read: $($_.Exception.Message)"
+    }
+
+    if ($versioning -ceq 'individual') {
+        $manifest = $null
+        $manifestPath = if ($packagesDirectory) { Join-Path $packagesDirectory 'release-manifest.json' } else { '' }
+
+        if (-not $baselineProblem -and -not ($manifestPath -and (Test-Path -LiteralPath $manifestPath -PathType Leaf))) {
+            $baselineProblem = "the release manifest is read from the full-gate run's packages, which hold none"
+        }
+
+        if (-not $baselineProblem) {
+            $manifest = try { Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -NoEnumerate } catch { $null }
+            $manifestProblems = @(Test-ReleaseManifest -Manifest $manifest -Repository $Repository -Version $Version)
+
+            $baselineProblem = if ($manifestProblems.Count -gt 0) {
+                "the release manifest beside the packages $($manifestProblems -join ', ')"
+            }
+            else {
+                try { Test-ReleaseBaseline -Repository $Repository -Manifest $manifest -Directory (Join-Path $tree 'baseline') }
+                catch { $_.Exception.Message }
+            }
+        }
+
+        $baselineDetail = if ($baselineProblem) { $baselineProblem }
+        elseif ($manifest.baseline) { "$Version's release manifest was decided against $($manifest.baseline.version), its baseline still" }
+        else { "No release is below $Version still, as when its release manifest was decided" }
+        $results.Add((New-CheckResult -Check 'Baseline' -Holds (-not $baselineProblem) -Detail $baselineDetail))
+    }
 
     $changelogPath = Save-CandidateFile -RelativePath $changelog
 

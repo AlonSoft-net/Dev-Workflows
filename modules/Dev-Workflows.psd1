@@ -36,8 +36,9 @@
         'New-GateRecord', 'Test-GateRecord', 'Get-ComparisonBuildSetting', 'Get-PackageFingerprint',
         'Test-PackageFingerprint',
         'Get-PackageDecision', 'Test-PackageDecision', 'Read-PackageDecision', 'Test-ReleaseManifest', 'Read-ReleaseManifest',
-        'Read-BaselineManifest', 'New-CandidateFeed', 'Update-ProductRelease', 'Write-PackageVersionFile',
-        'Set-PackageJsonVersion', 'Remove-CarriedForwardPackage', 'New-ReleaseManifest'
+        'Read-BaselineManifest', 'Test-ReleaseBaseline', 'Read-RecordedBaseline', 'New-CandidateFeed',
+        'Update-ProductRelease', 'Write-PackageVersionFile', 'Set-PackageJsonVersion', 'Remove-CarriedForwardPackage',
+        'New-ReleaseManifest'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

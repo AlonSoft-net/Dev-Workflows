@@ -15,9 +15,10 @@ holds the version's entry, dated; and the release's packages are held by the ful
 GitHub release. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
 the packages names the commit and the tag's version, the packages are exactly those it publishes, each package it
 carries forward matches the digest its own GitHub release recorded and is on nuget.org or the npm registry, and the
-release manifest of the release before it, where that release has one, matches its digest and is that release's. The
-release's version, the full-gate run and how the project versions its packages are written to the step's outputs.
-Every result is written to the log and the job's summary, and any check that fails fails the step.
+baseline the release manifest records is the release's baseline still, its release manifest matching the digest
+recorded, until the packages are attached to the tag's GitHub release. The release's version, the full-gate run and
+how the project versions its packages are written to the step's outputs. Every result is written to the log and the
+job's summary, and any check that fails fails the step.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -303,14 +304,27 @@ elseif ($versioning -ceq 'individual') {
                 }
             }
 
-            # The release before it is read too, since release-packages reads its release manifest for the notes. It's read
-            # last, so a refusal of it follows every problem the checks before it found.
-            $null = Read-BaselineManifest -Repository $Repository -Version $tagVersion -Directory (Join-Path $staging 'baseline')
+            # Until its packages are attached, which starts its publication, the release is held to the baseline it has now.
+            # A publication run again goes on from what was attached. The baseline is read last, so a refusal of it follows
+            # every problem the checks before it found.
+            $baselineDetail = if ($attached) {
+                'its baseline was held when its packages were attached'
+            }
+            else {
+                $baselineProblem = Test-ReleaseBaseline -Repository $Repository -Manifest $manifest -Directory (Join-Path $staging 'baseline')
+
+                if ($baselineProblem) {
+                    $manifestProblems.Add($baselineProblem)
+                }
+
+                if ($manifest.baseline) { "its baseline is still $($manifest.baseline.version), as when it was decided" }
+                else { 'no release is below it still, as when it was decided' }
+            }
 
             $published = $set.Count - $carried.Count
             $counted = "$published published at $tagVersion, and $($carried.Count) carried forward"
             $manifestDetail = "The release manifest names $commit and lists $($set.Count) packages: $counted, " +
-                'each matching the digest its own release recorded and held by its registry'
+                "each matching the digest its own release recorded and held by its registry, and $baselineDetail"
         }
         catch {
             $manifestProblems.Add($_.Exception.Message)

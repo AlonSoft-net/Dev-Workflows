@@ -988,6 +988,151 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
         }
     }
 
+    'a release that versions its packages individually is held to the baseline its release manifest records' = {
+        # A remote whose address names github.com: main at the project's first commit, and candidate at the release's
+        # commit, whose dev-workflows.json versions the packages individually.
+        $directory = Join-Path $scratch 'individual-release' 'github.com' 'sample-org'
+        $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
+        $clone = Join-Path $scratch 'individual-release' 'clone'
+        $null = New-Item -ItemType Directory -Force -Path $remote, $clone
+        $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+        $null = New-TestCommit -Path $clone -Name 'first'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:main'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          packages-artifact: packages`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.1.0```n`n*December 18, 2026*`n`n- A change.`n")
+        [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`" }`n")
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md', 'dev-workflows.json'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.1.0'
+        $tested = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:candidate', 'dev'
+
+        # The release before, 1.0.0, as its GitHub release holds it: its release manifest and their digests.
+        $manifestOf = {
+            param([string] $Version, [string] $Commit, [object] $Baseline)
+            $listed = [ordered]@{ Sample = $Version }
+            $fields = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; commit = $Commit; baseline = $Baseline; packages = $listed }
+            $fields['fingerprints'] = [ordered]@{ algorithm = 1; packages = [ordered]@{ Sample = "sha256:$('a' * 64)" } }
+            ($fields | ConvertTo-Json -Depth 5) + "`n"
+        }
+        $releaseOf = {
+            param([string] $Name, [string] $Commit)
+            $folder = Join-Path $scratch 'individual-release' $Name
+            $null = New-Item -ItemType Directory -Force -Path $folder
+            [System.IO.File]::WriteAllText((Join-Path $folder 'release-manifest.json'), (& $manifestOf '1.0.0' $Commit $null))
+            New-DigestFile -Directory $folder -Path (Join-Path $folder 'SHA256SUMS')
+            $folder
+        }
+        $before = & $releaseOf 'v1.0.0' ('b' * 40)
+        $digestOf = { param([string] $Folder) "sha256:$((Get-FileHash -LiteralPath (Join-Path $Folder 'release-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant())" }
+        $baselineDigest = & $digestOf $before
+
+        # The full gate's packages: Sample at 1.1.0, beside the release manifest decided against the baseline it's given,
+        # or none, and the gate's record of them.
+        $packagesOf = {
+            param([string] $Name, [object] $Baseline, [switch] $NoManifest)
+            $folder = Join-Path $scratch 'individual-release' $Name
+            $null = New-Item -ItemType Directory -Force -Path $folder
+            $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $folder 'Sample.1.1.0.nupkg'), [System.IO.Compression.ZipArchiveMode]::Create)
+
+            try {
+                $writer = [System.IO.StreamWriter]::new($archive.CreateEntry('Sample.nuspec').Open())
+                $writer.Write('<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Sample</id><version>1.1.0</version></metadata></package>')
+                $writer.Dispose()
+            }
+            finally {
+                $archive.Dispose()
+            }
+
+            if (-not $NoManifest) { [System.IO.File]::WriteAllText((Join-Path $folder 'release-manifest.json'), (& $manifestOf '1.1.0' $tested $Baseline)) }
+            $folder
+        }
+
+        # GitHub and NuGet, as a PowerShell of its own reads them: the release 1.0.0, holding what RELEASE_BEFORE holds,
+        # the full gate passed on a push of candidate at the tested commit, keeping the packages RELEASE_PACKAGES holds
+        # and the record RELEASE_RECORD holds, and NuGet holding Sample 1.0.0 alone.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $path = "$($args[1])"
+    $after = { param([object[]] $List, [string] $Name) $List[[array]::IndexOf($List, $Name) + 1] }
+    if ($path -like '*/git/matching-refs/tags') { 'refs/tags/v1.0.0'; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:RELEASE_TESTED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:RELEASE_TESTED + '","status":"completed","conclusion":"success"}]}'; return }
+    if ($path -match '/actions/runs/21/artifacts\?name=([^&]+)') { '{"artifacts":[{"name":"' + [uri]::UnescapeDataString($Matches[1]) + '","expired":false}]}'; return }
+    if ($path -like '*/releases/tags/v1.0.0') { '{"assets":[' + (@(Get-ChildItem -LiteralPath $env:RELEASE_BEFORE -File | ForEach-Object { '{"name":"' + $_.Name + '"}' }) -join ',') + ']}'; return }
+    if ($path -like '*/releases/tags/*') { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
+    if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+        $directory = & $after $args '--dir'
+        $null = New-Item -ItemType Directory -Force -Path $directory -WhatIf:$false
+        if ((& $after $args '--name') -ceq 'packages') { Copy-Item -Path (Join-Path $env:RELEASE_PACKAGES '*') -Destination $directory -WhatIf:$false }
+        else { [System.IO.File]::WriteAllText((Join-Path $directory 'gate-record.json'), $env:RELEASE_RECORD) }
+        return
+    }
+    if ($args[0] -ceq 'release' -and $args[1] -ceq 'download' -and $args[2] -ceq 'v1.0.0') {
+        $directory = & $after $args '--dir'
+        $patterns = @(for ($index = 0; $index -lt $args.Count; $index++) { if ($args[$index] -ceq '--pattern') { $args[$index + 1] } })
+        $null = New-Item -ItemType Directory -Force -Path $directory -WhatIf:$false
+        foreach ($pattern in $patterns) { Copy-Item -Path (Join-Path $env:RELEASE_BEFORE $pattern) -Destination $directory -Force -WhatIf:$false }
+        return
+    }
+    $global:LASTEXITCODE = 1
+    "the stand-in has no answer for gh $($args -join ' ')"
+}
+function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('1.0.0') } }
+'@
+        $command = Join-Path $root 'commands' 'New-Release.ps1'
+        $names = 'RELEASE_TESTED', 'RELEASE_PACKAGES', 'RELEASE_RECORD', 'RELEASE_BEFORE'
+        $saved = @{}
+        foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+        # The release, described, given the packages a folder holds: its exit code, its Baseline line, and whether it
+        # described pushing the tag.
+        $release = {
+            param([string] $Packages)
+            $env:RELEASE_PACKAGES = $Packages
+            $env:RELEASE_RECORD = New-GateRecord -Commit $tested -Version '1.1.0' -PackagesDirectory $Packages | ConvertTo-Json -Depth 5
+            $output = @(& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version 1.1.0 -Commit $tested -Path '$clone' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            $line = @($output | Where-Object { $_ -match '^\s+(holds|FAILS)\s+Baseline ' } | ForEach-Object { $_.Trim() -replace '^(holds|FAILS)\s+Baseline\s+', '$1 Baseline ' })
+            [pscustomobject]@{
+                Code   = $code
+                Line   = $(if ($line.Count -le 1) { "$line" } else { "$($line.Count) Baseline lines in: $($output -join "`n")" })
+                Pushes = [bool]($output -match 'What if: .*Push')
+                Output = $output -join "`n"
+            }
+        }
+
+        try {
+            $env:RELEASE_TESTED = $tested
+            $env:RELEASE_BEFORE = $before
+            $decided = & $packagesOf 'packages' ([ordered]@{ version = '1.0.0'; manifest = $baselineDigest })
+            $result = & $release $decided
+            if ($result.Code -ne 0 -or $result.Line -cne "holds Baseline 1.1.0's release manifest was decided against 1.0.0, its baseline still" -or -not $result.Pushes) { "the release decided against its baseline ended with $($result.Code), and read: $($result.Output)" }
+
+            # Each release refused, with its Baseline line.
+            $rerun = "so the candidate's full gate runs again to decide against it"
+            $replaced = & $releaseOf 'v1.0.0-replaced' ('d' * 40)
+            $replacedDigest = & $digestOf $replaced
+            $refusals = [ordered]@{}
+            $env:RELEASE_BEFORE = $replaced
+            $refusals['a baseline whose release manifest was replaced'] = @((& $release $decided), "FAILS Baseline 1.1.0's release manifest was decided against 1.0.0, whose release manifest is $baselineDigest, where its baseline is now 1.0.0, whose release manifest is $replacedDigest, $rerun")
+            $env:RELEASE_BEFORE = $before
+            $refusals['a release manifest decided where no release was below it'] = @((& $release (& $packagesOf 'decided-against-none' $null)), "FAILS Baseline 1.1.0's release manifest was decided against no release, where its baseline is now 1.0.0, whose release manifest is $baselineDigest, $rerun")
+            $refusals['no release manifest beside the packages'] = @((& $release (& $packagesOf 'no-manifest' $null -NoManifest)), "FAILS Baseline the release manifest is read from the full-gate run's packages, which hold none")
+            $malformed = & $packagesOf 'malformed' ([ordered]@{ version = '1.0.0'; manifest = 'none' })
+            $refusals['a release manifest whose baseline is malformed'] = @((& $release $malformed), "FAILS Baseline the release manifest beside the packages records the baseline {`"version`":`"1.0.0`",`"manifest`":`"none`"}, where a baseline is a release below 1.1.0 that isn't an alpha, as its version and its release manifest's digest, sha256: and 64 hexadecimal digits, or null where that release holds none")
+
+            foreach ($name in $refusals.Keys) {
+                $result, $expected = $refusals[$name]
+                if ($result.Code -eq 0 -or $result.Line -cne $expected -or $result.Pushes) { "$name, the release ended with $($result.Code), read: $($result.Line), and described a push: $($result.Pushes)" }
+            }
+        }
+        finally {
+            foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+        }
+    }
+
     'a first candidate creates candidate at dev''s tip where the remote has none and opens no pull request, a cut one moves only to the dev tip selected, a released one moves freely, and none runs the clone''s hooks' = {
         # A remote whose address names github.com, as the candidate command's clone check reads it, with main and dev and
         # no candidate.

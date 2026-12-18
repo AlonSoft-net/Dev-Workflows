@@ -64,7 +64,7 @@ the plan retires once the last one has.
 11. **The baseline's check:** the release manifest records its baseline, and the release command, before it signs,
     promotes or pushes the tag, and the release check, before anything is published, hold it to the baseline the
     product version has then, through one implementation. A publication run again uses the release manifest and the
-    packages first checked.
+    packages first checked. Done.
 12. **What a restore resolved:** `Test-PackageResolution` holds what each project and npm folder resolved to a release
     manifest, from the upgrade command's own reading, which the upgrade command then calls.
 13. **Registry retries:** the shared registry lookup retries what may pass on its own, as

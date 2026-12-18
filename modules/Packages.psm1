@@ -714,7 +714,7 @@ function Test-PackageDecision {
 }
 
 # A pack job's decisions, read from the package-decisions.json its comparison pass wrote: the product version, the
-# release it compares against, the fingerprint algorithm and each package's decision.
+# release it compares against and its release manifest's digest, the fingerprint algorithm and each package's decision.
 function Read-PackageDecision {
     param([Parameter(Mandatory)] [string] $Path)
 
@@ -722,11 +722,12 @@ function Read-PackageDecision {
         $part = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
 
         [pscustomobject]@{
-            Path      = $Path
-            Version   = "$($part.version)"
-            Baseline  = "$($part.baseline)"
-            Algorithm = [int] $part.algorithm
-            Decisions = @(foreach ($package in $part.packages) {
+            Path             = $Path
+            Version          = "$($part.version)"
+            Baseline         = "$($part.baseline)"
+            BaselineManifest = if ($part.PSObject.Properties['baselineManifest']) { "$($part.baselineManifest)" } else { '' }
+            Algorithm        = [int] $part.algorithm
+            Decisions        = @(foreach ($package in $part.packages) {
                     [pscustomobject]@{
                         Ecosystem = $package.ecosystem; Id = $package.id; Version = $package.version; Reason = $package.reason
                         Published = [bool] $package.published; Fingerprint = $package.fingerprint
@@ -740,7 +741,8 @@ function Read-PackageDecision {
 }
 
 # The problems with a release manifest, read as JSON, against the release it's read for: each part of the format 1 that
-# it lacks or gives in another form.
+# it lacks or gives in another form. Its baseline is null, or a release below it that isn't an alpha, as its version and
+# its release manifest's digest, null where that release holds none.
 function Test-ReleaseManifest {
     param(
         [Parameter(Mandatory)] [AllowNull()] [object] $Manifest,
@@ -757,6 +759,26 @@ function Test-ReleaseManifest {
     if (-not ($Manifest.PSObject.Properties['manifest'] -and (& $isInteger $Manifest.manifest) -and $Manifest.manifest -eq 1)) { "isn't of the format 1" }
     if (-not $Manifest.PSObject.Properties['version'] -or "$($Manifest.version)" -cne $Version) { "names the version '$(if ($Manifest.PSObject.Properties['version']) { $Manifest.version })', not $Version" }
     if (-not $Manifest.PSObject.Properties['repository'] -or "$($Manifest.repository)" -ine $Repository) { "names the repository '$(if ($Manifest.PSObject.Properties['repository']) { $Manifest.repository })', not $Repository" }
+
+    if (-not $Manifest.PSObject.Properties['baseline']) {
+        'records no baseline, which is null where no release is below it'
+    }
+    elseif ($null -ne $Manifest.baseline) {
+        $recorded = $Manifest.baseline
+        $isObject = $recorded -is [System.Management.Automation.PSCustomObject]
+        $hasVersion = $isObject -and $recorded.PSObject.Properties['version'] -and $recorded.version -is [string]
+        $named = if ($hasVersion) { $recorded.version } else { '' }
+        $isRelease = $named -and (Test-VersionRule -Version $named) -and $named -cnotmatch '-alpha\.' -and
+            (Compare-Version -Left $named -Right $Version) -lt 0
+        $hasDigest = $isObject -and $recorded.PSObject.Properties['manifest'] -and
+            ($null -eq $recorded.manifest -or ($recorded.manifest -is [string] -and $recorded.manifest -cmatch '^sha256:[0-9a-f]{64}$'))
+
+        if (-not ($isRelease -and $hasDigest)) {
+            "records the baseline $(ConvertTo-Json -InputObject $recorded -Compress), where a baseline is a release below $Version " +
+                "that isn't an alpha, as its version and its release manifest's digest, sha256: and 64 hexadecimal digits, or null " +
+                'where that release holds none'
+        }
+    }
     $packages = @(if ($Manifest.PSObject.Properties['packages'] -and $Manifest.packages -is [System.Management.Automation.PSCustomObject]) { $Manifest.packages.PSObject.Properties })
 
     if ($packages.Count -eq 0) { 'lists no packages' }
@@ -833,10 +855,10 @@ function Read-ReleaseManifest {
     $manifest
 }
 
-# The release a version's release compares against, as its version and its release manifest: the highest release
-# below the version that isn't an alpha, which for a patch is its line's previous release. The release manifest is
-# nothing where no such release is, or where its GitHub release holds none, either of which makes the version's release
-# the first under individual package versioning.
+# The release a version's release compares against, as its version, its release manifest and that file's digest: the
+# highest release below the version that isn't an alpha, which for a patch is its line's previous release. The release
+# manifest and its digest are nothing where no such release is, or where its GitHub release holds none, either of which
+# makes the version's release the first under individual package versioning.
 function Read-BaselineManifest {
     param(
         [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
@@ -847,7 +869,74 @@ function Read-BaselineManifest {
     $released = @(Get-ReleaseVersion -Repository $Repository | Where-Object { (Test-VersionRule -Version $_) -and $_ -notmatch '-alpha\.' -and (Compare-Version -Left $_ -Right $Version) -lt 0 })
     $baseline = Get-HighestVersion -Version $released
     $manifest = if ($baseline) { Read-ReleaseManifest -Repository $Repository -Version $baseline -Directory $Directory }
-    [pscustomobject]@{ Version = $baseline; Manifest = $manifest }
+    $digest = if ($manifest) { Get-ManifestDigest -Directory $Directory }
+    [pscustomobject]@{ Version = $baseline; Manifest = $manifest; Digest = $digest }
+}
+
+# The digest a release manifest records for the release manifest in a folder: sha256: and the file's SHA-256.
+function Get-ManifestDigest {
+    param([Parameter(Mandatory)] [string] $Directory)
+
+    "sha256:$((Get-FileHash -LiteralPath (Join-Path $Directory 'release-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant())"
+}
+
+# Names a baseline as a release manifest records it: its version and its release manifest's digest.
+function Format-Baseline {
+    param([string] $Version, [string] $Digest)
+
+    if (-not $Version) { 'no release' }
+    elseif ($Digest) { "$Version, whose release manifest is $Digest" }
+    else { "$Version, which holds no release manifest" }
+}
+
+# The problem with the baseline a release manifest records, against the baseline its product version has now: nothing
+# where they're the same release with the same release manifest, else what each is, since a release decided against a
+# baseline that's no longer its own has to be decided again.
+function Test-ReleaseBaseline {
+    param(
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory)] [object] $Manifest,
+        [Parameter(Mandatory)] [string] $Directory
+    )
+
+    $recordedVersion = if ($null -ne $Manifest.baseline) { "$($Manifest.baseline.version)" } else { '' }
+    $recordedDigest = if ($null -ne $Manifest.baseline) { "$($Manifest.baseline.manifest)" } else { '' }
+    $current = Read-BaselineManifest -Repository $Repository -Version "$($Manifest.version)" -Directory $Directory
+
+    if ($recordedVersion -cne "$($current.Version)" -or $recordedDigest -cne "$($current.Digest)") {
+        $recorded = Format-Baseline -Version $recordedVersion -Digest $recordedDigest
+        $now = Format-Baseline -Version "$($current.Version)" -Digest "$($current.Digest)"
+        $decide = "so the candidate's full gate runs again to decide against it"
+        "$($Manifest.version)'s release manifest was decided against $recorded, where its baseline is now $now, $decide"
+    }
+}
+
+# The baseline a release manifest records, as its version and its release manifest, read from its GitHub release and
+# held to the digest the release manifest records for it. The version is empty and the release manifest nothing where
+# it records none.
+function Read-RecordedBaseline {
+    param(
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory)] [object] $Manifest,
+        [Parameter(Mandatory)] [string] $Directory
+    )
+
+    if ($null -eq $Manifest.baseline) {
+        return [pscustomobject]@{ Version = ''; Manifest = $null }
+    }
+
+    $version = "$($Manifest.baseline.version)"
+    $recordedDigest = "$($Manifest.baseline.manifest)"
+    $read = Read-ReleaseManifest -Repository $Repository -Version $version -Directory $Directory
+    $digest = if ($read) { Get-ManifestDigest -Directory $Directory } else { '' }
+
+    if ($digest -cne $recordedDigest) {
+        $holds = if ($digest) { "holds the release manifest $digest" } else { 'holds no release manifest' }
+        $records = if ($recordedDigest) { $recordedDigest } else { 'none' }
+        throw "The GitHub release v$version $holds, where $($Manifest.version)'s release manifest records $records for its baseline."
+    }
+
+    [pscustomobject]@{ Version = $version; Manifest = $read }
 }
 
 # Writes a candidate's feed into an empty folder: the candidate's packages, each package its release manifest carries
@@ -1072,4 +1161,5 @@ function New-CandidateFeed {
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
     New-DigestFile, Test-DigestFile, Test-TipPackage, Get-ComparisonBuildSetting, Get-PackageFingerprint,
     Test-PackageFingerprint, Get-PackageDecision, Read-PackageDecision,
-    Test-PackageDecision, Test-ReleaseManifest, Read-ReleaseManifest, Read-BaselineManifest, New-CandidateFeed
+    Test-PackageDecision, Test-ReleaseManifest, Read-ReleaseManifest, Read-BaselineManifest, Test-ReleaseBaseline,
+    Read-RecordedBaseline, New-CandidateFeed

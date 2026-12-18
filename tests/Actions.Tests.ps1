@@ -1342,11 +1342,14 @@ function global:gh {
         $clone = $repository.Clone
         $fingerprint = "sha256:$('a' * 64)"
         $manifestOf = {
-            param([string] $Version, [string] $Commit, [System.Collections.Specialized.OrderedDictionary] $Packages)
+            param([string] $Version, [string] $Commit, [System.Collections.Specialized.OrderedDictionary] $Packages, [object] $Baseline)
             $prints = [ordered]@{}
             foreach ($id in $Packages.Keys) { $prints[$id] = $fingerprint }
-            ([ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; commit = $Commit; packages = $Packages; fingerprints = [ordered]@{ algorithm = 1; packages = $prints } } | ConvertTo-Json -Depth 5) + "`n"
+            $fields = [ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; commit = $Commit; baseline = $Baseline; packages = $Packages }
+            $fields['fingerprints'] = [ordered]@{ algorithm = 1; packages = $prints }
+            ($fields | ConvertTo-Json -Depth 5) + "`n"
         }
+        $digestOf = { param([string] $Path) "sha256:$((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant())" }
 
         [System.IO.File]::WriteAllText((Join-Path $clone 'VERSION'), "1.2.0`n")
         [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.2.0```n`n*December 18, 2026*`n`n- A change.`n")
@@ -1366,11 +1369,13 @@ function global:gh {
         New-DigestFile -Directory $before -Path (Join-Path $before 'SHA256SUMS')
 
         # The full gate's packages: Sample.Charts published at 1.2.0, beside the release manifest that carries Sample.Core
-        # and @sample/web forward and no longer lists Sample.Old.
+        # and @sample/web forward, no longer lists Sample.Old, and was decided against 1.1.0's release manifest.
         $packages = Join-Path $repository.Directory 'packages'
         $null = New-TestNuGetPackage -Directory $packages -Id 'Sample.Charts' -Version '1.2.0'
         $listed = [ordered]@{ '@sample/web' = '1.1.0'; 'Sample.Charts' = '1.2.0'; 'Sample.Core' = '1.1.0' }
-        [System.IO.File]::WriteAllText((Join-Path $packages 'release-manifest.json'), (& $manifestOf '1.2.0' $commit $listed))
+        $baselineDigest = & $digestOf (Join-Path $before 'release-manifest.json')
+        $decidedAgainst = [ordered]@{ version = '1.1.0'; manifest = $baselineDigest }
+        [System.IO.File]::WriteAllText((Join-Path $packages 'release-manifest.json'), (& $manifestOf '1.2.0' $commit $listed $decidedAgainst))
 
         # GitHub, as the release check's PowerShell reads it: the tag's signature verified, the full gate passed on a push
         # of candidate at CHECK_COMMIT keeping the record CHECK_RECORD and the packages in CHECK_PACKAGES, the release
@@ -1465,7 +1470,8 @@ function global:Invoke-RestMethod {
 
             $env:CHECK_RECORD = $record
             $env:CHECK_PACKAGES = $packages
-            $held = "holds  Release manifest The release manifest names $commit and lists 3 packages: 1 published at 1.2.0, and 2 carried forward, each matching the digest its own release recorded and held by its registry"
+            $listing = "The release manifest names $commit and lists 3 packages: 1 published at 1.2.0, and 2 carried forward, each matching the digest its own release recorded and held by its registry"
+            $held = "holds  Release manifest $listing, and its baseline is still 1.1.0, as when it was decided"
             $result = & $check
             if ($result.Code -ne 0 -or $result.Line -cne $held) { "the release check ended with $($result.Code), and read: $($result.Line)" }
             if ($result.Outputs -cne 'version=1.2.0, gate-run-id=31, versioning=individual') { "the release check gave the outputs $($result.Outputs)" }
@@ -1480,7 +1486,7 @@ function global:Invoke-RestMethod {
             $refusals['a registry that can''t be reached'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed: No such host is known. (registry.npmjs.org:443)")
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
 
-            $env:CHECK_PACKAGES = & $variant 'another-commit' { param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), (& $manifestOf '1.2.0' ('c' * 40) $listed)) }
+            $env:CHECK_PACKAGES = & $variant 'another-commit' { param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), (& $manifestOf '1.2.0' ('c' * 40) $listed $decidedAgainst)) }
             $env:CHECK_RECORD = & $recordOf $env:CHECK_PACKAGES
             $refusals['a release manifest of another commit'] = @((& $check), "FAILS  Release manifest the release manifest names the commit '$('c' * 40)', not $commit")
 
@@ -1509,7 +1515,27 @@ function global:Invoke-RestMethod {
             $env:CHECK_REGISTRY = '@sample/web 1.1.0'
             $refusals['a release before like it, with a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward; The release manifest attached to v1.1.0 doesn't match its digest.")
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
+
+            # A baseline that changed since the full gate decided against it: its release manifest replaced, with its digest,
+            # or the release manifest decided before 1.1.0 was released, against 1.0.0.
+            $replaced = Join-Path $repository.Directory 'v1.1.0-manifest-replaced'
+            Copy-Item -LiteralPath $before -Destination $replaced -Recurse
+            [System.IO.File]::WriteAllText((Join-Path $replaced 'release-manifest.json'), (& $manifestOf '1.1.0' ('d' * 40) ([ordered]@{ '@sample/web' = '1.1.0'; 'Sample.Charts' = '1.1.0'; 'Sample.Core' = '1.1.0' })))
+            Remove-Item -LiteralPath (Join-Path $replaced 'SHA256SUMS')
+            New-DigestFile -Directory $replaced -Path (Join-Path $replaced 'SHA256SUMS')
+            $replacedDigest = & $digestOf (Join-Path $replaced 'release-manifest.json')
+            $env:CHECK_BEFORE = $replaced
+            $rerun = "so the candidate's full gate runs again to decide against it"
+            $refusals['a baseline whose release manifest was replaced'] = @((& $check), "FAILS  Release manifest 1.2.0's release manifest was decided against 1.1.0, whose release manifest is $baselineDigest, where its baseline is now 1.1.0, whose release manifest is $replacedDigest, $rerun")
             $env:CHECK_BEFORE = $before
+            $env:CHECK_PACKAGES = & $variant 'decided-against-1.0.0' { param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), (& $manifestOf '1.2.0' $commit $listed ([ordered]@{ version = '1.0.0'; manifest = "sha256:$('c' * 64)" }))) }
+            $env:CHECK_RECORD = & $recordOf $env:CHECK_PACKAGES
+            $refusals['a release below it since its release manifest was decided'] = @((& $check), "FAILS  Release manifest 1.2.0's release manifest was decided against 1.0.0, whose release manifest is sha256:$('c' * 64), where its baseline is now 1.1.0, whose release manifest is $baselineDigest, $rerun")
+            $env:CHECK_PACKAGES = & $variant 'decided-against-none' { param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), (& $manifestOf '1.2.0' $commit $listed $null)) }
+            $env:CHECK_RECORD = & $recordOf $env:CHECK_PACKAGES
+            $refusals['a release manifest decided where no release was below it'] = @((& $check), "FAILS  Release manifest 1.2.0's release manifest was decided against no release, where its baseline is now 1.1.0, whose release manifest is $baselineDigest, $rerun")
+            $env:CHECK_PACKAGES = $packages
+            $env:CHECK_RECORD = $record
 
             $refusals['no packages artifact'] = @((& $check -Artifact ''), 'FAILS  Release manifest the project versions its packages individually, and the release check is given no packages artifact')
             [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"both`" }`n")
@@ -1623,8 +1649,14 @@ function global:Invoke-RestMethod {
             # gate's record, and refuses those that don't match either.
             $assets = $runs['a release the workflow creates'].Assets
             $env:CHECK_ATTACHED = $assets
+            $heldAttached = "holds  Release manifest $listing, and its baseline was held when its packages were attached"
             $result = & $check
-            if ($result.Code -ne 0 -or $result.Line -cne $held) { "with the packages attached, the release check ended with $($result.Code), and read: $($result.Line)" }
+            if ($result.Code -ne 0 -or $result.Line -cne $heldAttached) { "with the packages attached, the release check ended with $($result.Code), and read: $($result.Line)" }
+            # Once its packages are attached, the publication goes on from them, even where its baseline changed since.
+            $env:CHECK_BEFORE = $replaced
+            $result = & $check
+            if ($result.Code -ne 0 -or $result.Line -cne $heldAttached) { "with the packages attached and the baseline changed since, the release check ended with $($result.Code), and read: $($result.Line)" }
+            $env:CHECK_BEFORE = $before
             $attachedRefusals = [ordered]@{}
             $env:CHECK_ATTACHED = Join-Path $repository.Directory 'assets-altered'
             Copy-Item -LiteralPath $assets -Destination $env:CHECK_ATTACHED -Recurse
@@ -1793,9 +1825,11 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             $versions = [ordered]@{}
             $fingerprints = [ordered]@{}
             foreach ($id in $Packages.Keys) { $versions[$id] = $Packages[$id][0]; $fingerprints[$id] = $Packages[$id][1] }
-            $text = ([ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; packages = $versions; fingerprints = [ordered]@{ algorithm = $Algorithm; packages = $fingerprints } } | ConvertTo-Json -Depth 5) + "`n"
+            $text = ([ordered]@{ manifest = 1; repository = 'sample-org/sample'; version = $Version; baseline = $null; packages = $versions; fingerprints = [ordered]@{ algorithm = $Algorithm; packages = $fingerprints } } | ConvertTo-Json -Depth 5) + "`n"
             @{ 'release-manifest.json' = $text; 'SHA256SUMS' = "$([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant())  release-manifest.json`n" }
         }
+        # The digest a release manifest records for a stand-in release's release manifest.
+        $manifestDigestOf = { param([string] $Version) "sha256:$([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($global:PassReleases[$Version]['release-manifest.json']))).ToLowerInvariant())" }
         $read = { param([string] $Name) Get-Content -LiteralPath (Join-Path $decided $Name) -Raw | ConvertFrom-Json }
         $decisionsOf = { @((& $read 'package-decisions.json').packages | ForEach-Object { "$($_.id) $($_.version) $($_.reason)" }) -join ', ' }
         $versionsOf = { @((& $read 'package-versions.json').packages.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', ' }
@@ -1861,7 +1895,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             $global:PassReleases['1.1.0'] = & $releaseOf '1.1.0' ([ordered]@{ 'Sample.Core' = '1.0.0', $fingerprints['Sample.Core']; 'Sample.Maps' = '1.1.0', $zeros })
             $earlier = Join-Path $repository.Directory 'earlier'
             $null = New-Item -ItemType Directory -Path (Join-Path $earlier 'web')
-            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": "1.1.0", "algorithm": 1, "packages": [ { "ecosystem": "npm", "id": "@sample/web", "version": "1.2.0", "reason": "new", "published": true, "fingerprint": "' + $zeros + '" } ] }')
+            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": "1.1.0", "baselineManifest": "' + (& $manifestDigestOf '1.1.0') + '", "algorithm": 1, "packages": [ { "ecosystem": "npm", "id": "@sample/web", "version": "1.2.0", "reason": "new", "published": true, "fingerprint": "' + $zeros + '" } ] }')
             $outputs = & $pass -Earlier $earlier
             if ($outputs -is [string]) { "against 1.1.0, the pass was refused: $outputs" }
             else {
@@ -1872,6 +1906,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
                 $listed = (& $read 'package-versions.json').fingerprints
                 if ("$($listed.algorithm) $($listed.packages.'Sample.Core')" -cne "1 $($fingerprints['Sample.Core'])") { "against 1.1.0, the versions file's fingerprints read $($listed | ConvertTo-Json -Compress)" }
                 if ((& $read 'package-decisions.json').baseline -cne '1.1.0') { 'against 1.1.0, the decisions name another baseline' }
+                if ((& $read 'package-decisions.json').baselineManifest -cne (& $manifestDigestOf '1.1.0')) { "against 1.1.0, the decisions record its release manifest as $((& $read 'package-decisions.json').baselineManifest)" }
                 if ((& $read 'package-decisions.json').algorithm -ne 1) { 'against 1.1.0, the decisions name another fingerprint algorithm' }
             }
 
@@ -1879,6 +1914,9 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": "1.0.0", "algorithm": 1, "packages": [] }')
             $outputs = & $pass -Earlier $earlier
             if ($outputs -cne "Refused: The earlier pack job's decisions in $(Join-Path $earlier 'web' 'package-decisions.json') compare against '1.0.0', where this job compares against '1.1.0'.") { "earlier decisions of another baseline gave: $outputs" }
+            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": "1.1.0", "baselineManifest": "sha256:' + ('0' * 64) + '", "algorithm": 1, "packages": [] }')
+            $outputs = & $pass -Earlier $earlier
+            if ($outputs -cne "Refused: The earlier pack job's decisions in $(Join-Path $earlier 'web' 'package-decisions.json') read 1.1.0's release manifest as sha256:$('0' * 64), where this job reads it as $(& $manifestDigestOf '1.1.0').") { "earlier decisions that read another release manifest of the baseline gave: $outputs" }
             [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.1.9", "baseline": "1.1.0", "algorithm": 1, "packages": [] }')
             $outputs = & $pass -Earlier $earlier
             if ($outputs -cne "Refused: The earlier pack job's decisions in $(Join-Path $earlier 'web' 'package-decisions.json') are of 1.1.9, where this job packs 1.2.0.") { "earlier decisions of another version gave: $outputs" }
@@ -1888,7 +1926,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", ')
             $outputs = & $pass -Earlier $earlier
             if (-not "$outputs".StartsWith("Refused: The pack job's decisions in $(Join-Path $earlier 'web' 'package-decisions.json') can't be read: ")) { "earlier decisions that aren't JSON gave: $outputs" }
-            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": "1.1.0", "algorithm": 1, "packages": [ { "ecosystem": "NuGet", "id": "Sample.Core", "version": "1.2.0", "reason": "changed", "published": true, "fingerprint": "' + $zeros + '" } ] }')
+            [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), '{ "version": "1.2.0", "baseline": "1.1.0", "baselineManifest": "' + (& $manifestDigestOf '1.1.0') + '", "algorithm": 1, "packages": [ { "ecosystem": "NuGet", "id": "Sample.Core", "version": "1.2.0", "reason": "changed", "published": true, "fingerprint": "' + $zeros + '" } ] }')
             $outputs = & $pass -Earlier $earlier
             if ($outputs -cne 'Refused: An earlier pack job decided Sample.Core already.') { "a package an earlier job decided gave: $outputs" }
             $outputs = & $pass -Earlier (Join-Path $repository.Directory 'none')
@@ -1962,7 +2000,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             foreach ($package in Get-PackageFingerprint -Directory $direct -Related 'Sample.Core', 'Sample.Maps', 'Sample.Web') { $pinned[$package.Id] = $package.Fingerprint }
             $global:PassTags = '1.2.0-preview.1'
             $global:PassReleases['1.2.0-preview.1'] = & $releaseOf '1.2.0-preview.1' ([ordered]@{ 'Sample.Core' = '1.2.0-preview.1', $pinned['Sample.Core']; 'Sample.Maps' = '1.2.0-preview.1', $pinned['Sample.Maps']; 'Sample.Web' = '1.2.0-preview.1', $zeros })
-            $webDecision = { param([bool] $Published) '{ "version": "1.2.0-preview.2", "baseline": "1.2.0-preview.1", "algorithm": 1, "packages": [ { "ecosystem": "NuGet", "id": "Sample.Web", "version": "' + $(if ($Published) { '1.2.0-preview.2' } else { '1.2.0-preview.1' }) + '", "reason": "' + $(if ($Published) { 'changed' } else { 'unchanged' }) + '", "published": ' + "$Published".ToLowerInvariant() + ', "fingerprint": "' + $zeros + '" } ] }' }
+            $webDecision = { param([bool] $Published) '{ "version": "1.2.0-preview.2", "baseline": "1.2.0-preview.1", "baselineManifest": "' + (& $manifestDigestOf '1.2.0-preview.1') + '", "algorithm": 1, "packages": [ { "ecosystem": "NuGet", "id": "Sample.Web", "version": "' + $(if ($Published) { '1.2.0-preview.2' } else { '1.2.0-preview.1' }) + '", "reason": "' + $(if ($Published) { 'changed' } else { 'unchanged' }) + '", "published": ' + "$Published".ToLowerInvariant() + ', "fingerprint": "' + $zeros + '" } ] }' }
             foreach ($published in $false, $true) {
                 [System.IO.File]::WriteAllText((Join-Path $earlier 'web' 'package-decisions.json'), (& $webDecision $published))
                 $outputs = & $pass -Commit $pinning -VersionCommand "'1.2.0-preview.2'" -Earlier $earlier

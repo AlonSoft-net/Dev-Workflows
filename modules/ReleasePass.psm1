@@ -312,9 +312,11 @@ function New-ReleaseManifest {
     }
 
     foreach ($part in $parts | Select-Object -Skip 1) {
-        foreach ($name in 'Version', 'Baseline', 'Algorithm') {
+        $labels = [ordered]@{ Version = 'version'; Baseline = 'baseline'; BaselineManifest = "baseline's release manifest"; Algorithm = 'algorithm' }
+
+        foreach ($name in $labels.Keys) {
             if ("$($part.$name)" -cne "$($first.$name)") {
-                $gives = "the $($name.ToLowerInvariant()) '$($first.$name)' and '$($part.$name)'"
+                $gives = "the $($labels[$name]) '$($first.$name)' and '$($part.$name)'"
                 throw "The pack jobs' decisions in $($first.Path) and $($part.Path) give $gives."
             }
         }
@@ -348,11 +350,17 @@ function New-ReleaseManifest {
         $fingerprints[$item.Id] = $item.Fingerprint
     }
 
+    # The baseline the decisions were made against, as its version and its release manifest's digest, which is null
+    # where that release holds none. The baseline is null where no release is below this one.
+    $recordedBaseline = if ($first.Baseline) {
+        [ordered]@{ version = $first.Baseline; manifest = $(if ($first.BaselineManifest) { $first.BaselineManifest }) }
+    }
     $manifest = [ordered]@{
         manifest     = 1
         repository   = $Repository
         version      = $first.Version
         commit       = $Commit
+        baseline     = $recordedBaseline
         packages     = $versions
         fingerprints = [ordered]@{ algorithm = $first.Algorithm; packages = $fingerprints }
     }

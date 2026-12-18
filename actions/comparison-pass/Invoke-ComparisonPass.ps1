@@ -192,6 +192,12 @@ foreach ($item in $earlierParts) {
     if ($item.Baseline -cne "$($baseline.Version)") {
         throw "The earlier pack job's decisions in $($item.Path) compare against '$($item.Baseline)', where this job compares against '$($baseline.Version)'."
     }
+
+    if (-not $released -and $item.BaselineManifest -cne "$($baseline.Digest)") {
+        $theirs = if ($item.BaselineManifest) { $item.BaselineManifest } else { 'none' }
+        $ours = if ($baseline.Digest) { $baseline.Digest } else { 'none' }
+        throw "The earlier pack job's decisions in $($item.Path) read $($baseline.Version)'s release manifest as $theirs, where this job reads it as $ours."
+    }
 }
 
 # The comparison builds, at one path in turn: the commit, then another commit of its tree on a branch of its own.
@@ -315,10 +321,11 @@ $null = New-Item -ItemType Directory -Force -Path $Directory
 $decisionsPath = Join-Path $Directory 'package-decisions.json'
 $versionsPath = Join-Path $Directory 'package-versions.json'
 Write-PassFile -Path $decisionsPath -Value ([ordered]@{
-        version   = $version
-        baseline  = $baseline.Version
-        algorithm = $setting.Algorithm
-        packages = @(foreach ($decision in $decisions) { [ordered]@{ ecosystem = $decision.Ecosystem; id = $decision.Id; version = $decision.Version; reason = $decision.Reason; published = $decision.Published; fingerprint = $decision.Fingerprint } })
+        version          = $version
+        baseline         = $baseline.Version
+        baselineManifest = $baseline.Digest
+        algorithm        = $setting.Algorithm
+        packages         = @(foreach ($decision in $decisions) { [ordered]@{ ecosystem = $decision.Ecosystem; id = $decision.Id; version = $decision.Version; reason = $decision.Reason; published = $decision.Published; fingerprint = $decision.Fingerprint } })
     })
 $versioned = [ordered]@{}
 $fingerprinted = [ordered]@{}

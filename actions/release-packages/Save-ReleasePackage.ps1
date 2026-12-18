@@ -83,7 +83,7 @@ function Get-ReleaseNote {
     $rows = @($published | ForEach-Object { "| $($_.Name) | $version |" })
     $carried = 'It carries every other package it lists forward, at the version its release manifest gives.'
     $lines = @('The packages it publishes:', '', '| Package | Version |', '| --- | --- |') + $rows + @('', $carried)
-    $before = Read-BaselineManifest -Repository $Repository -Version $version -Directory $Baseline
+    $before = Read-RecordedBaseline -Repository $Repository -Manifest $manifest -Directory $Baseline
 
     if ($before.Manifest) {
         $removed = @($before.Manifest.packages.PSObject.Properties | ForEach-Object Name | Where-Object { $listed -notcontains $_ })
