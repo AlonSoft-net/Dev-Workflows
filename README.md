@@ -443,7 +443,7 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
   ```
 
 - **`Update-ProductRelease`'s and `Test-PackageResolution`'s help** give what each reads, refuses and returns:
-  `Get-Help Update-ProductRelease -Full`.
+  `Get-Help Update-ProductRelease -Full` and `Get-Help Test-PackageResolution -Full`.
 
 ## The candidate command
 

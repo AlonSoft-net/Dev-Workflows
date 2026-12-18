@@ -2014,8 +2014,8 @@ $cases = [ordered]@{
 
     'the resolution check reads what each project and npm folder resolved, directly and through other packages, against a release manifest, and changes nothing' = {
         # A consumer as its restore left it: a solution of three projects, each restore's assets file but the tests'
-        # project's, an npm folder and its lock file, and a yarn.lock. MSBuild gives the solution's restore graph, as
-        # RESOLUTION_GRAPH holds it.
+        # project's, an npm folder and its lock file, and a yarn.lock. MSBuild gives a project's restore graph as
+        # ResolutionGraphs holds it by the project file's name, and the solution's as RESOLUTION_GRAPH holds it.
         $consumer = Join-Path $scratch 'resolution' 'consumer'
         $put = {
             param([string] $Folder, [string] $Name, [object] $Value)
@@ -2063,12 +2063,15 @@ $cases = [ordered]@{
         $snapshot = { param([string] $Folder) @(Get-ChildItem -LiteralPath $Folder -File -Recurse -Force | Sort-Object -Property FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }) -join "`n" }
         $lines = { param([object[]] $Result) @($Result | ForEach-Object { "$(if ($_.Holds) { 'holds' } else { 'FAILS' }) $($_.Check): $($_.Detail)" }) }
         $saved = $env:RESOLUTION_GRAPH
+        $global:ResolutionGraphs = @{}
 
         function global:dotnet {
             $global:LASTEXITCODE = 0
             $output = @($args | Where-Object { $_ -like '-p:RestoreGraphOutputPath=*' })
             if ($args[0] -cne 'msbuild' -or $output.Count -ne 1) { $global:LASTEXITCODE = 1; return "the stand-in has no answer for dotnet $($args -join ' ')" }
-            [System.IO.File]::WriteAllText($output[0].Substring('-p:RestoreGraphOutputPath='.Length), $env:RESOLUTION_GRAPH)
+            $graph = if ($global:ResolutionGraphs.ContainsKey((Split-Path -Leaf $args[1]))) { $global:ResolutionGraphs[(Split-Path -Leaf $args[1])] } else { $env:RESOLUTION_GRAPH }
+            if (-not $graph) { $global:LASTEXITCODE = 1; return "error MSB4025: The project file $($args[1]) could not be loaded." }
+            [System.IO.File]::WriteAllText($output[0].Substring('-p:RestoreGraphOutputPath='.Length), $graph)
         }
 
         try {
@@ -2079,27 +2082,86 @@ $cases = [ordered]@{
                 "FAILS src/Tests/Tests.csproj: has no assets file at $(Join-Path $consumer 'src' 'Tests' 'obj' 'project.assets.json'), where its restore graph names it, so what it resolves can't be read"
                 "holds src/App/App.csproj: resolves Product.Charts 1.1.0, Product.Core 1.2.0, as $manifest gives them"
                 "FAILS src/Lib/Lib.csproj: resolves Product.Charts 1.0.0, where $manifest gives 1.1.0"
-                "FAILS web: resolves @product/icons 1.0.0 through another package, where $manifest gives 1.1.0"
+                "FAILS web/package.json: resolves @product/icons 1.0.0 through another package, where $manifest gives 1.1.0"
                 "FAILS other/yarn.lock: installs @product/web, and only npm's lock files are read"
                 "FAILS Complete set: No project or npm folder resolves Product.Maps, which $manifest lists"
             )
             if (($found -join "`n") -cne ($expected -join "`n")) { "the check of a consumer that resolves some packages at other versions found:`n$($found -join "`n")" }
             if ((& $snapshot $consumer) -cne $before) { 'the check changed the consumer''s files' }
-            if (Test-Path -LiteralPath (Join-Path $consumer '.sandbox' '*')) { "the check left $(@(Get-ChildItem -LiteralPath (Join-Path $consumer '.sandbox') -Force | ForEach-Object Name) -join ', ') in the consumer's .sandbox" }
+            if (Test-Path -LiteralPath (Join-Path $consumer '.sandbox')) { "the check left a .sandbox in the consumer, holding $(@(Get-ChildItem -LiteralPath (Join-Path $consumer '.sandbox') -Force | ForEach-Object Name) -join ', ')" }
+
+            # A consumer whose restores left packages unresolved, or that uses them where no restore graph or npm lock
+            # file records them: App depends on Product.Core and its restore failed on Product.Charts, resolving
+            # neither, and reaches Product.Maps at another version; web resolves @product/web at another version and
+            # depends on @product/icons, which its lock file lacks; a workspace's member depends on a package the
+            # workspace's lock file lacks; a package.json depends on one with no lock file at or above it; a lock file
+            # of lockfileVersion 1 names one; a packages.config lists one, and global.json takes one as an MSBuild SDK.
+            $unresolved = Join-Path $scratch 'resolution' 'unresolved'
+            $env:RESOLUTION_GRAPH = & $graphOf $unresolved @{ App = @('Product.Core') }
+            $failedAssets = & $assetsOf @('Product.Core') @{ 'Product.Maps' = '1.0.0' }
+            $failedAssets['logs'] = @(@{ code = 'NU1102'; level = 'Error'; libraryId = 'Product.Charts'; message = 'Unable to find package Product.Charts with version (>= 1.1.0)' })
+            & $put (Join-Path $unresolved 'src' 'App' 'obj') 'project.assets.json' $failedAssets
+            & $put (Join-Path $unresolved 'web') 'package.json' ([ordered]@{ name = 'web'; dependencies = [ordered]@{ '@product/icons' = '1.1.0'; '@product/web' = '1.2.0' } })
+            & $put (Join-Path $unresolved 'web') 'package-lock.json' ([ordered]@{ lockfileVersion = 3; packages = [ordered]@{ '' = @{ name = 'web' }; 'node_modules/@product/web' = @{ version = '1.0.0' } } })
+            & $put (Join-Path $unresolved 'workspace') 'package.json' ([ordered]@{ name = 'workspace'; workspaces = @('member') })
+            & $put (Join-Path $unresolved 'workspace') 'package-lock.json' ([ordered]@{ lockfileVersion = 3; packages = [ordered]@{ '' = @{ name = 'workspace' }; 'node_modules/left-pad' = @{ version = '1.3.0' } } })
+            & $put (Join-Path $unresolved 'workspace' 'member') 'package.json' ([ordered]@{ name = 'member'; dependencies = [ordered]@{ '@product/web' = '1.2.0' } })
+            & $put (Join-Path $unresolved 'loose') 'package.json' ([ordered]@{ name = 'loose'; dependencies = [ordered]@{ '@product/web' = '1.2.0' } })
+            & $put (Join-Path $unresolved 'old') 'package.json' ([ordered]@{ name = 'old'; dependencies = [ordered]@{ 'left-pad' = '1.3.0' } })
+            & $put (Join-Path $unresolved 'old') 'package-lock.json' ([ordered]@{ lockfileVersion = 1; dependencies = [ordered]@{ '@product/web' = @{ version = '1.0.0' } } })
+            & $put (Join-Path $unresolved 'legacy') 'packages.config' "<?xml version=`"1.0`"?>`n<packages>`n  <package id=`"Product.Core`" version=`"1.0.0`" />`n</packages>"
+            & $put $unresolved 'global.json' ([ordered]@{ 'msbuild-sdks' = [ordered]@{ 'Product.Charts' = '1.0.0' } })
+            $found = & $lines (Test-PackageResolution -Manifest $manifest -Path $unresolved -Complete)
+            $expected = @(
+                "FAILS src/App/App.csproj: resolves no version of Product.Charts through another package, where $manifest gives 1.1.0; resolves no version of Product.Core, where $manifest gives 1.2.0; resolves Product.Maps 1.0.0 through another package, where $manifest gives 1.1.0"
+                "FAILS web/package.json: resolves @product/web 1.0.0, where $manifest gives 1.2.0; resolves no version of @product/icons, where $manifest gives 1.1.0"
+                "FAILS legacy/packages.config: lists Product.Core, and only the restores of package references are read"
+                "FAILS global.json: takes Product.Charts as an MSBuild SDK, and only the restores of package references are read"
+                "FAILS loose/package.json: depends on @product/web, and no npm lock file at or above it records what it installs"
+                "FAILS workspace/member/package.json: depends on @product/web, which workspace/package-lock.json records no version of"
+                "FAILS old/package-lock.json: names @product/web in lockfileVersion 1, whose packages aren't read: install with npm 7 or later to rewrite it"
+                "FAILS Complete set: No project or npm folder resolves @product/icons, Product.Charts, Product.Core, which $manifest lists"
+            )
+            if (($found -join "`n") -cne ($expected -join "`n")) { "the check of a consumer that left packages unresolved or unread found:`n$($found -join "`n")" }
+
+            # A check that fails on a restore graph MSBuild can't read still leaves nothing in the consumer.
+            $broken = Join-Path $scratch 'resolution' 'broken'
+            $null = & $graphOf $broken @{ App = @('Product.Core') }
+            $env:RESOLUTION_GRAPH = ''
+            $refused = try { $null = Test-PackageResolution -Manifest $manifest -Path $broken; '' } catch { $_.Exception.Message }
+            if ($refused -notmatch 'MSB4025') { "the check of a consumer whose restore graph can't be read didn't fail on it: '$refused'" }
+            if (Test-Path -LiteralPath (Join-Path $broken '.sandbox')) { 'the check that failed left a .sandbox in the consumer' }
 
             # A consumer that resolves each package it uses at the release manifest's version, and every package, one
             # of them through another package.
+            # A tool outside the solution resolves one of them too.
             $aligned = Join-Path $scratch 'resolution' 'aligned'
             $env:RESOLUTION_GRAPH = & $graphOf $aligned @{ App = @('Product.Core') }
             & $put (Join-Path $aligned 'src' 'App' 'obj') 'project.assets.json' (& $assetsOf @('Product.Core') @{ 'Product.Core' = '1.2.0'; 'Product.Charts' = '1.1.0' })
+            $tool = Join-Path $aligned 'tools' 'Tool' 'Tool.csproj'
+            & $put (Split-Path -Parent $tool) 'Tool.csproj' '<Project Sdk="Microsoft.NET.Sdk" />'
+            $global:ResolutionGraphs['Tool.csproj'] = [ordered]@{ format = 1; projects = [ordered]@{ $tool = [ordered]@{ restore = [ordered]@{ projectPath = $tool; projectName = 'Tool'; projectStyle = 'PackageReference'; outputPath = (Join-Path (Split-Path -Parent $tool) 'obj') }; frameworks = [ordered]@{ 'net8.0' = [ordered]@{ dependencies = [ordered]@{ 'Product.Core' = @{ target = 'Package'; version = '[1.0.0, )' } } } } } } } | ConvertTo-Json -Depth 10
+            & $put (Join-Path (Split-Path -Parent $tool) 'obj') 'project.assets.json' (& $assetsOf @('Product.Core') @{ 'Product.Core' = '1.2.0' })
             $both = Join-Path $scratch 'resolution' 'both.json'
             & $put (Split-Path -Parent $both) 'both.json' ([ordered]@{ packages = [ordered]@{ 'Product.Charts' = '1.1.0'; 'Product.Core' = '1.2.0' } })
             $found = & $lines (Test-PackageResolution -Manifest $both -Path $aligned -Complete)
-            $expected = @("holds src/App/App.csproj: resolves Product.Charts 1.1.0, Product.Core 1.2.0, as $both gives them", "holds Complete set: Each of the 2 packages $both lists is resolved")
+            $expected = @(
+                "holds src/App/App.csproj: resolves Product.Charts 1.1.0, Product.Core 1.2.0, as $both gives them"
+                "holds tools/Tool/Tool.csproj: resolves Product.Core 1.2.0, as $both gives them"
+                "holds Complete set: Each of the 2 packages $both lists is resolved"
+            )
             if (($found -join "`n") -cne ($expected -join "`n")) { "the check of a consumer that resolves every package at its version found:`n$($found -join "`n")" }
             # Without -Complete, the consumer needs only the packages it uses.
             $found = & $lines (Test-PackageResolution -Manifest $manifest -Path $aligned)
-            if (($found -join "`n") -cne "holds src/App/App.csproj: resolves Product.Charts 1.1.0, Product.Core 1.2.0, as $manifest gives them") { "the check of a consumer that uses some of the packages found:`n$($found -join "`n")" }
+            $expected = @("holds src/App/App.csproj: resolves Product.Charts 1.1.0, Product.Core 1.2.0, as $manifest gives them", "holds tools/Tool/Tool.csproj: resolves Product.Core 1.2.0, as $manifest gives them")
+            if (($found -join "`n") -cne ($expected -join "`n")) { "the check of a consumer that uses some of the packages found:`n$($found -join "`n")" }
+
+            # A root holding a second solution reads the one -Solution names, and refuses without it.
+            & $put $aligned 'Other.slnx' '<Solution />'
+            $refused = try { $null = Test-PackageResolution -Manifest $manifest -Path $aligned; '' } catch { $_.Exception.Message }
+            if ($refused -cne "$aligned holds more than one solution: Consumer.slnx, Other.slnx. Name the one to restore with -Solution.") { "a root holding two solutions wasn't refused: '$refused'" }
+            $found = & $lines (Test-PackageResolution -Manifest $manifest -Path $aligned -Solution (Join-Path $aligned 'Consumer.slnx'))
+            if (($found -join "`n") -cne ($expected -join "`n")) { "the check of the solution -Solution names found:`n$($found -join "`n")" }
 
             # A consumer that resolves none of the product's packages has nothing checked.
             $unused = Join-Path $scratch 'resolution' 'unused'
@@ -2109,6 +2171,7 @@ $cases = [ordered]@{
         }
         finally {
             Remove-Item -Path Function:\dotnet
+            Remove-Variable -Scope Global -Name ResolutionGraphs
             $env:RESOLUTION_GRAPH = $saved
         }
     }

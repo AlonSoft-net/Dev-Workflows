@@ -567,6 +567,35 @@ function Get-NpmLockFile {
     }
 }
 
+# The lock file a package.json installs through: the nearest at or above its folder within the consumer, as a workspace's
+# member installs through its workspace's, as the npm lock file there, or as another package manager's where that one
+# comes first. Neither where no folder up to the consumer's root keeps one.
+function Find-NpmInstall {
+    param([Parameter(Mandatory)] [string] $File, [Parameter(Mandatory)] [string] $Path)
+
+    $folder = Split-Path -Parent $File
+
+    while ($true) {
+        $lock = Get-NpmLockFile -Folder $folder
+
+        if ($lock) {
+            return [pscustomobject]@{ Lock = $lock; Other = '' }
+        }
+
+        $other = @($script:OtherLockFiles | Where-Object { Test-Path -LiteralPath (Join-Path $folder $_) -PathType Leaf })
+
+        if ($other.Count -gt 0) {
+            return [pscustomobject]@{ Lock = ''; Other = (Join-Path $folder $other[0]) }
+        }
+
+        if (-not $folder.StartsWith($Path + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+            return [pscustomobject]@{ Lock = ''; Other = '' }
+        }
+
+        $folder = Split-Path -Parent $folder
+    }
+}
+
 # The packages a package.json makes direct dependencies, by name.
 function Get-NpmDirectDependency {
     param([Parameter(Mandatory)] [string] $Path)
@@ -706,8 +735,10 @@ function Get-ProductPackage {
 # Each version of the product's packages a consumer resolves, with the project or npm folder that resolves it, the file
 # it's read from and whether that project or folder depends on it directly, in any of its frameworks. A project's are
 # read from the assets file its restore wrote, where the restore graph names it, and a folder's from its npm lock file.
-# A project that restores through PackageReference and has no assets file fails, since its packages can't be read; one
-# that restores otherwise, such as one that keeps packages.config, resolves none.
+# A package the project or folder depends on directly, or one its last restore logged an error for, that it resolved
+# no version of comes with an empty version. A project that restores through PackageReference and has no assets file
+# fails, since its packages can't be read; one that restores otherwise, such as one that keeps packages.config,
+# resolves none.
 function Get-ResolvedPackage {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Graph,
@@ -729,12 +760,21 @@ function Get-ResolvedPackage {
             }
         }
 
+        $listed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+
         foreach ($library in $assets['libraries'].GetEnumerator()) {
             $id, $version = $library.Key -split '/', 2
+            $null = $listed.Add($id)
 
             if ($library.Value['type'] -ceq 'package' -and $Versions.ContainsKey($id)) {
                 [pscustomobject]@{ Ecosystem = 'NuGet'; Project = $entry.Project; File = $entry.Assets; Id = $id; Version = $version; Direct = $direct.Contains($id) }
             }
+        }
+
+        $failed = @(if ($assets.Contains('logs')) { $assets['logs'] | Where-Object { $_['level'] -ceq 'Error' -and $_['libraryId'] } | ForEach-Object { "$($_['libraryId'])" } })
+
+        foreach ($id in @(@($direct) + $failed) | Where-Object { $Versions.ContainsKey($_) -and -not $listed.Contains($_) } | Sort-Object -Unique) {
+            [pscustomobject]@{ Ecosystem = 'NuGet'; Project = $entry.Project; File = $entry.Assets; Id = $id; Version = ''; Direct = $direct.Contains($id) }
         }
     }
 
@@ -745,12 +785,22 @@ function Get-ResolvedPackage {
         $installed = Get-Content -LiteralPath $lock -Raw | ConvertFrom-Json -AsHashtable
 
         if ($installed.Contains('packages')) {
+            $listed = [System.Collections.Generic.List[string]]::new()
+
             foreach ($package in $installed['packages'].GetEnumerator()) {
                 $id = $package.Key -replace '^.*node_modules/', ''
 
-                if ($package.Key -and $Versions.ContainsKey($id) -and $package.Value.Contains('version')) {
-                    [pscustomobject]@{ Ecosystem = 'npm'; Project = $folder; File = $lock; Id = $id; Version = "$($package.Value['version'])"; Direct = $direct -ccontains $id }
+                if ($package.Key -and $package.Value.Contains('version')) {
+                    $listed.Add($id)
+
+                    if ($Versions.ContainsKey($id)) {
+                        [pscustomobject]@{ Ecosystem = 'npm'; Project = $folder; File = $lock; Id = $id; Version = "$($package.Value['version'])"; Direct = $direct -ccontains $id }
+                    }
                 }
+            }
+
+            foreach ($id in $direct | Where-Object { $Versions.ContainsKey($_) -and $listed -cnotcontains $_ } | Sort-Object -Unique) {
+                [pscustomobject]@{ Ecosystem = 'npm'; Project = $folder; File = $lock; Id = $id; Version = ''; Direct = $true }
             }
         }
     }
@@ -1056,17 +1106,62 @@ function Get-ConsumerSolution {
     $solutions
 }
 
-# Each lock file of a package manager other than npm that names one of the product's packages, with the packages it
-# names. A name within a scope, such as @other/charts, isn't the unscoped one it ends in.
+# Each lock file of a package manager other than npm, or of the names Include gives, that names one of the product's
+# packages, with the packages it names. A name within a scope, such as @other/charts, isn't the unscoped one it ends in.
 function Find-OtherInstall {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [hashtable] $Versions)
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [hashtable] $Versions, [string[]] $Include = $script:OtherLockFiles)
 
-    foreach ($lock in Find-ConsumerFile -Path $Path -Include $script:OtherLockFiles) {
+    foreach ($lock in Find-ConsumerFile -Path $Path -Include $Include) {
         $text = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($lock))
         $named = @($Versions.Keys | Sort-Object | Where-Object { [regex]::IsMatch($text, '(?<![\w.-]|@[\w.~-]+/)' + [regex]::Escape($_) + '(?=[@"'':\s/])') })
 
         if ($named.Count -gt 0) {
             [pscustomobject]@{ Lock = $lock; Named = $named }
+        }
+    }
+}
+
+# Each use of the product's packages in a consumer that no restore graph or npm lock file records, by its kind and the
+# packages it names: a packages.config that lists one, an MSBuild SDK a global.json or an MSBuild file takes, and a
+# package.json that depends on one another package manager's lock file installs, with that lock file. Fails on a
+# packages.config that isn't XML or a global.json that isn't JSON.
+function Get-UnreadPackageUse {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [hashtable] $Versions)
+
+    foreach ($file in Find-ConsumerFile -Path $Path -Include 'packages.config') {
+        $document = try { [xml][System.IO.File]::ReadAllText($file) } catch { throw "$file isn't XML: $($_.Exception.Message)" }
+        $listed = @($document.SelectNodes('/packages/package') | ForEach-Object { $_.GetAttribute('id') } | Where-Object { $Versions.ContainsKey($_) })
+
+        if ($listed.Count -gt 0) {
+            [pscustomobject]@{ Kind = 'PackagesConfig'; File = $file; Named = $listed; Installer = '' }
+        }
+    }
+
+    # An MSBuild SDK takes the version global.json or the file naming it gives, which no package reference sets.
+    foreach ($file in Find-ConsumerFile -Path $Path -Include 'global.json') {
+        $settings = try { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable } catch { throw "$file isn't JSON: $($_.Exception.Message)" }
+        $sdks = @(if ($settings -is [System.Collections.IDictionary] -and $settings['msbuild-sdks'] -is [System.Collections.IDictionary]) { $settings['msbuild-sdks'].Keys })
+        $listed = @($sdks | Where-Object { $Versions.ContainsKey($_) })
+
+        if ($listed.Count -gt 0) {
+            [pscustomobject]@{ Kind = 'Sdk'; File = $file; Named = $listed; Installer = '' }
+        }
+    }
+
+    foreach ($file in Find-ConsumerFile -Path $Path -Include $script:MSBuildFiles) {
+        $listed = @(Get-MSBuildSdk -Text ([System.IO.File]::ReadAllText($file)) | Where-Object { $Versions.ContainsKey($_) } | Select-Object -Unique)
+
+        if ($listed.Count -gt 0) {
+            [pscustomobject]@{ Kind = 'Sdk'; File = $file; Named = $listed; Installer = '' }
+        }
+    }
+
+    foreach ($file in Find-ConsumerFile -Path $Path -Include 'package.json') {
+        $listed = @(Get-NpmDirectDependency -Path $file | Where-Object { $Versions.ContainsKey($_) })
+        $install = if ($listed.Count -gt 0) { Find-NpmInstall -File $file -Path $Path }
+
+        if ($install -and $install.Other) {
+            [pscustomobject]@{ Kind = 'OtherManager'; File = $file; Named = $listed; Installer = $install.Other }
         }
     }
 }
@@ -1167,8 +1262,8 @@ function Get-ProductNpmFolder {
     }
 }
 
-# Each package of the product resolved at a version other than the one its release manifest gives, as the project or
-# npm folder that resolves it and what it resolves, directly or through another package.
+# Each package of the product resolved at a version other than the one its release manifest gives, or at none, as the
+# project or npm folder that resolves it and what it resolves, directly or through another package.
 function Get-ResolutionProblem {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Resolved,
@@ -1178,7 +1273,8 @@ function Get-ResolutionProblem {
 
     foreach ($package in $Resolved | Where-Object { $_.Version -cne $Versions[$_.Id] }) {
         $through = if ($package.Direct) { '' } else { ' through another package' }
-        [pscustomobject]@{ Project = $package.Project; Problem = "resolves $($package.Id) $($package.Version)$through, where $Source gives $($Versions[$package.Id])" }
+        $resolves = if ($package.Version) { "resolves $($package.Id) $($package.Version)" } else { "resolves no version of $($package.Id)" }
+        [pscustomobject]@{ Project = $package.Project; Problem = "$resolves$through, where $Source gives $($Versions[$package.Id])" }
     }
 }
 
@@ -1200,11 +1296,21 @@ function Test-PackageResolution {
     through other packages. It restores and installs nothing, and changes none of the consumer's files.
 
     Returns a check result for each project and npm folder that resolves one of the product's packages, which holds
-    where it resolves each at the release manifest's version, and names each it resolves at another. A project whose
-    restore graph names an assets file it lacks fails, and so does a lock file of a package manager other than npm
-    that names one of the product's packages. A project that restores otherwise, such as one that keeps
-    packages.config, resolves none of them. A consumer that resolves none of them fails, since nothing is checked.
-    With -Complete, a result also fails where no project or npm folder resolves a package the release manifest lists.
+    where it resolves each at the release manifest's version. It names each it resolves at another version, and each
+    it depends on, or whose restore failed, that it resolved no version of. These fail too, each naming its file:
+    - a project whose restore graph names an assets file it lacks;
+    - a packages.config that lists one of the product's packages, and an MSBuild SDK a global.json or an MSBuild file
+      takes, which no assets file records;
+    - a package.json that depends on one, where the nearest lock file at or above it is another package manager's,
+      none is, or the npm lock file there records no version of it;
+    - a lock file of a package manager other than npm that names one of them, and an npm lock file of
+      lockfileVersion 1, whose packages aren't read.
+    A consumer that resolves none of them fails, since nothing is checked. With -Complete, a result also fails where no
+    project or npm folder resolves a package the release manifest lists.
+
+    Fails, rather than returning results, where the release manifest can't be read, where the consumer's root holds more
+    than one solution and -Solution names none, where a packages.config isn't XML or a global.json isn't JSON, and where
+    MSBuild can't read the restore graph of the solution or of a project that names one of the product's packages.
 
     .PARAMETER Repository
     The product's repository, as owner/name.
@@ -1261,7 +1367,9 @@ function Test-PackageResolution {
     # .NET reads a relative path from the process's directory, so each is resolved from PowerShell's location.
     $resolve = { param([string] $Item) $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Item).TrimEnd('\', '/') }
     $Path = & $resolve $Path
-    $work = Join-Path $Path '.sandbox' "resolution-$([guid]::NewGuid().ToString('N'))"
+    $sandbox = Join-Path $Path '.sandbox'
+    $madeSandbox = -not (Test-Path -LiteralPath $sandbox)
+    $work = Join-Path $sandbox "resolution-$([guid]::NewGuid().ToString('N'))"
 
     try {
         $Feed = if ($Feed) { & $resolve $Feed } else { '' }
@@ -1296,6 +1404,7 @@ function Test-PackageResolution {
             $results.Add((New-CheckResult -Check (& $relative $entry.Project) -Holds $false -Detail "has no assets file at $($entry.Assets), where its restore graph names it, so what it resolves can't be read"))
         }
 
+        # A project is named by its project file, and an npm folder by its package.json.
         foreach ($group in $resolved | Group-Object -Property Project | Sort-Object -Property Name) {
             $failed = @($problems | Where-Object Project -eq $group.Name | ForEach-Object Problem | Sort-Object -Unique)
             $detail = if ($failed.Count -gt 0) {
@@ -1306,11 +1415,58 @@ function Test-PackageResolution {
                 "resolves $($listed -join ', '), as $source gives them"
             }
 
-            $results.Add((New-CheckResult -Check (& $relative $group.Name) -Holds ($failed.Count -eq 0) -Detail $detail))
+            $named = if ($group.Group[0].Ecosystem -ceq 'npm') { Join-Path $group.Name 'package.json' } else { $group.Name }
+            $results.Add((New-CheckResult -Check (& $relative $named) -Holds ($failed.Count -eq 0) -Detail $detail))
         }
 
-        foreach ($other in Find-OtherInstall -Path $Path -Versions $versions) {
+        $others = @(Find-OtherInstall -Path $Path -Versions $versions)
+
+        foreach ($other in $others) {
             $results.Add((New-CheckResult -Check (& $relative $other.Lock) -Holds $false -Detail "installs $($other.Named -join ', '), and only npm's lock files are read"))
+        }
+
+        foreach ($use in Get-UnreadPackageUse -Path $Path -Versions $versions) {
+            $named = $use.Named -join ', '
+            $detail = switch ($use.Kind) {
+                'PackagesConfig' { "lists $named, and only the restores of package references are read" }
+                'Sdk' { "takes $named as an MSBuild SDK, and only the restores of package references are read" }
+                'OtherManager' { if (@($others | ForEach-Object Lock) -notcontains $use.Installer) { "depends on $named, which $(& $relative $use.Installer) installs, and only npm's lock files are read" } }
+            }
+
+            if ($detail) {
+                $results.Add((New-CheckResult -Check (& $relative $use.File) -Holds $false -Detail $detail))
+            }
+        }
+
+        # A package.json installs through the nearest lock file at or above it, which records each package it depends on,
+        # as its own folder's does where the folder's results name it.
+        foreach ($file in Find-ConsumerFile -Path $Path -Include 'package.json' | Sort-Object) {
+            $ids = @(Get-NpmDirectDependency -Path $file | Where-Object { $versions.ContainsKey($_) })
+            $install = if ($ids.Count -gt 0) { Find-NpmInstall -File $file -Path $Path }
+
+            if (-not $install -or $install.Other -or ($install.Lock -and (Split-Path -Parent $install.Lock) -eq (Split-Path -Parent $file))) {
+                continue
+            }
+
+            $detail = if (-not $install.Lock) {
+                "depends on $($ids -join ', '), and no npm lock file at or above it records what it installs"
+            }
+            else {
+                $installed = Get-Content -LiteralPath $install.Lock -Raw | ConvertFrom-Json -AsHashtable
+                $recorded = @(if ($installed.Contains('packages')) { $installed['packages'].GetEnumerator() | Where-Object { $_.Key -and $_.Value.Contains('version') } | ForEach-Object { $_.Key -replace '^.*node_modules/', '' } })
+                $missing = @($ids | Where-Object { $recorded -cnotcontains $_ })
+                if ($installed.Contains('packages') -and $missing.Count -gt 0) { "depends on $($missing -join ', '), which $(& $relative $install.Lock) records no version of" }
+            }
+
+            if ($detail) {
+                $results.Add((New-CheckResult -Check (& $relative $file) -Holds $false -Detail $detail))
+            }
+        }
+
+        foreach ($old in Find-OtherInstall -Path $Path -Versions $versions -Include $script:NpmLockFiles) {
+            if (-not (Get-Content -LiteralPath $old.Lock -Raw | ConvertFrom-Json -AsHashtable).Contains('packages')) {
+                $results.Add((New-CheckResult -Check (& $relative $old.Lock) -Holds $false -Detail "names $($old.Named -join ', ') in lockfileVersion 1, whose packages aren't read: install with npm 7 or later to rewrite it"))
+            }
         }
 
         if ($resolved.Count -eq 0 -and $results.Count -eq 0) {
@@ -1318,7 +1474,7 @@ function Test-PackageResolution {
         }
 
         if ($Complete) {
-            $unresolved = @($versions.Keys | Where-Object { @($resolved | Where-Object Id -ceq $_).Count -eq 0 } | Sort-Object)
+            $unresolved = @($versions.Keys | Where-Object { $id = $_; @($resolved | Where-Object { $_.Version -and $_.Id -eq $id }).Count -eq 0 } | Sort-Object)
             $detail = if ($unresolved.Count -gt 0) {
                 "No project or npm folder resolves $($unresolved -join ', '), which $source lists"
             }
@@ -1334,6 +1490,10 @@ function Test-PackageResolution {
     finally {
         if (Test-Path -LiteralPath $work) {
             Remove-Item -LiteralPath $work -Recurse -Force
+        }
+
+        if ($madeSandbox -and (Test-Path -LiteralPath $sandbox) -and @(Get-ChildItem -LiteralPath $sandbox -Force).Count -eq 0) {
+            Remove-Item -LiteralPath $sandbox -Force
         }
     }
 }
@@ -1468,35 +1628,17 @@ function Update-ProductRelease {
 
     $within = { param([string] $Item) $Item.StartsWith($Path + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) }
 
-    foreach ($file in Find-ConsumerFile -Path $Path -Include 'packages.config') {
-        $document = try { [xml][System.IO.File]::ReadAllText($file) } catch { throw "$file isn't XML: $($_.Exception.Message)" }
-        $listed = @($document.SelectNodes('/packages/package') | ForEach-Object { $_.GetAttribute('id') } | Where-Object { $versions.ContainsKey($_) })
+    $unreadUses = @(Get-UnreadPackageUse -Path $Path -Versions $versions)
 
-        if ($listed.Count -gt 0) {
-            throw "$file lists $($listed -join ', '), and the upgrade command sets versions in MSBuild files alone."
+    foreach ($use in $unreadUses | Where-Object Kind -CNE 'OtherManager') {
+        if ($use.Kind -ceq 'PackagesConfig') {
+            throw "$($use.File) lists $($use.Named -join ', '), and the upgrade command sets versions in MSBuild files alone."
         }
+
+        throw "$($use.File) takes $($use.Named -join ', ') as an MSBuild SDK, and the upgrade command sets the versions of package references alone."
     }
 
     $msbuildFiles = @(Find-ConsumerFile -Path $Path -Include $script:MSBuildFiles)
-
-    # An MSBuild SDK takes the version global.json or the file naming it gives, which no package reference sets.
-    foreach ($file in Find-ConsumerFile -Path $Path -Include 'global.json') {
-        $settings = try { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable } catch { throw "$file isn't JSON: $($_.Exception.Message)" }
-        $sdks = @(if ($settings -is [System.Collections.IDictionary] -and $settings['msbuild-sdks'] -is [System.Collections.IDictionary]) { $settings['msbuild-sdks'].Keys })
-        $listed = @($sdks | Where-Object { $versions.ContainsKey($_) })
-
-        if ($listed.Count -gt 0) {
-            throw "$file takes $($listed -join ', ') as an MSBuild SDK, and the upgrade command sets the versions of package references alone."
-        }
-    }
-
-    foreach ($file in $msbuildFiles) {
-        $listed = @(Get-MSBuildSdk -Text ([System.IO.File]::ReadAllText($file)) | Where-Object { $versions.ContainsKey($_) } | Select-Object -Unique)
-
-        if ($listed.Count -gt 0) {
-            throw "$file takes $($listed -join ', ') as an MSBuild SDK, and the upgrade command sets the versions of package references alone."
-        }
-    }
 
     $solutions = @(Get-ConsumerSolution -Path $Path -Solution $(if ($Solution) { & $resolve $Solution } else { '' }))
     $npmFiles = @(Find-ConsumerFile -Path $Path -Include 'package.json')
@@ -1507,28 +1649,8 @@ function Update-ProductRelease {
 
     # A folder installs through the nearest lock file at or above it within the consumer, as a workspace's member does
     # through its workspace's.
-    foreach ($file in $npmFiles) {
-        $ids = @(Get-NpmDirectDependency -Path $file | Where-Object { $versions.ContainsKey($_) })
-
-        if ($ids.Count -eq 0) {
-            continue
-        }
-
-        $folder = Split-Path -Parent $file
-
-        while (-not (Get-NpmLockFile -Folder $folder)) {
-            $other = @($script:OtherLockFiles | Where-Object { Test-Path -LiteralPath (Join-Path $folder $_) -PathType Leaf })
-
-            if ($other.Count -gt 0) {
-                throw "$file depends on $($ids -join ', '), which $(Join-Path $folder $other[0]) installs, and the upgrade command installs with npm alone."
-            }
-
-            if (-not (& $within $folder)) {
-                break
-            }
-
-            $folder = Split-Path -Parent $folder
-        }
+    foreach ($use in $unreadUses | Where-Object Kind -CEQ 'OtherManager') {
+        throw "$($use.File) depends on $($use.Named -join ', '), which $($use.Installer) installs, and the upgrade command installs with npm alone."
     }
 
     # Another package manager's lock file that names one of the product's packages installs it, directly or through
