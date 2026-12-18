@@ -103,6 +103,18 @@ function Read-GateRecord {
     Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
 }
 
+# The names of the files a GitHub release holds whose upload finished, as its API lists them, or with -Unfinished the
+# names of those an upload left unfinished, which hold no file to read. None where there's no release.
+function Get-ReleaseAttachment {
+    param([AllowNull()] [object] $Release, [switch] $Unfinished)
+
+    foreach ($asset in @(if ($Release) { $Release.assets })) {
+        if (($asset.state -ceq 'uploaded') -ne [bool] $Unfinished) {
+            "$($asset.name)"
+        }
+    }
+}
+
 # Runs git in a repository: what it wrote, and its exit code.
 function Invoke-GitCommand {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
@@ -190,5 +202,5 @@ function Invoke-ProjectCommand {
     }
 }
 
-Export-ModuleMember -Function Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Read-GateRecord, Invoke-GitCommand,
-    Get-RemoteDev, Invoke-ProjectCommand
+Export-ModuleMember -Function Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Read-GateRecord,
+    Get-ReleaseAttachment, Invoke-GitCommand, Get-RemoteDev, Invoke-ProjectCommand

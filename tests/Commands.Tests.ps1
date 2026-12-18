@@ -1061,7 +1061,7 @@ function global:gh {
     if ($path -like '*/git/matching-refs/tags') { 'refs/tags/v1.0.0'; return }
     if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:RELEASE_TESTED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:RELEASE_TESTED + '","status":"completed","conclusion":"success"}]}'; return }
     if ($path -match '/actions/runs/21/artifacts\?name=([^&]+)') { if ($env:RELEASE_ARTIFACTS -ceq 'none') { '{"artifacts":[]}' } else { '{"artifacts":[{"name":"' + [uri]::UnescapeDataString($Matches[1]) + '","expired":false}]}' }; return }
-    if ($path -like '*/releases/tags/v1.0.0') { '{"assets":[' + (@(Get-ChildItem -LiteralPath $env:RELEASE_BEFORE -File | ForEach-Object { '{"name":"' + $_.Name + '"}' }) -join ',') + ']}'; return }
+    if ($path -like '*/releases/tags/v1.0.0') { '{"assets":[' + (@(Get-ChildItem -LiteralPath $env:RELEASE_BEFORE -File | ForEach-Object { '{"name":"' + $_.Name + '","state":"uploaded"}' }) -join ',') + ']}'; return }
     if ($path -like '*/releases/tags/*') { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
         $directory = & $after $args '--dir'

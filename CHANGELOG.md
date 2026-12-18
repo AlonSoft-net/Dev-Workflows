@@ -47,6 +47,10 @@ is cut, and reads *Unreleased* until then.
   hand beside it stay. Notes that name `dev-workflows:notes` anywhere but in one start marker followed by one end
   marker refuse the release. A release an earlier release's action left partway holds notes without the markers,
   which the next run keeps as notes written by hand.
+- `actions/release-check` reads a GitHub release as holding the packages only once the upload of its digests has
+  finished, as `actions/release-packages` reads it, so a run after an interrupted upload reads the packages from the
+  full-gate run. A release manifest an upload left unfinished is refused wherever it's read, where it was read as no
+  release manifest.
 - A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, takes ten minutes
   at most, its tries and waits together. Each try waits 30 seconds for an answer to start, and 30 seconds at most at
   any pause within it. The lookup asks again after a network failure, a timeout, a server error or a rate limit,

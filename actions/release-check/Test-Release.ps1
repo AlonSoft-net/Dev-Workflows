@@ -177,7 +177,7 @@ if (-not $PackagesArtifact) {
 }
 else {
     $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$Tag" -AllowNotFound
-    $attached = $release -and @($release.assets | ForEach-Object { $_.name }) -ccontains 'SHA256SUMS'
+    $attached = @(Get-ReleaseAttachment -Release $release) -ccontains 'SHA256SUMS'
     $held = $run -and (Get-RunArtifact -Repository $Repository -RunId $run.id -Name $PackagesArtifact)
 
     $packagesDetail = if ($attached) {

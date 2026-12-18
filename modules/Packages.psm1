@@ -895,7 +895,11 @@ function Read-ReleaseManifest {
 
     $tag = "v$Version"
     $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$tag" -AllowNotFound
-    $assets = @(if ($release) { $release.assets | ForEach-Object { "$($_.name)" } })
+    $assets = @(Get-ReleaseAttachment -Release $release)
+
+    if (@(Get-ReleaseAttachment -Release $release -Unfinished) -ccontains 'release-manifest.json') {
+        throw "The GitHub release $tag holds release-manifest.json, which an upload left unfinished, so its release manifest can't be read."
+    }
 
     if ($assets -cnotcontains 'release-manifest.json') {
         return

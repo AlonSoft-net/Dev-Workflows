@@ -656,8 +656,9 @@ $cases = [ordered]@{
         $digestOf = { param([string] $Text) [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant() }
 
         # GitHub, as gh answers it: the tags $global:BaselineState.Tags names, and each GitHub release's files in
-        # $global:BaselineState.Releases, by tag. A download fails where Fails says so.
-        $global:BaselineState = @{ Tags = @(); Releases = @{}; Fails = $false }
+        # $global:BaselineState.Releases, by tag, those $global:BaselineState.Open names under a tag left unfinished by
+        # their upload. A download fails where Fails says so.
+        $global:BaselineState = @{ Tags = @(); Releases = @{}; Open = @{}; Fails = $false }
 
         function global:gh {
             $global:LASTEXITCODE = 0
@@ -668,7 +669,8 @@ $cases = [ordered]@{
 
             if ($args[0] -ceq 'api' -and $path -match '/releases/tags/(.+)$') {
                 if (-not $state.Releases.ContainsKey($Matches[1])) { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
-                return @{ assets = @($state.Releases[$Matches[1]].Keys | ForEach-Object { @{ name = $_ } }) } | ConvertTo-Json -Depth 4 -Compress
+                $open = @(if ($state.Open.ContainsKey($Matches[1])) { $state.Open[$Matches[1]] })
+                return @{ assets = @($state.Releases[$Matches[1]].Keys | ForEach-Object { @{ name = $_; state = $(if ($open -ccontains $_) { 'open' } else { 'uploaded' }) } }) } | ConvertTo-Json -Depth 4 -Compress
             }
 
             if ($args[0] -ceq 'release' -and $args[1] -ceq 'download') {
@@ -719,6 +721,14 @@ $cases = [ordered]@{
             $global:BaselineState.Tags += '1.0.7'
             $global:BaselineState.Releases['v1.0.7'] = @{ 'release-manifest.json' = (& $manifestOf '1.0.7'); 'SHA256SUMS' = "$('0' * 64)  Sample.Core.1.0.7.nupkg`n" }
             $expectations['digests that don''t list the release manifest'] = @((& $read '1.0.8'), 'Refused: The release manifest attached to v1.0.7 doesn''t match its digest.')
+            # A release manifest or digests an upload left unfinished hold nothing to read, so neither is read as attached.
+            $global:BaselineState.Tags += '1.0.8', '1.0.9'
+            $global:BaselineState.Releases['v1.0.8'] = & $release '1.0.8'
+            $global:BaselineState.Open['v1.0.8'] = @('release-manifest.json')
+            $global:BaselineState.Releases['v1.0.9'] = & $release '1.0.9'
+            $global:BaselineState.Open['v1.0.9'] = @('SHA256SUMS')
+            $expectations['a release manifest an upload left unfinished'] = @((& $read '1.0.9'), 'Refused: The GitHub release v1.0.8 holds release-manifest.json, which an upload left unfinished, so its release manifest can''t be read.')
+            $expectations['digests an upload left unfinished'] = @((& $read '1.0.10'), 'Refused: The GitHub release v1.0.9 holds a release manifest without the digests that check it.')
 
             # Each release manifest below is attached to v2.0.0 with its digest, changed from a valid one as given.
             $malformed = {
@@ -1335,7 +1345,7 @@ $cases = [ordered]@{
         function global:gh {
             $global:LASTEXITCODE = 0
 
-            if ($args[0] -ceq 'api' -and "$($args[1])" -ceq 'repos/sample-org/product/releases/tags/v1.2.1') { return '{"assets":[{"name":"release-manifest.json"},{"name":"SHA256SUMS"}]}' }
+            if ($args[0] -ceq 'api' -and "$($args[1])" -ceq 'repos/sample-org/product/releases/tags/v1.2.1') { return '{"assets":[{"name":"release-manifest.json","state":"uploaded"},{"name":"SHA256SUMS","state":"uploaded"}]}' }
             if ($args[0] -ceq 'api' -and "$($args[1])" -like 'repos/*/releases/tags/*') { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
 
             if ($args[0] -ceq 'release' -and $args[1] -ceq 'download' -and $args[2] -ceq 'v1.2.1') {

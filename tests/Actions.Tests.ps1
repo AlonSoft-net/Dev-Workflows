@@ -1278,7 +1278,7 @@ function global:gh {
 
                     if ($args[0] -ceq 'api' -and "$($args[1])" -like '*/releases/tags/*') {
                         if (-not $state.Created) { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
-                        return @{ assets = @(Get-ChildItem -LiteralPath $state.Assets -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name } }) } | ConvertTo-Json -Depth 5 -Compress
+                        return @{ assets = @(Get-ChildItem -LiteralPath $state.Assets -File | Sort-Object -Property Name | ForEach-Object { @{ id = $state.Ids[$_.Name]; name = $_.Name; state = 'uploaded' } }) } | ConvertTo-Json -Depth 5 -Compress
                     }
 
                     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
@@ -1480,10 +1480,11 @@ function global:gh {
 
         # GitHub, as the release check's PowerShell reads it: the tag's signature verified, the full gate passed on a push
         # of candidate at CHECK_COMMIT keeping the record CHECK_RECORD and the packages in CHECK_PACKAGES, the release
-        # before holding CHECK_BEFORE, and the tag's GitHub release holding CHECK_ATTACHED where it's set. The registries
-        # hold each package CHECK_REGISTRY names, answer an error where it's 'unavailable', and can't be reached where it's
-        # 'unreachable'. Each wait before a registry is asked again is written to CHECK_WAITS rather than slept, and the
-        # clock, which starts at the start of 2026, moves by those waits alone.
+        # before holding CHECK_BEFORE, and the tag's GitHub release holding CHECK_ATTACHED where it's set, each file
+        # CHECK_OPEN names there left unfinished by its upload. The registries hold each package CHECK_REGISTRY names,
+        # answer an error where it's 'unavailable', and can't be reached where it's 'unreachable'. Each wait before a
+        # registry is asked again is written to CHECK_WAITS rather than slept, and the clock, which starts at the start of
+        # 2026, moves by those waits alone.
         $gh = @'
 function global:gh {
     $global:LASTEXITCODE = 0
@@ -1495,7 +1496,8 @@ function global:gh {
     if ($path -ceq 'repos/sample-org/sample/git/matching-refs/tags') { 'refs/tags/v1.1.0', 'refs/tags/v1.2.0', 'refs/tags/v1.2.0-alpha.1'; return }
     if ($path -like '*/releases/tags/*') {
         $from = if ($path -like '*/releases/tags/v1.1.0') { $env:CHECK_BEFORE } elseif ($path -like '*/releases/tags/v1.2.0' -and $env:CHECK_ATTACHED) { $env:CHECK_ATTACHED } else { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
-        '{"assets":[' + (@(Get-ChildItem -LiteralPath $from -File | ForEach-Object { '{"name":"' + $_.Name + '"}' }) -join ',') + ']}'
+        $open = @(if ($path -like '*/releases/tags/v1.2.0') { "$env:CHECK_OPEN" -split ',' })
+        '{"assets":[' + (@(Get-ChildItem -LiteralPath $from -File | ForEach-Object { '{"name":"' + $_.Name + '","state":"' + $(if ($open -ccontains $_.Name) { 'open' } else { 'uploaded' }) + '"}' }) -join ',') + ']}'
         return
     }
     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
@@ -1533,7 +1535,7 @@ $global:CheckNow = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
 function global:Start-Sleep { param([int] $Seconds) Add-Content -LiteralPath $env:CHECK_WAITS -Value $Seconds; $global:CheckNow = $global:CheckNow.AddSeconds($Seconds) }
 function global:Get-Date { $global:CheckNow }
 '@
-        $names = 'CHECK_COMMIT', 'CHECK_RECORD', 'CHECK_PACKAGES', 'CHECK_BEFORE', 'CHECK_ATTACHED', 'CHECK_REGISTRY', 'CHECK_WAITS', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'RUNNER_TEMP'
+        $names = 'CHECK_COMMIT', 'CHECK_RECORD', 'CHECK_PACKAGES', 'CHECK_BEFORE', 'CHECK_ATTACHED', 'CHECK_OPEN', 'CHECK_REGISTRY', 'CHECK_WAITS', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'RUNNER_TEMP'
         $saved = @{}
         foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 
@@ -1564,6 +1566,7 @@ function global:Get-Date { $global:CheckNow }
             $env:CHECK_COMMIT = $commit
             $env:CHECK_BEFORE = $before
             $env:CHECK_ATTACHED = ''
+            $env:CHECK_OPEN = ''
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
             $env:CHECK_WAITS = Join-Path $repository.Directory 'waits.txt'
             # The waits the release check's last run took before it asked a registry again.
@@ -1796,6 +1799,12 @@ function global:Get-Date { $global:CheckNow }
             $result = & $check
             if ($result.Code -ne 0 -or $result.Line -cne $heldAttached) { "with the packages attached and the baseline changed since, the release check ended with $($result.Code), and read: $($result.Line)" }
             $env:CHECK_BEFORE = $before
+            # A GitHub release whose digests an upload left unfinished attached nothing, so the packages are read from the
+            # run.
+            $env:CHECK_OPEN = 'SHA256SUMS'
+            $result = & $check
+            if ($result.Code -ne 0 -or $result.Line -cne $held) { "with the digests' upload unfinished, the release check ended with $($result.Code), and read: $($result.Line)" }
+            $env:CHECK_OPEN = ''
             $attachedRefusals = [ordered]@{}
             $env:CHECK_ATTACHED = Join-Path $repository.Directory 'assets-altered'
             Copy-Item -LiteralPath $assets -Destination $env:CHECK_ATTACHED -Recurse
@@ -1981,7 +1990,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             $path = "$($args[1])"
 
             if ($args[0] -ceq 'api' -and $path -ceq 'repos/sample-org/sample/git/matching-refs/tags') { return @($global:PassTags | ForEach-Object { "refs/tags/v$_" }) }
-            if ($args[0] -ceq 'api' -and $path -match '^repos/sample-org/sample/releases/tags/v(.+)$' -and $global:PassReleases.ContainsKey($Matches[1])) { return '{"assets":[{"name":"release-manifest.json"},{"name":"SHA256SUMS"}]}' }
+            if ($args[0] -ceq 'api' -and $path -match '^repos/sample-org/sample/releases/tags/v(.+)$' -and $global:PassReleases.ContainsKey($Matches[1])) { return '{"assets":[{"name":"release-manifest.json","state":"uploaded"},{"name":"SHA256SUMS","state":"uploaded"}]}' }
             if ($args[0] -ceq 'api' -and $path -like 'repos/*/releases/tags/*') { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
 
             if ($args[0] -ceq 'release' -and $args[1] -ceq 'download' -and $global:PassReleases.ContainsKey("$($args[2])".TrimStart('v'))) {

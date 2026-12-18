@@ -161,7 +161,7 @@ if ($version -cmatch '-alpha\.') {
 }
 
 $release = Invoke-GitHubApi -Path "repos/$Repository/releases/tags/$Tag" -AllowNotFound
-$attached = $release -and @($release.assets | Where-Object state -CEQ 'uploaded' | ForEach-Object { $_.name }) -ccontains 'SHA256SUMS'
+$attached = @(Get-ReleaseAttachment -Release $release) -ccontains 'SHA256SUMS'
 
 if (-not $attached) {
     # The run's packages are staged in the runner's temporary folder, or the checkout's ignored .sandbox off a runner.
@@ -206,11 +206,12 @@ if (-not $attached) {
             # attaches it, by name and digest, and refuses the run otherwise, every one checked before anything changes.
             $attaches = [System.Collections.Generic.Dictionary[string, System.IO.FileInfo]]::new([StringComparer]::Ordinal)
             foreach ($file in $files) { $attaches[$file.Name] = $file }
-            $kept = @($release.assets | Where-Object { $_.state -ceq 'uploaded' -and $attaches.ContainsKey($_.name) } | ForEach-Object { "$($_.name)" })
+            $uploaded = @(Get-ReleaseAttachment -Release $release)
+            $kept = @($uploaded | Where-Object { $attaches.ContainsKey($_) })
             $problems = [System.Collections.Generic.List[string]]::new()
 
             foreach ($asset in $release.assets) {
-                if ($asset.state -cne 'uploaded') {
+                if ($uploaded -cnotcontains $asset.name) {
                     $problems.Add("$($asset.name), which an upload left unfinished")
                 }
                 elseif (-not $attaches.ContainsKey($asset.name)) {

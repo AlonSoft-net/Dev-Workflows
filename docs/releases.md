@@ -128,8 +128,8 @@ Publication runs only once every check holds, and publishes the packages the ful
   The GitHub release's notes list the packages it publishes, and name each package that baseline listed that this
   one doesn't.
 - A failed publication runs again for the same tag. The rerun publishes the attached packages the feeds lack, each
-  once its digest matches. A run that failed before attaching the digests published nothing, so the run after it
-  takes the packages from the full-gate run afresh.
+  once its digest matches. A run that failed before the upload of the digests finished published nothing, so the run
+  after it takes the packages from the full-gate run afresh.
 - A GitHub release that exists for the tag without its digests, as one a run left partway or one created by hand, has
   every file it holds checked before anything on it changes. A file the release attaches, by name and digest, is
   kept. A file of that name with another digest, a file the release doesn't attach, and a file an upload left

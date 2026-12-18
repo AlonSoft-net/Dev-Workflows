@@ -23,7 +23,7 @@
     FunctionsToExport = @(
         'Test-VersionRule', 'Compare-Version', 'Invoke-GitHubApi', 'Get-ReleaseVersion', 'Get-HighestVersion',
         'Get-ChangelogEntry', 'Get-ChangelogVersion', 'Find-GateRun', 'Get-RunArtifact', 'Save-RunArtifact',
-        'Read-GateRecord', 'Invoke-ProjectCommand',
+        'Read-GateRecord', 'Get-ReleaseAttachment', 'Invoke-ProjectCommand',
         'Get-PackageInventory', 'Get-PublicationOrder', 'Test-DuplicatePush', 'Test-FeedVersion', 'New-DigestFile',
         'Test-DigestFile', 'Get-ReleaseCheckInput', 'Get-ReleaseStep', 'Set-ChangelogDate', 'Get-CandidateStep',
         'Invoke-GitCommand', 'New-CheckResult', 'Write-CheckResult', 'Start-VisibleRun', 'Enter-RunSlot',
