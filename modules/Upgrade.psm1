@@ -5,6 +5,7 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Packages.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Checks.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
 
 # The folders a search of a consumer's files leaves out: build output, installed packages, git's and the sandbox.
 $script:SkippedFolders = 'bin', 'obj', 'artifacts', 'node_modules', '.git', '.sandbox', '.vs'
@@ -1032,26 +1033,7 @@ function New-PreTestNuGetConfig {
     }
 
     $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Target)
-
-    # The file is created its owner's alone, so no one else can open it at any moment, and a file already at its path,
-    # whose access may be wider, goes first.
-    if (Test-Path -LiteralPath $Target) {
-        Remove-Item -LiteralPath $Target -Force
-    }
-
-    $stream = if ($IsWindows) {
-        $access = [System.Security.AccessControl.FileSecurity]::new()
-        $access.SetAccessRuleProtection($true, $false)
-        $access.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new([System.Security.Principal.WindowsIdentity]::GetCurrent().User, [System.Security.AccessControl.FileSystemRights]::FullControl, [System.Security.AccessControl.AccessControlType]::Allow))
-        [System.IO.FileSystemAclExtensions]::Create([System.IO.FileInfo]::new($Target), [System.IO.FileMode]::CreateNew, [System.Security.AccessControl.FileSystemRights]::Write, [System.IO.FileShare]::None, 4096, [System.IO.FileOptions]::None, $access)
-    }
-    else {
-        $options = [System.IO.FileStreamOptions]::new()
-        $options.Mode = [System.IO.FileMode]::CreateNew
-        $options.Access = [System.IO.FileAccess]::Write
-        $options.UnixCreateMode = [System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite
-        [System.IO.FileStream]::new($Target, $options)
-    }
+    $stream = New-CredentialFile -Path $Target
 
     try {
         $document.Save($stream)

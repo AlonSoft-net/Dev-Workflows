@@ -308,6 +308,44 @@ function Resolve-RegistryCredential {
     }
 }
 
+function New-CredentialFile {
+    <#
+    .SYNOPSIS
+    Creates a file for a credential, which only its owner can open, and returns it open for writing.
+
+    .DESCRIPTION
+    The file is its owner's alone from the moment it's created, through an access rule of the owner's alone on Windows,
+    and the owner's read and write permissions elsewhere. A file already at its path, whose access may be wider, is
+    removed first. The folder it's created in has to exist.
+
+    .PARAMETER Path
+    The file's path.
+
+    .EXAMPLE
+    $stream = New-CredentialFile -Path $path
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [string] $Path)
+
+    if (Test-Path -LiteralPath $Path) {
+        Remove-Item -LiteralPath $Path -Force
+    }
+
+    if ($IsWindows) {
+        $access = [System.Security.AccessControl.FileSecurity]::new()
+        $access.SetAccessRuleProtection($true, $false)
+        $access.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new([System.Security.Principal.WindowsIdentity]::GetCurrent().User, [System.Security.AccessControl.FileSystemRights]::FullControl, [System.Security.AccessControl.AccessControlType]::Allow))
+        [System.IO.FileSystemAclExtensions]::Create([System.IO.FileInfo]::new($Path), [System.IO.FileMode]::CreateNew, [System.Security.AccessControl.FileSystemRights]::Write, [System.IO.FileShare]::None, 4096, [System.IO.FileOptions]::None, $access)
+    }
+    else {
+        $options = [System.IO.FileStreamOptions]::new()
+        $options.Mode = [System.IO.FileMode]::CreateNew
+        $options.Access = [System.IO.FileAccess]::Write
+        $options.UnixCreateMode = [System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite
+        [System.IO.FileStream]::new($Path, $options)
+    }
+}
+
 function Get-NpmCredentialLine {
     <#
     .SYNOPSIS
@@ -350,4 +388,4 @@ function Get-NpmCredentialLine {
 }
 
 Export-ModuleMember -Function ConvertTo-PublishingDestination, Get-DefaultPublishing, ConvertFrom-RegistryCredentialInput,
-    Resolve-RegistryCredential, Get-NpmCredentialLine
+    Resolve-RegistryCredential, New-CredentialFile, Get-NpmCredentialLine
