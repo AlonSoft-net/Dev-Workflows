@@ -16,7 +16,10 @@ param(
     [string[]] $Case = @(),
 
     # The cases it leaves out, by wildcard patterns of their names.
-    [string[]] $Except = @()
+    [string[]] $Except = @(),
+
+    # Returns the names of the cases it would run, and runs none.
+    [switch] $List
 )
 
 Set-StrictMode -Version Latest
@@ -4311,12 +4314,16 @@ foreach ($name in @($cases.Keys)) {
     }
 }
 
-foreach ($pattern in $unmatched) {
-    Write-Host "  FAIL no case's name matches $pattern"
-    "No case's name matches $pattern"
-}
-
 try {
+    if ($List) {
+        return @($cases.Keys)
+    }
+
+    foreach ($pattern in $unmatched) {
+        Write-Host "  FAIL no case's name matches $pattern"
+        "No case's name matches $pattern"
+    }
+
     foreach ($name in $cases.Keys) {
         # A case that throws reports what it threw, and the cases after it still run.
         $watch = [System.Diagnostics.Stopwatch]::StartNew()

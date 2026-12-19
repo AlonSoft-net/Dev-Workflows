@@ -297,6 +297,45 @@ if (-not (Test-Path -LiteralPath $release)) { "$Part held two minutes, and the c
         elseif ($gate.ExitCode -ne 0 -or $ran.Count -ne $bound + 1 + $parts.Count - 1) { "the gate ran $($ran.Count) shares and ended $($gate.ExitCode): $text" }
     }
 
+    'each case of a divided part runs in exactly one of its shares' = {
+        $path = New-BuildRepository -Name 'shares'
+        # Each stand-in lists the cases its part's script would run for its share, and runs none.
+        $standIn = @'
+param([string] $Part, [string] $Script, [string[]] $Case, [string[]] $Except)
+$listed = Join-Path $PSScriptRoot '..' '.sandbox' 'listed'
+$null = New-Item -ItemType Directory -Force -Path $listed
+$names = @(& $Script -List -Case $Case -Except $Except)
+[System.IO.File]::WriteAllText((Join-Path $listed "$Part-$([guid]::NewGuid().ToString('N')).json"), (ConvertTo-Json -InputObject $names))
+Write-Host "ran $Part"
+'@
+        $files = @{ 'tests/standin.ps1' = $standIn }
+
+        foreach ($part in $parts) {
+            $script = (Join-Path $root 'tests' "$part.Tests.ps1") -replace "'", "''"
+            $files["tests/$part.Tests.ps1"] = "param([string[]] `$Case = @(), [string[]] `$Except = @())`nif (`$Case -or `$Except) { & (Join-Path `$PSScriptRoot 'standin.ps1') -Part $part -Script '$script' -Case `$Case -Except `$Except } else { Write-Host 'ran $part' }`n"
+        }
+
+        $null = New-BuildCommit -Path $path -File $files
+        $run = Invoke-Build -Path $path
+        $listed = @(Get-ChildItem -LiteralPath (Join-Path $path '.sandbox' 'listed') -Filter '*.json' -ErrorAction Ignore)
+        $divided = @($listed | ForEach-Object { $_.Name -replace '-.*$', '' } | Sort-Object -Unique)
+
+        if ($run.Code -ne 0) { "the run of the shares' lists ended $($run.Code): $($run.Text)" }
+        if ($divided.Count -eq 0) { 'the gate divides no part''s cases, so the case compares none' }
+
+        foreach ($part in $divided) {
+            $ranInShares = @($listed | Where-Object { $_.Name -like "$part-*" } | ForEach-Object { ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($_.FullName)) })
+            $all = @(& $pwsh -NoProfile -NonInteractive -Command "& '$((Join-Path $root 'tests' "$part.Tests.ps1") -replace "'", "''")' -List" 2>&1 | ForEach-Object { "$_" })
+
+            foreach ($name in $all) {
+                $times = @($ranInShares | Where-Object { $_ -ceq $name }).Count
+                if ($times -ne 1) { "the $part part's shares ran '$name' $times times" }
+            }
+
+            foreach ($name in @($ranInShares | Where-Object { $all -cnotcontains $_ } | Sort-Object -Unique)) { "the $part part's shares ran '$name', which isn't one of its cases" }
+        }
+    }
+
     'a part whose cases stop, or whose PowerShell ends without its result, fails the gate, naming the part, and the other parts still run' = {
         $path = New-BuildRepository -Name 'stopped'
         $null = New-BuildCommit -Path $path -File @{ 'tests/Taker.Tests.ps1' = "Write-Host 'ran Taker'`nthrow 'the stand-in stopped'`n"; 'tests/Watcher.Tests.ps1' = "Write-Host 'ran Watcher'`n[Environment]::Exit(3)`n" }
