@@ -2389,6 +2389,208 @@ $cases = [ordered]@{
         }
     }
 
+    'a package at a destination is compared with the release''s file by its content: a NuGet package by its entries, leaving out its signature, and an npm package by its integrity, or by its tarball where the registry gives none' = {
+        # The stand-in answers each address from ComparedAnswers: a document, a file it writes where it's asked to, a
+        # status, or a status and a location for a redirect. It records each address with the credentials sent to it,
+        # and a download with the Accept it asked with, and refuses a request that would follow a redirect itself. A wait
+        # between tries is recorded, and moves the case's clock rather than sleeping, and an address ComparedTook names
+        # takes that many seconds of the clock to answer.
+        $directory = Join-Path $scratch 'compare-destination'
+        $downloads = Join-Path $directory 'downloads'
+        $null = New-Item -ItemType Directory -Path $directory
+        $nupkg = {
+            param([string] $Name, [string[]] $Entries)
+            $path = Join-Path $directory $Name
+            $archive = [System.IO.Compression.ZipFile]::Open($path, 'Create')
+
+            try {
+                foreach ($entry in $Entries) {
+                    $entryName, $text = $entry -split '=', 2
+                    $writer = [System.IO.StreamWriter]::new($archive.CreateEntry($entryName).Open())
+                    try { $writer.Write($text) } finally { $writer.Dispose() }
+                }
+            }
+            finally {
+                $archive.Dispose()
+            }
+
+            $path
+        }
+        $release = & $nupkg 'release.nupkg' 'Sample.Core.nuspec=<package />', 'lib/net8.0/Sample.Core.dll=code'
+        $signed = & $nupkg 'signed.nupkg' 'Sample.Core.nuspec=<package />', 'lib/net8.0/Sample.Core.dll=code', '.signature.p7s=signature'
+        $changed = & $nupkg 'changed.nupkg' 'Sample.Core.nuspec=<package />', 'lib/net8.0/Sample.Core.dll=other code', 'lib/net9.0/Sample.Core.dll=code'
+        $lacking = & $nupkg 'lacking.nupkg' 'Sample.Core.nuspec=<package />'
+        $repeated = & $nupkg 'repeated.nupkg' 'Sample.Core.nuspec=<package />', 'lib/net8.0/Sample.Core.dll=other code', 'lib/net8.0/Sample.Core.dll=code'
+        $broken = Join-Path $directory 'broken.nupkg'
+        [System.IO.File]::WriteAllText($broken, '<html>not found</html>')
+        $tarball = Join-Path $directory 'web.tgz'
+        [System.IO.File]::WriteAllBytes($tarball, [byte[]] (1..64))
+        $other = Join-Path $directory 'other.tgz'
+        [System.IO.File]::WriteAllBytes($other, [byte[]] (2..65))
+        $integrity = { param($Path) "sha512-$([Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData([System.IO.File]::ReadAllBytes($Path))))" }
+        $ours = & $integrity $tarball
+        $theirs = & $integrity $other
+
+        $base = 'https://packages.example.org/v3/package'
+        $listed = [pscustomobject]@{ versions = @('1.2.0') }
+        $npmListing = { param($Dist) [pscustomobject]@{ versions = [pscustomobject]@{ '1.2.0' = [pscustomobject]@{ dist = [pscustomobject] $Dist } } } }
+        $npmA = 'https://packages.example.org/npm/a/'
+        $global:ComparedRequests = [System.Collections.Generic.List[string]]::new()
+        $global:ComparedWaits = [System.Collections.Generic.List[int]]::new()
+        $global:ComparedAnswers = @{
+            'https://packages.example.org/v3/index.json'                                    = [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = "$base/"; '@type' = 'PackageBaseAddress/3.0.0' }) }
+            "$base/sample.core/index.json"                                                  = $listed
+            "$base/sample.core/1.2.0/sample.core.1.2.0.nupkg"                               = @{ File = $release }
+            "$base/sample.signed/index.json"                                                = $listed
+            "$base/sample.signed/1.2.0/sample.signed.1.2.0.nupkg"                           = @{ File = $signed }
+            "$base/sample.changed/index.json"                                               = $listed
+            "$base/sample.changed/1.2.0/sample.changed.1.2.0.nupkg"                         = @{ File = $changed }
+            "$base/sample.lacking/index.json"                                               = $listed
+            "$base/sample.lacking/1.2.0/sample.lacking.1.2.0.nupkg"                         = @{ File = $lacking }
+            "$base/sample.broken/index.json"                                                = $listed
+            "$base/sample.broken/1.2.0/sample.broken.1.2.0.nupkg"                           = @{ File = $broken }
+            "$base/sample.repeated/index.json"                                              = $listed
+            "$base/sample.repeated/1.2.0/sample.repeated.1.2.0.nupkg"                       = @{ File = $repeated }
+            "$base/sample.missing/index.json"                                               = [pscustomobject]@{ versions = @('1.1.0') }
+            "$base/sample.unserved/index.json"                                              = $listed
+            "$base/sample.slow/index.json"                                                  = $listed
+            'https://nuget.pkg.github.com/sample-org/index.json'                            = [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = 'https://nuget.pkg.github.com/sample-org/download/'; '@type' = 'PackageBaseAddress/3.0.0' }) }
+            'https://nuget.pkg.github.com/sample-org/download/sample.core/index.json'       = $listed
+            'https://nuget.pkg.github.com/sample-org/download/sample.core/1.2.0/sample.core.1.2.0.nupkg' = @{ Status = 302; Location = 'https://pkg-containers.githubusercontent.com/nuget/sample.core.1.2.0.nupkg?sig=secret-1' }
+            'https://pkg-containers.githubusercontent.com/nuget/sample.core.1.2.0.nupkg?sig=secret-1' = @{ File = $signed }
+            'https://api.nuget.org/v3-flatcontainer/sample.core/index.json'                 = $listed
+            'https://api.nuget.org/v3-flatcontainer/sample.core/1.2.0/sample.core.1.2.0.nupkg' = @{ File = $signed }
+            "$($npmA)@sample-org%2Fweb"                                                     = & $npmListing @{ integrity = $ours; tarball = "$($npmA)@sample-org/web/-/web-1.2.0.tgz" }
+            "$($npmA)@sample-org%2Fother"                                                   = & $npmListing @{ integrity = $theirs; tarball = "$($npmA)@sample-org/other/-/other-1.2.0.tgz" }
+            "$($npmA)@sample-org%2Fseveral"                                                 = & $npmListing @{ integrity = "sha1-c2hh $($ours)?sample-option" }
+            "$($npmA)@sample-org%2Fplain"                                                   = & $npmListing @{ shasum = 'abc'; tarball = "$($npmA)@sample-org/plain/-/plain-1.2.0.tgz" }
+            "$($npmA)@sample-org/plain/-/plain-1.2.0.tgz"                                   = @{ File = $tarball }
+            "$($npmA)@sample-org%2Fstored"                                                  = & $npmListing @{ integrity = 'sha1-c2hh'; tarball = 'https://storage.example.net/npm/stored-1.2.0.tgz' }
+            'https://storage.example.net/npm/stored-1.2.0.tgz'                              = @{ File = $other }
+            "$($npmA)@sample-org%2Finsecure"                                                = & $npmListing @{ tarball = 'http://packages.example.org/npm/a/@sample-org/insecure/-/insecure-1.2.0.tgz' }
+            "$($npmA)@sample-org%2Fgone"                                                    = & $npmListing @{ tarball = 'https://storage.example.net/npm/gone-1.2.0.tgz?sig=secret-2' }
+            "$($npmA)@sample-org%2Floop"                                                    = & $npmListing @{ tarball = 'https://storage.example.net/npm/loop-1.2.0.tgz?sig=secret-3' }
+            'https://storage.example.net/npm/loop-1.2.0.tgz?sig=secret-3'                   = @{ Status = 302; Location = 'https://storage.example.net/npm/loop-1.2.0.tgz?sig=secret-3' }
+            'https://registry.npmjs.org/@sample-org%2Fweb'                                  = & $npmListing @{ integrity = $ours }
+        }
+        $global:ComparedTook = @{ "$base/sample.slow/index.json" = 590 }
+        $global:ComparedStart = [datetimeoffset]::new(2026, 1, 1, 0, 0, 0, [timespan]::Zero)
+        $global:ComparedNow = $global:ComparedStart
+
+        function global:Invoke-RestMethod {
+            param([string] $Uri, [hashtable] $Headers, [string] $OutFile, [int] $TimeoutSec, [int] $OperationTimeoutSeconds, [int] $MaximumRedirection = -1)
+            if ($MaximumRedirection -ne 0) { throw "the comparison let Invoke-RestMethod follow the redirects from $Uri" }
+            if ($global:ComparedTook.ContainsKey($Uri)) { $global:ComparedNow = $global:ComparedNow.AddSeconds($global:ComparedTook[$Uri]) }
+            $sent = @($Headers.Keys | Where-Object { $_ -cne 'Accept' } | Sort-Object | ForEach-Object { if ($_ -ceq 'Authorization') { $Headers[$_] } else { "$_ $($Headers[$_])" } }) -join ', '
+            $asked = if ($OutFile) { "download $Uri accepting $($Headers['Accept'])" } else { $Uri }
+            $global:ComparedRequests.Add("$asked with $(if ($sent) { $sent } else { 'none' })")
+            $answer = $global:ComparedAnswers[$Uri]
+
+            if ($null -eq $answer) { $answer = 404 }
+
+            if ($answer -is [int]) {
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $answer.", [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer))
+            }
+
+            if ($answer -is [hashtable] -and $answer.Contains('Location')) {
+                $message = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer.Status)
+                $message.Headers.Location = [uri]::new($answer.Location, [System.UriKind]::RelativeOrAbsolute)
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $($answer.Status).", $message)
+            }
+
+            if ($answer -is [hashtable]) {
+                if (-not $OutFile) { throw "the comparison read $Uri, a file, without writing it to a file" }
+                Copy-Item -LiteralPath $answer.File -Destination $OutFile
+                return
+            }
+
+            $answer
+        }
+
+        function global:Start-Sleep { param([int] $Seconds) $global:ComparedWaits.Add($Seconds); $global:ComparedNow = $global:ComparedNow.AddSeconds($Seconds) }
+        function global:Get-Date { $global:ComparedNow.UtcDateTime }
+
+        try {
+            $publishing = (ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json", "https://packages.example.org/v3/index.json"], "npm": [ "https://packages.example.org/npm/a/"] } }').Publishing
+            $credentials = ConvertFrom-RegistryCredentialInput -Destination (@($publishing.NuGet) + @($publishing.Npm)) -Text "https://packages.example.org/npm/a/ token-a"
+            $basic = "Basic $([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes('dev-workflows:gh-token')))"
+            $compare = {
+                param([string] $Ecosystem, [string] $Id, [string] $Address, [switch] $Expected, [string] $Scratch = $downloads, [string] $Path)
+                $global:ComparedRequests.Clear()
+                $global:ComparedNow = $global:ComparedStart
+                if (-not $Path) { $Path = if ($Ecosystem -ceq 'NuGet') { $release } else { $tarball } }
+                $package = [pscustomobject]@{ Ecosystem = $Ecosystem; Id = $Id; Version = '1.2.0'; Path = $Path }
+                $read = if ($Address) { @{ Destination = (ConvertTo-PublishingDestination -Ecosystem $Ecosystem -Address $Address); Credential = $credentials; GitHubToken = 'gh-token' } } else { @{} }
+                $result = try {
+                    $compared = Compare-DestinationPackage -Package $package @read -Expected:$Expected -Scratch $Scratch 6>$null
+                    "Held $($compared.Held)$(@($compared.Differences | ForEach-Object { "; $_" }) -join '')"
+                }
+                catch { "refused: $($_.Exception.Message)" }
+                $left = @(if (Test-Path -LiteralPath $Scratch) { Get-ChildItem -LiteralPath $Scratch -Force | ForEach-Object Name })
+                "$result; asked $(@($global:ComparedRequests) -join '; ')$(if ($left.Count -gt 0) { "; left $($left -join ', ')" })"
+            }
+            $server = 'https://packages.example.org/v3/index.json'
+            $download = { param($Id) "download $base/$Id/1.2.0/$Id.1.2.0.nupkg accepting */* with none" }
+            $serverAsked = { param($Id) "$server with none; $base/$Id/index.json with none; $(& $download $Id)" }
+            $eightTimes = { param($Asked) @(1..8 | ForEach-Object { $Asked }) -join '; ' }
+            $gone = 'https://storage.example.net/npm/gone-1.2.0.tgz'
+
+            # A relative scratch folder and package path are read from PowerShell's location, which isn't the
+            # process's folder.
+            Push-Location -LiteralPath $directory
+
+            try {
+                $relative = & $compare NuGet 'Sample.Core' $server -Scratch 'relative-downloads' -Path 'release.nupkg'
+            }
+            finally {
+                Pop-Location
+            }
+
+            if ([System.IO.Directory]::Exists((Join-Path ([Environment]::CurrentDirectory) 'relative-downloads'))) { "a relative scratch folder was made in the process's folder, $([Environment]::CurrentDirectory)" }
+
+            $expected = [ordered]@{
+                'the same NuGet package'              = @((& $compare NuGet 'Sample.Core' $server), "Held True; asked $(& $serverAsked 'sample.core')")
+                'the package nuget.org signed'        = @((& $compare NuGet 'Sample.Signed' $server), "Held True; asked $(& $serverAsked 'sample.signed')")
+                'a package with other entries'        = @((& $compare NuGet 'Sample.Changed' $server), "Held True; its lib/net8.0/Sample.Core.dll differs from the release's; it holds lib/net9.0/Sample.Core.dll, which the release's file doesn't; asked $(& $serverAsked 'sample.changed')")
+                'a package lacking an entry'          = @((& $compare NuGet 'Sample.Lacking' $server), "Held True; it lacks lib/net8.0/Sample.Core.dll; asked $(& $serverAsked 'sample.lacking')")
+                'an entry a package repeats'          = @((& $compare NuGet 'Sample.Repeated' $server), "Held True; its lib/net8.0/Sample.Core.dll differs from the release's; asked $(& $serverAsked 'sample.repeated')")
+                'relative paths'                      = @($relative, "Held True; asked $(& $serverAsked 'sample.core')")
+                'an answer that isn''t a package'     = @((& $compare NuGet 'Sample.Broken' $server), "refused: Downloading Sample.Broken 1.2.0 from $server failed: what $base/sample.broken/1.2.0/sample.broken.1.2.0.nupkg answered with isn't a NuGet package: End of Central Directory record could not be found.; asked $(& $serverAsked 'sample.broken')")
+                'a version not listed'                = @((& $compare NuGet 'Sample.Missing' $server), "Held False; asked $server with none; $base/sample.missing/index.json with none")
+                'a version expected and not listed'   = @((& $compare NuGet 'Sample.Missing' $server -Expected), "Held False; asked $server with none; $(& $eightTimes "$base/sample.missing/index.json with none")")
+                'a listing that took the deadline'    = @((& $compare NuGet 'Sample.Slow' $server), "refused: Downloading Sample.Slow 1.2.0 from $server failed: it lists 1.2.0, and $base/sample.slow/1.2.0/sample.slow.1.2.0.nupkg answers not found.; asked $(& $serverAsked 'sample.slow')")
+                'GitHub sending a download on'        = @((& $compare NuGet 'Sample.Core' 'https://nuget.pkg.github.com/sample-org/index.json'), "Held True; asked https://nuget.pkg.github.com/sample-org/index.json with $basic; https://nuget.pkg.github.com/sample-org/download/sample.core/index.json with $basic; download https://nuget.pkg.github.com/sample-org/download/sample.core/1.2.0/sample.core.1.2.0.nupkg accepting */* with $basic; download https://pkg-containers.githubusercontent.com/nuget/sample.core.1.2.0.nupkg?sig=secret-1 accepting */* with none")
+                'nuget.org'                           = @((& $compare NuGet 'Sample.Core'), 'Held True; asked https://api.nuget.org/v3-flatcontainer/sample.core/index.json with none; download https://api.nuget.org/v3-flatcontainer/sample.core/1.2.0/sample.core.1.2.0.nupkg accepting */* with none')
+                'the same npm integrity'              = @((& $compare npm '@sample-org/web' $npmA), "Held True; asked $($npmA)@sample-org%2Fweb with Bearer token-a")
+                'a scratch folder yet to be made'     = @((& $compare npm '@sample-org/web' $npmA -Scratch (Join-Path $directory 'not-yet')), "Held True; asked $($npmA)@sample-org%2Fweb with Bearer token-a")
+                'another npm integrity'               = @((& $compare npm '@sample-org/other' $npmA), "Held True; its dist.integrity gives the SHA-512 $($theirs.Substring(7)), where the release's tarball's is $($ours.Substring(7)); asked $($npmA)@sample-org%2Fother with Bearer token-a")
+                'an integrity of several hashes'      = @((& $compare npm '@sample-org/several' $npmA), "Held True; asked $($npmA)@sample-org%2Fseveral with Bearer token-a")
+                'a tarball without an integrity'      = @((& $compare npm '@sample-org/plain' $npmA), "Held True; asked $($npmA)@sample-org%2Fplain with Bearer token-a; download $($npmA)@sample-org/plain/-/plain-1.2.0.tgz accepting */* with Bearer token-a")
+                'a tarball on a storage host'         = @((& $compare npm '@sample-org/stored' $npmA), "Held True; its tarball's SHA-512 is $($theirs.Substring(7)), where the release's tarball's is $($ours.Substring(7)); asked $($npmA)@sample-org%2Fstored with Bearer token-a; download https://storage.example.net/npm/stored-1.2.0.tgz accepting */* with none")
+                'a tarball over http'                 = @((& $compare npm '@sample-org/insecure' $npmA), "refused: Downloading @sample-org/insecure 1.2.0 from $npmA failed: it lists 1.2.0 with no SHA-512 integrity, and with no https address for its tarball.; asked $($npmA)@sample-org%2Finsecure with Bearer token-a")
+                'a tarball redirected without end'    = @((& $compare npm '@sample-org/loop' $npmA), "refused: Downloading @sample-org/loop 1.2.0 from $npmA failed: https://storage.example.net/npm/loop-1.2.0.tgz redirected it more than 5 times.; asked $($npmA)@sample-org%2Floop with Bearer token-a; $(@(1..6 | ForEach-Object { 'download https://storage.example.net/npm/loop-1.2.0.tgz?sig=secret-3 accepting */* with none' }) -join '; ')")
+                'a tarball not served'                = @((& $compare npm '@sample-org/gone' $npmA), "refused: Downloading @sample-org/gone 1.2.0 from $npmA failed: it lists 1.2.0, and $gone answers not found.; asked $($npmA)@sample-org%2Fgone with Bearer token-a; $(& $eightTimes "download $($gone)?sig=secret-2 accepting */* with none")")
+                'the npm registry'                    = @((& $compare npm '@sample-org/web'), 'Held True; asked https://registry.npmjs.org/@sample-org%2Fweb with none')
+            }
+
+            foreach ($case in $expected.Keys) {
+                $actual, $wanted = $expected[$case]
+                if ($actual -cne $wanted) { "$case gave: $actual" }
+            }
+
+            # A version the destination lists and doesn't serve yet is asked again over the listing's delays, the last of
+            # them shortened to leave the last try its whole timeout before the deadline.
+            $global:ComparedWaits.Clear()
+            $unserved = & $compare NuGet 'Sample.Unserved' $server
+            $tries = @($global:ComparedRequests | Where-Object { $_ -ceq (& $download 'sample.unserved') }).Count
+            if (-not $unserved.StartsWith("refused: Downloading Sample.Unserved 1.2.0 from $server failed: it lists 1.2.0, and $base/sample.unserved/1.2.0/sample.unserved.1.2.0.nupkg answers not found.; ", [System.StringComparison]::Ordinal) -or $tries -ne 8 -or ($global:ComparedWaits -join ', ') -cne '5, 10, 20, 40, 80, 160, 255') { "a version listed and not served gave: $unserved, after $tries tries and the waits $($global:ComparedWaits -join ', ')" }
+        }
+        finally {
+            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep, Function:\Get-Date
+            Remove-Variable -Scope Global -Name ComparedRequests, ComparedWaits, ComparedAnswers, ComparedTook, ComparedStart, ComparedNow
+        }
+    }
+
     'a registry lookup asks again after a failure that may pass on its own, as long as the registry asks, and a missing version only where it''s expected' = {
         # The registry answers each lookup with the next of RegistryAnswers: a status, a status with a Retry-After of
         # seconds or of a date, or one whose answer took a number of seconds, a redirect that took a number of seconds, a

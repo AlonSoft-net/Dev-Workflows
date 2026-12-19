@@ -177,7 +177,7 @@ $script:RegistryRedirects = 5
 # lookup at once. Where the deadline leaves no time to wait before another try, the lookup ends rather than asking
 # again at once. Any other failure, such as one of authentication, fails at once. A failure begins with Asked. Each
 # address a try asks, the redirects it follows included, goes with the credential it resolves to for Destination, and
-# without a destination, with none.
+# without a destination, with none. With OutFile, the answer's body is written to that file, and Holds is given nothing.
 function Invoke-RegistryLookup {
     param(
         [Parameter(Mandatory)] [string] $Uri,
@@ -188,7 +188,8 @@ function Invoke-RegistryLookup {
         [Parameter(Mandatory)] [scriptblock] $Holds,
         [string] $Missing = '',
         [switch] $Expected,
-        [Nullable[datetimeoffset]] $Deadline = $null
+        [Nullable[datetimeoffset]] $Deadline = $null,
+        [string] $OutFile = ''
     )
 
     $delays = @(if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays })
@@ -216,10 +217,10 @@ function Invoke-RegistryLookup {
         $retryAfter = $null
 
         try {
-            $answer = Read-RegistryTry -Uri $Uri -Asked $Asked -Destination $Destination -Credential $Credential -GitHubToken $GitHubToken -Timeout $timeout -Deadline $endsAt
+            $answer = Read-RegistryTry -Uri $Uri -Asked $Asked -Destination $Destination -Credential $Credential -GitHubToken $GitHubToken -Timeout $timeout -Deadline $endsAt -OutFile $OutFile
 
             if (-not $answer.Ended) {
-                throw "$Asked failed after $(& $tries ($attempt + 1)) in the $($script:RegistryDeadline) s a lookup takes: the answer from $Uri was still arriving when they ended."
+                throw "$Asked failed after $(& $tries ($attempt + 1)) in the $($script:RegistryDeadline) s a lookup takes: the answer from $(Format-RegistryAddress -Uri $Uri) was still arriving when they ended."
             }
 
             $document = $answer.Document
@@ -383,22 +384,152 @@ function Test-FeedVersion {
         [string] $GitHubToken = ''
     )
 
+    (Read-FeedVersion @PSBoundParameters).Holds
+}
+
+# How a destination's copy of a release's package compares with the release's file of it: Held, whether the
+# destination lists the package's version, and Differences, each way the copy's content differs from the file's, none
+# where they're the same. A NuGet copy is downloaded, and its entries are compared with the file's by path and SHA-256,
+# leaving out .signature.p7s, which nuget.org adds when it signs a package. An npm copy is compared by the SHA-512 its
+# dist.integrity gives, or where it gives none, by its tarball, downloaded from the https address its listing names and
+# hashed. Without a destination, the copy is the ecosystem's public registry's. The listing and the download are read as
+# Test-FeedVersion reads a version, within one lookup's deadline, and with -Expected a version the destination doesn't
+# list yet is asked again. A listed version whose copy isn't served yet is asked again alike. A download is written
+# into Scratch and removed once compared. A relative Scratch or package path is resolved from PowerShell's location.
+function Compare-DestinationPackage {
+    param(
+        [Parameter(Mandatory)] [object] $Package,
+        [object] $Destination,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = '',
+        [switch] $Expected,
+        [Parameter(Mandatory)] [string] $Scratch
+    )
+
+    $Scratch = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Scratch)
+    $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Package.Path)
+    $asking = @{ Ecosystem = $Package.Ecosystem; Id = $Package.Id; Version = $Package.Version; Expected = $Expected }
+
+    if ($Destination) {
+        $asking.Destination = $Destination
+        $asking.Credential = $Credential
+        $asking.GitHubToken = $GitHubToken
+    }
+
+    $listing = Read-FeedVersion @asking
+
+    if (-not $listing.Holds) {
+        return [pscustomobject]@{ Held = $false; Differences = @() }
+    }
+
+    $where = if ($Destination) { $Destination.Address } else { "$($Package.Ecosystem)'s registry" }
+    $asked = "Downloading $($Package.Id) $($Package.Version) from $where"
+    $read = $listing.Read
+    $file = Join-Path $Scratch "compare-$([guid]::NewGuid().ToString('N'))"
+    $download = {
+        param([string] $Address)
+
+        $null = [System.IO.Directory]::CreateDirectory($Scratch)
+        $served = Invoke-RegistryLookup -Uri $Address @read -Asked $asked -Holds { $true } -Missing "it lists $($Package.Version), and serves no copy of it yet" -Expected -Deadline $listing.Deadline -OutFile $file
+
+        if (-not $served.Holds) {
+            throw "$asked failed: it lists $($Package.Version), and $(Format-RegistryAddress -Uri $Address) answers not found."
+        }
+    }
+
+    try {
+        if ($Package.Ecosystem -ceq 'NuGet') {
+            $id = $Package.Id.ToLowerInvariant()
+            $version = $Package.Version.ToLowerInvariant()
+            $address = "$($listing.Base)/$id/$version/$id.$version.nupkg"
+            & $download $address
+            $ours = Get-PackageEntryDigest -Path $path
+
+            try {
+                $theirs = Get-PackageEntryDigest -Path $file
+            }
+            catch [System.IO.InvalidDataException] {
+                throw "$asked failed: what $(Format-RegistryAddress -Uri $address) answered with isn't a NuGet package: $($_.Exception.GetBaseException().Message)"
+            }
+
+            $paths = [string[]] @(@($ours.Keys) + @($theirs.Keys) | Select-Object -Unique)
+            [Array]::Sort($paths, [StringComparer]::Ordinal)
+
+            $differences = @(foreach ($path in $paths) {
+                    if (-not $theirs.ContainsKey($path)) { "it lacks $path" }
+                    elseif (-not $ours.ContainsKey($path)) { "it holds $path, which the release's file doesn't" }
+                    elseif ($ours[$path] -cne $theirs[$path]) { "its $path differs from the release's" }
+                })
+        }
+        else {
+            $ours = Get-FileSha512 -Path $path
+            $entry = @($listing.Document.versions.PSObject.Properties | Where-Object { $_.Name -ceq $Package.Version }) | Select-Object -First 1
+            $dist = if ($entry -and $entry.Value -and $entry.Value.PSObject.Properties['dist']) { $entry.Value.dist } else { $null }
+            $integrity = if ($dist -and $dist.PSObject.Properties['integrity']) { "$($dist.integrity)" } else { '' }
+
+            # An integrity value lists its hashes apart by spaces, each named for its algorithm and followed by any options.
+            $given = @(-split $integrity | Where-Object { $_ -clike 'sha512-*' } | ForEach-Object { $_.Substring(7) -replace '\?.*$', '' })
+
+            $differences = @(if ($given.Count -gt 0) {
+                    if ($given -cnotcontains $ours) { "its dist.integrity gives the SHA-512 $($given -join ', '), where the release's tarball's is $ours" }
+                }
+                else {
+                    $tarball = if ($dist -and $dist.PSObject.Properties['tarball']) { "$($dist.tarball)" } else { '' }
+                    $address = $null
+
+                    if (-not [uri]::TryCreate($tarball, [System.UriKind]::Absolute, [ref] $address) -or $address.Scheme -cne 'https') {
+                        throw "$asked failed: it lists $($Package.Version) with no SHA-512 integrity, and with no https address for its tarball."
+                    }
+
+                    & $download $address.AbsoluteUri
+                    $copy = Get-FileSha512 -Path $file
+
+                    if ($copy -cne $ours) { "its tarball's SHA-512 is $copy, where the release's tarball's is $ours" }
+                })
+        }
+
+        [pscustomobject]@{ Held = $true; Differences = $differences }
+    }
+    finally {
+        # A comparison only reads, so its download is written and removed under -WhatIf alike.
+        if ([System.IO.File]::Exists($file)) {
+            [System.IO.File]::Delete($file)
+        }
+    }
+}
+
+# A registry's listing of a package's versions, read as Test-FeedVersion sets out: Holds, whether it lists the version,
+# the Document that listed it, the Base address a NuGet package's versions are downloaded from, Read, the destination's
+# credential as Invoke-RegistryLookup takes it, and the lookup's Deadline, which a download of the version shares.
+function Read-FeedVersion {
+    param(
+        [Parameter(Mandatory)] [ValidateSet('NuGet', 'npm')] [string] $Ecosystem,
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $Version,
+        [switch] $Expected,
+        [object] $Destination,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = ''
+    )
+
     if ($Destination -and $Destination.Ecosystem -cne $Ecosystem) {
         throw "$($Destination.Address) takes $($Destination.Ecosystem) packages, not $Ecosystem's."
     }
 
     $public = -not $Destination -or $Destination.Kind -cin 'NuGetOrg', 'NpmRegistry'
     $deadline = [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline)
+    $base = $null
 
     $uri = if ($public -and $Ecosystem -eq 'NuGet') {
-        "https://api.nuget.org/v3-flatcontainer/$($Id.ToLowerInvariant())/index.json"
+        $base = 'https://api.nuget.org/v3-flatcontainer'
+        "$base/$($Id.ToLowerInvariant())/index.json"
     }
     elseif ($public) {
         "https://registry.npmjs.org/$($Id -replace '/', '%2F')"
     }
     elseif ($Ecosystem -eq 'NuGet') {
-        $base = Get-NuGetServiceResource -Destination $Destination -Type 'PackageBaseAddress/3.0.0' -Credential $Credential -GitHubToken $GitHubToken -Deadline $deadline
-        "$($base.TrimEnd('/'))/$($Id.ToLowerInvariant())/index.json"
+        $base = (Get-NuGetServiceResource -Destination $Destination -Type 'PackageBaseAddress/3.0.0' -Credential $Credential -GitHubToken $GitHubToken -Deadline $deadline).TrimEnd('/')
+        "$base/$($Id.ToLowerInvariant())/index.json"
     }
     else {
         "$($Destination.Address)$($Id -replace '/', '%2F')"
@@ -421,7 +552,62 @@ function Test-FeedVersion {
     }.GetNewClosure()
 
     $read = if ($public) { @{} } else { @{ Destination = $Destination; Credential = $Credential; GitHubToken = $GitHubToken } }
-    (Invoke-RegistryLookup -Uri $uri @read -Asked $asked -Holds $holds -Missing "it lists no $Version yet" -Expected:$Expected -Deadline $deadline).Holds
+    $lookup = Invoke-RegistryLookup -Uri $uri @read -Asked $asked -Holds $holds -Missing "it lists no $Version yet" -Expected:$Expected -Deadline $deadline
+    [pscustomobject]@{ Holds = $lookup.Holds; Document = $lookup.Document; Base = $base; Read = $read; Deadline = $deadline }
+}
+
+# The SHA-256 of each entry of a NuGet package, by its path, leaving out .signature.p7s; a path the package holds more
+# than once gives each of its entries' digests in turn.
+function Get-PackageEntryDigest {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $entries = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
+
+    try {
+        foreach ($entry in $archive.Entries) {
+            if ($entry.FullName -ceq '.signature.p7s') {
+                continue
+            }
+
+            $stream = $entry.Open()
+
+            try {
+                $digest = Get-StreamDigest -Stream $stream
+            }
+            finally {
+                $stream.Dispose()
+            }
+
+            $entries[$entry.FullName] = if ($entries.ContainsKey($entry.FullName)) { "$($entries[$entry.FullName]) $digest" } else { $digest }
+        }
+    }
+    finally {
+        $archive.Dispose()
+    }
+
+    , $entries
+}
+
+# The base64 SHA-512 of a file's bytes, as an npm integrity value gives it.
+function Get-FileSha512 {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $stream = [System.IO.File]::OpenRead($Path)
+
+    try {
+        [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData($stream))
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+# An address as a failure names it: without its user and query, which can hold the registry's own secrets.
+function Format-RegistryAddress {
+    param([Parameter(Mandatory)] [uri] $Uri)
+
+    $Uri.GetComponents([System.UriComponents]::SchemeAndServer -bor [System.UriComponents]::Path, [System.UriFormat]::UriEscaped)
 }
 
 # One try of a lookup, which follows each redirect itself, so each address it's sent to gets the credential that address
@@ -437,7 +623,8 @@ function Read-RegistryTry {
         [System.Collections.Generic.IDictionary[string, string]] $Credential,
         [string] $GitHubToken = '',
         [Parameter(Mandatory)] [int] $Timeout,
-        [Parameter(Mandatory)] [datetimeoffset] $Deadline
+        [Parameter(Mandatory)] [datetimeoffset] $Deadline,
+        [string] $OutFile = ''
     )
 
     $address = [uri] $Uri
@@ -448,7 +635,7 @@ function Read-RegistryTry {
         $headers = if ($Destination) { Get-RegistryReadHeader -Destination $Destination -Uri $request -Credential $Credential -GitHubToken $GitHubToken } else { @{} }
 
         try {
-            return Read-RegistryAnswer -Uri $request -Headers $headers -Timeout $wait -Deadline $Deadline
+            return Read-RegistryAnswer -Uri $request -Headers $headers -Timeout $wait -Deadline $Deadline -OutFile $OutFile
         }
         catch [Microsoft.PowerShell.Commands.HttpResponseException] {
             $location = $_.Exception.Response.Headers.Location
@@ -459,21 +646,18 @@ function Read-RegistryTry {
 
             $next = [uri]::new($address, $location)
 
-            # A redirect is named without its user and query, which can hold the registry's own secrets.
-            $parts = [System.UriComponents]::SchemeAndServer -bor [System.UriComponents]::Path
-
             if ($next.Scheme -cne 'https') {
-                throw "$Asked failed: $($address.GetComponents($parts, [System.UriFormat]::UriEscaped)) redirected it to $($next.GetComponents($parts, [System.UriFormat]::UriEscaped)), which isn't https."
+                throw "$Asked failed: $(Format-RegistryAddress -Uri $address) redirected it to $(Format-RegistryAddress -Uri $next), which isn't https."
             }
 
             if ($redirects -ge $script:RegistryRedirects) {
-                throw "$Asked failed: $Uri redirected it more than $($script:RegistryRedirects) times."
+                throw "$Asked failed: $(Format-RegistryAddress -Uri $Uri) redirected it more than $($script:RegistryRedirects) times."
             }
 
             $wait = [int][math]::Min($script:RegistryTimeout, [math]::Floor(($Deadline - [datetimeoffset](Get-Date)).TotalSeconds))
 
             if ($wait -lt 1) {
-                throw "$Asked failed: $($address.GetComponents($parts, [System.UriFormat]::UriEscaped)) redirected it to $($next.GetComponents($parts, [System.UriFormat]::UriEscaped)), and the $($script:RegistryDeadline) s a lookup takes ended before it was asked there."
+                throw "$Asked failed: $(Format-RegistryAddress -Uri $address) redirected it to $(Format-RegistryAddress -Uri $next), and the $($script:RegistryDeadline) s a lookup takes ended before it was asked there."
             }
 
             $address = $next
@@ -483,33 +667,40 @@ function Read-RegistryTry {
 }
 
 # A registry's answer to one request, which the deadline stops however its answer is arriving and which follows no
-# redirect: whether the request ended before the deadline, and the document the registry answered with. A failure of
-# the request is thrown as the request threw it. The request runs in a pipeline of its own, which is what the deadline
-# stops.
+# redirect: whether the request ended before the deadline, and the document the registry answered with, or with
+# OutFile, nothing, its body written to that file. A failure of the request is thrown as the request threw it. The
+# request runs in a pipeline of its own, which is what the deadline stops.
 function Read-RegistryAnswer {
     param(
         [Parameter(Mandatory)] [string] $Uri,
         [hashtable] $Headers = @{},
         [Parameter(Mandatory)] [int] $Timeout,
-        [Parameter(Mandatory)] [datetimeoffset] $Deadline
+        [Parameter(Mandatory)] [datetimeoffset] $Deadline,
+        [string] $OutFile = ''
     )
 
     $outcome = @{}
-    $sent = @{ Accept = 'application/vnd.npm.install-v1+json, application/json' }
+    $sent = @{ Accept = if ($OutFile) { '*/*' } else { 'application/vnd.npm.install-v1+json, application/json' } }
 
     foreach ($name in $Headers.Keys) {
         $sent[$name] = $Headers[$name]
     }
 
     $ask = {
-        param([hashtable] $Outcome, [string] $Uri, [hashtable] $Headers, [int] $Timeout, [System.Threading.CancellationTokenSource] $Cancel, [datetimeoffset] $Deadline)
+        param([hashtable] $Outcome, [string] $Uri, [hashtable] $Headers, [int] $Timeout, [System.Threading.CancellationTokenSource] $Cancel, [datetimeoffset] $Deadline, [string] $OutFile)
 
         # The timer starts once the pipeline runs, so its stop always finds the pipeline running or ended.
         $Cancel.CancelAfter([timespan]::FromMilliseconds([math]::Max(0, ($Deadline - [datetimeoffset](Get-Date)).TotalMilliseconds)))
 
         try {
             # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds each pause within it.
-            $Outcome.Document = Invoke-RestMethod -Uri $Uri -Headers $Headers -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout -MaximumRedirection 0 -ErrorAction Stop
+            if ($OutFile) {
+                $null = Invoke-RestMethod -Uri $Uri -Headers $Headers -OutFile $OutFile -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout -MaximumRedirection 0 -ErrorAction Stop
+                $Outcome.Document = $null
+            }
+            else {
+                $Outcome.Document = Invoke-RestMethod -Uri $Uri -Headers $Headers -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout -MaximumRedirection 0 -ErrorAction Stop
+            }
         }
         catch {
             $Outcome.Failure = $_
@@ -523,7 +714,7 @@ function Read-RegistryAnswer {
         $stop = $cancel.Token.Register([Delegate]::CreateDelegate([System.Action], $request, 'Stop'))
 
         try {
-            $arguments = @{ Outcome = $outcome; Uri = $Uri; Headers = $sent; Timeout = $Timeout; Cancel = $cancel; Deadline = $Deadline }
+            $arguments = @{ Outcome = $outcome; Uri = $Uri; Headers = $sent; Timeout = $Timeout; Cancel = $cancel; Deadline = $Deadline; OutFile = $OutFile }
             $null = $request.AddScript('param($Ask, $Arguments) & $Ask @Arguments', $true).AddArgument($ask).AddArgument($arguments)
             $null = $request.Invoke()
         }
@@ -1534,7 +1725,7 @@ function New-CandidateFeed {
     }
 }
 
-Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
+Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion, Compare-DestinationPackage,
     Get-NuGetServiceResource, Get-NuGetPublishResource,
     New-DigestFile, Test-DigestFile, Test-TipPackage, Get-ComparisonBuildSetting, Get-PackageFingerprint,
     Test-PackageFingerprint, Get-PackageDecision, Read-PackageDecision,

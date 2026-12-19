@@ -24,7 +24,10 @@ designs, and what's open. Each step lands on `dev` once its checks pass, and the
    hand the redirect back. The trial's registries prove it against servers.
 4. **Every package at every destination:** the content check, in `publish-packages`, which skips a matching version
    and refuses a different one, in the release check, for each carried-forward package at every destination, and in
-   the publication check, `actions/publication-check`.
+   the publication check, `actions/publication-check`. The module's comparison has landed: a NuGet package is
+   downloaded through the lookup's redirects and credentials, and an npm tarball only where the registry gives no
+   SHA-512 integrity. A probe of a public package that its author signed and nuget.org countersigned found nuget.org's
+   copy differs from the author's file in `.signature.p7s` alone.
 5. **The release workflow's shape:** the shared function, run by the release command before it tags and by the release
    check at the tag, and the README's release workflow and the changelog's migration brought to it.
 6. **npm's dist-tags:** the temporary tag of the run attempt, the serialized group, the npm version check, the removal
