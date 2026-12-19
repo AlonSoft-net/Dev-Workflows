@@ -26,6 +26,7 @@
         'Get-ChangelogEntry', 'Get-ChangelogVersion', 'Find-GateRun', 'Get-RunArtifact', 'Save-RunArtifact',
         'Read-GateRecord', 'Get-ReleaseAttachment', 'Invoke-ProjectCommand',
         'Get-PackageInventory', 'Get-PublicationOrder', 'Test-DuplicatePush', 'Test-FeedVersion', 'New-DigestFile',
+        'Get-NuGetServiceResource', 'Get-NuGetPublishResource',
         'Test-DigestFile', 'Get-ReleaseCheckInput', 'Get-ReleaseStep', 'Set-ChangelogDate', 'Get-CandidateStep',
         'Invoke-GitCommand', 'New-CheckResult', 'Write-CheckResult', 'Start-VisibleRun', 'Enter-RunSlot',
         'Exit-RunSlot', 'Get-RunSlot', 'Invoke-HeavyRun', 'Start-IntegrationBranch', 'Complete-IntegrationBranch',

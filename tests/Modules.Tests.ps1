@@ -2286,6 +2286,72 @@ $cases = [ordered]@{
         if (-not $cycle) { 'packages depending on each other in a cycle were ordered' }
     }
 
+    'a lookup at a destination goes with the credential its kind gives, a NuGet one at the base address its service index names, and a key only to a publish resource on the index''s origin' = {
+        # The stand-in answers each address from DestinationAnswers, a status for a failure, and records each address
+        # with the credential sent to it.
+        $global:DestinationRequests = [System.Collections.Generic.List[string]]::new()
+        $resource = { param($Id, $Type) [pscustomobject]@{ '@id' = $Id; '@type' = $Type } }
+        $global:DestinationAnswers = @{
+            'https://nuget.pkg.github.com/sample-org/index.json'                      = [pscustomobject]@{ resources = @((& $resource 'https://nuget.pkg.github.com/sample-org/download/' 'PackageBaseAddress/3.0.0'), (& $resource 'https://nuget.pkg.github.com/sample-org/' 'PackagePublish/2.0.0')) }
+            'https://nuget.pkg.github.com/sample-org/download/sample.core/index.json' = [pscustomobject]@{ versions = @('1.0.0') }
+            'https://packages.example.org/v3/index.json'                              = [pscustomobject]@{ resources = @((& $resource 'https://packages.example.org/v3/package/' 'PackageBaseAddress/3.0.0'), (& $resource 'https://packages.example.org/api/v2/package' 'PackagePublish/2.0.0'), (& $resource 'https://symbols.example.org/api/v2/symbol' 'SymbolPackagePublish/4.9.0')) }
+            'https://packages.example.org/v3/package/sample.core/index.json'          = [pscustomobject]@{ versions = @('0.9.0') }
+            'https://packages.example.org/npm/a/@sample-org%2Fweb'                    = [pscustomobject]@{ versions = [pscustomobject]@{ '1.0.0' = @{} } }
+            'https://npm.pkg.github.com/@sample-org%2Fweb'                            = 404
+            'https://bare.example.org/v3/index.json'                                  = [pscustomobject]@{ resources = @() }
+            'https://gone.example.org/v3/index.json'                                  = 404
+        }
+
+        function global:Invoke-RestMethod {
+            param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds)
+            $sent = if ($Headers.Contains('Authorization')) { $Headers['Authorization'] } else { 'none' }
+            $global:DestinationRequests.Add("$Uri with $sent")
+            $answer = $global:DestinationAnswers[$Uri]
+
+            if ($answer -is [int]) {
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $answer.", [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer))
+            }
+
+            $answer
+        }
+
+        try {
+            $publishing = (ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json", "https://packages.example.org/v3/index.json"], "npm": ["https://npm.pkg.github.com/", "https://packages.example.org/npm/a/"] } }').Publishing
+            $credentials = ConvertFrom-RegistryCredentialInput -Destination (@($publishing.NuGet) + @($publishing.Npm)) -Text "https://packages.example.org/v3/index.json key-a`nhttps://packages.example.org/npm/a/ token-a"
+            $basic = "Basic $([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes('dev-workflows:gh-token')))"
+            $ask = {
+                param([scriptblock] $Lookup)
+                $global:DestinationRequests.Clear()
+                $result = try { & $Lookup } catch { "refused: $($_.Exception.Message)" }
+                "$result; asked $(@($global:DestinationRequests) -join '; ')"
+            }
+            $nuget = { param($Address, $Id, $Version) Test-FeedVersion -Ecosystem NuGet -Id $Id -Version $Version -Destination (ConvertTo-PublishingDestination -Ecosystem NuGet -Address $Address) -Credential $credentials -GitHubToken 'gh-token' }
+            $npm = { param($Address, $Id, $Version) Test-FeedVersion -Ecosystem npm -Id $Id -Version $Version -Destination (ConvertTo-PublishingDestination -Ecosystem npm -Address $Address) -Credential $credentials -GitHubToken 'gh-token' }
+            $server = $publishing.NuGet | Where-Object Kind -ceq 'NuGetServer'
+
+            $expected = [ordered]@{
+                'GitHub''s NuGet registry'         = @((& $ask { & $nuget 'https://nuget.pkg.github.com/sample-org/index.json' 'Sample.Core' '1.0.0' }), "True; asked https://nuget.pkg.github.com/sample-org/index.json with $basic; https://nuget.pkg.github.com/sample-org/download/sample.core/index.json with $basic")
+                'a NuGet server'                   = @((& $ask { & $nuget 'https://packages.example.org/v3/index.json' 'Sample.Core' '1.0.0' }), 'False; asked https://packages.example.org/v3/index.json with none; https://packages.example.org/v3/package/sample.core/index.json with none')
+                'an npm registry'                  = @((& $ask { & $npm 'https://packages.example.org/npm/a/' '@sample-org/web' '1.0.0' }), 'True; asked https://packages.example.org/npm/a/@sample-org%2Fweb with Bearer token-a')
+                'GitHub''s npm registry'           = @((& $ask { & $npm 'https://npm.pkg.github.com/' '@sample-org/web' '1.0.0' }), 'False; asked https://npm.pkg.github.com/@sample-org%2Fweb with Bearer gh-token')
+                'a publish resource on the origin' = @((& $ask { Get-NuGetPublishResource -Destination $server -Credential $credentials }), 'https://packages.example.org/api/v2/package; asked https://packages.example.org/v3/index.json with none')
+                'a symbols resource elsewhere'     = @((& $ask { Get-NuGetPublishResource -Destination $server -Symbols -Credential $credentials }), "refused: https://packages.example.org/v3/index.json's service index names its SymbolPackagePublish/4.9.0 resource at https://symbols.example.org/api/v2/symbol, which isn't on the index's origin, so its key isn't sent there.; asked https://packages.example.org/v3/index.json with none")
+                'an index without a base address'  = @((& $ask { & $nuget 'https://bare.example.org/v3/index.json' 'Sample.Core' '1.0.0' }), "refused: https://bare.example.org/v3/index.json's service index lists no PackageBaseAddress/3.0.0 resource.; asked https://bare.example.org/v3/index.json with none")
+                'an index not found'               = @((& $ask { & $nuget 'https://gone.example.org/v3/index.json' 'Sample.Core' '1.0.0' }), "refused: Reading https://gone.example.org/v3/index.json's service index failed: https://gone.example.org/v3/index.json answers not found.; asked https://gone.example.org/v3/index.json with none")
+                'another ecosystem''s destination' = @((& $ask { Test-FeedVersion -Ecosystem NuGet -Id 'Sample.Core' -Version '1.0.0' -Destination ($publishing.Npm[0]) }), "refused: https://npm.pkg.github.com/ takes npm packages, not NuGet's.; asked ")
+            }
+
+            foreach ($case in $expected.Keys) {
+                $actual, $wanted = $expected[$case]
+
+                if ($actual -cne $wanted) { "$case gave: $actual" }
+            }
+        }
+        finally {
+            Remove-Item -Path Function:\Invoke-RestMethod
+        }
+    }
+
     'a registry lookup asks again after a failure that may pass on its own, as long as the registry asks, and a missing version only where it''s expected' = {
         # The registry answers each lookup with the next of RegistryAnswers: a status, a status with a Retry-After of
         # seconds or of a date, or one whose answer took a number of seconds, a network failure, a timeout before the

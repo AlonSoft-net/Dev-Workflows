@@ -5,6 +5,7 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Releases.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
 
 # The packages in a directory, in its subfolders and hidden ones included, each with its ecosystem, id, version, the
 # ids it depends on and the range each of its dependencies gives, read from the package itself.
@@ -164,31 +165,25 @@ $script:RegistryDeadline = 600
 $script:RegistryTimeout = 30
 $script:RegistryTimers = [System.TimeProvider]::System
 
-# Whether an ecosystem's public registry holds a version of a package. A lookup that may pass on its own, after a
-# network failure, a timeout, a server error or a rate limit, is asked again after each of the registry's retry delays,
-# or after the longer wait its Retry-After gives. With -Expected, a version the registry lacks is asked again alike,
-# over the longer listing delays. A lookup ends by its deadline: a try's timeout is no longer than what's left of it, a
-# try still running at the deadline is stopped there, however its answer is arriving, a wait leaves the next try its
-# whole timeout where it can, and a Retry-After that leaves no time for a try fails the lookup at once. Where the
-# deadline leaves no time to wait before another try, the lookup ends rather than asking again at once. Any other
-# failure, such as one of authentication or an answer that lists no versions, fails at once. A failure names the
-# registry, the package and the version.
-function Test-FeedVersion {
+# One registry lookup's tries: whether what's asked for is there, by the answer's Holds, which throws where the answer
+# isn't one, and the document that answered. A lookup that may pass on its own, after a network failure, a timeout, a
+# server error or a rate limit, is asked again after each of the registry's retry delays, or after the longer wait its
+# Retry-After gives. With -Expected, an answer that doesn't hold it, or not found, is asked again alike, over the longer
+# listing delays, and Missing says what each such answer lacked. A lookup ends by its deadline: a try's timeout is no
+# longer than what's left of it, a try still running at the deadline is stopped there, however its answer is arriving,
+# a wait leaves the next try its whole timeout where it can, and a Retry-After that leaves no time for a try fails the
+# lookup at once. Where the deadline leaves no time to wait before another try, the lookup ends rather than asking
+# again at once. Any other failure, such as one of authentication, fails at once. A failure begins with Asked.
+function Invoke-RegistryLookup {
     param(
-        [Parameter(Mandatory)] [ValidateSet('NuGet', 'npm')] [string] $Ecosystem,
-        [Parameter(Mandatory)] [string] $Id,
-        [Parameter(Mandatory)] [string] $Version,
+        [Parameter(Mandatory)] [string] $Uri,
+        [hashtable] $Headers = @{},
+        [Parameter(Mandatory)] [string] $Asked,
+        [Parameter(Mandatory)] [scriptblock] $Holds,
+        [string] $Missing = '',
         [switch] $Expected
     )
 
-    $uri = if ($Ecosystem -eq 'NuGet') {
-        "https://api.nuget.org/v3-flatcontainer/$($Id.ToLowerInvariant())/index.json"
-    }
-    else {
-        "https://registry.npmjs.org/$($Id -replace '/', '%2F')"
-    }
-
-    $asked = "Asking $Ecosystem's registry for $Id $Version"
     $delays = @(if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays })
     $deadline = [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline)
     $tries = { param([int] $Count) if ($Count -eq 1) { '1 try' } else { "$Count tries" } }
@@ -200,37 +195,27 @@ function Test-FeedVersion {
         # A wait that overran leaves no time for another try.
         if ($timeout -lt 1) {
             if ($failure) {
-                throw "$asked failed after $(& $tries $attempt) in the $($script:RegistryDeadline) s a lookup takes: $($failure.Exception.Message)"
+                throw "$Asked failed after $(& $tries $attempt) in the $($script:RegistryDeadline) s a lookup takes: $($failure.Exception.Message)"
             }
 
-            return $false
+            return [pscustomobject]@{ Holds = $false; Document = $null }
         }
 
         $failure = $null
         $retryAfter = $null
 
         try {
-            $answer = Read-RegistryAnswer -Uri $uri -Timeout $timeout -Deadline $deadline
+            $answer = Read-RegistryAnswer -Uri $Uri -Headers $Headers -Timeout $timeout -Deadline $deadline
 
             if (-not $answer.Ended) {
-                throw "$asked failed after $(& $tries ($attempt + 1)) in the $($script:RegistryDeadline) s a lookup takes: the answer from $uri was still arriving when they ended."
+                throw "$Asked failed after $(& $tries ($attempt + 1)) in the $($script:RegistryDeadline) s a lookup takes: the answer from $Uri was still arriving when they ended."
             }
 
             $document = $answer.Document
+            $held = [bool] (& $Holds $document)
 
-            if ($null -eq $document -or $document -is [string] -or -not $document.PSObject.Properties['versions'] -or $null -eq $document.versions) {
-                throw "$asked failed: the answer from $uri lists no versions."
-            }
-
-            $holds = if ($Ecosystem -eq 'NuGet') {
-                @($document.versions) -contains $Version.ToLowerInvariant()
-            }
-            else {
-                @($document.versions.PSObject.Properties.Name) -ccontains $Version
-            }
-
-            if ($holds -or -not $Expected) {
-                return $holds
+            if ($held -or -not $Expected) {
+                return [pscustomobject]@{ Holds = $held; Document = $document }
             }
         }
         catch [Microsoft.PowerShell.Commands.HttpResponseException] {
@@ -238,7 +223,7 @@ function Test-FeedVersion {
 
             if ($status -eq 404) {
                 if (-not $Expected) {
-                    return $false
+                    return [pscustomobject]@{ Holds = $false; Document = $null }
                 }
             }
             elseif ($status -eq 408 -or $status -eq 429 -or $status -ge 500) {
@@ -253,13 +238,13 @@ function Test-FeedVersion {
                 }
             }
             else {
-                throw "$asked failed: $($_.Exception.Message)"
+                throw "$Asked failed: $($_.Exception.Message)"
             }
         }
         catch [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException], [System.TimeoutException], [System.IO.IOException] {
             # A connection whose certificate isn't trusted fails the same way each time.
             if ($_.Exception.InnerException -is [System.Security.Authentication.AuthenticationException]) {
-                throw "$asked failed: $($_.Exception.Message) $($_.Exception.InnerException.Message)"
+                throw "$Asked failed: $($_.Exception.Message) $($_.Exception.InnerException.Message)"
             }
 
             $failure = $_
@@ -277,20 +262,156 @@ function Test-FeedVersion {
         if ($attempt -ge $delays.Count -or $left -le 0 -or $wait -le 0) {
             if ($failure) {
                 $spent = if ($attempt -lt $delays.Count) { " in the $($script:RegistryDeadline) s a lookup takes" } else { '' }
-                throw "$asked failed after $(& $tries ($attempt + 1))${spent}: $($failure.Exception.Message)"
+                throw "$Asked failed after $(& $tries ($attempt + 1))${spent}: $($failure.Exception.Message)"
             }
 
-            return $false
+            return [pscustomobject]@{ Holds = $false; Document = $null }
         }
 
         if ($null -ne $retryAfter -and $retryAfter -ge $left) {
-            throw "$asked failed: $($failure.Exception.Message) The registry asks to be asked again in $retryAfter s, and the lookup has $left s left of the $($script:RegistryDeadline) s it takes."
+            throw "$Asked failed: $($failure.Exception.Message) The registry asks to be asked again in $retryAfter s, and the lookup has $left s left of the $($script:RegistryDeadline) s it takes."
         }
 
-        $reason = if ($failure) { $failure.Exception.Message } else { "it lists no $Version yet" }
-        Write-Host "$asked again in $wait s: $reason"
+        $reason = if ($failure) { $failure.Exception.Message } else { $Missing }
+        Write-Host "$Asked again in $wait s: $reason"
         Start-Sleep -Seconds $wait
     }
+}
+
+# The header a read from an address goes with, for a destination, as Read-RegistryAnswer takes it: empty where the
+# read gets no credential.
+function Get-RegistryReadHeader {
+    param(
+        [Parameter(Mandatory)] [object] $Destination,
+        [Parameter(Mandatory)] [string] $Uri,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = ''
+    )
+
+    $header = Resolve-RegistryCredential -Destination $Destination -Uri $Uri -Credential $Credential -GitHubToken $GitHubToken
+    if ($header) { @{ $header.Name = $header.Value } } else { @{} }
+}
+
+# The address of a resource a NuGet destination's service index lists, the first of the types given that it lists,
+# read with the destination's read credential. It fails where the index isn't found or lists none of them.
+function Get-NuGetServiceResource {
+    param(
+        [Parameter(Mandatory)] [object] $Destination,
+        [Parameter(Mandatory)] [string[]] $Type,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = ''
+    )
+
+    $index = $Destination.Address
+    $asked = "Reading $index's service index"
+    $holds = {
+        param($Document)
+
+        if ($null -eq $Document -or $Document -is [string] -or -not $Document.PSObject.Properties['resources']) {
+            throw "$asked failed: the answer from $index lists no resources."
+        }
+
+        $true
+    }.GetNewClosure()
+
+    $headers = Get-RegistryReadHeader -Destination $Destination -Uri $index -Credential $Credential -GitHubToken $GitHubToken
+    $lookup = Invoke-RegistryLookup -Uri $index -Headers $headers -Asked $asked -Holds $holds
+
+    if (-not $lookup.Holds) {
+        throw "$asked failed: $index answers not found."
+    }
+
+    foreach ($wanted in $Type) {
+        $resource = @($lookup.Document.resources | Where-Object { $_.PSObject.Properties['@type'] -and "$($_.'@type')" -ceq $wanted -and $_.PSObject.Properties['@id'] }) | Select-Object -First 1
+
+        if ($resource) {
+            return "$($resource.'@id')"
+        }
+    }
+
+    throw "$index's service index lists no $($Type -join ' or ') resource."
+}
+
+# The address a NuGet destination takes pushes at, which is where its key goes: the publish resource its own service
+# index names, or with -Symbols its symbols publish resource. It fails where that resource isn't on the index's
+# origin, its scheme, host and port.
+function Get-NuGetPublishResource {
+    param(
+        [Parameter(Mandatory)] [object] $Destination,
+        [switch] $Symbols,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = ''
+    )
+
+    $type = if ($Symbols) { 'SymbolPackagePublish/4.9.0' } else { 'PackagePublish/2.0.0' }
+    $named = Get-NuGetServiceResource -Destination $Destination -Type $type -Credential $Credential -GitHubToken $GitHubToken
+    $resource = $null
+    $index = [uri] $Destination.Address
+
+    if (-not [uri]::TryCreate($named, [System.UriKind]::Absolute, [ref] $resource) -or $resource.Scheme -cne $index.Scheme -or $resource.Host -cne $index.Host -or $resource.Port -ne $index.Port) {
+        throw "$($Destination.Address)'s service index names its $type resource at $named, which isn't on the index's origin, so its key isn't sent there."
+    }
+
+    $resource.AbsoluteUri
+}
+
+# Whether a registry holds a version of a package: the ecosystem's public registry, or a destination, read with its
+# credential. A lookup retries as Invoke-RegistryLookup sets out, and with -Expected a version the registry lacks is
+# asked again alike. A NuGet destination other than nuget.org is asked at the package base address its service index
+# names. A failure names the registry, the package and the version.
+function Test-FeedVersion {
+    param(
+        [Parameter(Mandatory)] [ValidateSet('NuGet', 'npm')] [string] $Ecosystem,
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $Version,
+        [switch] $Expected,
+        [object] $Destination,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = ''
+    )
+
+    if ($Destination -and $Destination.Ecosystem -cne $Ecosystem) {
+        throw "$($Destination.Address) takes $($Destination.Ecosystem) packages, not $Ecosystem's."
+    }
+
+    $public = -not $Destination -or $Destination.Kind -cin 'NuGetOrg', 'NpmRegistry'
+    $headers = @{}
+
+    $uri = if ($public -and $Ecosystem -eq 'NuGet') {
+        "https://api.nuget.org/v3-flatcontainer/$($Id.ToLowerInvariant())/index.json"
+    }
+    elseif ($public) {
+        "https://registry.npmjs.org/$($Id -replace '/', '%2F')"
+    }
+    elseif ($Ecosystem -eq 'NuGet') {
+        $base = Get-NuGetServiceResource -Destination $Destination -Type 'PackageBaseAddress/3.0.0' -Credential $Credential -GitHubToken $GitHubToken
+        "$($base.TrimEnd('/'))/$($Id.ToLowerInvariant())/index.json"
+    }
+    else {
+        "$($Destination.Address)$($Id -replace '/', '%2F')"
+    }
+
+    if (-not $public) {
+        $headers = Get-RegistryReadHeader -Destination $Destination -Uri $uri -Credential $Credential -GitHubToken $GitHubToken
+    }
+
+    $asked = if ($public) { "Asking $Ecosystem's registry for $Id $Version" } else { "Asking $($Destination.Address) for $Id $Version" }
+    $holds = {
+        param($Document)
+
+        if ($null -eq $Document -or $Document -is [string] -or -not $Document.PSObject.Properties['versions'] -or $null -eq $Document.versions) {
+            throw "$asked failed: the answer from $uri lists no versions."
+        }
+
+        if ($Ecosystem -eq 'NuGet') {
+            @($Document.versions) -contains $Version.ToLowerInvariant()
+        }
+        else {
+            @($Document.versions.PSObject.Properties.Name) -ccontains $Version
+        }
+    }.GetNewClosure()
+
+    (Invoke-RegistryLookup -Uri $uri -Headers $headers -Asked $asked -Holds $holds -Missing "it lists no $Version yet" -Expected:$Expected).Holds
 }
 
 # A registry's answer to one try of a lookup, which the deadline stops however its answer is arriving: whether the try
@@ -299,20 +420,27 @@ function Test-FeedVersion {
 function Read-RegistryAnswer {
     param(
         [Parameter(Mandatory)] [string] $Uri,
+        [hashtable] $Headers = @{},
         [Parameter(Mandatory)] [int] $Timeout,
         [Parameter(Mandatory)] [datetimeoffset] $Deadline
     )
 
     $outcome = @{}
+    $sent = @{ Accept = 'application/vnd.npm.install-v1+json, application/json' }
+
+    foreach ($name in $Headers.Keys) {
+        $sent[$name] = $Headers[$name]
+    }
+
     $ask = {
-        param([hashtable] $Outcome, [string] $Uri, [int] $Timeout, [System.Threading.CancellationTokenSource] $Cancel, [datetimeoffset] $Deadline)
+        param([hashtable] $Outcome, [string] $Uri, [hashtable] $Headers, [int] $Timeout, [System.Threading.CancellationTokenSource] $Cancel, [datetimeoffset] $Deadline)
 
         # The timer starts once the pipeline runs, so its stop always finds the pipeline running or ended.
         $Cancel.CancelAfter([timespan]::FromMilliseconds([math]::Max(0, ($Deadline - [datetimeoffset](Get-Date)).TotalMilliseconds)))
 
         try {
             # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds each pause within it.
-            $Outcome.Document = Invoke-RestMethod -Uri $Uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout -ErrorAction Stop
+            $Outcome.Document = Invoke-RestMethod -Uri $Uri -Headers $Headers -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout -ErrorAction Stop
         }
         catch {
             $Outcome.Failure = $_
@@ -326,7 +454,7 @@ function Read-RegistryAnswer {
         $stop = $cancel.Token.Register([Delegate]::CreateDelegate([System.Action], $request, 'Stop'))
 
         try {
-            $arguments = @{ Outcome = $outcome; Uri = $Uri; Timeout = $Timeout; Cancel = $cancel; Deadline = $Deadline }
+            $arguments = @{ Outcome = $outcome; Uri = $Uri; Headers = $sent; Timeout = $Timeout; Cancel = $cancel; Deadline = $Deadline }
             $null = $request.AddScript('param($Ask, $Arguments) & $Ask @Arguments', $true).AddArgument($ask).AddArgument($arguments)
             $null = $request.Invoke()
         }
@@ -1338,6 +1466,7 @@ function New-CandidateFeed {
 }
 
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion,
+    Get-NuGetServiceResource, Get-NuGetPublishResource,
     New-DigestFile, Test-DigestFile, Test-TipPackage, Get-ComparisonBuildSetting, Get-PackageFingerprint,
     Test-PackageFingerprint, Get-PackageDecision, Read-PackageDecision,
     Test-PackageDecision, Test-ReleaseManifest, Read-ReleaseManifest, Read-BaselineManifest, Test-ReleaseBaseline,
