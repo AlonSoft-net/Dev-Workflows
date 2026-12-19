@@ -64,3 +64,11 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
   The proposal is the self-hosted runner, and that the session creates the trial's $0 budget once the repository
   exists. Building the destinations doesn't wait for this.
+- **One documentation structure in every repository Dev-Workflows manages,** asked for by the maintainer on December
+  19, 2026: `docs/` for general documents, `docs/proposals/`, `docs/accepted/` and `docs/rejected/` for a document's
+  approval, `docs/templates/` and `docs/examples/` for the shared templates and examples, and filenames that name a
+  document's type and subject. It changes the rules, the skills, the checks and every repository's `docs/`, so it
+  needs a design approved first. The proposal is to take it up with
+  [the standards for documentation](../DECISIONS.md#the-standards-for-documentation-and-agent-work-are-proposed-for-110)
+  in `1.1.0`, to write its design now as a proposal, to move Dev-Workflows' own documents in `1.1.0`'s first change,
+  and to have each other repository move its own when it takes `1.1.0`.
