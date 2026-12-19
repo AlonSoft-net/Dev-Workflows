@@ -463,10 +463,12 @@ Start-Sleep -Seconds 60
     'each part''s time runs to its shares'' end while the documents'' check still runs' = {
         $path = New-BuildRepository -Name 'timed'
         $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
-        # The documents' check goes on five seconds past the Taker's end, which its stand-in signals as it ends.
+        # The documents' check goes on five seconds past the Taker's end: its stand-in writes its process's ID as it ends,
+        # and the check waits for that process to be gone, by which time its exit time is taken.
         $ended = Join-Path $path '.sandbox' 'taker-ended'
-        $slowed = [regex]::Replace($build, '(?m)^(\s+)(\$documentCheck = Test-DocumentLink)', "`$1`$deadline = [datetime]::UtcNow.AddMinutes(1)`n`$1while (-not (Test-Path -LiteralPath '$($ended -replace "'", "''")') -and [datetime]::UtcNow -lt `$deadline) { Start-Sleep -Milliseconds 50 }`n`$1Start-Sleep -Seconds 5`n`$1`$2")
-        $standIn = "Write-Host 'ran Taker'`n`$null = New-Item -ItemType Directory -Force -Path (Join-Path `$PSScriptRoot '..' '.sandbox')`n[System.IO.File]::WriteAllText((Join-Path `$PSScriptRoot '..' '.sandbox' 'taker-ended'), '')`n"
+        $quoted = $ended -replace "'", "''"
+        $slowed = [regex]::Replace($build, '(?m)^(\s+)(\$documentCheck = Test-DocumentLink)', "`$1`$deadline = [datetime]::UtcNow.AddMinutes(1)`n`$1while (-not (Test-Path -LiteralPath '$quoted') -and [datetime]::UtcNow -lt `$deadline) { Start-Sleep -Milliseconds 50 }`n`$1`$taker = [int][System.IO.File]::ReadAllText('$quoted')`n`$1while ((Get-Process -Id `$taker -ErrorAction Ignore) -and [datetime]::UtcNow -lt `$deadline) { Start-Sleep -Milliseconds 50 }`n`$1Start-Sleep -Seconds 5`n`$1`$2")
+        $standIn = "Write-Host 'ran Taker'`n`$null = New-Item -ItemType Directory -Force -Path (Join-Path `$PSScriptRoot '..' '.sandbox')`n`$signal = Join-Path `$PSScriptRoot '..' '.sandbox' 'taker-ended'`n[System.IO.File]::WriteAllText(`"`$signal.tmp`", `"`$PID`")`n[System.IO.File]::Move(`"`$signal.tmp`", `$signal)`n"
         $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $slowed; 'tests/Taker.Tests.ps1' = $standIn }
         $run = Invoke-Build -Path $path -Arguments '-Part Documents,Taker'
         $times = @{}
