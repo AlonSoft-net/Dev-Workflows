@@ -306,14 +306,15 @@ function Get-RegistryReadHeader {
 
 # The address of a resource a NuGet destination's service index lists, the first of the types given that it lists,
 # read with the destination's read credential, by the Deadline of the lookup it's part of where one is given. It fails
-# where the index isn't found or lists none of them.
+# where the index isn't found, or where it lists none of them, which with -Optional gives nothing instead.
 function Get-NuGetServiceResource {
     param(
         [Parameter(Mandatory)] [object] $Destination,
         [Parameter(Mandatory)] [string[]] $Type,
         [System.Collections.Generic.IDictionary[string, string]] $Credential,
         [string] $GitHubToken = '',
-        [Nullable[datetimeoffset]] $Deadline = $null
+        [Nullable[datetimeoffset]] $Deadline = $null,
+        [switch] $Optional
     )
 
     $index = $Destination.Address
@@ -342,12 +343,14 @@ function Get-NuGetServiceResource {
         }
     }
 
-    throw "$index's service index lists no $($Type -join ' or ') resource."
+    if (-not $Optional) {
+        throw "$index's service index lists no $($Type -join ' or ') resource."
+    }
 }
 
 # The address a NuGet destination takes pushes at, which is where its key goes: the publish resource its own service
-# index names, or with -Symbols its symbols publish resource. It fails where that resource isn't on the index's
-# origin, its scheme, host and port.
+# index names, or with -Symbols its symbols publish resource, empty where the index names none. It fails where that
+# resource isn't on the index's origin, its scheme, host and port.
 function Get-NuGetPublishResource {
     param(
         [Parameter(Mandatory)] [object] $Destination,
@@ -357,7 +360,12 @@ function Get-NuGetPublishResource {
     )
 
     $type = if ($Symbols) { 'SymbolPackagePublish/4.9.0' } else { 'PackagePublish/2.0.0' }
-    $named = Get-NuGetServiceResource -Destination $Destination -Type $type -Credential $Credential -GitHubToken $GitHubToken
+    $named = Get-NuGetServiceResource -Destination $Destination -Type $type -Credential $Credential -GitHubToken $GitHubToken -Optional:$Symbols
+
+    if (-not $named) {
+        return ''
+    }
+
     $resource = $null
     $index = [uri] $Destination.Address
 
@@ -516,14 +524,15 @@ function Compare-DestinationPackage {
 # the package's, with its Label and Differences, and Failed, the failure that stopped it being read, naming the
 # packages it left unread, the one whose read failed first, or nothing. A version a destination doesn't list yet is
 # asked again within the lookup's deadline until one of the destination's packages is missing; its other packages are
-# then read once each. A label is the package's id and version.
+# then read once each, and with -Once, every package is read once. A label is the package's id and version.
 function Compare-DestinationSet {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Package,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Destination,
         [System.Collections.Generic.IDictionary[string, string]] $Credential,
         [string] $GitHubToken = '',
-        [Parameter(Mandatory)] [string] $Scratch
+        [Parameter(Mandatory)] [string] $Scratch,
+        [switch] $Once
     )
 
     foreach ($target in $Destination) {
@@ -541,7 +550,7 @@ function Compare-DestinationSet {
             }
 
             try {
-                $compared = Compare-DestinationPackage -Package $item -Destination $target -Credential $Credential -GitHubToken $GitHubToken -Expected:($lacks.Count -eq 0) -Scratch $Scratch
+                $compared = Compare-DestinationPackage -Package $item -Destination $target -Credential $Credential -GitHubToken $GitHubToken -Expected:(-not $Once -and $lacks.Count -eq 0) -Scratch $Scratch
             }
             catch {
                 $failed = $_.Exception.Message
@@ -563,6 +572,68 @@ function Compare-DestinationSet {
 
         [pscustomobject]@{ Destination = $target; Lacks = $lacks.ToArray(); Differing = $differing.ToArray(); Failed = $failed }
     }
+}
+
+# A package's dist-tags at an npm destination, by name, as the package's listing there gives them, read with the
+# destination's credential as Read-FeedVersion reads a listing, and none where the destination holds no version of it.
+# With Until, a listing whose tags Until doesn't accept is asked again over the listing delays, within one lookup's
+# deadline. Returns the Tags last read and whether Until Accepted them.
+function Read-NpmDistTag {
+    param(
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [object] $Destination,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = '',
+        [scriptblock] $Until
+    )
+
+    $public = $Destination.Kind -ceq 'NpmRegistry'
+    $uri = if ($public) { "https://registry.npmjs.org/$($Id -replace '/', '%2F')" } else { "$($Destination.Address)$($Id -replace '/', '%2F')" }
+    $asked = "Reading $Id's dist-tags at $($Destination.Address)"
+    $last = @{ Tags = [ordered]@{} }
+    $holds = {
+        param($Document)
+
+        if ($null -eq $Document -or $Document -is [string]) {
+            throw "$asked failed: the answer from $uri isn't a package's listing."
+        }
+
+        $tags = [ordered]@{}
+
+        if ($Document.PSObject.Properties['dist-tags'] -and $Document.'dist-tags') {
+            foreach ($tag in $Document.'dist-tags'.PSObject.Properties) {
+                $tags[$tag.Name] = "$($tag.Value)"
+            }
+        }
+
+        $last.Tags = $tags
+        -not $Until -or [bool] (& $Until $tags)
+    }.GetNewClosure()
+
+    $read = if ($public) { @{} } else { @{ Destination = $Destination; Credential = $Credential; GitHubToken = $GitHubToken } }
+    $lookup = Invoke-RegistryLookup -Uri $uri @read -Asked $asked -Holds $holds -Missing 'its dist-tags aren''t the ones the run left yet' -Expected:([bool] $Until)
+
+    if (-not $lookup.Holds -and -not $Until) {
+        $last.Tags = [ordered]@{}
+    }
+
+    [pscustomobject]@{ Tags = $last.Tags; Accepted = [bool] $lookup.Holds }
+}
+
+# Whether an npm version removes a dist-tag through trusted publishing, which takes npm 11.21.0 or later, or 12.2.0 or
+# later on npm 12.
+function Test-NpmDistTagSupport {
+    param([Parameter(Mandatory)] [string] $Version)
+
+    $parsed = $null
+
+    if (-not [System.Management.Automation.SemanticVersion]::TryParse($Version.Trim(), [ref] $parsed)) {
+        return $false
+    }
+
+    if ($parsed.Major -eq 11) { return $parsed -ge [System.Management.Automation.SemanticVersion] '11.21.0' }
+    if ($parsed.Major -eq 12) { return $parsed -ge [System.Management.Automation.SemanticVersion] '12.2.0' }
+    $parsed.Major -gt 12
 }
 
 # The problems with where a release's packages are published: each ecosystem of theirs the publishing configuration
@@ -1807,7 +1878,7 @@ function New-CandidateFeed {
 }
 
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion, Compare-DestinationPackage,
-    Compare-DestinationSet, Test-PackagePlacement,
+    Compare-DestinationSet, Test-PackagePlacement, Read-NpmDistTag, Test-NpmDistTagSupport,
     Get-NuGetServiceResource, Get-NuGetPublishResource,
     New-DigestFile, Test-DigestFile, Test-TipPackage, Get-ComparisonBuildSetting, Get-PackageFingerprint,
     Test-PackageFingerprint, Get-PackageDecision, Read-PackageDecision,

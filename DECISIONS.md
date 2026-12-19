@@ -6,6 +6,21 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The fill publishes only by a configuration that gives `publishing`
+
+*December 19, 2026, by the session*
+
+- **Decided:** the fill refuses a configuration commit whose `dev-workflows.json` is missing or gives no `publishing`,
+  as [Failing closed](docs/publishing-design.md#failing-closed) sets out. A release on the public defaults publishes
+  as before.
+- **Why:** a release's destinations are rendered into its workflow, so a lost `publishing` doesn't match them and is
+  refused. The fill's destination is an input with nothing rendered behind it, so a commit that reads as the defaults
+  would let it reach a public registry. The fill puts packages at a destination a later configuration adds, so a
+  project that fills lists its destinations.
+- **Turned down:** also requiring the default branch's configuration to list the fill's destination, since the
+  destination the fill puts packages at is one the candidate's configuration adds, which the default branch doesn't
+  list yet.
+
 ## Publication and its check run in one step, and each release workflow is Dev-Workflows' template
 
 *December 19, 2026, by the maintainer, and the template's values, its switched parts, the `destinations` input and

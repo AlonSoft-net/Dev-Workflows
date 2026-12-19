@@ -1,7 +1,7 @@
+# Dev-Workflows v1.0.0-rc.3's release workflow, rendered from dev-workflows.json's release by the install command. The
+# release command and the release check hold this file to the template, so it changes through the template alone.
 name: Release
 
-# The release check on every release tag's push. Dev-Workflows publishes no package, so the check is the whole release,
-# and it runs the actions the tagged commit holds.
 on:
   push:
     tags: ['v*']
@@ -10,20 +10,17 @@ permissions:
   contents: read
   actions: read
 
-# A newer run for the tag waits for the one in progress, since a release is never stopped partway.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
-
-# Each action is pinned to the commit of the release named in its comment.
 jobs:
   release:
     name: Release
-    runs-on: ubuntu-24.04
+    if: github.event_name == 'push'
+    runs-on: 'ubuntu-24.04'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./actions/release-check
         with:
-          gate-workflow: ci.yml
-          version-command: (Get-Content VERSION -Raw).Trim()
+          fetch-depth: 0
+      - id: check
+        uses: ./actions/release-check
+        with:
+          gate-workflow: 'ci.yml'
+          version-command: '(Get-Content VERSION -Raw).Trim()'

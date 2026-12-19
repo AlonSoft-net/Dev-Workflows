@@ -2,5 +2,10 @@
   "watcher": {
     "schedules": [{ "workflow": "ci.yml", "period": "1d" }]
   },
-  "rulesets": { "gateCheck": "Gate" }
+  "rulesets": { "gateCheck": "Gate" },
+  "release": {
+    "gateWorkflow": "ci.yml",
+    "versionCommand": "(Get-Content VERSION -Raw).Trim()",
+    "runner": "ubuntu-24.04"
+  }
 }

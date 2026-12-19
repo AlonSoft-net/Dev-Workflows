@@ -217,6 +217,10 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.3/commands/Install-Instructions
   user's copy beside them.
 - **The project's `CLAUDE.md` stays the project's:** the command warns where it doesn't import the rules or names
   another release.
+- **With `-Project`, it writes the project's [release workflow](#the-release-workflow),** `.github/workflows/release.yml`,
+  rendered from the release values of its `dev-workflows.json` where the release has the template, and the project
+  has a `dev-workflows.json` or a release workflow. It warns, and leaves the file, where the project's origin isn't a
+  GitHub repository or its `dev-workflows.json` gives no `release`.
 - **`-Path`** installs the machine rules in another folder, **`-DevWorkflowsHome`** reads the releases' checkouts from
   another home, and **`-WhatIf`** describes the install without making it.
 
@@ -336,9 +340,10 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | [`actions/comparison-pass`](actions/comparison-pass/action.yml) | In each job of the full-gate workflow that packs the release's packages, with the commit it checks checked out, before the job's release pack | Where the project [versions its packages individually](#individual-package-versions), packs the job's packages twice at a fixed version, holds the two builds to each other, and decides each package's version |
 | [`actions/release-manifest`](actions/release-manifest/action.yml) | In the full-gate workflow, once every pack job has kept its decisions, in the job that gathers the packages, before `gate-record` | Merges the pack jobs' decisions into the release's [release manifest](#individual-package-versions), holds the packages to it, and writes it beside them |
 | [`actions/gate-record`](actions/gate-record/action.yml) | In the full-gate workflow, on a push to `candidate` or to a long-term line's branch, with the commit it checks checked out, once the packages are built | Records the commit, the version it declares and its package files, as the artifact `gate-record` |
-| [`actions/release-check`](actions/release-check/action.yml) | First in the workflow a release tag's push runs, with the tag checked out | Holds the tag to the [release check](docs/releases.md#the-release-check), and gives the release's version and its full-gate run |
-| [`actions/release-packages`](actions/release-packages/action.yml) | After the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication), saving none for an alpha. Of a GitHub release that exists without its digests, the workflow keeps each file the release attaches, by name and digest, and refuses any other. The workflow's part of the release's notes stands between markers of its own, beside notes written by hand, and under individual package versioning lists the packages the release publishes |
-| [`actions/publish-packages`](actions/publish-packages/action.yml) | After `release-packages`, once for each feed | Publishes the saved packages in [dependency order](docs/packages.md#publication), past what the feed already holds |
+| [`actions/release-check`](actions/release-check/action.yml) | First in the [release workflow](#the-release-workflow) a release tag's push runs | Holds the tag to the [release check](docs/releases.md#the-release-check), the release workflow to its template among them, and gives the release's version and its full-gate run |
+| [`actions/release-packages`](actions/release-packages/action.yml) | In the release workflow, after the release check, before anything is published | Attaches the full-gate run's packages to the tag's GitHub release with their digests, or takes the ones attached already, and saves them for the workflow to [publish](docs/releases.md#publication), saving none for an alpha. Of a GitHub release that exists without its digests, the workflow keeps each file the release attaches, by name and digest, and refuses any other. The workflow's part of the release's notes stands between markers of its own, beside notes written by hand, and under individual package versioning lists the packages the release publishes |
+| [`actions/publish-packages`](actions/publish-packages/action.yml) | In the release workflow, after `release-packages`, and in its fill | Publishes the saved packages in [dependency order](docs/packages.md#publication) to every destination the configuration lists, or to the fill's one, past what each already holds, and checks the release's whole set at each |
+| [`actions/fill-check`](actions/fill-check/action.yml) | First in the release workflow's fill | Holds a dispatch of the fill to its rules, and saves the released version's files for `publish-packages` |
 
 - **`actions/reach` counts from the newest commit the workflow passed on that the change holds.**
   - A run that checks another commit than its own, as a scheduled run checking `dev` does, names that commit and its
@@ -389,8 +394,10 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   file. In a job that checks the repository out under a path, such as beside another repository it builds against,
   `path` names the checkout, as `actions/checkout`'s own `path` takes it: `version-command` runs there, and `packages`
   is read from there.
-- **`actions/publish-packages` publishes NuGet packages to the feed named,** with symbols where it takes them, and npm
-  packages under the dist-tag of their stage.
+- **`actions/publish-packages` publishes to the destinations the workflow names,** and refuses unless the publishing
+  configuration lists exactly those. It publishes a NuGet package's symbols where the destination's service index
+  names a symbols resource, and an npm package under the dist-tag of its stage, or under a temporary tag it then
+  removes where that dist-tag names a newer version.
 - **`actions/release-check` gives how the tag's `dev-workflows.json` versions the packages** as its `versioning`
   output, which `release-packages` takes as its `versioning` input.
 - **The full-gate workflow** uploads the packages it built and verified as an artifact, under the name the actions
@@ -401,6 +408,52 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   feed's trusted publishing gives the run.
 - **The checks read** with `contents: read` and `actions: read`, and `release-packages` writes the release with
   `contents: write`.
+
+### The release workflow
+
+A project's `.github/workflows/release.yml` is the release workflow template of the Dev-Workflows release it
+follows, rendered from the values its `dev-workflows.json` gives in `release`. It checks a release tag, and publishes
+its packages to every destination the [publishing configuration](docs/publishing-design.md#the-configuration) lists.
+
+```json
+{
+  "release": {
+    "gateWorkflow": "full.yml",
+    "versionCommand": "(Get-Content VERSION -Raw).Trim()",
+    "runner": "ubuntu-24.04",
+    "packagesArtifact": "packages",
+    "name": "Sample",
+    "environment": "release",
+    "nugetUser": "sample-owner"
+  }
+}
+```
+
+| Value | What it is |
+| --- | --- |
+| `gateWorkflow` | The full-gate workflow's file name |
+| `versionCommand` | PowerShell that writes the product version the checked-out commit declares |
+| `runner` | The runner's label, or a list of labels |
+| `packagesArtifact` | The artifact the full-gate run keeps the packages in, left out where the project publishes none |
+| `name` | The project's name on its GitHub releases, given with `packagesArtifact` |
+| `environment` | The GitHub environment the publishing jobs run in, given with `packagesArtifact` |
+| `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, where the project publishes there |
+
+- **The install command writes the file,** with `-Project`, as [Installing them](#installing-them) sets out. It
+  renders only the permissions and credentials the project's destinations use.
+- **The release command, the release check and the fill hold the file to the template,** naming the first line that
+  differs. The file changes through the template alone: a step of the project's own goes in a workflow of its own.
+- **The publishing jobs run in the environment,** whose deployment rules admit only the default branch and release
+  tags. A NuGet server's or another npm registry's credential goes in its secret
+  `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`, one line each: the destination's address, a space and the secret. nuget.org's
+  and npm's trusted publishers name the workflow, and can name the environment too.
+- **The fill puts a released version's packages at a destination a later configuration adds,** run from the default
+  branch with a candidate commit whose `dev-workflows.json` gives `publishing`, as
+  [Filling a destination](docs/publishing-design.md#filling-a-destination) sets out:
+
+  ```shell
+  gh workflow run release.yml -f version=1.2.0 -f configuration-commit=<candidate commit> -f destination=https://npm.example.org/
+  ```
 
 ### Individual package versions
 
@@ -612,6 +665,10 @@ record of the instructions the [install command](#installing-them) wrote.
 - **`packageVersioning` sets how the release tooling versions the project's packages,** as
   [Individual package versions](#individual-package-versions) sets out: `single`, the default, or `individual`. The
   tooling reads it from the commit it checks, rather than from `dev`.
+- **`publishing` lists where the project's packages are published,** as
+  [Publishing](docs/publishing-design.md#the-configuration) sets out, and **`release` gives the values its
+  [release workflow](#the-release-workflow) is rendered with.** The release tooling reads both from the commit it
+  checks.
 
 ### The App
 

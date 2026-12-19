@@ -43,12 +43,22 @@ designs, and what's open. Each step lands on `dev` once its checks pass, and the
    the publication check moved into it; the release workflow template, its `release` values and the parts the
    configuration switches; the install command writing it; and the one comparison, run by the release command before
    it tags, by the release check at the tag and by the fill. The README's release workflow and the changelog's
-   migration are brought to it.
+   migration are brought to it. Done. The release check and the fill read the commit the workflow calls their actions
+   at from the name of the folder GitHub fetched them into, so a workflow that pins a branch or a tag is refused. The
+   release command refuses a commit whose `.claude/dev-workflows.json` records no release, and also holds the
+   packages to a destination for each of their ecosystems before it tags. Dev-Workflows' own release workflow is held
+   to its rendering by the module's cases, so a version opened without rendering it again fails the fast gate rather
+   than the release. The install command warns, and writes no workflow, where the project's `dev-workflows.json`
+   gives no `release`.
 6. **npm's dist-tags:** each version's temporary tag, the removal of every tag the mechanism owns on each run, the npm
-   version check, and the verification after publishing.
+   version check, and the verification after publishing. Done. `publish-packages`' setup installs npm 11.21.0 where the
+   runner's npm can't change a temporary tag through trusted publishing.
 7. **The fill:** the job's first step, which refuses a run off the default branch and verifies the configuration
    commit, the release's set rebuilt from its own files under either package versioning, and the publication to the
-   one destination, which `publish-packages` checks.
+   one destination, which `publish-packages` checks. Done. `actions/fill-check` reads `candidate` from the job's
+   checkout, which fetches every branch, finds the gate run of the workflow the default branch's `release` names, and
+   refuses a destination the configuration commit doesn't list before it downloads anything. It saves the version's
+   GitHub release files, and `publish-packages` rebuilds the whole set from them, as a release does.
 8. **The trial, built locally:** the fixture, the workflows, the hosted registries' start and save scripts, and the
    scenario runner with its storage report, run in WSL against the registries in Docker.
 9. **The trial, created and run:** the repository with its environment and rulesets, its $0 budget, its runners, its

@@ -63,6 +63,8 @@ The release command reads everything below as data, and runs none of the candida
 | Version | The version is higher, by precedence, than every release's before it, the packages carry it, and on the release's first attempt every feed lacks them at it |
 | Baseline | Under [individual package versioning](package-versions-design.md), the baseline the release manifest beside the packages records is the version's baseline still, its release manifest matching the digest recorded |
 | Changelog | The changelog's newest entry at that commit is the version's, dated |
+| Release workflow | The commit's release workflow is the [release workflow template](publishing-design.md#the-release-workflow-is-dev-workflows-template) of the Dev-Workflows release its `.claude/dev-workflows.json` names, rendered from its `dev-workflows.json`; a release from before the template holds the workflow to its own rules |
+| Destinations | The [publishing configuration](publishing-design.md#the-configuration) at that commit lists a destination for each ecosystem of the packages the run holds |
 
 **A release that stopped partway resumes from where it stopped.** A tag the clone holds for the commit is pushed as it
 is. A release whose tag is pushed, with `main` at its commit, is done.
@@ -110,6 +112,7 @@ The release check runs on the tag's push, before anything is published, and hold
 | Version | The tag's version equals the product version's declaration at the tagged commit |
 | Packages | The full-gate run holds the packages it built, or an earlier run of the release attached them to the tag's GitHub release, and the GitHub release holds no file an upload left unfinished |
 | Changelog | The changelog at the tagged commit holds the version's entry, dated |
+| Release workflow | The tagged commit's `.github/workflows/release.yml` is the [release workflow template](publishing-design.md#the-release-workflow-is-dev-workflows-template) of the Dev-Workflows release whose release check runs, rendered from the commit's `dev-workflows.json` |
 | Release manifest | Under [individual package versioning](package-versions-design.md), the release manifest beside the packages names the tagged commit and the tag's version, the packages are exactly those it publishes, each package it carries forward matches the digest its own GitHub release recorded and is held, with that file's content, at every destination the tag's [publishing configuration](publishing-design.md#every-package-at-every-destination) lists for its ecosystem, and the baseline the release manifest records is the release's baseline still, its release manifest matching the digest recorded, until the packages are attached to the tag's GitHub release |
 
 Publication runs only once every check holds, and publishes the packages the full gate built from the tagged commit.
@@ -118,6 +121,8 @@ Publication runs only once every check holds, and publishes the packages the ful
 
 - The project's own release workflow publishes, on the tag's push, through each feed's trusted publishing where the
   feed offers it, so each run holds a credential that expires with it.
+- A release publishes to every destination its [publishing configuration](publishing-design.md) lists, and checks
+  its whole set of packages at each of them once it has published.
 - A release publishes the packages built and [verified](packages.md#verification) by the latest full-gate run that
   passed on its commit, and builds none. The release workflow's first run attaches them to the tag's GitHub release,
   with each package's SHA-256 digest, before it publishes any. It then publishes them as

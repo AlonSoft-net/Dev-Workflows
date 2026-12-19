@@ -1,0 +1,122 @@
+## Dev-Workflows' release workflow template, which the install command renders into a project's
+## .github/workflows/release.yml and the release command, the release check and the fill hold that file to. A line that
+## begins ## isn't rendered. {{value}} is a value of dev-workflows.json's release, or one the rendering works out, and
+## a line #if <part> opens a part the configuration switches on, which #endif closes.
+# Dev-Workflows {{version}}'s release workflow, rendered from dev-workflows.json's release by the install command. The
+# release command and the release check hold this file to the template, so it changes through the template alone.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+#if packages
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version whose packages fill the destination, such as 1.2.0.
+        required: true
+      configuration-commit:
+        description: The full SHA of the candidate commit whose dev-workflows.json lists the destination.
+        required: true
+      destination:
+        description: The address of the destination the fill puts the release's packages at.
+        required: true
+#endif
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  release:
+    name: Release
+    if: github.event_name == 'push'
+    runs-on: {{runner}}
+#if packages
+    environment: {{environment}}
+    concurrency:
+      group: dev-workflows-publish
+      queue: max
+    permissions:
+      contents: write
+      actions: read
+#endif
+#if trusted
+      id-token: write
+#endif
+#if github-packages
+      packages: write
+#endif
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: check
+        uses: {{actions}}/release-check{{ref}}
+        with:
+          gate-workflow: {{gate-workflow}}
+          version-command: {{version-command}}
+#if packages
+          packages-artifact: {{packages-artifact}}
+#endif
+#if servers
+          registry-credentials: ${{ secrets.DEV_WORKFLOWS_REGISTRY_CREDENTIALS }}
+#endif
+#if packages
+      - id: packages
+        uses: {{actions}}/release-packages{{ref}}
+        with:
+          gate-run-id: ${{ steps.check.outputs.gate-run-id }}
+          packages-artifact: {{packages-artifact}}
+          name: {{name}}
+          versioning: ${{ steps.check.outputs.versioning }}
+      - uses: {{actions}}/publish-packages{{ref}}
+        with:
+          directory: ${{ steps.packages.outputs.directory }}
+          versioning: ${{ steps.check.outputs.versioning }}
+          destinations: {{destinations}}
+#endif
+#if servers
+          registry-credentials: ${{ secrets.DEV_WORKFLOWS_REGISTRY_CREDENTIALS }}
+#endif
+#if packages
+
+  fill:
+    name: Fill
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: {{runner}}
+    environment: {{environment}}
+    concurrency:
+      group: dev-workflows-publish
+      queue: max
+    permissions:
+      contents: read
+      actions: read
+#endif
+#if trusted
+      id-token: write
+#endif
+#if github-packages
+      packages: write
+#endif
+#if packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: fill
+        uses: {{actions}}/fill-check{{ref}}
+        with:
+          version: ${{ inputs.version }}
+          configuration-commit: ${{ inputs.configuration-commit }}
+          destination: ${{ inputs.destination }}
+      - uses: {{actions}}/publish-packages{{ref}}
+        with:
+          directory: ${{ steps.fill.outputs.directory }}
+          versioning: ${{ steps.fill.outputs.versioning }}
+          destination: ${{ inputs.destination }}
+          configuration-commit: ${{ steps.fill.outputs.configuration-commit }}
+#endif
+#if servers
+          registry-credentials: ${{ secrets.DEV_WORKFLOWS_REGISTRY_CREDENTIALS }}
+#endif

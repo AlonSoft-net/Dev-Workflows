@@ -2651,6 +2651,255 @@ $cases = [ordered]@{
         }
     }
 
+    'a project''s release values are read for its release workflow, and a value of any other format is refused' = {
+        $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "full.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample''s", "environment": "release", "nugetUser": "sample-owner" } }'
+        $labels = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yaml", "versionCommand": "1", "runner": ["self-hosted", "trial"] } }'
+        $oneLabel = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": ["self-hosted"] } }'
+        $none = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{}'
+        $read = { param($Project) $r = $Project.Release; "$($r.GateWorkflow)|$($r.VersionCommand)|$(@($r.Runner) -join ',')|$($r.PackagesArtifact)|$($r.Name)|$($r.Environment)|$($r.NuGetUser)|$($Project.Publishing.NuGetUser)" }
+
+        if ((& $read $full) -cne 'full.yml|(Get-Content VERSION -Raw).Trim()|ubuntu-24.04|packages|Sample''s|release|sample-owner|sample-owner') { "a full release read as $(& $read $full)" }
+        if ((& $read $labels) -cne 'ci.yaml|1|self-hosted,trial|||||') { "a release without packages read as $(& $read $labels)" }
+        if (@($oneLabel.Release.Runner).Count -ne 1 -or $oneLabel.Release.Runner[0] -cne 'self-hosted') { "a list of one label read as $($oneLabel.Release.Runner | ConvertTo-Json -Compress)" }
+        if ($null -ne $none.Release -or $none.Publishing.NuGetUser -cne '') { "a file without release read as $($none.Release | ConvertTo-Json -Compress)" }
+
+        $name = "sample-org/sample's dev-workflows.json"
+        $base = '"gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04"'
+        $labelFormat = "a runner's label or a list of labels, each of letters, digits, '.', '_' and '-'"
+        $refusals = [ordered]@{
+            'a version command of two lines'      = @('{ "gateWorkflow": "ci.yml", "versionCommand": "a\nb", "runner": "x" }', "$name gives release versionCommand as ""a\nb"", where it takes one line of PowerShell.")
+            'a version command with a carriage return' = @('{ "gateWorkflow": "ci.yml", "versionCommand": "a\rb", "runner": "x" }', "$name gives release versionCommand as ""a\rb"", where it takes one line of PowerShell.")
+            'a name holding an expression'        = @("{ $base, ""packagesArtifact"": ""packages"", ""name"": ""`${{ secrets.TOKEN }}"", ""environment"": ""release"" }", "$name gives release name as ""`${{ secrets.TOKEN }}"", which holds `${{, the start of an expression GitHub Actions evaluates in the workflow.")
+            'a version command that isn''t text'  = @('{ "gateWorkflow": "ci.yml", "versionCommand": 3, "runner": "x" }', "$name gives release versionCommand as 3, where it takes one line of PowerShell.")
+            'a workflow without its extension'    = @('{ "gateWorkflow": "full", "versionCommand": "1", "runner": "x" }', "$name gives release gateWorkflow as ""full"", where it takes a workflow's file name, ending in .yml or .yaml.")
+            'a runner with a space'               = @('{ "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu latest" }', "$name gives release runner as ""ubuntu latest"", where it takes $labelFormat.")
+            'an empty list of runners'            = @('{ "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": [] }', "$name gives release runner as [], where it takes $labelFormat.")
+            'a runner given YAML of its own'      = @('{ "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": ["x]\n  y: [z"] }', "$name gives release runner as [""x]\n  y: [z""], where it takes $labelFormat.")
+            'packages without their environment'  = @("{ $base, ""packagesArtifact"": ""packages"", ""name"": ""Sample"" }", "$name gives release a packagesArtifact and no environment, which a project that publishes packages gives.")
+            'an environment without packages'     = @("{ $base, ""environment"": ""release"" }", "$name gives release environment, which a project gives only with the packagesArtifact it publishes.")
+            'an environment with a space'         = @("{ $base, ""packagesArtifact"": ""packages"", ""name"": ""Sample"", ""environment"": ""re lease"" }", "$name gives release environment as ""re lease"", where it takes an environment's name, of letters, digits, '.', '_' and '-'.")
+            'a value it doesn''t take'            = @("{ $base, ""shell"": ""bash"" }", "$name gives release shell, where it takes gateWorkflow, versionCommand, runner, packagesArtifact, name, environment, nugetUser.")
+            'no runner'                           = @('{ "gateWorkflow": "ci.yml", "versionCommand": "1" }', "$name gives release no runner.")
+        }
+
+        foreach ($case in $refusals.Keys) {
+            $release, $wanted = $refusals[$case]
+
+            try {
+                $null = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text "{ ""release"": $release }"
+                "$case was read"
+            }
+            catch {
+                if ($_.Exception.Message -cne $wanted) { "$case was refused as: $($_.Exception.Message)" }
+            }
+        }
+
+        try {
+            $null = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": [] }'
+            'a release that isn''t an object was read'
+        }
+        catch {
+            if ($_.Exception.Message -cne "$name gives release as something other than an object.") { "a release that isn't an object was refused as: $($_.Exception.Message)" }
+        }
+    }
+
+    'the release workflow template renders each project''s workflow with only the parts its destinations need, and a file that differs is named at its first differing line' = {
+        $template = [System.IO.File]::ReadAllText((Join-Path $root 'templates' 'release.yml'))
+        $sha = 'a' * 40
+        $render = { param([string] $Text, [string] $Repository = 'sample-org/sample') Get-ReleaseWorkflowText -Template $template -Project (ConvertFrom-ProjectFile -Repository $Repository -Text $Text) -Version '1.0.0-rc.3' -Commit $sha }
+        $release = '"gateWorkflow": "full.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample''s", "environment": "release"'
+        $workflows = [ordered]@{
+            'Dev-Workflows itself'   = & $render '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04" } }' 'AlonSoft-net/Dev-Workflows'
+            'the public defaults'    = & $render "{ ""release"": { $release, ""nugetUser"": ""sample-owner"" } }"
+            'GitHub Packages alone'  = & $render ('{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json"], "npm": ["https://npm.pkg.github.com/"] }, "release": { ' + $release.Replace('"runner": "ubuntu-24.04"', '"runner": ["self-hosted", "trial"]') + ' } }')
+            'servers of its own'     = & $render "{ ""publishing"": { ""nuget"": [""https://packages.example.org/v3/index.json""], ""npm"": [""https://packages.example.org/npm/""] }, ""release"": { $release } }"
+            'every kind at once'     = & $render "{ ""publishing"": { ""nuget"": [""https://api.nuget.org/v3/index.json"", ""https://nuget.pkg.github.com/sample-org/index.json""], ""npm"": [""https://packages.example.org/npm/""] }, ""release"": { $release } }"
+        }
+        $count = { param([string] $Text, [string] $Line) @($Text.Split("`n") | Where-Object { $_ -ceq $Line }).Count }
+        $lines = [ordered]@{
+            'workflow_dispatch'  = '  workflow_dispatch:'
+            'fill'               = '  fill:'
+            'environment'        = "    environment: 'release'"
+            'queue'              = '      queue: max'
+            'id-token'           = '      id-token: write'
+            'packages: write'    = '      packages: write'
+            'credentials'        = '          registry-credentials: ${{ secrets.DEV_WORKFLOWS_REGISTRY_CREDENTIALS }}'
+        }
+        $wanted = @{
+            'Dev-Workflows itself'  = '0 0 0 0 0 0 0'
+            'the public defaults'   = '1 1 2 2 2 0 0'
+            'GitHub Packages alone' = '1 1 2 2 0 2 0'
+            'servers of its own'    = '1 1 2 2 0 0 3'
+            'every kind at once'    = '1 1 2 2 2 2 3'
+        }
+
+        foreach ($shape in $workflows.Keys) {
+            $text = $workflows[$shape]
+            $counted = @($lines.Values | ForEach-Object { & $count $text $_ }) -join ' '
+            if ($counted -cne $wanted[$shape]) { "$shape rendered $(@($lines.Keys) -join ', ') $counted times, not $($wanted[$shape])" }
+            $own = @($text.Split("`n") | Where-Object { $_ -cmatch '^#(if|endif)|^##|(?<!\$)\{\{' })
+            if ($own) { "$shape rendered the template's own $($own[0])" }
+        }
+
+        $exact = [ordered]@{
+            'Dev-Workflows'' own actions'  = @($workflows['Dev-Workflows itself'], '        uses: ./actions/release-check')
+            'an action at its commit'      = @($workflows['the public defaults'], "        uses: AlonSoft-net/Dev-Workflows/actions/release-check@$sha # v1.0.0-rc.3")
+            'a quoted command'             = @($workflows['the public defaults'], "          version-command: '(Get-Content VERSION -Raw).Trim()'")
+            'a quote in a value'           = @($workflows['the public defaults'], "          name: 'Sample''s'")
+            'the defaults'' destinations'  = @($workflows['the public defaults'], "          destinations: 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/'")
+            'a list of runner labels'      = @($workflows['GitHub Packages alone'], "    runs-on: ['self-hosted', 'trial']")
+            'every destination in order'   = @($workflows['every kind at once'], "          destinations: 'https://api.nuget.org/v3/index.json https://nuget.pkg.github.com/sample-org/index.json https://packages.example.org/npm/'")
+            'its version in its heading'   = @($workflows['every kind at once'], "# Dev-Workflows v1.0.0-rc.3's release workflow, rendered from dev-workflows.json's release by the install command. The")
+        }
+
+        foreach ($case in $exact.Keys) {
+            $text, $line = $exact[$case]
+            if ((& $count $text $line) -lt 1) { "$case wasn't rendered as $line" }
+        }
+
+        # A file is held to its rendering line by line, whatever its line endings.
+        $rendered = $workflows['every kind at once']
+        $renderedLines = $rendered.TrimEnd("`n").Split("`n")
+        $runner = [array]::IndexOf($renderedLines, "    runs-on: 'ubuntu-24.04'") + 1
+        $fix = 'the install command writes the file from the template'
+        $template = "Dev-Workflows v1.0.0-rc.3's release workflow template"
+        $compared = [ordered]@{
+            'the same file with CRLF'  = @($rendered.Replace("`n", "`r`n"), '')
+            'a line changed'           = @($rendered.Replace("    runs-on: 'ubuntu-24.04'", '    runs-on: ubuntu-latest'), "line $runner of the release workflow reads ``    runs-on: ubuntu-latest``, where $template gives ``    runs-on: 'ubuntu-24.04'``; $fix")
+            'a file cut short'         = @((($renderedLines | Select-Object -First ($renderedLines.Count - 1)) -join "`n"), "the release workflow ends at line $($renderedLines.Count - 1), where $template goes on with ``$($renderedLines[-1])``; $fix")
+            'a step added at its end'  = @("$rendered      - run: echo`n", "the release workflow goes on at line $($renderedLines.Count + 1) with ``      - run: echo``, past the end of $template; $fix")
+        }
+
+        foreach ($case in $compared.Keys) {
+            $text, $wantedProblem = $compared[$case]
+            $problem = "$(Test-ReleaseWorkflow -Text $text -Expected $rendered -Version '1.0.0-rc.3')"
+            if ($problem -cne $wantedProblem) { "$case gave the problem: $problem" }
+        }
+
+        $refusals = [ordered]@{
+            'a project without release'    = @({ & $render '{}' }, "sample-org/sample's dev-workflows.json gives no release, the values its release workflow is rendered with.")
+            'actions called at a tag'      = @({ Get-ReleaseWorkflowText -Template $template -Project (ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text "{ ""release"": { $release } }") -Version '1.0.0-rc.3' -Commit 'v1.0.0-rc.3' }, "A release workflow calls Dev-Workflows' actions at a full commit SHA, where it was given 'v1.0.0-rc.3'.")
+        }
+
+        foreach ($case in $refusals.Keys) {
+            $action, $wantedMessage = $refusals[$case]
+
+            try {
+                $null = & $action
+                "$case was rendered"
+            }
+            catch {
+                if ($_.Exception.Message -cne $wantedMessage) { "$case was refused as: $($_.Exception.Message)" }
+            }
+        }
+
+        # Dev-Workflows' own release workflow is its template's rendering at its version, so a version opened without
+        # rendering it again fails here, before its release.
+        $ownVersion = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+        $ownProject = ConvertFrom-ProjectFile -Repository 'AlonSoft-net/Dev-Workflows' -Text ([System.IO.File]::ReadAllText((Join-Path $root 'dev-workflows.json')))
+        $own = Get-ReleaseWorkflowText -Template ([System.IO.File]::ReadAllText((Join-Path $root 'templates' 'release.yml'))) -Project $ownProject -Version $ownVersion -Commit ''
+        $ownProblem = Test-ReleaseWorkflow -Text ([System.IO.File]::ReadAllText((Join-Path $root '.github' 'workflows' 'release.yml'))) -Expected $own -Version $ownVersion
+        if ($ownProblem) { "Dev-Workflows' own $ownProblem" }
+    }
+
+    'an address names the configuration''s destination in any form either ecosystem reads, and one that isn''t listed or isn''t an address is refused' = {
+        $publishing = (ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "publishing": { "nuget": ["https://packages.example.org/v3/index.json"], "npm": ["https://packages.example.org/npm/"] } }').Publishing
+        $resolved = Resolve-ListedDestination -Address 'https://Packages.Example.org:443/v3/index.json' -Publishing $publishing -Reader 'The fill''s destination'
+        if ("$($resolved.Ecosystem) $($resolved.Address)" -cne 'NuGet https://packages.example.org/v3/index.json') { "another form of the NuGet server resolved as $($resolved.Ecosystem) $($resolved.Address)" }
+        $resolved = Resolve-ListedDestination -Address 'https://packages.example.org/npm/' -Publishing $publishing -Reader 'The fill''s destination'
+        if ("$($resolved.Ecosystem) $($resolved.Address)" -cne 'npm https://packages.example.org/npm/') { "the npm server resolved as $($resolved.Ecosystem) $($resolved.Address)" }
+
+        $refusals = [ordered]@{
+            'an address it doesn''t list' = @('https://other.example.org/npm/', "The fill's destination names https://other.example.org/npm/, which the publishing configuration doesn't list: it lists https://packages.example.org/v3/index.json, https://packages.example.org/npm/.")
+            'no address at all'           = @('packages.example.org', "The fill's destination names packages.example.org, which isn't a destination's address: as NuGet's, packages.example.org isn't an absolute https address; as npm's, packages.example.org isn't an absolute https address.")
+        }
+
+        foreach ($case in $refusals.Keys) {
+            $address, $wanted = $refusals[$case]
+
+            try {
+                $null = Resolve-ListedDestination -Address $address -Publishing $publishing -Reader 'The fill''s destination'
+                "$case was resolved"
+            }
+            catch {
+                if ($_.Exception.Message -cne $wanted) { "$case was refused as: $($_.Exception.Message)" }
+            }
+        }
+    }
+
+    'an npm destination''s dist-tags are read from its listing and asked again until they''re the ones a run leaves, a set is read once where it isn''t expected, and an index without symbols names none' = {
+        # The registry answers each read with the next of TagAnswers, a status or a document, and records the address
+        # and the credential it was asked with. A wait between tries is recorded rather than slept.
+        $global:TagAnswers = [System.Collections.Generic.Queue[object]]::new()
+        $global:TagReads = [System.Collections.Generic.List[string]]::new()
+
+        function global:Invoke-RestMethod {
+            param([string] $Uri, [hashtable] $Headers)
+            $global:TagReads.Add("$Uri $(if ($Headers -and $Headers['Authorization']) { $Headers['Authorization'] } else { 'none' })")
+            $answer = if ($global:TagAnswers.Count -gt 0) { $global:TagAnswers.Dequeue() } else { 404 }
+            if ($answer -is [int]) { throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $answer.", [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer)) }
+            $answer
+        }
+
+        function global:Start-Sleep { param([int] $Seconds) $global:TagReads.Add("wait $Seconds s") }
+
+        try {
+            $server = ConvertTo-PublishingDestination -Ecosystem npm -Address 'https://packages.example.org/npm/'
+            $registry = ConvertTo-PublishingDestination -Ecosystem npm -Address 'https://registry.npmjs.org/'
+            $credential = ConvertFrom-RegistryCredentialInput -Text 'https://packages.example.org/npm/ token-a' -Destination @($server)
+            $listing = { param([System.Collections.Specialized.OrderedDictionary] $Tags) [pscustomobject]@{ versions = [pscustomobject]@{}; 'dist-tags' = [pscustomobject]$Tags } }
+            $read = {
+                param([object] $Destination, [scriptblock] $Until, [object[]] $Answers)
+                $global:TagReads.Clear()
+                foreach ($answer in $Answers) { $global:TagAnswers.Enqueue($answer) }
+                $result = Read-NpmDistTag -Id '@sample/web' -Destination $Destination -Credential $credential -Until $Until 6>$null
+                $global:TagAnswers.Clear()
+                "$(@($result.Tags.Keys | ForEach-Object { "$_ $($result.Tags[$_])" }) -join ', ') | $($result.Accepted) | $($global:TagReads -join '; ')"
+            }
+            $shows = { param($Tags) $Tags['rc'] -ceq '1.2.0-rc.1' }
+            $tags = & $listing ([ordered]@{ latest = '1.1.0'; rc = '1.2.0-rc.1' })
+            $before = & $listing ([ordered]@{ latest = '1.1.0' })
+            $asked = 'https://packages.example.org/npm/@sample%2Fweb Bearer token-a'
+            $waits = @(5, 10, 20, 40, 80, 160, 320 | ForEach-Object { "$asked; wait $_ s" }) -join '; '
+            $expected = [ordered]@{
+                'a package the server holds'     = @((& $read $server $null @($tags)), "latest 1.1.0, rc 1.2.0-rc.1 | True | $asked")
+                'a package it holds no version of' = @((& $read $server $null @(404)), " | False | $asked")
+                'the npm registry, publicly'     = @((& $read $registry $null @($tags)), 'latest 1.1.0, rc 1.2.0-rc.1 | True | https://registry.npmjs.org/@sample%2Fweb none')
+                'tags a run left, once shown'    = @((& $read $server $shows @($before, $tags)), "latest 1.1.0, rc 1.2.0-rc.1 | True | $asked; wait 5 s; $asked")
+                'tags a run left, never shown'   = @((& $read $server $shows @($before, $before, $before, $before, $before, $before, $before, $before)), "latest 1.1.0 | False | $waits; $asked")
+            }
+
+            foreach ($case in $expected.Keys) {
+                $actual, $wanted = $expected[$case]
+                if ($actual -cne $wanted) { "$case gave: $actual" }
+            }
+
+            # A set read once asks for each package one time, where an expected one asks again for the first it lacks.
+            $packages = @([pscustomobject]@{ Ecosystem = 'npm'; Id = '@sample/web'; Version = '1.2.0'; Path = 'unread.tgz' }, [pscustomobject]@{ Ecosystem = 'npm'; Id = '@sample/ui'; Version = '1.2.0'; Path = 'unread.tgz' })
+            $global:TagReads.Clear()
+            $once = @(Compare-DestinationSet -Package $packages -Destination @($server) -Credential $credential -Scratch (Join-Path $scratch 'tags-once') -Once 6>$null)
+            if (($global:TagReads -join '; ') -cne "$asked; https://packages.example.org/npm/@sample%2Fui Bearer token-a" -or ($once.Lacks -join ', ') -cne '@sample/web 1.2.0, @sample/ui 1.2.0') { "a set read once gave $($once.Lacks -join ', ') after $($global:TagReads -join '; ')" }
+
+            # A NuGet server's index without a symbols publish resource names none, and its publish resource stays required.
+            $nuget = ConvertTo-PublishingDestination -Ecosystem NuGet -Address 'https://packages.example.org/v3/index.json'
+            $index = [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = 'https://packages.example.org/api/v2/package'; '@type' = 'PackagePublish/2.0.0' }) }
+            $global:TagAnswers.Enqueue($index)
+            $symbols = Get-NuGetPublishResource -Destination $nuget -Symbols
+            if ($symbols -cne '') { "an index without symbols named the symbols resource '$symbols'" }
+            $global:TagAnswers.Enqueue([pscustomobject]@{ resources = @() })
+            $refused = try { Get-NuGetPublishResource -Destination $nuget; '' } catch { $_.Exception.Message }
+            if ($refused -cne "https://packages.example.org/v3/index.json's service index lists no PackagePublish/2.0.0 resource.") { "an index without a publish resource gave: $refused" }
+        }
+        finally {
+            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep
+            Remove-Variable -Scope Global -Name TagAnswers, TagReads
+        }
+
+        # npm removes a dist-tag through trusted publishing from 11.21.0, or from 12.2.0 on npm 12.
+        $supported = @('10.9.2', '11.20.1', '11.21.0', '12.1.0', '12.2.0', '13.0.0', '11.21.0-pre.1', 'eleven' | ForEach-Object { "$_ $(Test-NpmDistTagSupport -Version $_)" }) -join ', '
+        if ($supported -cne '10.9.2 False, 11.20.1 False, 11.21.0 True, 12.1.0 False, 12.2.0 True, 13.0.0 True, 11.21.0-pre.1 False, eleven False') { "the npm versions read as $supported" }
+    }
+
     'a registry lookup asks again after a failure that may pass on its own, as long as the registry asks, and a missing version only where it''s expected' = {
         # The registry answers each lookup with the next of RegistryAnswers: a status, a status with a Retry-After of
         # seconds or of a date, or one whose answer took a number of seconds, a redirect that took a number of seconds, a
@@ -4016,7 +4265,7 @@ jobs:
         $refusals = [ordered]@{
             'not JSON'                  = @('{ watcher', "isn't JSON")
             'a list'                    = @('[]', "isn't an object")
-            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets, packageVersioning and publishing')
+            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets, packageVersioning, publishing and release')
             'another versioning'        = @('{ "packageVersioning": "derived" }', 'gives packageVersioning as "derived", where it takes single or individual')
             'a versioning in capitals'  = @('{ "packageVersioning": "Individual" }', 'gives packageVersioning as "Individual", where it takes single or individual')
             'a versioning as an object' = @('{ "packageVersioning": { "mode": "individual" } }', 'gives packageVersioning as {"mode":"individual"}, where it takes single or individual')

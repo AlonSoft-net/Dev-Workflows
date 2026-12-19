@@ -11,8 +11,9 @@ by the version rules, it's annotated, and GitHub verifies its signature; main's 
 patch of a long-term line, the line's branch, release/X.Y, holds it and the version follows every release of its line;
 the project's full-gate workflow passed on that commit on a push to candidate, or to the line's branch; the full
 gate's record names that commit and the tag's version; the tag's version is the one the commit declares; the changelog
-holds the version's entry, dated; and the release's packages are held by the full-gate run or attached to the tag's
-GitHub release. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
+holds the version's entry, dated; the release's packages are held by the full-gate run or attached to the tag's GitHub
+release; and the commit's .github/workflows/release.yml is the release workflow template of the Dev-Workflows release
+whose release check runs, rendered from the commit's dev-workflows.json. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
 the packages names the commit and the tag's version, the packages are exactly those it publishes, each package it
 carries forward matches the digest its own GitHub release recorded and is held, with that file's content, at every
 destination the tag's publishing configuration lists for its ecosystem, and the baseline the release manifest records
@@ -46,6 +47,10 @@ and the secret.
 .PARAMETER GitHubToken
 The token GitHub Packages is read with.
 
+.PARAMETER ActionCommit
+The commit the release workflow calls Dev-Workflows' actions at: by default, the name of the folder GitHub fetched them
+into, which is the ref the workflow names.
+
 .EXAMPLE
 ./Test-Release.ps1 -Repository AlonSoft-net/Dev-Workflows -Tag v1.0.0-preview.1 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'
 #>
@@ -59,7 +64,8 @@ param(
     [string] $Changelog = 'CHANGELOG.md',
     [string] $PackagesArtifact = '',
     [string] $RegistryCredentials = '',
-    [string] $GitHubToken = ''
+    [string] $GitHubToken = '',
+    [string] $ActionCommit = (Split-Path -Leaf (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 )
 
 Set-StrictMode -Version Latest
@@ -210,6 +216,7 @@ else {
 
 # How the project versions its packages, and where it publishes them, as the tag's dev-workflows.json sets it.
 $projectFile = Join-Path (Get-Location).Path 'dev-workflows.json'
+$project = $null
 $versioning = 'single'
 $versioningProblem = ''
 $publishing = Get-DefaultPublishing
@@ -225,6 +232,23 @@ if (Test-Path -LiteralPath $projectFile -PathType Leaf) {
         $versioningProblem = $_.Exception.Message
     }
 }
+
+# The release workflow is the template of the Dev-Workflows release whose release check runs, which its checkout holds
+# with its version, rendered from the tag's dev-workflows.json.
+$actionRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$workflowVersion = (Get-Content -LiteralPath (Join-Path $actionRoot 'VERSION') -Raw).Trim()
+$workflowFile = Join-Path (Get-Location).Path '.github' 'workflows' 'release.yml'
+$workflowProblem = if ($versioningProblem) {
+    "dev-workflows.json can't be read: $versioningProblem"
+}
+else {
+    $text = if (Test-Path -LiteralPath $workflowFile -PathType Leaf) { [System.IO.File]::ReadAllText($workflowFile) } else { $null }
+    $template = [System.IO.File]::ReadAllText((Join-Path $actionRoot 'templates' 'release.yml'))
+    Test-ProjectReleaseWorkflow -Project $project -Text $text -Template $template -Version $workflowVersion -Commit $ActionCommit
+}
+
+$workflowDetail = if ($workflowProblem) { $workflowProblem } else { "The release workflow is Dev-Workflows v$workflowVersion's release workflow template, rendered from dev-workflows.json" }
+$results.Add((New-CheckResult -Check 'Release workflow' -Holds (-not $workflowProblem) -Detail $workflowDetail))
 
 # Under individual package versioning, the release manifest beside the packages lists the release's whole set: the
 # packages it publishes at its version, and each it carries forward from the release its version names.

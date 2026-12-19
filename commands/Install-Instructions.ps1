@@ -23,6 +23,12 @@ actions/DevWorkflows.psm1 in a release whose checkout has no modules/Dev-Workflo
 1.0.0-preview.19. The command warns where the project's CLAUDE.md lacks the import or names another release, and leaves
 CLAUDE.md as it is.
 
+With -Project, it also writes the project's .github/workflows/release.yml: the release's release workflow template,
+rendered from the release values of the project's dev-workflows.json, its actions called at the release's tag. It
+writes the file where the release has the template and the project has a dev-workflows.json or a release workflow, and
+warns, writing nothing there, where the project's origin isn't a GitHub repository or its dev-workflows.json gives no
+release. The file's outcome is Added, Updated or Unchanged.
+
 Beside the files it installs, it writes dev-workflows.json, which names the release installed, the checkout it came
 from at the user level, and the digest of each file it installed, and it reports each file's outcome:
 
@@ -202,6 +208,35 @@ else {
     }
 }
 
+# The project's release workflow, rendered from its dev-workflows.json by the release's template before anything is
+# written, or nothing where the release has no template or the project doesn't release through one.
+$workflowText = $null
+$workflowPath = if ($inProject) { Join-Path $projectRoot '.github' 'workflows' 'release.yml' } else { $null }
+$templatePath = Join-Path $source 'templates' 'release.yml'
+$settingsPath = if ($inProject) { Join-Path $projectRoot 'dev-workflows.json' } else { $null }
+
+if ($inProject -and (Test-Path -LiteralPath $templatePath -PathType Leaf) -and ((Test-Path -LiteralPath $workflowPath) -or (Test-Path -LiteralPath $settingsPath))) {
+    $origin = Invoke-GitCommand -Path $projectRoot -Arguments 'remote', 'get-url', 'origin'
+    $repository = if ($origin.Code -eq 0 -and $origin.Text -match 'github\.com[:/](?<repository>[\w.-]+/[\w.-]+?)(\.git)?$') { $Matches['repository'] } else { '' }
+    $settings = if ($repository -and (Test-Path -LiteralPath $settingsPath)) { ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($settingsPath)) -Repository $repository } else { $null }
+
+    if (-not $repository) {
+        Write-Warning "$projectRoot's origin names no GitHub repository, which its release workflow is rendered for, so .github/workflows/release.yml isn't written."
+    }
+    elseif (-not $settings -or -not $settings.Release) {
+        Write-Warning "$projectRoot's dev-workflows.json gives no release, the values its release workflow is rendered with, so .github/workflows/release.yml isn't written. Add them, and install again."
+    }
+    else {
+        $tagged = Invoke-GitCommand -Path $source -Arguments 'rev-parse', '--verify', '--quiet', "refs/tags/$tag^{commit}"
+
+        if ($repository -cne 'AlonSoft-net/Dev-Workflows' -and $tagged.Code -ne 0) {
+            throw "$source holds no tag $tag, the commit the release workflow calls Dev-Workflows' actions at."
+        }
+
+        $workflowText = Get-ReleaseWorkflowText -Template ([System.IO.File]::ReadAllText($templatePath)) -Project $settings -Version $version -Commit $(if ($tagged.Code -eq 0) { $tagged.Text } else { '' })
+    }
+}
+
 $installed = @{ release = $null; files = @{} }
 
 if (Test-Path -LiteralPath $markerPath) {
@@ -332,6 +367,22 @@ if ($PSCmdlet.ShouldProcess($markerPath, "Record $version's instructions as inst
     $marker = if ($inProject) { [ordered]@{ release = $version; files = $record } } else { [ordered]@{ release = $version; checkout = $checkout.Replace('\', '/'); files = $record } }
     # Written with LF alone, as it's stored, since ConvertTo-Json joins its lines with the platform's newline.
     [System.IO.File]::WriteAllText($markerPath, (($marker | ConvertTo-Json) -replace '\r\n', "`n") + "`n")
+}
+
+if ($null -ne $workflowText) {
+    $current = if (Test-Path -LiteralPath $workflowPath) { [System.IO.File]::ReadAllText($workflowPath) } else { $null }
+
+    if ($current -ceq $workflowText) {
+        New-Outcome -File '.github/workflows/release.yml' -Action 'Unchanged'
+    }
+    else {
+        if ($PSCmdlet.ShouldProcess($workflowPath, "Write the release workflow $version's template renders from dev-workflows.json")) {
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $workflowPath)
+            [System.IO.File]::WriteAllText($workflowPath, $workflowText)
+        }
+
+        New-Outcome -File '.github/workflows/release.yml' -Action $(if ($null -eq $current) { 'Added' } else { 'Updated' })
+    }
 }
 
 if ($inProject) {

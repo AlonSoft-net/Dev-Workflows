@@ -85,6 +85,36 @@ function Disable-TestHook {
     [pscustomobject]@{ Ran = $names; Works = $works }
 }
 
+# The machine's Dev-Workflows home of the release command's cases, which holds each release's checkout as a folder
+# named for its tag.
+$testHome = Join-Path $scratch 'home'
+
+# Makes the checkout of a Dev-Workflows release in the cases' home, where it isn't there yet: a repository whose tag
+# names the release, holding this checkout's release workflow template and version with -Template, as a release from
+# the template on holds them, and neither without, as a release from before it. Returns the tag's commit.
+function New-TestReleaseCheckout {
+    param([Parameter(Mandatory)] [string] $Version, [switch] $Template)
+
+    $checkout = Join-Path $testHome "v$Version"
+
+    if (-not (Test-Path -LiteralPath $checkout)) {
+        $null = New-Item -ItemType Directory -Force -Path $checkout
+        $null = Invoke-TestGit -Path $checkout -Arguments 'init', '--quiet'
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'VERSION'), "$Version`n")
+
+        if ($Template) {
+            $null = New-Item -ItemType Directory -Path (Join-Path $checkout 'templates')
+            Copy-Item -LiteralPath (Join-Path $root 'templates' 'release.yml') -Destination (Join-Path $checkout 'templates')
+        }
+
+        $null = Invoke-TestGit -Path $checkout -Arguments 'add', '--all'
+        $null = Invoke-TestGit -Path $checkout -Arguments 'commit', '--quiet', '-m', "chore: release $Version"
+        $null = Invoke-TestGit -Path $checkout -Arguments 'tag', '-a', "v$Version", '-m', "Dev-Workflows $Version"
+    }
+
+    Invoke-TestGit -Path $checkout -Arguments 'rev-parse', "refs/tags/v$Version^{commit}"
+}
+
 # Makes a commit of one new file in a repository, and returns its id.
 function New-TestCommit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Name)
@@ -760,6 +790,52 @@ function global:Invoke-RestMethod {
         if ($after['files'].Contains('skills/retired/SKILL.md') -or $after['files'].Contains('skills/retired-changed/SKILL.md')) { 'a retired skill stayed recorded as installed' }
     }
 
+    'a project install writes the release workflow its release''s template renders from dev-workflows.json, and warns where it can''t' = {
+        $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+        $releaseCommit = New-TestReleaseCheckout -Version $version -Template
+        $checkout = Join-Path $testHome "v$version"
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'instructions')
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'instructions' 'project.md'), "# Project rules`n")
+        $project = Join-Path $scratch 'instructions-project-workflow'
+        $null = New-Item -ItemType Directory -Path $project
+        $null = Invoke-TestGit -Path $project -Arguments 'init', '--quiet'
+        $settings = '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04" } }'
+        [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), $settings)
+        $workflow = Join-Path $project '.github' 'workflows' 'release.yml'
+        $install = {
+            $output = @(& $installer -Project $project -Release "v$version" -DevWorkflowsHome $testHome 3>&1 6>$null)
+            $outcome = @($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] -and $_.File -ceq '.github/workflows/release.yml' } | ForEach-Object Action)
+            $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -and $_.Message -like '*release.yml*' } | ForEach-Object Message)
+            "$(if ($outcome) { $outcome -join ', ' } else { 'no outcome' })$(if ($warnings) { "; warned: $($warnings -join ' | ')" })"
+        }
+        $expected = [ordered]@{}
+
+        # A project whose origin isn't a GitHub repository is named, and its workflow isn't written.
+        $expected['no GitHub origin'] = @((& $install), "no outcome; warned: $project's origin names no GitHub repository, which its release workflow is rendered for, so .github/workflows/release.yml isn't written.")
+        $null = Invoke-TestGit -Path $project -Arguments 'remote', 'add', 'origin', 'https://github.com/sample-org/sample.git'
+
+        # The release's template renders the workflow from the release values, its actions called at the release's tag,
+        # and installs again unchanged; a changed workflow is written over.
+        $rendered = Get-ReleaseWorkflowText -Template ([System.IO.File]::ReadAllText((Join-Path $checkout 'templates' 'release.yml'))) -Project (ConvertFrom-ProjectFile -Text $settings -Repository sample-org/sample) -Version $version -Commit $releaseCommit
+        $expected['a first install'] = @((& $install), 'Added')
+        $expected['the workflow written'] = @(([System.IO.File]::ReadAllText($workflow) -ceq $rendered), $true)
+        $expected['the workflow calls the actions at the release''s tag'] = @(([System.IO.File]::ReadAllText($workflow).Contains("/release-check@$releaseCommit # v$version")), $true)
+        $expected['an install again'] = @((& $install), 'Unchanged')
+        [System.IO.File]::WriteAllText($workflow, $rendered.Replace('name: Release', 'name: Changed'))
+        $expected['a changed workflow'] = @((& $install), 'Updated')
+        $expected['the workflow written over'] = @(([System.IO.File]::ReadAllText($workflow) -ceq $rendered), $true)
+
+        # A dev-workflows.json without release values is named, and the workflow stays as it is.
+        [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), '{}')
+        $expected['no release values'] = @((& $install), "no outcome; warned: $project's dev-workflows.json gives no release, the values its release workflow is rendered with, so .github/workflows/release.yml isn't written. Add them, and install again.")
+        $expected['the workflow left'] = @(([System.IO.File]::ReadAllText($workflow) -ceq $rendered), $true)
+
+        foreach ($name in $expected.Keys) {
+            $actual, $wanted = $expected[$name]
+            if ($actual -cne $wanted) { "$name gave: $actual" }
+        }
+    }
+
     'an install refuses a release older than the one installed, unless -Force' = {
         $target = Join-Path $scratch 'instructions-newer'
         $null = New-Item -ItemType Directory -Path $target
@@ -811,7 +887,10 @@ function global:Invoke-RestMethod {
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows')
         [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n")
         [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.4.1```n`n*December 5, 2026*`n`n- A fix.`n")
-        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.claude')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.claude' 'dev-workflows.json'), "{ `"release`": `"1.0.0-rc.2`" }`n")
+        $null = New-TestReleaseCheckout -Version 1.0.0-rc.2
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md', '.claude/dev-workflows.json'
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'backport'
         $tip = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
         $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'release/1.4'
@@ -837,7 +916,7 @@ function global:gh {
         $command = Join-Path $root 'commands' 'New-Release.ps1'
         $saved = @{ LINE_TAGS = $env:LINE_TAGS; LINE_TIP = $env:LINE_TIP }
         $env:LINE_TIP = $tip
-        $release = { param($Tags) $env:LINE_TAGS = $Tags; (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version 1.4.1 -Commit $tip -Path '$clone' -WhatIf; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        $release = { param($Tags) $env:LINE_TAGS = $Tags; (& $pwsh -NoProfile -NonInteractive -Command "$gh`n& '$command' -Repository sample-org/sample -Version 1.4.1 -Commit $tip -Path '$clone' -DevWorkflowsHome '$testHome' -WhatIf; exit `$LASTEXITCODE" 2>&1) -join "`n" }
 
         try {
             $described = & $release '1.4.0,1.5.0'
@@ -880,7 +959,10 @@ function global:gh {
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows')
         [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          packages-artifact: packages`n")
         [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0```n`n*December 5, 2026*`n`n- A change.`n")
-        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.claude')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.claude' 'dev-workflows.json'), "{ `"release`": `"1.0.0-rc.2`" }`n")
+        $null = New-TestReleaseCheckout -Version 1.0.0-rc.2
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md', '.claude/dev-workflows.json'
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.0.0'
         $tested = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
         $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:candidate'
@@ -937,7 +1019,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
         $env:RELEASE_PACKAGE = "$package;$symbols"
         $env:RELEASE_FEED = '0.9.0'
         # A refusal is written as its message alone, which the console would wrap to its width and color.
-        $release = { (& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version 1.0.0 -Commit $tested -Path '$clone' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1) -join "`n" }
+        $release = { (& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version 1.0.0 -Commit $tested -Path '$clone' -DevWorkflowsHome '$testHome' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1) -join "`n" }
 
         try {
             $env:RELEASE_RECORD = & $record $digest
@@ -992,6 +1074,110 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
         }
     }
 
+    'a release holds its release workflow to the template of the release the commit follows, and its packages to a destination of their ecosystem' = {
+        # A remote whose address names github.com, main at the project's first commit, and the checkouts of this
+        # release, which holds the template, and of 1.0.0-rc.2, from before it.
+        $directory = Join-Path $scratch 'template-release' 'github.com' 'sample-org'
+        $remote = (Join-Path $directory 'sample.git').Replace('\', '/')
+        $clone = Join-Path $scratch 'template-release' 'clone'
+        $null = New-Item -ItemType Directory -Force -Path $remote, $clone
+        $null = Invoke-TestGit -Path $remote -Arguments 'init', '--quiet', '--bare', '--initial-branch=main'
+        $null = Invoke-TestGit -Path $clone -Arguments 'init', '--quiet', '--initial-branch=dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'add', 'origin', $remote
+        $null = New-TestCommit -Path $clone -Name 'first'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:main'
+        $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+        $releaseCommit = New-TestReleaseCheckout -Version $version -Template
+        $null = New-TestReleaseCheckout -Version 1.0.0-rc.2
+        $template = [System.IO.File]::ReadAllText((Join-Path $root 'templates' 'release.yml'))
+        $values = '"release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample", "environment": "release", "nugetUser": "sample-owner" }'
+        [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.0.0```n`n*December 5, 2026*`n`n- A change.`n")
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.github' 'workflows'), (Join-Path $clone '.claude')
+
+        # The package the full gate built at 1.0.0, a NuGet package of one manifest.
+        $built = Join-Path $scratch 'template-release' 'built'
+        $null = New-Item -ItemType Directory -Force -Path $built
+        $package = Join-Path $built 'Sample.1.0.0.nupkg'
+        $archive = [System.IO.Compression.ZipFile]::Open($package, [System.IO.Compression.ZipArchiveMode]::Create)
+
+        try {
+            $writer = [System.IO.StreamWriter]::new($archive.CreateEntry('Sample.nuspec').Open())
+            $writer.Write('<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>Sample</id><version>1.0.0</version></metadata></package>')
+            $writer.Dispose()
+        }
+        finally {
+            $archive.Dispose()
+        }
+
+        # GitHub and the feeds: the release 0.9.0, and the full gate passed on a push of candidate at RELEASE_TESTED,
+        # keeping the package and its record.
+        $gh = @'
+function global:gh {
+    $global:LASTEXITCODE = 0
+    $path = "$($args[1])"
+    if ($path -like '*/git/matching-refs/tags') { 'refs/tags/v0.9.0'; return }
+    if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:RELEASE_TESTED*") { '{"workflow_runs":[{"id":21,"head_sha":"' + $env:RELEASE_TESTED + '","status":"completed","conclusion":"success"}]}'; return }
+    if ($path -like '*/actions/runs/21/artifacts?name=*') { '{"artifacts":[{"name":"' + ($path -replace '^.*name=([^&]+).*$', '$1') + '","expired":false}]}'; return }
+    if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+        $directory = $args[$args.IndexOf('--dir') + 1]
+        $null = New-Item -ItemType Directory -Force -Path $directory -WhatIf:$false
+        if ($args[$args.IndexOf('--name') + 1] -ceq 'packages') { Copy-Item -LiteralPath $env:RELEASE_PACKAGE -Destination $directory -WhatIf:$false }
+        else { [System.IO.File]::WriteAllText((Join-Path $directory 'gate-record.json'), '{ "commit": "' + $env:RELEASE_TESTED + '", "version": "1.0.0", "packages": [{ "name": "Sample.1.0.0.nupkg", "sha256": "' + $env:RELEASE_DIGEST + '" }] }') }
+        return
+    }
+    '{"workflow_runs":[]}'
+}
+function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('0.9.0') } }
+'@
+        $command = Join-Path $root 'commands' 'New-Release.ps1'
+        $saved = @{ RELEASE_TESTED = $env:RELEASE_TESTED; RELEASE_PACKAGE = $env:RELEASE_PACKAGE; RELEASE_DIGEST = $env:RELEASE_DIGEST }
+        $env:RELEASE_PACKAGE = $package
+        $env:RELEASE_DIGEST = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
+
+        # The candidate commit of a dev-workflows.json, the release its .claude/dev-workflows.json names, where it names
+        # one, and its release workflow, the one the template renders unless given, and the release command's lines for
+        # the release workflow and the destinations.
+        $release = {
+            param([string] $Project, [string] $Followed, [string] $Workflow = '')
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), $Project)
+            $record = Join-Path $clone '.claude' 'dev-workflows.json'
+            if ($Followed) { [System.IO.File]::WriteAllText($record, "{ `"release`": `"$Followed`" }`n") } elseif (Test-Path -LiteralPath $record) { Remove-Item -LiteralPath $record }
+            if (-not $Workflow) { $Workflow = Get-ReleaseWorkflowText -Template $template -Project (ConvertFrom-ProjectFile -Text $Project -Repository sample-org/sample) -Version $version -Commit $releaseCommit }
+            [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), $Workflow)
+            $null = Invoke-TestGit -Path $clone -Arguments 'add', '--all'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '--allow-empty', '-m', 'chore: release 1.0.0'
+            $env:RELEASE_TESTED = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', '--force', 'origin', 'dev', 'dev:candidate'
+            $output = @(& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version 1.0.0 -Commit $env:RELEASE_TESTED -Path '$clone' -DevWorkflowsHome '$testHome' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $lines = @($output | ForEach-Object { if ($_ -match '^\s+(holds|FAILS)\s+(Release workflow|Destinations)\s+(.*)$') { "$($Matches[2]) $($Matches[1]) $($Matches[3].Trim())" } })
+            if ($lines.Count -gt 0) { $lines -join ' | ' } else { "no line for the release workflow in: $($output -join ' / ')" }
+        }
+        $rendered = Get-ReleaseWorkflowText -Template $template -Project (ConvertFrom-ProjectFile -Text "{ $values }" -Repository sample-org/sample) -Version $version -Commit $releaseCommit
+        $line = @($rendered.Split("`n")).IndexOf('      - id: check') + 1
+        $destinations = "Destinations holds The publishing configuration lists a destination for each package's ecosystem"
+        $expected = [ordered]@{}
+
+        try {
+            $expected['the rendered workflow'] = @((& $release "{ $values }" $version), "Release workflow holds release.yml is Dev-Workflows v$version's release workflow template, rendered from dev-workflows.json | $destinations")
+            $expected['a workflow with a step of its own'] = @((& $release "{ $values }" $version $rendered.Replace('      - id: check', "      - run: echo`n      - id: check")), "Release workflow FAILS line $line of the release workflow reads ``      - run: echo``, where Dev-Workflows v$version's release workflow template gives ``      - id: check``; the install command writes the file from the template | $destinations")
+            $handWritten = "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          packages-artifact: packages`n"
+            $expected['a release from before the template'] = @((& $release '{}' '1.0.0-rc.2' $handWritten), "Release workflow holds The commit follows Dev-Workflows v1.0.0-rc.2, from before the release workflow template, whose own rules hold the release workflow | $destinations")
+            $expected['a release the home holds no checkout of'] = @((& $release "{ $values }" '1.0.0-rc.9'), "Release workflow FAILS Dev-Workflows v1.0.0-rc.9, which the commit follows, has no checkout of its tag at $(Join-Path $testHome 'v1.0.0-rc.9'), where its release workflow template is read | $destinations")
+            $expected['no release the commit follows'] = @((& $release "{ $values }" ''), "Release workflow FAILS the commit's .claude/dev-workflows.json records no Dev-Workflows release, whose release workflow template the release workflow is held to | $destinations")
+            $expected['packages of an ecosystem the configuration lists no destination for'] = @((& $release "{ `"publishing`": { `"npm`": [`"https://registry.npmjs.org/`"] }, $values }" $version), "Release workflow holds release.yml is Dev-Workflows v$version's release workflow template, rendered from dev-workflows.json | Destinations FAILS the publishing configuration lists no NuGet destination, and the release holds Sample 1.0.0")
+
+            foreach ($name in $expected.Keys) {
+                $actual, $wanted = $expected[$name]
+                if ($actual -cne $wanted) { "$name, the release read: $actual" }
+            }
+        }
+        finally {
+            foreach ($name in $saved.Keys) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name])
+            }
+        }
+    }
+
     'a release that versions its packages individually is held to the baseline its release manifest records' = {
         # A remote whose address names github.com: main at the project's first commit, and candidate at the release's
         # commit, whose dev-workflows.json versions the packages individually.
@@ -1008,7 +1194,10 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @($env:RELEASE
         [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'release.yml'), "jobs:`n  release:`n    steps:`n      - uses: ./actions/release-check`n        with:`n          gate-workflow: ci.yml`n          packages-artifact: packages`n")
         [System.IO.File]::WriteAllText((Join-Path $clone 'CHANGELOG.md'), "# Changelog`n`n## ``1.1.0```n`n*December 18, 2026*`n`n- A change.`n")
         [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`" }`n")
-        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md', 'dev-workflows.json'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $clone '.claude')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.claude' 'dev-workflows.json'), "{ `"release`": `"1.0.0-rc.2`" }`n")
+        $null = New-TestReleaseCheckout -Version 1.0.0-rc.2
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/release.yml', 'CHANGELOG.md', 'dev-workflows.json', '.claude/dev-workflows.json'
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'chore: release 1.1.0'
         $tested = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
         $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:candidate', 'dev'
@@ -1096,7 +1285,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('1.0.0') } }
             param([string] $Packages, [string] $Version = '1.1.0')
             $env:RELEASE_PACKAGES = $Packages
             $env:RELEASE_RECORD = New-GateRecord -Commit $tested -Version $Version -PackagesDirectory $Packages | ConvertTo-Json -Depth 5
-            $output = @(& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version $Version -Commit $tested -Path '$clone' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $output = @(& $pwsh -NoProfile -NonInteractive -Command "$gh`ntry { & '$command' -Repository sample-org/sample -Version $Version -Commit $tested -Path '$clone' -DevWorkflowsHome '$testHome' -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
             $code = $LASTEXITCODE
             $line = @($output | Where-Object { $_ -match '^\s+(holds|FAILS)\s+Baseline ' } | ForEach-Object { $_.Trim() -replace '^(holds|FAILS)\s+Baseline\s+', '$1 Baseline ' })
             [pscustomobject]@{

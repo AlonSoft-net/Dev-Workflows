@@ -145,7 +145,8 @@ holds the file to the template, so:
 | `environment` | The GitHub environment the publishing jobs run in | An environment's name, required with `packagesArtifact` |
 | `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, which `publish-packages` reads | Letters, digits, `.`, `_` and `-` |
 
-Each value is rendered as a single-quoted YAML scalar, so no value adds YAML of its own.
+Each value is rendered as a single-quoted YAML scalar, so no value adds YAML of its own. A value holding `${{` is
+refused, since GitHub Actions evaluates an expression even inside a quoted scalar.
 
 ### What the configuration switches
 
@@ -232,8 +233,8 @@ inputs:
 | Input | What it is | What's checked |
 | --- | --- | --- |
 | `version` | The released version that supplies the packages | Its tag and GitHub release exist, and no upload is left unfinished |
-| `configuration-commit` | The full SHA of the candidate commit that supplies the configuration | It's on `candidate`, and its full gate passed, found the way the release check finds a tag's |
-| `destination` | The address to fill | The commit's configuration lists it, for its ecosystem |
+| `configuration-commit` | The full SHA of the candidate commit that supplies the configuration | It's on `candidate`, its `dev-workflows.json` gives `publishing`, and its full gate passed, found the way the release check finds a tag's |
+| `destination` | The address to fill | The commit's configuration lists it, for its ecosystem, and the release holds a package of that ecosystem |
 
 **It runs only from the default branch.** GitHub lets a dispatched workflow run on any branch or tag that holds it.
 Two things keep the fill on the default branch, and one limit remains:
@@ -288,7 +289,9 @@ A missing or invalid configuration never publishes to a public registry. Three l
    rendered into the workflow from the configuration, and refuses unless the configuration lists exactly those. A
    project that loses its `publishing`, or its `dev-workflows.json`, reads the public defaults, which the workflow's
    destinations don't match, and the release check's comparison with the template names the difference first. A
-   project that uses the defaults on purpose renders them, and publishes as before.
+   project that uses the defaults on purpose renders them, and publishes as before. Nothing rendered stands behind the
+   fill's destination, so the fill publishes only by a `dev-workflows.json` that gives `publishing`, and refuses a
+   configuration commit that would read as the defaults.
 3. A project that publishes nowhere public holds no credential for a public registry, and no trusted publisher names
    it.
 

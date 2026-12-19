@@ -30,6 +30,37 @@ is cut, and reads *Unreleased* until then.
     what a consumer's restore resolved against them, and `New-CandidateFeed` fills a candidate's feed for its
     pre-test.
   - A project that leaves the setting out, or sets it to `single`, releases as before.
+- A project publishes its packages to the destinations its `dev-workflows.json` lists in `publishing`, as
+  [Publishing](docs/publishing-design.md) sets out: NuGet servers, GitHub Packages and npm registries of its own, or
+  nuget.org and the npm registry where it lists none, as before.
+  - The project's `.github/workflows/release.yml` is Dev-Workflows' release workflow template, rendered from the values
+    `dev-workflows.json` gives in `release`, as [The release workflow](README.md#the-release-workflow) sets out. The
+    install command writes it. The release command, `actions/release-check` and the fill hold it to the template of the
+    release the project follows, naming the first line that differs.
+  - `actions/publish-packages` publishes to every destination the configuration lists in one run. It refuses unless
+    the configuration lists exactly the destinations the workflow names, so a configuration that's lost or broken
+    never publishes to a public registry. It checks every destination and credential before it publishes anything, and
+    the release's whole set, its carried-forward packages included, at every destination after.
+  - It pushes a NuGet package's symbols where the destination's service index names a symbols resource. An npm version
+    whose stage's dist-tag names a newer version publishes under a temporary tag of its own, which the run removes, so
+    a patch of an older line leaves `latest` where it is.
+  - The release workflow's fill job puts a released version's packages at a destination a later configuration adds,
+    started by a `workflow_dispatch` on the default branch, through the new `actions/fill-check`. It publishes only by
+    a configuration commit whose `dev-workflows.json` gives `publishing`.
+  - The release command holds the packages to a destination for each of their ecosystems, before it tags.
+  - `actions/publish-packages` takes `destinations`, or `destination` in the fill, and `versioning`, in place of
+    `nuget-source`, `npm-registry`, `nuget-api-key` and `nuget-symbols`. The template gives them.
+  - To take this release, a project:
+    1. gives its release workflow's values in `dev-workflows.json`'s `release`, and runs the install command, which
+       writes `release.yml`. A step its release workflow ran beyond checking and publishing moves to a workflow of its
+       own;
+    2. where it publishes packages, runs its release workflow in the GitHub environment `release.environment` names,
+       whose deployment rules admit only the default branch and release tags, and keeps a registry's credentials in
+       that environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`. A trusted-publishing policy that names an
+       environment keeps that name;
+    3. where it publishes to nuget.org, names the account whose trusted-publishing policy names the workflow as
+       `release.nugetUser`;
+    4. where it keeps an older line on the npm registry, sets its trusted publisher to allow `npm dist-tag`.
 - A heavy run nested in another in the same PowerShell runs in the other's run slot, as
   [The tooling](README.md#the-tooling) states. A script that takes its own slot, run through `Invoke-HeavyRun`, then
   holds one slot rather than two. This takes effect once the PowerShell that starts the outer run imports this

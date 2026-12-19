@@ -140,7 +140,8 @@ function Get-DefaultPublishing {
 
     .DESCRIPTION
     Returns the publishing configuration a project without publishing in its dev-workflows.json has, with Configured
-    false, NuGet holding nuget.org and Npm holding the npm registry, each as ConvertTo-PublishingDestination gives it.
+    false, NuGet holding nuget.org and Npm holding the npm registry, each as ConvertTo-PublishingDestination gives it,
+    and no NuGetUser, the nuget.org account dev-workflows.json's release names.
 
     .EXAMPLE
     (Get-DefaultPublishing).NuGet.Address
@@ -152,6 +153,7 @@ function Get-DefaultPublishing {
         Configured = $false
         NuGet      = @(ConvertTo-PublishingDestination -Ecosystem NuGet -Address 'https://api.nuget.org/v3/index.json')
         Npm        = @(ConvertTo-PublishingDestination -Ecosystem npm -Address 'https://registry.npmjs.org/')
+        NuGetUser  = ''
     }
 }
 
@@ -390,5 +392,37 @@ function Get-NpmCredentialLine {
     }
 }
 
-Export-ModuleMember -Function ConvertTo-PublishingDestination, Get-DefaultPublishing, ConvertFrom-RegistryCredentialInput,
+# The destination of the publishing configuration an address names, in any form ConvertTo-PublishingDestination reads
+# as a destination of either ecosystem. Throws where the address is neither ecosystem's, naming why, or where the
+# configuration doesn't list it, naming what it lists. Reader names what gave the address.
+function Resolve-ListedDestination {
+    param([Parameter(Mandatory)] [string] $Address, [Parameter(Mandatory)] [object] $Publishing, [Parameter(Mandatory)] [string] $Reader)
+
+    $reasons = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($ecosystem in 'NuGet', 'npm') {
+        try {
+            $canonical = (ConvertTo-PublishingDestination -Ecosystem $ecosystem -Address $Address).Address
+        }
+        catch {
+            $reasons.Add("as $ecosystem's, $($_.Exception.Message.TrimEnd('.'))")
+            continue
+        }
+
+        $listed = @($Publishing.$ecosystem | Where-Object { $_.Address -ceq $canonical })
+
+        if ($listed.Count -gt 0) {
+            return $listed[0]
+        }
+    }
+
+    if ($reasons.Count -eq 2) {
+        throw "$Reader names $Address, which isn't a destination's address: $($reasons -join '; ')."
+    }
+
+    $all = @(@($Publishing.NuGet) + @($Publishing.Npm) | ForEach-Object Address)
+    throw "$Reader names $Address, which the publishing configuration doesn't list: $(if ($all.Count -gt 0) { "it lists $($all -join ', ')" } else { 'it lists none' })."
+}
+
+Export-ModuleMember -Function ConvertTo-PublishingDestination, Resolve-ListedDestination, Get-DefaultPublishing, ConvertFrom-RegistryCredentialInput,
     Resolve-RegistryCredential, New-CredentialFile, Get-NpmCredentialLine

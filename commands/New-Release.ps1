@@ -25,6 +25,12 @@ every rule:
   manifest beside the packages records is the version's baseline still, its release manifest matching the digest
   recorded. An alpha's release is its tag alone, which has no release manifest.
 - Changelog: the changelog's newest entry at the commit names the version, dated.
+- Release workflow: the release workflow at the commit is the release workflow template of the Dev-Workflows release
+  the commit's .claude/dev-workflows.json names, read from that release's checkout in DevWorkflowsHome and rendered
+  from the commit's dev-workflows.json; Dev-Workflows' own is its commit's template. A release from before the template
+  holds the workflow to its own rules.
+- Destinations: where the full-gate run holds packages, the commit's publishing configuration lists a destination for
+  each of their ecosystems.
 
 The project's release workflow at the commit names the full-gate workflow, the changelog and the packages' artifact,
 which the command reads as text.
@@ -60,6 +66,9 @@ The file name of the project's release workflow, which calls the release check.
 .PARAMETER Deploy
 For an application, its deployment command, {tag} standing for the release's tag, named once the release has landed.
 
+.PARAMETER DevWorkflowsHome
+The machine's Dev-Workflows home, which holds each release's checkout as a folder named for its tag.
+
 .EXAMPLE
 pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.3/commands/New-Release.ps1 -Repository <owner>/<repository> -Version 1.0.0-preview.1 -Commit <the tested commit> -Path <clone>
 
@@ -74,7 +83,8 @@ param(
     [Parameter(Mandatory)] [ValidatePattern('^[0-9a-f]{40}$')] [string] $Commit,
     [string] $Path = (Get-Location).Path,
     [string] $ReleaseWorkflow = 'release.yml',
-    [string] $Deploy
+    [string] $Deploy,
+    [string] $DevWorkflowsHome = (Join-Path $HOME '.dev-workflows')
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -311,17 +321,21 @@ try {
     # records. That has to be the version's baseline still, as the release check holds it too.
     $versioning = 'single'
     $baselineProblem = ''
+    $project = $null
+    $projectProblem = ''
 
     try {
         $projectPath = Save-CandidateFile -RelativePath 'dev-workflows.json'
 
         if ($projectPath) {
-            $versioning = (ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectPath)) -Repository $Repository).PackageVersioning
+            $project = ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectPath)) -Repository $Repository
+            $versioning = $project.PackageVersioning
         }
     }
     catch {
         $versioning = 'individual'
-        $baselineProblem = "how the project versions its packages can't be read: $($_.Exception.Message)"
+        $projectProblem = $_.Exception.Message
+        $baselineProblem = "how the project versions its packages can't be read: $projectProblem"
     }
 
     if ($versioning -ceq 'individual') {
@@ -379,6 +393,67 @@ try {
     }
 
     $results.Add((New-CheckResult -Check 'Changelog' -Holds $isNewest -Detail $changelogDetail))
+
+    # The release workflow is the template of the release the commit follows, from that release's checkout, or of the
+    # commit itself for Dev-Workflows, read as text and rendered from the commit's dev-workflows.json.
+    $workflowProblem = ''
+    $workflowDetail = try {
+        if ($projectProblem) {
+            throw "dev-workflows.json can't be read: $projectProblem"
+        }
+
+        if ($Repository -ceq 'AlonSoft-net/Dev-Workflows') {
+            $followed = (Get-Content -LiteralPath (Save-CandidateFile -RelativePath 'VERSION') -Raw).Trim()
+            $templatePath = Save-CandidateFile -RelativePath 'templates/release.yml'
+            $templateCommit = ''
+        }
+        else {
+            $recordPath = Save-CandidateFile -RelativePath '.claude/dev-workflows.json'
+            $record = if ($recordPath) { try { Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json } catch { $null } }
+            $followed = if ($null -ne $record -and $record.PSObject.Properties['release']) { "$($record.release)" } else { '' }
+
+            if (-not (Test-VersionRule -Version $followed)) {
+                throw "the commit's .claude/dev-workflows.json records no Dev-Workflows release, whose release workflow template the release workflow is held to"
+            }
+
+            $releaseCheckout = Join-Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($DevWorkflowsHome) "v$followed"
+            $tagged = Invoke-GitCommand -Path $releaseCheckout -Arguments 'rev-parse', '--verify', '--quiet', "refs/tags/v$followed^{commit}"
+
+            if ($tagged.Code -ne 0) {
+                throw "Dev-Workflows v$followed, which the commit follows, has no checkout of its tag at $releaseCheckout, where its release workflow template is read"
+            }
+
+            $templatePath = Join-Path $releaseCheckout 'templates' 'release.yml'
+            $templateCommit = $tagged.Text.Trim()
+
+            if (-not (Test-Path -LiteralPath $templatePath -PathType Leaf)) {
+                $templatePath = $null
+            }
+        }
+
+        if (-not $templatePath) {
+            "The commit follows Dev-Workflows v$followed, from before the release workflow template, whose own rules hold the release workflow"
+        }
+        else {
+            $text = if ($workflowPath) { [System.IO.File]::ReadAllText($workflowPath) } else { $null }
+            $workflowProblem = Test-ProjectReleaseWorkflow -Project $project -Text $text -Template ([System.IO.File]::ReadAllText($templatePath)) -Version $followed -Commit $templateCommit
+            if ($workflowProblem) { $workflowProblem } else { "$ReleaseWorkflow is Dev-Workflows v$followed's release workflow template, rendered from dev-workflows.json" }
+        }
+    }
+    catch {
+        $workflowProblem = $_.Exception.Message
+        $workflowProblem
+    }
+
+    $results.Add((New-CheckResult -Check 'Release workflow' -Holds (-not $workflowProblem) -Detail $workflowDetail))
+
+    # Each ecosystem of the packages has a destination, so the release can publish what it tags.
+    if ($packages.Count -gt 0 -and -not $projectProblem) {
+        $publishing = if ($project) { $project.Publishing } else { Get-DefaultPublishing }
+        $placementProblems = @(Test-PackagePlacement -Package $packages -Publishing $publishing)
+        $placementDetail = if ($placementProblems.Count -gt 0) { $placementProblems -join '; ' } else { "The publishing configuration lists a destination for each package's ecosystem" }
+        $results.Add((New-CheckResult -Check 'Destinations' -Holds ($placementProblems.Count -eq 0) -Detail $placementDetail))
+    }
 }
 finally {
     Remove-Item -LiteralPath $tree -Recurse -Force -ErrorAction SilentlyContinue -WhatIf:$false

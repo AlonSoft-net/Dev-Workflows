@@ -32,6 +32,14 @@ function ConvertFrom-ProjectFile {
     The result's Publishing holds them, with Configured true. A file without publishing publishes to nuget.org and the
     npm registry, as Get-DefaultPublishing gives them, and one that lists only one ecosystem gives the other none.
 
+    The property release gives the values of the release workflow's template: gateWorkflow, the full-gate workflow's
+    file name; versionCommand, one line of PowerShell that writes the product version; runner, a runner's label or a
+    list of labels; packagesArtifact, the artifact the full-gate run keeps the packages in, which a project that
+    publishes none leaves out, and with it name, the project's name on its GitHub releases, and environment, the
+    environment its publishing jobs run in; and nugetUser, the nuget.org account whose trusted-publishing policy names
+    the workflow, which the result's Publishing holds as NuGetUser. The result's Release holds them, or nothing where
+    the file has no release.
+
     The result's Enrolled holds where the file enables a job the App runs, the watcher or the SDK taker, so the
     App's installation is to reach the repository.
 
@@ -63,10 +71,10 @@ function ConvertFrom-ProjectFile {
         throw "$name isn't an object."
     }
 
-    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'packageVersioning', 'publishing' })
+    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'packageVersioning', 'publishing', 'release' })
 
     if ($unknown.Count -gt 0) {
-        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets, packageVersioning and publishing."
+        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets, packageVersioning, publishing and release."
     }
 
     foreach ($job in @($file.Keys | Where-Object { $_ -cne 'packageVersioning' })) {
@@ -133,7 +141,93 @@ function ConvertFrom-ProjectFile {
             }
         }
 
-        $publishing = [pscustomobject]@{ Configured = $true; NuGet = $lists['nuget']; Npm = $lists['npm'] }
+        $publishing = [pscustomobject]@{ Configured = $true; NuGet = $lists['nuget']; Npm = $lists['npm']; NuGetUser = '' }
+    }
+
+    $release = $null
+
+    if ($file.Contains('release')) {
+        $settings = $file['release']
+        $known = 'gateWorkflow', 'versionCommand', 'runner', 'packagesArtifact', 'name', 'environment', 'nugetUser'
+        $unknown = @($settings.Keys | Where-Object { $_ -cnotin $known })
+
+        if ($unknown.Count -gt 0) {
+            throw "$name gives release $($unknown -join ', '), where it takes $($known -join ', ')."
+        }
+
+        # A value is a string of one line that holds no ${{, and one that's a name matches a name's pattern, so nothing
+        # it gives the template adds YAML of its own or an expression GitHub Actions evaluates.
+        $label = '^[A-Za-z0-9._-]+$'
+        $value = {
+            param([string] $Key, [string] $Pattern, [string] $Format)
+
+            $given = $settings[$Key]
+
+            if ($given -isnot [string] -or -not $given.Trim() -or $given -match '[\r\n\u0085\u2028\u2029]' -or ($Pattern -and $given -cnotmatch $Pattern)) {
+                throw "$name gives release $Key as $(ConvertTo-Json -InputObject $given -Compress), where it takes $Format."
+            }
+
+            if ($given.Contains('${{')) {
+                throw "$name gives release $Key as $(ConvertTo-Json -InputObject $given -Compress), which holds `${{, the start of an expression GitHub Actions evaluates in the workflow."
+            }
+
+            $given
+        }
+
+        foreach ($key in 'gateWorkflow', 'versionCommand', 'runner') {
+            if (-not $settings.Contains($key)) {
+                throw "$name gives release no $key."
+            }
+        }
+
+        $runner = @(if ($settings['runner'] -is [System.Collections.IList]) {
+            $labels = @($settings['runner'])
+
+            if ($labels.Count -eq 0 -or @($labels | Where-Object { $_ -isnot [string] -or $_ -cnotmatch $label }).Count -gt 0) {
+                throw "$name gives release runner as $(ConvertTo-Json -InputObject $settings['runner'] -Compress), where it takes a runner's label or a list of labels, each of letters, digits, '.', '_' and '-'."
+            }
+
+            $labels
+        }
+        else {
+            & $value 'runner' $label "a runner's label or a list of labels, each of letters, digits, '.', '_' and '-'"
+        })
+
+        $packagesArtifact = ''
+        $releaseName = ''
+        $environment = ''
+
+        if ($settings.Contains('packagesArtifact')) {
+            $packagesArtifact = & $value 'packagesArtifact' $label "an artifact's name, of letters, digits, '.', '_' and '-'"
+
+            foreach ($key in 'name', 'environment') {
+                if (-not $settings.Contains($key)) {
+                    throw "$name gives release a packagesArtifact and no $key, which a project that publishes packages gives."
+                }
+            }
+
+            $releaseName = & $value 'name' '' 'one line of text'
+            $environment = & $value 'environment' $label "an environment's name, of letters, digits, '.', '_' and '-'"
+        }
+        else {
+            foreach ($key in 'name', 'environment') {
+                if ($settings.Contains($key)) {
+                    throw "$name gives release $key, which a project gives only with the packagesArtifact it publishes."
+                }
+            }
+        }
+
+        $nugetUser = if ($settings.Contains('nugetUser')) { & $value 'nugetUser' $label "a nuget.org account's name, of letters, digits, '.', '_' and '-'" } else { '' }
+        $release = [pscustomobject]@{
+            GateWorkflow     = & $value 'gateWorkflow' '^[A-Za-z0-9._-]+\.ya?ml$' "a workflow's file name, ending in .yml or .yaml"
+            VersionCommand   = & $value 'versionCommand' '' 'one line of PowerShell'
+            Runner           = $runner
+            PackagesArtifact = $packagesArtifact
+            Name             = $releaseName
+            Environment      = $environment
+            NuGetUser        = $nugetUser
+        }
+        $publishing.NuGetUser = $nugetUser
     }
 
     $watcher = $null
@@ -229,6 +323,7 @@ function ConvertFrom-ProjectFile {
         Rulesets          = $rulesets
         PackageVersioning = $packageVersioning
         Publishing        = $publishing
+        Release           = $release
         Enrolled          = [bool] ($watcher -or $sdkTaker)
     }
 }
@@ -287,18 +382,18 @@ function Read-ProjectFile {
     $project | Add-Member -NotePropertyName Ref -NotePropertyValue $ref -PassThru
 }
 
-function Read-PublishingConfiguration {
+function Read-CheckoutProjectFile {
     <#
     .SYNOPSIS
-    Reads the publishing configuration a step works by, from the top of the repository's checkout, or from one commit
-    in it without checking that commit out.
+    Reads the dev-workflows.json a step works by, from the top of the repository's checkout, or from one commit in it
+    without checking that commit out.
 
     .DESCRIPTION
-    Returns the Publishing that ConvertFrom-ProjectFile reads from dev-workflows.json, or Get-DefaultPublishing's where
-    the checkout, or the commit, holds no dev-workflows.json. The workspace has to be the top of a git checkout, so a
-    job that checked nothing out is refused rather than read as having no dev-workflows.json. A commit is read with git
-    ls-tree and git show, and nothing from it is checked out or run. What git writes to stderr, such as a warning or a
-    trace, is never read as its answer.
+    Returns what ConvertFrom-ProjectFile reads from dev-workflows.json, or nothing where the checkout, or the commit,
+    holds no dev-workflows.json. The workspace has to be the top of a git checkout, so a job that checked nothing out is
+    refused rather than read as having no dev-workflows.json. A commit is read with git ls-tree and git show, and
+    nothing from it is checked out or run. What git writes to stderr, such as a warning or a trace, is never read as its
+    answer.
 
     .PARAMETER Workspace
     The top of the repository's checkout.
@@ -313,7 +408,7 @@ function Read-PublishingConfiguration {
     The step that reads the configuration, which a refusal names.
 
     .EXAMPLE
-    Read-PublishingConfiguration -Workspace $env:GITHUB_WORKSPACE -Repository $env:GITHUB_REPOSITORY -Reader publish-packages
+    Read-CheckoutProjectFile -Workspace $env:GITHUB_WORKSPACE -Repository $env:GITHUB_REPOSITORY -Reader fill-check
     #>
     [CmdletBinding()]
     param(
@@ -375,14 +470,51 @@ function Read-PublishingConfiguration {
     }
 
     if ($null -eq $text) {
-        return Get-DefaultPublishing
+        return
     }
 
     if ($Repository -notmatch '^[\w.-]+/[\w.-]+$') {
         throw "$Reader reads the repository as owner/name, as GITHUB_REPOSITORY gives it, where it was given $Repository."
     }
 
-    (ConvertFrom-ProjectFile -Text $text -Repository $Repository).Publishing
+    ConvertFrom-ProjectFile -Text $text -Repository $Repository
 }
 
-Export-ModuleMember -Function ConvertFrom-ProjectFile, Read-ProjectFile, Read-PublishingConfiguration
+function Read-PublishingConfiguration {
+    <#
+    .SYNOPSIS
+    Reads the publishing configuration a step works by, from the top of the repository's checkout, or from one commit
+    in it without checking that commit out.
+
+    .DESCRIPTION
+    Returns the Publishing that Read-CheckoutProjectFile reads, or Get-DefaultPublishing's where the checkout, or the
+    commit, holds no dev-workflows.json.
+
+    .PARAMETER Workspace
+    The top of the repository's checkout.
+
+    .PARAMETER Commit
+    The full SHA of the commit whose dev-workflows.json gives the configuration; empty reads the checkout's.
+
+    .PARAMETER Repository
+    The repository, as owner/name, which a dev-workflows.json is read for.
+
+    .PARAMETER Reader
+    The step that reads the configuration, which a refusal names.
+
+    .EXAMPLE
+    Read-PublishingConfiguration -Workspace $env:GITHUB_WORKSPACE -Repository $env:GITHUB_REPOSITORY -Reader publish-packages
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $Workspace,
+        [string] $Commit = '',
+        [AllowEmptyString()] [string] $Repository = '',
+        [Parameter(Mandatory)] [string] $Reader
+    )
+
+    $project = Read-CheckoutProjectFile -Workspace $Workspace -Commit $Commit -Repository $Repository -Reader $Reader
+    if ($project) { $project.Publishing } else { Get-DefaultPublishing }
+}
+
+Export-ModuleMember -Function ConvertFrom-ProjectFile, Read-ProjectFile, Read-CheckoutProjectFile, Read-PublishingConfiguration

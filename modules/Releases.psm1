@@ -385,5 +385,151 @@ function Test-GateRecord {
         }
     }
 }
-Export-ModuleMember -Function Get-ReleaseVersion, Get-ChangelogEntry, Get-ReleaseCheckInput, Get-ChangelogVersion,
+# The release workflow a project's dev-workflows.json renders from the template of a Dev-Workflows release: the
+# template's text, the project as ConvertFrom-ProjectFile reads it, and the release's Version and the Commit its actions
+# are called at. Dev-Workflows' own release workflow calls its actions from the tag's checkout. A part of the template
+# is rendered where the project needs it: packages where it publishes them, and trusted, github-packages and servers
+# where it does and its configuration lists nuget.org or the npm registry, GitHub Packages, or another registry.
+function Get-ReleaseWorkflowText {
+    param(
+        [Parameter(Mandatory)] [string] $Template,
+        [Parameter(Mandatory)] [object] $Project,
+        [Parameter(Mandatory)] [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')] [string] $Version,
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Commit
+    )
+
+    $release = $Project.Release
+
+    if (-not $release) {
+        throw "$($Project.Repository)'s dev-workflows.json gives no release, the values its release workflow is rendered with."
+    }
+
+    $local = $Project.Repository -ceq 'AlonSoft-net/Dev-Workflows'
+
+    if (-not $local -and $Commit -cnotmatch '^[0-9a-f]{40}$') {
+        throw "A release workflow calls Dev-Workflows' actions at a full commit SHA, where it was given '$Commit'."
+    }
+
+    $quote = { param([string] $Text) "'$($Text.Replace("'", "''"))'" }
+    $destinations = @(@($Project.Publishing.NuGet) + @($Project.Publishing.Npm))
+    $packages = [bool] $release.PackagesArtifact
+    $parts = @{
+        'packages'        = $packages
+        'trusted'         = $packages -and @($destinations | Where-Object { $_.Kind -cin 'NuGetOrg', 'NpmRegistry' }).Count -gt 0
+        'github-packages' = $packages -and @($destinations | Where-Object { $_.Kind -ceq 'GitHubPackages' }).Count -gt 0
+        'servers'         = $packages -and @($destinations | Where-Object { $_.Kind -cin 'NuGetServer', 'NpmServer' }).Count -gt 0
+    }
+    $runner = if (@($release.Runner).Count -eq 1) { & $quote @($release.Runner)[0] } else { "[$((@($release.Runner) | ForEach-Object { & $quote $_ }) -join ', ')]" }
+    $values = @{
+        'version'           = "v$Version"
+        'actions'           = if ($local) { './actions' } else { 'AlonSoft-net/Dev-Workflows/actions' }
+        'ref'               = if ($local) { '' } else { "@$Commit # v$Version" }
+        'runner'            = $runner
+        'gate-workflow'     = & $quote $release.GateWorkflow
+        'version-command'   = & $quote $release.VersionCommand
+        'packages-artifact' = & $quote $release.PackagesArtifact
+        'name'              = & $quote $release.Name
+        'environment'       = & $quote $release.Environment
+        'destinations'      = & $quote (@($destinations | ForEach-Object Address) -join ' ')
+    }
+
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $part = ''
+
+    foreach ($line in $Template.Replace("`r`n", "`n").TrimEnd("`n").Split("`n")) {
+        if ($line.StartsWith('##')) {
+            continue
+        }
+
+        if ($line -cmatch '^#if (\S+)$') {
+            if ($part -or -not $parts.ContainsKey($Matches[1])) {
+                throw "The release workflow template opens a part, $($Matches[1]), that the rendering doesn't switch, or inside the part $part."
+            }
+
+            $part = $Matches[1]
+            continue
+        }
+
+        if ($line -ceq '#endif') {
+            $part = ''
+            continue
+        }
+
+        if ($part -and -not $parts[$part]) {
+            continue
+        }
+
+        foreach ($match in [regex]::Matches($line, '\{\{([a-z-]+)\}\}')) {
+            if (-not $values.ContainsKey($match.Groups[1].Value)) {
+                throw "The release workflow template names a value, $($match.Groups[1].Value), that the rendering doesn't give."
+            }
+        }
+
+        $lines.Add([regex]::Replace($line, '\{\{([a-z-]+)\}\}', { param($match) $values[$match.Groups[1].Value] }))
+    }
+
+    ($lines -join "`n") + "`n"
+}
+
+# The problem with a project's release workflow against the one the template of Dev-Workflows' Version renders:
+# nothing where they're the same once their line endings are, else the first line where they part.
+function Test-ReleaseWorkflow {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Text,
+        [Parameter(Mandatory)] [string] $Expected,
+        [Parameter(Mandatory)] [string] $Version
+    )
+
+    $actual = $Text.Replace("`r`n", "`n").TrimEnd("`n").Split("`n")
+    $wanted = $Expected.Replace("`r`n", "`n").TrimEnd("`n").Split("`n")
+    $template = "Dev-Workflows v$Version's release workflow template"
+    $fix = 'the install command writes the file from the template'
+
+    for ($index = 0; $index -lt [Math]::Max($actual.Count, $wanted.Count); $index++) {
+        if ($index -ge $actual.Count) {
+            return "the release workflow ends at line $index, where $template goes on with ``$($wanted[$index])``; $fix"
+        }
+
+        if ($index -ge $wanted.Count) {
+            return "the release workflow goes on at line $($index + 1) with ``$($actual[$index])``, past the end of $template; $fix"
+        }
+
+        if ($actual[$index] -cne $wanted[$index]) {
+            return "line $($index + 1) of the release workflow reads ``$($actual[$index])``, where $template gives ``$($wanted[$index])``; $fix"
+        }
+    }
+}
+
+# The problem with a project's release workflow, or nothing where it's the release workflow template of a Dev-Workflows
+# release rendered from the project's dev-workflows.json: the Project as ConvertFrom-ProjectFile reads that file, or
+# nothing where the commit holds none, the workflow's Text, or nothing where the commit holds none, and the release's
+# Template, its Version and the Commit its actions are called at.
+function Test-ProjectReleaseWorkflow {
+    param(
+        [AllowNull()] [object] $Project,
+        [AllowNull()] [object] $Text,
+        [Parameter(Mandatory)] [string] $Template,
+        [Parameter(Mandatory)] [string] $Version,
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Commit
+    )
+
+    if (-not $Project) {
+        return 'the commit holds no dev-workflows.json, whose release gives the values the release workflow is rendered with'
+    }
+
+    if ($null -eq $Text) {
+        return "the commit holds no .github/workflows/release.yml, which the install command writes from Dev-Workflows v$Version's release workflow template"
+    }
+
+    $expected = try {
+        Get-ReleaseWorkflowText -Template $Template -Project $Project -Version $Version -Commit $Commit
+    }
+    catch {
+        return $_.Exception.Message
+    }
+
+    Test-ReleaseWorkflow -Text "$Text" -Expected $expected -Version $Version
+}
+
+Export-ModuleMember -Function Get-ReleaseWorkflowText, Test-ReleaseWorkflow, Test-ProjectReleaseWorkflow, Get-ReleaseVersion, Get-ChangelogEntry, Get-ReleaseCheckInput, Get-ChangelogVersion,
     Get-ReleaseStep, Set-ChangelogDate, Get-CandidateStep, New-GateRecord, Test-GateRecord
