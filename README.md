@@ -876,7 +876,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - a part whose cases stop, or whose PowerShell ends without giving its result, fails the gate, naming the part, and
     a share's pattern that names no case is a problem;
   - `-Part`, `-Since` and the passes record work as they do with the parts run in turn. A part divided keeps its
-    reach, since its cases stay in its one file.
+    reach, since its cases stay in its one file, and the divided parts' files reach the gate's own cases too, which
+    read them.
 - **The gate records each pass on the machine:** a run that covers every part, on a commit the working tree holds
   unchanged, adds the commit and its configuration to `.sandbox/gate/passes.txt` in the repository's main working
   tree. The configuration is the operating system and the PowerShell, git and Node.js versions.

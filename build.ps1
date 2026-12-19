@@ -71,7 +71,7 @@ Actions: tests/Actions.Tests.ps1
 Commands: tests/Commands.Tests.ps1 .claude/skills/*.md instructions/*.md
 Watcher: tests/Watcher.Tests.ps1
 Taker: tests/Taker.Tests.ps1
-Build: tests/Build.Tests.ps1
+Build: tests/Build.Tests.ps1 tests/Modules.Tests.ps1 tests/Actions.Tests.ps1
 '@
 
 # Runs git in the repository, and returns its output apart from what it writes as a warning; fails where git fails.
