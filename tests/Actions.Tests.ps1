@@ -1073,6 +1073,9 @@ function global:gh {
 
     'an alpha''s release attaches and saves no package and its packages are never published, and a beta''s go to npm under beta' = {
         $directory = Join-Path $scratch 'alpha-release'
+        $checkout = Join-Path $scratch 'alpha-release-checkout'
+        $null = New-Item -ItemType Directory -Path $checkout
+        $null = Invoke-TestGit -Path $checkout -Arguments 'init', '--quiet'
         $saveScript = Join-Path $root 'actions' 'release-packages' 'Save-ReleasePackage.ps1'
         $publishScript = Join-Path $root 'actions' 'publish-packages' 'Publish-ReleasePackage.ps1'
         $global:StageCalls = [System.Collections.Generic.List[string]]::new()
@@ -1098,7 +1101,7 @@ function global:gh {
             if (@(Test-DigestFile -Directory $alpha).Count -gt 0) { "the alpha's saved directory failed its digests: $(@(Test-DigestFile -Directory $alpha) -join '; ')" }
             if ($said -notmatch 'v1\.2\.0-alpha\.2 is an alpha, whose release is its tag alone, so no package is attached or saved') { "the alpha's release didn't say why it saved nothing: $said" }
 
-            $published = try { & $publishScript -Directory $alpha -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Workspace $directory 6>$null; '' } catch { $_.Exception.Message }
+            $published = try { & $publishScript -Directory $alpha -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Workspace $checkout 6>$null; '' } catch { $_.Exception.Message }
             if ($published) { "publishing the alpha's saved directory failed: $published" }
             if ($global:StageCalls.Count -gt 0) { "publishing the alpha's saved directory called $($global:StageCalls -join ' | ')" }
 
@@ -1106,7 +1109,7 @@ function global:gh {
             $held = Join-Path $directory 'held'
             $null = New-TestNuGetPackage -Directory $held -Id 'Sample.Core' -Version '1.2.0-alpha.2'
             New-DigestFile -Directory $held -Path (Join-Path $held 'SHA256SUMS')
-            $refused = try { & $publishScript -Directory $held -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -Workspace $directory 6>$null; '' } catch { $_.Exception.Message }
+            $refused = try { & $publishScript -Directory $held -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -Workspace $checkout 6>$null; '' } catch { $_.Exception.Message }
 
             if ($refused -notmatch 'An alpha is never published as a package, so Sample\.Core 1\.2\.0-alpha\.2 stays unpublished') { "an alpha's package wasn't refused: '$refused'" }
             if ($global:StageCalls.Count -gt 0) { "an alpha's package reached the feeds: $($global:StageCalls -join ' | ')" }
@@ -1115,7 +1118,7 @@ function global:gh {
             $beta = Join-Path $directory 'beta'
             $null = New-TestNpmPackage -Directory $beta -Id '@sample/web' -Version '1.2.0-beta.1'
             New-DigestFile -Directory $beta -Path (Join-Path $beta 'SHA256SUMS')
-            $betaRefusal = try { & $publishScript -Directory $beta -NpmRegistry https://registry.npmjs.org/ -Workspace $directory 6>$null; '' } catch { $_.Exception.Message }
+            $betaRefusal = try { & $publishScript -Directory $beta -NpmRegistry https://registry.npmjs.org/ -Workspace $checkout 6>$null; '' } catch { $_.Exception.Message }
 
             if ($betaRefusal) { "publishing the beta failed: $betaRefusal" }
             elseif (-not ($global:StageCalls -match '^npm publish .* --tag beta ')) { "the beta's npm package was published as $($global:StageCalls -join ' | ')" }
@@ -1130,6 +1133,9 @@ function global:gh {
     'a publication that stopped after NuGet resumes and publishes the same files to npm, past what each feed holds' = {
         Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
         $directory = Join-Path $scratch 'publish-packages'
+        $checkout = Join-Path $scratch 'publish-packages-checkout'
+        $null = New-Item -ItemType Directory -Path $checkout
+        $null = Invoke-TestGit -Path $checkout -Arguments 'init', '--quiet'
         $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Core' -Version '1.2.0-preview.3'
         $npm = New-TestNpmPackage -Directory $directory -Id '@sample/web' -Version '1.2.0-preview.3'
         New-DigestFile -Directory $directory -Path (Join-Path $directory 'SHA256SUMS')
@@ -1169,7 +1175,7 @@ function global:gh {
             [pscustomobject]@{ versions = [pscustomobject]$versions }
         }
 
-        $publish = { try { (& $script -Directory $directory -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Workspace $directory 6>&1 | ForEach-Object { "$_" }) -join "`n" } catch { "Refused: $($_.Exception.Message)" } }
+        $publish = { try { (& $script -Directory $directory -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Workspace $checkout 6>&1 | ForEach-Object { "$_" }) -join "`n" } catch { "Refused: $($_.Exception.Message)" } }
 
         try {
             # The first run pushes to NuGet, and npm fails.
@@ -1215,7 +1221,11 @@ function global:gh {
         $workspace = Join-Path $directory 'workspace'
         $plain = Join-Path $directory 'plain'
         $runner = Join-Path $directory 'runner'
-        $null = New-Item -ItemType Directory -Path $workspace, $plain, $runner
+        $inside = Join-Path $workspace 'inside'
+        $outside = Join-Path $directory 'outside'
+        $null = New-Item -ItemType Directory -Path $workspace, $plain, $runner, $inside, $outside
+        $null = Invoke-TestGit -Path $workspace -Arguments 'init', '--quiet'
+        $null = Invoke-TestGit -Path $plain -Arguments 'init', '--quiet'
         # A release that publishes no npm package, as an alpha's saves none.
         $nothing = Join-Path $directory 'nothing'
         $null = New-Item -ItemType Directory -Path $nothing
@@ -1358,6 +1368,7 @@ function global:gh {
                 'the checkout beside the commit'           = @((& $publish @{ NuGetSource = $server; Workspace = $clone }), (& $notListed $server $github))
                 'a commit without the configuration'       = @((& $publish @{ NuGetSource = $server; ConfigurationCommit = $repository.First; Workspace = $clone }), (& $notListed $server 'https://api.nuget.org/v3/index.json'))
                 'a configuration commit that isn''t whole' = @((& $publish @{ NuGetSource = $server; ConfigurationCommit = $verified.Substring(0, 12); Workspace = $clone }), "Refused: The configuration commit $($verified.Substring(0, 12)) isn't a full commit SHA.; called ")
+                'a folder inside the checkout'             = @((& $publish @{ NuGetSource = $server; RegistryCredentials = "$server key-a"; Workspace = $inside }), "Refused: publish-packages reads the publishing configuration from the top of the repository's checkout, and $inside is a folder inside one.; called ")
             }
 
             foreach ($case in $expected.Keys) {
@@ -1367,6 +1378,20 @@ function global:gh {
             }
 
             if (@(Get-ChildItem -LiteralPath $runner -Force).Count -gt 0) { "the runs left $(@(Get-ChildItem -LiteralPath $runner -Force).Name -join ', ') in the runner's folder" }
+
+            # A job that checked nothing out is refused, rather than read as having no configuration, which would let it
+            # publish to nuget.org and the npm registry. Git looks for the checkout no higher than the case's folder.
+            $savedCeiling = $env:GIT_CEILING_DIRECTORIES
+            $env:GIT_CEILING_DIRECTORIES = $directory
+
+            try {
+                $unchecked = & $publish @{ NuGetSource = 'https://api.nuget.org/v3/index.json'; NuGetApiKey = 'sample-key'; Workspace = $outside }
+            }
+            finally {
+                $env:GIT_CEILING_DIRECTORIES = $savedCeiling
+            }
+
+            if (-not $unchecked.StartsWith("Refused: publish-packages reads the publishing configuration from the repository's checkout, and git finds none at ${outside}: ", [System.StringComparison]::Ordinal) -or -not $unchecked.EndsWith('; called ', [System.StringComparison]::Ordinal)) { "a job that checked nothing out gave: $unchecked" }
 
             # Without the runner's temporary folder, npm publishes from a folder in the workspace's .sandbox, which a
             # described run doesn't write.
@@ -1398,6 +1423,7 @@ function global:gh {
         $null = New-TestNpmPackage -Directory $packages -Id '@sample/web' -Version '1.2.0'
         New-DigestFile -Directory $packages -Path (Join-Path $packages 'SHA256SUMS')
         $null = New-Item -ItemType Directory -Path (Join-Path $workspace 'temp')
+        $null = Invoke-TestGit -Path $workspace -Arguments 'init', '--quiet'
         [System.IO.File]::WriteAllText((Join-Path $workspace 'dev-workflows.json'), '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json", "https://packages.example.org/v3/index.json"], "npm": ["https://npm.pkg.github.com/"] } }')
 
         # The step's PowerShell answers the NuGet server's service index and every other read as not found, takes each
@@ -1582,7 +1608,7 @@ function global:gh {
                 try {
                     $refusal = try { & $saveScript -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateRunId 31 -PackagesArtifact packages -Directory $release -Name Sample 6>$null; '' } catch { $_.Exception.Message }
                     if ($refusal) { "$configuration, the release's packages weren't saved: $refusal" }
-                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Repository sample-org/sample 6>$null; '' } catch { $_.Exception.Message }
+                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Repository sample-org/sample -Workspace $clone 6>$null; '' } catch { $_.Exception.Message }
                     if ($refusal) { "$configuration, the release's packages weren't published: $refusal" }
                 }
                 finally {
@@ -2036,7 +2062,7 @@ function global:Get-Date { $global:CheckNow }
                     }
 
                     if ($refusal) { "$attempt, the release's packages weren't saved: $refusal" }
-                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Repository sample-org/sample 6>$null; '' } catch { $_.Exception.Message }
+                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Repository sample-org/sample -Workspace $clone 6>$null; '' } catch { $_.Exception.Message }
                     if ($refusal) { "$attempt, the release's packages weren't published: $refusal" }
                 }
                 finally {

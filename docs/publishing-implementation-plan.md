@@ -10,9 +10,10 @@ designs, and what's open. Each step lands on `dev` once its checks pass, and the
 2. **The configuration:** one function reads and validates `publishing`, and every step that reads it refuses an
    invalid one. `publish-packages` takes its destination as `nuget-source` or `npm-registry`, refuses one the
    configuration doesn't list, and refuses `npm`, naming its replacement. Done. It reads the configuration from the
-   checkout, or from `configuration-commit` without checking it out. The README and the changelog state `publishing`,
-   these inputs and the migration from `npm` once a release publishes to a configured destination, as request 16's
-   lines waited until `individual` worked through a release.
+   checkout, or from `configuration-commit` without checking it out, and refuses a workspace that isn't the top of a
+   checkout, so a job that checked nothing out can't pass for one without a configuration. The README and the
+   changelog state `publishing`, these inputs, the checkout they need and the migration from `npm` once a release
+   publishes to a configured destination, as request 16's lines waited until `individual` worked through a release.
 3. **Credentials:** the kinds of registry and the one resolver, `publish-packages`' `registry-credentials` and
    `github-token` inputs, a NuGet push key sent only to the publish resource the destination's own service index names,
    and npm's temporary `.npmrc`, proven against stand-in servers that record the headers each address received. Done.

@@ -10,6 +10,8 @@ holds.
 Reads the packages release-packages saved, checked against their digests, and publishes each after the packages of
 the release it depends on, to the destinations named. Each has to be one the project's publishing configuration lists:
 the dev-workflows.json of the checkout, or with -ConfigurationCommit, of that commit, read without checking it out.
+The workspace has to be the top of the repository's checkout, so a job that checked nothing out is refused rather
+than read as having no dev-workflows.json.
 An alpha's package is never published, so one stops the run before any destination is called.
 
 - NuGet: nuget.org takes each package through dotnet nuget push, with -NuGetApiKey, the key its trusted publishing
@@ -55,7 +57,7 @@ The full SHA of the commit whose dev-workflows.json gives the publishing configu
 empty reads the checkout's.
 
 .PARAMETER Workspace
-The checkout, the workflow's workspace unless given.
+The top of the repository's checkout, the workflow's workspace unless given.
 
 .PARAMETER Repository
 The repository, as owner/name, GITHUB_REPOSITORY unless given.
@@ -101,6 +103,16 @@ if ($alphas.Count -gt 0) {
 }
 
 # The publishing configuration: the checkout's dev-workflows.json, or the one at the commit the fill verified.
+$top = @(& git -C $Workspace rev-parse --show-cdup 2>&1)
+
+if ($LASTEXITCODE -ne 0) {
+    throw "publish-packages reads the publishing configuration from the repository's checkout, and git finds none at ${Workspace}: $($top -join "`n")"
+}
+
+if ("$($top -join '')".Trim()) {
+    throw "publish-packages reads the publishing configuration from the top of the repository's checkout, and $Workspace is a folder inside one."
+}
+
 $text = $null
 
 if ($ConfigurationCommit) {
