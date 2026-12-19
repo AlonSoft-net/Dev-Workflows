@@ -170,6 +170,7 @@ $cases = [ordered]@{
         # sees what the runs before it changed. The process reads the state once, as it starts, and writes it back once,
         # as the run ends. A call with a token other than the App's latest refuses.
         $fake = @'
+Import-Module Microsoft.PowerShell.Utility
 $env:GH_TOKEN = $null
 $global:syncState = Get-Content -LiteralPath $env:SYNC_STATE -Raw | ConvertFrom-Json -AsHashtable
 function Save-SyncState { [System.IO.File]::WriteAllText($env:SYNC_STATE, ($global:syncState | ConvertTo-Json -Depth 20)) }
