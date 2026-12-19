@@ -28,6 +28,11 @@ beside the features, and the decisions open. The [README](../README.md) states e
   [proposal](proposals/documentation-and-agent-work/README.md), planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-standards-for-documentation-and-agent-work-are-proposed-for-110) sets out. Its
   parts are designed and approved once `1.1.0` opens.
+- **One documentation structure in every repository Dev-Workflows manages,** planned for `1.1.0` with the standards
+  for documentation, as
+  [the decision](../DECISIONS.md#the-documentation-structure-is-proposed-now-and-built-in-110-with-the-documentation-standards)
+  sets out. Its [design](proposals/documentation-structure-design.md) is proposed and waits for the maintainer's
+  approval.
 - **A rule that the lowest runtime a project declares is tested in CI,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110) sets out.
 - **The pre-test configuration built through NuGet's own implementation,** planned for `1.1.0`, as
@@ -64,11 +69,3 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
   The proposal is the self-hosted runner, and that the session creates the trial's $0 budget once the repository
   exists. Building the destinations doesn't wait for this.
-- **One documentation structure in every repository Dev-Workflows manages,** asked for by the maintainer on December
-  19, 2026: `docs/` for general documents, `docs/proposals/`, `docs/accepted/` and `docs/rejected/` for a document's
-  approval, `docs/templates/` and `docs/examples/` for the shared templates and examples, and filenames that name a
-  document's type and subject. It changes the rules, the skills, the checks and every repository's `docs/`, so it
-  needs a design approved first. The proposal is to take it up with
-  [the standards for documentation](../DECISIONS.md#the-standards-for-documentation-and-agent-work-are-proposed-for-110)
-  in `1.1.0`, to write its design now as a proposal, to move Dev-Workflows' own documents in `1.1.0`'s first change,
-  and to have each other repository move its own when it takes `1.1.0`.

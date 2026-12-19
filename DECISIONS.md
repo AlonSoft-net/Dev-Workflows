@@ -6,6 +6,31 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The documentation structure is proposed now and built in `1.1.0` with the documentation standards
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** every repository Dev-Workflows manages keeps one documentation structure: general documents at the
+  root of `docs/`, `docs/proposals/`, `docs/accepted/` and `docs/rejected/` for a document's approval,
+  `docs/templates/` and `docs/examples/` for the shared templates and examples, and filenames that name a document's
+  type and subject. It's built in `1.1.0`, as part of
+  [the standards for documentation](#the-standards-for-documentation-and-agent-work-are-proposed-for-110) and aligned
+  with them, and `1.0.0-rc.3` stays frozen. [Its design](docs/proposals/documentation-structure-design.md) is proposed
+  now, an exception to that decision's timing for the proposal alone. Building it waits for `1.1.0` and the design's
+  approval. The design:
+  - leaves out implementation records, and keeps a plan's retention: a plan retires once its last step lands;
+  - has the Documents check validate placement, filenames and internal links, sections included, apart from approval,
+    which a document's place never shows;
+  - lets each repository migrate and turn the check on in one change when it takes `1.1.0`, through a repeatable
+    procedure the release notes give;
+  - makes Dev-Workflows the reference, migrating its own documents first.
+
+  Forma was told on December 19, 2026, so it doesn't reorganize its documents in the meantime.
+- **Why:** the growing number of designs and plans makes the documents hard to navigate, in Dev-Workflows and above
+  all in Forma, and a document's directory should show whether it's proposed, accepted or rejected.
+- **Turned down:** taking it into `1.0.0-rc.3` as an exception to the freeze, and implementation records as a document
+  type.
+
 ## The trial's interruption is a refusal it sets up, and its registries answer at localhost
 
 *December 19, 2026, by the session*
