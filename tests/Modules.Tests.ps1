@@ -2395,6 +2395,105 @@ $cases = [ordered]@{
         }
     }
 
+    'a registry lookup arms each try''s stop for what''s left of its deadline, and the stop ends a try still running' = {
+        # Each try's stop runs on a timer clock that records what each timer is armed for, and fires a timer only when
+        # the case fires it. The lookup's clock moves only by each answer's seconds and each wait, recorded rather than
+        # slept. The registry answers each try with the next of RegistryAnswers: a status that took a number of
+        # seconds, the versions it lists, or an answer still arriving, which fires the try's stop and waits a minute
+        # for it.
+        class RecordedTimer : System.Threading.ITimer {
+            [System.Threading.TimerCallback] $Callback
+            [object] $State
+            [timespan] $Armed = [System.Threading.Timeout]::InfiniteTimeSpan
+            [System.Threading.Timer] $Firing
+
+            RecordedTimer([System.Threading.TimerCallback] $callback, [object] $state) {
+                $this.Callback = $callback
+                $this.State = $state
+            }
+
+            [bool] Change([timespan] $dueTime, [timespan] $period) {
+                $this.Armed = $dueTime
+                return $true
+            }
+
+            # The stop runs on another thread, as a timer's callback does.
+            [void] Fire() { $this.Firing = [System.Threading.Timer]::new($this.Callback, $this.State, 0, -1) }
+
+            [void] Dispose() { if ($this.Firing) { $this.Firing.Dispose() } }
+
+            [System.Threading.Tasks.ValueTask] DisposeAsync() {
+                $this.Dispose()
+                return [System.Threading.Tasks.ValueTask]::CompletedTask
+            }
+        }
+
+        class RecordedClock : System.TimeProvider {
+            [System.Collections.Generic.List[object]] $Timers = [System.Collections.Generic.List[object]]::new()
+
+            [System.Threading.ITimer] CreateTimer([System.Threading.TimerCallback] $callback, [object] $state, [timespan] $dueTime, [timespan] $period) {
+                $timer = [RecordedTimer]::new($callback, $state)
+                $this.Timers.Add($timer)
+                return $timer
+            }
+        }
+
+        $packages = (Get-Command -Name Test-FeedVersion).ScriptBlock.Module
+        $savedTimers = & $packages { $script:RegistryTimers }
+        $global:RegistryTimerClock = [RecordedClock]::new()
+        $global:RegistryAnswers = [System.Collections.Generic.Queue[object]]::new()
+        $global:RegistryStart = [datetimeoffset]::new(2026, 1, 1, 0, 0, 0, [timespan]::Zero)
+        $global:RegistryNow = $global:RegistryStart
+
+        function global:Invoke-RestMethod {
+            param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds)
+            $answer = $global:RegistryAnswers.Dequeue()
+
+            if ($answer -ceq 'arriving') {
+                $global:RegistryTimerClock.Timers[-1].Fire()
+                Microsoft.PowerShell.Utility\Start-Sleep -Seconds 60
+                return [pscustomobject]@{ versions = @('1.1.0') }
+            }
+
+            if ($answer -is [hashtable]) {
+                $global:RegistryNow = $global:RegistryNow.AddSeconds($answer.Took)
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $($answer.Status).", [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer.Status))
+            }
+
+            [pscustomobject]@{ versions = @($answer) }
+        }
+
+        function global:Start-Sleep { param([int] $Seconds) $global:RegistryNow = $global:RegistryNow.AddSeconds($Seconds) }
+        function global:Get-Date { $global:RegistryNow.UtcDateTime }
+
+        try {
+            & $packages { param($Timers) $script:RegistryTimers = $Timers } $global:RegistryTimerClock
+            $lookup = {
+                param([object[]] $Answers)
+                $global:RegistryTimerClock.Timers.Clear()
+                $global:RegistryAnswers.Clear()
+                $global:RegistryNow = $global:RegistryStart
+                foreach ($answer in $Answers) { $global:RegistryAnswers.Enqueue($answer) }
+                $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 6>$null)" } catch { "refused: $($_.Exception.Message)" }
+                "$result; each try's stop was armed for $(@($global:RegistryTimerClock.Timers | ForEach-Object { $_.Armed.TotalSeconds }) -join ', ') s"
+            }
+            $expectations = [ordered]@{
+                'tries that end before the deadline' = @((& $lookup @(@{ Status = 503; Took = 20 }, @{ Status = 503; Took = 20 }, @('1.1.0'))), "True; each try's stop was armed for 600, 575, 545 s")
+                'a try the deadline stops'           = @((& $lookup @(@{ Status = 503; Took = 20 }, 'arriving')), "refused: Asking NuGet's registry for Sample.Core 1.1.0 failed after 2 tries in the 600 s a lookup takes: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json was still arriving when they ended.; each try's stop was armed for 600, 575 s")
+            }
+
+            foreach ($name in $expectations.Keys) {
+                $found, $expected = $expectations[$name]
+                if ($found -cne $expected) { "$name, the lookup gave: $found" }
+            }
+        }
+        finally {
+            & $packages { param($Timers) $script:RegistryTimers = $Timers } $savedTimers
+            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep, Function:\Get-Date
+            Remove-Variable -Scope Global -Name RegistryTimerClock, RegistryAnswers, RegistryStart, RegistryNow
+        }
+    }
+
     'a registry lookup ends at its deadline while an answer is still arriving' = {
         # The registry, a server on the loopback address, answers with JSON that keeps arriving, a space every 200 ms,
         # so neither of a try's timeouts ends it, until the case releases it or a minute passes. The lookup's deadline

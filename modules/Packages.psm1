@@ -156,11 +156,13 @@ function Test-DuplicatePush {
 
 # The waits, in seconds, before a registry lookup asks again: after a failure that may pass on its own, and, where the
 # lookup expects the version, for as long as nuget.org can take to list a package it accepted. The seconds a lookup
-# takes at most, its tries and waits together, and how long a try waits for an answer.
+# takes at most, its tries and waits together, how long a try waits for an answer, and the clock whose timer stops a
+# try at the deadline.
 $script:RegistryRetryDelays = 5, 10, 20, 40, 80
 $script:RegistryListingDelays = 5, 10, 20, 40, 80, 160, 320
 $script:RegistryDeadline = 600
 $script:RegistryTimeout = 30
+$script:RegistryTimers = [System.TimeProvider]::System
 
 # Whether an ecosystem's public registry holds a version of a package. A lookup that may pass on its own, after a
 # network failure, a timeout, a server error or a rate limit, is asked again after each of the registry's retry delays,
@@ -318,7 +320,7 @@ function Read-RegistryAnswer {
     }
 
     $request = [powershell]::Create([System.Management.Automation.RunspaceMode]::CurrentRunspace)
-    $cancel = [System.Threading.CancellationTokenSource]::new()
+    $cancel = [System.Threading.CancellationTokenSource]::new([System.Threading.Timeout]::InfiniteTimeSpan, $script:RegistryTimers)
 
     try {
         $stop = $cancel.Token.Register([Delegate]::CreateDelegate([System.Action], $request, 'Stop'))

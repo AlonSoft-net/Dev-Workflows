@@ -8,7 +8,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## A registry lookup's deadline stops a try still running
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer. Its implementation approved by the maintainer on December 19, 2026.*
 
 - **Decided:** [a registry lookup's one deadline](#a-registry-lookup-ends-by-one-deadline) stops the whole of a try
   still running when it comes, however its answer is arriving, as
@@ -19,6 +19,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Turned down:**
   - leaving an answer that keeps arriving to a try's own timeouts, as the session proposed;
   - a further configurable timeout.
+- **Accepted on review:** two narrow cases where the deadline's message names the wrong cause, a stop as the answer's
+  JSON is read and a stop as a try's failure is recorded. The lookup still ends at its deadline.
+- **Added on review:** a deterministic test of what each try's stop is armed for, beside the test against a server
+  whose answer keeps arriving.
 
 ## The publishing destinations' architecture is approved, and a revised design answers five issues
 
