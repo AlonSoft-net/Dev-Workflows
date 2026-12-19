@@ -185,7 +185,10 @@ $waiting = [System.Collections.Generic.Queue[object]]::new()
 foreach ($name in $order) {
     $named = @(if ($partShares.ContainsKey($name)) { $partShares[$name] })
     $shares[$name] = @(@($named | ForEach-Object { @{ Case = @($_); Except = @() } }) + @{ Case = @(); Except = @($named | ForEach-Object { $_ }) } | ForEach-Object {
-            [pscustomobject]@{ Part = $name; Case = $_.Case; Except = $_.Except; Process = $null; Output = $null; Errors = $null; Exited = $null; Result = $null; Ended = $false }
+            # A divided part's share is named in its messages by the patterns that pick its cases.
+            $patterns = @($_.Case + $_.Except | ForEach-Object { "'$_'" }) -join ', '
+            $where = if ($named.Count -eq 0) { '' } elseif ($_.Case.Count -gt 0) { " for the share of $patterns" } else { " for the share without $patterns" }
+            [pscustomobject]@{ Part = $name; Case = $_.Case; Except = $_.Except; Label = $where; Process = $null; Output = $null; Errors = $null; OutputFile = $null; ErrorsFile = $null; OutputStream = $null; ErrorsStream = $null; Exited = $null; Result = $null; Started = $null; Finished = $null; Held = $false; Stopped = $false; Ended = $false }
         })
 
     foreach ($share in $shares[$name]) {
@@ -194,11 +197,15 @@ foreach ($name in $order) {
 }
 
 $running = [System.Collections.Generic.List[object]]::new()
+# How long a share's output may stay open once its PowerShell has ended, held by a process its cases started.
+$outputGrace = [TimeSpan]::FromSeconds(10)
+# How long an interrupted share has to end on its own, and then to close its output once stopped.
+$stopGrace = [TimeSpan]::FromSeconds(3)
 $work = Join-Path $root '.sandbox' 'tmp' "gate-$([guid]::NewGuid().ToString('N'))"
 $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 
-# Starts a share of a part's cases in a PowerShell of its own, which writes their output, and their problems as JSON to
-# a file.
+# Starts a share of a part's cases in a PowerShell of its own, which writes their problems as JSON to a file. Its output
+# and errors are copied to files as they come, so what it wrote can be read however it ends.
 function Start-GateShare {
     param([Parameter(Mandatory)] [object] $Share)
 
@@ -209,22 +216,58 @@ function Start-GateShare {
     $arguments = if ($Share.Case.Count -gt 0) { " -Case $(& $list $Share.Case)" } elseif ($Share.Except.Count -gt 0) { " -Except $(& $list $Share.Except)" } else { '' }
     $command = @(
         '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)'
-        "`$found = @(try { & $script$arguments } catch { ""The $($Share.Part) part's cases stopped: `$(`$_.Exception.Message)"" })"
+        "`$found = @(try { & $script$arguments } catch { ""The $($Share.Part) part's cases$($Share.Label -replace '[`$""]', '`$0') stopped: `$(`$_.Exception.Message)"" })"
         "[System.IO.File]::WriteAllText($(& $quote $result), (ConvertTo-Json -InputObject @(`$found | ForEach-Object { ""`$_"" }) -Compress))"
     ) -join "`n"
     $info = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
     foreach ($argument in '-NoProfile', '-NonInteractive', '-Command', $command) { $info.ArgumentList.Add($argument) }
+    $info.WorkingDirectory = $root
     $info.UseShellExecute = $false
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
-    $info.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    $info.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
     $Share.Result = $result
+    $Share.OutputFile = [System.IO.Path]::ChangeExtension($result, '.out')
+    $Share.ErrorsFile = [System.IO.Path]::ChangeExtension($result, '.err')
+    # A buffer of one byte writes each read straight to the file.
+    $Share.OutputStream = [System.IO.FileStream]::new($Share.OutputFile, 'Create', 'Write', 'ReadWrite', 1)
+    $Share.ErrorsStream = [System.IO.FileStream]::new($Share.ErrorsFile, 'Create', 'Write', 'ReadWrite', 1)
     $Share.Process = [System.Diagnostics.Process]::Start($info)
-    $Share.Output = $Share.Process.StandardOutput.ReadToEndAsync()
-    $Share.Errors = $Share.Process.StandardError.ReadToEndAsync()
+    $Share.Started = $gateClock.Elapsed
+    $Share.Output = $Share.Process.StandardOutput.BaseStream.CopyToAsync($Share.OutputStream)
+    $Share.Errors = $Share.Process.StandardError.BaseStream.CopyToAsync($Share.ErrorsStream)
     $Share.Exited = $Share.Process.WaitForExitAsync()
     $running.Add($Share)
+}
+
+# Reads what a share has written so far, its output and then its errors.
+function Read-ShareText {
+    param([Parameter(Mandatory)] [object] $Share)
+
+    $text = foreach ($path in $Share.OutputFile, $Share.ErrorsFile) {
+        $stream = [System.IO.FileStream]::new($path, 'Open', 'Read', 'ReadWrite')
+
+        try {
+            [System.IO.StreamReader]::new($stream, [System.Text.UTF8Encoding]::new($false)).ReadToEnd()
+        }
+        finally {
+            $stream.Dispose()
+        }
+    }
+
+    ($text -join '').TrimEnd()
+}
+
+# Writes a share's text, line by line.
+function Write-ShareText {
+    param([Parameter(Mandatory)] [object] $Share)
+
+    $text = Read-ShareText -Share $Share
+
+    if ($text) {
+        foreach ($line in $text -split '\r?\n') {
+            Write-Host $line
+        }
+    }
 }
 
 # Starts shares while fewer than $partsAtOnce run.
@@ -243,12 +286,10 @@ function Write-GatePart {
     $found = [System.Collections.Generic.List[string]]::new()
 
     foreach ($share in $shares[$Name]) {
-        $text = ($share.Output.Result + $share.Errors.Result).TrimEnd()
+        Write-ShareText -Share $share
 
-        if ($text) {
-            foreach ($line in $text -split '\r?\n') {
-                Write-Host $line
-            }
+        if ($share.Held) {
+            $found.Add("The $Name part's PowerShell$($share.Label) ended, and a process its cases started still held its output open $($outputGrace.TotalSeconds) s later.")
         }
 
         if (Test-Path -LiteralPath $share.Result -PathType Leaf) {
@@ -257,15 +298,17 @@ function Write-GatePart {
             }
         }
         else {
-            $found.Add("The $Name part's PowerShell ended with exit code $($share.Process.ExitCode) and gave no result.")
+            $found.Add("The $Name part's PowerShell$($share.Label) ended with exit code $($share.Process.ExitCode) and gave no result.")
         }
     }
 
-    $partTimes[$Name] = ($shares[$Name] | ForEach-Object { $_.Process.ExitTime } | Measure-Object -Maximum).Maximum - ($shares[$Name] | ForEach-Object { $_.Process.StartTime } | Measure-Object -Minimum).Minimum
+    $partTimes[$Name] = [TimeSpan]::FromTicks(($shares[$Name] | ForEach-Object { $_.Finished.Ticks } | Measure-Object -Maximum).Maximum - ($shares[$Name] | ForEach-Object { $_.Started.Ticks } | Measure-Object -Minimum).Minimum)
     $partProblems[$Name] = @($found)
 }
 
 $null = New-Item -ItemType Directory -Force -Path $work
+$written = 0
+$completed = $false
 
 try {
     # The shares start first, so the documents' check runs beside them.
@@ -312,19 +355,32 @@ try {
     }
 
     # Each part's output is written whole once its shares end and every part before it has been written, so the output
-    # keeps the parts' order whichever ends first. The wait ends every half second, so an interruption is taken between
-    # them.
-    $written = 0
-
+    # keeps the parts' order whichever ends first. A share ends once its PowerShell has exited and its output has closed,
+    # or once its output has stayed open $outputGrace after the exit. The wait ends every half second, so an interruption
+    # is taken between them.
     while ($written -lt $order.Count) {
-        if ($running.Count -gt 0) {
-            $null = [System.Threading.Tasks.Task]::WaitAny([System.Threading.Tasks.Task[]] @($running | ForEach-Object Exited), 500)
+        $pending = @(foreach ($share in $running) { if ($null -eq $share.Finished) { $share.Exited } else { @($share.Output, $share.Errors) | Where-Object { -not $_.IsCompleted } } })
+
+        if ($pending.Count -gt 0) {
+            $null = [System.Threading.Tasks.Task]::WaitAny([System.Threading.Tasks.Task[]] $pending, 500)
         }
 
-        foreach ($share in @($running | Where-Object { $_.Exited.IsCompleted })) {
-            $null = [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]] @($share.Output, $share.Errors))
-            $share.Ended = $true
-            $null = $running.Remove($share)
+        foreach ($share in @($running)) {
+            if ($null -eq $share.Finished -and $share.Exited.IsCompleted) {
+                $share.Finished = $gateClock.Elapsed
+            }
+
+            if ($null -ne $share.Finished) {
+                $closed = $share.Output.IsCompleted -and $share.Errors.IsCompleted
+
+                if ($closed -or $gateClock.Elapsed - $share.Finished -ge $outputGrace) {
+                    $share.Held = -not $closed
+                    $share.OutputStream.Dispose()
+                    $share.ErrorsStream.Dispose()
+                    $share.Ended = $true
+                    $null = $running.Remove($share)
+                }
+            }
         }
 
         Start-WaitingShare
@@ -334,18 +390,96 @@ try {
             $written++
         }
     }
+
+    $completed = $true
 }
 finally {
-    # A share still running, as when the gate is interrupted, is stopped with every process it started.
-    foreach ($share in @($shares.Values | ForEach-Object { $_ } | Where-Object Process)) {
-        if (-not $share.Process.HasExited) {
-            $share.Process.Kill($true)
-        }
+    # The gate's cleanup calls no cmdlet, so it runs whole while the gate is being stopped.
+    $started = @(foreach ($partList in $shares.Values) { foreach ($share in $partList) { if ($share.Process) { $share } } })
+    $unfinished = @(foreach ($share in $started) { if (-not $share.Ended) { $share } })
+    $unstopped = [System.Collections.Generic.List[string]]::new()
+    # A share still running, as when the gate is interrupted, has a moment to end on its own, since an interruption
+    # reaches it too, and is then stopped with every process it started. Its output then has a moment to close.
+    $graceClock = [System.Diagnostics.Stopwatch]::StartNew()
 
+    while ($unfinished.Where({ -not $_.Process.HasExited }).Count -gt 0 -and $graceClock.Elapsed -lt $stopGrace) {
+        [System.Threading.Thread]::Sleep(100)
+    }
+
+    foreach ($share in $unfinished) {
+        try {
+            if (-not $share.Process.HasExited) {
+                $share.Process.Kill($true)
+                $share.Stopped = $true
+            }
+        }
+        catch {
+            $unstopped.Add("The $($share.Part) part's PowerShell$($share.Label) couldn't be stopped: $($_.Exception.Message)")
+        }
+    }
+
+    $graceClock.Restart()
+
+    while ($unfinished.Where({ -not ($_.Output.IsCompleted -and $_.Errors.IsCompleted) }).Count -gt 0 -and $graceClock.Elapsed -lt $stopGrace) {
+        [System.Threading.Thread]::Sleep(100)
+    }
+
+    foreach ($share in $unfinished) {
+        $share.OutputStream.Dispose()
+        $share.ErrorsStream.Dispose()
+    }
+
+    # The parts not yet written are written as far as they ran, each share named that was stopped, by the gate or by
+    # the interruption, before it gave its result, so a failure shows where it started.
+    if (-not $completed) {
+        for ($index = $written; $index -lt $order.Count; $index++) {
+            $name = $order[$index]
+            $ran = $shares[$name].Where({ $_.Process })
+
+            if ($ran.Count -gt 0) {
+                [Console]::Out.WriteLine($caseParts[$name][0])
+
+                foreach ($share in $ran) {
+                    try {
+                        $text = Read-ShareText -Share $share
+                    }
+                    catch {
+                        $text = "Its output couldn't be read: $($_.Exception.Message)"
+                    }
+
+                    if ($text) {
+                        [Console]::Out.WriteLine($text)
+                    }
+
+                    if ($share.Stopped -or ($share.Process.HasExited -and -not [System.IO.File]::Exists($share.Result))) {
+                        [Console]::Out.WriteLine("The $name part's PowerShell$($share.Label) was stopped before it ended.")
+                    }
+                }
+            }
+        }
+    }
+
+    foreach ($share in $started) {
         $share.Process.Dispose()
     }
 
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    try {
+        [System.IO.Directory]::Delete($work, $true)
+    }
+    catch {
+        $unstopped.Add("The gate couldn't remove $work`: $($_.Exception.Message)")
+    }
+
+    # Once the gate has run its parts, what its cleanup couldn't do fails it; where the gate was stopped, it's written
+    # and the gate's own error stands.
+    foreach ($problem in $unstopped) {
+        if ($completed) {
+            $problems.Add($problem)
+        }
+        else {
+            [Console]::Out.WriteLine($problem)
+        }
+    }
 }
 
 foreach ($name in $order) {

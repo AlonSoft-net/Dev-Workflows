@@ -82,6 +82,27 @@ function Invoke-Build {
     [pscustomobject]@{ Text = $output -join "`n"; Code = $LASTEXITCODE; Ran = @($parts | Where-Object { $output -ccontains "ran $_" }) }
 }
 
+# Starts a repository's build.ps1 in a PowerShell of its own and returns it, with its output and its errors as they're
+# read, so a case can tell the gate's end from the end of its output, which a process the gate started can hold open.
+function Start-Build {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $info = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+    foreach ($argument in '-NoProfile', '-NonInteractive', '-Command', "try { & '$(Join-Path $Path 'build.ps1')'; exit `$LASTEXITCODE } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }") { $info.ArgumentList.Add($argument) }
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::Start($info)
+    [pscustomobject]@{ Process = $process; Output = $process.StandardOutput.ReadToEndAsync(); Errors = $process.StandardError.ReadToEndAsync() }
+}
+
+# Reads what a gate Start-Build started wrote, once its output has closed, or nothing after half a minute.
+function Read-BuildText {
+    param([Parameter(Mandatory)] [object] $Build)
+
+    if ([System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]] @($Build.Output, $Build.Errors), 30000)) { ($Build.Output.Result + $Build.Errors.Result) -replace '\r\n', "`n" } else { '' }
+}
+
 # The cases' git reads a configuration of their own, rather than the machine's, and finds no repository above the
 # scratch folder, so a case's folder is a repository only where the case makes it one.
 $gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM; GIT_CEILING_DIRECTORIES = $env:GIT_CEILING_DIRECTORIES }
@@ -336,15 +357,89 @@ Write-Host "ran $Part"
         }
     }
 
-    'a part whose cases stop, or whose PowerShell ends without its result, fails the gate, naming the part, and the other parts still run' = {
+    'a part whose cases stop, or whose PowerShell ends without its result, fails the gate, naming the part and its share, and the other parts still run' = {
         $path = New-BuildRepository -Name 'stopped'
-        $null = New-BuildCommit -Path $path -File @{ 'tests/Taker.Tests.ps1' = "Write-Host 'ran Taker'`nthrow 'the stand-in stopped'`n"; 'tests/Watcher.Tests.ps1' = "Write-Host 'ran Watcher'`n[Environment]::Exit(3)`n" }
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        # Taker and Watcher are each divided in two: the cases named held, and the rest.
+        $divided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', "`$partShares = @{`n    Taker = @(, @('held *'))`n    Watcher = @(, @('held *'))`n}")
+        $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $divided; 'tests/Taker.Tests.ps1' = "Write-Host 'ran Taker'`nthrow 'the stand-in stopped'`n"; 'tests/Watcher.Tests.ps1' = "Write-Host 'ran Watcher'`n[Environment]::Exit(3)`n" }
         $run = Invoke-Build -Path $path
 
+        if ($divided -ceq $build) { 'the gate names no share of a part''s cases, so the case divides none' }
         if ($run.Code -ne 1 -or ($run.Ran -join ',') -cne ($parts -join ',')) { "the run whose parts stopped ran $($run.Ran -join ', ') and ended $($run.Code): $($run.Text)" }
-        if (-not $run.Text.Contains("  The Taker part's cases stopped: the stand-in stopped`n")) { "a part whose cases threw wasn't named: $($run.Text)" }
-        if (-not $run.Text.Contains("  The Watcher part's PowerShell ended with exit code 3 and gave no result.`n")) { "a part whose PowerShell ended without its result wasn't named: $($run.Text)" }
-        if (-not $run.Text.Contains('The gate failed: 2 problems.') -or (Test-Path -LiteralPath (Join-Path $path '.sandbox' 'gate' 'passes.txt'))) { "the run whose parts stopped passed, or recorded a pass: $($run.Text)" }
+
+        foreach ($share in "for the share of 'held *'", "for the share without 'held *'") {
+            if (-not $run.Text.Contains("  The Taker part's cases $share stopped: the stand-in stopped`n")) { "a share whose cases threw wasn't named $share`: $($run.Text)" }
+            if (-not $run.Text.Contains("  The Watcher part's PowerShell $share ended with exit code 3 and gave no result.`n")) { "a share whose PowerShell ended without its result wasn't named $share`: $($run.Text)" }
+        }
+
+        if (-not $run.Text.Contains('The gate failed: 4 problems.') -or (Test-Path -LiteralPath (Join-Path $path '.sandbox' 'gate' 'passes.txt'))) { "the run whose parts stopped passed, or recorded a pass: $($run.Text)" }
+    }
+
+    'a share whose output a process its cases started holds open past its end fails the gate, naming the share, and the gate ends' = {
+        $path = New-BuildRepository -Name 'held-output'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        $shortened = $build.Replace('$outputGrace = [TimeSpan]::FromSeconds(10)', '$outputGrace = [TimeSpan]::FromSeconds(2)')
+        $holderFile = Join-Path $path '.sandbox' 'holder'
+        # The Watcher's stand-in starts a PowerShell that inherits its output and outlives it by a minute.
+        $standIn = @'
+Write-Host 'ran Watcher'
+$pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
+$holder = Start-Process -FilePath $pwsh -ArgumentList '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 60' -NoNewWindow -PassThru
+[System.IO.File]::WriteAllText((Join-Path $PSScriptRoot '..' '.sandbox' 'holder'), "$($holder.Id)")
+'@
+        $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $shortened; 'tests/Watcher.Tests.ps1' = $standIn }
+
+        # The holder can inherit the gate's own output too, so the case reads the gate's end from its process, and its
+        # output once the holder is stopped. The deadline only ends a run that stalled.
+        $gate = Start-Build -Path $path
+
+        try {
+            $ended = $gate.Process.WaitForExit(50000)
+        }
+        finally {
+            if (-not $gate.Process.HasExited) { $gate.Process.Kill($true) }
+            if (Test-Path -LiteralPath $holderFile) { Stop-Process -Id ([int][System.IO.File]::ReadAllText($holderFile)) -Force -ErrorAction Ignore }
+        }
+
+        $text = Read-BuildText -Build $gate
+
+        if ($shortened -ceq $build) { 'the gate gives no time a share''s output may stay open, so the case shortens none' }
+        if (-not (Test-Path -LiteralPath $holderFile)) { "the stand-in started no PowerShell to hold its output: $text" }
+        if (-not $ended) { 'the gate waited on the process that held a share''s output' }
+        elseif ($gate.Process.ExitCode -ne 1 -or -not $text.Contains("  The Watcher part's PowerShell ended, and a process its cases started still held its output open 2 s later.`n") -or -not $text.Contains("ran Watcher`n")) { "the run whose share's output was held ended $($gate.Process.ExitCode): $text" }
+    }
+
+    'a gate stopped while its shares run writes what each part''s shares wrote, names each one that didn''t end, and stops them' = {
+        $path = New-BuildRepository -Name 'interrupted'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        # The documents' check fails once Modules' stand-in, its one share, has written its line, while it still runs.
+        $started = Join-Path $path '.sandbox' 'modules-started'
+        $undivided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', '$partShares = @{}')
+        $broken = [regex]::Replace($undivided, '(?m)^(\s+)(\$documentCheck = Test-DocumentLink)', "`$1`$deadline = [datetime]::UtcNow.AddMinutes(1)`n`$1while (-not (Test-Path -LiteralPath '$($started -replace "'", "''")') -and [datetime]::UtcNow -lt `$deadline) { Start-Sleep -Milliseconds 50 }`n`$1throw 'the documents'' check broke'`n`$1`$2")
+        $standIn = @'
+Write-Host 'ran Modules'
+[System.IO.File]::WriteAllText((Join-Path $PSScriptRoot '..' '.sandbox' 'modules-started'), "$PID")
+Start-Sleep -Seconds 60
+'@
+        $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $broken; 'tests/Modules.Tests.ps1' = $standIn }
+        # The share is read as the gate ends, before its own minute could end it. The deadlines only end a run that
+        # stalled.
+        $gate = Start-Build -Path $path
+        $ended = $gate.Process.WaitForExit(50000)
+        $holder = if (Test-Path -LiteralPath $started) { Get-Process -Id ([int][System.IO.File]::ReadAllText($started)) -ErrorAction Ignore } else { $null }
+        $stopped = $ended -and (-not $holder -or $holder.WaitForExit(10000))
+        if (-not $gate.Process.HasExited) { $gate.Process.Kill($true) }
+        if ($holder -and -not $holder.HasExited) { $holder.Kill($true) }
+        $text = Read-BuildText -Build $gate
+        $left = @(Get-ChildItem -LiteralPath (Join-Path $path '.sandbox' 'tmp') -Filter 'gate-*' -ErrorAction Ignore)
+
+        if ($broken -ceq $undivided) { 'the gate has no documents'' check, so the case breaks none' }
+        if (-not (Test-Path -LiteralPath $started)) { "Modules' stand-in didn't start: $text" }
+        if (-not $ended -or $gate.Process.ExitCode -eq 0 -or -not $text.Contains("the documents' check broke")) { "the gate whose documents' check broke ended $(if ($ended) { $gate.Process.ExitCode } else { 'not at all' }): $text" }
+        if (-not $text.Contains("The cases of the Dev-Workflows module's functions:`nran Modules`nThe Modules part's PowerShell was stopped before it ended.`n")) { "the share that didn't end wasn't written and named: $text" }
+        if (-not $stopped) { "the share that didn't end was still running once the gate ended: $text" }
+        if ($left.Count -gt 0) { "the gate left $($left.Name -join ', ')" }
     }
 }
 
