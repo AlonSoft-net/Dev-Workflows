@@ -6,10 +6,104 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The publishing destinations' architecture is approved, and a revised design answers five issues
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** the architecture the destinations' draft proposes is approved: several destinations for an ecosystem,
+  the `publishing` configuration, `npm-registry` in place of `npm`, and an explicit fill, which fills one named
+  release's complete set from its original verified artifacts, never rebuilt. A revised design answers five issues
+  before any of it is built:
+  - **the fill's configuration:** the fill takes the released version that supplies the packages, the verified
+    candidate commit whose configuration it reads as data, and the destination to fill, checked against that
+    configuration. Its workflow stays on the default branch;
+  - **credentials:** a GitHub credential reaches only the GitHub endpoints explicitly trusted, and every other
+    registry's credential is resolved on its own, for a redirect and a NuGet service index's resources too, which can
+    point to other domains;
+  - **the whole set at every destination:** the release checks that every package it needs is at every destination
+    configured before it declares success, so a destination the workflow leaves out fails it;
+  - **npm's dist-tags:** a fill keeps any newer dist-tag a package has;
+  - **single versioning:** under individual versioning, a fill reconstructs the complete set from the verified
+    manifest and the releases each package came from, and under single versioning from the named release's verified
+    package attachments.
+- **Why:** the draft's fill read its configuration from the default branch, which lacks a destination until the
+  release that adds it reaches it, and it left credentials, a destination left out, newer dist-tags and single
+  versioning without a rule.
+- **Turned down:** building the draft as it stands.
+
+## The trial repository is permanent and never reset
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** [the trial repository](#a-private-trial-repository-tests-the-release-tooling-end-to-end) is a
+  permanent private repository, approved in principle. It's never reset:
+  - it keeps its signed tags and its release history;
+  - each series of tests starts at a new range of versions;
+  - its fixture's source is restored through ordinary commits;
+  - routine testing deletes no package.
+
+  Beside GitHub Packages, it publishes to a second isolated private destination, which may be a temporary registry
+  hosted within the test run. Its scenarios add a configured destination the workflow leaves out, a destination that
+  holds the expected version with other contents, a fill of an older release that keeps newer npm dist-tags, a
+  destination added on `candidate` before it reaches `main`, a single-versioned release without a manifest,
+  credentials kept apart between registries, and a fill interrupted halfway and resumed. A revised design is approved
+  before the repository is created or any package is published.
+- **Why:** a reset force-pushes `main` and `candidate` and deletes release tags, which the rulesets forbid, and needs
+  permission to delete packages, which routine testing shouldn't hold.
+- **Turned down:** resetting the repository between series of tests.
+
+## NuGet's own implementation builds the pre-test configuration from `1.1.0`
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** the pre-test configuration built through `NuGet.Configuration`, as
+  [the decision](#the-pre-test-configuration-is-built-through-nugets-own-implementation) sets out, comes in `1.1.0`.
+  Its design is proposed once `1.1.0` opens.
+- **Why:** the command's own reading matched NuGet's in every case the last review probed, and `1.0.0-rc.3` carries
+  request 16.
+- **Turned down:** building it in `1.0.0-rc.3`.
+
+## The lowest runtime a project declares is tested in CI, from `1.1.0`
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** a rule that the lowest runtime version a project declares is one its CI tests is taken up for `1.1.0`.
+- **Why:** Dev-Workflows' tooling declared PowerShell 7.0 while its CI tested only 7.6, as
+  [the tooling's requirement](#the-tooling-requires-powershell-76-the-version-its-ci-tests) found, and a rule a project
+  may take up waits for a minor release after `1.0.0`, as [the freeze](#dev-workflows-freezes-its-rules-at-100-rc1)
+  sets out.
+- **Turned down:** taking it into `1.0.0-rc.3`, under the freeze.
+
+## Dev-Workflows' gate keeps its parts in parallel and the upgrade command as it is
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** Dev-Workflows keeps one gate, as
+  [Dev-Workflows keeps one gate, within a time budget](#dev-workflows-keeps-one-gate-within-a-time-budget) sets out.
+  Its independent parts run in parallel, at most six PowerShells at once, within the one run slot the gate takes, as
+  [the gate runs its parts side by side](#the-gate-runs-its-parts-side-by-side-in-shares-inside-its-one-run-slot)
+  sets out. The five-minute budget holds, and the two-minute aim stays the goal the gate's speed is improved toward.
+  The gate's time is measured in representative runs while other projects work on the machine. The upgrade command
+  keeps its MSBuild runs and restores as they are. This supersedes
+  [Dev-Workflows' gate runs its independent parts in parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel),
+  which consolidated the command's MSBuild property queries and removed its redundant restores.
+- **Why:** the parallel gate took 209 to 217 seconds under load, within the budget. What remains in the command saves
+  little or costs correctness:
+  - it reads each project's properties and items in one MSBuild run before it changes anything, and reads transitive
+    pinning again only for the projects a pin reaches, since only MSBuild tells whether a file the project imports
+    turns it off;
+  - reading every restore graph in one MSBuild run saved about five seconds over the upgrade cases, while one project
+    MSBuild can't read failed the run for every project;
+  - the second restore of every target is needed, since a file the command changes reaches projects no restore graph
+    names, and a pre-test's last restore applies the consumer's warning settings to every target.
+- **Turned down:** consolidating the command's MSBuild property queries, reading the restore graphs in one run, and
+  removing its second restore.
+
 ## The gate runs its parts side by side, in shares, inside its one run slot
 
 *December 19, 2026, by Dev-Workflows' session, building
-[the gate's parts run in parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel)*
+[the gate's parts run in parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel). Confirmed by the
+maintainer on December 19, 2026.*
 
 - **Decided:** `build.ps1` runs the documents' check in the gate's own PowerShell, and each other part's cases in a
   PowerShell of their own beside it, at most six at once, inside the one run slot the gate takes, as
@@ -60,6 +154,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 ## Dev-Workflows' gate runs its independent parts in parallel
 
 *December 19, 2026, by the maintainer*
+
+*Superseded on December 19, 2026, by [Dev-Workflows' gate keeps its parts in parallel and the upgrade command as it
+is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is).*
 
 - **Decided:** Dev-Workflows keeps one gate, as
   [Dev-Workflows keeps one gate, within a time budget](#dev-workflows-keeps-one-gate-within-a-time-budget) sets out. Its
