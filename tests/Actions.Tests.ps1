@@ -1379,6 +1379,19 @@ function global:gh {
 
             if (@(Get-ChildItem -LiteralPath $runner -Force).Count -gt 0) { "the runs left $(@(Get-ChildItem -LiteralPath $runner -Force).Name -join ', ') in the runner's folder" }
 
+            # What git writes to stderr beside its answer, as its trace, isn't read as the answer.
+            $savedTrace = $env:GIT_TRACE
+            $env:GIT_TRACE = '1'
+
+            try {
+                $traced = & $publish @{ NuGetSource = $server; Workspace = $plain }
+            }
+            finally {
+                $env:GIT_TRACE = $savedTrace
+            }
+
+            if ($traced -cne (& $notListed $server 'https://api.nuget.org/v3/index.json')) { "a checkout git traces gave: $traced" }
+
             # A job that checked nothing out is refused, rather than read as having no configuration, which would let it
             # publish to nuget.org and the npm registry. Git looks for the checkout no higher than the case's folder.
             $savedCeiling = $env:GIT_CEILING_DIRECTORIES

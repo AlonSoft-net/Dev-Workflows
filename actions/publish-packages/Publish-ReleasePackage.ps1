@@ -103,11 +103,14 @@ if ($alphas.Count -gt 0) {
 }
 
 # The publishing configuration: the checkout's dev-workflows.json, or the one at the commit the fill verified.
-$top = @(& git -C $Workspace rev-parse --show-cdup 2>&1)
+$answer = @(& git -C $Workspace rev-parse --show-cdup 2>&1)
 
 if ($LASTEXITCODE -ne 0) {
-    throw "publish-packages reads the publishing configuration from the repository's checkout, and git finds none at ${Workspace}: $($top -join "`n")"
+    throw "publish-packages reads the publishing configuration from the repository's checkout, and git finds none at ${Workspace}: $($answer -join "`n")"
 }
+
+# What git writes to stderr, such as a warning, isn't its answer.
+$top = @($answer | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
 
 if ("$($top -join '')".Trim()) {
     throw "publish-packages reads the publishing configuration from the top of the repository's checkout, and $Workspace is a folder inside one."
