@@ -6,6 +6,20 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A `Start-VisibleRun` command runs inside a try, so an error that stops a statement fails the run
+
+*December 19, 2026, by the session*
+
+- **Decided:** `Start-VisibleRun` runs its command inside a try with a catch, as
+  [The tooling](README.md#the-tooling) states. An error that stops a statement anywhere below the command, in a
+  script the command runs too, fails the run unless a `try` or a `trap` in the command handles it, whatever
+  `$ErrorActionPreference` the command sets. The rest of the command doesn't run, so cleanup that must run belongs
+  in a `finally`.
+- **Why:** a gate must never pass on a script that isn't found, as `Invoke-HeavyRun { & ./missing.ps1 }` did.
+- **Turned down:** setting `$ErrorActionPreference = 'Stop'` in the run's PowerShell, which stops every
+  non-terminating error too and changes more than the defect needs; and leaving the command as it ran, where a
+  script that isn't found passes.
+
 ## A symbols package isn't compared at its destination
 
 *December 19, 2026, by the session*

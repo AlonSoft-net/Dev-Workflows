@@ -77,6 +77,13 @@ is cut, and reads *Unreleased* until then.
   it. The commands run outside the action's strict mode, and without the variable that carries the action's token:
   `TIP_TOKEN` in `tip-build` and `GH_TOKEN` in `release-check`. A command that read that variable takes a token of
   its own instead.
+- An error that stops a statement in a `Start-VisibleRun` command, such as a script that isn't found, stops the
+  whole command and fails the run, wherever it's raised below the command, in a script the command runs too, unless
+  a `try` or a `trap` in the command handles it, as [The tooling](README.md#the-tooling) states. Such a run read as
+  passed where a script block held the statement, as `Invoke-HeavyRun`'s does, or where another statement followed
+  it. The error fails the run whatever `$ErrorActionPreference` the command sets, and the rest of the command doesn't
+  run, so a script's cleanup that must run belongs in a `finally`. A non-terminating error fails the run only where
+  the command's last statement writes it, as before.
 
 ## `1.0.0-rc.2`
 

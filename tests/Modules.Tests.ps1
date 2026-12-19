@@ -33,19 +33,36 @@ $scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString(
 $null = New-Item -ItemType Directory -Force -Path $scratch
 $module = Join-Path $root 'modules' 'Dev-Workflows.psd1'
 $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
-# Waits for a state the case reads, and fails once it hasn't come in a minute, naming what didn't happen; the minute
-# guards against a stall alone.
+# Waits for a state the case reads, and fails once it hasn't come in the minutes given, one by default, naming what
+# didn't happen; the deadline guards against a stall alone.
 function Wait-State {
-    param([Parameter(Mandatory)] [scriptblock] $Condition, [Parameter(Mandatory)] [string] $What)
+    param([Parameter(Mandatory)] [scriptblock] $Condition, [Parameter(Mandatory)] [string] $What, [int] $Minutes = 1)
 
-    $deadline = [datetime]::UtcNow.AddMinutes(1)
+    $deadline = [datetime]::UtcNow.AddMinutes($Minutes)
 
     while (-not (& $Condition)) {
         if ([datetime]::UtcNow -gt $deadline) {
-            throw "$What didn't happen in a minute."
+            throw "$What didn't happen in $(if ($Minutes -eq 1) { 'a minute' } else { "$Minutes minutes" })."
         }
 
         Start-Sleep -Milliseconds 50
+    }
+}
+
+# Stops the process tree of each visible run that hasn't written its exit file, so a run a case stopped waiting on
+# isn't left running. A run that wrote its exit file ends on its own.
+function Stop-UnfinishedRun {
+    param([object[]] $Runs)
+
+    foreach ($run in @($Runs | Where-Object { $_ -and -not (Test-Path -LiteralPath $_.ExitPath) })) {
+        $process = Get-Process -Id $run.ProcessId -ErrorAction SilentlyContinue
+
+        try {
+            if ($process) { $process.Kill($true) }
+        }
+        catch [System.InvalidOperationException] {
+            # The process ended between being found and being stopped.
+        }
     }
 }
 
@@ -3157,7 +3174,8 @@ jobs:
         # A program writes a check mark in UTF-8, whatever the console's code page, and PowerShell writes one too.
         $marks = "& '$(Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' }))' -NoProfile -NonInteractive -Command '`$out = [Console]::OpenStandardOutput(); `$out.Write([byte[]](0xE2, 0x9C, 0x93, 0x20, 0x61, 0x0A), 0, 6); `$out.Flush()'; Write-Output ([string][char]0x2713 + ' b')"
         $passing = Start-VisibleRun -Hidden -Title 'A passing run' -Command ('Write-Output "in $((Get-Location).Path) with $((Get-Command Start-VisibleRun).Source)"; ' + $marks) -Log $passingLog -WorkingDirectory $scratch
-        Wait-Process -Id $failing.ProcessId, $passing.ProcessId -Timeout 120
+        try { Wait-State -What 'The two runs ending' -Minutes 2 -Condition { (Test-Path -LiteralPath $failing.ExitPath) -and (Test-Path -LiteralPath $passing.ExitPath) } }
+        finally { Stop-UnfinishedRun -Runs $failing, $passing }
 
         $failingCode = Get-Content -LiteralPath $failing.ExitPath -Raw
         $failingText = Get-Content -LiteralPath $failingLog -Raw
@@ -3205,7 +3223,8 @@ jobs:
                 Start-VisibleRun -Hidden -Title $run.Title -Command $command -Log (Join-Path $directory "$($run.Title).log") -WorkingDirectory $run.Directory
             }
 
-            Wait-Process -Id ($started | ForEach-Object { $_.ProcessId }) -Timeout 120
+            try { Wait-State -What 'The runs ending' -Minutes 2 -Condition { @($started | Where-Object { -not (Test-Path -LiteralPath $_.ExitPath) }).Count -eq 0 } }
+            finally { Stop-UnfinishedRun -Runs $started }
             $afterRuns = [DateTimeOffset]::UtcNow
 
             for ($index = 0; $index -lt $runs.Count; $index++) {
@@ -3222,18 +3241,25 @@ jobs:
         }
     }
 
-    'a visible run''s exit code is its command''s own: a native command''s, inside a heavy run too, or a terminating error''s' = {
+    'a visible run''s exit code is its command''s own: an exit''s or a native command''s, inside a heavy run too, or 1 for an error that stops a statement, however nested' = {
         $directory = Join-Path $scratch 'visible-codes'
         $slots = Join-Path $directory 'slots'
         $null = New-Item -ItemType Directory -Path $directory
         $pwshLiteral = "'" + ($pwsh -replace "'", "''") + "'"
         $native = "& $pwshLiteral -NoProfile -NonInteractive -Command 'exit 3'"
         $cases = [ordered]@{
-            'a native command last'                   = @{ Command = $native; Code = '3' }
-            'a native command in a heavy run'         = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }"; Code = '3' }
-            'a heavy run that exits with its code'    = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }; exit `$LASTEXITCODE"; Code = '3' }
-            'a terminating error'                     = @{ Command = "throw 'stopped'"; Code = '1' }
-            'a failing statement after a native pass' = @{ Command = "& $pwshLiteral -NoProfile -NonInteractive -Command 'exit 0'; Write-Error 'failed'"; Code = '1' }
+            'a native command last'                      = @{ Command = $native; Code = '3' }
+            'a native command in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }"; Code = '3' }
+            'a heavy run that exits with its code'       = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }; exit `$LASTEXITCODE"; Code = '3' }
+            'an exit in a heavy run'                     = @{ Command = "Invoke-HeavyRun -Directory '$slots' { exit 4 }"; Code = '4' }
+            'a terminating error'                        = @{ Command = "throw 'stopped'"; Code = '1' }
+            'a failing statement after a native pass'    = @{ Command = "& $pwshLiteral -NoProfile -NonInteractive -Command 'exit 0'; Write-Error 'failed'"; Code = '1' }
+            'an error the last statement silences'       = @{ Command = 'Get-Item ./missing -ErrorAction SilentlyContinue'; Code = '1' }
+            'a missing script in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { & ./missing.ps1 }"; Code = '1' }
+            'a missing script, then a passing statement' = @{ Command = "& { & ./missing.ps1 }; Write-Output 'went on'"; Code = '1' }
+            'an error handled in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { Get-Item ./missing -ErrorAction SilentlyContinue }"; Code = '0' }
+            'a missing script the command silences'      = @{ Command = "`$ErrorActionPreference = 'SilentlyContinue'; & { & ./missing.ps1 }; Write-Output 'went on'"; Code = '1' }
+            'an error written in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { Write-Error 'written' }"; Code = '0' }
         }
 
         $number = 0
@@ -3242,7 +3268,8 @@ jobs:
             [pscustomobject]@{ Name = $name; Run = (Start-VisibleRun -Hidden -Title $name -Command $cases[$name].Command -Log (Join-Path $directory "$number.log") -WorkingDirectory $directory) }
         }
 
-        Wait-Process -Id ($runs | ForEach-Object { $_.Run.ProcessId }) -Timeout 120
+        try { Wait-State -What 'The runs ending' -Minutes 2 -Condition { @($runs | Where-Object { -not (Test-Path -LiteralPath $_.Run.ExitPath) }).Count -eq 0 } }
+        finally { Stop-UnfinishedRun -Runs $runs.Run }
 
         foreach ($run in $runs) {
             $code = Get-Content -LiteralPath $run.Run.ExitPath -Raw

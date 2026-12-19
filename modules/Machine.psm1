@@ -58,8 +58,21 @@ function Start-VisibleRun {
     Outside a repository, it's the directory's own name.
 
     The command's exit code is the one it exits with; otherwise $LASTEXITCODE as the command left it, the code of the
-    last native command or script it ran, where that isn't 0; otherwise 1 where its last statement failed or a
-    terminating error stopped it, and 0 where it succeeded.
+    last native command or script it ran, where that isn't 0; otherwise 1 where an error stopped a statement in it or
+    its last statement failed, and 0 otherwise.
+
+    An error that stops a statement, as a command that isn't found, a throw or a .NET method's exception, stops the
+    whole command and fails the run, wherever it's raised below the command, in a script the command runs too, unless
+    a try or a trap in the command handles it. It does so whatever $ErrorActionPreference the command sets. The rest of
+    the command doesn't run, so cleanup that must run belongs in a finally.
+
+    A non-terminating error, as Write-Error's, fails the run only where the command's last statement writes it: where
+    that statement runs a cmdlet that writes it, as Write-Error or Get-Item on a path that doesn't exist, or a function
+    that writes it through $PSCmdlet.WriteError. It fails the run there even where the cmdlet silences it, as with
+    -ErrorAction SilentlyContinue. One written in any other way, inside a script, a function or a script block,
+    Invoke-HeavyRun's included, leaves the run passing, so a script that fails through such an error exits with a code,
+    or throws, to fail the run. Where the command sets $ErrorActionPreference to Stop, a non-terminating error stops
+    the command and fails the run, as an error that stops a statement does.
 
     The command runs in a PowerShell of its own with the Dev-Workflows module imported, so it can hold one of the
     machine's run slots through Invoke-HeavyRun. Starting a run removes the log and the exit file an earlier run left.
@@ -112,13 +125,20 @@ function Start-VisibleRun {
 
     # The command runs in a PowerShell of its own, so an exit or a terminating error in it ends that PowerShell alone
     # and gives the run its exit code. Otherwise that PowerShell exits with the command's $LASTEXITCODE, or with 1 where
-    # its last statement failed.
+    # its last statement failed. The catch makes an error that stops a statement, as a command that isn't found, stop
+    # the whole command, however deeply its script blocks nest it, since PowerShell otherwise goes on to the next
+    # statement and leaves $? true in the script block's caller.
     $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
     $inner = @"
 Import-Module $(ConvertTo-QuotedLiteral $manifestFile)
 `$global:LASTEXITCODE = 0
+try {
 $Command
 `$commandSucceeded = `$?
+}
+catch {
+    throw
+}
 exit `$(if (`$global:LASTEXITCODE) { `$global:LASTEXITCODE } elseif (`$commandSucceeded) { 0 } else { 1 })
 "@
     $innerEncoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($inner))
