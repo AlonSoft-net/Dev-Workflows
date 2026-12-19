@@ -1459,7 +1459,11 @@ function global:gh {
             # the folder, doesn't read.
             [System.IO.File]::WriteAllText((Join-Path $workspace 'package.json'), '{ "name": "sample-workspace", "private": true }')
             [System.IO.File]::WriteAllText((Join-Path $workspace '.npmrc'), "@sample:registry=https://elsewhere.example.net/`n")
-            $global:PublishDestinations.RealNpm = @(Get-Command -Name npm -CommandType Application)[0].Source
+            # The platform's own npm reads the folder, where under WSL, Windows' npm, found beside its node.exe, is on the
+            # path too and reads the folder as Windows does.
+            $realNpm = @(Get-Command -Name npm -CommandType Application -ErrorAction SilentlyContinue | Where-Object { $IsWindows -or -not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $_.Source) 'node.exe')) }) | Select-Object -First 1
+            if (-not $realNpm) { "the case reads the folder with the platform's own npm, and finds none on the path" }
+            $global:PublishDestinations.RealNpm = if ($realNpm) { $realNpm.Source } else { '' }
             $sandboxed = & $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace }
             $global:PublishDestinations.RealNpm = ''
             if ($sandboxed -cne "Published @sample/web 1.2.0-rc.1 to $npmA under rc; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --@sample:registry=$npmA --userconfig <userconfig> from a folder of its own in the temporary folder, with .npmrc: //packages.example.org/npm/a/:_authToken=token-a; npm reads @sample:registry as undefined") { "an npm publish without the runner's folder gave: $sandboxed" }
