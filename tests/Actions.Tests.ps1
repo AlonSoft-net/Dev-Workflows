@@ -1237,7 +1237,8 @@ function global:gh {
         # and takes the file where Pushes holds nothing for it. npm fails where NpmFails says so, and its call records
         # the .npmrc it was given, whether it ran in a folder of its own in the temporary folder, Runner, with a
         # package.json of its own, and whether anyone but its owner can open the .npmrc, where the file system keeps
-        # Unix modes, as WSL's view of a Windows drive doesn't. Where Hold says so, it holds the .npmrc open, in Held.
+        # Unix modes, as WSL's view of a Windows drive doesn't. Where RealNpm names npm, it also says what that npm reads
+        # as the scope's registry from the folder, and where Hold says so, it holds the .npmrc open, in Held.
         $modes = Join-Path $directory 'modes'
         [System.IO.File]::WriteAllText($modes, '')
         if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($modes, [System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite) }
@@ -1254,6 +1255,7 @@ function global:gh {
             NpmFails   = $false
             Runner     = $runner
             KeepsModes = $keepsModes
+            RealNpm    = ''
             Hold       = $false
             Held       = $null
             Calls      = [System.Collections.Generic.List[string]]::new()
@@ -1303,7 +1305,8 @@ function global:gh {
                     $global:PublishDestinations.KeepsModes -and ([int] [System.IO.File]::GetUnixFileMode($file) -band 63) -ne 0
                 }
 
-                " $(if ($own) { 'from a folder of its own in the temporary folder' } else { "from $((Get-Location).Path)" }), with .npmrc$(if ($open) { ', which others can open' }): $([System.IO.File]::ReadAllText($file).Trim())"
+                $read = if ($global:PublishDestinations.RealNpm) { "; npm reads @sample:registry as $(@(& $global:PublishDestinations.RealNpm config get '@sample:registry' --userconfig $file 2>&1) -join ' ')" } else { '' }
+                " $(if ($own) { 'from a folder of its own in the temporary folder' } else { "from $((Get-Location).Path)" }), with .npmrc$(if ($open) { ', which others can open' }): $([System.IO.File]::ReadAllText($file).Trim())$read"
                 if ($global:PublishDestinations.Hold) { $global:PublishDestinations.Held = [System.IO.File]::Open($file, 'Open', 'Read', 'None') }
             }
             else { '' }
@@ -1444,8 +1447,14 @@ function global:gh {
             $described = & $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace } -WhatIf
             if (Test-Path -LiteralPath $sandbox) { "a described npm publish without the runner's folder wrote $sandbox" }
             if ($described -cne "; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a") { "a described npm publish without the runner's folder gave: $described" }
+            # The workspace is an npm project whose .npmrc names another registry for the scope, which npm, run from
+            # the folder, doesn't read.
+            [System.IO.File]::WriteAllText((Join-Path $workspace 'package.json'), '{ "name": "sample-workspace", "private": true }')
+            [System.IO.File]::WriteAllText((Join-Path $workspace '.npmrc'), "@sample:registry=https://elsewhere.example.net/`n")
+            $global:PublishDestinations.RealNpm = @(Get-Command -Name npm -CommandType Application)[0].Source
             $sandboxed = & $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace }
-            if ($sandboxed -cne "Published @sample/web 1.2.0-rc.1 to $npmA under rc; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --@sample:registry=$npmA --userconfig <userconfig> from a folder of its own in the temporary folder, with .npmrc: //packages.example.org/npm/a/:_authToken=token-a") { "an npm publish without the runner's folder gave: $sandboxed" }
+            $global:PublishDestinations.RealNpm = ''
+            if ($sandboxed -cne "Published @sample/web 1.2.0-rc.1 to $npmA under rc; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --@sample:registry=$npmA --userconfig <userconfig> from a folder of its own in the temporary folder, with .npmrc: //packages.example.org/npm/a/:_authToken=token-a; npm reads @sample:registry as undefined") { "an npm publish without the runner's folder gave: $sandboxed" }
             if (@(Get-ChildItem -LiteralPath $sandbox -Force).Count -gt 0) { "an npm publish without the runner's folder left $(@(Get-ChildItem -LiteralPath $sandbox -Force).Name -join ', ') in $sandbox" }
         }
         finally {
