@@ -8,22 +8,28 @@ release's content.
 
 .DESCRIPTION
 Reads the release's complete set of packages from the directory release-packages saved them in, checked against its
-digests: each package the directory holds, and where it holds a release manifest, each package the manifest carries
-forward, taken from the GitHub release that published it and checked by that release's digests. Each package is
-compared by its content at every destination the publishing configuration lists for its ecosystem, or with
--Destination, at that destination alone: a NuGet package by its entries, leaving out .signature.p7s, and an npm package
-by its SHA-512. A destination that doesn't list a version yet is asked again within the lookup's deadline. Once a
-destination lacks a package after those waits, its other packages are read once, without waiting. Every package each
-destination lacks, and every copy whose content isn't the release's, is named, and any of them refuses the run. The
-configuration is the dev-workflows.json of the checkout, or with -ConfigurationCommit, of that commit, read without
-checking it out. A copy that's downloaded to be compared goes to the runner's temporary folder, or without one, the
+digests, as the release versions its packages: under single package versioning, each package the directory holds, and
+under individual package versioning, each package its release manifest lists, those the release carries forward taken
+from the GitHub release that published them and checked by that release's digests. Each package is compared by its
+content at every destination the publishing configuration lists for its ecosystem, or with -Destination, at that
+destination alone: a NuGet package by its entries, leaving out .signature.p7s, and an npm package by its SHA-512. A
+destination that doesn't list a version yet is asked again within the lookup's deadline. Once a destination lacks a
+package after those waits, its other packages are read once, without waiting. Every package each destination lacks,
+every copy whose content isn't the release's, each destination that couldn't be read, and, checking every
+destination, each package whose ecosystem the configuration lists no destination for, is named, and any of them
+refuses the run. The configuration is the dev-workflows.json of the checkout, or with -ConfigurationCommit, of that
+commit, read without checking it out. A copy that's downloaded to be compared goes to the runner's temporary folder, or without one, the
 workspace's .sandbox, and is removed once the check ends.
 
 .PARAMETER Directory
 The directory release-packages saved the release's packages in.
 
+.PARAMETER Versioning
+How the release versions its packages, single or individual, as the release check's versioning output gives it.
+
 .PARAMETER Destination
-The one destination to check, as the publishing configuration lists it; empty checks every destination it lists.
+The one destination to check, an address the publishing configuration lists, in any form of it that
+publish-packages takes; empty checks every destination it lists.
 
 .PARAMETER RegistryCredentials
 The credential of each configured destination that's read with one, one line each: the destination's address, a space
@@ -49,6 +55,7 @@ The repository, as owner/name, GITHUB_REPOSITORY unless given.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Directory,
+    [ValidateSet('single', 'individual')] [string] $Versioning = 'single',
     [string] $Destination = '',
     [string] $RegistryCredentials = '',
     [string] $GitHubToken = '',
@@ -72,8 +79,26 @@ $listed = @(@($publishing.NuGet) + @($publishing.Npm))
 $credentials = ConvertFrom-RegistryCredentialInput -Text $RegistryCredentials -Destination $listed
 $destinations = $listed
 
+# The destination named is matched in its canonical form, as publish-packages matches the destination its input names.
 if ($Destination) {
-    $destinations = @($listed | Where-Object { $_.Address -ceq $Destination })
+    # An address is tried as each ecosystem's destination, and refused naming why where it's neither's.
+    $unread = [System.Collections.Generic.List[string]]::new()
+    $named = @(foreach ($ecosystem in 'NuGet', 'npm') {
+            try {
+                $canonical = (ConvertTo-PublishingDestination -Ecosystem $ecosystem -Address $Destination).Address
+            }
+            catch {
+                $unread.Add("as $ecosystem's, $($_.Exception.Message.TrimEnd('.'))")
+                continue
+            }
+
+            $listed | Where-Object { $_.Ecosystem -ceq $ecosystem -and $_.Address -ceq $canonical }
+        })
+    $destinations = @($named | Select-Object -First 1)
+
+    if ($unread.Count -eq 2) {
+        throw "publication-check's destination names $Destination, which isn't a destination's address: $($unread -join '; ')."
+    }
 
     if ($destinations.Count -eq 0) {
         throw "publication-check's destination names $Destination, which the publishing configuration doesn't list: it lists $(@($listed | ForEach-Object Address) -join ', ')."
@@ -89,7 +114,11 @@ $found = [System.Collections.Generic.List[string]]::new()
 try {
     # The release's complete set. Under individual package versioning, its release manifest lists every package, and
     # each one the release carries forward is taken from the GitHub release that published it.
-    $set = if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+    $set = if ($Versioning -ceq 'individual') {
+        if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+            throw "The release versions its packages individually, and $Directory holds no release manifest."
+        }
+
         $version = try {
             "$((Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json).version)"
         }
@@ -105,42 +134,38 @@ try {
         @(Get-PackageInventory -Directory $Directory)
     }
 
-    foreach ($target in $destinations) {
-        $packages = @($set | Where-Object { $_.Ecosystem -ceq $target.Ecosystem })
-        $lacking = [System.Collections.Generic.List[string]]::new()
-        $differing = 0
+    # Checking every destination, each package is placed somewhere: the configuration lists every ecosystem the
+    # project packs.
+    if (-not $Destination) {
+        foreach ($problem in @(Test-PackagePlacement -Package $set -Publishing $publishing)) {
+            $found.Add($problem)
+        }
+    }
 
-        foreach ($package in $packages) {
-            # nuget.org and the npm registry are read as their ecosystem's public registry, with no credential.
-            $comparing = @{ Package = $package; Expected = ($lacking.Count -eq 0); Scratch = (Join-Path $staging 'compared') }
+    $results = @(Compare-DestinationSet -Package $set -Destination $destinations -Credential $credentials -GitHubToken $GitHubToken -Scratch (Join-Path $staging 'compared'))
 
-            if ($target.Kind -cnotin 'NuGetOrg', 'NpmRegistry') {
-                $comparing.Destination = $target
-                $comparing.Credential = $credentials
-                $comparing.GitHubToken = $GitHubToken
-            }
+    foreach ($result in $results) {
+        $address = $result.Destination.Address
+        $count = @($set | Where-Object { $_.Ecosystem -ceq $result.Destination.Ecosystem }).Count
 
-            $compared = Compare-DestinationPackage @comparing
-            $label = "$($package.Id) $($package.Version)"
-
-            if (-not $compared.Held) {
-                $lacking.Add($label)
-            }
-            elseif (@($compared.Differences).Count -gt 0) {
-                $differing++
-                $found.Add("the copy of $label at $($target.Address) isn't the release's: $(@($compared.Differences) -join '; ')")
-            }
+        foreach ($copy in $result.Differing) {
+            $found.Add("the copy of $($copy.Label) at $address isn't the release's: $($copy.Differences -join '; ')")
         }
 
-        if ($lacking.Count -gt 0) {
-            $found.Add("$($target.Address) lacks $($lacking -join ', ')")
+        if ($result.Lacks.Count -gt 0) {
+            $found.Add("$address lacks $($result.Lacks -join ', ')")
         }
-        elseif ($packages.Count -eq 0) {
-            Write-Host "$($target.Address) takes $($target.Ecosystem) packages, and the release has none"
+
+        if ($result.Failed) {
+            $found.Add($result.Failed)
         }
-        elseif ($differing -eq 0) {
-            $counted = if ($packages.Count -eq 1) { "the release's $($target.Ecosystem) package" } else { "each of the release's $($packages.Count) $($target.Ecosystem) packages" }
-            Write-Host "$($target.Address) holds $counted with the release's content"
+
+        if ($count -eq 0) {
+            Write-Host "$address takes $($result.Destination.Ecosystem) packages, and the release has none"
+        }
+        elseif ($result.Lacks.Count + $result.Differing.Count -eq 0 -and -not $result.Failed) {
+            $counted = if ($count -eq 1) { "the release's $($result.Destination.Ecosystem) package" } else { "each of the release's $count $($result.Destination.Ecosystem) packages" }
+            Write-Host "$address holds $counted with the release's content"
         }
     }
 }

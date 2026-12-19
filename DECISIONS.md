@@ -72,8 +72,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 - **Decided:** `actions/release-check` reads each destination a carried-forward package is compared at as
   [the publishing design](docs/publishing-design.md#credentials-stay-with-their-destination) sends credentials:
-  GitHub Packages with its existing `token` input, and any other registry with a new `registry-credentials` input,
-  one line to a destination, as `publish-packages` takes it. Its step reads the credentials and removes them from the
+  GitHub Packages with its existing `token` input, and a private npm registry with a new `registry-credentials`
+  input, one line to a destination, as `publish-packages` takes it. nuget.org, the npm registry and any other NuGet
+  server are read anonymously. Its step reads the credentials and removes them from the
   environment before the check runs anything. A destination that answers without its credential, such as a 401,
   fails the check, naming the address and the answer.
 - **Why:** `token` already reads the repository's runs, artifacts and releases, and GitHub Packages takes the same

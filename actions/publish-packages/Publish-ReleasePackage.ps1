@@ -12,7 +12,8 @@ the release it depends on, to the destinations named. Each has to be one the pro
 the dev-workflows.json of the checkout, or with -ConfigurationCommit, of that commit, read without checking it out.
 The workspace has to be the top of the repository's checkout, so a job that checked nothing out is refused rather
 than read as having no dev-workflows.json.
-An alpha's package is never published, so one stops the run before any destination is called.
+An alpha's package is never published, so one stops the run before any destination is called, and so does a package
+whose ecosystem the configuration lists no destination for.
 Before anything is pushed or published, each package's copy at its destination, nuget.org's and the npm registry's
 included, is compared with the release's file by its content. A copy with the release's content is skipped. Where any
 copy differs, the run is refused before anything is pushed, naming the destination, the package, the version and each
@@ -114,6 +115,14 @@ if ($alphas.Count -gt 0) {
 # The publishing configuration: the checkout's dev-workflows.json, or the one at the commit the fill verified.
 $publishing = Read-PublishingConfiguration -Workspace $Workspace -Commit $ConfigurationCommit -Repository $Repository -Reader publish-packages
 
+# The configuration lists every ecosystem the release packs, so no package is left published nowhere.
+$unplaced = @(Test-PackagePlacement -Package $packages -Publishing $publishing)
+
+if ($unplaced.Count -gt 0) {
+    $first = $unplaced[0].Substring(0, 1).ToUpperInvariant() + $unplaced[0].Substring(1)
+    throw "$(@($first) + @($unplaced | Select-Object -Skip 1) -join '; '): it has to list a destination for every ecosystem the project packs."
+}
+
 $credentials = ConvertFrom-RegistryCredentialInput -Text $RegistryCredentials -Destination (@($publishing.NuGet) + @($publishing.Npm))
 
 # The destination an input names, which the configuration has to list for its ecosystem.
@@ -185,15 +194,7 @@ function Send-NuGetPackage {
 function Compare-HeldPackage {
     param([object] $Package, [object] $Destination, [switch] $Expected)
 
-    $comparing = @{ Package = $Package; Scratch = $temporary; Expected = $Expected }
-
-    if ($Destination.Kind -cnotin 'NuGetOrg', 'NpmRegistry') {
-        $comparing.Destination = $Destination
-        $comparing.Credential = $credentials
-        $comparing.GitHubToken = $GitHubToken
-    }
-
-    Compare-DestinationPackage @comparing
+    Compare-DestinationPackage -Package $Package -Destination $Destination -Credential $credentials -GitHubToken $GitHubToken -Scratch $temporary -Expected:$Expected
 }
 
 # The sentence that names a copy at a destination that isn't the release's, with each of its differences.

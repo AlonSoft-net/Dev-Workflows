@@ -306,30 +306,30 @@ elseif ($versioning -ceq 'individual') {
             $inventory = @(Get-PackageInventory -Directory $feed)
             $credentials = ConvertFrom-RegistryCredentialInput -Text $RegistryCredentials -Destination (@($publishing.NuGet) + @($publishing.Npm))
 
+            # The configuration lists every ecosystem the release packs.
+            foreach ($problem in @(Test-PackagePlacement -Package $inventory -Publishing $publishing)) {
+                $manifestProblems.Add($problem)
+            }
+
             # Each package the release carries forward is held at every destination the configuration lists for its
-            # ecosystem, with the content of the file its own release recorded. nuget.org and the npm registry are read
-            # without a credential.
-            foreach ($package in $carried) {
-                $file = @($inventory | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })[0]
-                $label = "$($package.Id) $($package.Version)"
+            # ecosystem, with the content of the file its own release recorded.
+            $carriedFiles = @(foreach ($package in $carried) { @($inventory | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })[0] })
+            $compared = @(Compare-DestinationSet -Package $carriedFiles -Destination (@($publishing.NuGet) + @($publishing.Npm)) -Credential $credentials -GitHubToken $GitHubToken -Scratch (Join-Path $staging 'compared'))
 
-                foreach ($destination in @($publishing.($file.Ecosystem))) {
-                    $comparing = @{ Package = $file; Expected = $true; Scratch = (Join-Path $staging 'compared') }
+            foreach ($result in $compared) {
+                $address = $result.Destination.Address
 
-                    if ($destination.Kind -cnotin 'NuGetOrg', 'NpmRegistry') {
-                        $comparing.Destination = $destination
-                        $comparing.Credential = $credentials
-                        $comparing.GitHubToken = $GitHubToken
-                    }
+                foreach ($copy in $result.Differing) {
+                    $manifestProblems.Add("the copy of $($copy.Label) at $address, which the release carries forward, isn't the file its release recorded: $($copy.Differences -join '; ')")
+                }
 
-                    $compared = Compare-DestinationPackage @comparing
+                if ($result.Lacks.Count -gt 0) {
+                    $them = if ($result.Lacks.Count -eq 1) { 'it' } else { 'them' }
+                    $manifestProblems.Add("$address lacks $($result.Lacks -join ', '), which the release carries forward: the release workflow's fill job puts $them there, run from a default branch that uses a Dev-Workflows release with the fill")
+                }
 
-                    if (-not $compared.Held) {
-                        $manifestProblems.Add("$($destination.Address) lacks $label, which the release carries forward: the release workflow's fill job puts it there, run from a default branch that uses a Dev-Workflows release with the fill")
-                    }
-                    elseif (@($compared.Differences).Count -gt 0) {
-                        $manifestProblems.Add("the copy of $label at $($destination.Address), which the release carries forward, isn't the file its release recorded: $(@($compared.Differences) -join '; ')")
-                    }
+                if ($result.Failed) {
+                    $manifestProblems.Add($result.Failed)
                 }
             }
 

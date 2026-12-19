@@ -2617,6 +2617,40 @@ $cases = [ordered]@{
         }
     }
 
+    'a set of packages is compared at each destination, waiting for a version only until the destination lacks one, and a destination that fails is named with the packages it left unread' = {
+        # The registries answer not found, and the npm server 401 without its credential. Each wait is recorded, on a
+        # clock that moves by the waits alone.
+        $global:SetWaits = [System.Collections.Generic.List[int]]::new()
+        $global:SetNow = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+        function global:Invoke-RestMethod {
+            param([string] $Uri, [hashtable] $Headers, [string] $OutFile)
+            $status = if ($Uri.StartsWith('https://npm.example.org/', [System.StringComparison]::Ordinal)) { 401 } else { 404 }
+            throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $status.", [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$status))
+        }
+        function global:Start-Sleep { param([int] $Seconds) $global:SetWaits.Add($Seconds); $global:SetNow = $global:SetNow.AddSeconds($Seconds) }
+        function global:Get-Date { $global:SetNow }
+
+        try {
+            $publishing = (ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json"], "npm": ["https://npm.example.org/"] } }').Publishing
+            $package = { param([string] $Ecosystem, [string] $Id) [pscustomobject]@{ Ecosystem = $Ecosystem; Id = $Id; Version = '1.2.0'; Path = (Join-Path $scratch "$($Id.Replace('/', '-')).file") } }
+            $set = @((& $package NuGet Sample.Core), (& $package NuGet Sample.Data), (& $package npm '@sample/web'), (& $package npm '@sample/app'))
+            $results = @(Compare-DestinationSet -Package $set -Destination (@($publishing.NuGet) + @($publishing.Npm)) -Scratch (Join-Path $scratch 'compared-set'))
+            $described = @($results | ForEach-Object { "$($_.Destination.Address): lacks $($_.Lacks -join ', '); differing $($_.Differing.Count); failed $($_.Failed)" }) -join ' | '
+            $expected = "https://api.nuget.org/v3/index.json: lacks Sample.Core 1.2.0, Sample.Data 1.2.0; differing 0; failed  | https://npm.example.org/: lacks ; differing 0; failed Asking https://npm.example.org/ for @sample/web 1.2.0 failed: Response status code does not indicate success: 401, so @sample/web 1.2.0, @sample/app 1.2.0 weren't read there"
+            if ($described -cne $expected) { "the set compared as: $described" }
+            $waits = $global:SetWaits -join ', '
+            if ($waits -cne '5, 10, 20, 40, 80, 160, 255') { "the set's comparison waited $waits" }
+            $unplaced = @(Test-PackagePlacement -Package $set -Publishing ([pscustomobject]@{ NuGet = $publishing.NuGet; Npm = @() })) -join ' | '
+            if ($unplaced -cne 'the publishing configuration lists no npm destination, and the release holds @sample/web 1.2.0, @sample/app 1.2.0') { "the set's placement was refused as: $unplaced" }
+            $placed = @(Test-PackagePlacement -Package @($set | Where-Object Ecosystem -ceq NuGet) -Publishing ([pscustomobject]@{ NuGet = $publishing.NuGet; Npm = @() })).Count
+            if ($placed -ne 0) { "a set the configuration places was refused $placed times" }
+        }
+        finally {
+            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep, Function:\Get-Date
+            Remove-Variable -Scope Global -Name SetWaits, SetNow
+        }
+    }
+
     'a registry lookup asks again after a failure that may pass on its own, as long as the registry asks, and a missing version only where it''s expected' = {
         # The registry answers each lookup with the next of RegistryAnswers: a status, a status with a Retry-After of
         # seconds or of a date, or one whose answer took a number of seconds, a redirect that took a number of seconds, a

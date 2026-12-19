@@ -511,6 +511,74 @@ function Compare-DestinationPackage {
     }
 }
 
+# How each destination holds a set of packages, compared by Compare-DestinationPackage: one result for each destination,
+# with the Destination, the labels of the packages of its ecosystem it Lacks, Differing, each copy whose content isn't
+# the package's, with its Label and Differences, and Failed, the failure that stopped it being read, naming the
+# packages it left unread, the one whose read failed first, or nothing. A version a destination doesn't list yet is
+# asked again within the lookup's deadline until one of the destination's packages is missing; its other packages are
+# then read once each. A label is the package's id and version.
+function Compare-DestinationSet {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Package,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Destination,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = '',
+        [Parameter(Mandatory)] [string] $Scratch
+    )
+
+    foreach ($target in $Destination) {
+        $lacks = [System.Collections.Generic.List[string]]::new()
+        $differing = [System.Collections.Generic.List[object]]::new()
+        $failed = ''
+        $unread = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($item in @($Package | Where-Object { $_.Ecosystem -ceq $target.Ecosystem })) {
+            $label = "$($item.Id) $($item.Version)"
+
+            if ($failed) {
+                $unread.Add($label)
+                continue
+            }
+
+            try {
+                $compared = Compare-DestinationPackage -Package $item -Destination $target -Credential $Credential -GitHubToken $GitHubToken -Expected:($lacks.Count -eq 0) -Scratch $Scratch
+            }
+            catch {
+                $failed = $_.Exception.Message
+                $unread.Add($label)
+                continue
+            }
+
+            if (-not $compared.Held) {
+                $lacks.Add($label)
+            }
+            elseif (@($compared.Differences).Count -gt 0) {
+                $differing.Add([pscustomobject]@{ Label = $label; Differences = @($compared.Differences) })
+            }
+        }
+
+        if ($failed) {
+            $failed = "$($failed.TrimEnd('.')), so $($unread -join ', ') $(if ($unread.Count -eq 1) { "wasn't" } else { "weren't" }) read there"
+        }
+
+        [pscustomobject]@{ Destination = $target; Lacks = $lacks.ToArray(); Differing = $differing.ToArray(); Failed = $failed }
+    }
+}
+
+# The problems with where a release's packages are published: each ecosystem of theirs the publishing configuration
+# lists no destination for, with the packages of it the release holds.
+function Test-PackagePlacement {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Package, [Parameter(Mandatory)] [object] $Publishing)
+
+    foreach ($ecosystem in 'NuGet', 'npm') {
+        $unplaced = @($Package | Where-Object { $_.Ecosystem -ceq $ecosystem } | ForEach-Object { "$($_.Id) $($_.Version)" })
+
+        if ($unplaced.Count -gt 0 -and @($Publishing.$ecosystem).Count -eq 0) {
+            "the publishing configuration lists no $ecosystem destination, and the release holds $($unplaced -join ', ')"
+        }
+    }
+}
+
 # A registry's listing of a package's versions, read as Test-FeedVersion sets out: Holds, whether it lists the version,
 # the Document that listed it, the Base address a NuGet package's versions are downloaded from, Read, the destination's
 # credential as Invoke-RegistryLookup takes it, and the lookup's Deadline, which a download of the version shares.
@@ -1739,6 +1807,7 @@ function New-CandidateFeed {
 }
 
 Export-ModuleMember -Function Get-PackageInventory, Get-PublicationOrder, Test-DuplicatePush, Test-FeedVersion, Compare-DestinationPackage,
+    Compare-DestinationSet, Test-PackagePlacement,
     Get-NuGetServiceResource, Get-NuGetPublishResource,
     New-DigestFile, Test-DigestFile, Test-TipPackage, Get-ComparisonBuildSetting, Get-PackageFingerprint,
     Test-PackageFingerprint, Get-PackageDecision, Read-PackageDecision,

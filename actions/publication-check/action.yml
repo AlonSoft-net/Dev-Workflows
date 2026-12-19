@@ -8,6 +8,9 @@ inputs:
   directory:
     description: The directory release-packages saved the packages in, its directory output.
     required: true
+  versioning:
+    description: How the release versions its packages, single or individual, the release check's versioning output.
+    default: single
   destination:
     description: >-
       The one destination to check, as the publishing configuration lists it, as the fill names it; empty checks every
@@ -39,6 +42,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         PACKAGES_DIRECTORY: ${{ inputs.directory }}
+        VERSIONING: ${{ inputs.versioning }}
         DESTINATION: ${{ inputs.destination }}
         REGISTRY_CREDENTIALS: ${{ inputs.registry-credentials }}
         CONFIGURATION_COMMIT: ${{ inputs.configuration-commit }}
@@ -46,5 +50,5 @@ runs:
         $credentials = $env:REGISTRY_CREDENTIALS;
         [Environment]::SetEnvironmentVariable('REGISTRY_CREDENTIALS', $null);
         & (Join-Path $env:GITHUB_ACTION_PATH 'Test-Publication.ps1') -Directory $env:PACKAGES_DIRECTORY
-        -Destination $env:DESTINATION -RegistryCredentials $credentials -GitHubToken $env:GH_TOKEN
+        -Versioning $env:VERSIONING -Destination $env:DESTINATION -RegistryCredentials $credentials -GitHubToken $env:GH_TOKEN
         -ConfigurationCommit $env:CONFIGURATION_COMMIT
