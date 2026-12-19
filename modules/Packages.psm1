@@ -157,13 +157,14 @@ function Test-DuplicatePush {
 
 # The waits, in seconds, before a registry lookup asks again: after a failure that may pass on its own, and, where the
 # lookup expects the version, for as long as nuget.org can take to list a package it accepted. The seconds a lookup
-# takes at most, its tries and waits together, how long a try waits for an answer, and the clock whose timer stops a
-# try at the deadline.
+# takes at most, its tries and waits together, how long a try waits for an answer, the clock whose timer stops a try at
+# the deadline, and how many redirects a try follows.
 $script:RegistryRetryDelays = 5, 10, 20, 40, 80
 $script:RegistryListingDelays = 5, 10, 20, 40, 80, 160, 320
 $script:RegistryDeadline = 600
 $script:RegistryTimeout = 30
 $script:RegistryTimers = [System.TimeProvider]::System
+$script:RegistryRedirects = 5
 
 # One registry lookup's tries: whether what's asked for is there, by the answer's Holds, which throws where the answer
 # isn't one, and the document that answered. A lookup that may pass on its own, after a network failure, a timeout, a
@@ -174,11 +175,15 @@ $script:RegistryTimers = [System.TimeProvider]::System
 # left of it, a try still running at the deadline is stopped there, however its answer is arriving,
 # a wait leaves the next try its whole timeout where it can, and a Retry-After that leaves no time for a try fails the
 # lookup at once. Where the deadline leaves no time to wait before another try, the lookup ends rather than asking
-# again at once. Any other failure, such as one of authentication, fails at once. A failure begins with Asked.
+# again at once. Any other failure, such as one of authentication, fails at once. A failure begins with Asked. Each
+# address a try asks, the redirects it follows included, goes with the credential it resolves to for Destination, and
+# without a destination, with none.
 function Invoke-RegistryLookup {
     param(
         [Parameter(Mandatory)] [string] $Uri,
-        [hashtable] $Headers = @{},
+        [object] $Destination,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = '',
         [Parameter(Mandatory)] [string] $Asked,
         [Parameter(Mandatory)] [scriptblock] $Holds,
         [string] $Missing = '',
@@ -211,7 +216,7 @@ function Invoke-RegistryLookup {
         $retryAfter = $null
 
         try {
-            $answer = Read-RegistryAnswer -Uri $Uri -Headers $Headers -Timeout $timeout -Deadline $deadline
+            $answer = Read-RegistryTry -Uri $Uri -Asked $Asked -Destination $Destination -Credential $Credential -GitHubToken $GitHubToken -Timeout $timeout -Deadline $deadline
 
             if (-not $answer.Ended) {
                 throw "$Asked failed after $(& $tries ($attempt + 1)) in the $($script:RegistryDeadline) s a lookup takes: the answer from $Uri was still arriving when they ended."
@@ -322,8 +327,7 @@ function Get-NuGetServiceResource {
         $true
     }.GetNewClosure()
 
-    $headers = Get-RegistryReadHeader -Destination $Destination -Uri $index -Credential $Credential -GitHubToken $GitHubToken
-    $lookup = Invoke-RegistryLookup -Uri $index -Headers $headers -Asked $asked -Holds $holds -Deadline $Deadline
+    $lookup = Invoke-RegistryLookup -Uri $index -Destination $Destination -Credential $Credential -GitHubToken $GitHubToken -Asked $asked -Holds $holds -Deadline $Deadline
 
     if (-not $lookup.Holds) {
         throw "$asked failed: $index answers not found."
@@ -384,7 +388,6 @@ function Test-FeedVersion {
     }
 
     $public = -not $Destination -or $Destination.Kind -cin 'NuGetOrg', 'NpmRegistry'
-    $headers = @{}
     $deadline = [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline)
 
     $uri = if ($public -and $Ecosystem -eq 'NuGet') {
@@ -399,10 +402,6 @@ function Test-FeedVersion {
     }
     else {
         "$($Destination.Address)$($Id -replace '/', '%2F')"
-    }
-
-    if (-not $public) {
-        $headers = Get-RegistryReadHeader -Destination $Destination -Uri $uri -Credential $Credential -GitHubToken $GitHubToken
     }
 
     $asked = if ($public) { "Asking $Ecosystem's registry for $Id $Version" } else { "Asking $($Destination.Address) for $Id $Version" }
@@ -421,12 +420,68 @@ function Test-FeedVersion {
         }
     }.GetNewClosure()
 
-    (Invoke-RegistryLookup -Uri $uri -Headers $headers -Asked $asked -Holds $holds -Missing "it lists no $Version yet" -Expected:$Expected -Deadline $deadline).Holds
+    $read = if ($public) { @{} } else { @{ Destination = $Destination; Credential = $Credential; GitHubToken = $GitHubToken } }
+    (Invoke-RegistryLookup -Uri $uri @read -Asked $asked -Holds $holds -Missing "it lists no $Version yet" -Expected:$Expected -Deadline $deadline).Holds
 }
 
-# A registry's answer to one try of a lookup, which the deadline stops however its answer is arriving: whether the try
-# ended before the deadline, and the document the registry answered with. A failure of the try is thrown as the request
-# threw it. The try runs in a pipeline of its own, which is what the deadline stops.
+# One try of a lookup, which follows each redirect itself, so each address it's sent to gets the credential that address
+# resolves to for Destination on its own: whether the try ended before the deadline, and the document that answered. A
+# redirect to an address that isn't https, or past the registry's redirect limit, fails the try, which begins with
+# Asked, and any other failure is thrown as the request threw it.
+function Read-RegistryTry {
+    param(
+        [Parameter(Mandatory)] [string] $Uri,
+        [Parameter(Mandatory)] [string] $Asked,
+        [object] $Destination,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = '',
+        [Parameter(Mandatory)] [int] $Timeout,
+        [Parameter(Mandatory)] [datetimeoffset] $Deadline
+    )
+
+    $address = [uri] $Uri
+    $request = $Uri
+    $wait = $Timeout
+
+    for ($redirects = 0; ; $redirects++) {
+        $headers = if ($Destination) { Get-RegistryReadHeader -Destination $Destination -Uri $request -Credential $Credential -GitHubToken $GitHubToken } else { @{} }
+
+        try {
+            return Read-RegistryAnswer -Uri $request -Headers $headers -Timeout $wait -Deadline $Deadline
+        }
+        catch [Microsoft.PowerShell.Commands.HttpResponseException] {
+            $location = $_.Exception.Response.Headers.Location
+
+            if ([int] $_.Exception.Response.StatusCode -notin 301, 302, 303, 307, 308 -or -not $location) {
+                throw
+            }
+
+            $next = [uri]::new($address, $location)
+
+            if ($next.Scheme -cne 'https') {
+                throw "$Asked failed: $($address.AbsoluteUri) redirected it to $($next.AbsoluteUri), which isn't https."
+            }
+
+            if ($redirects -ge $script:RegistryRedirects) {
+                throw "$Asked failed: $Uri redirected it more than $($script:RegistryRedirects) times."
+            }
+
+            $address = $next
+            $request = $next.AbsoluteUri
+        }
+
+        $wait = [int][math]::Min($script:RegistryTimeout, [math]::Floor(($Deadline - [datetimeoffset](Get-Date)).TotalSeconds))
+
+        if ($wait -lt 1) {
+            return [pscustomobject]@{ Ended = $false; Document = $null }
+        }
+    }
+}
+
+# A registry's answer to one request, which the deadline stops however its answer is arriving and which follows no
+# redirect: whether the request ended before the deadline, and the document the registry answered with. A failure of
+# the request is thrown as the request threw it. The request runs in a pipeline of its own, which is what the deadline
+# stops.
 function Read-RegistryAnswer {
     param(
         [Parameter(Mandatory)] [string] $Uri,
@@ -450,7 +505,7 @@ function Read-RegistryAnswer {
 
         try {
             # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds each pause within it.
-            $Outcome.Document = Invoke-RestMethod -Uri $Uri -Headers $Headers -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout -ErrorAction Stop
+            $Outcome.Document = Invoke-RestMethod -Uri $Uri -Headers $Headers -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout -MaximumRedirection 0 -ErrorAction Stop
         }
         catch {
             $Outcome.Failure = $_

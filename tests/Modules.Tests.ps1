@@ -2286,9 +2286,10 @@ $cases = [ordered]@{
         if (-not $cycle) { 'packages depending on each other in a cycle were ordered' }
     }
 
-    'a lookup at a destination goes with the credential its kind gives, a NuGet one at the base address its service index names, and a key only to a publish resource on the index''s origin' = {
-        # The stand-in answers each address from DestinationAnswers, a status for a failure, and records each address
-        # with the credential sent to it.
+    'a lookup at a destination goes with the credential its kind gives, a NuGet one at the base address its service index names, each redirect it follows with what its own address gives, and a key only to a publish resource on the index''s origin' = {
+        # The stand-in answers each address from DestinationAnswers, a status for a failure, or a status and a location
+        # for a redirect, and records each address with the credentials sent to it. It refuses a request that would let
+        # Invoke-RestMethod follow a redirect itself.
         $global:DestinationRequests = [System.Collections.Generic.List[string]]::new()
         $resource = { param($Id, $Type) [pscustomobject]@{ '@id' = $Id; '@type' = $Type } }
         $global:DestinationAnswers = @{
@@ -2302,16 +2303,36 @@ $cases = [ordered]@{
             'https://gone.example.org/v3/index.json'                                  = 404
             'https://ports.example.org/v3/index.json'                                 = [pscustomobject]@{ resources = @(& $resource 'https://ports.example.org:8443/api/v2/package' 'PackagePublish/2.0.0') }
             'https://plain.example.org/v3/index.json'                                 = [pscustomobject]@{ resources = @(& $resource 'http://plain.example.org/api/v2/package' 'PackagePublish/2.0.0') }
+            'https://nuget.pkg.github.com/sample-org/download/sample.extras/index.json' = @{ Status = 302; Location = 'https://pkg-containers.githubusercontent.com/nuget/sample.extras/index.json' }
+            'https://pkg-containers.githubusercontent.com/nuget/sample.extras/index.json' = [pscustomobject]@{ versions = @('1.0.0') }
+            'https://packages.example.org/v3/package/sample.stored/index.json'        = @{ Status = 307; Location = 'https://storage.example.net/v3/sample.stored/index.json' }
+            'https://storage.example.net/v3/sample.stored/index.json'                 = [pscustomobject]@{ versions = @('1.0.0') }
+            'https://packages.example.org/npm/a/@sample-org%2Fold'                    = @{ Status = 301; Location = '/npm/a/@sample-org%2Fweb' }
+            'https://packages.example.org/npm/a/@sample-org%2Fmoved'                  = @{ Status = 308; Location = 'https://packages.example.org/npm/b/@sample-org%2Fmoved' }
+            'https://packages.example.org/npm/b/@sample-org%2Fmoved'                  = [pscustomobject]@{ versions = [pscustomobject]@{ '1.0.0' = @{} } }
+            'https://packages.example.org/npm/a/@sample-org%2Fstored'                 = @{ Status = 302; Location = 'https://storage.example.net/npm/@sample-org%2Fstored' }
+            'https://storage.example.net/npm/@sample-org%2Fstored'                    = [pscustomobject]@{ versions = [pscustomobject]@{ '1.0.0' = @{} } }
+            'https://registry.npmjs.org/@sample-org%2Fweb'                            = @{ Status = 302; Location = 'https://storage.example.net/npm/@sample-org%2Fweb' }
+            'https://storage.example.net/npm/@sample-org%2Fweb'                       = [pscustomobject]@{ versions = [pscustomobject]@{ '1.0.0' = @{} } }
+            'https://packages.example.org/npm/a/@sample-org%2Fplain'                  = @{ Status = 302; Location = 'http://packages.example.org/npm/a/@sample-org%2Fplain' }
+            'https://packages.example.org/npm/a/@sample-org%2Floop'                   = @{ Status = 302; Location = '/npm/a/@sample-org%2Floop' }
         }
 
         function global:Invoke-RestMethod {
-            param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds)
-            $sent = if ($Headers.Contains('Authorization')) { $Headers['Authorization'] } else { 'none' }
-            $global:DestinationRequests.Add("$Uri with $sent")
+            param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds, [int] $MaximumRedirection = -1)
+            if ($MaximumRedirection -ne 0) { throw "the lookup let Invoke-RestMethod follow the redirects from $Uri" }
+            $sent = @($Headers.Keys | Where-Object { $_ -cne 'Accept' } | Sort-Object | ForEach-Object { if ($_ -ceq 'Authorization') { $Headers[$_] } else { "$_ $($Headers[$_])" } }) -join ', '
+            $global:DestinationRequests.Add("$Uri with $(if ($sent) { $sent } else { 'none' })")
             $answer = $global:DestinationAnswers[$Uri]
 
             if ($answer -is [int]) {
                 throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $answer.", [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer))
+            }
+
+            if ($answer -is [hashtable]) {
+                $message = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer.Status)
+                $message.Headers.Location = [uri]::new($answer.Location, [System.UriKind]::RelativeOrAbsolute)
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $($answer.Status).", $message)
             }
 
             $answer
@@ -2340,6 +2361,14 @@ $cases = [ordered]@{
                 'a symbols resource elsewhere'     = @((& $ask { Get-NuGetPublishResource -Destination $server -Symbols -Credential $credentials }), "refused: https://packages.example.org/v3/index.json's service index names its SymbolPackagePublish/4.9.0 resource at https://symbols.example.org/api/v2/symbol, which isn't on the index's origin, so its key isn't sent there.; asked https://packages.example.org/v3/index.json with none")
                 'a publish resource on another port' = @((& $ask { Get-NuGetPublishResource -Destination (ConvertTo-PublishingDestination -Ecosystem NuGet -Address 'https://ports.example.org/v3/index.json') }), "refused: https://ports.example.org/v3/index.json's service index names its PackagePublish/2.0.0 resource at https://ports.example.org:8443/api/v2/package, which isn't on the index's origin, so its key isn't sent there.; asked https://ports.example.org/v3/index.json with none")
                 'a publish resource over http'     = @((& $ask { Get-NuGetPublishResource -Destination (ConvertTo-PublishingDestination -Ecosystem NuGet -Address 'https://plain.example.org/v3/index.json') }), "refused: https://plain.example.org/v3/index.json's service index names its PackagePublish/2.0.0 resource at http://plain.example.org/api/v2/package, which isn't on the index's origin, so its key isn't sent there.; asked https://plain.example.org/v3/index.json with none")
+                'GitHub sending a read on to a storage host' = @((& $ask { & $nuget 'https://nuget.pkg.github.com/sample-org/index.json' 'Sample.Extras' '1.0.0' }), "True; asked https://nuget.pkg.github.com/sample-org/index.json with $basic; https://nuget.pkg.github.com/sample-org/download/sample.extras/index.json with $basic; https://pkg-containers.githubusercontent.com/nuget/sample.extras/index.json with none")
+                'a NuGet server sending a read on to a storage host' = @((& $ask { & $nuget 'https://packages.example.org/v3/index.json' 'Sample.Stored' '1.0.0' }), 'True; asked https://packages.example.org/v3/index.json with none; https://packages.example.org/v3/package/sample.stored/index.json with none; https://storage.example.net/v3/sample.stored/index.json with none')
+                'an npm registry redirecting within its path' = @((& $ask { & $npm 'https://packages.example.org/npm/a/' '@sample-org/old' '1.0.0' }), 'True; asked https://packages.example.org/npm/a/@sample-org%2Fold with Bearer token-a; https://packages.example.org/npm/a/@sample-org%2Fweb with Bearer token-a')
+                'an npm registry redirecting to another''s path' = @((& $ask { & $npm 'https://packages.example.org/npm/a/' '@sample-org/moved' '1.0.0' }), 'True; asked https://packages.example.org/npm/a/@sample-org%2Fmoved with Bearer token-a; https://packages.example.org/npm/b/@sample-org%2Fmoved with none')
+                'an npm registry sending a read on to a storage host' = @((& $ask { & $npm 'https://packages.example.org/npm/a/' '@sample-org/stored' '1.0.0' }), 'True; asked https://packages.example.org/npm/a/@sample-org%2Fstored with Bearer token-a; https://storage.example.net/npm/@sample-org%2Fstored with none')
+                'the npm registry sending a read on to a storage host' = @((& $ask { Test-FeedVersion -Ecosystem npm -Id '@sample-org/web' -Version '1.0.0' }), 'True; asked https://registry.npmjs.org/@sample-org%2Fweb with none; https://storage.example.net/npm/@sample-org%2Fweb with none')
+                'a redirect to http'               = @((& $ask { & $npm 'https://packages.example.org/npm/a/' '@sample-org/plain' '1.0.0' }), "refused: Asking https://packages.example.org/npm/a/ for @sample-org/plain 1.0.0 failed: https://packages.example.org/npm/a/@sample-org%2Fplain redirected it to http://packages.example.org/npm/a/@sample-org%2Fplain, which isn't https.; asked https://packages.example.org/npm/a/@sample-org%2Fplain with Bearer token-a")
+                'a redirect that never ends'       = @((& $ask { & $npm 'https://packages.example.org/npm/a/' '@sample-org/loop' '1.0.0' }), "refused: Asking https://packages.example.org/npm/a/ for @sample-org/loop 1.0.0 failed: https://packages.example.org/npm/a/@sample-org%2Floop redirected it more than 5 times.; asked $(@(1..6 | ForEach-Object { 'https://packages.example.org/npm/a/@sample-org%2Floop with Bearer token-a' }) -join '; ')")
                 'an index without a base address'  = @((& $ask { & $nuget 'https://bare.example.org/v3/index.json' 'Sample.Core' '1.0.0' }), "refused: https://bare.example.org/v3/index.json's service index lists no PackageBaseAddress/3.0.0 resource.; asked https://bare.example.org/v3/index.json with none")
                 'an index not found'               = @((& $ask { & $nuget 'https://gone.example.org/v3/index.json' 'Sample.Core' '1.0.0' }), "refused: Reading https://gone.example.org/v3/index.json's service index failed: https://gone.example.org/v3/index.json answers not found.; asked https://gone.example.org/v3/index.json with none")
                 'another ecosystem''s destination' = @((& $ask { Test-FeedVersion -Ecosystem NuGet -Id 'Sample.Core' -Version '1.0.0' -Destination ($publishing.Npm[0]) }), "refused: https://npm.pkg.github.com/ takes npm packages, not NuGet's.; asked ")
