@@ -34,6 +34,10 @@ designs, and what's open. Each step lands on `dev` once its checks pass, and the
    The release check compares each carried-forward package at every destination the tag's configuration lists,
    reading GitHub Packages with its `token` input and any other registry with its `registry-credentials` input, and
    its refusal of a destination that lacks one names the fill. The release workflow gives it those inputs in step 5.
+   The publication check reads the release's complete set, each package the release manifest carries forward taken
+   from its own release, at every destination the configuration lists or at the one destination named, and names
+   every package a destination lacks or holds with other content. Its configuration is read by the same function
+   `publish-packages` reads it with. The release workflow runs it in step 5, and the fill in step 7. Done.
 5. **The release workflow's shape:** the shared function, run by the release command before it tags and by the release
    check at the tag, and the README's release workflow and the changelog's migration brought to it.
 6. **npm's dist-tags:** the temporary tag of the run attempt, the serialized group, the npm version check, the removal

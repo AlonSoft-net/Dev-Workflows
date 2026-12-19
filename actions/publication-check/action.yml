@@ -1,0 +1,50 @@
+name: Publication check
+description: >-
+  Checks that each package of the release, those it publishes and those it carries forward, is at every destination
+  the project's publishing configuration lists, or at the one destination named, with the release's content, and fails
+  naming each package a destination lacks or holds with other content. It's the last step of the job that publishes.
+
+inputs:
+  directory:
+    description: The directory release-packages saved the packages in, its directory output.
+    required: true
+  destination:
+    description: >-
+      The one destination to check, as the publishing configuration lists it, as the fill names it; empty checks every
+      destination it lists.
+    default: ''
+  registry-credentials:
+    description: >-
+      The credential of each configured destination that's read with one, one line each: the destination's address, a
+      space and the secret.
+    default: ''
+  github-token:
+    description: >-
+      A token that reads the repository's releases, which a carried-forward package is taken from, and the packages at
+      GitHub Packages.
+    default: ${{ github.token }}
+  configuration-commit:
+    description: >-
+      The full SHA of the commit whose dev-workflows.json gives the publishing configuration, read without checking it
+      out; empty reads the checkout's.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script, and the registry
+    # credentials leave the environment once read, so nothing the check runs inherits them.
+    - name: Check the release at every destination
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PACKAGES_DIRECTORY: ${{ inputs.directory }}
+        DESTINATION: ${{ inputs.destination }}
+        REGISTRY_CREDENTIALS: ${{ inputs.registry-credentials }}
+        CONFIGURATION_COMMIT: ${{ inputs.configuration-commit }}
+      run: >-
+        $credentials = $env:REGISTRY_CREDENTIALS;
+        [Environment]::SetEnvironmentVariable('REGISTRY_CREDENTIALS', $null);
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Test-Publication.ps1') -Directory $env:PACKAGES_DIRECTORY
+        -Destination $env:DESTINATION -RegistryCredentials $credentials -GitHubToken $env:GH_TOKEN
+        -ConfigurationCommit $env:CONFIGURATION_COMMIT
