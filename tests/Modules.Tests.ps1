@@ -2300,6 +2300,8 @@ $cases = [ordered]@{
             'https://npm.pkg.github.com/@sample-org%2Fweb'                            = 404
             'https://bare.example.org/v3/index.json'                                  = [pscustomobject]@{ resources = @() }
             'https://gone.example.org/v3/index.json'                                  = 404
+            'https://ports.example.org/v3/index.json'                                 = [pscustomobject]@{ resources = @(& $resource 'https://ports.example.org:8443/api/v2/package' 'PackagePublish/2.0.0') }
+            'https://plain.example.org/v3/index.json'                                 = [pscustomobject]@{ resources = @(& $resource 'http://plain.example.org/api/v2/package' 'PackagePublish/2.0.0') }
         }
 
         function global:Invoke-RestMethod {
@@ -2336,6 +2338,8 @@ $cases = [ordered]@{
                 'GitHub''s npm registry'           = @((& $ask { & $npm 'https://npm.pkg.github.com/' '@sample-org/web' '1.0.0' }), 'False; asked https://npm.pkg.github.com/@sample-org%2Fweb with Bearer gh-token')
                 'a publish resource on the origin' = @((& $ask { Get-NuGetPublishResource -Destination $server -Credential $credentials }), 'https://packages.example.org/api/v2/package; asked https://packages.example.org/v3/index.json with none')
                 'a symbols resource elsewhere'     = @((& $ask { Get-NuGetPublishResource -Destination $server -Symbols -Credential $credentials }), "refused: https://packages.example.org/v3/index.json's service index names its SymbolPackagePublish/4.9.0 resource at https://symbols.example.org/api/v2/symbol, which isn't on the index's origin, so its key isn't sent there.; asked https://packages.example.org/v3/index.json with none")
+                'a publish resource on another port' = @((& $ask { Get-NuGetPublishResource -Destination (ConvertTo-PublishingDestination -Ecosystem NuGet -Address 'https://ports.example.org/v3/index.json') }), "refused: https://ports.example.org/v3/index.json's service index names its PackagePublish/2.0.0 resource at https://ports.example.org:8443/api/v2/package, which isn't on the index's origin, so its key isn't sent there.; asked https://ports.example.org/v3/index.json with none")
+                'a publish resource over http'     = @((& $ask { Get-NuGetPublishResource -Destination (ConvertTo-PublishingDestination -Ecosystem NuGet -Address 'https://plain.example.org/v3/index.json') }), "refused: https://plain.example.org/v3/index.json's service index names its PackagePublish/2.0.0 resource at http://plain.example.org/api/v2/package, which isn't on the index's origin, so its key isn't sent there.; asked https://plain.example.org/v3/index.json with none")
                 'an index without a base address'  = @((& $ask { & $nuget 'https://bare.example.org/v3/index.json' 'Sample.Core' '1.0.0' }), "refused: https://bare.example.org/v3/index.json's service index lists no PackageBaseAddress/3.0.0 resource.; asked https://bare.example.org/v3/index.json with none")
                 'an index not found'               = @((& $ask { & $nuget 'https://gone.example.org/v3/index.json' 'Sample.Core' '1.0.0' }), "refused: Reading https://gone.example.org/v3/index.json's service index failed: https://gone.example.org/v3/index.json answers not found.; asked https://gone.example.org/v3/index.json with none")
                 'another ecosystem''s destination' = @((& $ask { Test-FeedVersion -Ecosystem NuGet -Id 'Sample.Core' -Version '1.0.0' -Destination ($publishing.Npm[0]) }), "refused: https://npm.pkg.github.com/ takes npm packages, not NuGet's.; asked ")
@@ -3761,6 +3765,9 @@ jobs:
             'a read from a NuGet server'                     = @((& $sent $nugetA $nugetA), 'none')
             'a push to another address on the host'          = @((& $sent $nugetA 'https://packages.example.org/api/v2/package/b' -Push -PublishResource 'https://packages.example.org/api/v2/package'), 'none')
             'a push without the publish resource'            = @((& $sent $nugetA 'https://packages.example.org/api/v2/package' -Push), 'none')
+            'a push to a publish resource on another host'   = @((& $sent $nugetA 'https://other.example.net/api/v2/package' -Push -PublishResource 'https://other.example.net/api/v2/package'), 'none')
+            'a push to a publish resource on another port'   = @((& $sent $nugetA 'https://packages.example.org:8443/api/v2/package' -Push -PublishResource 'https://packages.example.org:8443/api/v2/package'), 'none')
+            'a push to a publish resource over http'         = @((& $sent $nugetA 'http://packages.example.org/api/v2/package' -Push -PublishResource 'http://packages.example.org/api/v2/package'), 'none')
             'a read under an npm registry''s path'           = @((& $sent $npmA 'https://packages.example.org/npm/a/@sample-org%2fweb'), 'Authorization: Bearer token-a')
             'a read under another registry''s path'          = @((& $sent $npmA 'https://packages.example.org/npm/b/@sample-org%2fweb'), 'none')
             'a path that only begins like the registry''s'   = @((& $sent $npmA 'https://packages.example.org/npm/ab/@sample-org%2fweb'), 'none')

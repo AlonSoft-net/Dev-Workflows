@@ -242,7 +242,8 @@ function Resolve-RegistryCredential {
     - GitHub Packages: the GitHub token, for an address on the destination's own host alone: as Basic authentication
       for NuGet, and as a bearer token for npm.
     - Any other NuGet server: the destination's key in X-NuGet-ApiKey, for a push to the publish resource its service
-      index names, given as PublishResource, and nothing else. Reads are anonymous.
+      index names, given as PublishResource, on the index's scheme, host and port, and nothing else. Reads are
+      anonymous.
     - Any other npm registry: the destination's token as a bearer token, for an address under the registry's own,
       on its scheme, host and port.
 
@@ -293,7 +294,7 @@ function Resolve-RegistryCredential {
             }
         }
         'NuGetServer' {
-            if ($Push -and $PublishResource -and $secret -and $Uri.AbsoluteUri -ceq $PublishResource.AbsoluteUri) {
+            if ($sameOrigin -and $Push -and $PublishResource -and $secret -and $Uri.AbsoluteUri -ceq $PublishResource.AbsoluteUri) {
                 [pscustomobject]@{ Name = 'X-NuGet-ApiKey'; Value = $secret }
             }
         }
