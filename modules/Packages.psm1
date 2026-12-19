@@ -303,16 +303,14 @@ function Read-RegistryAnswer {
 
     $outcome = @{}
     $ask = {
-        param([hashtable] $Outcome, [string] $Uri, [int] $Timeout, [System.Threading.CancellationToken] $Cancellation)
+        param([hashtable] $Outcome, [string] $Uri, [int] $Timeout, [System.Threading.CancellationTokenSource] $Cancel, [datetimeoffset] $Deadline)
 
-        # A stop that came before the pipeline ran stopped nothing.
-        if ($Cancellation.IsCancellationRequested) {
-            return
-        }
+        # The timer starts once the pipeline runs, so its stop always finds the pipeline running or ended.
+        $Cancel.CancelAfter([timespan]::FromMilliseconds([math]::Max(0, ($Deadline - [datetimeoffset](Get-Date)).TotalMilliseconds)))
 
         try {
             # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds each pause within it.
-            $Outcome.Document = Invoke-RestMethod -Uri $Uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout
+            $Outcome.Document = Invoke-RestMethod -Uri $Uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout -ErrorAction Stop
         }
         catch {
             $Outcome.Failure = $_
@@ -326,8 +324,7 @@ function Read-RegistryAnswer {
         $stop = $cancel.Token.Register([Delegate]::CreateDelegate([System.Action], $request, 'Stop'))
 
         try {
-            $cancel.CancelAfter([timespan]::FromMilliseconds([math]::Max(0, ($Deadline - [datetimeoffset](Get-Date)).TotalMilliseconds)))
-            $arguments = @{ Outcome = $outcome; Uri = $Uri; Timeout = $Timeout; Cancellation = $cancel.Token }
+            $arguments = @{ Outcome = $outcome; Uri = $Uri; Timeout = $Timeout; Cancel = $cancel; Deadline = $Deadline }
             $null = $request.AddScript('param($Ask, $Arguments) & $Ask @Arguments', $true).AddArgument($ask).AddArgument($arguments)
             $null = $request.Invoke()
         }

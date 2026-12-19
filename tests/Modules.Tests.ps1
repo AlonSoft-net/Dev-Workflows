@@ -2398,7 +2398,8 @@ $cases = [ordered]@{
     'a registry lookup ends at its deadline while an answer is still arriving' = {
         # The registry, a server on the loopback address, answers with JSON that keeps arriving, a space every 200 ms,
         # so neither of a try's timeouts ends it, until the case releases it or a minute passes. The lookup's deadline
-        # is 4 s, and each lookup asks the server through Invoke-RestMethod itself.
+        # is 4 s, and each lookup asks the server through Invoke-RestMethod itself. A lookup that ends 20 s past its
+        # deadline was held past it: the margin covers a stalled machine alone, well inside the server's minute.
         $packages = (Get-Command -Name Test-FeedVersion).ScriptBlock.Module
         $savedDeadline = & $packages { $script:RegistryDeadline }
         $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
@@ -2443,11 +2444,14 @@ $cases = [ordered]@{
         try {
             & $packages { $script:RegistryDeadline = 4 }
             if (-not $accepting.Wait([timespan]::FromMinutes(1))) { throw 'the registry''s server never started' }
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
             $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 6>$null)" } catch { "refused: $($_.Exception.Message)" }
+            $took = $clock.Elapsed.TotalSeconds
             $expected = "refused: Asking NuGet's registry for Sample.Core 1.1.0 failed after 1 try in the 4 s a lookup takes: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json was still arriving when they ended."
 
             if ($answered.IsSet) { "the lookup ended only once the server had finished its answer, and gave: $result" }
             elseif ($result -cne $expected) { "the lookup gave: $result" }
+            elseif ($took -gt 24) { "the lookup ended $([int]$took) s in, past its 4 s deadline" }
         }
         finally {
             & $packages { param($Deadline) $script:RegistryDeadline = $Deadline } $savedDeadline
