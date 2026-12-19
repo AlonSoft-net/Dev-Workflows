@@ -47,5 +47,5 @@ designs, and what's open. Each step lands on `dev` once its checks pass, and the
    check to the one destination.
 8. **The trial, built locally:** the fixture, the workflows, the hosted registries' start and save scripts, and the
    scenario runner with its spending guard and report, run in WSL against the registries in Docker.
-9. **The trial, created and run:** the repository with its environment and rulesets, its first commit and the
-   `registry-storage` branch, and every scenario, each series' use reported.
+9. **The trial, created and run:** the repository with its environment and rulesets, its $0 budget, its runners, its
+   first commit and the `registry-storage` branch, and every scenario, each series' use reported.

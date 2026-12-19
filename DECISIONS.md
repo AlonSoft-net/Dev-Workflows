@@ -6,6 +6,25 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The trial's jobs run on isolated runners of its own, and its concurrency scenarios don't rest on them
+
+*December 19, 2026, by the maintainer, and the runners' isolation by the session*
+
+- **Decided:**
+  - The trial's jobs run on two self-hosted runners in a WSL distribution of their own, isolated from the machine, as
+    [Where its jobs run](docs/trial-repository-design.md#where-its-jobs-run) sets out.
+  - The $0 budget scoped to the trial repository alone is approved, and the session sets it before the trial's first
+    run.
+  - The concurrency scenarios prove that the workflow's concurrency group serializes the publications, whatever
+    runners are free: the second publication waits while a runner is idle, and a test commit without the group shows
+    them overlap.
+  - Three publications at once prove that `queue: max` keeps every pending one.
+- **Why:** a series' jobs would otherwise take the organization's shared minutes. One runner alone would serialize the
+  publications by itself, so a scenario on it would pass with the group missing. GitHub's default keeps one pending
+  run and cancels it when another arrives, which two publications at once can't show.
+- **Turned down:** GitHub's hosted runners for the trial's jobs; and one self-hosted runner, which the session
+  proposed.
+
 ## Development efficiency and maintainer visibility support the guiding principle
 
 *December 19, 2026, by the maintainer*

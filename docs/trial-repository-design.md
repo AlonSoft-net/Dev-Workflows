@@ -30,6 +30,24 @@ the ones it was made for.
 - `registries/` holds the hosted registries' configuration and the two scripts that start and save them.
 - `scenarios/` holds a script for each scenario, which drives it and checks its outcome.
 
+## Where its jobs run
+
+The trial's jobs run on two self-hosted runners in WSL on the maintainer's machine, so a series takes none of the
+organization's included minutes.
+
+- **Two runners,** so a job waits for another only where the workflow's concurrency group holds it. One runner alone
+  would run the publications one at a time with the group missing.
+- **A WSL distribution of their own is the boundary,** used for nothing else, with Docker for the hosted registries.
+  Docker makes a runner's user root inside it, so the distribution keeps the machine out of reach:
+  - it mounts none of the machine's drives, and can't start the machine's programs;
+  - each runner runs under an unprivileged user of its own.
+- **Each runner serves the trial alone:**
+  - it's registered to the trial repository, under a label only the trial's workflows name;
+  - it's ephemeral: it takes one job, and is registered afresh, from a clean folder, for the next.
+- **They run only while a series runs.** The scenario runner starts them, holds a run slot for each while they run,
+  and stops them when the series ends.
+- **Its workflows run on its own branches, tags and dispatches,** never on a pull request.
+
 ## Series of versions, never a reset
 
 The trial only moves forward. It never force-pushes, and never deletes a tag, a release or a package.
@@ -136,11 +154,12 @@ runs do:
 
 The trial uses nothing that costs money.
 
-- **No paid service.** The hosted registries run in the trial's own runs, and locally.
+- **No paid service.** The hosted registries run in the trial's own runs, and locally, and its jobs run on
+  [its own runners](#where-its-jobs-run).
 - **A $0 budget scoped to the trial repository,** for Actions and Packages, with usage stopped at the limit. The
   organization's own spending policy stays as it is.
 - **Before a series, the scenario runner reads the organization's usage for the month.** It refuses to start where the
-  private repositories' included minutes left, less what the others are on pace to use by the month's end, don't cover
+  private repositories' included minutes and storage left, less what the others are on pace to use by the month's end, don't cover
   the series. The series' need is the last series' measured use, with a margin.
 - **After a series, the runner reports what it used:** each job's minutes as billed, and the storage its packages and
   artifacts take.
@@ -200,11 +219,16 @@ Each scenario runs on a series of its own where it needs one.
     version and no temporary tag is left.
   - **Two releases of different lines at once.** A long-term line's patch, such as `1.1.1`, and the newer line's
     release, such as `2.1.0`, are tagged together. The checks:
-    - the second publication waits for the first instead of being cancelled;
+    - the second publication waits for the first instead of being cancelled, while the other runner is idle, so the
+      wait is the concurrency group's;
     - both complete;
     - both destinations hold both sets;
     - `latest` names `2.1.0`;
     - neither run's temporary tag is left.
+  - **Three publications at once.** Each runs in turn, none is cancelled, and every destination holds the three sets,
+    since `queue: max` keeps every pending run, where GitHub's default keeps one and cancels it when another arrives.
+  - **The concurrency group left out, in a test commit.** The publications overlap, which shows the scenarios would
+    see the group missing.
   - **A tag an earlier attempt left** is proven by the module's tests, against a stand-in registry and stand-in run
     attempts: a rerun removes it once that attempt has completed.
 
