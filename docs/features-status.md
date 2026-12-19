@@ -26,15 +26,15 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 ## Work outstanding
 
-- **Dev-Workflows' gate, past its budget.** A full run took nine to fourteen minutes while other projects' runs
-  loaded the machine, past the two-minute aim and the five-minute budget
-  [the README](../README.md#dev-workflows-releases) sets. The Modules part takes most of it, and the upgrade command's
-  two cases the largest share. Under that load, the cases take about three minutes and one and a half, a minute less
-  each since they restore and install less and turn .NET's telemetry off. They still run the command about forty times
-  against stand-in feeds. What remains is inside the command: a project outside the solution takes an MSBuild run of
-  its own, each property read is an MSBuild run of its own, and every target restores again once the command pins a
-  package or restores against a candidate's feed. Actions, Commands and Build take about a minute each. The gate is
-  sped up as [the decision](../DECISIONS.md#dev-workflows-gate-runs-its-independent-parts-in-parallel) sets out.
+- **Dev-Workflows' gate, past its two-minute aim.** Its parts run side by side, at most six shares of their cases at
+  once. Three full runs took 209 to 217 seconds while another project's run held a second run slot, against 578 to
+  621 seconds with the parts in turn: within the five-minute budget [the README](../README.md#dev-workflows-releases)
+  sets, past its two-minute aim. Run side by side, the cases take about twice as long as alone, so the gate's time is
+  the machine's. Actions' cases end last, at about 200 seconds, and Commands' take about 100. The upgrade command's
+  three cases take 108 to 131 seconds each under that load, and about a minute each alone. Each `dotnet` run in them
+  takes one to two seconds: a restore graph for each project outside the solution, and a restore of every target
+  again once the command pins a package or restores against a candidate's feed, which a change to a central file can
+  reach in projects no restore graph names.
 
 ## Decisions open
 

@@ -6,6 +6,33 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The gate runs its parts side by side, in shares, inside its one run slot
+
+*December 19, 2026, by Dev-Workflows' session, on the maintainer's approval of running the parts in parallel*
+
+- **Decided:** `build.ps1` runs the documents' check in the gate's own PowerShell, and each other part's cases in a
+  PowerShell of their own beside it, at most six at once, inside the one run slot the gate takes, as
+  [the README](README.md#dev-workflows-releases) sets out. Modules and Actions divide their cases into shares, each
+  in a PowerShell of its own, named by patterns of their longest cases' names, and the upgrade command's case of moving
+  a consumer is two cases, of a release manifest's consumers and of a candidate's feed, so no one share is the
+  longest path. Each part's output is written whole, in the parts' order.
+- **Why:** the parts ran in turn, about 468 seconds in all on a quiet machine and about ten minutes under load, past the
+  five-minute budget
+  [Dev-Workflows keeps one gate, within a time budget](#dev-workflows-keeps-one-gate-within-a-time-budget) sets. Their
+  cases share nothing but the machine. Six is the bound from whole gates under the machine's load: 241 s at four,
+  206 s at six and 201 s at eight, so past six the time barely moves while the load on the shared machine grows.
+  Three runs at six took 209 to 217 s, against 578 to 621 s with the parts in turn.
+- **Turned down:**
+  - thread jobs in the gate's own process, since the cases set environment variables, such as git's configuration and
+    NuGet's package folder, which every thread of a process shares;
+  - dividing a part's cases by their count, which can put the two longest upgrade cases in one share;
+  - reading the restore graphs of the projects outside a solution in one MSBuild run: three projects took 2.5 s
+    together against 4.4 s alone, about 5 s over the upgrade cases, while a project MSBuild can't read fails the run
+    for every other one, so each is read alone again;
+  - restoring again only the targets a pin reaches, since a central file the command changes, or a project file
+    another one imports, reaches projects no restore graph names, and a pre-test's last restore applies the consumer's
+    own warning settings to every target.
+
 ## The standards for documentation and agent work are proposed for `1.1.0`
 
 *December 19, 2026, by the maintainer*
