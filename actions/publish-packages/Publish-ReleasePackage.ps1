@@ -15,7 +15,9 @@ An alpha's package is never published, so one stops the run before any destinati
 - NuGet: nuget.org takes each package through dotnet nuget push, with -NuGetApiKey, the key its trusted publishing
   gives, and a push it holds is skipped. GitHub Packages and any other NuGet server take each package, with its
   credential, at the publish resource their own service index names, and a version they hold is skipped. A push that's
-  redirected is refused rather than followed, so the credential reaches only that resource.
+  redirected is refused rather than followed, so the credential reaches only that resource. With -NuGetSymbols, each
+  package's symbols package goes to the symbols publish resource the index names, beside a package the destination
+  took or already held, and an index that names none refuses the run before any push.
 - npm: each package is published under the dist-tag of its stage, latest for a stable release and beta, preview or rc
   for a pre-release, unless the destination holds it. npm is given the destination as the registry of the package and
   of its scope, which no project's .npmrc or package's publishConfig overrides. The npm registry takes it through its
@@ -32,7 +34,8 @@ The NuGet destination's service index; empty publishes no NuGet package.
 nuget.org's key, as its trusted publishing gives it.
 
 .PARAMETER NuGetSymbols
-Whether the NuGet destination takes symbols packages beside the packages, as nuget.org does.
+Whether the NuGet destination takes symbols packages beside the packages, as nuget.org does; a destination whose
+service index names no symbols publish resource is refused where it's true.
 
 .PARAMETER NpmRegistry
 The npm destination's registry; empty publishes no npm package.
@@ -244,10 +247,32 @@ if ($nugetPackages.Count -gt 0 -and $nugetDestination) {
         Assert-DestinationCredential -Destination $destination
         $resource = Get-NuGetPublishResource -Destination $destination -Credential $credentials -GitHubToken $GitHubToken
         $header = Resolve-RegistryCredential -Destination $destination -Uri $resource -Push -PublishResource $resource -Credential $credentials -GitHubToken $GitHubToken
-        $symbols = $null
 
         if (-not $header) {
             throw "$address's credential doesn't reach the publish resource its service index names, $resource."
+        }
+
+        # The symbols publish resource is found before any push, so a destination that takes no symbols packages
+        # refuses the run before it holds part of the release.
+        $symbolsOf = { param($Package) [System.IO.Path]::ChangeExtension($Package.Path, '.snupkg') }
+        $symbols = $null
+
+        if ($NuGetSymbols -and @($nugetPackages | Where-Object { Test-Path -LiteralPath (& $symbolsOf $_) -PathType Leaf }).Count -gt 0) {
+            try {
+                $symbolsResource = Get-NuGetPublishResource -Destination $destination -Symbols -Credential $credentials -GitHubToken $GitHubToken
+            }
+            catch {
+                throw "Publishing symbols packages to $address, as nuget-symbols asks, failed: $($_.Exception.Message)"
+            }
+
+            $symbols = [pscustomobject]@{
+                Uri    = $symbolsResource
+                Header = Resolve-RegistryCredential -Destination $destination -Uri $symbolsResource -Push -PublishResource $symbolsResource -Credential $credentials -GitHubToken $GitHubToken
+            }
+
+            if (-not $symbols.Header) {
+                throw "$address's credential doesn't reach the symbols publish resource its service index names, $symbolsResource."
+            }
         }
 
         foreach ($package in $nugetPackages) {
@@ -255,30 +280,30 @@ if ($nugetPackages.Count -gt 0 -and $nugetDestination) {
 
             if (Test-FeedVersion -Ecosystem NuGet -Id $package.Id -Version $package.Version -Destination $destination -Credential $credentials -GitHubToken $GitHubToken) {
                 Write-Host "$address already holds $label"
-                continue
             }
-
-            if ($PSCmdlet.ShouldProcess($address, "Push $label")) {
+            elseif ($PSCmdlet.ShouldProcess($address, "Push $label")) {
                 $pushed = Send-NuGetPackage -Uri $resource -Header $header -Path $package.Path -Label $label -Address $address
-                $symbolsPath = [System.IO.Path]::ChangeExtension($package.Path, '.snupkg')
-
-                if ($pushed -ceq 'pushed' -and $NuGetSymbols -and (Test-Path -LiteralPath $symbolsPath -PathType Leaf)) {
-                    if (-not $symbols) {
-                        $symbolsResource = Get-NuGetPublishResource -Destination $destination -Symbols -Credential $credentials -GitHubToken $GitHubToken
-                        $symbols = [pscustomobject]@{
-                            Uri    = $symbolsResource
-                            Header = Resolve-RegistryCredential -Destination $destination -Uri $symbolsResource -Push -PublishResource $symbolsResource -Credential $credentials -GitHubToken $GitHubToken
-                        }
-                    }
-
-                    $null = Send-NuGetPackage -Uri $symbols.Uri -Header $symbols.Header -Path $symbolsPath -Label "$label's symbols" -Address $address
-                }
 
                 if ($pushed -ceq 'held') {
                     Write-Host "$address already holds $label"
                 }
                 else {
                     Write-Host "Pushed $label to $address"
+                }
+            }
+
+            # A package's symbols go beside it whether the run pushed it or found it held, so a run that stopped
+            # between the two pushes them on the next.
+            $symbolsPath = & $symbolsOf $package
+
+            if ($symbols -and (Test-Path -LiteralPath $symbolsPath -PathType Leaf) -and $PSCmdlet.ShouldProcess($address, "Push $label's symbols")) {
+                $took = Send-NuGetPackage -Uri $symbols.Uri -Header $symbols.Header -Path $symbolsPath -Label "$label's symbols" -Address $address
+
+                if ($took -ceq 'held') {
+                    Write-Host "$address already holds $label's symbols"
+                }
+                else {
+                    Write-Host "Pushed $label's symbols to $address"
                 }
             }
         }
