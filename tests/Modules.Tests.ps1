@@ -3260,7 +3260,12 @@ jobs:
             'an error handled in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { Get-Item ./missing -ErrorAction SilentlyContinue }"; Code = '0' }
             'a missing script the command silences'      = @{ Command = "`$ErrorActionPreference = 'SilentlyContinue'; & { & ./missing.ps1 }; Write-Output 'went on'"; Code = '1' }
             'an error written in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { Write-Error 'written' }"; Code = '0' }
+            'a native command that stops the command'    = @{ Command = "`$ErrorActionPreference = 'Stop'; `$PSNativeCommandUseErrorActionPreference = `$true; & $pwshLiteral -NoProfile -NonInteractive -Command 'exit 5'"; Code = '5' }
+            # The log holds, in order, what the script wrote, the error, and the script's line that raised it.
+            'a script that runs a missing one'           = @{ Command = "Invoke-HeavyRun -Directory '$slots' { ./nested.ps1 }"; Code = '1'; Log = 'before the error', "The term './missing.ps1' is not recognized", "nested.ps1: line 2" }
         }
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'nested.ps1'), "Write-Output 'before the error'`n& ./missing.ps1`nWrite-Output 'went on'`n")
 
         $number = 0
         $runs = foreach ($name in $cases.Keys) {
@@ -3274,6 +3279,14 @@ jobs:
         foreach ($run in $runs) {
             $code = Get-Content -LiteralPath $run.Run.ExitPath -Raw
             if ($code -cne $cases[$run.Name].Code) { "$($run.Name) wrote '$code', where its command's code is $($cases[$run.Name].Code)" }
+
+            if ($cases[$run.Name].ContainsKey('Log')) {
+                $logText = Get-Content -LiteralPath $run.Run.Log -Raw
+                $positions = @($cases[$run.Name].Log | ForEach-Object { $logText.IndexOf($_, [System.StringComparison]::Ordinal) })
+
+                if ($positions -contains -1 -or ($positions -join ',') -cne (($positions | Sort-Object) -join ',')) { "$($run.Name)'s log didn't hold, in order, $($cases[$run.Name].Log -join ', then '): $logText" }
+                if ($logText.Contains('went on')) { "$($run.Name) went on past the error: $logText" }
+            }
         }
     }
 

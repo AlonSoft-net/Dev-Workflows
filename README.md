@@ -256,12 +256,14 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.3/modules/Dev-Workflows.psd1
 - **`Start-VisibleRun` writes the command's own exit code beside the log** when the window closes, at the log's path
   with `.exit` added. The code is the first of these that applies:
   1. the code the command exits with;
-  2. a native command's or a script's, where that isn't 0, inside `Invoke-HeavyRun` too;
+  2. a native command's or a script's, where that isn't 0, inside `Invoke-HeavyRun` too, and where
+     `$PSNativeCommandUseErrorActionPreference` makes its failure stop the command;
   3. 1, where an error stopped a statement in it or its last statement failed:
      - an error that stops a statement, such as a script that isn't found, a `throw` or a .NET method's exception,
        fails the run wherever it's raised below the command, in a script the command runs too, unless a `try` or a
        `trap` in the command handles it, and whatever `$ErrorActionPreference` the command sets. The rest of the
-       command doesn't run, so cleanup that must run belongs in a `finally`;
+       command doesn't run, so cleanup that must run belongs in a `finally`. The log shows the error with its script
+       stack trace, which names the script and the line that raised it;
      - a non-terminating error, such as `Write-Error`'s, fails the run only where the command's last statement writes
        it: where that statement runs a cmdlet that writes it, such as `Write-Error` or `Get-Item` on a path that
        doesn't exist, even with `-ErrorAction SilentlyContinue`, or a function that writes it through

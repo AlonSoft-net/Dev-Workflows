@@ -64,7 +64,10 @@ function Start-VisibleRun {
     An error that stops a statement, as a command that isn't found, a throw or a .NET method's exception, stops the
     whole command and fails the run, wherever it's raised below the command, in a script the command runs too, unless
     a try or a trap in the command handles it. It does so whatever $ErrorActionPreference the command sets. The rest of
-    the command doesn't run, so cleanup that must run belongs in a finally.
+    the command doesn't run, so cleanup that must run belongs in a finally. A native command whose failure
+    $PSNativeCommandUseErrorActionPreference makes stop the command, where $ErrorActionPreference is Stop, stops it
+    that way too, and gives the run its own code. The log shows the error with its script stack trace, which names the
+    script and the line that raised it.
 
     A non-terminating error, as Write-Error's, fails the run only where the command's last statement writes it: where
     that statement runs a cmdlet that writes it, as Write-Error or Get-Item on a path that doesn't exist, or a function
@@ -123,11 +126,14 @@ function Start-VisibleRun {
     $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath)
     Remove-Item -LiteralPath $logPath, $exitPath -Force -ErrorAction SilentlyContinue
 
-    # The command runs in a PowerShell of its own, so an exit or a terminating error in it ends that PowerShell alone
-    # and gives the run its exit code. Otherwise that PowerShell exits with the command's $LASTEXITCODE, or with 1 where
-    # its last statement failed. The catch makes an error that stops a statement, as a command that isn't found, stop
-    # the whole command, however deeply its script blocks nest it, since PowerShell otherwise goes on to the next
-    # statement and leaves $? true in the script block's caller.
+    # The command runs in a PowerShell of its own, so an exit in it ends that PowerShell alone and gives the run its
+    # exit code. Otherwise that PowerShell exits with the command's $LASTEXITCODE, or with 1 where its last statement
+    # failed or an error stopped it. The catch makes an error that stops a statement, as a command that isn't found,
+    # stop the whole command, however deeply its script blocks nest it, since PowerShell otherwise goes on to the next
+    # statement and leaves $? true in the script block's caller. It writes the error as PowerShell writes an uncaught
+    # one, with the script stack trace, since the error's own position can be the outermost command it stopped, as
+    # where it passed through Invoke-HeavyRun. The exit keeps the code of a native command that
+    # $PSNativeCommandUseErrorActionPreference turned into the error.
     $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
     $inner = @"
 Import-Module $(ConvertTo-QuotedLiteral $manifestFile)
@@ -137,7 +143,9 @@ $Command
 `$commandSucceeded = `$?
 }
 catch {
-    throw
+    `$Host.UI.WriteErrorLine((`$_ | Out-String).TrimEnd())
+    `$Host.UI.WriteErrorLine(`$_.ScriptStackTrace)
+    `$commandSucceeded = `$false
 }
 exit `$(if (`$global:LASTEXITCODE) { `$global:LASTEXITCODE } elseif (`$commandSucceeded) { 0 } else { 1 })
 "@

@@ -84,6 +84,10 @@ is cut, and reads *Unreleased* until then.
   it. The error fails the run whatever `$ErrorActionPreference` the command sets, and the rest of the command doesn't
   run, so a script's cleanup that must run belongs in a `finally`. A non-terminating error fails the run only where
   the command's last statement writes it, as before.
+- A native command whose failure `$PSNativeCommandUseErrorActionPreference` makes stop a `Start-VisibleRun` command
+  gives the run its own exit code, where the run wrote 1.
+- The log of a `Start-VisibleRun` command that an error stopped shows the error with its script stack trace, which
+  names the script and the line that raised it.
 
 ## `1.0.0-rc.2`
 
