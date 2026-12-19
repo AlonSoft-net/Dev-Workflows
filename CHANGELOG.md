@@ -52,13 +52,13 @@ is cut, and reads *Unreleased* until then.
   read digests left so as attached.
 - A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, takes ten minutes
   at most, its tries and waits together. Each try waits 30 seconds at most for an answer to start, and as long at any
-  pause within it, or what's left of the ten minutes where that's less. An answer still arriving as the ten minutes end
-  goes on while it doesn't pause that long. The lookup asks again after a network failure, a timeout, a server error or
-  a rate limit, waiting longer each time, and longer still where the registry's `Retry-After` asks, but never past the
-  ten minutes. Where they leave no time to wait before another try, the lookup ends rather than asking again without a
-  wait, and a `Retry-After` that leaves no time for another try fails it at once. `actions/release-check` also asks
-  again for a carried-forward package its registry doesn't list yet. A lookup that fails names the registry, the package
-  and the version.
+  pause within it, or what's left of the ten minutes where that's less. A try still running as the ten minutes end is
+  stopped there, however its answer is arriving. The lookup asks again after a network failure, a timeout, a server
+  error or a rate limit, waiting longer each time, and longer still where the registry's `Retry-After` asks, but never
+  past the ten minutes. Where they leave no time to wait before another try, the lookup ends rather than asking again
+  without a wait, and a `Retry-After` that leaves no time for another try fails it at once. `actions/release-check` also
+  asks again for a carried-forward package its registry doesn't list yet. A lookup that fails names the registry, the
+  package and the version.
 - A registry that can't be reached fails `actions/publish-packages` and the release command with the registry's own
   error, where they named a property the error lacks. A package file that can't be read fails them,
   `actions/tip-build` and `actions/release-check` naming the file, where the error named none.

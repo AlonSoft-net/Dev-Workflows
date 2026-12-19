@@ -2395,6 +2395,74 @@ $cases = [ordered]@{
         }
     }
 
+    'a registry lookup ends at its deadline while an answer is still arriving' = {
+        # The registry, a server on the loopback address, answers with JSON that keeps arriving, a space every 200 ms,
+        # so neither of a try's timeouts ends it, until the case releases it or a minute passes. The lookup's deadline
+        # is 4 s, and each lookup asks the server through Invoke-RestMethod itself.
+        $packages = (Get-Command -Name Test-FeedVersion).ScriptBlock.Module
+        $savedDeadline = & $packages { $script:RegistryDeadline }
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+        $listener.Start()
+        $global:RegistryAddress = "http://127.0.0.1:$($listener.LocalEndpoint.Port)/index.json"
+        $accepting = [System.Threading.ManualResetEventSlim]::new()
+        $release = [System.Threading.ManualResetEventSlim]::new()
+        $answered = [System.Threading.ManualResetEventSlim]::new()
+        $job = Start-ThreadJob -ArgumentList $listener, $accepting, $release, $answered -ScriptBlock {
+            param($Listener, $Accepting, $Release, $Answered)
+
+            $Accepting.Set()
+            $client = $Listener.AcceptTcpClient()
+
+            try {
+                $stream = $client.GetStream()
+                $reader = [System.IO.StreamReader]::new($stream)
+                while ($reader.ReadLine()) { }
+                $write = { param([string] $Text) $bytes = [System.Text.Encoding]::ASCII.GetBytes($Text); $stream.Write($bytes, 0, $bytes.Length); $stream.Flush() }
+                $chunk = { param([string] $Text) & $write (('{0:x}' -f $Text.Length) + "`r`n" + $Text + "`r`n") }
+                & $write "HTTP/1.1 200 OK`r`nContent-Type: application/json`r`nTransfer-Encoding: chunked`r`n`r`n"
+                & $chunk '{"versions":["1.1.0"'
+                $until = [datetime]::UtcNow.AddMinutes(1)
+
+                # A write fails once the lookup has closed the connection.
+                while (-not $Release.Wait(200) -and [datetime]::UtcNow -lt $until) {
+                    try { & $chunk ' ' } catch { break }
+                }
+
+                try { & $chunk ']}'; & $write "0`r`n`r`n"; $Answered.Set() } catch { }
+            }
+            finally {
+                $client.Dispose()
+            }
+        }
+
+        function global:Invoke-RestMethod {
+            param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds)
+            Microsoft.PowerShell.Utility\Invoke-RestMethod -Uri $global:RegistryAddress -Headers $Headers -TimeoutSec $TimeoutSec -OperationTimeoutSeconds $OperationTimeoutSeconds
+        }
+
+        try {
+            & $packages { $script:RegistryDeadline = 4 }
+            if (-not $accepting.Wait([timespan]::FromMinutes(1))) { throw 'the registry''s server never started' }
+            $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 6>$null)" } catch { "refused: $($_.Exception.Message)" }
+            $expected = "refused: Asking NuGet's registry for Sample.Core 1.1.0 failed after 1 try in the 4 s a lookup takes: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json was still arriving when they ended."
+
+            if ($answered.IsSet) { "the lookup ended only once the server had finished its answer, and gave: $result" }
+            elseif ($result -cne $expected) { "the lookup gave: $result" }
+        }
+        finally {
+            & $packages { param($Deadline) $script:RegistryDeadline = $Deadline } $savedDeadline
+            $release.Set()
+            $listener.Stop()
+            $null = Wait-Job -Job $job -Timeout 60
+            Remove-Job -Job $job -Force
+            Remove-Item -Path Function:\Invoke-RestMethod
+            Remove-Variable -Scope Global -Name RegistryAddress
+            $accepting.Dispose()
+            $release.Dispose()
+            $answered.Dispose()
+        }
+    }
+
     'the release check''s settings are read as text from a release workflow, a block scalar''s lines kept' = {
         $workflow = Join-Path $scratch 'release.yml'
         [System.IO.File]::WriteAllText($workflow, @'

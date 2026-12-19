@@ -390,10 +390,12 @@ holds the version.
 - **The destinations are set in one configuration,** which the release command, the release check and the
   publication workflow read: nuget.org and the npm registry, unless the project configures others. Credentials stay
   out of it.
-- **A registry lookup retries what may pass on its own:** a transient network failure, a server error or a rate
-  limit, a bounded number of times with increasing delays, honoring `Retry-After`. It retries a missing version only
-  where the version is expected, as for a carried-forward package, and fails at once on a permanent configuration or
-  authentication error. A version still missing fails, naming the registry, the package and the version.
+- **A registry lookup retries what may pass on its own:** a transient network failure, a server error or a rate limit, a
+  bounded number of times with increasing delays, honoring `Retry-After`, within one deadline its tries and waits share.
+  A try still running at the deadline is stopped there, however its answer is arriving, and the lookup has no other
+  timeout to configure. It retries a missing version only where the version is expected, as for a carried-forward
+  package, and fails at once on a permanent configuration or authentication error. A version still missing fails, naming
+  the registry, the package and the version.
 
 ## Kinds of release and their edges
 

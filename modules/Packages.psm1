@@ -165,11 +165,12 @@ $script:RegistryTimeout = 30
 # Whether an ecosystem's public registry holds a version of a package. A lookup that may pass on its own, after a
 # network failure, a timeout, a server error or a rate limit, is asked again after each of the registry's retry delays,
 # or after the longer wait its Retry-After gives. With -Expected, a version the registry lacks is asked again alike,
-# over the longer listing delays. A lookup ends by its deadline: a try waits no longer than what's left of it, a wait
-# leaves the next try its whole timeout where it can, and a Retry-After that leaves no time for a try fails the lookup
-# at once. Where the deadline leaves no time to wait before another try, the lookup ends rather than asking again at
-# once. Any other failure, such as one of authentication or an answer that lists no versions, fails at once. A failure
-# names the registry, the package and the version.
+# over the longer listing delays. A lookup ends by its deadline: a try's timeout is no longer than what's left of it, a
+# try still running at the deadline is stopped there, however its answer is arriving, a wait leaves the next try its
+# whole timeout where it can, and a Retry-After that leaves no time for a try fails the lookup at once. Where the
+# deadline leaves no time to wait before another try, the lookup ends rather than asking again at once. Any other
+# failure, such as one of authentication or an answer that lists no versions, fails at once. A failure names the
+# registry, the package and the version.
 function Test-FeedVersion {
     param(
         [Parameter(Mandatory)] [ValidateSet('NuGet', 'npm')] [string] $Ecosystem,
@@ -207,8 +208,13 @@ function Test-FeedVersion {
         $retryAfter = $null
 
         try {
-            # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds each pause within it.
-            $document = Invoke-RestMethod -Uri $uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $timeout -OperationTimeoutSeconds $timeout
+            $answer = Read-RegistryAnswer -Uri $uri -Timeout $timeout -Deadline $deadline
+
+            if (-not $answer.Ended) {
+                throw "$asked failed after $(& $tries ($attempt + 1)) in the $($script:RegistryDeadline) s a lookup takes: the answer from $uri was still arriving when they ended."
+            }
+
+            $document = $answer.Document
 
             if ($null -eq $document -or $document -is [string] -or -not $document.PSObject.Properties['versions'] -or $null -eq $document.versions) {
                 throw "$asked failed: the answer from $uri lists no versions."
@@ -283,6 +289,63 @@ function Test-FeedVersion {
         Write-Host "$asked again in $wait s: $reason"
         Start-Sleep -Seconds $wait
     }
+}
+
+# A registry's answer to one try of a lookup, which the deadline stops however its answer is arriving: whether the try
+# ended before the deadline, and the document the registry answered with. A failure of the try is thrown as the request
+# threw it. The try runs in a pipeline of its own, which is what the deadline stops.
+function Read-RegistryAnswer {
+    param(
+        [Parameter(Mandatory)] [string] $Uri,
+        [Parameter(Mandatory)] [int] $Timeout,
+        [Parameter(Mandatory)] [datetimeoffset] $Deadline
+    )
+
+    $outcome = @{}
+    $ask = {
+        param([hashtable] $Outcome, [string] $Uri, [int] $Timeout, [System.Threading.CancellationToken] $Cancellation)
+
+        # A stop that came before the pipeline ran stopped nothing.
+        if ($Cancellation.IsCancellationRequested) {
+            return
+        }
+
+        try {
+            # -TimeoutSec bounds the wait for an answer to start, and -OperationTimeoutSeconds each pause within it.
+            $Outcome.Document = Invoke-RestMethod -Uri $Uri -Headers @{ Accept = 'application/vnd.npm.install-v1+json, application/json' } -TimeoutSec $Timeout -OperationTimeoutSeconds $Timeout
+        }
+        catch {
+            $Outcome.Failure = $_
+        }
+    }
+
+    $request = [powershell]::Create([System.Management.Automation.RunspaceMode]::CurrentRunspace)
+    $cancel = [System.Threading.CancellationTokenSource]::new()
+
+    try {
+        $stop = $cancel.Token.Register([Delegate]::CreateDelegate([System.Action], $request, 'Stop'))
+
+        try {
+            $cancel.CancelAfter([timespan]::FromMilliseconds([math]::Max(0, ($Deadline - [datetimeoffset](Get-Date)).TotalMilliseconds)))
+            $arguments = @{ Outcome = $outcome; Uri = $Uri; Timeout = $Timeout; Cancellation = $cancel.Token }
+            $null = $request.AddScript('param($Ask, $Arguments) & $Ask @Arguments', $true).AddArgument($ask).AddArgument($arguments)
+            $null = $request.Invoke()
+        }
+        finally {
+            $stop.Dispose()
+        }
+    }
+    finally {
+        $cancel.Dispose()
+        $request.Dispose()
+    }
+
+    if ($outcome.Contains('Failure')) {
+        throw $outcome.Failure
+    }
+
+    # A request the deadline stopped holds neither an answer nor a failure.
+    [pscustomobject]@{ Ended = $outcome.Contains('Document'); Document = $outcome['Document'] }
 }
 
 # Writes a digests file naming each file in a directory with its SHA-256, as sha256sum writes one.

@@ -6,6 +6,20 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A registry lookup's deadline stops a try still running
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** [a registry lookup's one deadline](#a-registry-lookup-ends-by-one-deadline) stops the whole of a try
+  still running when it comes, however its answer is arriving, as
+  [Publication](docs/package-versions-design.md#publication) sets out, and a regression test covers an answer that
+  keeps arriving. The lookup has no further timeout to configure.
+- **Why:** PowerShell's `-OperationTimeoutSeconds` bounds each pause while an answer arrives, so an answer that kept
+  arriving went on past the deadline.
+- **Turned down:**
+  - leaving an answer that keeps arriving to a try's own timeouts, as the session proposed;
+  - a further configurable timeout.
+
 ## The publishing destinations' architecture is approved, and a revised design answers five issues
 
 *December 19, 2026, by the maintainer*
