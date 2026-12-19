@@ -157,8 +157,8 @@ function Test-DuplicatePush {
 
 # The waits, in seconds, before a registry lookup asks again: after a failure that may pass on its own, and, where the
 # lookup expects the version, for as long as nuget.org can take to list a package it accepted. The seconds a lookup
-# takes at most, its tries and waits together, how long a try waits for an answer, the clock whose timer stops a try at
-# the deadline, and how many redirects a try follows.
+# takes at most, its tries and waits together, how long each request of a try waits for an answer, the clock whose
+# timer stops a try at the deadline, and how many redirects a try follows.
 $script:RegistryRetryDelays = 5, 10, 20, 40, 80
 $script:RegistryListingDelays = 5, 10, 20, 40, 80, 160, 320
 $script:RegistryDeadline = 600
@@ -192,12 +192,12 @@ function Invoke-RegistryLookup {
     )
 
     $delays = @(if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays })
-    $deadline = if ($null -ne $Deadline) { [datetimeoffset] $Deadline } else { [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline) }
+    $endsAt = if ($null -ne $Deadline) { [datetimeoffset] $Deadline } else { [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline) }
     $tries = { param([int] $Count) if ($Count -eq 1) { '1 try' } else { "$Count tries" } }
     $failure = $null
 
     for ($attempt = 0; ; $attempt++) {
-        $timeout = [int][math]::Min($script:RegistryTimeout, [math]::Floor(($deadline - [datetimeoffset](Get-Date)).TotalSeconds))
+        $timeout = [int][math]::Min($script:RegistryTimeout, [math]::Floor(($endsAt - [datetimeoffset](Get-Date)).TotalSeconds))
 
         # A wait that overran leaves no time for another try.
         if ($timeout -lt 1) {
@@ -216,7 +216,7 @@ function Invoke-RegistryLookup {
         $retryAfter = $null
 
         try {
-            $answer = Read-RegistryTry -Uri $Uri -Asked $Asked -Destination $Destination -Credential $Credential -GitHubToken $GitHubToken -Timeout $timeout -Deadline $deadline
+            $answer = Read-RegistryTry -Uri $Uri -Asked $Asked -Destination $Destination -Credential $Credential -GitHubToken $GitHubToken -Timeout $timeout -Deadline $endsAt
 
             if (-not $answer.Ended) {
                 throw "$Asked failed after $(& $tries ($attempt + 1)) in the $($script:RegistryDeadline) s a lookup takes: the answer from $Uri was still arriving when they ended."
@@ -261,7 +261,7 @@ function Invoke-RegistryLookup {
             $failure = $_
         }
 
-        $left = [int][math]::Floor(($deadline - [datetimeoffset](Get-Date)).TotalSeconds)
+        $left = [int][math]::Floor(($endsAt - [datetimeoffset](Get-Date)).TotalSeconds)
         $wait = 0
 
         # The wait leaves the next try its whole timeout before the deadline, unless the registry asks to wait longer.
@@ -425,9 +425,10 @@ function Test-FeedVersion {
 }
 
 # One try of a lookup, which follows each redirect itself, so each address it's sent to gets the credential that address
-# resolves to for Destination on its own: whether the try ended before the deadline, and the document that answered. A
-# redirect to an address that isn't https, or past the registry's redirect limit, fails the try, which begins with
-# Asked, and any other failure is thrown as the request threw it.
+# resolves to for Destination on its own: whether the try ended before the deadline, and the document that answered.
+# Each request waits as long as the lookup's timeout allows, within the deadline. A redirect to an address that isn't
+# https, past the registry's redirect limit, or once the deadline leaves no time to ask there, fails the try, which
+# begins with Asked, and any other failure is thrown as the request threw it.
 function Read-RegistryTry {
     param(
         [Parameter(Mandatory)] [string] $Uri,
@@ -469,14 +470,14 @@ function Read-RegistryTry {
                 throw "$Asked failed: $Uri redirected it more than $($script:RegistryRedirects) times."
             }
 
+            $wait = [int][math]::Min($script:RegistryTimeout, [math]::Floor(($Deadline - [datetimeoffset](Get-Date)).TotalSeconds))
+
+            if ($wait -lt 1) {
+                throw "$Asked failed: $($address.GetComponents($parts, [System.UriFormat]::UriEscaped)) redirected it to $($next.GetComponents($parts, [System.UriFormat]::UriEscaped)), and the $($script:RegistryDeadline) s a lookup takes ended before it was asked there."
+            }
+
             $address = $next
             $request = $next.AbsoluteUri
-        }
-
-        $wait = [int][math]::Min($script:RegistryTimeout, [math]::Floor(($Deadline - [datetimeoffset](Get-Date)).TotalSeconds))
-
-        if ($wait -lt 1) {
-            return [pscustomobject]@{ Ended = $false; Document = $null }
         }
     }
 }
