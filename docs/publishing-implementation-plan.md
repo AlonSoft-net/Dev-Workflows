@@ -1,0 +1,29 @@
+# Publishing implementation plan
+
+The steps that build the [publishing design](publishing-design.md) into `1.0.0-rc.3`, and the
+[trial repository](trial-repository-design.md) that proves it, what landed at each, where the work departed from the
+designs, and what's open. Each step lands on `dev` once its checks pass, and the plan retires once the last one has.
+
+## Steps
+
+1. **The designs and this plan,** written before the first change that builds them. Done.
+2. **The configuration:** one function reads and validates `publishing`, and every step that reads it refuses an
+   invalid one. `publish-packages` takes its destination as `nuget-source` or `npm-registry`, refuses one the
+   configuration doesn't list, and refuses `npm`, naming its replacement.
+3. **Credentials:** the kinds of registry and the one resolver, `publish-packages`' `registry-credentials` and
+   `github-token` inputs, a NuGet push key sent only to the publish resource the destination's own service index names,
+   and npm's temporary `.npmrc`, proven against stand-in servers that record the headers each address received.
+4. **Every package at every destination:** the content check, in `publish-packages`, which skips a matching version
+   and refuses a different one, in the release check, for each carried-forward package at every destination, and in
+   the publication check, `actions/publication-check`.
+5. **The release workflow's shape:** the shared function, run by the release command before it tags and by the release
+   check at the tag, and the README's release workflow and the changelog's migration brought to it.
+6. **npm's dist-tags:** the temporary tag of the run attempt, the serialized group, the npm version check, the removal
+   of another attempt's tag only once that attempt has completed, and the verification after publishing.
+7. **The fill:** the job's first step, which refuses a run off the default branch and verifies the configuration
+   commit, the release's set rebuilt from its own files under either package versioning, and the publication and the
+   check to the one destination.
+8. **The trial, built locally:** the fixture, the workflows, the hosted registries' start and save scripts, and the
+   scenario runner with its spending guard and report, run in WSL against the registries in Docker.
+9. **The trial, created and run:** the repository with its environment and rulesets, its first commit and the
+   `registry-storage` branch, and every scenario, each series' use reported.

@@ -11,6 +11,11 @@ beside the features, and the decisions open. The [README](../README.md) states e
   opt-in, as [the decision](../DECISIONS.md#request-16-goes-into-100-rc3-as-an-opt-in) sets out. Its
   [design](package-versions-design.md) holds the answers of the projects it reaches, and its
   [implementation plan](package-versions-implementation-plan.md) says where building it stands.
+- **The publishing destinations,** planned for `1.0.0-rc.3` with request 16, as
+  [the decision](../DECISIONS.md#the-publishing-destinations-are-built-from-the-third-revision-with-five-corrections)
+  sets out. Its [design](publishing-design.md) is approved, and its
+  [implementation plan](publishing-implementation-plan.md) says where building it stands. The
+  [trial repository](trial-repository-design.md) proves it and request 16 end to end.
 - **The affected set's rule and tooling,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-affected-sets-design-is-approved-for-110) sets out. Its
   [design](affected-set-design.md) is approved, and building it starts once `1.1.0` opens.
@@ -45,9 +50,17 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 ## Decisions open
 
-- **The publishing destinations' third revision and the trial repository's,** which take
-  [the five corrections](../DECISIONS.md#the-publishing-designs-third-revision-answers-five-corrections-before-anything-outside-is-created),
-  proposed to the maintainer on December 19, 2026, with one question: whether
-  [the trial](../DECISIONS.md#the-trial-uses-nothing-that-costs-money) has a second destination, hosted in its own
-  runs, or none. The proposal is the registries hosted in its runs. Nothing outside is created before the maintainer
-  approves it.
+- **Where the trial's jobs run, so it costs nothing.** In December's first 19 days the organization's private
+  repositories used 1,720 of the 3,000 included Linux minutes, about 90 a day, which leaves about 200 by the month's
+  end, and the organization's Actions budget allows $30 of paid use a month. A $0 budget scoped to the trial stops
+  only the trial's own paid use, so minutes the trial takes from the allowance turn the other private repositories'
+  later runs into paid ones, at $0.006 a minute. The choices:
+  - GitHub's runners under [the spending guard](trial-repository-design.md#spending), which leaves the trial about 200
+    minutes a month;
+  - a self-hosted runner in WSL on the maintainer's machine, registered to the trial alone and running only while a
+    series runs, which uses no included minutes;
+  - a public trial repository, whose runs are free, which reverses
+    [the decision](../DECISIONS.md#the-trial-repository-is-permanent-and-never-reset) that it's private.
+
+  The proposal is the self-hosted runner, and that the session creates the trial's $0 budget once the repository
+  exists. Building the destinations doesn't wait for this.

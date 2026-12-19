@@ -6,6 +6,70 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The trial's interruption is a refusal it sets up, and its registries answer at localhost
+
+*December 19, 2026, by the session*
+
+- **Decided:** as [the trial repository design](docs/trial-repository-design.md) sets out:
+  - the interrupted fill's scenario stops the fill by BaGetter refusing its second package, set up for that run alone,
+    rather than by cancelling the run;
+  - the hosted registries answer at `https://localhost:<port>`, on a runner and on the machine, rather than at a name
+    mapped to the loopback address;
+  - the trial's local scripts run on Linux, in WSL on a Windows machine, where a process trusts the trial's
+    certificate authority through `SSL_CERT_FILE` and `NODE_EXTRA_CA_CERTS`, as a runner's processes do;
+  - the step that saves the registries' storage runs whatever the job's outcome, cancellation included.
+- **Why:** a cancellation races the fill's end, which a test can't force, while a refusal stops the fill after its
+  first package on every run. `localhost` needs no hosts entry, which on the maintainer's machine takes administrator
+  rights. .NET on Windows trusts only the system's store of authorities, which a single process can't extend.
+- **Turned down:**
+  - cancelling the fill once its first package appears, a race the scenario would sample;
+  - trusting the trial's authority in the Windows store, a change to the whole machine, with a key that could stand in
+    for any site;
+  - running the release command in a container, where the tag can't be signed with the machine's own signing setup.
+
+## The trial spends nothing, under a budget of its own
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** the trial has no paid usage. A $0 budget scoped to the trial repository holds it where GitHub supports
+  one, and the organization's spending policy stays as it is. The remaining shared allowance is verified before the
+  trial runs, each series' compute and storage is reported, and the trial's disposable artifacts are kept a short
+  time, as [Spending](docs/trial-repository-design.md#spending) sets out.
+- **Why:** an organization-wide hard limit could interrupt unrelated projects once the shared allowance runs out.
+- **Turned down:** a $0 budget for the whole organization, which the session proposed.
+
+## The publishing destinations are built from the third revision, with five corrections
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** [the third revision](#the-publishing-designs-third-revision-answers-five-corrections-before-anything-outside-is-created)
+  is approved, as the [publishing design](docs/publishing-design.md) and the
+  [trial repository design](docs/trial-repository-design.md) state it, with BaGetter and Verdaccio hosted in the
+  trial's runs as its second destination. No further revision of the whole design is needed. Its implementation and
+  acceptance tests take five corrections:
+  - **a publication that stops partway keeps what it published:** the interrupted fill's scenario checks that the
+    saved storage holds the first package before the fill runs again, and the second run finds and skips that exact
+    package;
+  - **the release command reaches the hosted registries locally:** the trial's local scripts start the same containers
+    from the saved storage, with the same configuration and certificate setup as its runs;
+  - **the saved storage holds no secret:** only package data and the metadata that rebuilds the registry,
+    authentication made again in every run, no public upstream or mirroring, and images pinned to reviewed versions
+    and digests;
+  - **a NuGet server's push key goes to the publish resource its own service index names,** on the index's origin,
+    rather than to whatever lies under the configured address's path;
+  - **another attempt's temporary dist-tag is removed only once that attempt has completed,** as the run attempt
+    itself reports.
+
+  Creating the trial repository, its `publish` environment and rulesets, its first commits and its private
+  publications is authorized once these corrections are built. Changes to the organization's billing stay outside
+  that authorization.
+- **Why:** a cancelled job may never save the storage, and a resumed fill would then find nothing to skip. The release
+  command checks every destination before it tags, and a name mapped inside a runner can't be reached from the
+  machine. Verdaccio's storage holds the secret that signs its tokens, and it proxies the public registry by default.
+  A NuGet server's publish resource can sit under another path than its service index. A rerun keeps its run's ID
+  with a new attempt number.
+- **Turned down:** another complete revision of the design.
+
 ## The publishing design's third revision answers five corrections before anything outside is created
 
 *December 19, 2026, by the maintainer*
