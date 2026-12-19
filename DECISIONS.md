@@ -6,6 +6,47 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Development efficiency and maintainer visibility support the guiding principle
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** two supporting principles serve [the guiding principle](README.md#the-guiding-principle), which stays
+  as it is. Both apply equally to Dev-Workflows itself and to every project it manages:
+  - **Development efficiency:** work is delivered in the least total time that keeps correctness, quality, security
+    and reliability, and no verification requirement is lowered for it. Unnecessary work is removed, and related work
+    is batched as far as its dependencies, complexity, risk and reviewability allow.
+  - **Maintainer visibility:** the progress of long-running work stays visible to the maintainer without the
+    maintainer interrupting the session.
+- **Decided, for `1.1.0`:** its design carries these rules, with every rule, skill, design and tool they affect
+  reconciled to them:
+  - the fast gate runs on the final commit of a related stack, and each commit before it builds on its own and passes
+    its affected set, which is designed so it doesn't repeat the same checks another way;
+  - every independent failure a run shows is collected before a correction round begins, the failures are fixed
+    together, and the required verification is repeated until everything passes;
+  - a progress report about every 15 minutes during long-running work: what's done, the current activity, the
+    verification's state, what remains, blockers and the time left;
+  - an activity that runs well past its estimate, and an inefficiency that recurs, is investigated, and its cause and
+    a proposed fix are reported;
+  - the tooling times the heavy runs and the visible runs, and their waits for a run slot, by itself, and no record is
+    kept by hand for a small activity.
+- **Decided, from now on:** a session applies every practice today's rules already allow:
+  - the review comes once the affected set passes, and the fast gate runs once the review's fixes are in;
+  - the session that holds the context fixes the reviewer's findings, all together, and a second review reads only a
+    fix that's itself risky, by the same reviewer;
+  - one independent review covers a batch of related work, of whatever size its dependencies, complexity, risk and
+    reviewability allow;
+  - the Linux tier runs once for a batch, before it's pushed, and at once for a change about the platform;
+  - cases that need the same stand-in share one, such as one stand-in registry, each keeping its own state;
+  - progress reports about every 15 minutes start at once, on the maintainer's word.
+- **Why:** a step's measured time went mostly to work repeated around its code: a gate run again after the review's
+  fixes, fix rounds and second reviews by agents that read the context afresh, a Linux run for each step, and a
+  stand-in registry written again in each case. The rules a project may take up wait for a minor release after
+  `1.0.0`, as [the freeze](#dev-workflows-freezes-its-rules-at-100-rc1) sets out.
+- **Turned down:**
+  - a fixed limit of two steps to a batch, which the session proposed;
+  - taking the rule changes into `1.0.0-rc.3`;
+  - timing each small activity by hand.
+
 ## The release check reads each destination with the inputs it already has, and a credential of its own
 
 *December 19, 2026, by the session*
