@@ -6,6 +6,24 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The release check reads each destination with the inputs it already has, and a credential of its own
+
+*December 19, 2026, by the session*
+
+- **Decided:** `actions/release-check` reads each destination a carried-forward package is compared at as
+  [the publishing design](docs/publishing-design.md#credentials-stay-with-their-destination) sends credentials:
+  GitHub Packages with its existing `token` input, and any other registry with a new `registry-credentials` input,
+  one line to a destination, as `publish-packages` takes it. Its step reads the credentials and removes them from the
+  environment before the check runs anything. A destination that answers without its credential, such as a 401,
+  fails the check, naming the address and the answer.
+- **Why:** `token` already reads the repository's runs, artifacts and releases, and GitHub Packages takes the same
+  token, so a second input would carry the same value. One format for `registry-credentials` lets the release
+  workflow give both actions the same secret.
+- **Turned down:**
+  - a `github-token` input, as `publish-packages` has, which would hold the same token as `token`;
+  - refusing a configured registry before reading it where its credential isn't given, since a registry can let a
+    package be read anonymously.
+
 ## A `Start-VisibleRun` command runs inside a try, so an error that stops a statement fails the run
 
 *December 19, 2026, by the session*

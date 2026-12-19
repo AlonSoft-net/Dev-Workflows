@@ -4091,7 +4091,7 @@ jobs:
             'an address with a user'     = @('https://user:secret-2@packages.example.org/npm/a/ secret-1', "Line 1 of the registry credentials doesn't begin with a destination's address, an absolute https address.")
             'an address not configured'  = @('https://other.example.org/npm/ secret-1', "Line 1 of the registry credentials names https://other.example.org/npm/, which the publishing configuration doesn't list.")
             'a credential for nuget.org' = @('https://api.nuget.org/v3/index.json secret-1', 'Line 1 of the registry credentials names https://api.nuget.org/v3/index.json, which publishes through its trusted publishing and takes no credential.')
-            'a credential for GitHub'    = @('https://npm.pkg.github.com/ secret-1', 'Line 1 of the registry credentials names https://npm.pkg.github.com/, whose credential is the GitHub token, from the github-token input.')
+            'a credential for GitHub'    = @('https://npm.pkg.github.com/ secret-1', 'Line 1 of the registry credentials names https://npm.pkg.github.com/, whose credential is the GitHub token.')
             'an address named twice'     = @("https://packages.example.org/npm/a/ secret-1`nhttps://packages.example.org/npm/a/ secret-2", 'Line 2 of the registry credentials names https://packages.example.org/npm/a/ again.')
         }
 

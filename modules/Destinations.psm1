@@ -219,7 +219,7 @@ function ConvertFrom-RegistryCredentialInput {
         }
 
         if ($target.Kind -ceq 'GitHubPackages') {
-            throw "Line $number of the registry credentials names $($target.Address), whose credential is the GitHub token, from the github-token input."
+            throw "Line $number of the registry credentials names $($target.Address), whose credential is the GitHub token."
         }
 
         if ($credentials.ContainsKey($target.Address)) {

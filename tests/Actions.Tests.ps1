@@ -1651,6 +1651,49 @@ function global:npm { $global:LASTEXITCODE = 0; $at = [array]::IndexOf($args, '-
         }
     }
 
+    'release-check''s step gives the script each of its inputs, as its action defines it, and keeps the registry credentials from what it runs' = {
+        $step = Read-TestActionStep -Action 'release-check' -Step 'Hold the tag to the release check'
+
+        if (-not $step.Command -or $step.Environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $($step.Command)" }
+
+        # A stand-in for the action's script, which says each parameter it's given, each line break as \n, and which of
+        # the step's secrets its environment holds.
+        $actionPath = Join-Path $scratch 'release-check-step'
+        $null = New-Item -ItemType Directory -Path $actionPath
+        [System.IO.File]::WriteAllText((Join-Path $actionPath 'Test-Release.ps1'), @'
+param([string] $Repository, [string] $Tag, [string] $GateWorkflow, [string] $VersionCommand, [string] $Changelog, [string] $PackagesArtifact, [string] $RegistryCredentials, [string] $GitHubToken)
+$given = @($PSBoundParameters.Keys | Sort-Object | ForEach-Object { "$_=$($PSBoundParameters[$_] -replace "`r?`n", '\n')" })
+$held = @('REGISTRY_CREDENTIALS', 'GH_TOKEN' | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+"given: $($given -join ', '); environment: $(if ($held) { $held -join ', ' } else { 'none' })"
+'@)
+        $run = {
+            param([hashtable] $Given)
+            $variables = @{ GITHUB_ACTION_PATH = $actionPath; GITHUB_REPOSITORY = 'sample-org/sample'; GITHUB_REF_NAME = 'v1.2.0' }
+            foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $Given -Defaults $step.Defaults }
+            $saved = @{}
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+
+            try {
+                @(& $pwsh -NoProfile -NonInteractive -WorkingDirectory $actionPath -Command $step.Command 2>&1 | ForEach-Object { "$_" }) -join ' | '
+            }
+            finally {
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            }
+        }
+
+        $inputs = @{ 'gate-workflow' = 'ci.yml'; 'version-command' = '(Get-Content VERSION -Raw).Trim()'; 'packages-artifact' = 'packages'; token = 'gh-token' }
+        $credentials = "https://packages.example.org/v3/index.json key-a`nhttps://npm.example.org/ npm-secret"
+        $expected = [ordered]@{
+            'without registry credentials' = @((& $run $inputs), 'given: Changelog=CHANGELOG.md, GateWorkflow=ci.yml, GitHubToken=gh-token, PackagesArtifact=packages, RegistryCredentials=, Repository=sample-org/sample, Tag=v1.2.0, VersionCommand=(Get-Content VERSION -Raw).Trim(); environment: GH_TOKEN')
+            'with registry credentials'    = @((& $run ($inputs + @{ 'registry-credentials' = $credentials; changelog = 'docs/CHANGELOG.md' })), 'given: Changelog=docs/CHANGELOG.md, GateWorkflow=ci.yml, GitHubToken=gh-token, PackagesArtifact=packages, RegistryCredentials=https://packages.example.org/v3/index.json key-a\nhttps://npm.example.org/ npm-secret, Repository=sample-org/sample, Tag=v1.2.0, VersionCommand=(Get-Content VERSION -Raw).Trim(); environment: GH_TOKEN')
+        }
+
+        foreach ($case in $expected.Keys) {
+            $actual, $wanted = $expected[$case]
+            if ($actual -cne $wanted) { "$case gave: $actual" }
+        }
+    }
+
     'a project whose packages share the product version comes through the record, the release check, the release''s packages and their publication alike, with single or without packageVersioning, and with a release manifest left among its packages' = {
         $recordScript = Join-Path $root 'actions' 'gate-record' 'Save-GateRecord.ps1'
         $checkScript = Join-Path $root 'actions' 'release-check' 'Test-Release.ps1'
@@ -1949,10 +1992,12 @@ function global:gh {
         # GitHub, as the release check's PowerShell reads it: the tag's signature verified, the full gate passed on a push
         # of candidate at CHECK_COMMIT keeping the record CHECK_RECORD and the packages in CHECK_PACKAGES, the release
         # before holding CHECK_BEFORE, and the tag's GitHub release holding CHECK_ATTACHED where it's set, each file
-        # CHECK_OPEN names there left unfinished by its upload. The registries hold each package CHECK_REGISTRY names,
-        # answer an error where it's 'unavailable', and can't be reached where it's 'unreachable'. Each wait before a
-        # registry is asked again is written to CHECK_WAITS rather than slept, and the clock, which starts at the start of
-        # 2026, moves by those waits alone.
+        # CHECK_OPEN names there left unfinished by its upload. nuget.org and the npm registry hold each package
+        # CHECK_REGISTRY names, the NuGet server packages.example.org each it names after 'server', and the npm registry
+        # npm.example.org each it names after 'private', read only with the token npm-secret. Each serves the copy that
+        # CHECK_COPIES holds. The registries answer an error where CHECK_REGISTRY is 'unavailable', and can't be reached
+        # where it's 'unreachable'. Each wait before a registry is asked again is written to CHECK_WAITS rather than
+        # slept, and the clock, which starts at the start of 2026, moves by those waits alone.
         $gh = @'
 Import-Module Microsoft.PowerShell.Utility
 function global:gh {
@@ -1989,32 +2034,51 @@ function global:gh {
     "the stand-in has no answer for gh $($args -join ' ')"
 }
 function global:Invoke-RestMethod {
-    param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds)
+    param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds, [string] $OutFile)
     if ($TimeoutSec -le 0 -or $OperationTimeoutSeconds -le 0) { throw 'the lookup was asked without both timeouts' }
     if ($env:CHECK_REGISTRY -ceq 'unreachable') { throw [System.Net.Http.HttpRequestException]::new("No such host is known. ($(([uri]$Uri).Host):443)") }
     if ($env:CHECK_REGISTRY -ceq 'unavailable') {
         throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 503 (Service Unavailable).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::ServiceUnavailable))
     }
+    if ($Uri -ceq 'https://packages.example.org/v3/index.json') { return [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = 'https://packages.example.org/v3/package/'; '@type' = 'PackageBaseAddress/3.0.0' }) } }
+    if ($Uri -clike 'https://npm.example.org/*' -and $Headers['Authorization'] -cne 'Bearer npm-secret') {
+        throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 401 (Unauthorized).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::Unauthorized))
+    }
     $held = @($env:CHECK_REGISTRY -split ',' | Where-Object { $_ })
-    if ($Uri -ceq 'https://api.nuget.org/v3-flatcontainer/sample.core/index.json' -and $held -ccontains 'Sample.Core 1.1.0') { return [pscustomobject]@{ versions = @('1.1.0') } }
-    if ($Uri -ceq 'https://registry.npmjs.org/@sample%2Fweb' -and $held -ccontains '@sample/web 1.1.0') { return [pscustomobject]@{ versions = [pscustomobject]@{ '1.1.0' = @{} } } }
+    $nupkg = Join-Path $env:CHECK_COPIES 'Sample.Core.1.1.0.nupkg'
+    $integrity = "sha512-$([Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData([System.IO.File]::ReadAllBytes((Join-Path $env:CHECK_COPIES 'sample-web-1.1.0.tgz')))))"
+    $npmListing = [pscustomobject]@{ versions = [pscustomobject]@{ '1.1.0' = [pscustomobject]@{ dist = [pscustomobject]@{ integrity = $integrity } } } }
+    $served = [ordered]@{
+        'https://api.nuget.org/v3-flatcontainer/sample.core/index.json'                     = 'Sample.Core 1.1.0', [pscustomobject]@{ versions = @('1.1.0') }
+        'https://api.nuget.org/v3-flatcontainer/sample.core/1.1.0/sample.core.1.1.0.nupkg'  = 'Sample.Core 1.1.0', $nupkg
+        'https://registry.npmjs.org/@sample%2Fweb'                                          = '@sample/web 1.1.0', $npmListing
+        'https://packages.example.org/v3/package/sample.core/index.json'                    = 'server Sample.Core 1.1.0', [pscustomobject]@{ versions = @('1.1.0') }
+        'https://packages.example.org/v3/package/sample.core/1.1.0/sample.core.1.1.0.nupkg' = 'server Sample.Core 1.1.0', $nupkg
+        'https://npm.example.org/@sample%2Fweb'                                             = 'private @sample/web 1.1.0', $npmListing
+    }
+    if ($served.Contains($Uri) -and $held -ccontains $served[$Uri][0]) {
+        if (-not $OutFile) { return $served[$Uri][1] }
+        [System.IO.File]::Copy($served[$Uri][1], $OutFile)
+        return
+    }
     throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
 }
 $global:CheckNow = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
 function global:Start-Sleep { param([int] $Seconds) Add-Content -LiteralPath $env:CHECK_WAITS -Value $Seconds; $global:CheckNow = $global:CheckNow.AddSeconds($Seconds) }
 function global:Get-Date { $global:CheckNow }
 '@
-        $names = 'CHECK_COMMIT', 'CHECK_RECORD', 'CHECK_PACKAGES', 'CHECK_BEFORE', 'CHECK_ATTACHED', 'CHECK_OPEN', 'CHECK_REGISTRY', 'CHECK_WAITS', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'RUNNER_TEMP'
+        $names = 'CHECK_COMMIT', 'CHECK_RECORD', 'CHECK_PACKAGES', 'CHECK_BEFORE', 'CHECK_ATTACHED', 'CHECK_OPEN', 'CHECK_REGISTRY', 'CHECK_COPIES', 'CHECK_CREDENTIALS', 'CHECK_WAITS', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'RUNNER_TEMP'
         $saved = @{}
         foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 
-        # The release check in the checkout of a tag: its exit code, its lines for the release manifest and the packages,
-        # and its outputs.
+        # The release check in the checkout of a tag, given the registry credentials: its exit code, its lines for the
+        # release manifest and the packages, and its outputs.
         $check = {
-            param([string] $Tag = 'v1.2.0', [string] $Artifact = '-PackagesArtifact packages')
+            param([string] $Tag = 'v1.2.0', [string] $Artifact = '-PackagesArtifact packages', [string] $Credentials = '')
             $outputPath = Join-Path $repository.Directory "output-$([guid]::NewGuid().ToString('N'))"
             $env:GITHUB_OUTPUT = $outputPath
-            $output = @(& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$checkScript' -Repository sample-org/sample -Tag $Tag -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()' $Artifact; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
+            $env:CHECK_CREDENTIALS = $Credentials
+            $output = @(& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$checkScript' -Repository sample-org/sample -Tag $Tag -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()' $Artifact -RegistryCredentials `$env:CHECK_CREDENTIALS; exit `$LASTEXITCODE" 2>&1 | ForEach-Object { "$_" })
             $code = $LASTEXITCODE
             $line = @($output | Where-Object { $_ -match '^\s+(holds|FAILS)\s+Release manifest ' })
             $packagesLine = @($output | ForEach-Object { if ($_ -match '^\s+(holds|FAILS)\s+Packages\s+(.*)$') { "$($Matches[1])  Packages $($Matches[2])" } })
@@ -2039,6 +2103,7 @@ function global:Get-Date { $global:CheckNow }
             $env:CHECK_ATTACHED = ''
             $env:CHECK_OPEN = ''
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
+            $env:CHECK_COPIES = $before
             $env:CHECK_WAITS = Join-Path $repository.Directory 'waits.txt'
             # The waits the release check's last run took before it asked a registry again.
             $waited = {
@@ -2056,7 +2121,7 @@ function global:Get-Date { $global:CheckNow }
 
             $env:CHECK_RECORD = $record
             $env:CHECK_PACKAGES = $packages
-            $listing = "The release manifest names $commit and lists 3 packages: 1 published at 1.2.0, and 2 carried forward, each matching the digest its own release recorded and held by its registry"
+            $listing = "The release manifest names $commit and lists 3 packages: 1 published at 1.2.0, and 2 carried forward, each matching the digest its own release recorded and held with that content at every destination of its ecosystem"
             $held = "holds  Release manifest $listing, and its baseline is still 1.1.0, as when it was decided"
             $result = & $check
             if ($result.Code -ne 0 -or $result.Line -cne $held) { "the release check ended with $($result.Code), and read: $($result.Line)" }
@@ -2067,8 +2132,9 @@ function global:Get-Date { $global:CheckNow }
             # A registry that lacks a carried-forward package, or fails, is asked again after each retry delay first.
             $refusals = [ordered]@{}
             $retried = '5, 10, 20, 40, 80, 160, 255'
+            $fill = "which the release carries forward: the release workflow's fill job puts it there, run from a default branch that uses a Dev-Workflows release with the fill"
             $env:CHECK_REGISTRY = '@sample/web 1.1.0'
-            $refusals['a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward")
+            $refusals['a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest https://api.nuget.org/v3/index.json lacks Sample.Core 1.1.0, $fill")
             if ((& $waited) -cne $retried) { 'the release check didn''t ask again for a carried-forward package its registry lacked' }
             $env:CHECK_REGISTRY = 'unavailable'
             $refusals['a registry that answers an error'] = @((& $check), "FAILS  Release manifest Asking npm's registry for @sample/web 1.1.0 failed after 8 tries: Response status code does not indicate success: 503 (Service Unavailable).")
@@ -2105,7 +2171,38 @@ function global:Get-Date { $global:CheckNow }
             $refusals['a release before whose release manifest doesn''t match its digest'] = @((& $check), 'FAILS  Release manifest The release manifest attached to v1.1.0 doesn''t match its digest.')
             # The release before is read last, so its refusal follows the problems the checks before it found.
             $env:CHECK_REGISTRY = '@sample/web 1.1.0'
-            $refusals['a release before like it, with a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest NuGet's registry lacks Sample.Core 1.1.0, which the release carries forward; The release manifest attached to v1.1.0 doesn't match its digest.")
+            $refusals['a release before like it, with a carried-forward package its registry lacks'] = @((& $check), "FAILS  Release manifest https://api.nuget.org/v3/index.json lacks Sample.Core 1.1.0, $fill; The release manifest attached to v1.1.0 doesn't match its digest.")
+            if ((& $waited) -cne $retried) { 'the release check didn''t ask again for a carried-forward package its registry lacked, with the release before like it' }
+            $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
+            $env:CHECK_BEFORE = $before
+
+            # Registries that hold the carried-forward packages with content other than the files their releases recorded:
+            # a NuGet package with an entry added, and an npm tarball whose SHA-512 differs.
+            $env:CHECK_COPIES = Join-Path $repository.Directory 'copies-other'
+            Copy-Item -LiteralPath $before -Destination $env:CHECK_COPIES -Recurse
+            $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $env:CHECK_COPIES 'Sample.Core.1.1.0.nupkg'), 'Update')
+            try { $writer = [System.IO.StreamWriter]::new($archive.CreateEntry('lib/net8.0/Extra.dll').Open()); $writer.Write('extra'); $writer.Dispose() } finally { $archive.Dispose() }
+            [System.IO.File]::AppendAllText((Join-Path $env:CHECK_COPIES 'sample-web-1.1.0.tgz'), 'other')
+            $sha512 = { param([string] $Path) [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData([System.IO.File]::ReadAllBytes($Path))) }
+            $otherWeb = "its dist.integrity gives the SHA-512 $(& $sha512 (Join-Path $env:CHECK_COPIES 'sample-web-1.1.0.tgz')), where the release's tarball's is $(& $sha512 (Join-Path $before 'sample-web-1.1.0.tgz'))"
+            $refusals['carried-forward packages their registries hold with other content'] = @((& $check), "FAILS  Release manifest the copy of @sample/web 1.1.0 at https://registry.npmjs.org/, which the release carries forward, isn't the file its release recorded: $otherWeb; the copy of Sample.Core 1.1.0 at https://api.nuget.org/v3/index.json, which the release carries forward, isn't the file its release recorded: it holds lib/net8.0/Extra.dll, which the release's file doesn't")
+            $env:CHECK_COPIES = $before
+
+            # A NuGet server and a private npm registry the tag's configuration lists, beside nuget.org: the server's
+            # service index names where it serves its packages, and the private registry is read with its credential.
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`", `"publishing`": { `"nuget`": [`"https://api.nuget.org/v3/index.json`", `"https://packages.example.org/v3/index.json`"], `"npm`": [`"https://npm.example.org/`"] } }`n")
+            $private = 'https://npm.example.org/ npm-secret'
+            $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,server Sample.Core 1.1.0,private @sample/web 1.1.0'
+            $result = & $check -Credentials $private
+            if ($result.Code -ne 0 -or $result.Line -cne $held) { "with a NuGet server and a private npm registry configured, the release check ended with $($result.Code), and read: $($result.Line)" }
+            $taken = & $waited
+            if ($taken -cne 'none') { "the release check waited $taken s on configured destinations that held each package" }
+            $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,private @sample/web 1.1.0'
+            $refusals['a configured NuGet server that lacks a carried-forward package'] = @((& $check -Credentials $private), "FAILS  Release manifest https://packages.example.org/v3/index.json lacks Sample.Core 1.1.0, $fill")
+            if ((& $waited) -cne $retried) { 'the release check didn''t ask again for a carried-forward package a configured NuGet server lacked' }
+            $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,server Sample.Core 1.1.0,private @sample/web 1.1.0'
+            $refusals['a private npm registry read without its credential'] = @((& $check), 'FAILS  Release manifest Asking https://npm.example.org/ for @sample/web 1.1.0 failed: Response status code does not indicate success: 401 (Unauthorized).')
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), "{ `"packageVersioning`": `"individual`" }`n")
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
 
             # A baseline that changed since the full gate decided against it: its release manifest replaced, with its digest,

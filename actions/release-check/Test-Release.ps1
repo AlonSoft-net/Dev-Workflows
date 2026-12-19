@@ -14,11 +14,12 @@ gate's record names that commit and the tag's version; the tag's version is the 
 holds the version's entry, dated; and the release's packages are held by the full-gate run or attached to the tag's
 GitHub release. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
 the packages names the commit and the tag's version, the packages are exactly those it publishes, each package it
-carries forward matches the digest its own GitHub release recorded and is on nuget.org or the npm registry, and the
-baseline the release manifest records is the release's baseline still, its release manifest matching the digest
-recorded, until the packages are attached to the tag's GitHub release. The release's version, the full-gate run and
-how the project versions its packages are written to the step's outputs. Every result is written to the log and the
-job's summary, and any check that fails fails the step.
+carries forward matches the digest its own GitHub release recorded and is held, with that file's content, at every
+destination the tag's publishing configuration lists for its ecosystem, and the baseline the release manifest records
+is the release's baseline still, its release manifest matching the digest recorded, until the packages are attached to
+the tag's GitHub release. The release's version, the full-gate run and how the project versions its packages are
+written to the step's outputs. Every result is written to the log and the job's summary, and any check that fails
+fails the step.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -38,6 +39,13 @@ The changelog's path in the repository.
 .PARAMETER PackagesArtifact
 The name of the artifact the full-gate run keeps the packages it built in; empty for a project that publishes none.
 
+.PARAMETER RegistryCredentials
+The credential of each configured destination that's read with one, one line each: the destination's address, a space
+and the secret.
+
+.PARAMETER GitHubToken
+The token GitHub Packages is read with.
+
 .EXAMPLE
 ./Test-Release.ps1 -Repository AlonSoft-net/Dev-Workflows -Tag v1.0.0-preview.1 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'
 #>
@@ -49,7 +57,9 @@ param(
     [Parameter(Mandatory)] [string] $GateWorkflow,
     [Parameter(Mandatory)] [string] $VersionCommand,
     [string] $Changelog = 'CHANGELOG.md',
-    [string] $PackagesArtifact = ''
+    [string] $PackagesArtifact = '',
+    [string] $RegistryCredentials = '',
+    [string] $GitHubToken = ''
 )
 
 Set-StrictMode -Version Latest
@@ -198,15 +208,17 @@ else {
     $results.Add((New-CheckResult -Check 'Packages' -Holds ([bool]($unfinished.Count -eq 0 -and ($attached -or $held))) -Detail $packagesDetail))
 }
 
-# How the project versions its packages, as the tag's dev-workflows.json sets it.
+# How the project versions its packages, and where it publishes them, as the tag's dev-workflows.json sets it.
 $projectFile = Join-Path (Get-Location).Path 'dev-workflows.json'
 $versioning = 'single'
 $versioningProblem = ''
+$publishing = Get-DefaultPublishing
 
 if (Test-Path -LiteralPath $projectFile -PathType Leaf) {
     try {
         $project = ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectFile)) -Repository $Repository
         $versioning = $project.PackageVersioning
+        $publishing = $project.Publishing
     }
     catch {
         $versioning = ''
@@ -292,12 +304,32 @@ elseif ($versioning -ceq 'individual') {
 
             $carried = @($set | Where-Object Release)
             $inventory = @(Get-PackageInventory -Directory $feed)
+            $credentials = ConvertFrom-RegistryCredentialInput -Text $RegistryCredentials -Destination (@($publishing.NuGet) + @($publishing.Npm))
 
+            # Each package the release carries forward is held at every destination the configuration lists for its
+            # ecosystem, with the content of the file its own release recorded. nuget.org and the npm registry are read
+            # without a credential.
             foreach ($package in $carried) {
-                $ecosystem = @($inventory | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })[0].Ecosystem
+                $file = @($inventory | Where-Object { $_.Id -eq $package.Id -and $_.Version -ceq $package.Version })[0]
+                $label = "$($package.Id) $($package.Version)"
 
-                if (-not (Test-FeedVersion -Ecosystem $ecosystem -Id $package.Id -Version $package.Version -Expected)) {
-                    $manifestProblems.Add("$ecosystem's registry lacks $($package.Id) $($package.Version), which the release carries forward")
+                foreach ($destination in @($publishing.($file.Ecosystem))) {
+                    $comparing = @{ Package = $file; Expected = $true; Scratch = (Join-Path $staging 'compared') }
+
+                    if ($destination.Kind -cnotin 'NuGetOrg', 'NpmRegistry') {
+                        $comparing.Destination = $destination
+                        $comparing.Credential = $credentials
+                        $comparing.GitHubToken = $GitHubToken
+                    }
+
+                    $compared = Compare-DestinationPackage @comparing
+
+                    if (-not $compared.Held) {
+                        $manifestProblems.Add("$($destination.Address) lacks $label, which the release carries forward: the release workflow's fill job puts it there, run from a default branch that uses a Dev-Workflows release with the fill")
+                    }
+                    elseif (@($compared.Differences).Count -gt 0) {
+                        $manifestProblems.Add("the copy of $label at $($destination.Address), which the release carries forward, isn't the file its release recorded: $(@($compared.Differences) -join '; ')")
+                    }
                 }
             }
 
@@ -321,7 +353,8 @@ elseif ($versioning -ceq 'individual') {
             $published = $set.Count - $carried.Count
             $counted = "$published published at $tagVersion, and $($carried.Count) carried forward"
             $manifestDetail = "The release manifest names $commit and lists $($set.Count) packages: $counted, " +
-                "each matching the digest its own release recorded and held by its registry, and $baselineDetail"
+                "each matching the digest its own release recorded and held with that content at every destination of its " +
+                "ecosystem, and $baselineDetail"
         }
         catch {
             $manifestProblems.Add($_.Exception.Message)

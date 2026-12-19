@@ -15,8 +15,15 @@ inputs:
     description: The name of the artifact the full-gate run keeps the packages it built in; empty for a project that publishes none.
     default: ''
   token:
-    description: A token that reads the repository's workflow runs, artifacts and releases.
+    description: >-
+      A token that reads the repository's workflow runs, artifacts and releases, and the packages a carried-forward
+      package is held in at GitHub Packages.
     default: ${{ github.token }}
+  registry-credentials:
+    description: >-
+      The credential of each configured destination that's read with one, one line each: the destination's address, a
+      space and the secret.
+    default: ''
 
 outputs:
   version:
@@ -32,17 +39,22 @@ outputs:
 runs:
   using: composite
   steps:
-    # The inputs reach the script through the environment, so none of them is read as script.
+    # The inputs reach the script through the environment, so none of them is read as script, and the registry
+    # credentials leave the environment once read, so nothing the check runs inherits them.
     - name: Hold the tag to the release check
       id: check
       shell: pwsh
       env:
         GH_TOKEN: ${{ inputs.token }}
+        REGISTRY_CREDENTIALS: ${{ inputs.registry-credentials }}
         GATE_WORKFLOW: ${{ inputs.gate-workflow }}
         VERSION_COMMAND: ${{ inputs.version-command }}
         CHANGELOG_PATH: ${{ inputs.changelog }}
         PACKAGES_ARTIFACT: ${{ inputs.packages-artifact }}
       run: >-
+        $credentials = $env:REGISTRY_CREDENTIALS;
+        [Environment]::SetEnvironmentVariable('REGISTRY_CREDENTIALS', $null);
         & (Join-Path $env:GITHUB_ACTION_PATH 'Test-Release.ps1') -Repository $env:GITHUB_REPOSITORY
         -Tag $env:GITHUB_REF_NAME -GateWorkflow $env:GATE_WORKFLOW -VersionCommand $env:VERSION_COMMAND
-        -Changelog $env:CHANGELOG_PATH -PackagesArtifact $env:PACKAGES_ARTIFACT
+        -Changelog $env:CHANGELOG_PATH -PackagesArtifact $env:PACKAGES_ARTIFACT -RegistryCredentials $credentials
+        -GitHubToken $env:GH_TOKEN

@@ -21,9 +21,10 @@ is cut, and reads *Unreleased* until then.
   - The release manifest records the baseline its versions were decided against. The release command,
     `actions/release-check` and `actions/release-packages` refuse a release whose baseline has changed since, until
     its packages are attached, so its candidate's full gate runs again.
-  - `actions/release-check` holds the release to its release manifest, and gives how the project versions its
-    packages as its `versioning` output. `actions/release-packages` takes it as its `versioning` input, and lists the
-    packages the release publishes in its notes.
+  - `actions/release-check` holds the release to its release manifest, and each package it carries forward to its
+    registry's copy, compared by content, and gives how the project versions its packages as its `versioning` output.
+    `actions/release-packages` takes it as its `versioning` input, and lists the packages the release publishes in its
+    notes.
   - `Update-ProductRelease` moves a consumer's references to a release's versions, `Test-PackageResolution` checks
     what a consumer's restore resolved against them, and `New-CandidateFeed` fills a candidate's feed for its
     pre-test.

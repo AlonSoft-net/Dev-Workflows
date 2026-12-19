@@ -31,6 +31,9 @@ designs, and what's open. Each step lands on `dev` once its checks pass, and the
    its destination, nuget.org's and the npm registry's included, before anything is pushed, and refuses the run before
    any push where a copy differs, under `-WhatIf` alike. A push or a publish the destination answers as a duplicate is
    compared once the destination lists the version, within the lookup's deadline. Symbols packages aren't compared.
+   The release check compares each carried-forward package at every destination the tag's configuration lists,
+   reading GitHub Packages with its `token` input and any other registry with its `registry-credentials` input, and
+   its refusal of a destination that lacks one names the fill. The release workflow gives it those inputs in step 5.
 5. **The release workflow's shape:** the shared function, run by the release command before it tags and by the release
    check at the tag, and the README's release workflow and the changelog's migration brought to it.
 6. **npm's dist-tags:** the temporary tag of the run attempt, the serialized group, the npm version check, the removal

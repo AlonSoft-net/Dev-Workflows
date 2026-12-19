@@ -359,7 +359,7 @@ passed:
 | The set | The complete set installs and runs together at the release manifest's versions | Yes | No |
 | Release manifest | The release manifest names the tested set, and the gate's record names the release manifest | Yes | Yes |
 | Carried forward | Each carried-forward package's file, taken from the GitHub release its version names, matches the artifact digest that release recorded | Yes | Yes |
-| On the registry | Each carried-forward package is on every destination it's published to, at its version | No | Yes |
+| On the registry | Each carried-forward package is on every destination it's published to, at its version, with its file's content, as [the publishing design](publishing-design.md#every-package-at-every-destination) compares it | No | Yes |
 | Baseline | The baseline the release manifest records is still the product version's baseline, its release manifest by its digest | Records it | Yes |
 | Released files | The packages attached and published are exactly those the gate built and recorded, each by its artifact digest | Records them | Yes |
 
@@ -640,7 +640,8 @@ Each step lands in its own project, through its own session and gates.
 - **Listing package versions in the changelog,** which the candidate command can't know when it dates the entry.
 - **Another compatibility numbering for a tool that records a release,** where a version difference already means
   uncertainty.
-- **Checking carried-forward packages against nuget.org's copies,** which its repository signature changes.
+- **Checking carried-forward packages against nuget.org's copies byte for byte,** which its repository signature
+  changes.
 - **Keeping a republished package's floors where its member references still resolve,** which needs an analyzer of
   its own and still can't establish behavioral compatibility.
 - **A tip build standing in for a candidate's final pre-test,** since a set of one version can pass where the
