@@ -17,8 +17,10 @@ An alpha's package is never published, so one stops the run before any destinati
   credential, at the publish resource their own service index names, and a version they hold is skipped. A push that's
   redirected is refused rather than followed, so the credential reaches only that resource.
 - npm: each package is published under the dist-tag of its stage, latest for a stable release and beta, preview or rc
-  for a pre-release, unless the destination holds it. The npm registry takes it through its trusted publishing, with
-  public access, and any other registry through a temporary .npmrc that holds its credential alone.
+  for a pre-release, unless the destination holds it. npm is given the destination as the registry of the package and
+  of its scope, which no project's .npmrc or package's publishConfig overrides. The npm registry takes it through its
+  trusted publishing, with public access. Any other registry takes it from a folder of the run's own, which holds a
+  temporary .npmrc of its credential alone, only its owner can open, and npm reads in place of any project's.
 
 .PARAMETER Directory
 The directory release-packages saved the packages in.
@@ -283,20 +285,32 @@ if ($nugetPackages.Count -gt 0 -and $nugetDestination) {
     }
 }
 
+# Writes the folder npm publishes from: an .npmrc holding a destination's credential line alone, which only its owner
+# can open, and a package.json that makes the folder npm's project, so npm reads that .npmrc in place of any project's.
+function New-NpmPublishFolder {
+    param([string] $Path, [string] $Line)
+
+    $null = [System.IO.Directory]::CreateDirectory($Path)
+    [System.IO.File]::WriteAllText((Join-Path $Path 'package.json'), "{}`n")
+    $writer = [System.IO.StreamWriter]::new((New-CredentialFile -Path (Join-Path $Path '.npmrc')))
+
+    try {
+        $writer.Write("$Line`n")
+    }
+    finally {
+        $writer.Dispose()
+    }
+}
+
 if ($npmPackages.Count -gt 0 -and $npmDestination) {
     $destination = $npmDestination
     $public = $destination.Kind -ceq 'NpmRegistry'
     $name = if ($public) { 'the npm registry' } else { $destination.Address }
-    $userConfig = $null
+    $folder = $null
 
     if (-not $public) {
         Assert-DestinationCredential -Destination $destination
         $line = Get-NpmCredentialLine -Destination $destination -Credential $credentials -GitHubToken $GitHubToken
-
-        $temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $Workspace '.sandbox' }
-        $null = New-Item -ItemType Directory -Force -Path $temporary
-        $userConfig = Join-Path $temporary "publish-packages-$([guid]::NewGuid().ToString('N')).npmrc"
-        [System.IO.File]::WriteAllText($userConfig, "$line`n")
     }
 
     try {
@@ -316,9 +330,34 @@ if ($npmPackages.Count -gt 0 -and $npmDestination) {
             $tag = if ($package.Version -cmatch '-(beta|preview|rc)\.') { $Matches[1] } else { 'latest' }
 
             if ($PSCmdlet.ShouldProcess($name, "Publish $($package.Id) $($package.Version) under $tag")) {
-                $arguments = @('publish', $package.Path, '--tag', $tag)
-                $arguments += if ($public) { @('--access', 'public') } else { @('--registry', $destination.Address, '--userconfig', $userConfig) }
-                $output = npm @arguments 2>&1
+                # The registry a scoped package's scope names comes before --registry, wherever it's set.
+                $arguments = @('publish', $package.Path, '--tag', $tag, '--registry', $destination.Address)
+
+                if ($package.Id -cmatch '^(@[^/]+)/') {
+                    $arguments += "--$($Matches[1]):registry=$($destination.Address)"
+                }
+
+                if ($public) {
+                    $output = npm @arguments --access public 2>&1
+                }
+                else {
+                    # A folder of the run's own, in the runner's temporary folder, or without one, the workspace's
+                    # .sandbox, named before it's written, so it's removed however its writing ends.
+                    if (-not $folder) {
+                        $temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $Workspace '.sandbox' }
+                        $folder = Join-Path $temporary "publish-packages-$([guid]::NewGuid().ToString('N'))"
+                        New-NpmPublishFolder -Path $folder -Line $line
+                    }
+
+                    Push-Location -LiteralPath $folder
+
+                    try {
+                        $output = npm @arguments --userconfig (Join-Path $folder '.npmrc') 2>&1
+                    }
+                    finally {
+                        Pop-Location
+                    }
+                }
 
                 if ($LASTEXITCODE -ne 0) {
                     throw "Publishing $($package.Id) $($package.Version) to $name failed: $($output -join "`n")"
@@ -329,8 +368,9 @@ if ($npmPackages.Count -gt 0 -and $npmDestination) {
         }
     }
     finally {
-        if ($userConfig) {
-            Remove-Item -LiteralPath $userConfig -Force -ErrorAction SilentlyContinue
+        # Removed outside ShouldProcess, as it's written only for a publish that runs.
+        if ($folder -and [System.IO.Directory]::Exists($folder)) {
+            [System.IO.Directory]::Delete($folder, $true)
         }
     }
 }

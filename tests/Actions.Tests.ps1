@@ -1225,7 +1225,14 @@ function global:gh {
         # The registries record each call with the credentials it carried. A read answers from Reads, and not found
         # where it holds nothing. A push answers from Pushes, by the file it pushes, a status or a status and a location,
         # and takes the file where Pushes holds nothing for it. npm fails where NpmFails says so, and its call records
-        # the .npmrc it was given and whether it was in the runner's temporary folder.
+        # the .npmrc it was given, whether it ran in a folder of its own in the temporary folder, Runner, with a
+        # package.json of its own, and whether anyone but its owner can open the .npmrc, where the file system keeps
+        # Unix modes, as WSL's view of a Windows drive doesn't.
+        $modes = Join-Path $directory 'modes'
+        [System.IO.File]::WriteAllText($modes, '')
+        if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($modes, [System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite) }
+        $keepsModes = -not $IsWindows -and [System.IO.File]::GetUnixFileMode($modes) -eq ([System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite)
+        Remove-Item -LiteralPath $modes
         $resource = { param($Id, $Type) [pscustomobject]@{ '@id' = $Id; '@type' = $Type } }
         $global:PublishDestinations = @{
             Reads    = @{
@@ -1234,9 +1241,10 @@ function global:gh {
                 'https://packages.example.org/v3/index.json'                              = [pscustomobject]@{ resources = @((& $resource 'https://packages.example.org/v3/package/' 'PackageBaseAddress/3.0.0'), (& $resource 'https://packages.example.org/api/v2/package' 'PackagePublish/2.0.0'), (& $resource 'https://packages.example.org/api/v2/symbolpackage' 'SymbolPackagePublish/4.9.0')) }
             }
             Pushes   = @{}
-            NpmFails = $false
-            Runner   = $runner
-            Calls    = [System.Collections.Generic.List[string]]::new()
+            NpmFails   = $false
+            Runner     = $runner
+            KeepsModes = $keepsModes
+            Calls      = [System.Collections.Generic.List[string]]::new()
         }
 
         function global:Invoke-RestMethod {
@@ -1269,7 +1277,23 @@ function global:gh {
             $global:LASTEXITCODE = 0
             $at = [array]::IndexOf($args, '--userconfig')
             $shown = for ($index = 0; $index -lt $args.Count; $index++) { if ($index -eq 1) { Split-Path -Leaf $args[$index] } elseif ($at -ge 0 -and $index -eq $at + 1) { '<userconfig>' } else { "$($args[$index])" } }
-            $config = if ($at -ge 0) { " with .npmrc $(if ((Split-Path -Parent $args[$at + 1]) -ceq $global:PublishDestinations.Runner) { 'in the runner''s folder' } else { 'elsewhere' }): $([System.IO.File]::ReadAllText($args[$at + 1]).Trim())" } else { '' }
+            $config = if ($at -ge 0) {
+                $file = $args[$at + 1]
+                $folder = Split-Path -Parent $file
+                $project = Join-Path $folder 'package.json'
+                $own = (Split-Path -Parent $folder) -ceq $global:PublishDestinations.Runner -and (Get-Location).Path -ceq $folder -and (Test-Path -LiteralPath $project) -and [System.IO.File]::ReadAllText($project).Trim() -ceq '{}'
+                $open = if ($IsWindows) {
+                    $access = Get-Acl -LiteralPath $file
+                    $rules = @($access.Access | ForEach-Object { "$($_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier])) $($_.FileSystemRights) $($_.AccessControlType) $($_.IsInherited)" }) -join ', '
+                    -not $access.AreAccessRulesProtected -or $rules -cne "$([System.Security.Principal.WindowsIdentity]::GetCurrent().User) FullControl Allow False"
+                }
+                else {
+                    $global:PublishDestinations.KeepsModes -and ([int] [System.IO.File]::GetUnixFileMode($file) -band 63) -ne 0
+                }
+
+                " $(if ($own) { 'from a folder of its own in the temporary folder' } else { "from $((Get-Location).Path)" }), with .npmrc$(if ($open) { ', which others can open' }): $([System.IO.File]::ReadAllText($file).Trim())"
+            }
+            else { '' }
             $global:PublishDestinations.Calls.Add("npm $($shown -join ' ')$config")
             if ($global:PublishDestinations.NpmFails) { $global:LASTEXITCODE = 1; return 'npm ERR! code E503' }
             '+ @sample/web@1.2.0-rc.1'
@@ -1279,13 +1303,13 @@ function global:gh {
 
         # A run's output, or its refusal, and the calls it made, from the packages unless the inputs name a directory.
         $publish = {
-            param([hashtable] $Inputs, [hashtable] $Pushes = @{}, [switch] $NpmFails)
+            param([hashtable] $Inputs, [hashtable] $Pushes = @{}, [switch] $NpmFails, [switch] $WhatIf)
             $global:PublishDestinations.Calls.Clear()
             $global:PublishDestinations.Pushes = $Pushes
             $global:PublishDestinations.NpmFails = [bool] $NpmFails
             $arguments = @{ Directory = $packages }
             foreach ($name in $Inputs.Keys) { $arguments[$name] = $Inputs[$name] }
-            $said = try { @(& $script -Repository sample-org/sample @arguments 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" }
+            $said = try { @(& $script -Repository sample-org/sample @arguments -WhatIf:$WhatIf 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" }
             "$said; called $(@($global:PublishDestinations.Calls) -join '; ')"
         }
 
@@ -1320,9 +1344,11 @@ function global:gh {
                 'a server without a configuration'         = @((& $publish @{ NuGetSource = $server; Workspace = $plain }), (& $notListed $server 'https://api.nuget.org/v3/index.json'))
                 'an npm registry the configuration lacks'  = @((& $publish @{ NpmRegistry = 'https://registry.npmjs.org/'; Workspace = $workspace; Directory = (Join-Path $directory 'nothing') }), "Refused: publish-packages' npm-registry names https://registry.npmjs.org/, which the publishing configuration doesn't list for npm: it lists https://npm.pkg.github.com/, $npmA.; called ")
                 'the npm input'                            = @((& $publish @{ Npm = 'true'; Workspace = $workspace }), 'Refused: publish-packages takes npm-registry in place of npm: npm-registry: https://registry.npmjs.org/ publishes to the npm registry.; called ')
-                'an npm registry'                          = @((& $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace }), "Published @sample/web 1.2.0-rc.1 to $npmA under rc; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --userconfig <userconfig> with .npmrc in the runner's folder: //packages.example.org/npm/a/:_authToken=token-a")
-                'GitHub''s npm registry'                   = @((& $publish @{ NpmRegistry = 'https://npm.pkg.github.com/'; GitHubToken = 'gh-token'; Workspace = $workspace }), "Published @sample/web 1.2.0-rc.1 to https://npm.pkg.github.com/ under rc; called read https://npm.pkg.github.com/@sample%2Fweb with Authorization Bearer gh-token; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry https://npm.pkg.github.com/ --userconfig <userconfig> with .npmrc in the runner's folder: //npm.pkg.github.com/:_authToken=gh-token")
-                'an npm publish that fails'                = @((& $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace } -NpmFails), "Refused: Publishing @sample/web 1.2.0-rc.1 to $npmA failed: npm ERR! code E503; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --userconfig <userconfig> with .npmrc in the runner's folder: //packages.example.org/npm/a/:_authToken=token-a")
+                'an npm registry'                          = @((& $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace }), "Published @sample/web 1.2.0-rc.1 to $npmA under rc; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --@sample:registry=$npmA --userconfig <userconfig> from a folder of its own in the temporary folder, with .npmrc: //packages.example.org/npm/a/:_authToken=token-a")
+                'GitHub''s npm registry'                   = @((& $publish @{ NpmRegistry = 'https://npm.pkg.github.com/'; GitHubToken = 'gh-token'; Workspace = $workspace }), "Published @sample/web 1.2.0-rc.1 to https://npm.pkg.github.com/ under rc; called read https://npm.pkg.github.com/@sample%2Fweb with Authorization Bearer gh-token; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry https://npm.pkg.github.com/ --@sample:registry=https://npm.pkg.github.com/ --userconfig <userconfig> from a folder of its own in the temporary folder, with .npmrc: //npm.pkg.github.com/:_authToken=gh-token")
+                'an npm publish that fails'                = @((& $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace } -NpmFails), "Refused: Publishing @sample/web 1.2.0-rc.1 to $npmA failed: npm ERR! code E503; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --@sample:registry=$npmA --userconfig <userconfig> from a folder of its own in the temporary folder, with .npmrc: //packages.example.org/npm/a/:_authToken=token-a")
+                'an npm publish described'                 = @((& $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace } -WhatIf), "; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a")
+                'the npm registry'                         = @((& $publish @{ NpmRegistry = 'https://registry.npmjs.org/'; Workspace = $plain }), "Published @sample/web 1.2.0-rc.1 to the npm registry under rc; called read https://registry.npmjs.org/@sample%2Fweb with none; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry https://registry.npmjs.org/ --@sample:registry=https://registry.npmjs.org/ --access public")
                 'the configuration commit'                 = @(((& $publish @{ NuGetSource = $server; RegistryCredentials = "$server key-a"; ConfigurationCommit = $verified; NuGetSymbols = $false; Workspace = $clone }) -replace '; called .*$', ''), "Pushed Sample.Core 1.2.0 to $server | Pushed Sample.Data 1.2.0 to $server")
                 'the checkout beside the commit'           = @((& $publish @{ NuGetSource = $server; Workspace = $clone }), (& $notListed $server $github))
                 'a commit without the configuration'       = @((& $publish @{ NuGetSource = $server; ConfigurationCommit = $repository.First; Workspace = $clone }), (& $notListed $server 'https://api.nuget.org/v3/index.json'))
@@ -1336,6 +1362,18 @@ function global:gh {
             }
 
             if (@(Get-ChildItem -LiteralPath $runner -Force).Count -gt 0) { "the runs left $(@(Get-ChildItem -LiteralPath $runner -Force).Name -join ', ') in the runner's folder" }
+
+            # Without the runner's temporary folder, npm publishes from a folder in the workspace's .sandbox, which a
+            # described run doesn't write.
+            $env:RUNNER_TEMP = ''
+            $sandbox = Join-Path $workspace '.sandbox'
+            $global:PublishDestinations.Runner = $sandbox
+            $described = & $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace } -WhatIf
+            if (Test-Path -LiteralPath $sandbox) { "a described npm publish without the runner's folder wrote $sandbox" }
+            if ($described -cne "; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a") { "a described npm publish without the runner's folder gave: $described" }
+            $sandboxed = & $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace }
+            if ($sandboxed -cne "Published @sample/web 1.2.0-rc.1 to $npmA under rc; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --@sample:registry=$npmA --userconfig <userconfig> from a folder of its own in the temporary folder, with .npmrc: //packages.example.org/npm/a/:_authToken=token-a") { "an npm publish without the runner's folder gave: $sandboxed" }
+            if (@(Get-ChildItem -LiteralPath $sandbox -Force).Count -gt 0) { "an npm publish without the runner's folder left $(@(Get-ChildItem -LiteralPath $sandbox -Force).Name -join ', ') in $sandbox" }
         }
         finally {
             $env:RUNNER_TEMP = $savedRunner
