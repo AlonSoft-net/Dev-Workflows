@@ -15,6 +15,8 @@ param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# Loads the type of Invoke-RestMethod's failure, which the stand-ins throw, before PowerShell's startup has loaded it.
+Import-Module Microsoft.PowerShell.Utility
 
 $root = Split-Path -Parent $PSScriptRoot
 $scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString('N'))"
@@ -1492,6 +1494,7 @@ function global:gh {
         # registry is asked again is written to CHECK_WAITS rather than slept, and the clock, which starts at the start of
         # 2026, moves by those waits alone.
         $gh = @'
+Import-Module Microsoft.PowerShell.Utility
 function global:gh {
     $global:LASTEXITCODE = 0
     $path = "$($args[1])"

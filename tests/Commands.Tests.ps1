@@ -15,6 +15,8 @@ param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# Loads the type of Invoke-RestMethod's failure, which the stand-ins throw, before PowerShell's startup has loaded it.
+Import-Module Microsoft.PowerShell.Utility
 Import-Module (Join-Path $PSScriptRoot '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 $root = Split-Path -Parent $PSScriptRoot
