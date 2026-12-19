@@ -45,7 +45,9 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 ## Decisions open
 
-- **The publishing destinations' revised design and the trial repository's,** which answer the issues
-  [the approved architecture](../DECISIONS.md#the-publishing-destinations-architecture-is-approved-and-a-revised-design-answers-five-issues)
-  and [the permanent trial repository](../DECISIONS.md#the-trial-repository-is-permanent-and-never-reset) raise,
-  proposed to the maintainer on December 19, 2026. Neither is built nor created before the maintainer approves it.
+- **The publishing destinations' third revision and the trial repository's,** which take
+  [the five corrections](../DECISIONS.md#the-publishing-designs-third-revision-answers-five-corrections-before-anything-outside-is-created),
+  proposed to the maintainer on December 19, 2026, with one question: whether
+  [the trial](../DECISIONS.md#the-trial-uses-nothing-that-costs-money) has a second destination, hosted in its own
+  runs, or none. The proposal is the registries hosted in its runs. Nothing outside is created before the maintainer
+  approves it.

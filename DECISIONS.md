@@ -6,6 +6,55 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The publishing design's third revision answers five corrections before anything outside is created
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** the architecture of
+  [the destinations' revision](#the-publishing-destinations-architecture-is-approved-and-a-revised-design-answers-five-issues)
+  and [the permanent trial repository](#the-trial-repository-is-permanent-and-never-reset) are approved. Before any
+  outside resource is created, the design takes five corrections:
+  - **the trial's series follow the stages:** each series runs a preview, a release candidate and stable releases,
+    from `N.0.0-preview.1` to `N.1.0`, and its first commit sets its own starting state, since a new major version
+    alone gives no fresh baseline;
+  - **each kind of registry authenticates its own way** behind the one credential resolver, `dev-workflows.json`
+    unchanged. An npm credential is scoped to its feed's paths, since two organizations' feeds can share a host;
+  - **the publication check is mandatory:** the release command and the release check refuse a release workflow that
+    doesn't run it after every publication, in a way nothing can skip;
+  - **npm's temporary tag is safe under concurrency,** as
+    [every npm publication keeps a newer dist-tag](#every-npm-publication-keeps-a-newer-dist-tag) sets out;
+  - **the fill runs only from the default branch,** with its credentials kept there, and `publish-packages` and the
+    publication check read the configuration at the one candidate commit the fill verified.
+
+  A further scenario publishes two releases of different lines at once.
+- **Why:** the series started at `N.0.0`, which the stages forbid. A generic address and token can't express a
+  registry's own forms, such as a feed's scoped credentials. The next release may never catch a publication check a
+  workflow leaves out. Two publications could remove each other's temporary tag, and a dispatched workflow can run on
+  any branch.
+- **Turned down:** creating the outside resources from the second revision.
+
+## Every npm publication keeps a newer dist-tag
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** every npm publication, not only a fill, keeps a newer dist-tag. Where the stage's tag names a newer
+  version, the version is published under a temporary tag the run owns, which only that run removes. A project's
+  publications are serialized, the dist-tags are read again just before each version is published, and the result is
+  verified after. Removing a tag through the npm registry's trusted publishing needs a recent npm and the package's
+  permission to manage dist-tags.
+- **Why:** a patch of a long-term line, published after a newer line's release, would otherwise move `latest` back.
+- **Turned down:** a rule for fills alone, and one temporary tag shared by every publication.
+
+## The trial uses nothing that costs money
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** the trial repository and its destinations use no paid service. Its second destination, where it has
+  one, is free: registries hosted in its own runs, or none, with the multi-destination logic proven by Dev-Workflows'
+  own tests.
+- **Why:** the maintainer doesn't want to pay for the trial.
+- **Turned down:** an Azure Artifacts feed, which the session proposed, and which needs a paid Azure subscription.
+
 ## A registry lookup's deadline stops a try still running
 
 *December 19, 2026, by the maintainer. Its implementation approved by the maintainer on December 19, 2026.*
