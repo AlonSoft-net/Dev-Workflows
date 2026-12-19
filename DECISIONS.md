@@ -67,7 +67,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 - **Decided:** a GitHub release that holds a file an upload left unfinished refuses `release-check` and
   `release-packages` alike, naming the file, until it's removed from the GitHub release, whether the digests were
-  attached or not. `New-CandidateFeed` and each reader of a release manifest refuse such a file too.
+  attached or not. `New-CandidateFeed` refuses a package or digests left so, and each reader of a release manifest
+  refuses a release manifest or its digests left so.
 - **Why:** once `release-check` read unfinished digests as not attached, it read the full-gate run's packages and
   passed, where `release-packages` then refused the same release. A file left so holds nothing to read.
 - **Turned down:** `release-check` reading the full-gate run's packages past such a file, which leaves the two actions

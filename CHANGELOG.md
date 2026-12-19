@@ -48,9 +48,8 @@ is cut, and reads *Unreleased* until then.
   marker refuse the release. A release an earlier release's action left partway holds notes without the markers,
   which the next run keeps as notes written by hand.
 - `actions/release-check` and `actions/release-packages` decide alike which files a GitHub release holds. A file an
-  upload left unfinished refuses the release in both, named, until it's removed from the GitHub release, where the
-  release check read digests left so as attached. `New-CandidateFeed` and each reader of a release manifest refuse such
-  a file too, where they failed on its download or read a release manifest left so as none.
+  upload left unfinished refuses the release in both, named, until it's removed from the GitHub release, where both
+  read digests left so as attached.
 - A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, takes ten minutes
   at most, its tries and waits together. Each try waits 30 seconds at most for an answer to start, and as long at any
   pause within it, or what's left of the ten minutes where that's less. An answer still arriving as the ten minutes end
