@@ -287,4 +287,102 @@ function Read-ProjectFile {
     $project | Add-Member -NotePropertyName Ref -NotePropertyValue $ref -PassThru
 }
 
-Export-ModuleMember -Function ConvertFrom-ProjectFile, Read-ProjectFile
+function Read-PublishingConfiguration {
+    <#
+    .SYNOPSIS
+    Reads the publishing configuration a step works by, from the top of the repository's checkout, or from one commit
+    in it without checking that commit out.
+
+    .DESCRIPTION
+    Returns the Publishing that ConvertFrom-ProjectFile reads from dev-workflows.json, or Get-DefaultPublishing's where
+    the checkout, or the commit, holds no dev-workflows.json. The workspace has to be the top of a git checkout, so a
+    job that checked nothing out is refused rather than read as having no dev-workflows.json. A commit is read with git
+    ls-tree and git show, and nothing from it is checked out or run. What git writes to stderr, such as a warning or a
+    trace, is never read as its answer.
+
+    .PARAMETER Workspace
+    The top of the repository's checkout.
+
+    .PARAMETER Commit
+    The full SHA of the commit whose dev-workflows.json gives the configuration; empty reads the checkout's.
+
+    .PARAMETER Repository
+    The repository, as owner/name, which a dev-workflows.json is read for.
+
+    .PARAMETER Reader
+    The step that reads the configuration, which a refusal names.
+
+    .EXAMPLE
+    Read-PublishingConfiguration -Workspace $env:GITHUB_WORKSPACE -Repository $env:GITHUB_REPOSITORY -Reader publish-packages
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $Workspace,
+        [string] $Commit = '',
+        [AllowEmptyString()] [string] $Repository = '',
+        [Parameter(Mandatory)] [string] $Reader
+    )
+
+    # Runs git in the workspace: Succeeded, whether it exited with success, Answer, the lines it wrote to stdout, and
+    # Said, everything it wrote, for a failure's message.
+    $git = {
+        param([string[]] $Arguments)
+
+        $written = @(& git -C $Workspace @Arguments 2>&1)
+
+        [pscustomobject]@{
+            Succeeded = $LASTEXITCODE -eq 0
+            Answer    = @($written | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+            Said      = @($written | ForEach-Object { "$_" }) -join "`n"
+        }
+    }
+
+    $top = & $git 'rev-parse', '--show-cdup'
+
+    if (-not $top.Succeeded) {
+        throw "$Reader reads the publishing configuration from the repository's checkout, and git finds none at ${Workspace}: $($top.Said)"
+    }
+
+    if ("$($top.Answer -join '')".Trim()) {
+        throw "$Reader reads the publishing configuration from the top of the repository's checkout, and $Workspace is a folder inside one."
+    }
+
+    $text = $null
+
+    if ($Commit) {
+        if ($Commit -cnotmatch '^[0-9a-f]{40}$') {
+            throw "The configuration commit $Commit isn't a full commit SHA."
+        }
+
+        $listed = & $git 'ls-tree', '--name-only', $Commit, '--', 'dev-workflows.json'
+
+        if (-not $listed.Succeeded) {
+            throw "Reading the configuration commit $Commit in $Workspace failed: $($listed.Said)"
+        }
+
+        if ($listed.Answer.Count -gt 0) {
+            $shown = & $git 'show', "${Commit}:dev-workflows.json"
+
+            if (-not $shown.Succeeded) {
+                throw "Reading dev-workflows.json at $Commit failed: $($shown.Said)"
+            }
+
+            $text = $shown.Answer -join "`n"
+        }
+    }
+    elseif (Test-Path -LiteralPath (Join-Path $Workspace 'dev-workflows.json') -PathType Leaf) {
+        $text = [System.IO.File]::ReadAllText((Join-Path $Workspace 'dev-workflows.json'))
+    }
+
+    if ($null -eq $text) {
+        return Get-DefaultPublishing
+    }
+
+    if ($Repository -notmatch '^[\w.-]+/[\w.-]+$') {
+        throw "$Reader reads the repository as owner/name, as GITHUB_REPOSITORY gives it, where it was given $Repository."
+    }
+
+    (ConvertFrom-ProjectFile -Text $text -Repository $Repository).Publishing
+}
+
+Export-ModuleMember -Function ConvertFrom-ProjectFile, Read-ProjectFile, Read-PublishingConfiguration

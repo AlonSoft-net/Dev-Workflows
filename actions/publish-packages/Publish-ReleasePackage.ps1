@@ -111,69 +111,8 @@ if ($alphas.Count -gt 0) {
     throw "An alpha is never published as a package, so $($alphas -join ', ') stays unpublished."
 }
 
-# Runs git in the workspace: Succeeded, whether it exited with success, Answer, the lines it wrote to stdout, and Said,
-# everything it wrote, for a failure's message. What it writes to stderr, such as a warning or a trace, isn't its
-# answer.
-function Invoke-WorkspaceGit {
-    param([string[]] $Arguments)
-
-    $written = @(& git -C $Workspace @Arguments 2>&1)
-
-    [pscustomobject]@{
-        Succeeded = $LASTEXITCODE -eq 0
-        Answer    = @($written | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
-        Said      = @($written | ForEach-Object { "$_" }) -join "`n"
-    }
-}
-
 # The publishing configuration: the checkout's dev-workflows.json, or the one at the commit the fill verified.
-$top = Invoke-WorkspaceGit -Arguments 'rev-parse', '--show-cdup'
-
-if (-not $top.Succeeded) {
-    throw "publish-packages reads the publishing configuration from the repository's checkout, and git finds none at ${Workspace}: $($top.Said)"
-}
-
-if ("$($top.Answer -join '')".Trim()) {
-    throw "publish-packages reads the publishing configuration from the top of the repository's checkout, and $Workspace is a folder inside one."
-}
-
-$text = $null
-
-if ($ConfigurationCommit) {
-    if ($ConfigurationCommit -cnotmatch '^[0-9a-f]{40}$') {
-        throw "The configuration commit $ConfigurationCommit isn't a full commit SHA."
-    }
-
-    $listed = Invoke-WorkspaceGit -Arguments 'ls-tree', '--name-only', $ConfigurationCommit, '--', 'dev-workflows.json'
-
-    if (-not $listed.Succeeded) {
-        throw "Reading the configuration commit $ConfigurationCommit in $Workspace failed: $($listed.Said)"
-    }
-
-    if ($listed.Answer.Count -gt 0) {
-        $shown = Invoke-WorkspaceGit -Arguments 'show', "${ConfigurationCommit}:dev-workflows.json"
-
-        if (-not $shown.Succeeded) {
-            throw "Reading dev-workflows.json at $ConfigurationCommit failed: $($shown.Said)"
-        }
-
-        $text = $shown.Answer -join "`n"
-    }
-}
-elseif (Test-Path -LiteralPath (Join-Path $Workspace 'dev-workflows.json') -PathType Leaf) {
-    $text = [System.IO.File]::ReadAllText((Join-Path $Workspace 'dev-workflows.json'))
-}
-
-$publishing = if ($null -eq $text) {
-    Get-DefaultPublishing
-}
-else {
-    if ($Repository -notmatch '^[\w.-]+/[\w.-]+$') {
-        throw "publish-packages reads the repository it publishes from as owner/name, as GITHUB_REPOSITORY gives it, where it was given $Repository."
-    }
-
-    (ConvertFrom-ProjectFile -Text $text -Repository $Repository).Publishing
-}
+$publishing = Read-PublishingConfiguration -Workspace $Workspace -Commit $ConfigurationCommit -Repository $Repository -Reader publish-packages
 
 $credentials = ConvertFrom-RegistryCredentialInput -Text $RegistryCredentials -Destination (@($publishing.NuGet) + @($publishing.Npm))
 
