@@ -178,7 +178,8 @@ function Invoke-NightlyIssue {
 
     $global:NightlyCalls = [System.Collections.Generic.List[string]]::new()
     $global:NightlyAnswers = @{ Open = $Open; Labels = $Labels; Failing = $Failing }
-    $savedCode = $global:LASTEXITCODE
+    # The exit code to restore, which a process that has run no native command hasn't set.
+    $savedCode = Get-Variable -Scope Global -Name LASTEXITCODE -ValueOnly -ErrorAction Ignore
 
     function global:gh {
         $call = ($args | ForEach-Object { "$_" }) -join ' '
@@ -195,7 +196,7 @@ function Invoke-NightlyIssue {
     }
     finally {
         Remove-Item -Path Function:\gh
-        $global:LASTEXITCODE = $savedCode
+        if ($null -eq $savedCode) { Remove-Variable -Scope Global -Name LASTEXITCODE -ErrorAction Ignore } else { $global:LASTEXITCODE = $savedCode }
     }
 
     $global:NightlyCalls
@@ -1118,6 +1119,7 @@ function global:gh {
     }
 
     'a publication that stopped after NuGet resumes and publishes the same files to npm, past what each feed holds' = {
+        Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
         $directory = Join-Path $scratch 'publish-packages'
         $null = New-TestNuGetPackage -Directory $directory -Id 'Sample.Core' -Version '1.2.0-preview.3'
         $npm = New-TestNpmPackage -Directory $directory -Id '@sample/web' -Version '1.2.0-preview.3'

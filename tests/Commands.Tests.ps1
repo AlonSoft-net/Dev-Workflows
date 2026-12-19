@@ -124,7 +124,8 @@ function Invoke-SetRuleset {
     $directory = Join-Path $scratch "rulesets-$([guid]::NewGuid().ToString('N'))"
     $null = New-Item -ItemType Directory -Path $directory
     $saved = @{ RULESET_RESPONSES = $env:RULESET_RESPONSES; RULESET_CALLS = $env:RULESET_CALLS }
-    $savedCode = $global:LASTEXITCODE
+    # The exit code to restore, which a process that has run no native command hasn't set.
+    $savedCode = Get-Variable -Scope Global -Name LASTEXITCODE -ValueOnly -ErrorAction Ignore
     $env:RULESET_RESPONSES = Join-Path $directory 'responses.json'
     $env:RULESET_CALLS = Join-Path $directory 'calls.log'
     [System.IO.File]::WriteAllText($env:RULESET_RESPONSES, ($Responses | ConvertTo-Json -Depth 5))
@@ -151,7 +152,7 @@ function Invoke-SetRuleset {
             [Environment]::SetEnvironmentVariable($name, $saved[$name])
         }
 
-        $global:LASTEXITCODE = $savedCode
+        if ($null -eq $savedCode) { Remove-Variable -Scope Global -Name LASTEXITCODE -ErrorAction Ignore } else { $global:LASTEXITCODE = $savedCode }
     }
 
     $calls = @(Get-Content -LiteralPath (Join-Path $directory 'calls.log') | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
