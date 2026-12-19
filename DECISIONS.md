@@ -8,7 +8,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## The gate runs its parts side by side, in shares, inside its one run slot
 
-*December 19, 2026, by Dev-Workflows' session, on the maintainer's approval of running the parts in parallel*
+*December 19, 2026, by Dev-Workflows' session, building
+[the gate's parts run in parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel)*
 
 - **Decided:** `build.ps1` runs the documents' check in the gate's own PowerShell, and each other part's cases in a
   PowerShell of their own beside it, at most six at once, inside the one run slot the gate takes, as
@@ -25,13 +26,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Turned down:**
   - thread jobs in the gate's own process, since the cases set environment variables, such as git's configuration and
     NuGet's package folder, which every thread of a process shares;
-  - dividing a part's cases by their count, which can put the two longest upgrade cases in one share;
-  - reading the restore graphs of the projects outside a solution in one MSBuild run: three projects took 2.5 s
-    together against 4.4 s alone, about 5 s over the upgrade cases, while a project MSBuild can't read fails the run
-    for every other one, so each is read alone again;
-  - restoring again only the targets a pin reaches, since a central file the command changes, or a project file
-    another one imports, reaches projects no restore graph names, and a pre-test's last restore applies the consumer's
-    own warning settings to every target.
+  - dividing a part's cases by their count, which can put the two longest upgrade cases in one share.
 
 ## The standards for documentation and agent work are proposed for `1.1.0`
 

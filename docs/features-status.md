@@ -33,11 +33,23 @@ beside the features, and the decisions open. The [README](../README.md) states e
   the machine's. Actions' cases end last, at about 200 seconds, and Commands' take about 100. The upgrade command's
   three cases take 108 to 131 seconds each under that load, and about a minute each alone. Each `dotnet` run in them
   takes one to two seconds: a restore graph for each project outside the solution, and a restore of every target
-  again once the command pins a package or restores against a candidate's feed, which a change to a central file can
-  reach in projects no restore graph names.
+  again once the command pins a package or restores against a candidate's feed. The gate is sped up as
+  [the decision](../DECISIONS.md#dev-workflows-gate-runs-its-independent-parts-in-parallel) sets out.
 
 ## Decisions open
 
+- **The upgrade command's MSBuild runs and restores,** proposed to the maintainer on December 19, 2026. The proposal
+  is to supersede the part of
+  [the decision](../DECISIONS.md#dev-workflows-gate-runs-its-independent-parts-in-parallel) that consolidates the
+  command's MSBuild property queries and removes its redundant restores, and to keep the command as it is. The upgrade
+  cases' own setup restores only what they read, and what remains in the command saves little or costs correctness:
+  - each project's properties and items are read in one MSBuild run already, `Get-MSBuildEvaluation`'s;
+  - reading the restore graphs of all the projects outside a solution in one MSBuild run took 2.5 seconds for three
+    projects against 4.4 one at a time, about 5 seconds over the upgrade cases, while a project MSBuild can't read
+    fails the run for every project together;
+  - the second restore of every target is needed, since a central file the command changes, or a project file another
+    one imports, reaches projects no restore graph names, and a pre-test's last restore applies the consumer's own
+    warning settings to every target.
 - **The publishing destinations' design and the trial repository's,** proposed to the maintainer on December 19,
   2026, as [the publishing destinations](../DECISIONS.md#the-publishing-destinations-have-one-configuration),
   [a destination added after releases](../DECISIONS.md#a-publishing-destination-added-after-releases-is-filled-from-their-verified-packages)
