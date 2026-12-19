@@ -126,4 +126,191 @@ function Get-DefaultPublishing {
     }
 }
 
-Export-ModuleMember -Function ConvertTo-PublishingDestination, Get-DefaultPublishing
+function ConvertFrom-RegistryCredentialInput {
+    <#
+    .SYNOPSIS
+    Reads the credentials a workflow gives its destinations, one line each, as publish-packages'
+    registry-credentials input takes them.
+
+    .DESCRIPTION
+    Each line is a destination's address, a space, and its secret. Blank lines are skipped. Returns a dictionary from
+    each destination's canonical address to its secret, or throws, naming the line's address and never its secret,
+    where a line isn't an address and a secret, names an address the destinations don't list, names one twice, or
+    gives a credential to nuget.org, the npm registry or GitHub Packages, whose credentials come from elsewhere.
+
+    .PARAMETER Text
+    The input's text.
+
+    .PARAMETER Destination
+    The destinations the configuration lists, as ConvertTo-PublishingDestination gives them.
+
+    .EXAMPLE
+    ConvertFrom-RegistryCredentialInput -Text "https://packages.example.org/npm/ $token" -Destination $publishing.Npm
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Text,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Destination
+    )
+
+    $credentials = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
+    $number = 0
+
+    foreach ($line in $Text -split "\r?\n") {
+        $number++
+
+        if (-not $line.Trim()) {
+            continue
+        }
+
+        $parts = $line.Trim() -split '\s+'
+
+        if ($parts.Count -ne 2) {
+            throw "Line $number of the registry credentials isn't a destination's address and its secret, separated by a space."
+        }
+
+        $address, $secret = $parts
+        $listed = @($Destination | Where-Object { $_.Address -ceq $address -or $_.Address -ceq "$(try { [uri]::new($address).AbsoluteUri } catch { '' })" })
+
+        if ($listed.Count -eq 0) {
+            throw "Line $number of the registry credentials names $address, which the publishing configuration doesn't list."
+        }
+
+        $target = $listed[0]
+
+        if ($target.Kind -cin 'NuGetOrg', 'NpmRegistry') {
+            throw "Line $number of the registry credentials names $($target.Address), which publishes through its trusted publishing and takes no credential."
+        }
+
+        if ($target.Kind -ceq 'GitHubPackages') {
+            throw "Line $number of the registry credentials names $($target.Address), whose credential is the GitHub token, from the github-token input."
+        }
+
+        if ($credentials.ContainsKey($target.Address)) {
+            throw "Line $number of the registry credentials names $($target.Address) again."
+        }
+
+        $credentials[$target.Address] = $secret
+    }
+
+    , $credentials
+}
+
+function Resolve-RegistryCredential {
+    <#
+    .SYNOPSIS
+    The credential a request to an address goes with, for one destination, as a header to send, or nothing.
+
+    .DESCRIPTION
+    Returns the header's name and value where the request gets a credential, and nothing where it gets none:
+
+    - nuget.org and the npm registry: nothing; reads are anonymous, and their publication keeps its trusted publishing.
+    - GitHub Packages: the GitHub token, for an address on the destination's own host alone: as Basic authentication
+      for NuGet, and as a bearer token for npm.
+    - Any other NuGet server: the destination's key in X-NuGet-ApiKey, for a push to the publish resource its service
+      index names, given as PublishResource, and nothing else. Reads are anonymous.
+    - Any other npm registry: the destination's token as a bearer token, for an address under the registry's own,
+      on its scheme, host and port.
+
+    .PARAMETER Destination
+    The destination, as ConvertTo-PublishingDestination gives it.
+
+    .PARAMETER Uri
+    The address the request goes to.
+
+    .PARAMETER Push
+    Whether the request pushes a package, rather than reading.
+
+    .PARAMETER PublishResource
+    For a push to a NuGet server, the publish resource its service index names.
+
+    .PARAMETER Credential
+    The destinations' credentials, as ConvertFrom-RegistryCredentialInput gives them.
+
+    .PARAMETER GitHubToken
+    The GitHub token.
+
+    .EXAMPLE
+    Resolve-RegistryCredential -Destination $destination -Uri 'https://npm.pkg.github.com/@sample-org%2Fweb' -GitHubToken $token
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [object] $Destination,
+        [Parameter(Mandatory)] [uri] $Uri,
+        [switch] $Push,
+        [uri] $PublishResource,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = ''
+    )
+
+    $address = [uri] $Destination.Address
+    $sameOrigin = $Uri.Scheme -ceq $address.Scheme -and $Uri.Host -ceq $address.Host -and $Uri.Port -eq $address.Port
+    $secret = if ($Credential -and $Credential.ContainsKey($Destination.Address)) { $Credential[$Destination.Address] } else { '' }
+
+    switch -CaseSensitive ($Destination.Kind) {
+        'GitHubPackages' {
+            if ($sameOrigin -and $GitHubToken) {
+                if ($Destination.Ecosystem -ceq 'NuGet') {
+                    [pscustomobject]@{ Name = 'Authorization'; Value = "Basic $([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("dev-workflows:$GitHubToken")))" }
+                }
+                else {
+                    [pscustomobject]@{ Name = 'Authorization'; Value = "Bearer $GitHubToken" }
+                }
+            }
+        }
+        'NuGetServer' {
+            if ($Push -and $PublishResource -and $secret -and $Uri.AbsoluteUri -ceq $PublishResource.AbsoluteUri) {
+                [pscustomobject]@{ Name = 'X-NuGet-ApiKey'; Value = $secret }
+            }
+        }
+        'NpmServer' {
+            if ($sameOrigin -and $secret -and $Uri.AbsolutePath.StartsWith($address.AbsolutePath, [System.StringComparison]::Ordinal)) {
+                [pscustomobject]@{ Name = 'Authorization'; Value = "Bearer $secret" }
+            }
+        }
+    }
+}
+
+function Get-NpmCredentialLine {
+    <#
+    .SYNOPSIS
+    The .npmrc line that gives npm a destination's credential, scoped to the destination alone, or nothing.
+
+    .DESCRIPTION
+    Returns the _authToken line for GitHub Packages' npm registry, with the GitHub token, and for any other npm
+    registry, with its own token, each scoped to the registry's host, port and path, so npm sends it nowhere else.
+    The npm registry publishes through its trusted publishing, and gets no line.
+
+    .PARAMETER Destination
+    The npm destination, as ConvertTo-PublishingDestination gives it.
+
+    .PARAMETER Credential
+    The destinations' credentials, as ConvertFrom-RegistryCredentialInput gives them.
+
+    .PARAMETER GitHubToken
+    The GitHub token.
+
+    .EXAMPLE
+    Get-NpmCredentialLine -Destination $destination -GitHubToken $token
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [object] $Destination,
+        [System.Collections.Generic.IDictionary[string, string]] $Credential,
+        [string] $GitHubToken = ''
+    )
+
+    $secret = switch -CaseSensitive ($Destination.Kind) {
+        'GitHubPackages' { $GitHubToken }
+        'NpmServer' { if ($Credential -and $Credential.ContainsKey($Destination.Address)) { $Credential[$Destination.Address] } }
+    }
+
+    if ($secret) {
+        $address = [uri] $Destination.Address
+        $port = if ($address.IsDefaultPort) { '' } else { ":$($address.Port)" }
+        "//$($address.Host)$port$($address.AbsolutePath):_authToken=$secret"
+    }
+}
+
+Export-ModuleMember -Function ConvertTo-PublishingDestination, Get-DefaultPublishing, ConvertFrom-RegistryCredentialInput,
+    Resolve-RegistryCredential, Get-NpmCredentialLine

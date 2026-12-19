@@ -3666,6 +3666,71 @@ jobs:
         }
     }
 
+    'a destination''s credential goes only where its kind of registry sends it, and the credentials input names the configured destinations alone' = {
+        $publishing = (ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json", "https://nuget.pkg.github.com/sample-org/index.json", "https://packages.example.org/feeds/a/v3/index.json", "https://packages.example.org/feeds/b/v3/index.json"], "npm": ["https://registry.npmjs.org/", "https://npm.pkg.github.com/", "https://packages.example.org/npm/a/", "https://packages.example.org/npm/b/", "https://localhost:4873/"] } }').Publishing
+        $all = @($publishing.NuGet) + @($publishing.Npm)
+        $credentials = ConvertFrom-RegistryCredentialInput -Destination $all -Text "https://packages.example.org/feeds/a/v3/index.json key-a`n`n  https://packages.example.org/feeds/b/v3/index.json key-b`nhttps://packages.example.org/npm/a/ token-a`r`nhttps://packages.example.org/npm/b/ token-b`nhttps://localhost:4873 token-local`n"
+        $destination = { param($Address) $all | Where-Object Address -ceq $Address }
+        $sent = {
+            param($Address, $Uri, [switch] $Push, $PublishResource)
+            $header = Resolve-RegistryCredential -Destination (& $destination $Address) -Uri $Uri -Push:$Push -PublishResource $PublishResource -Credential $credentials -GitHubToken 'gh-token'
+            if ($header) { "$($header.Name): $($header.Value)" } else { 'none' }
+        }
+        $basic = "Authorization: Basic $([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes('dev-workflows:gh-token')))"
+        $nugetA = 'https://packages.example.org/feeds/a/v3/index.json'
+        $npmA = 'https://packages.example.org/npm/a/'
+        $expected = [ordered]@{
+            'a read from nuget.org'                          = @((& $sent 'https://api.nuget.org/v3/index.json' 'https://api.nuget.org/v3-flatcontainer/sample/index.json'), 'none')
+            'a read from the npm registry'                   = @((& $sent 'https://registry.npmjs.org/' 'https://registry.npmjs.org/sample'), 'none')
+            'a read from GitHub''s NuGet registry'           = @((& $sent 'https://nuget.pkg.github.com/sample-org/index.json' 'https://nuget.pkg.github.com/sample-org/download/sample/index.json'), $basic)
+            'a GitHub download sent on to a storage host'    = @((& $sent 'https://nuget.pkg.github.com/sample-org/index.json' 'https://pkg-containers.githubusercontent.com/nuget/sample.nupkg'), 'none')
+            'a host that only begins like GitHub''s'         = @((& $sent 'https://nuget.pkg.github.com/sample-org/index.json' 'https://nuget.pkg.github.com.example.org/sample-org/index.json'), 'none')
+            'a read from GitHub''s npm registry'             = @((& $sent 'https://npm.pkg.github.com/' 'https://npm.pkg.github.com/@sample-org%2fweb'), 'Authorization: Bearer gh-token')
+            'a push to the publish resource the index names' = @((& $sent $nugetA 'https://packages.example.org/api/v2/package' -Push -PublishResource 'https://packages.example.org/api/v2/package'), 'X-NuGet-ApiKey: key-a')
+            'a read from a NuGet server'                     = @((& $sent $nugetA $nugetA), 'none')
+            'a push to another address on the host'          = @((& $sent $nugetA 'https://packages.example.org/api/v2/package/b' -Push -PublishResource 'https://packages.example.org/api/v2/package'), 'none')
+            'a push without the publish resource'            = @((& $sent $nugetA 'https://packages.example.org/api/v2/package' -Push), 'none')
+            'a read under an npm registry''s path'           = @((& $sent $npmA 'https://packages.example.org/npm/a/@sample-org%2fweb'), 'Authorization: Bearer token-a')
+            'a read under another registry''s path'          = @((& $sent $npmA 'https://packages.example.org/npm/b/@sample-org%2fweb'), 'none')
+            'a path that only begins like the registry''s'   = @((& $sent $npmA 'https://packages.example.org/npm/ab/@sample-org%2fweb'), 'none')
+            'a read on another port'                         = @((& $sent $npmA 'https://packages.example.org:8443/npm/a/@sample-org%2fweb'), 'none')
+            'a read over http'                               = @((& $sent $npmA 'http://packages.example.org/npm/a/@sample-org%2fweb'), 'none')
+            'GitHub''s npm credential line'                  = @((Get-NpmCredentialLine -Destination (& $destination 'https://npm.pkg.github.com/') -Credential $credentials -GitHubToken 'gh-token'), '//npm.pkg.github.com/:_authToken=gh-token')
+            'an npm registry''s credential line'             = @((Get-NpmCredentialLine -Destination (& $destination $npmA) -Credential $credentials -GitHubToken 'gh-token'), '//packages.example.org/npm/a/:_authToken=token-a')
+            'a credential line on another port'              = @((Get-NpmCredentialLine -Destination (& $destination 'https://localhost:4873/') -Credential $credentials -GitHubToken 'gh-token'), '//localhost:4873/:_authToken=token-local')
+            'the npm registry''s credential line'            = @("$(Get-NpmCredentialLine -Destination (& $destination 'https://registry.npmjs.org/') -Credential $credentials -GitHubToken 'gh-token')", '')
+        }
+
+        foreach ($case in $expected.Keys) {
+            $actual, $wanted = $expected[$case]
+
+            if ("$actual" -cne $wanted) { "$case gave $actual, not $wanted" }
+        }
+
+        if ($credentials.Count -ne 5 -or $credentials['https://packages.example.org/feeds/b/v3/index.json'] -cne 'key-b' -or $credentials['https://localhost:4873/'] -cne 'token-local') { "the credentials read as $(@($credentials.Keys) -join ', ')" }
+
+        $refusals = [ordered]@{
+            'a line without its secret'  = @('https://packages.example.org/npm/a/', "Line 1 of the registry credentials isn't a destination's address and its secret, separated by a space.")
+            'a line of three parts'      = @("`nhttps://packages.example.org/npm/a/ secret-1 secret-2", "Line 2 of the registry credentials isn't a destination's address and its secret, separated by a space.")
+            'an address not configured'  = @('https://other.example.org/npm/ secret-1', "Line 1 of the registry credentials names https://other.example.org/npm/, which the publishing configuration doesn't list.")
+            'a credential for nuget.org' = @('https://api.nuget.org/v3/index.json secret-1', 'Line 1 of the registry credentials names https://api.nuget.org/v3/index.json, which publishes through its trusted publishing and takes no credential.')
+            'a credential for GitHub'    = @('https://npm.pkg.github.com/ secret-1', 'Line 1 of the registry credentials names https://npm.pkg.github.com/, whose credential is the GitHub token, from the github-token input.')
+            'an address named twice'     = @("https://packages.example.org/npm/a/ secret-1`nhttps://packages.example.org/npm/a/ secret-2", 'Line 2 of the registry credentials names https://packages.example.org/npm/a/ again.')
+        }
+
+        foreach ($case in $refusals.Keys) {
+            $text, $wanted = $refusals[$case]
+
+            try {
+                $null = ConvertFrom-RegistryCredentialInput -Destination $all -Text $text
+                "$case was read"
+            }
+            catch {
+                if ($_.Exception.Message -cne $wanted -or $_.Exception.Message.Contains('secret-')) { "$case was refused as: $($_.Exception.Message)" }
+            }
+        }
+    }
+
     'a repository''s dev-workflows.json is read from dev where it has that branch, else from its default branch, and a branch without one reads as nothing' = {
         $encode = { param([string] $Text) [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Text)) }
         $global:ProjectFiles = [pscustomobject]@{

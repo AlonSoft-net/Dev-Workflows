@@ -30,6 +30,7 @@
         'Invoke-GitCommand', 'New-CheckResult', 'Write-CheckResult', 'Start-VisibleRun', 'Enter-RunSlot',
         'Exit-RunSlot', 'Get-RunSlot', 'Invoke-HeavyRun', 'Start-IntegrationBranch', 'Complete-IntegrationBranch',
         'Test-Machine', 'Test-CIWatcher', 'ConvertTo-PublishingDestination', 'Get-DefaultPublishing',
+        'ConvertFrom-RegistryCredentialInput', 'Resolve-RegistryCredential', 'Get-NpmCredentialLine',
         'ConvertFrom-ProjectFile', 'Read-ProjectFile', 'Read-ReachPart', 'Test-BranchPattern', 'Find-ReachBase',
         'Find-EarlierCheck', 'Test-InfrastructureFailure', 'Get-ChangedFile', 'Get-ReachedPart',
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',
