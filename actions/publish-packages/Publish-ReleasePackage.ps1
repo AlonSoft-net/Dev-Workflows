@@ -102,17 +102,29 @@ if ($alphas.Count -gt 0) {
     throw "An alpha is never published as a package, so $($alphas -join ', ') stays unpublished."
 }
 
-# The publishing configuration: the checkout's dev-workflows.json, or the one at the commit the fill verified.
-$answer = @(& git -C $Workspace rev-parse --show-cdup 2>&1)
+# Runs git in the workspace: Succeeded, whether it exited with success, Answer, the lines it wrote to stdout, and Said,
+# everything it wrote, for a failure's message. What it writes to stderr, such as a warning or a trace, isn't its
+# answer.
+function Invoke-WorkspaceGit {
+    param([string[]] $Arguments)
 
-if ($LASTEXITCODE -ne 0) {
-    throw "publish-packages reads the publishing configuration from the repository's checkout, and git finds none at ${Workspace}: $($answer -join "`n")"
+    $written = @(& git -C $Workspace @Arguments 2>&1)
+
+    [pscustomobject]@{
+        Succeeded = $LASTEXITCODE -eq 0
+        Answer    = @($written | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+        Said      = @($written | ForEach-Object { "$_" }) -join "`n"
+    }
 }
 
-# What git writes to stderr, such as a warning, isn't its answer.
-$top = @($answer | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
+# The publishing configuration: the checkout's dev-workflows.json, or the one at the commit the fill verified.
+$top = Invoke-WorkspaceGit -Arguments 'rev-parse', '--show-cdup'
 
-if ("$($top -join '')".Trim()) {
+if (-not $top.Succeeded) {
+    throw "publish-packages reads the publishing configuration from the repository's checkout, and git finds none at ${Workspace}: $($top.Said)"
+}
+
+if ("$($top.Answer -join '')".Trim()) {
     throw "publish-packages reads the publishing configuration from the top of the repository's checkout, and $Workspace is a folder inside one."
 }
 
@@ -123,20 +135,20 @@ if ($ConfigurationCommit) {
         throw "The configuration commit $ConfigurationCommit isn't a full commit SHA."
     }
 
-    $listed = @(& git -C $Workspace ls-tree --name-only $ConfigurationCommit -- dev-workflows.json 2>&1)
+    $listed = Invoke-WorkspaceGit -Arguments 'ls-tree', '--name-only', $ConfigurationCommit, '--', 'dev-workflows.json'
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Reading the configuration commit $ConfigurationCommit in $Workspace failed: $($listed -join "`n")"
+    if (-not $listed.Succeeded) {
+        throw "Reading the configuration commit $ConfigurationCommit in $Workspace failed: $($listed.Said)"
     }
 
-    if ($listed.Count -gt 0) {
-        $shown = @(& git -C $Workspace show "${ConfigurationCommit}:dev-workflows.json" 2>&1)
+    if ($listed.Answer.Count -gt 0) {
+        $shown = Invoke-WorkspaceGit -Arguments 'show', "${ConfigurationCommit}:dev-workflows.json"
 
-        if ($LASTEXITCODE -ne 0) {
-            throw "Reading dev-workflows.json at $ConfigurationCommit failed: $($shown -join "`n")"
+        if (-not $shown.Succeeded) {
+            throw "Reading dev-workflows.json at $ConfigurationCommit failed: $($shown.Said)"
         }
 
-        $text = $shown -join "`n"
+        $text = $shown.Answer -join "`n"
     }
 }
 elseif (Test-Path -LiteralPath (Join-Path $Workspace 'dev-workflows.json') -PathType Leaf) {

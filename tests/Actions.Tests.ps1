@@ -1385,18 +1385,26 @@ function global:gh {
 
             if (@(Get-ChildItem -LiteralPath $runner -Force).Count -gt 0) { "the runs left $(@(Get-ChildItem -LiteralPath $runner -Force).Name -join ', ') in the runner's folder" }
 
-            # What git writes to stderr beside its answer, as its trace, isn't read as the answer.
+            # What git writes to stderr beside its answer, as its trace, isn't read as the answer, in the checkout or at
+            # a configuration commit, with dev-workflows.json or without it.
             $savedTrace = $env:GIT_TRACE
             $env:GIT_TRACE = '1'
 
             try {
-                $traced = & $publish @{ NuGetSource = $server; Workspace = $plain }
+                $traced = [ordered]@{
+                    'a checkout git traces'                     = @((& $publish @{ NuGetSource = $server; Workspace = $plain }), (& $notListed $server 'https://api.nuget.org/v3/index.json'))
+                    'a configuration commit git traces'         = @(((& $publish @{ NuGetSource = $server; RegistryCredentials = "$server key-a"; ConfigurationCommit = $verified; NuGetSymbols = $false; Workspace = $clone }) -replace '; called .*$', ''), "Pushed Sample.Core 1.2.0 to $server | Pushed Sample.Data 1.2.0 to $server")
+                    'a commit without the configuration traced' = @((& $publish @{ NuGetSource = $server; ConfigurationCommit = $repository.First; Workspace = $clone }), (& $notListed $server 'https://api.nuget.org/v3/index.json'))
+                }
             }
             finally {
                 $env:GIT_TRACE = $savedTrace
             }
 
-            if ($traced -cne (& $notListed $server 'https://api.nuget.org/v3/index.json')) { "a checkout git traces gave: $traced" }
+            foreach ($case in $traced.Keys) {
+                $actual, $wanted = $traced[$case]
+                if ($actual -cne $wanted) { "$case gave: $actual" }
+            }
 
             # A folder that can't be removed, as one whose .npmrc is open on Windows, fails the run, and where npm
             # already failed, goes beside npm's failure as a warning.
