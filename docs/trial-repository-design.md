@@ -38,9 +38,10 @@ organization's included minutes.
 - **Two runners,** so a job waits for another only where the workflow's concurrency group holds it. One runner alone
   would run the publications one at a time with the group missing.
 - **A WSL distribution of their own is the boundary,** used for nothing else, with Docker for the hosted registries.
-  Docker makes a runner's user root inside it, so the distribution keeps the machine out of reach:
+  The distribution keeps the machine out of reach:
   - it mounts none of the machine's drives, and can't start the machine's programs;
-  - each runner runs under an unprivileged user of its own.
+  - each runner runs under an unprivileged user of its own, with no access to Docker, since the scenario runner
+    starts the registries.
 - **Each runner serves the trial alone:**
   - it's registered to the trial repository, under a label only the trial's workflows name;
   - it's ephemeral: it takes one job, and is registered afresh, from a clean folder, for the next.
@@ -90,13 +91,14 @@ commit is an ordinary commit through `candidate`, so the rulesets apply as they 
 ## The hosted registries
 
 The trial's second destination is two registries it hosts itself, at no cost: BaGetter for NuGet and Verdaccio for
-npm, each a widely used server for its ecosystem. One script starts them and one saves them, and the trial's runs and
-its local scripts use both the same way.
+npm, each a widely used server for its ecosystem. One script starts them and one saves them. They run for a series,
+beside the runners, so the release workflow stays exactly Dev-Workflows' template, with no step of the trial's own.
 
 ### Where they run
 
-- **In a run:** as containers on the Linux runner of each job that reads or writes the second destination.
-- **Locally:** as the same containers in Docker on the machine the trial's [local scripts](#local-runs) run on.
+- **In a series:** as containers in the runners' distribution. The scenario runner starts them when the series
+  starts, and stops them when it ends.
+- **Locally:** as the same containers, started by the same script, while no series runs.
 - **At the loopback address:** BaGetter at `https://localhost:5555/` and Verdaccio at `https://localhost:4873/`.
   `localhost` needs no name mapped, on a runner or on the machine.
 
@@ -113,10 +115,10 @@ The save script writes the storage back as an ordinary commit, and pushes it.
 - **The save script holds the storage to a list of those paths,** and refuses anything else in it, naming the file.
   Verdaccio's `.verdaccio-db.json`, which holds the secret that signs its tokens, its password file, and every private
   key stay out of Git that way.
-- **A job that writes saves the storage in a step that runs whatever the job's outcome,** failure and cancellation
-  included, so a publication that stops partway keeps what it published.
-- **One job writes the storage at a time:** the jobs that touch it share the serialized concurrency group, and a local
-  session runs only while no trial run does.
+- **The scenario runner saves the storage after each scenario,** whatever its jobs' outcome, failure and cancellation
+  included, since the registries outlive the jobs. A publication that stops partway keeps what it published.
+- **One writer at a time:** the scenario runner saves only once the scenario's runs have ended, and a local session
+  runs only while no series does.
 
 ### What they answer
 
@@ -126,15 +128,16 @@ The save script writes the storage back as an ordinary commit, and pushes it.
 - **From reviewed images.** Each image is pinned to a reviewed version and its digest, in the start script. An update
   is a commit of its own, reviewed like any change.
 
-### Authentication, made in every run
+### Authentication, made for each series
 
 - **Each start makes everything they authenticate with:** a certificate authority and a certificate for `localhost`,
   a BaGetter API key, and a Verdaccio user and its token. Verdaccio makes a new signing secret, since none is saved.
-- **None of it is saved or stored as a secret.** The tokens go to `publish-packages` through `registry-credentials`,
-  and end with the job or the local session.
-- **The authority is trusted only by that job's or that session's processes:** .NET through `SSL_CERT_FILE`, a bundle
-  of the system's authorities and the trial's, and npm through `NODE_EXTRA_CA_CERTS`. The configuration's `https` rule
-  holds unchanged.
+- **None of it is saved.** The tokens are the `publish` environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS` for
+  the series, which the template passes to `publish-packages`, and stop working at the next start, which makes new
+  ones.
+- **The authority is trusted only by the runners' processes and the local session's,** set before each process
+  starts: .NET through `SSL_CERT_FILE`, a bundle of the system's authorities and the trial's, and npm through
+  `NODE_EXTRA_CA_CERTS`. The configuration's `https` rule holds unchanged.
 - **BaGetter's publish resource is `/api/v2/package`,** beside its service index at `/v3/index.json`, so every push to
   it proves the rule that a NuGet key goes to the publish resource its own service index names.
 
@@ -146,8 +149,8 @@ runs do:
 - **They run on Linux, as the runners do: in WSL on a Windows machine.** .NET on Windows trusts only the system's store
   of authorities, which a single process can't extend.
 - **They start the same containers from the `registry-storage` branch's tip,** with the same start script,
-  configuration and certificate setup. Then they run the release command or a scenario against them, save what
-  changed, and stop the containers, in the command that started them.
+  configuration and certificate setup, while no series runs. Then they run the release command against them, save
+  what changed, and stop the containers, in the command that started them.
 - **They sign the trial's tags and commits** with the machine's own signing setup, as any release does.
 
 ## Spending
@@ -211,8 +214,9 @@ real registries show. A scenario runs on a series of its own where it needs one.
 ## Permissions
 
 - The publishing job gets `contents: write`, `packages: write` and `actions: read`, in the `publish` environment.
-  - It uses `GITHUB_TOKEN` and the hosted registries' tokens it makes.
-  - The repository stores no secret for any registry, public or not.
+  - It uses `GITHUB_TOKEN`, and the hosted registries' tokens, which the `publish` environment's secret holds for
+    the series.
+  - The repository stores no secret for a public registry.
 - The rulesets are the ones the rulesets command applies to every project, `release/*` branches included.
 - No App installation beyond the organization's existing one.
 

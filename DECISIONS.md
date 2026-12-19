@@ -6,6 +6,22 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The trial's registries run for a series, beside its runners
+
+*December 19, 2026, by the maintainer, on the session's proposal*
+
+- **Decided:** the scenario runner starts BaGetter and Verdaccio in the runners' WSL distribution when a series starts,
+  saves their storage to `registry-storage` after each scenario, whatever its jobs' outcome, and stops them when the
+  series ends. Each series' credentials are the `publish` environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`
+  while it runs, and the runners start trusting the trial's authority through `SSL_CERT_FILE` and
+  `NODE_EXTRA_CA_CERTS`, as [The hosted registries](docs/trial-repository-design.md#the-hosted-registries) sets out.
+  The session creates the trial repository's $0 budgets for Actions and Packages.
+- **Why:** the release workflow is exactly the template, which holds no step of the trial's own and passes a registry's
+  credential only from the environment's secret. Registries that outlive the jobs are saved whatever a job's outcome,
+  cancellation included, which a step inside the job can't promise.
+- **Turned down:** a part of the template for the trial's start and save steps, which every project's workflow would
+  carry; the runners' job hooks, which GitHub doesn't document as running when a job is cancelled.
+
 ## The fill publishes only by a configuration that gives `publishing`
 
 *December 19, 2026, by the session*
@@ -268,6 +284,9 @@ the symbols rule by the session*
 ## The trial's interruption is a refusal it sets up, and its registries answer at localhost
 
 *December 19, 2026, by the session*
+
+*Its point on the step that saves the storage superseded on December 19, 2026, by [The trial's registries run for a
+series, beside its runners](#the-trials-registries-run-for-a-series-beside-its-runners).*
 
 - **Decided:** as [the trial repository design](docs/trial-repository-design.md) sets out:
   - the interrupted fill's scenario stops the fill by BaGetter refusing its second package, set up for that run alone,
