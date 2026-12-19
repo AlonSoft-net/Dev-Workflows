@@ -181,22 +181,19 @@ $cases = [ordered]@{
         if ($unknown.Code -eq 0 -or -not $unknown.Text.Contains("-Since names no-such-commit, which isn't a commit.")) { "a commit that isn't one ended $($unknown.Code): $($unknown.Text)" }
         if ($inside.Code -eq 0 -or -not $inside.Text.Contains("isn't the top of a git working tree")) { "a gate below the top of its repository ended $($inside.Code): $($inside.Text)" }
     }
-    'the gate runs the parts'' cases side by side, a bounded number at once, its shares in turn, and writes each part''s output whole, its problems and its time in the parts'' order' = {
+    'the gate runs the parts'' cases side by side, its shares in turn, and writes each part''s output whole, its problems and its time in the parts'' order' = {
         $path = New-BuildRepository -Name 'side-by-side'
         $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
-        $bound = [int]([regex]::Match($build, '(?m)^\$partsAtOnce = (\d+)$').Groups[1].Value)
         # Modules is divided in two: the cases named held, and the rest.
         $divided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', "`$partShares = @{`n    Modules = @(, @('held *'))`n}")
-        # Each stand-in notes the stand-ins running as it starts. Modules' share of the cases named held holds until
-        # Commands, which starts after it, has ended, so the two run side by side and Commands ends first.
+        # Modules' share of the cases named held holds until Commands, which starts after it, has ended, so the two run
+        # side by side and Commands ends first.
         $standIn = @'
 param([string] $Part, [string[]] $Case, [string[]] $Except, [string] $Problem = '', [string] $Hold = '')
 $name = "$Part$(if ($Case) { " share $($Case -join ', ')" } elseif ($Except) { " without $($Except -join ', ')" })"
 $key = $name -replace '\W', '-'
 $signals = Join-Path $PSScriptRoot '..' '.sandbox' 'signals'
-$null = New-Item -ItemType Directory -Force -Path (Join-Path $signals 'running'), (Join-Path $signals 'seen')
-[System.IO.File]::WriteAllText((Join-Path $signals 'running' $key), "$PID")
-[System.IO.File]::WriteAllText((Join-Path $signals 'seen' $key), "$(@(Get-ChildItem -LiteralPath (Join-Path $signals 'running')).Count)")
+$null = New-Item -ItemType Directory -Force -Path $signals
 Write-Host "ran $name"
 
 if ($Hold) {
@@ -210,7 +207,6 @@ if ($Hold) {
 }
 
 Write-Host "$name's second line"
-Remove-Item -LiteralPath (Join-Path $signals 'running' $key)
 [System.IO.File]::WriteAllText((Join-Path $signals "ended-$key"), "$PID")
 if ($Problem) { $Problem }
 '@
@@ -227,18 +223,78 @@ if ($Problem) { $Problem }
         $names = @(foreach ($part in $parts) { if ($part -ceq 'Modules') { 'Modules share held *'; 'Modules without held *' } else { $part } })
         $expected = @(foreach ($name in $names) { "ran $name"; "$name's second line" })
         $written = @($lines | Where-Object { $_ -like 'ran *' -or $_ -like "*'s second line" })
-        $seen = @(Get-ChildItem -LiteralPath (Join-Path $path '.sandbox' 'signals' 'seen') -ErrorAction Ignore | ForEach-Object { [int][System.IO.File]::ReadAllText($_.FullName) })
         $timeLine = @($lines | Where-Object { $_ -like "Each part's time: *" })
         $timed = @(if ($timeLine) { [regex]::Matches($timeLine[0], '(\w+) \d+\.\d s') | ForEach-Object { $_.Groups[1].Value } })
 
         if ($divided -ceq $build) { 'the gate names no share of a part''s cases, so the case divides none' }
-        if ($bound -lt 2) { "the gate's bound reads $bound, so its parts can't run side by side" }
         if ($run.Code -ne 1 -or -not $run.Text.Contains("The gate failed: 2 problems.")) { "the run whose two parts found a problem ended $($run.Code): $($run.Text)" }
         if (($written -join '|') -cne ($expected -join '|')) { "the parts' output read, in turn: $($written -join ' | ')" }
         if (-not $run.Text.Contains("`n  a problem of Modules`n  a problem of Commands`nThe gate failed")) { "the problems were listed as: $($run.Text)" }
         if ($run.Text.Contains('held a minute')) { "Modules and Commands didn't run side by side: $($run.Text)" }
-        if ($seen.Count -ne $names.Count -or ($seen | Measure-Object -Maximum).Maximum -gt $bound) { "the stand-ins saw $($seen -join ', ') running as they started, where the bound is $bound" }
         if (($timed -join ',') -cne ((@('Documents') + $parts) -join ',') -or $timeLine[0] -notmatch "; the gate's, \d+\.\d s\.$") { "each part's time read: $timeLine" }
+    }
+
+    'the gate runs as many shares of the parts'' cases at once as its bound, and no more' = {
+        $path = New-BuildRepository -Name 'bounded'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        $bound = [int]([regex]::Match($build, '(?m)^\$partsAtOnce = (\d+)$').Groups[1].Value)
+        $calls = Join-Path $path '.sandbox' 'starts.txt'
+        $release = Join-Path $path '.sandbox' 'release'
+        # Modules is divided into as many shares as the bound and one more, so the parts' shares outnumber the bound.
+        $patterns = @(1..[Math]::Max($bound, 1) | ForEach-Object { "    , @('held $_ *')" }) -join "`n"
+        $divided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', "`$partShares = @{`n    Modules = @(`n$patterns`n    )`n}")
+        # The gate notes each time it has started the shares it would, so the case reads how many run only once the
+        # gate has had its chance to start another.
+        $hooked = [regex]::Replace($divided, '(?ms)^(function Start-WaitingShare \{\r?\n.*?)^\}', "`$1    [System.IO.File]::AppendAllText('$($calls -replace "'", "''")', '.')`n}")
+        # Each stand-in holds until the case releases it, so no share ends while the case counts them.
+        $standIn = @'
+param([string] $Part, [string[]] $Case, [string[]] $Except)
+$release = Join-Path $PSScriptRoot '..' '.sandbox' 'release'
+$deadline = [datetime]::UtcNow.AddMinutes(2)
+while (-not (Test-Path -LiteralPath $release) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+Write-Host "ran $Part$(if ($Case) { " share $($Case -join ', ')" })"
+if (-not (Test-Path -LiteralPath $release)) { "$Part held two minutes, and the case didn't release it" }
+'@
+        $files = @{ 'build.ps1' = $hooked; 'tests/standin.ps1' = $standIn }
+
+        foreach ($part in $parts) {
+            $files["tests/$part.Tests.ps1"] = "param([string[]] `$Case, [string[]] `$Except)`n& (Join-Path `$PSScriptRoot 'standin.ps1') -Part $part -Case `$Case -Except `$Except`n"
+        }
+
+        $null = New-BuildCommit -Path $path -File $files
+        $info = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+        foreach ($argument in '-NoProfile', '-NonInteractive', '-Command', "& '$(Join-Path $path 'build.ps1')'; exit `$LASTEXITCODE") { $info.ArgumentList.Add($argument) }
+        $info.UseShellExecute = $false
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        $gate = [System.Diagnostics.Process]::Start($info)
+
+        try {
+            $output = $gate.StandardOutput.ReadToEndAsync()
+            $errors = $gate.StandardError.ReadToEndAsync()
+            # The gate starts its shares as it begins, and tries again once it waits on them, while every share it started
+            # holds, so by its second try it has started every share it would. The deadline only ends a run that stalled.
+            $deadline = [datetime]::UtcNow.AddMinutes(2)
+            while (-not $gate.HasExited -and -not ((Test-Path -LiteralPath $calls) -and [System.IO.File]::ReadAllText($calls).Length -ge 2) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+            $called = (Test-Path -LiteralPath $calls) -and [System.IO.File]::ReadAllText($calls).Length -ge 2
+            $started = @(Get-Process -Name pwsh -ErrorAction Ignore | Where-Object { $_.Parent -and $_.Parent.Id -eq $gate.Id }).Count
+            [System.IO.File]::WriteAllText($release, '')
+            $ended = $gate.WaitForExit(120000)
+        }
+        finally {
+            if (-not $gate.HasExited) { $gate.Kill($true) }
+        }
+
+        $text = if ($ended) { ($output.Result + $errors.Result).TrimEnd() } else { '' }
+        $ran = @($text -split '\r?\n' | Where-Object { $_ -like 'ran *' })
+
+        if ($divided -ceq $build) { 'the gate names no share of a part''s cases, so the case divides none' }
+        if ($hooked -ceq $divided) { 'the gate has no Start-WaitingShare, so the case can''t tell when it has started its shares' }
+        if ($bound -lt 2) { "the gate's bound reads $bound, so its parts can't run side by side" }
+        if (-not $called) { "the gate didn't wait on its shares in two minutes: $text" }
+        elseif ($started -ne $bound) { "the gate ran $started of its shares at once, where its bound is $bound" }
+        if (-not $ended) { 'the gate didn''t end in two minutes once its shares were released' }
+        elseif ($gate.ExitCode -ne 0 -or $ran.Count -ne $bound + 1 + $parts.Count - 1) { "the gate ran $($ran.Count) shares and ended $($gate.ExitCode): $text" }
     }
 
     'a part whose cases stop, or whose PowerShell ends without its result, fails the gate, naming the part, and the other parts still run' = {
