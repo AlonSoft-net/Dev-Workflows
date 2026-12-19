@@ -3,29 +3,57 @@
 
 <#
 .SYNOPSIS
-Publishes a release's saved packages to a feed, in dependency order, past what the feed already holds.
+Publishes a release's saved packages to a destination of each ecosystem, in dependency order, past what each already
+holds.
 
 .DESCRIPTION
 Reads the packages release-packages saved, checked against their digests, and publishes each after the packages of
-the release it depends on. A NuGet package is pushed to the NuGet feed named, with its symbols where the feed takes
-them, and a push the feed already holds is skipped; an npm package is published to the npm registry under the
-dist-tag of its stage, latest for a stable release and beta, preview or rc for a pre-release, unless the registry
-holds it. An alpha's package is never published, so one stops the run before any feed is called.
+the release it depends on, to the destinations named. Each has to be one the project's publishing configuration lists:
+the dev-workflows.json of the checkout, or with -ConfigurationCommit, of that commit, read without checking it out.
+An alpha's package is never published, so one stops the run before any destination is called.
+
+- NuGet: nuget.org takes each package through dotnet nuget push, with -NuGetApiKey, the key its trusted publishing
+  gives, and a push it holds is skipped. GitHub Packages and any other NuGet server take each package, with its
+  credential, at the publish resource their own service index names, and a version they hold is skipped. A push that's
+  redirected is refused rather than followed, so the credential reaches only that resource.
+- npm: each package is published under the dist-tag of its stage, latest for a stable release and beta, preview or rc
+  for a pre-release, unless the destination holds it. The npm registry takes it through its trusted publishing, with
+  public access, and any other registry through a temporary .npmrc that holds its credential alone.
 
 .PARAMETER Directory
 The directory release-packages saved the packages in.
 
 .PARAMETER NuGetSource
-The NuGet feed's address; empty publishes no NuGet package.
+The NuGet destination's service index; empty publishes no NuGet package.
 
 .PARAMETER NuGetApiKey
-The NuGet feed's key.
+nuget.org's key, as its trusted publishing gives it.
 
 .PARAMETER NuGetSymbols
-Whether the NuGet feed takes symbols packages beside the packages, as nuget.org does.
+Whether the NuGet destination takes symbols packages beside the packages, as nuget.org does.
+
+.PARAMETER NpmRegistry
+The npm destination's registry; empty publishes no npm package.
 
 .PARAMETER Npm
-Whether the npm packages are published to the npm registry.
+The input npm-registry replaced, refused whenever it's given.
+
+.PARAMETER RegistryCredentials
+The credentials of destinations other than nuget.org, the npm registry and GitHub Packages, one line each: a
+destination's address, a space, and its secret.
+
+.PARAMETER GitHubToken
+The GitHub token, GitHub Packages' credential.
+
+.PARAMETER ConfigurationCommit
+The full SHA of the commit whose dev-workflows.json gives the publishing configuration, as the fill verified it;
+empty reads the checkout's.
+
+.PARAMETER Workspace
+The checkout, the workflow's workspace unless given.
+
+.PARAMETER Repository
+The repository, as owner/name, GITHUB_REPOSITORY unless given.
 
 .EXAMPLE
 ./Publish-ReleasePackage.ps1 -Directory release-packages -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey $key
@@ -37,12 +65,22 @@ param(
     [string] $NuGetSource = '',
     [string] $NuGetApiKey = '',
     [bool] $NuGetSymbols = $true,
-    [bool] $Npm = $false
+    [string] $NpmRegistry = '',
+    [string] $Npm = '',
+    [string] $RegistryCredentials = '',
+    [string] $GitHubToken = '',
+    [string] $ConfigurationCommit = '',
+    [string] $Workspace = $(if ($env:GITHUB_WORKSPACE) { $env:GITHUB_WORKSPACE } else { (Get-Location).Path }),
+    [string] $Repository = $env:GITHUB_REPOSITORY
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
+
+if ($Npm) {
+    throw "publish-packages takes npm-registry in place of npm: npm-registry: https://registry.npmjs.org/ publishes to the npm registry."
+}
 
 $problems = @(Test-DigestFile -Directory $Directory)
 
@@ -57,55 +95,242 @@ if ($alphas.Count -gt 0) {
     throw "An alpha is never published as a package, so $($alphas -join ', ') stays unpublished."
 }
 
+# The publishing configuration: the checkout's dev-workflows.json, or the one at the commit the fill verified.
+$text = $null
+
+if ($ConfigurationCommit) {
+    if ($ConfigurationCommit -cnotmatch '^[0-9a-f]{40}$') {
+        throw "The configuration commit $ConfigurationCommit isn't a full commit SHA."
+    }
+
+    $listed = @(& git -C $Workspace ls-tree --name-only $ConfigurationCommit -- dev-workflows.json 2>&1)
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Reading the configuration commit $ConfigurationCommit in $Workspace failed: $($listed -join "`n")"
+    }
+
+    if ($listed.Count -gt 0) {
+        $shown = @(& git -C $Workspace show "${ConfigurationCommit}:dev-workflows.json" 2>&1)
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "Reading dev-workflows.json at $ConfigurationCommit failed: $($shown -join "`n")"
+        }
+
+        $text = $shown -join "`n"
+    }
+}
+elseif (Test-Path -LiteralPath (Join-Path $Workspace 'dev-workflows.json') -PathType Leaf) {
+    $text = [System.IO.File]::ReadAllText((Join-Path $Workspace 'dev-workflows.json'))
+}
+
+$publishing = if ($null -eq $text) {
+    Get-DefaultPublishing
+}
+else {
+    if ($Repository -notmatch '^[\w.-]+/[\w.-]+$') {
+        throw "publish-packages reads the repository it publishes from as owner/name, as GITHUB_REPOSITORY gives it, where it was given $Repository."
+    }
+
+    (ConvertFrom-ProjectFile -Text $text -Repository $Repository).Publishing
+}
+
+$credentials = ConvertFrom-RegistryCredentialInput -Text $RegistryCredentials -Destination (@($publishing.NuGet) + @($publishing.Npm))
+
+# The destination an input names, which the configuration has to list for its ecosystem.
+function Resolve-NamedDestination {
+    param([string] $Ecosystem, [string] $Address, [string] $InputName, [object[]] $Listed)
+
+    try {
+        $named = ConvertTo-PublishingDestination -Ecosystem $Ecosystem -Address $Address
+    }
+    catch {
+        throw "publish-packages' $InputName names a destination it can't publish to: $($_.Exception.Message)"
+    }
+
+    $destination = @($Listed | Where-Object { $_.Address -ceq $named.Address }) | Select-Object -First 1
+
+    if (-not $destination) {
+        $known = if (@($Listed).Count -gt 0) { "it lists $(@($Listed | ForEach-Object Address) -join ', ')" } else { 'it lists none' }
+        throw "publish-packages' $InputName names $($named.Address), which the publishing configuration doesn't list for $Ecosystem`: $known."
+    }
+
+    $destination
+}
+
+# Refuses a destination whose credential the inputs don't give: the GitHub token for GitHub Packages, and its line of
+# registry-credentials for any other NuGet server or npm registry.
+function Assert-DestinationCredential {
+    param([object] $Destination)
+
+    $missing = switch -CaseSensitive ($Destination.Kind) {
+        'GitHubPackages' { if (-not $GitHubToken) { 'the github-token input' } }
+        'NuGetServer' { if (-not $credentials.ContainsKey($Destination.Address)) { 'its line of registry-credentials' } }
+        'NpmServer' { if (-not $credentials.ContainsKey($Destination.Address)) { 'its line of registry-credentials' } }
+    }
+
+    if ($missing) {
+        throw "Publishing to $($Destination.Address) takes its credential, from $missing."
+    }
+}
+
+# Pushes a file to a NuGet destination's publish resource, with its credential, and never follows a redirect: whether
+# the destination took it, or held its version already.
+function Send-NuGetPackage {
+    param([string] $Uri, [object] $Header, [string] $Path, [string] $Label, [string] $Address)
+
+    try {
+        $null = Invoke-WebRequest -Method Put -Uri $Uri -Headers @{ $Header.Name = $Header.Value } -Form @{ package = Get-Item -LiteralPath $Path } -MaximumRedirection 0 -TimeoutSec 300 -ErrorAction Stop
+        'pushed'
+    }
+    catch [Microsoft.PowerShell.Commands.HttpResponseException] {
+        $status = [int] $_.Exception.Response.StatusCode
+
+        if ($status -ge 300 -and $status -lt 400) {
+            # The address is named without its query, which can hold the destination's own secrets.
+            $location = $_.Exception.Response.Headers.Location
+            $target = if ($location) { [uri]::new([uri] $Uri, $location).GetComponents([System.UriComponents]::SchemeAndServer -bor [System.UriComponents]::Path, [System.UriFormat]::UriEscaped) } else { 'no address' }
+            throw "Pushing $Label to $Address was redirected to $target, where its credential isn't sent."
+        }
+
+        if ($status -eq 409) {
+            return 'held'
+        }
+
+        throw "Pushing $Label to $Address failed: $($_.Exception.Message)"
+    }
+}
+
+# Each destination an input names is refused where the configuration doesn't list it, whatever the release holds.
+$nugetDestination = if ($NuGetSource) { Resolve-NamedDestination -Ecosystem NuGet -Address $NuGetSource -InputName nuget-source -Listed $publishing.NuGet }
+$npmDestination = if ($NpmRegistry) { Resolve-NamedDestination -Ecosystem npm -Address $NpmRegistry -InputName npm-registry -Listed $publishing.Npm }
 $nugetPackages = @($packages | Where-Object { $_.Ecosystem -ceq 'NuGet' })
 $npmPackages = @($packages | Where-Object { $_.Ecosystem -ceq 'npm' })
 
-if ($nugetPackages.Count -gt 0 -and $NuGetSource) {
-    if (-not $NuGetApiKey) {
-        throw "Publishing to $NuGetSource takes its key."
+if ($nugetPackages.Count -gt 0 -and $nugetDestination) {
+    $destination = $nugetDestination
+    $address = $destination.Address
+
+    if ($destination.Kind -ceq 'NuGetOrg') {
+        if (-not $NuGetApiKey) {
+            throw "Publishing to $address takes its key, from the nuget-api-key input."
+        }
+
+        foreach ($package in $nugetPackages) {
+            if ($PSCmdlet.ShouldProcess($address, "Push $($package.Id) $($package.Version)")) {
+                $arguments = @('nuget', 'push', $package.Path, '--source', $address, '--api-key', $NuGetApiKey, '--skip-duplicate')
+
+                if (-not $NuGetSymbols) {
+                    $arguments += '--no-symbols'
+                }
+
+                $output = dotnet @arguments 2>&1
+
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Pushing $($package.Id) $($package.Version) to $address failed: $($output -join "`n")"
+                }
+
+                if (Test-DuplicatePush -Output @($output | ForEach-Object { "$_" })) {
+                    Write-Host "$address already holds $($package.Id) $($package.Version)"
+                }
+                else {
+                    Write-Host "Pushed $($package.Id) $($package.Version) to $address"
+                }
+            }
+        }
     }
+    else {
+        Assert-DestinationCredential -Destination $destination
+        $resource = Get-NuGetPublishResource -Destination $destination -Credential $credentials -GitHubToken $GitHubToken
+        $header = Resolve-RegistryCredential -Destination $destination -Uri $resource -Push -PublishResource $resource -Credential $credentials -GitHubToken $GitHubToken
+        $symbols = $null
 
-    foreach ($package in $nugetPackages) {
-        if ($PSCmdlet.ShouldProcess($NuGetSource, "Push $($package.Id) $($package.Version)")) {
-            $arguments = @('nuget', 'push', $package.Path, '--source', $NuGetSource, '--api-key', $NuGetApiKey, '--skip-duplicate')
+        if (-not $header) {
+            throw "$address's credential doesn't reach the publish resource its service index names, $resource."
+        }
 
-            if (-not $NuGetSymbols) {
-                $arguments += '--no-symbols'
+        foreach ($package in $nugetPackages) {
+            $label = "$($package.Id) $($package.Version)"
+
+            if (Test-FeedVersion -Ecosystem NuGet -Id $package.Id -Version $package.Version -Destination $destination -Credential $credentials -GitHubToken $GitHubToken) {
+                Write-Host "$address already holds $label"
+                continue
             }
 
-            $output = dotnet @arguments 2>&1
+            if ($PSCmdlet.ShouldProcess($address, "Push $label")) {
+                $pushed = Send-NuGetPackage -Uri $resource -Header $header -Path $package.Path -Label $label -Address $address
+                $symbolsPath = [System.IO.Path]::ChangeExtension($package.Path, '.snupkg')
 
-            if ($LASTEXITCODE -ne 0) {
-                throw "Pushing $($package.Id) $($package.Version) to $NuGetSource failed: $($output -join "`n")"
-            }
+                if ($pushed -ceq 'pushed' -and $NuGetSymbols -and (Test-Path -LiteralPath $symbolsPath -PathType Leaf)) {
+                    if (-not $symbols) {
+                        $symbolsResource = Get-NuGetPublishResource -Destination $destination -Symbols -Credential $credentials -GitHubToken $GitHubToken
+                        $symbols = [pscustomobject]@{
+                            Uri    = $symbolsResource
+                            Header = Resolve-RegistryCredential -Destination $destination -Uri $symbolsResource -Push -PublishResource $symbolsResource -Credential $credentials -GitHubToken $GitHubToken
+                        }
+                    }
 
-            if (Test-DuplicatePush -Output @($output | ForEach-Object { "$_" })) {
-                Write-Host "$NuGetSource already holds $($package.Id) $($package.Version)"
-            }
-            else {
-                Write-Host "Pushed $($package.Id) $($package.Version) to $NuGetSource"
+                    $null = Send-NuGetPackage -Uri $symbols.Uri -Header $symbols.Header -Path $symbolsPath -Label "$label's symbols" -Address $address
+                }
+
+                if ($pushed -ceq 'held') {
+                    Write-Host "$address already holds $label"
+                }
+                else {
+                    Write-Host "Pushed $label to $address"
+                }
             }
         }
     }
 }
 
-if ($npmPackages.Count -gt 0 -and $Npm) {
-    foreach ($package in $npmPackages) {
-        if (Test-FeedVersion -Ecosystem npm -Id $package.Id -Version $package.Version) {
-            Write-Host "The npm registry already holds $($package.Id) $($package.Version)"
-            continue
-        }
+if ($npmPackages.Count -gt 0 -and $npmDestination) {
+    $destination = $npmDestination
+    $public = $destination.Kind -ceq 'NpmRegistry'
+    $name = if ($public) { 'the npm registry' } else { $destination.Address }
+    $userConfig = $null
 
-        $tag = if ($package.Version -cmatch '-(beta|preview|rc)\.') { $Matches[1] } else { 'latest' }
+    if (-not $public) {
+        Assert-DestinationCredential -Destination $destination
+        $line = Get-NpmCredentialLine -Destination $destination -Credential $credentials -GitHubToken $GitHubToken
 
-        if ($PSCmdlet.ShouldProcess('the npm registry', "Publish $($package.Id) $($package.Version) under $tag")) {
-            $output = npm publish $package.Path --tag $tag --access public 2>&1
+        $temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $Workspace '.sandbox' }
+        $null = New-Item -ItemType Directory -Force -Path $temporary
+        $userConfig = Join-Path $temporary "publish-packages-$([guid]::NewGuid().ToString('N')).npmrc"
+        [System.IO.File]::WriteAllText($userConfig, "$line`n")
+    }
 
-            if ($LASTEXITCODE -ne 0) {
-                throw "Publishing $($package.Id) $($package.Version) to the npm registry failed: $($output -join "`n")"
+    try {
+        foreach ($package in $npmPackages) {
+            $held = if ($public) {
+                Test-FeedVersion -Ecosystem npm -Id $package.Id -Version $package.Version
+            }
+            else {
+                Test-FeedVersion -Ecosystem npm -Id $package.Id -Version $package.Version -Destination $destination -Credential $credentials -GitHubToken $GitHubToken
             }
 
-            Write-Host "Published $($package.Id) $($package.Version) to the npm registry under $tag"
+            if ($held) {
+                Write-Host "$(if ($public) { 'The npm registry' } else { $name }) already holds $($package.Id) $($package.Version)"
+                continue
+            }
+
+            $tag = if ($package.Version -cmatch '-(beta|preview|rc)\.') { $Matches[1] } else { 'latest' }
+
+            if ($PSCmdlet.ShouldProcess($name, "Publish $($package.Id) $($package.Version) under $tag")) {
+                $arguments = @('publish', $package.Path, '--tag', $tag)
+                $arguments += if ($public) { @('--access', 'public') } else { @('--registry', $destination.Address, '--userconfig', $userConfig) }
+                $output = npm @arguments 2>&1
+
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Publishing $($package.Id) $($package.Version) to $name failed: $($output -join "`n")"
+                }
+
+                Write-Host "Published $($package.Id) $($package.Version) to $name under $tag"
+            }
+        }
+    }
+    finally {
+        if ($userConfig) {
+            Remove-Item -LiteralPath $userConfig -Force -ErrorAction SilentlyContinue
         }
     }
 }

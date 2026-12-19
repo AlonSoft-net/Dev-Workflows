@@ -9,10 +9,18 @@ designs, and what's open. Each step lands on `dev` once its checks pass, and the
 1. **The designs and this plan,** written before the first change that builds them. Done.
 2. **The configuration:** one function reads and validates `publishing`, and every step that reads it refuses an
    invalid one. `publish-packages` takes its destination as `nuget-source` or `npm-registry`, refuses one the
-   configuration doesn't list, and refuses `npm`, naming its replacement.
+   configuration doesn't list, and refuses `npm`, naming its replacement. Done. It reads the configuration from the
+   checkout, or from `configuration-commit` without checking it out. The README and the changelog state `publishing`,
+   these inputs and the migration from `npm` once a release publishes to a configured destination, as request 16's
+   lines waited until `individual` worked through a release.
 3. **Credentials:** the kinds of registry and the one resolver, `publish-packages`' `registry-credentials` and
    `github-token` inputs, a NuGet push key sent only to the publish resource the destination's own service index names,
-   and npm's temporary `.npmrc`, proven against stand-in servers that record the headers each address received.
+   and npm's temporary `.npmrc`, proven against stand-in servers that record the headers each address received. Done.
+   A read follows each redirect itself, resolving the credential for each address it's sent to, and a push is never
+   redirected. The tests' stand-ins take the place of `Invoke-RestMethod` and `Invoke-WebRequest` rather than of a
+   server, recording each address with its headers and refusing a request that would let the cmdlet follow a redirect.
+   A probe against a listener on Windows and Linux showed that, with redirects off, both cmdlets send one request and
+   hand the redirect back. The trial's registries prove it against servers.
 4. **Every package at every destination:** the content check, in `publish-packages`, which skips a matching version
    and refuses a different one, in the release check, for each carried-forward package at every destination, and in
    the publication check, `actions/publication-check`.

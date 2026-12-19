@@ -1098,7 +1098,7 @@ function global:gh {
             if (@(Test-DigestFile -Directory $alpha).Count -gt 0) { "the alpha's saved directory failed its digests: $(@(Test-DigestFile -Directory $alpha) -join '; ')" }
             if ($said -notmatch 'v1\.2\.0-alpha\.2 is an alpha, whose release is its tag alone, so no package is attached or saved') { "the alpha's release didn't say why it saved nothing: $said" }
 
-            $published = try { & $publishScript -Directory $alpha -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>$null; '' } catch { $_.Exception.Message }
+            $published = try { & $publishScript -Directory $alpha -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Workspace $directory 6>$null; '' } catch { $_.Exception.Message }
             if ($published) { "publishing the alpha's saved directory failed: $published" }
             if ($global:StageCalls.Count -gt 0) { "publishing the alpha's saved directory called $($global:StageCalls -join ' | ')" }
 
@@ -1106,7 +1106,7 @@ function global:gh {
             $held = Join-Path $directory 'held'
             $null = New-TestNuGetPackage -Directory $held -Id 'Sample.Core' -Version '1.2.0-alpha.2'
             New-DigestFile -Directory $held -Path (Join-Path $held 'SHA256SUMS')
-            $refused = try { & $publishScript -Directory $held -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key 6>$null; '' } catch { $_.Exception.Message }
+            $refused = try { & $publishScript -Directory $held -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -Workspace $directory 6>$null; '' } catch { $_.Exception.Message }
 
             if ($refused -notmatch 'An alpha is never published as a package, so Sample\.Core 1\.2\.0-alpha\.2 stays unpublished') { "an alpha's package wasn't refused: '$refused'" }
             if ($global:StageCalls.Count -gt 0) { "an alpha's package reached the feeds: $($global:StageCalls -join ' | ')" }
@@ -1115,7 +1115,7 @@ function global:gh {
             $beta = Join-Path $directory 'beta'
             $null = New-TestNpmPackage -Directory $beta -Id '@sample/web' -Version '1.2.0-beta.1'
             New-DigestFile -Directory $beta -Path (Join-Path $beta 'SHA256SUMS')
-            $betaRefusal = try { & $publishScript -Directory $beta -Npm $true 6>$null; '' } catch { $_.Exception.Message }
+            $betaRefusal = try { & $publishScript -Directory $beta -NpmRegistry https://registry.npmjs.org/ -Workspace $directory 6>$null; '' } catch { $_.Exception.Message }
 
             if ($betaRefusal) { "publishing the beta failed: $betaRefusal" }
             elseif (-not ($global:StageCalls -match '^npm publish .* --tag beta ')) { "the beta's npm package was published as $($global:StageCalls -join ' | ')" }
@@ -1169,7 +1169,7 @@ function global:gh {
             [pscustomobject]@{ versions = [pscustomobject]$versions }
         }
 
-        $publish = { try { (& $script -Directory $directory -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>&1 | ForEach-Object { "$_" }) -join "`n" } catch { "Refused: $($_.Exception.Message)" } }
+        $publish = { try { (& $script -Directory $directory -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Workspace $directory 6>&1 | ForEach-Object { "$_" }) -join "`n" } catch { "Refused: $($_.Exception.Message)" } }
 
         try {
             # The first run pushes to NuGet, and npm fails.
@@ -1182,7 +1182,7 @@ function global:gh {
             $global:PublishFeeds.Fails = $false
             $resumed = & $publish
             if ($resumed -match '^Refused') { "the resumed run failed: $resumed" }
-            if ($resumed -notmatch 'https://nuget\.example/v3/index\.json already holds Sample\.Core 1\.2\.0-preview\.3') { "the resumed run didn't report NuGet holding its package: $resumed" }
+            if ($resumed -notmatch 'https://api\.nuget\.org/v3/index\.json already holds Sample\.Core 1\.2\.0-preview\.3') { "the resumed run didn't report NuGet holding its package: $resumed" }
             if ($resumed -notmatch 'Published @sample/web 1\.2\.0-preview\.3 to the npm registry under preview') { "the resumed run didn't publish to npm under preview: $resumed" }
             if (($global:PublishFeeds.NpmPublished -join ', ') -cne "$recorded preview") { "npm received $($global:PublishFeeds.NpmPublished -join ', '), not the file of digest $recorded" }
 
@@ -1202,6 +1202,205 @@ function global:gh {
             Remove-Variable -Scope Global -Name PublishFeeds
         }
     }
+    'a publication goes only to a destination the publishing configuration lists, with the credential its kind of registry takes, and never follows a push''s redirect' = {
+        Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
+        $directory = Join-Path $scratch 'publish-destinations'
+        $packages = Join-Path $directory 'packages'
+        $null = New-TestNuGetPackage -Directory $packages -Id 'Sample.Core' -Version '1.2.0'
+        $null = New-TestNuGetPackage -Directory $packages -Id 'Sample.Data' -Version '1.2.0'
+        [System.IO.File]::WriteAllText((Join-Path $packages 'Sample.Core.1.2.0.snupkg'), 'symbols')
+        $null = New-TestNpmPackage -Directory $packages -Id '@sample/web' -Version '1.2.0-rc.1'
+        New-DigestFile -Directory $packages -Path (Join-Path $packages 'SHA256SUMS')
+        $script = Join-Path $root 'actions' 'publish-packages' 'Publish-ReleasePackage.ps1'
+        $workspace = Join-Path $directory 'workspace'
+        $plain = Join-Path $directory 'plain'
+        $runner = Join-Path $directory 'runner'
+        $null = New-Item -ItemType Directory -Path $workspace, $plain, $runner
+        # A release that publishes no npm package, as an alpha's saves none.
+        $nothing = Join-Path $directory 'nothing'
+        $null = New-Item -ItemType Directory -Path $nothing
+        New-DigestFile -Directory $nothing -Path (Join-Path $nothing 'SHA256SUMS')
+        [System.IO.File]::WriteAllText((Join-Path $workspace 'dev-workflows.json'), '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json", "https://packages.example.org/v3/index.json"], "npm": ["https://npm.pkg.github.com/", "https://packages.example.org/npm/a/"] } }')
+
+        # The registries record each call with the credentials it carried. A read answers from Reads, and not found
+        # where it holds nothing. A push answers from Pushes, by the file it pushes, a status or a status and a location,
+        # and takes the file where Pushes holds nothing for it. npm fails where NpmFails says so, and its call records
+        # the .npmrc it was given and whether it was in the runner's temporary folder.
+        $resource = { param($Id, $Type) [pscustomobject]@{ '@id' = $Id; '@type' = $Type } }
+        $global:PublishDestinations = @{
+            Reads    = @{
+                'https://nuget.pkg.github.com/sample-org/index.json'                      = [pscustomobject]@{ resources = @((& $resource 'https://nuget.pkg.github.com/sample-org/download/' 'PackageBaseAddress/3.0.0'), (& $resource 'https://nuget.pkg.github.com/sample-org/' 'PackagePublish/2.0.0')) }
+                'https://nuget.pkg.github.com/sample-org/download/sample.core/index.json' = [pscustomobject]@{ versions = @('1.2.0') }
+                'https://packages.example.org/v3/index.json'                              = [pscustomobject]@{ resources = @((& $resource 'https://packages.example.org/v3/package/' 'PackageBaseAddress/3.0.0'), (& $resource 'https://packages.example.org/api/v2/package' 'PackagePublish/2.0.0'), (& $resource 'https://packages.example.org/api/v2/symbolpackage' 'SymbolPackagePublish/4.9.0')) }
+            }
+            Pushes   = @{}
+            NpmFails = $false
+            Runner   = $runner
+            Calls    = [System.Collections.Generic.List[string]]::new()
+        }
+
+        function global:Invoke-RestMethod {
+            param([string] $Uri, [hashtable] $Headers, [int] $TimeoutSec, [int] $OperationTimeoutSeconds, [int] $MaximumRedirection = -1)
+            if ($MaximumRedirection -ne 0) { throw "the lookup let Invoke-RestMethod follow the redirects from $Uri" }
+            $sent = @($Headers.Keys | Where-Object { $_ -cne 'Accept' } | ForEach-Object { "$_ $($Headers[$_])" }) -join ', '
+            $global:PublishDestinations.Calls.Add("read $Uri with $(if ($sent) { $sent } else { 'none' })")
+            $answer = $global:PublishDestinations.Reads[$Uri]
+            if ($null -eq $answer) { throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound)) }
+            $answer
+        }
+
+        function global:Invoke-WebRequest {
+            param([string] $Method, [string] $Uri, [hashtable] $Headers, [hashtable] $Form, [int] $MaximumRedirection = -1, [int] $TimeoutSec)
+            if ($MaximumRedirection -ne 0) { throw "the push let Invoke-WebRequest follow a redirect from $Uri" }
+            $name = $Form['package'].Name
+            $global:PublishDestinations.Calls.Add("$($Method.ToUpperInvariant()) $Uri $name with $(@($Headers.Keys | ForEach-Object { "$_ $($Headers[$_])" }) -join ', ')")
+            $answer = $global:PublishDestinations.Pushes[$name]
+
+            if ($answer) {
+                $message = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer.Status)
+                if ($answer.Contains('Location')) { $message.Headers.Location = [uri] $answer.Location }
+                throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $($answer.Status).", $message)
+            }
+
+            [pscustomobject]@{ StatusCode = 201 }
+        }
+
+        function global:npm {
+            $global:LASTEXITCODE = 0
+            $at = [array]::IndexOf($args, '--userconfig')
+            $shown = for ($index = 0; $index -lt $args.Count; $index++) { if ($index -eq 1) { Split-Path -Leaf $args[$index] } elseif ($at -ge 0 -and $index -eq $at + 1) { '<userconfig>' } else { "$($args[$index])" } }
+            $config = if ($at -ge 0) { " with .npmrc $(if ((Split-Path -Parent $args[$at + 1]) -ceq $global:PublishDestinations.Runner) { 'in the runner''s folder' } else { 'elsewhere' }): $([System.IO.File]::ReadAllText($args[$at + 1]).Trim())" } else { '' }
+            $global:PublishDestinations.Calls.Add("npm $($shown -join ' ')$config")
+            if ($global:PublishDestinations.NpmFails) { $global:LASTEXITCODE = 1; return 'npm ERR! code E503' }
+            '+ @sample/web@1.2.0-rc.1'
+        }
+
+        function global:dotnet { $global:LASTEXITCODE = 0; $global:PublishDestinations.Calls.Add("dotnet $($args -join ' ')"); 'Your package was pushed.' }
+
+        # A run's output, or its refusal, and the calls it made, from the packages unless the inputs name a directory.
+        $publish = {
+            param([hashtable] $Inputs, [hashtable] $Pushes = @{}, [switch] $NpmFails)
+            $global:PublishDestinations.Calls.Clear()
+            $global:PublishDestinations.Pushes = $Pushes
+            $global:PublishDestinations.NpmFails = [bool] $NpmFails
+            $arguments = @{ Directory = $packages }
+            foreach ($name in $Inputs.Keys) { $arguments[$name] = $Inputs[$name] }
+            $said = try { @(& $script -Repository sample-org/sample @arguments 6>&1 | ForEach-Object { "$_" }) -join ' | ' } catch { "Refused: $($_.Exception.Message)" }
+            "$said; called $(@($global:PublishDestinations.Calls) -join '; ')"
+        }
+
+        $savedRunner = $env:RUNNER_TEMP
+        $env:RUNNER_TEMP = $runner
+
+        try {
+            # A configuration commit that lists the NuGet server, under a checkout whose file no longer does.
+            $repository = New-TestRepository -Name 'publish-configuration'
+            $clone = $repository.Clone
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), '{ "publishing": { "nuget": ["https://packages.example.org/v3/index.json"] } }')
+            $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'dev-workflows.json'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: publish to the server'
+            $verified = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json"] } }')
+
+            $basic = "Authorization Basic $([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes('dev-workflows:gh-token')))"
+            $github = 'https://nuget.pkg.github.com/sample-org/index.json'
+            $server = 'https://packages.example.org/v3/index.json'
+            $key = 'X-NuGet-ApiKey key-a'
+            $serverReads = { param($Id) "read $server with none; read https://packages.example.org/v3/package/$Id/index.json with none" }
+            $notListed = { param($Address, $Listed) "Refused: publish-packages' nuget-source names $Address, which the publishing configuration doesn't list for NuGet: it lists $Listed.; called " }
+            $npmA = 'https://packages.example.org/npm/a/'
+            $expected = [ordered]@{
+                'GitHub''s NuGet registry'                 = @((& $publish @{ NuGetSource = $github; NuGetSymbols = $false; GitHubToken = 'gh-token'; Workspace = $workspace }), "$github already holds Sample.Core 1.2.0 | Pushed Sample.Data 1.2.0 to $github; called read $github with $basic; read $github with $basic; read https://nuget.pkg.github.com/sample-org/download/sample.core/index.json with $basic; read $github with $basic; read https://nuget.pkg.github.com/sample-org/download/sample.data/index.json with $basic; PUT https://nuget.pkg.github.com/sample-org/ Sample.Data.1.2.0.nupkg with $basic")
+                'a NuGet server, with symbols'             = @((& $publish @{ NuGetSource = $server; RegistryCredentials = "$server key-a"; Workspace = $workspace } -Pushes @{ 'Sample.Data.1.2.0.nupkg' = @{ Status = 409 } }), "Pushed Sample.Core 1.2.0 to $server | $server already holds Sample.Data 1.2.0; called read $server with none; $(& $serverReads 'sample.core'); PUT https://packages.example.org/api/v2/package Sample.Core.1.2.0.nupkg with $key; read $server with none; PUT https://packages.example.org/api/v2/symbolpackage Sample.Core.1.2.0.snupkg with $key; $(& $serverReads 'sample.data'); PUT https://packages.example.org/api/v2/package Sample.Data.1.2.0.nupkg with $key")
+                'a held package, whose symbols stay'       = @((& $publish @{ NuGetSource = $server; RegistryCredentials = "$server key-a"; Workspace = $workspace } -Pushes @{ 'Sample.Core.1.2.0.nupkg' = @{ Status = 409 } }), "$server already holds Sample.Core 1.2.0 | Pushed Sample.Data 1.2.0 to $server; called read $server with none; $(& $serverReads 'sample.core'); PUT https://packages.example.org/api/v2/package Sample.Core.1.2.0.nupkg with $key; $(& $serverReads 'sample.data'); PUT https://packages.example.org/api/v2/package Sample.Data.1.2.0.nupkg with $key")
+                'a push that''s redirected'                = @((& $publish @{ NuGetSource = $server; RegistryCredentials = "$server key-a"; Workspace = $workspace } -Pushes @{ 'Sample.Core.1.2.0.nupkg' = @{ Status = 302; Location = 'https://storage.example.net/upload?signature=secret-1' } }), "Refused: Pushing Sample.Core 1.2.0 to $server was redirected to https://storage.example.net/upload, where its credential isn't sent.; called read $server with none; $(& $serverReads 'sample.core'); PUT https://packages.example.org/api/v2/package Sample.Core.1.2.0.nupkg with $key")
+                'a NuGet server without its credential'    = @((& $publish @{ NuGetSource = $server; Workspace = $workspace }), "Refused: Publishing to $server takes its credential, from its line of registry-credentials.; called ")
+                'GitHub without its token'                 = @((& $publish @{ NuGetSource = $github; GitHubToken = ''; Workspace = $workspace }), "Refused: Publishing to $github takes its credential, from the github-token input.; called ")
+                'a destination the configuration lacks'    = @((& $publish @{ NuGetSource = 'https://api.nuget.org/v3/index.json'; NuGetApiKey = 'sample-key'; Workspace = $workspace }), (& $notListed 'https://api.nuget.org/v3/index.json' "$github, $server"))
+                'a server without a configuration'         = @((& $publish @{ NuGetSource = $server; Workspace = $plain }), (& $notListed $server 'https://api.nuget.org/v3/index.json'))
+                'an npm registry the configuration lacks'  = @((& $publish @{ NpmRegistry = 'https://registry.npmjs.org/'; Workspace = $workspace; Directory = (Join-Path $directory 'nothing') }), "Refused: publish-packages' npm-registry names https://registry.npmjs.org/, which the publishing configuration doesn't list for npm: it lists https://npm.pkg.github.com/, $npmA.; called ")
+                'the npm input'                            = @((& $publish @{ Npm = 'true'; Workspace = $workspace }), 'Refused: publish-packages takes npm-registry in place of npm: npm-registry: https://registry.npmjs.org/ publishes to the npm registry.; called ')
+                'an npm registry'                          = @((& $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace }), "Published @sample/web 1.2.0-rc.1 to $npmA under rc; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --userconfig <userconfig> with .npmrc in the runner's folder: //packages.example.org/npm/a/:_authToken=token-a")
+                'GitHub''s npm registry'                   = @((& $publish @{ NpmRegistry = 'https://npm.pkg.github.com/'; GitHubToken = 'gh-token'; Workspace = $workspace }), "Published @sample/web 1.2.0-rc.1 to https://npm.pkg.github.com/ under rc; called read https://npm.pkg.github.com/@sample%2Fweb with Authorization Bearer gh-token; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry https://npm.pkg.github.com/ --userconfig <userconfig> with .npmrc in the runner's folder: //npm.pkg.github.com/:_authToken=gh-token")
+                'an npm publish that fails'                = @((& $publish @{ NpmRegistry = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace } -NpmFails), "Refused: Publishing @sample/web 1.2.0-rc.1 to $npmA failed: npm ERR! code E503; called read $($npmA)@sample%2Fweb with Authorization Bearer token-a; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry $npmA --userconfig <userconfig> with .npmrc in the runner's folder: //packages.example.org/npm/a/:_authToken=token-a")
+                'the configuration commit'                 = @(((& $publish @{ NuGetSource = $server; RegistryCredentials = "$server key-a"; ConfigurationCommit = $verified; NuGetSymbols = $false; Workspace = $clone }) -replace '; called .*$', ''), "Pushed Sample.Core 1.2.0 to $server | Pushed Sample.Data 1.2.0 to $server")
+                'the checkout beside the commit'           = @((& $publish @{ NuGetSource = $server; Workspace = $clone }), (& $notListed $server $github))
+                'a commit without the configuration'       = @((& $publish @{ NuGetSource = $server; ConfigurationCommit = $repository.First; Workspace = $clone }), (& $notListed $server 'https://api.nuget.org/v3/index.json'))
+                'a configuration commit that isn''t whole' = @((& $publish @{ NuGetSource = $server; ConfigurationCommit = $verified.Substring(0, 12); Workspace = $clone }), "Refused: The configuration commit $($verified.Substring(0, 12)) isn't a full commit SHA.; called ")
+            }
+
+            foreach ($case in $expected.Keys) {
+                $actual, $wanted = $expected[$case]
+                if ($actual -cne $wanted) { "$case gave: $actual" }
+                if ($actual.Contains('secret-')) { "$case named a secret: $actual" }
+            }
+
+            if (@(Get-ChildItem -LiteralPath $runner -Force).Count -gt 0) { "the runs left $(@(Get-ChildItem -LiteralPath $runner -Force).Name -join ', ') in the runner's folder" }
+        }
+        finally {
+            $env:RUNNER_TEMP = $savedRunner
+            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Invoke-WebRequest, Function:\npm, Function:\dotnet
+            Remove-Variable -Scope Global -Name PublishDestinations
+        }
+    }
+
+    'publish-packages'' step gives the script each of its inputs, as its action defines it' = {
+        $step = Read-TestActionStep -Action 'publish-packages' -Step 'Publish the release''s packages'
+
+        if (-not $step.Command -or $step.Environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $($step.Command)" }
+
+        $workspace = Join-Path $scratch 'publish-step'
+        $packages = Join-Path $workspace 'release'
+        $null = New-TestNuGetPackage -Directory $packages -Id 'Sample.Core' -Version '1.2.0'
+        $null = New-TestNpmPackage -Directory $packages -Id '@sample/web' -Version '1.2.0'
+        New-DigestFile -Directory $packages -Path (Join-Path $packages 'SHA256SUMS')
+        $null = New-Item -ItemType Directory -Path (Join-Path $workspace 'temp')
+        [System.IO.File]::WriteAllText((Join-Path $workspace 'dev-workflows.json'), '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json", "https://packages.example.org/v3/index.json"], "npm": ["https://npm.pkg.github.com/"] } }')
+
+        # The step's PowerShell answers the NuGet server's service index and every other read as not found, takes each
+        # push, and says each call it was asked.
+        $standIns = @'
+function global:Invoke-RestMethod {
+    param([string] $Uri, [hashtable] $Headers)
+    Write-Host "call: read $Uri with $(if ($Headers['Authorization']) { $Headers['Authorization'] } else { 'none' })"
+    if ($Uri -ceq 'https://packages.example.org/v3/index.json') { return [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = 'https://packages.example.org/v3/package/'; '@type' = 'PackageBaseAddress/3.0.0' }, [pscustomobject]@{ '@id' = 'https://packages.example.org/api/v2/package'; '@type' = 'PackagePublish/2.0.0' }) } }
+    throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
+}
+function global:Invoke-WebRequest { param([string] $Uri, [hashtable] $Headers, [hashtable] $Form) Write-Host "call: push $($Form['package'].Name) to $Uri with $($Headers['X-NuGet-ApiKey'])" }
+function global:dotnet { $global:LASTEXITCODE = 0; Write-Host "call: dotnet $(@($args | Select-Object -Skip 3) -join ' ')" }
+function global:npm { $global:LASTEXITCODE = 0; $at = [array]::IndexOf($args, '--userconfig'); Write-Host "call: npm $($args[2]) $($args[3]) with $((Get-Content -LiteralPath $args[$at + 1] -Raw).Trim())" }
+'@
+        $run = {
+            param([hashtable] $Given)
+            $Given['directory'] = $packages
+            $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'publish-packages'; GITHUB_WORKSPACE = $workspace; GITHUB_REPOSITORY = 'sample-org/sample'; RUNNER_TEMP = Join-Path $workspace 'temp' }
+            foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $Given -Defaults $step.Defaults }
+            $saved = @{}
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+
+            try {
+                @(& $pwsh -NoProfile -NonInteractive -WorkingDirectory $workspace -Command "$standIns`ntry { $($step.Command) } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match '^(call: |Refused: |Pushed |Published )' }) -join ' | '
+            }
+            finally {
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            }
+        }
+
+        $server = 'https://packages.example.org/v3/index.json'
+        $expected = [ordered]@{
+            'nuget.org, without symbols'         = @((& $run @{ 'nuget-source' = 'https://api.nuget.org/v3/index.json'; 'nuget-api-key' = 'sample-key'; 'nuget-symbols' = 'false' }), 'call: dotnet --source https://api.nuget.org/v3/index.json --api-key sample-key --skip-duplicate --no-symbols | Pushed Sample.Core 1.2.0 to https://api.nuget.org/v3/index.json')
+            'a NuGet server, with its credential' = @((& $run @{ 'nuget-source' = $server; 'registry-credentials' = "$server key-a" }), "call: read $server with none | call: read $server with none | call: read https://packages.example.org/v3/package/sample.core/index.json with none | call: push Sample.Core.1.2.0.nupkg to https://packages.example.org/api/v2/package with key-a | Pushed Sample.Core 1.2.0 to $server")
+            'GitHub''s npm registry'             = @((& $run @{ 'npm-registry' = 'https://npm.pkg.github.com/'; 'github-token' = 'gh-token' }), 'call: read https://npm.pkg.github.com/@sample%2Fweb with Bearer gh-token | call: npm --tag latest with //npm.pkg.github.com/:_authToken=gh-token | Published @sample/web 1.2.0 to https://npm.pkg.github.com/ under latest')
+            'the npm input'                      = @((& $run @{ npm = 'true' }), 'Refused: publish-packages takes npm-registry in place of npm: npm-registry: https://registry.npmjs.org/ publishes to the npm registry.')
+            'a configuration commit'             = @((& $run @{ 'configuration-commit' = 'abc' }), "Refused: The configuration commit abc isn't a full commit SHA.")
+        }
+
+        foreach ($case in $expected.Keys) {
+            $actual, $wanted = $expected[$case]
+            if ($actual -cne $wanted) { "$case gave: $actual" }
+        }
+    }
+
     'a project whose packages share the product version comes through the record, the release check, the release''s packages and their publication alike, with single or without packageVersioning, and with a release manifest left among its packages' = {
         $recordScript = Join-Path $root 'actions' 'gate-record' 'Save-GateRecord.ps1'
         $checkScript = Join-Path $root 'actions' 'release-check' 'Test-Release.ps1'
@@ -1340,7 +1539,7 @@ function global:gh {
                 try {
                     $refusal = try { & $saveScript -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateRunId 31 -PackagesArtifact packages -Directory $release -Name Sample 6>$null; '' } catch { $_.Exception.Message }
                     if ($refusal) { "$configuration, the release's packages weren't saved: $refusal" }
-                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>$null; '' } catch { $_.Exception.Message }
+                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Repository sample-org/sample 6>$null; '' } catch { $_.Exception.Message }
                     if ($refusal) { "$configuration, the release's packages weren't published: $refusal" }
                 }
                 finally {
@@ -1794,7 +1993,7 @@ function global:Get-Date { $global:CheckNow }
                     }
 
                     if ($refusal) { "$attempt, the release's packages weren't saved: $refusal" }
-                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://nuget.example/v3/index.json -NuGetApiKey sample-key -Npm $true 6>$null; '' } catch { $_.Exception.Message }
+                    $refusal = try { & $publishScript -Directory $release -NuGetSource https://api.nuget.org/v3/index.json -NuGetApiKey sample-key -NpmRegistry https://registry.npmjs.org/ -Repository sample-org/sample 6>$null; '' } catch { $_.Exception.Message }
                     if ($refusal) { "$attempt, the release's packages weren't published: $refusal" }
                 }
                 finally {

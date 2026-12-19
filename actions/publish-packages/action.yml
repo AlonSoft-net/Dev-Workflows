@@ -1,25 +1,46 @@
 name: Publish packages
 description: >-
-  Publishes the packages release-packages saved to a feed, each after the packages of the release it depends on, past
-  what the feed already holds: NuGet packages to the feed named, and npm packages under the dist-tag of their stage.
-  It refuses an alpha's package, which is never published.
+  Publishes the packages release-packages saved to a destination of each ecosystem the project's publishing
+  configuration lists, each after the packages of the release it depends on, past what the destination already holds:
+  NuGet packages to the service index named, and npm packages to the registry named, under the dist-tag of their
+  stage. It refuses an alpha's package, which is never published.
 
 inputs:
   directory:
     description: The directory release-packages saved the packages in, its directory output.
     required: true
   nuget-source:
-    description: The NuGet feed's address; empty publishes no NuGet package.
+    description: >-
+      The NuGet destination's service index, which the publishing configuration lists, such as
+      https://api.nuget.org/v3/index.json; empty publishes no NuGet package.
     default: ''
   nuget-api-key:
-    description: The NuGet feed's key, such as the one NuGet/login gives for nuget.org's trusted publishing.
+    description: nuget.org's key, as NuGet/login gives it for nuget.org's trusted publishing.
     default: ''
   nuget-symbols:
-    description: Whether the NuGet feed takes symbols packages beside the packages, as nuget.org does.
+    description: Whether the NuGet destination takes symbols packages beside the packages, as nuget.org does.
     default: 'true'
+  npm-registry:
+    description: >-
+      The npm destination's registry, which the publishing configuration lists, such as https://registry.npmjs.org/
+      for the npm registry through its trusted publishing; empty publishes no npm package.
+    default: ''
   npm:
-    description: Whether the npm packages are published to the npm registry, through its trusted publishing.
-    default: 'false'
+    description: Replaced by npm-registry, and refused whenever it's given.
+    default: ''
+  registry-credentials:
+    description: >-
+      The credentials of destinations other than nuget.org, the npm registry and GitHub Packages, one line each: the
+      destination's address, a space, and its secret.
+    default: ''
+  github-token:
+    description: GitHub Packages' credential, a token that writes the owner's packages, as packages write gives it.
+    default: ${{ github.token }}
+  configuration-commit:
+    description: >-
+      The full SHA of the commit whose dev-workflows.json gives the publishing configuration, read without checking it
+      out; empty reads the checkout's.
+    default: ''
 
 runs:
   using: composite
@@ -32,8 +53,13 @@ runs:
         NUGET_SOURCE: ${{ inputs.nuget-source }}
         NUGET_API_KEY: ${{ inputs.nuget-api-key }}
         NUGET_SYMBOLS: ${{ inputs.nuget-symbols }}
+        NPM_REGISTRY: ${{ inputs.npm-registry }}
         NPM_PUBLISH: ${{ inputs.npm }}
+        REGISTRY_CREDENTIALS: ${{ inputs.registry-credentials }}
+        PUBLISH_GITHUB_TOKEN: ${{ inputs.github-token }}
+        CONFIGURATION_COMMIT: ${{ inputs.configuration-commit }}
       run: >-
         & (Join-Path $env:GITHUB_ACTION_PATH 'Publish-ReleasePackage.ps1') -Directory $env:PACKAGES_DIRECTORY
         -NuGetSource $env:NUGET_SOURCE -NuGetApiKey $env:NUGET_API_KEY -NuGetSymbols ($env:NUGET_SYMBOLS -eq 'true')
-        -Npm ($env:NPM_PUBLISH -eq 'true')
+        -NpmRegistry $env:NPM_REGISTRY -Npm $env:NPM_PUBLISH -RegistryCredentials $env:REGISTRY_CREDENTIALS
+        -GitHubToken $env:PUBLISH_GITHUB_TOKEN -ConfigurationCommit $env:CONFIGURATION_COMMIT
