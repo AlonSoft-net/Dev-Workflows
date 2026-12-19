@@ -347,6 +347,7 @@ if ($npmPackages.Count -gt 0 -and $npmDestination) {
     $public = $destination.Kind -ceq 'NpmRegistry'
     $name = if ($public) { 'the npm registry' } else { $destination.Address }
     $folder = $null
+    $published = $false
 
     if (-not $public) {
         Assert-DestinationCredential -Destination $destination
@@ -406,11 +407,25 @@ if ($npmPackages.Count -gt 0 -and $npmDestination) {
                 Write-Host "Published $($package.Id) $($package.Version) to $name under $tag"
             }
         }
+
+        $published = $true
     }
     finally {
-        # Removed outside ShouldProcess, as it's written only for a publish that runs.
+        # Removed outside ShouldProcess, as it's written only for a publish that runs. A folder left behind fails the
+        # run, and where a failure already stopped it, goes beside that failure as a warning.
         if ($folder -and [System.IO.Directory]::Exists($folder)) {
-            [System.IO.Directory]::Delete($folder, $true)
+            try {
+                [System.IO.Directory]::Delete($folder, $true)
+            }
+            catch {
+                $removal = "Removing $folder, which holds the credential of $name, failed: $($_.Exception.GetBaseException().Message)"
+
+                if ($published) {
+                    throw $removal
+                }
+
+                Write-Warning $removal
+            }
         }
     }
 }

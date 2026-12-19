@@ -1237,7 +1237,7 @@ function global:gh {
         # and takes the file where Pushes holds nothing for it. npm fails where NpmFails says so, and its call records
         # the .npmrc it was given, whether it ran in a folder of its own in the temporary folder, Runner, with a
         # package.json of its own, and whether anyone but its owner can open the .npmrc, where the file system keeps
-        # Unix modes, as WSL's view of a Windows drive doesn't.
+        # Unix modes, as WSL's view of a Windows drive doesn't. Where Hold says so, it holds the .npmrc open, in Held.
         $modes = Join-Path $directory 'modes'
         [System.IO.File]::WriteAllText($modes, '')
         if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($modes, [System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite) }
@@ -1254,6 +1254,8 @@ function global:gh {
             NpmFails   = $false
             Runner     = $runner
             KeepsModes = $keepsModes
+            Hold       = $false
+            Held       = $null
             Calls      = [System.Collections.Generic.List[string]]::new()
         }
 
@@ -1302,6 +1304,7 @@ function global:gh {
                 }
 
                 " $(if ($own) { 'from a folder of its own in the temporary folder' } else { "from $((Get-Location).Path)" }), with .npmrc$(if ($open) { ', which others can open' }): $([System.IO.File]::ReadAllText($file).Trim())"
+                if ($global:PublishDestinations.Hold) { $global:PublishDestinations.Held = [System.IO.File]::Open($file, 'Open', 'Read', 'None') }
             }
             else { '' }
             $global:PublishDestinations.Calls.Add("npm $($shown -join ' ')$config")
@@ -1391,6 +1394,33 @@ function global:gh {
             }
 
             if ($traced -cne (& $notListed $server 'https://api.nuget.org/v3/index.json')) { "a checkout git traces gave: $traced" }
+
+            # A folder that can't be removed, as one whose .npmrc is open on Windows, fails the run, and where npm
+            # already failed, goes beside npm's failure as a warning.
+            if ($IsWindows) {
+                $kept = [ordered]@{}
+
+                foreach ($fails in $true, $false) {
+                    $global:PublishDestinations.Hold = $true
+                    $global:PublishDestinations.NpmFails = $fails
+                    $warnings = $null
+
+                    try {
+                        $said = try { & $script -Repository sample-org/sample -Directory $packages -NpmRegistry $npmA -RegistryCredentials "$npmA token-a" -Workspace $workspace -WarningVariable warnings -WarningAction SilentlyContinue 6>$null; 'published' } catch { "Refused: $($_.Exception.Message)" }
+                        $kept["$fails"] = "$said | $(@($warnings) -join ' | ')"
+                    }
+                    finally {
+                        $global:PublishDestinations.Hold = $false
+                        $global:PublishDestinations.NpmFails = $false
+                        if ($global:PublishDestinations.Held) { $global:PublishDestinations.Held.Dispose(); $global:PublishDestinations.Held = $null }
+                        Get-ChildItem -LiteralPath $runner -Force | Remove-Item -Recurse -Force
+                    }
+                }
+
+                $removal = "Removing $(Join-Path $runner 'publish-packages-')"
+                if (-not $kept['True'].StartsWith("Refused: Publishing @sample/web 1.2.0-rc.1 to $npmA failed: npm ERR! code E503 | $removal", [System.StringComparison]::Ordinal) -or -not $kept['True'].Contains(", which holds the credential of $npmA, failed: ")) { "an npm publish that failed and left its folder gave: $($kept['True'])" }
+                if (-not $kept['False'].StartsWith("Refused: $removal", [System.StringComparison]::Ordinal) -or -not $kept['False'].Contains(", which holds the credential of $npmA, failed: ") -or -not $kept['False'].EndsWith(' | ', [System.StringComparison]::Ordinal)) { "an npm publish that left its folder gave: $($kept['False'])" }
+            }
 
             # A job that checked nothing out is refused, rather than read as having no configuration, which would let it
             # publish to nuget.org and the npm registry. Git looks for the checkout no higher than the case's folder.
