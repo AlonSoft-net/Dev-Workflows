@@ -43,7 +43,9 @@ beside the features, and the decisions open. The [README](../README.md) states e
   [the decision](../DECISIONS.md#dev-workflows-gate-runs-its-independent-parts-in-parallel) that consolidates the
   command's MSBuild property queries and removes its redundant restores, and to keep the command as it is. The upgrade
   cases' own setup restores only what they read, and what remains in the command saves little or costs correctness:
-  - each project's properties and items are read in one MSBuild run already, `Get-MSBuildEvaluation`'s;
+  - before the command changes anything, each project's properties and items are read in one MSBuild run already,
+    `Get-MSBuildEvaluation`'s. Once it turns transitive pinning on, it reads that property again for each project the
+    pin reaches, which it needs, since only MSBuild tells whether a file the project imports turns it off again;
   - reading the restore graphs of all the projects outside a solution in one MSBuild run took 2.5 seconds for three
     projects against 4.4 one at a time, about 5 seconds over the upgrade cases, while a project MSBuild can't read
     fails the run for every project together;
