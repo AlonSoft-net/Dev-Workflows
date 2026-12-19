@@ -18,7 +18,7 @@ function ConvertTo-PublishingDestination {
     - NpmRegistry: the npm registry, at https://registry.npmjs.org/.
     - GitHubPackages: GitHub Packages, at https://nuget.pkg.github.com/<owner>/index.json for NuGet and
       https://npm.pkg.github.com/ for npm.
-    - NuGetServer: any other NuGet server, at an address ending in index.json.
+    - NuGetServer: any other NuGet server, at an address ending in /index.json.
     - NpmServer: any other npm registry, at an address ending in /.
 
     A host is recognized by its whole name, so an address on a host that only begins like a known one, such as
@@ -95,7 +95,7 @@ function ConvertTo-PublishingDestination {
             }
             default {
                 if (-not $uri.AbsolutePath.EndsWith('/index.json', [System.StringComparison]::Ordinal)) {
-                    throw "$Address isn't a NuGet service index, whose address ends in index.json."
+                    throw "$Address isn't a NuGet service index, whose address ends in /index.json."
                 }
 
                 'NuGetServer'

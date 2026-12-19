@@ -14,8 +14,7 @@ function ConvertFrom-ProjectFile {
     .DESCRIPTION
     Reads the text of the file a project keeps at its repository's root, and returns the jobs it enables and its
     package versioning and its publishing destinations, or throws, naming the repository and what's wrong, where the
-    text isn't such a file. Each job
-    is a property of the file's object, and a job the file leaves out is off:
+    text isn't such a file. Each job is a property of the file's object, and a job the file leaves out is off:
 
     - watcher: the CI watcher watches the repository's runs. Its schedules each name a workflow file and the period it
       runs at, as 30m, 6h or 1d, and minutesBudget is the count of CI minutes a month the repository keeps within.
