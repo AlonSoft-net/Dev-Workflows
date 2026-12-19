@@ -3,16 +3,18 @@
 Set-StrictMode -Version Latest
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
 
 function ConvertFrom-ProjectFile {
     <#
     .SYNOPSIS
     Reads a project's dev-workflows.json: the jobs of Dev-Workflows' automation the project enables, their settings,
-    and how its packages are versioned.
+    how its packages are versioned, and where they're published.
 
     .DESCRIPTION
     Reads the text of the file a project keeps at its repository's root, and returns the jobs it enables and its
-    package versioning, or throws, naming the repository and what's wrong, where the text isn't such a file. Each job
+    package versioning and its publishing destinations, or throws, naming the repository and what's wrong, where the
+    text isn't such a file. Each job
     is a property of the file's object, and a job the file leaves out is off:
 
     - watcher: the CI watcher watches the repository's runs. Its schedules each name a workflow file and the period it
@@ -25,6 +27,11 @@ function ConvertFrom-ProjectFile {
     The property packageVersioning is how the release tooling versions the project's packages: single, the default,
     where every package carries the product version, or individual, where each package carries the product version of
     the most recent release that changed it.
+
+    The property publishing lists where the project's packages are published: nuget, a list of NuGet service indexes,
+    and npm, a list of npm registries, each address listed once and of a kind ConvertTo-PublishingDestination reads.
+    The result's Publishing holds them, with Configured true. A file without publishing publishes to nuget.org and the
+    npm registry, as Get-DefaultPublishing gives them, and one that lists only one ecosystem gives the other none.
 
     The result's Enrolled holds where the file enables a job the App runs, the watcher or the SDK taker, so the
     App's installation is to reach the repository.
@@ -57,10 +64,10 @@ function ConvertFrom-ProjectFile {
         throw "$name isn't an object."
     }
 
-    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'packageVersioning' })
+    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'packageVersioning', 'publishing' })
 
     if ($unknown.Count -gt 0) {
-        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets and packageVersioning."
+        throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets, packageVersioning and publishing."
     }
 
     foreach ($job in @($file.Keys | Where-Object { $_ -cne 'packageVersioning' })) {
@@ -77,6 +84,57 @@ function ConvertFrom-ProjectFile {
         }
 
         $packageVersioning = $file['packageVersioning']
+    }
+
+    $publishing = Get-DefaultPublishing
+
+    if ($file.Contains('publishing')) {
+        $settings = $file['publishing']
+        $unknown = @($settings.Keys | Where-Object { $_ -cnotin 'nuget', 'npm' })
+
+        if ($unknown.Count -gt 0) {
+            throw "$name gives publishing $($unknown -join ', '), where it takes nuget and npm."
+        }
+
+        if ($settings.Count -eq 0) {
+            throw "$name gives publishing no destination."
+        }
+
+        $lists = @{}
+
+        foreach ($key in 'nuget', 'npm') {
+            $lists[$key] = @()
+
+            if (-not $settings.Contains($key)) {
+                continue
+            }
+
+            if ($settings[$key] -isnot [System.Collections.IList] -or $settings[$key].Count -eq 0) {
+                throw "$name gives publishing $key as something other than a list of destinations."
+            }
+
+            $ecosystem = if ($key -ceq 'nuget') { 'NuGet' } else { 'npm' }
+            $lists[$key] = @(foreach ($address in $settings[$key]) {
+                if ($address -isnot [string]) {
+                    throw "$name gives publishing $key $(ConvertTo-Json -InputObject $address -Compress), which isn't an address."
+                }
+
+                try {
+                    ConvertTo-PublishingDestination -Ecosystem $ecosystem -Address $address
+                }
+                catch {
+                    throw "$name gives publishing $key a destination it can't publish to: $($_.Exception.Message)"
+                }
+            })
+
+            $repeated = @($lists[$key] | Group-Object -Property Address -CaseSensitive | Where-Object Count -gt 1 | ForEach-Object Name)
+
+            if ($repeated.Count -gt 0) {
+                throw "$name lists $($repeated -join ', ') more than once under publishing $key."
+            }
+        }
+
+        $publishing = [pscustomobject]@{ Configured = $true; NuGet = $lists['nuget']; Npm = $lists['npm'] }
     }
 
     $watcher = $null
@@ -171,6 +229,7 @@ function ConvertFrom-ProjectFile {
         SdkTaker          = $sdkTaker
         Rulesets          = $rulesets
         PackageVersioning = $packageVersioning
+        Publishing        = $publishing
         Enrolled          = [bool] ($watcher -or $sdkTaker)
     }
 }

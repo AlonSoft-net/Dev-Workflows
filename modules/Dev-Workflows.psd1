@@ -16,6 +16,7 @@
         'Machine.psm1'
         'Checks.psm1'
         'Integration.psm1'
+        'Destinations.psm1'
         'ProjectFile.psm1'
         'Upgrade.psm1'
         'ReleasePass.psm1'
@@ -28,7 +29,7 @@
         'Test-DigestFile', 'Get-ReleaseCheckInput', 'Get-ReleaseStep', 'Set-ChangelogDate', 'Get-CandidateStep',
         'Invoke-GitCommand', 'New-CheckResult', 'Write-CheckResult', 'Start-VisibleRun', 'Enter-RunSlot',
         'Exit-RunSlot', 'Get-RunSlot', 'Invoke-HeavyRun', 'Start-IntegrationBranch', 'Complete-IntegrationBranch',
-        'Test-Machine', 'Test-CIWatcher',
+        'Test-Machine', 'Test-CIWatcher', 'ConvertTo-PublishingDestination', 'Get-DefaultPublishing',
         'ConvertFrom-ProjectFile', 'Read-ProjectFile', 'Read-ReachPart', 'Test-BranchPattern', 'Find-ReachBase',
         'Find-EarlierCheck', 'Test-InfrastructureFailure', 'Get-ChangedFile', 'Get-ReachedPart',
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',

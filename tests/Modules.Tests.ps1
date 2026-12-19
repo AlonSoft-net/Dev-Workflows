@@ -3583,7 +3583,7 @@ jobs:
         if (@($recent).Count -ne 1) { "a machine without a sync record had $(@($recent).Count) results" }
     }
 
-    'a project''s dev-workflows.json enables the jobs it names with their settings, and a file of any other shape is refused' = {
+    'a project''s dev-workflows.json enables the jobs it names with their settings and lists its destinations, and a file of any other shape is refused' = {
         $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }, { "workflow": "canary.yaml", "period": "30m" }], "minutesBudget": 3000 }, "sdkTaker": {}, "rulesets": { "gateCheck": "Gate", "promotionCheck": "Promotion" } }'
         $watcherOnly = ConvertFrom-ProjectFile -Repository 'sample-org/watched' -Text '{ "watcher": {} }'
         $nothing = ConvertFrom-ProjectFile -Repository 'sample-org/idle' -Text '{}'
@@ -3605,10 +3605,20 @@ jobs:
         if ($single.PackageVersioning -cne 'single' -or $single.Enrolled) { "packageVersioning single read as $($single.PackageVersioning), enrolled $($single.Enrolled)" }
         if ($individual.PackageVersioning -cne 'individual' -or -not $individual.Enrolled -or $null -eq $individual.SdkTaker) { "packageVersioning individual beside the taker read as $($individual | ConvertTo-Json -Compress -Depth 4)" }
 
+        $listing = { param($Destinations) (@($Destinations) | ForEach-Object { "$($_.Ecosystem) $($_.Kind) $($_.Address)" }) -join ', ' }
+        $published = ConvertFrom-ProjectFile -Repository 'sample-org/published' -Text '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json", "https://localhost:5555/v3/index.json", "https://nuget.pkg.github.com.example.org/v3/index.json"], "npm": ["https://npm.pkg.github.com", "https://LocalHost:4873/", "https://registry.npmjs.org/"] } }'
+        $nugetOnly = ConvertFrom-ProjectFile -Repository 'sample-org/nuget' -Text '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json"] } }'
+
+        if ($nothing.Publishing.Configured -or (& $listing $nothing.Publishing.NuGet) -cne 'NuGet NuGetOrg https://api.nuget.org/v3/index.json' -or (& $listing $nothing.Publishing.Npm) -cne 'npm NpmRegistry https://registry.npmjs.org/') { "a file without publishing publishes to $($nothing.Publishing | ConvertTo-Json -Compress -Depth 4)" }
+        if (-not $published.Publishing.Configured -or $published.Enrolled) { "a file listing destinations read as configured $($published.Publishing.Configured), enrolled $($published.Enrolled)" }
+        if ((& $listing $published.Publishing.NuGet) -cne 'NuGet GitHubPackages https://nuget.pkg.github.com/sample-org/index.json, NuGet NuGetServer https://localhost:5555/v3/index.json, NuGet NuGetServer https://nuget.pkg.github.com.example.org/v3/index.json') { "the NuGet destinations read as $(& $listing $published.Publishing.NuGet)" }
+        if ((& $listing $published.Publishing.Npm) -cne 'npm GitHubPackages https://npm.pkg.github.com/, npm NpmServer https://localhost:4873/, npm NpmRegistry https://registry.npmjs.org/') { "the npm destinations read as $(& $listing $published.Publishing.Npm)" }
+        if (-not $nugetOnly.Publishing.Configured -or (& $listing $nugetOnly.Publishing.NuGet) -cne 'NuGet NuGetOrg https://api.nuget.org/v3/index.json' -or @($nugetOnly.Publishing.Npm).Count -ne 0) { "a file listing NuGet's destinations alone read as $($nugetOnly.Publishing | ConvertTo-Json -Compress -Depth 4)" }
+
         $refusals = [ordered]@{
             'not JSON'                  = @('{ watcher', "isn't JSON")
             'a list'                    = @('[]', "isn't an object")
-            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets and packageVersioning')
+            'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets, packageVersioning and publishing')
             'another versioning'        = @('{ "packageVersioning": "derived" }', 'gives packageVersioning as "derived", where it takes single or individual')
             'a versioning in capitals'  = @('{ "packageVersioning": "Individual" }', 'gives packageVersioning as "Individual", where it takes single or individual')
             'a versioning as an object' = @('{ "packageVersioning": { "mode": "individual" } }', 'gives packageVersioning as {"mode":"individual"}, where it takes single or individual')
@@ -3623,6 +3633,24 @@ jobs:
             'a taker setting'           = @('{ "sdkTaker": { "branch": "dev" } }', 'gives sdkTaker branch, where it takes no setting')
             'a ruleset without a gate'  = @('{ "rulesets": { "promotionCheck": "Promotion" } }', 'gives rulesets no gateCheck, the name of the check')
             'an empty promotion check'  = @('{ "rulesets": { "gateCheck": "Gate", "promotionCheck": " " } }', 'gives rulesets a promotionCheck that names no check')
+            'an unknown ecosystem'      = @('{ "publishing": { "pypi": ["https://pypi.org/"] } }', 'gives publishing pypi, where it takes nuget and npm')
+            'publishing no destination' = @('{ "publishing": {} }', 'gives publishing no destination')
+            'publishing as a list'      = @('{ "publishing": [] }', 'gives publishing as something other than an object')
+            'destinations as text'      = @('{ "publishing": { "npm": "https://registry.npmjs.org/" } }', 'gives publishing npm as something other than a list of destinations')
+            'an empty list'             = @('{ "publishing": { "nuget": [] } }', 'gives publishing nuget as something other than a list of destinations')
+            'an address that is no text' = @('{ "publishing": { "nuget": [5] } }', "gives publishing nuget 5, which isn't an address")
+            'an http address'           = @('{ "publishing": { "npm": ["http://localhost:4873/"] } }', "gives publishing npm a destination it can't publish to: http://localhost:4873/ isn't an absolute https address.")
+            'a relative address'        = @('{ "publishing": { "npm": ["/npm/"] } }', "gives publishing npm a destination it can't publish to: /npm/ isn't an absolute https address.")
+            'an address with a query'   = @('{ "publishing": { "nuget": ["https://example.org/v3/index.json?feed=1"] } }', "https://example.org/v3/index.json?feed=1 carries a user, a query or a fragment, which a destination's address doesn't.")
+            'an address with a user'    = @('{ "publishing": { "npm": ["https://user@example.org/npm/"] } }', "https://user@example.org/npm/ carries a user, a query or a fragment, which a destination's address doesn't.")
+            'nuget.org elsewhere'       = @('{ "publishing": { "nuget": ["https://api.nuget.org/v2/index.json"] } }', 'https://api.nuget.org/v2/index.json is on nuget.org, whose service index is https://api.nuget.org/v3/index.json.')
+            'GitHub without an owner'   = @('{ "publishing": { "nuget": ["https://nuget.pkg.github.com/index.json"] } }', 'https://nuget.pkg.github.com/index.json is on GitHub Packages, whose NuGet service index is https://nuget.pkg.github.com/<owner>/index.json.')
+            'GitHub on another port'    = @('{ "publishing": { "nuget": ["https://nuget.pkg.github.com:8443/sample-org/index.json"] } }', 'is on GitHub Packages, whose NuGet service index is https://nuget.pkg.github.com/<owner>/index.json.')
+            'GitHub npm with a path'    = @('{ "publishing": { "npm": ["https://npm.pkg.github.com/sample-org/"] } }', 'https://npm.pkg.github.com/sample-org/ is on GitHub Packages, whose npm registry is https://npm.pkg.github.com/.')
+            'the npm registry with a path' = @('{ "publishing": { "npm": ["https://registry.npmjs.org/sample/"] } }', 'https://registry.npmjs.org/sample/ is on the npm registry, whose address is https://registry.npmjs.org/.')
+            'a NuGet server, no index'  = @('{ "publishing": { "nuget": ["https://example.org/nuget/"] } }', "https://example.org/nuget/ isn't a NuGet service index, whose address ends in index.json.")
+            'an npm server, no slash'   = @('{ "publishing": { "npm": ["https://example.org/npm"] } }', "https://example.org/npm isn't an npm registry's address, which ends in /.")
+            'an address listed twice'   = @('{ "publishing": { "npm": ["https://registry.npmjs.org/", "https://REGISTRY.npmjs.org"] } }', 'lists https://registry.npmjs.org/ more than once under publishing npm.')
         }
 
         foreach ($case in $refusals.Keys) {
