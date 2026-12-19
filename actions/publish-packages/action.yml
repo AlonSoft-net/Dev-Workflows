@@ -46,7 +46,8 @@ inputs:
 runs:
   using: composite
   steps:
-    # The inputs reach the script through the environment, so none of them is read as script.
+    # The inputs reach the script through the environment, so none of them is read as script, and the secrets leave
+    # the environment once read, so nothing the script runs inherits them.
     - name: Publish the release's packages
       shell: pwsh
       env:
@@ -60,7 +61,10 @@ runs:
         PUBLISH_GITHUB_TOKEN: ${{ inputs.github-token }}
         CONFIGURATION_COMMIT: ${{ inputs.configuration-commit }}
       run: >-
+        $secrets = @{ NuGetApiKey = $env:NUGET_API_KEY; RegistryCredentials = $env:REGISTRY_CREDENTIALS; GitHubToken =
+        $env:PUBLISH_GITHUB_TOKEN };
+        foreach ($name in 'NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN') {
+        [Environment]::SetEnvironmentVariable($name, $null) };
         & (Join-Path $env:GITHUB_ACTION_PATH 'Publish-ReleasePackage.ps1') -Directory $env:PACKAGES_DIRECTORY
-        -NuGetSource $env:NUGET_SOURCE -NuGetApiKey $env:NUGET_API_KEY -NuGetSymbols ($env:NUGET_SYMBOLS -eq 'true')
-        -NpmRegistry $env:NPM_REGISTRY -Npm $env:NPM_PUBLISH -RegistryCredentials $env:REGISTRY_CREDENTIALS
-        -GitHubToken $env:PUBLISH_GITHUB_TOKEN -ConfigurationCommit $env:CONFIGURATION_COMMIT
+        -NuGetSource $env:NUGET_SOURCE -NuGetSymbols ($env:NUGET_SYMBOLS -eq 'true') -NpmRegistry $env:NPM_REGISTRY
+        -Npm $env:NPM_PUBLISH -ConfigurationCommit $env:CONFIGURATION_COMMIT @secrets

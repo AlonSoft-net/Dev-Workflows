@@ -1465,6 +1465,7 @@ function global:gh {
     }
 
     'publish-packages'' step gives the script each of its inputs, as its action defines it' = {
+        Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
         $step = Read-TestActionStep -Action 'publish-packages' -Step 'Publish the release''s packages'
 
         if (-not $step.Command -or $step.Environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $($step.Command)" }
@@ -1479,7 +1480,7 @@ function global:gh {
         [System.IO.File]::WriteAllText((Join-Path $workspace 'dev-workflows.json'), '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json", "https://packages.example.org/v3/index.json"], "npm": ["https://npm.pkg.github.com/"] } }')
 
         # The step's PowerShell answers the NuGet server's service index and every other read as not found, takes each
-        # push, and says each call it was asked.
+        # push, and says each call it was asked, and for dotnet and npm, each secret their environment holds.
         $standIns = @'
 function global:Invoke-RestMethod {
     param([string] $Uri, [hashtable] $Headers)
@@ -1488,8 +1489,9 @@ function global:Invoke-RestMethod {
     throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('Response status code does not indicate success: 404 (Not Found).', [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]::NotFound))
 }
 function global:Invoke-WebRequest { param([string] $Uri, [hashtable] $Headers, [hashtable] $Form) Write-Host "call: push $($Form['package'].Name) to $Uri with $($Headers['X-NuGet-ApiKey'])" }
-function global:dotnet { $global:LASTEXITCODE = 0; Write-Host "call: dotnet $(@($args | Select-Object -Skip 3) -join ' ')" }
-function global:npm { $global:LASTEXITCODE = 0; $at = [array]::IndexOf($args, '--userconfig'); Write-Host "call: npm $($args[2]) $($args[3]) with $((Get-Content -LiteralPath $args[$at + 1] -Raw).Trim())" }
+function global:Get-HeldSecret { $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Where-Object { [Environment]::GetEnvironmentVariable($_) }); if ($held) { ", with $($held -join ', ') in its environment" } }
+function global:dotnet { $global:LASTEXITCODE = 0; Write-Host "call: dotnet $(@($args | Select-Object -Skip 3) -join ' ')$(Get-HeldSecret)" }
+function global:npm { $global:LASTEXITCODE = 0; $at = [array]::IndexOf($args, '--userconfig'); Write-Host "call: npm $($args[2]) $($args[3]) with $((Get-Content -LiteralPath $args[$at + 1] -Raw).Trim())$(Get-HeldSecret)" }
 '@
         $run = {
             param([hashtable] $Given)
