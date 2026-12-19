@@ -241,9 +241,9 @@ function Start-GateShare {
         throw
     }
 
-    # Its time runs to its process's exit time, on the same clock, so a share that ends while the gate's own thread is
-    # busy, as in the documents' check, is timed to its end.
-    $Share.StartedAt = [DateTime]::Now
+    # Its time runs to its process's exit time, both in UTC, so a share that ends while the gate's own thread is busy, as
+    # in the documents' check, is timed to its end.
+    $Share.StartedAt = [DateTime]::UtcNow
     $Share.Output = $Share.Process.StandardOutput.BaseStream.CopyToAsync($Share.OutputStream)
     $Share.Errors = $Share.Process.StandardError.BaseStream.CopyToAsync($Share.ErrorsStream)
     $Share.Exited = $Share.Process.WaitForExitAsync()
@@ -313,7 +313,7 @@ function Write-GatePart {
         }
     }
 
-    $partTimes[$Name] = [TimeSpan]::FromTicks(($shares[$Name] | ForEach-Object { $_.Process.ExitTime.Ticks } | Measure-Object -Maximum).Maximum - ($shares[$Name] | ForEach-Object { $_.StartedAt.Ticks } | Measure-Object -Minimum).Minimum)
+    $partTimes[$Name] = [TimeSpan]::FromTicks(($shares[$Name] | ForEach-Object { $_.Process.ExitTime.ToUniversalTime().Ticks } | Measure-Object -Maximum).Maximum - ($shares[$Name] | ForEach-Object { $_.StartedAt.Ticks } | Measure-Object -Minimum).Minimum)
     $partProblems[$Name] = @($found)
 }
 
