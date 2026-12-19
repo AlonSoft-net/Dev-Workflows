@@ -3802,6 +3802,8 @@ jobs:
             'a read from nuget.org'                          = @((& $sent 'https://api.nuget.org/v3/index.json' 'https://api.nuget.org/v3-flatcontainer/sample/index.json'), 'none')
             'a read from the npm registry'                   = @((& $sent 'https://registry.npmjs.org/' 'https://registry.npmjs.org/sample'), 'none')
             'a read from GitHub''s NuGet registry'           = @((& $sent 'https://nuget.pkg.github.com/sample-org/index.json' 'https://nuget.pkg.github.com/sample-org/download/sample/index.json'), $basic)
+            'a push to GitHub''s NuGet registry'             = @((& $sent 'https://nuget.pkg.github.com/sample-org/index.json' 'https://nuget.pkg.github.com/sample-org/' -Push -PublishResource 'https://nuget.pkg.github.com/sample-org/'), 'X-NuGet-ApiKey: gh-token')
+            'a push sent on from GitHub''s'                  = @((& $sent 'https://nuget.pkg.github.com/sample-org/index.json' 'https://pkg-containers.githubusercontent.com/nuget/' -Push -PublishResource 'https://nuget.pkg.github.com/sample-org/'), 'none')
             'a GitHub download sent on to a storage host'    = @((& $sent 'https://nuget.pkg.github.com/sample-org/index.json' 'https://pkg-containers.githubusercontent.com/nuget/sample.nupkg'), 'none')
             'a host that only begins like GitHub''s'         = @((& $sent 'https://nuget.pkg.github.com/sample-org/index.json' 'https://nuget.pkg.github.com.example.org/sample-org/index.json'), 'none')
             'a read from GitHub''s npm registry'             = @((& $sent 'https://npm.pkg.github.com/' 'https://npm.pkg.github.com/@sample-org%2fweb'), 'Authorization: Bearer gh-token')

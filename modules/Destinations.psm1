@@ -241,8 +241,8 @@ function Resolve-RegistryCredential {
     Returns the header's name and value where the request gets a credential, and nothing where it gets none:
 
     - nuget.org and the npm registry: nothing; reads are anonymous, and their publication keeps its trusted publishing.
-    - GitHub Packages: the GitHub token, for an address on the destination's own host alone: as Basic authentication
-      for NuGet, and as a bearer token for npm.
+    - GitHub Packages: the GitHub token, for an address on the destination's own scheme, host and port alone: for
+      NuGet, in X-NuGet-ApiKey for a push and as Basic authentication for a read, and for npm, as a bearer token.
     - Any other NuGet server: the destination's key in X-NuGet-ApiKey, for a push to the publish resource its service
       index names, given as PublishResource, on the index's scheme, host and port, and nothing else. Reads are
       anonymous.
@@ -287,7 +287,10 @@ function Resolve-RegistryCredential {
     switch -CaseSensitive ($Destination.Kind) {
         'GitHubPackages' {
             if ($sameOrigin -and $GitHubToken) {
-                if ($Destination.Ecosystem -ceq 'NuGet') {
+                if ($Destination.Ecosystem -ceq 'NuGet' -and $Push) {
+                    [pscustomobject]@{ Name = 'X-NuGet-ApiKey'; Value = $GitHubToken }
+                }
+                elseif ($Destination.Ecosystem -ceq 'NuGet') {
                     [pscustomobject]@{ Name = 'Authorization'; Value = "Basic $([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("dev-workflows:$GitHubToken")))" }
                 }
                 else {
