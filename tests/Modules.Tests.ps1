@@ -3707,8 +3707,10 @@ jobs:
             'an address that is no text' = @('{ "publishing": { "nuget": [5] } }', "gives publishing nuget 5, which isn't an address")
             'an http address'           = @('{ "publishing": { "npm": ["http://localhost:4873/"] } }', "gives publishing npm a destination it can't publish to: http://localhost:4873/ isn't an absolute https address.")
             'a relative address'        = @('{ "publishing": { "npm": ["/npm/"] } }', "gives publishing npm a destination it can't publish to: /npm/ isn't an absolute https address.")
-            'an address with a query'   = @('{ "publishing": { "nuget": ["https://example.org/v3/index.json?feed=1"] } }', "https://example.org/v3/index.json?feed=1 carries a user, a query or a fragment, which a destination's address doesn't.")
-            'an address with a user'    = @('{ "publishing": { "npm": ["https://user@example.org/npm/"] } }', "https://user@example.org/npm/ carries a user, a query or a fragment, which a destination's address doesn't.")
+            'an http address with a password' = @('{ "publishing": { "npm": ["http://user:secret-1@localhost:4873/"] } }', "gives publishing npm a destination it can't publish to: http://localhost:4873/ isn't an absolute https address.")
+            'an empty address'          = @('{ "publishing": { "npm": [""] } }', "gives publishing npm a destination it can't publish to: An empty address isn't an absolute https address.")
+            'an address with a query'   = @('{ "publishing": { "nuget": ["https://example.org/v3/index.json?token=secret-1"] } }', "https://example.org/v3/index.json is written with a query or a fragment, which a destination's address doesn't have.")
+            'an address with a user'    = @('{ "publishing": { "npm": ["https://user:secret-1@example.org/npm/"] } }', "https://example.org/npm/ is written with a user before its host, which a destination's address doesn't have.")
             'nuget.org elsewhere'       = @('{ "publishing": { "nuget": ["https://api.nuget.org/v2/index.json"] } }', 'https://api.nuget.org/v2/index.json is on nuget.org, whose service index is https://api.nuget.org/v3/index.json.')
             'GitHub without an owner'   = @('{ "publishing": { "nuget": ["https://nuget.pkg.github.com/index.json"] } }', 'https://nuget.pkg.github.com/index.json is on GitHub Packages, whose NuGet service index is https://nuget.pkg.github.com/<owner>/index.json.')
             'GitHub on another port'    = @('{ "publishing": { "nuget": ["https://nuget.pkg.github.com:8443/sample-org/index.json"] } }', 'is on GitHub Packages, whose NuGet service index is https://nuget.pkg.github.com/<owner>/index.json.')
@@ -3727,7 +3729,7 @@ jobs:
                 "$case was read"
             }
             catch {
-                if (-not $_.Exception.Message.StartsWith("sample-org/sample's dev-workflows.json ") -or -not $_.Exception.Message.Contains($expected)) { "$case was refused as: $($_.Exception.Message)" }
+                if (-not $_.Exception.Message.StartsWith("sample-org/sample's dev-workflows.json ") -or -not $_.Exception.Message.Contains($expected) -or $_.Exception.Message.Contains('secret-')) { "$case was refused as: $($_.Exception.Message)" }
             }
         }
     }
@@ -3778,6 +3780,8 @@ jobs:
         $refusals = [ordered]@{
             'a line without its secret'  = @('https://packages.example.org/npm/a/', "Line 1 of the registry credentials isn't a destination's address and its secret, separated by a space.")
             'a line of three parts'      = @("`nhttps://packages.example.org/npm/a/ secret-1 secret-2", "Line 2 of the registry credentials isn't a destination's address and its secret, separated by a space.")
+            'a line written secret first' = @('secret-1 https://packages.example.org/npm/a/', "Line 1 of the registry credentials doesn't begin with a destination's address, an absolute https address.")
+            'an address with a user'     = @('https://user:secret-2@packages.example.org/npm/a/ secret-1', "Line 1 of the registry credentials doesn't begin with a destination's address, an absolute https address.")
             'an address not configured'  = @('https://other.example.org/npm/ secret-1', "Line 1 of the registry credentials names https://other.example.org/npm/, which the publishing configuration doesn't list.")
             'a credential for nuget.org' = @('https://api.nuget.org/v3/index.json secret-1', 'Line 1 of the registry credentials names https://api.nuget.org/v3/index.json, which publishes through its trusted publishing and takes no credential.')
             'a credential for GitHub'    = @('https://npm.pkg.github.com/ secret-1', 'Line 1 of the registry credentials names https://npm.pkg.github.com/, whose credential is the GitHub token, from the github-token input.')

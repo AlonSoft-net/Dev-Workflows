@@ -41,12 +41,33 @@ function ConvertTo-PublishingDestination {
 
     $uri = $null
 
-    if (-not [uri]::TryCreate($Address, [System.UriKind]::Absolute, [ref] $uri) -or $uri.Scheme -cne 'https') {
+    if (-not $Address.Trim()) {
+        throw "An empty address isn't an absolute https address."
+    }
+
+    if (-not [uri]::TryCreate($Address, [System.UriKind]::Absolute, [ref] $uri)) {
         throw "$Address isn't an absolute https address."
     }
 
-    if ($uri.UserInfo -or $uri.Query -or $uri.Fragment) {
-        throw "$Address carries a user, a query or a fragment, which a destination's address doesn't."
+    # A refusal names the address as it's written, or without its user, query and fragment where it has them, since
+    # each can hold a secret.
+    $shown = if ($uri.UserInfo -or $uri.Query -or $uri.Fragment) {
+        $uri.GetComponents([System.UriComponents]::SchemeAndServer -bor [System.UriComponents]::Path, [System.UriFormat]::UriEscaped)
+    }
+    else {
+        $Address.Trim()
+    }
+
+    if ($uri.Scheme -cne 'https') {
+        throw "$shown isn't an absolute https address."
+    }
+
+    if ($uri.UserInfo) {
+        throw "$shown is written with a user before its host, which a destination's address doesn't have."
+    }
+
+    if ($uri.Query -or $uri.Fragment) {
+        throw "$shown is written with a query or a fragment, which a destination's address doesn't have."
     }
 
     $canonical = $uri.AbsoluteUri
@@ -134,8 +155,8 @@ function ConvertFrom-RegistryCredentialInput {
 
     .DESCRIPTION
     Each line is a destination's address, a space, and its secret. Blank lines are skipped. Returns a dictionary from
-    each destination's canonical address to its secret, or throws, naming the line's address and never its secret,
-    where a line isn't an address and a secret, names an address the destinations don't list, names one twice, or
+    each destination's canonical address to its secret, or throws, naming the line and never its secret, where a line
+    isn't an address and a secret, names an address the destinations don't list, names one twice, or
     gives a credential to nuget.org, the npm registry or GitHub Packages, whose credentials come from elsewhere.
 
     .PARAMETER Text
@@ -170,10 +191,17 @@ function ConvertFrom-RegistryCredentialInput {
         }
 
         $address, $secret = $parts
-        $listed = @($Destination | Where-Object { $_.Address -ceq $address -or $_.Address -ceq "$(try { [uri]::new($address).AbsoluteUri } catch { '' })" })
+        $parsed = $null
+
+        # Only an https address without a user or a query is named, so a line written secret first never shows it.
+        if (-not [uri]::TryCreate($address, [System.UriKind]::Absolute, [ref] $parsed) -or $parsed.Scheme -cne 'https' -or $parsed.UserInfo -or $parsed.Query -or $parsed.Fragment) {
+            throw "Line $number of the registry credentials doesn't begin with a destination's address, an absolute https address."
+        }
+
+        $listed = @($Destination | Where-Object { $_.Address -ceq $parsed.AbsoluteUri })
 
         if ($listed.Count -eq 0) {
-            throw "Line $number of the registry credentials names $address, which the publishing configuration doesn't list."
+            throw "Line $number of the registry credentials names $($parsed.AbsoluteUri), which the publishing configuration doesn't list."
         }
 
         $target = $listed[0]
