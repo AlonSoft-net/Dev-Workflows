@@ -169,8 +169,9 @@ $script:RegistryTimers = [System.TimeProvider]::System
 # isn't one, and the document that answered. A lookup that may pass on its own, after a network failure, a timeout, a
 # server error or a rate limit, is asked again after each of the registry's retry delays, or after the longer wait its
 # Retry-After gives. With -Expected, an answer that doesn't hold it, or not found, is asked again alike, over the longer
-# listing delays, and Missing says what each such answer lacked. A lookup ends by its deadline: a try's timeout is no
-# longer than what's left of it, a try still running at the deadline is stopped there, however its answer is arriving,
+# listing delays, and Missing says what each such answer lacked. A lookup ends by its deadline, the one Deadline gives
+# where several lookups share it, and one that has no time left to ask fails: a try's timeout is no longer than what's
+# left of it, a try still running at the deadline is stopped there, however its answer is arriving,
 # a wait leaves the next try its whole timeout where it can, and a Retry-After that leaves no time for a try fails the
 # lookup at once. Where the deadline leaves no time to wait before another try, the lookup ends rather than asking
 # again at once. Any other failure, such as one of authentication, fails at once. A failure begins with Asked.
@@ -181,11 +182,12 @@ function Invoke-RegistryLookup {
         [Parameter(Mandatory)] [string] $Asked,
         [Parameter(Mandatory)] [scriptblock] $Holds,
         [string] $Missing = '',
-        [switch] $Expected
+        [switch] $Expected,
+        [Nullable[datetimeoffset]] $Deadline = $null
     )
 
     $delays = @(if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays })
-    $deadline = [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline)
+    $deadline = if ($null -ne $Deadline) { [datetimeoffset] $Deadline } else { [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline) }
     $tries = { param([int] $Count) if ($Count -eq 1) { '1 try' } else { "$Count tries" } }
     $failure = $null
 
@@ -196,6 +198,10 @@ function Invoke-RegistryLookup {
         if ($timeout -lt 1) {
             if ($failure) {
                 throw "$Asked failed after $(& $tries $attempt) in the $($script:RegistryDeadline) s a lookup takes: $($failure.Exception.Message)"
+            }
+
+            if ($attempt -eq 0) {
+                throw "$Asked failed: the $($script:RegistryDeadline) s a lookup takes ended before the registry was asked."
             }
 
             return [pscustomobject]@{ Holds = $false; Document = $null }
@@ -293,13 +299,15 @@ function Get-RegistryReadHeader {
 }
 
 # The address of a resource a NuGet destination's service index lists, the first of the types given that it lists,
-# read with the destination's read credential. It fails where the index isn't found or lists none of them.
+# read with the destination's read credential, by the Deadline of the lookup it's part of where one is given. It fails
+# where the index isn't found or lists none of them.
 function Get-NuGetServiceResource {
     param(
         [Parameter(Mandatory)] [object] $Destination,
         [Parameter(Mandatory)] [string[]] $Type,
         [System.Collections.Generic.IDictionary[string, string]] $Credential,
-        [string] $GitHubToken = ''
+        [string] $GitHubToken = '',
+        [Nullable[datetimeoffset]] $Deadline = $null
     )
 
     $index = $Destination.Address
@@ -315,7 +323,7 @@ function Get-NuGetServiceResource {
     }.GetNewClosure()
 
     $headers = Get-RegistryReadHeader -Destination $Destination -Uri $index -Credential $Credential -GitHubToken $GitHubToken
-    $lookup = Invoke-RegistryLookup -Uri $index -Headers $headers -Asked $asked -Holds $holds
+    $lookup = Invoke-RegistryLookup -Uri $index -Headers $headers -Asked $asked -Holds $holds -Deadline $Deadline
 
     if (-not $lookup.Holds) {
         throw "$asked failed: $index answers not found."
@@ -358,7 +366,8 @@ function Get-NuGetPublishResource {
 # Whether a registry holds a version of a package: the ecosystem's public registry, or a destination, read with its
 # credential. A lookup retries as Invoke-RegistryLookup sets out, and with -Expected a version the registry lacks is
 # asked again alike. A NuGet destination other than nuget.org is asked at the package base address its service index
-# names. A failure names the registry, the package and the version.
+# names, and the index's read and the version's share the lookup's one deadline. A failure names the registry, the
+# package and the version.
 function Test-FeedVersion {
     param(
         [Parameter(Mandatory)] [ValidateSet('NuGet', 'npm')] [string] $Ecosystem,
@@ -376,6 +385,7 @@ function Test-FeedVersion {
 
     $public = -not $Destination -or $Destination.Kind -cin 'NuGetOrg', 'NpmRegistry'
     $headers = @{}
+    $deadline = [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline)
 
     $uri = if ($public -and $Ecosystem -eq 'NuGet') {
         "https://api.nuget.org/v3-flatcontainer/$($Id.ToLowerInvariant())/index.json"
@@ -384,7 +394,7 @@ function Test-FeedVersion {
         "https://registry.npmjs.org/$($Id -replace '/', '%2F')"
     }
     elseif ($Ecosystem -eq 'NuGet') {
-        $base = Get-NuGetServiceResource -Destination $Destination -Type 'PackageBaseAddress/3.0.0' -Credential $Credential -GitHubToken $GitHubToken
+        $base = Get-NuGetServiceResource -Destination $Destination -Type 'PackageBaseAddress/3.0.0' -Credential $Credential -GitHubToken $GitHubToken -Deadline $deadline
         "$($base.TrimEnd('/'))/$($Id.ToLowerInvariant())/index.json"
     }
     else {
@@ -411,7 +421,7 @@ function Test-FeedVersion {
         }
     }.GetNewClosure()
 
-    (Invoke-RegistryLookup -Uri $uri -Headers $headers -Asked $asked -Holds $holds -Missing "it lists no $Version yet" -Expected:$Expected).Holds
+    (Invoke-RegistryLookup -Uri $uri -Headers $headers -Asked $asked -Holds $holds -Missing "it lists no $Version yet" -Expected:$Expected -Deadline $deadline).Holds
 }
 
 # A registry's answer to one try of a lookup, which the deadline stops however its answer is arriving: whether the try

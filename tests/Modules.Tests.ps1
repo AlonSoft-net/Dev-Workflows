@@ -2358,7 +2358,8 @@ $cases = [ordered]@{
 
     'a registry lookup asks again after a failure that may pass on its own, as long as the registry asks, and a missing version only where it''s expected' = {
         # The registry answers each lookup with the next of RegistryAnswers: a status, a status with a Retry-After of
-        # seconds or of a date, or one whose answer took a number of seconds, a network failure, a timeout before the
+        # seconds or of a date, or one whose answer took a number of seconds, a document that took a number of seconds,
+        # a NuGet server's service index, a network failure, a timeout before the
         # answer or during it, a connection reset, a certificate refused, a body that isn't JSON, which
         # Invoke-RestMethod returns as a string, an answer without versions, or the versions it lists. Each lookup starts
         # at the start of 2026, by a clock that moves only by each wait, recorded rather than slept, and each answer's
@@ -2386,6 +2387,7 @@ $cases = [ordered]@{
             if ($answer -is [hashtable]) {
                 if ($answer.Contains('Took') -and $answer.Took -gt $TimeoutSec) { $global:RegistryNow = $global:RegistryNow.AddSeconds($TimeoutSec); throw [System.Threading.Tasks.TaskCanceledException]::new($stalled) }
                 if ($answer.Contains('Took')) { $global:RegistryNow = $global:RegistryNow.AddSeconds($answer.Took) }
+                if ($answer.Contains('Document')) { return $answer.Document }
                 $message = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$answer.Status)
                 if ($answer.Contains('RetryAfter')) { $message.Headers.RetryAfter = if ($answer.RetryAfter -is [datetimeoffset]) { [System.Net.Http.Headers.RetryConditionHeaderValue]::new($answer.RetryAfter) } else { [System.Net.Http.Headers.RetryConditionHeaderValue]::new([timespan]::FromSeconds($answer.RetryAfter)) } }
                 throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $($answer.Status).", $message)
@@ -2398,6 +2400,7 @@ $cases = [ordered]@{
             if ($answer -ceq 'untrusted') { throw [System.Net.Http.HttpRequestException]::new('The SSL connection could not be established, see inner exception.', [System.Security.Authentication.AuthenticationException]::new('The remote certificate is invalid.')) }
             if ($answer -ceq 'unreadable') { return '<html>Service Unavailable</html>' }
             if ($answer -ceq 'empty') { return [pscustomobject]@{ versions = $null } }
+            if ($answer -ceq 'index') { return [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = 'https://packages.example.org/v3/package/'; '@type' = 'PackageBaseAddress/3.0.0' }) } }
             [pscustomobject]@{ versions = @($answer) }
         }
 
@@ -2407,24 +2410,26 @@ $cases = [ordered]@{
 
         try {
             $lookup = {
-                param([object[]] $Answers, [switch] $Expected, [int] $Oversleep)
+                param([object[]] $Answers, [switch] $Expected, [int] $Oversleep, [object] $Destination)
                 $global:RegistryOversleep = $Oversleep
                 $global:RegistryAnswers.Clear()
                 $global:RegistryWaits.Clear()
                 $global:RegistryTimeouts.Clear()
                 $global:RegistryNow = $global:RegistryStart
                 foreach ($answer in $Answers) { $global:RegistryAnswers.Enqueue($answer) }
-                $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 -Expected:$Expected 6>$null)" } catch { "refused: $($_.Exception.Message)" }
+                $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 -Expected:$Expected -Destination $Destination 6>$null)" } catch { "refused: $($_.Exception.Message)" }
                 "$result after $(@($global:RegistryWaits) -join ', ' | ForEach-Object { if ($_) { $_ } else { 'no wait' } }), $($global:RegistryAnswers.Count) answers left"
             }
             # A lookup's result, the timeout each try waited, and when the lookup ended.
             $timed = {
-                param([object[]] $Answers, [switch] $Expected)
-                $found = & $lookup $Answers -Expected:$Expected
+                param([object[]] $Answers, [switch] $Expected, [object] $Destination)
+                $found = & $lookup $Answers -Expected:$Expected -Destination $Destination
                 "$found; each try waited $(@($global:RegistryTimeouts) -join ', ') s; the lookup ended $([int]($global:RegistryNow - $global:RegistryStart).TotalSeconds) s in"
             }
             $limit = { param([int] $Seconds, [int] $Left) "The registry asks to be asked again in $Seconds s, and the lookup has $Left s left of the 600 s it takes." }
             $stalled = 'The request was canceled due to the configured HttpClient.Timeout of'
+            $server = ConvertTo-PublishingDestination -Ecosystem NuGet -Address 'https://packages.example.org/v3/index.json'
+            $atServer = 'Asking https://packages.example.org/v3/index.json for Sample.Core 1.1.0'
             $expectations = [ordered]@{
                 'a version listed'                          = @((& $lookup @(, @('1.0.0', '1.1.0'))), 'True after no wait, 0 answers left')
                 'a version not listed'                      = @((& $lookup @(, @('1.0.0'))), 'False after no wait, 0 answers left')
@@ -2446,6 +2451,8 @@ $cases = [ordered]@{
                 'fast failures near the deadline'           = @((& $timed @(@{ Status = 503; RetryAfter = 545 }, 503, 503, 503, 503, @('1.1.0'))), "refused: $asked failed after 4 tries in the 600 s a lookup takes: Response status code does not indicate success: 503. after 545, 10, 15, 2 answers left; each try waited 30, 30, 30, 30 s; the lookup ended 570 s in")
                 'no time left for a wait'                   = @((& $timed @(@{ Status = 503; RetryAfter = 500; Took = 20 }, 'stalled', 'stalled', 'stalled', @('1.1.0'))), "refused: $asked failed after 3 tries in the 600 s a lookup takes: $stalled 30 seconds elapsing. after 500, 10, 2 answers left; each try waited 30, 30, 30 s; the lookup ended 590 s in")
                 'answers that never start, to the deadline' = @((& $timed @('stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled') -Expected), "refused: $asked failed after 8 tries: $stalled 30 seconds elapsing. after 5, 10, 20, 40, 80, 160, 45, 1 answers left; each try waited 30, 30, 30, 30, 30, 30, 30, 30 s; the lookup ended 600 s in")
+                'a server''s index and version, by one deadline' = @((& $timed @(@{ Status = 503; RetryAfter = 500 }, 'index', 'stalled', 'stalled', 'stalled', 'stalled', @('1.1.0')) -Destination $server), "refused: $atServer failed after 3 tries in the 600 s a lookup takes: $stalled 30 seconds elapsing. after 500, 5, 5, 2 answers left; each try waited 30, 30, 30, 30, 30 s; the lookup ended 600 s in")
+                'a server''s index that leaves no time'     = @((& $timed @(@{ Status = 503; RetryAfter = 570 }, @{ Took = 30; Document = [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = 'https://packages.example.org/v3/package/'; '@type' = 'PackageBaseAddress/3.0.0' }) } }, @('1.1.0')) -Destination $server), "refused: $atServer failed: the 600 s a lookup takes ended before the registry was asked. after 570, 1 answers left; each try waited 30, 30 s; the lookup ended 600 s in")
                 'an authentication error'                   = @((& $lookup @(401, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 401. after no wait, 1 answers left")
                 'a certificate refused'                     = @((& $lookup @('untrusted', @('1.1.0'))), "refused: $asked failed: The SSL connection could not be established, see inner exception. The remote certificate is invalid. after no wait, 1 answers left")
                 'an answer that can''t be read'             = @((& $lookup @('unreadable', @('1.1.0'))), "refused: $asked failed: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json lists no versions. after no wait, 1 answers left")
