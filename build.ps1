@@ -188,7 +188,7 @@ foreach ($name in $order) {
             # A divided part's share is named in its messages by the patterns that pick its cases.
             $patterns = @($_.Case + $_.Except | ForEach-Object { "'$_'" }) -join ', '
             $where = if ($named.Count -eq 0) { '' } elseif ($_.Case.Count -gt 0) { " for the share of $patterns" } else { " for the share without $patterns" }
-            [pscustomobject]@{ Part = $name; Case = $_.Case; Except = $_.Except; Label = $where; Process = $null; Output = $null; Errors = $null; OutputFile = $null; ErrorsFile = $null; OutputStream = $null; ErrorsStream = $null; Exited = $null; Result = $null; Started = $null; Finished = $null; Held = $false; Stopped = $false; Ended = $false }
+            [pscustomobject]@{ Part = $name; Case = $_.Case; Except = $_.Except; Label = $where; Process = $null; Output = $null; Errors = $null; OutputFile = $null; ErrorsFile = $null; OutputStream = $null; ErrorsStream = $null; Exited = $null; Result = $null; StartedAt = $null; Finished = $null; Held = $false; Stopped = $false; Ended = $false }
         })
 
     foreach ($share in $shares[$name]) {
@@ -232,7 +232,9 @@ function Start-GateShare {
     $Share.OutputStream = [System.IO.FileStream]::new($Share.OutputFile, 'Create', 'Write', 'ReadWrite', 1)
     $Share.ErrorsStream = [System.IO.FileStream]::new($Share.ErrorsFile, 'Create', 'Write', 'ReadWrite', 1)
     $Share.Process = [System.Diagnostics.Process]::Start($info)
-    $Share.Started = $gateClock.Elapsed
+    # Its time runs to its process's exit time, on the same clock, so a share that ends while the gate's own thread is
+    # busy, as in the documents' check, is timed to its end.
+    $Share.StartedAt = [DateTime]::Now
     $Share.Output = $Share.Process.StandardOutput.BaseStream.CopyToAsync($Share.OutputStream)
     $Share.Errors = $Share.Process.StandardError.BaseStream.CopyToAsync($Share.ErrorsStream)
     $Share.Exited = $Share.Process.WaitForExitAsync()
@@ -302,7 +304,7 @@ function Write-GatePart {
         }
     }
 
-    $partTimes[$Name] = [TimeSpan]::FromTicks(($shares[$Name] | ForEach-Object { $_.Finished.Ticks } | Measure-Object -Maximum).Maximum - ($shares[$Name] | ForEach-Object { $_.Started.Ticks } | Measure-Object -Minimum).Minimum)
+    $partTimes[$Name] = [TimeSpan]::FromTicks(($shares[$Name] | ForEach-Object { $_.Process.ExitTime.Ticks } | Measure-Object -Maximum).Maximum - ($shares[$Name] | ForEach-Object { $_.StartedAt.Ticks } | Measure-Object -Minimum).Minimum)
     $partProblems[$Name] = @($found)
 }
 

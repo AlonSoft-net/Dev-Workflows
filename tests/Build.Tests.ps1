@@ -441,6 +441,22 @@ Start-Sleep -Seconds 60
         if (-not $stopped) { "the share that didn't end was still running once the gate ended: $text" }
         if ($left.Count -gt 0) { "the gate left $($left.Name -join ', ')" }
     }
+    'each part''s time runs to its shares'' end while the documents'' check still runs' = {
+        $path = New-BuildRepository -Name 'timed'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        # The documents' check goes on five seconds past the Taker's end, which its stand-in signals as it ends.
+        $ended = Join-Path $path '.sandbox' 'taker-ended'
+        $slowed = [regex]::Replace($build, '(?m)^(\s+)(\$documentCheck = Test-DocumentLink)', "`$1`$deadline = [datetime]::UtcNow.AddMinutes(1)`n`$1while (-not (Test-Path -LiteralPath '$($ended -replace "'", "''")') -and [datetime]::UtcNow -lt `$deadline) { Start-Sleep -Milliseconds 50 }`n`$1Start-Sleep -Seconds 5`n`$1`$2")
+        $standIn = "Write-Host 'ran Taker'`n`$null = New-Item -ItemType Directory -Force -Path (Join-Path `$PSScriptRoot '..' '.sandbox')`n[System.IO.File]::WriteAllText((Join-Path `$PSScriptRoot '..' '.sandbox' 'taker-ended'), '')`n"
+        $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $slowed; 'tests/Taker.Tests.ps1' = $standIn }
+        $run = Invoke-Build -Path $path -Arguments '-Part Documents,Taker'
+        $times = @{}
+        foreach ($match in [regex]::Matches($run.Text, '(\w+) (\d+\.\d) s')) { $times[$match.Groups[1].Value] = [double]::Parse($match.Groups[2].Value, [cultureinfo]::InvariantCulture) }
+
+        if ($slowed -ceq $build) { 'the gate has no documents'' check, so the case slows none' }
+        if ($run.Code -ne 0 -or -not $times.ContainsKey('Documents') -or -not $times.ContainsKey('Taker')) { "the run ended $($run.Code): $($run.Text)" }
+        elseif ($times['Taker'] + 4 -ge $times['Documents']) { "the Taker's time read $($times['Taker']) s, where it ended five seconds before the documents' check, which took $($times['Documents']) s" }
+    }
 }
 
 try {
