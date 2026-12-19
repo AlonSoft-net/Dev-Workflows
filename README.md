@@ -878,7 +878,7 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
     share by its patterns, and a share's pattern that names no case is a problem;
   - a gate stopped while its shares run, as by an interruption or a failure of its own, gives each share three seconds
     to end, stops the rest with every process they started, and writes what each part not yet written ran, naming
-    each share it stopped;
+    each share it stopped and each one it hadn't started;
   - `-Part`, `-Since` and the passes record work as they do with the parts run in turn. A part divided keeps its
     reach, since its cases stay in its one file, and the divided parts' files reach the gate's own cases too, which
     read them.

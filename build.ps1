@@ -231,7 +231,16 @@ function Start-GateShare {
     # A buffer of one byte writes each read straight to the file.
     $Share.OutputStream = [System.IO.FileStream]::new($Share.OutputFile, 'Create', 'Write', 'ReadWrite', 1)
     $Share.ErrorsStream = [System.IO.FileStream]::new($Share.ErrorsFile, 'Create', 'Write', 'ReadWrite', 1)
-    $Share.Process = [System.Diagnostics.Process]::Start($info)
+
+    try {
+        $Share.Process = [System.Diagnostics.Process]::Start($info)
+    }
+    catch {
+        $Share.OutputStream.Dispose()
+        $Share.ErrorsStream.Dispose()
+        throw
+    }
+
     # Its time runs to its process's exit time, on the same clock, so a share that ends while the gate's own thread is
     # busy, as in the documents' check, is timed to its end.
     $Share.StartedAt = [DateTime]::Now
@@ -432,16 +441,17 @@ finally {
     }
 
     # The parts not yet written are written as far as they ran, each share named that was stopped, by the gate or by
-    # the interruption, before it gave its result, so a failure shows where it started.
+    # the interruption, before it gave its result, and each one that didn't start, so a failure shows where it started.
     if (-not $completed) {
         for ($index = $written; $index -lt $order.Count; $index++) {
             $name = $order[$index]
-            $ran = $shares[$name].Where({ $_.Process })
+            [Console]::Out.WriteLine($caseParts[$name][0])
 
-            if ($ran.Count -gt 0) {
-                [Console]::Out.WriteLine($caseParts[$name][0])
-
-                foreach ($share in $ran) {
+            foreach ($share in $shares[$name]) {
+                if (-not $share.Process) {
+                    [Console]::Out.WriteLine("The $name part's PowerShell$($share.Label) didn't start.")
+                }
+                else {
                     try {
                         $text = Read-ShareText -Share $share
                     }

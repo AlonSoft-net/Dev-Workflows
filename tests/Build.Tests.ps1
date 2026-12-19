@@ -410,12 +410,13 @@ $holder = Start-Process -FilePath $pwsh -ArgumentList '-NoProfile', '-NonInterac
         elseif ($gate.Process.ExitCode -ne 1 -or -not $text.Contains("  The Watcher part's PowerShell ended, and a process its cases started still held its output open 2 s later.`n") -or -not $text.Contains("ran Watcher`n")) { "the run whose share's output was held ended $($gate.Process.ExitCode): $text" }
     }
 
-    'a gate stopped while its shares run writes what each part''s shares wrote, names each one that didn''t end, and stops them' = {
+    'a gate stopped while its shares run writes what each part''s shares wrote, names each one that didn''t end or start, and stops them' = {
         $path = New-BuildRepository -Name 'interrupted'
         $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
-        # The documents' check fails once Modules' stand-in, its one share, has written its line, while it still runs.
+        # The documents' check fails once Modules' stand-in, its one share, has written its line, while it still runs. The
+        # gate runs one share at once, so the other parts' shares are still waiting.
         $started = Join-Path $path '.sandbox' 'modules-started'
-        $undivided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', '$partShares = @{}')
+        $undivided = [regex]::Replace([regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', '$partShares = @{}'), '(?m)^\$partsAtOnce = \d+$', '$partsAtOnce = 1')
         $broken = [regex]::Replace($undivided, '(?m)^(\s+)(\$documentCheck = Test-DocumentLink)', "`$1`$deadline = [datetime]::UtcNow.AddMinutes(1)`n`$1while (-not (Test-Path -LiteralPath '$($started -replace "'", "''")') -and [datetime]::UtcNow -lt `$deadline) { Start-Sleep -Milliseconds 50 }`n`$1throw 'the documents'' check broke'`n`$1`$2")
         $standIn = @'
 Write-Host 'ran Modules'
@@ -439,8 +440,26 @@ Start-Sleep -Seconds 60
         if (-not $ended -or $gate.Process.ExitCode -eq 0 -or -not $text.Contains("the documents' check broke")) { "the gate whose documents' check broke ended $(if ($ended) { $gate.Process.ExitCode } else { 'not at all' }): $text" }
         if (-not $text.Contains("The cases of the Dev-Workflows module's functions:`nran Modules`nThe Modules part's PowerShell was stopped before it ended.`n")) { "the share that didn't end wasn't written and named: $text" }
         if (-not $stopped) { "the share that didn't end was still running once the gate ended: $text" }
+        foreach ($part in @($parts | Select-Object -Skip 1)) { if (-not $text.Contains("The $part part's PowerShell didn't start.`n")) { "the $part part's share, still waiting, wasn't named: $text" } }
         if ($left.Count -gt 0) { "the gate left $($left.Name -join ', ')" }
     }
+
+    'a share that can''t start fails the gate, naming each share that didn''t start, and the gate removes its folder' = {
+        $path = New-BuildRepository -Name 'unstarted'
+        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
+        # The gate's PowerShell for its shares is one that doesn't exist, and each part is one share.
+        $undivided = [regex]::Replace($build, '(?ms)^\$partShares = @\{.*?^\}$', '$partShares = @{}')
+        $missing = [regex]::Replace($undivided, '(?m)^\$pwsh = .*$', "`$pwsh = '$((Join-Path $path 'no-such-pwsh') -replace "'", "''")'")
+        $null = New-BuildCommit -Path $path -File @{ 'build.ps1' = $missing }
+        $run = Invoke-Build -Path $path
+        $left = @(Get-ChildItem -LiteralPath (Join-Path $path '.sandbox' 'tmp') -Filter 'gate-*' -ErrorAction Ignore)
+
+        if ($missing -ceq $undivided) { 'the gate names no PowerShell for its shares, so the case breaks none' }
+        if ($run.Code -eq 0 -or $run.Ran.Count -ne 0) { "the gate whose shares can't start ran $($run.Ran -join ', ') and ended $($run.Code): $($run.Text)" }
+        foreach ($part in $parts) { if (-not $run.Text.Contains("The $part part's PowerShell didn't start.")) { "the $part part's share wasn't named as not started: $($run.Text)" } }
+        if ($run.Text.Contains("couldn't remove") -or $left.Count -gt 0) { "the gate left its folder: $($run.Text)" }
+    }
+
     'each part''s time runs to its shares'' end while the documents'' check still runs' = {
         $path = New-BuildRepository -Name 'timed'
         $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
