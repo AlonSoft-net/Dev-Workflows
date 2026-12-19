@@ -866,9 +866,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   runs them only where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
 - **The gate runs its parts side by side, inside the one run slot it takes.** The documents' check runs in the gate's
   own PowerShell. Each other part runs its cases in a PowerShell of its own, from the repository's top, started in the
-  parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. A part whose cases would be
-  the longest path is divided into shares, each a PowerShell of its own: `build.ps1` names the cases of each share by
-  patterns of their names, and one more share runs the part's other cases. Then:
+  parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. A part
+  whose cases would be the longest path is divided into shares, each a PowerShell of its own: `build.ps1` names the
+  cases of each share by patterns of their names, and one more share runs the part's other cases. Then:
   - each part's output is written whole, its shares in turn, once the part ends and every part before it is written,
     so the output keeps the parts' order whichever part ends first;
   - the gate lists the problems in the parts' order, gives each part's time from its first share's start to its last
