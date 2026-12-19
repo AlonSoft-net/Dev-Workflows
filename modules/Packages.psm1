@@ -395,7 +395,8 @@ function Test-FeedVersion {
 # hashed. Without a destination, the copy is the ecosystem's public registry's. The listing and the download are read as
 # Test-FeedVersion reads a version, within one lookup's deadline, and with -Expected a version the destination doesn't
 # list yet is asked again. A listed version whose copy isn't served yet is asked again alike. A download is written
-# into Scratch and removed once compared. A relative Scratch or package path is resolved from PowerShell's location.
+# into Scratch and removed once compared, with the folders of Scratch's path the call made for it. A relative Scratch or
+# package path is resolved from PowerShell's location.
 function Compare-DestinationPackage {
     param(
         [Parameter(Mandatory)] [object] $Package,
@@ -426,6 +427,14 @@ function Compare-DestinationPackage {
     $asked = "Downloading $($Package.Id) $($Package.Version) from $where"
     $read = $listing.Read
     $file = Join-Path $Scratch "compare-$([guid]::NewGuid().ToString('N'))"
+
+    # The outermost folder of Scratch's path that doesn't exist yet, which a download makes and the call removes.
+    $made = $null
+
+    for ($folder = $Scratch; $folder -and -not [System.IO.Directory]::Exists($folder); $folder = [System.IO.Path]::GetDirectoryName($folder)) {
+        $made = $folder
+    }
+
     $download = {
         param([string] $Address)
 
@@ -494,6 +503,10 @@ function Compare-DestinationPackage {
         # A comparison only reads, so its download is written and removed under -WhatIf alike.
         if ([System.IO.File]::Exists($file)) {
             [System.IO.File]::Delete($file)
+        }
+
+        if ($made -and [System.IO.Directory]::Exists($made)) {
+            [System.IO.Directory]::Delete($made, $true)
         }
     }
 }

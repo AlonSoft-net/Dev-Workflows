@@ -1,10 +1,11 @@
 name: Publish packages
 description: >-
   Publishes the packages release-packages saved to a destination of each ecosystem the project's publishing
-  configuration lists, each after the packages of the release it depends on, past what the destination already holds:
-  NuGet packages to the service index named, and npm packages to the registry named, under the dist-tag of their
-  stage. It runs in the workspace's checkout of the repository, and refuses an alpha's package, which is never
-  published.
+  configuration lists, each after the packages of the release it depends on: NuGet packages to the service index named,
+  and npm packages to the registry named, under the dist-tag of their stage. Before anything is published, each
+  package's copy at the destination is compared with the release's file by its content: one with the release's content
+  is skipped, and one with other content refuses the run before anything is published. It runs in the workspace's
+  checkout of the repository, and refuses an alpha's package, which is never published.
 
 inputs:
   directory:

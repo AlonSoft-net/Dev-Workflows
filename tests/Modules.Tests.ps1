@@ -2578,6 +2578,15 @@ $cases = [ordered]@{
                 if ($actual -cne $wanted) { "$case gave: $actual" }
             }
 
+            # The folders of the scratch path a download made are removed with it, and a folder that was there stays,
+            # with what it holds.
+            $kept = Join-Path $directory 'kept'
+            $null = New-Item -ItemType Directory -Path $kept
+            [System.IO.File]::WriteAllText((Join-Path $kept 'before'), '')
+            $made = & $compare NuGet 'Sample.Core' $server -Scratch (Join-Path $kept 'made' 'deeper')
+            $there = @(Get-ChildItem -LiteralPath $kept -Force -Recurse | ForEach-Object Name) -join ', '
+            if ($made -cne "Held True; asked $(& $serverAsked 'sample.core')" -or $there -cne 'before') { "a download into folders yet to be made gave: $made, and left $there in $kept" }
+
             # A version the destination lists and doesn't serve yet is asked again over the listing's delays, the last of
             # them shortened to leave the last try its whole timeout before the deadline.
             $global:ComparedWaits.Clear()

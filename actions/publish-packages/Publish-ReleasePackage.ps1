@@ -13,18 +13,27 @@ the dev-workflows.json of the checkout, or with -ConfigurationCommit, of that co
 The workspace has to be the top of the repository's checkout, so a job that checked nothing out is refused rather
 than read as having no dev-workflows.json.
 An alpha's package is never published, so one stops the run before any destination is called.
+Before anything is pushed or published, each package's copy at its destination, nuget.org's and the npm registry's
+included, is compared with the release's file by its content. A copy with the release's content is skipped. Where any
+copy differs, the run is refused before anything is pushed, naming the destination, the package, the version and each
+difference of every such copy. A push or a publish the destination answers as a duplicate, for a version that appeared
+since, is compared once the destination lists the version, within the lookup's deadline. Under -WhatIf the copies are
+read and compared alike, so a described run says what a real one would. A copy that's downloaded to be compared goes
+to the runner's temporary folder, or without one, the workspace's .sandbox, and is removed once compared, with any
+folder its download made.
 
 - NuGet: nuget.org takes each package through dotnet nuget push, with -NuGetApiKey, the key its trusted publishing
-  gives, and a push it holds is skipped. GitHub Packages and any other NuGet server take each package, with its
-  credential, at the publish resource their own service index names, and a version they hold is skipped. A push that's
-  redirected is refused rather than followed, so the credential reaches only that resource. With -NuGetSymbols, each
-  package's symbols package goes to the symbols publish resource the index names, beside a package the destination
-  took or already held, and an index that names none refuses the run before any push.
+  gives, and with -NuGetSymbols, the symbols package of one it already holds on its own. GitHub Packages and any other
+  NuGet server take each package, with its credential, at the publish resource their own service index names. A push
+  that's redirected is refused rather than followed, so the credential reaches only that resource. With -NuGetSymbols,
+  each package's symbols package goes to the symbols publish resource the index names, beside a package the destination
+  took or already held, and an index that names none refuses the run before any push. A symbols package the destination
+  answers as a duplicate isn't compared, as a NuGet server has no standard way to read one back.
 - npm: each package is published under the dist-tag of its stage, latest for a stable release and beta, preview or rc
-  for a pre-release, unless the destination holds it. npm is given the destination as the registry of the package and
-  of its scope, which no project's .npmrc or package's publishConfig overrides. The npm registry takes it through its
-  trusted publishing, with public access. Any other registry takes it from a folder of the run's own, which holds a
-  temporary .npmrc of its credential alone, only its owner can open, and npm reads in place of any project's.
+  for a pre-release. npm is given the destination as the registry of the package and of its scope, which no project's
+  .npmrc or package's publishConfig overrides. The npm registry takes it through its trusted publishing, with public
+  access. Any other registry takes it from a folder of the run's own, which holds a temporary .npmrc of its credential
+  alone, only its owner can open, and npm reads in place of any project's.
 
 .PARAMETER Directory
 The directory release-packages saved the packages in.
@@ -232,23 +241,158 @@ function Send-NuGetPackage {
     }
 }
 
+# How a destination's copy of a release's package compares with the release's file, as Compare-DestinationPackage
+# gives it. nuget.org and the npm registry are read as their ecosystem's public registry, with no credential.
+function Compare-HeldPackage {
+    param([object] $Package, [object] $Destination, [switch] $Expected)
+
+    $comparing = @{ Package = $Package; Scratch = $temporary; Expected = $Expected }
+
+    if ($Destination.Kind -cnotin 'NuGetOrg', 'NpmRegistry') {
+        $comparing.Destination = $Destination
+        $comparing.Credential = $credentials
+        $comparing.GitHubToken = $GitHubToken
+    }
+
+    Compare-DestinationPackage @comparing
+}
+
+# The sentence that names a copy at a destination that isn't the release's, with each of its differences.
+function Format-OtherCopy {
+    param([object] $Package, [string] $Name, [object] $Compared)
+
+    "The copy of $($Package.Id) $($Package.Version) at $Name isn't the release's: $(@($Compared.Differences) -join '; ')."
+}
+
+# Refuses a push or a publish a destination answered as a duplicate, unless the destination lists the version within
+# the lookup's deadline, with the release's content.
+function Assert-HeldPackage {
+    param([object] $Package, [object] $Destination, [string] $Name, [string] $Action)
+
+    $compared = Compare-HeldPackage -Package $Package -Destination $Destination -Expected
+
+    if (@($compared.Differences).Count -gt 0) {
+        throw (Format-OtherCopy -Package $Package -Name $Name -Compared $compared)
+    }
+
+    if (-not $compared.Held) {
+        throw "$Name answered a $Action of $($Package.Id) $($Package.Version) as a duplicate, and doesn't list that version within the lookup's deadline."
+    }
+}
+
+# The runner's temporary folder, or without one, the workspace's .sandbox.
+$temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $Workspace '.sandbox' }
+
 # Each destination an input names is refused where the configuration doesn't list it, whatever the release holds.
 $nugetDestination = if ($NuGetSource) { Resolve-NamedDestination -Ecosystem NuGet -Address $NuGetSource -InputName nuget-source -Listed $publishing.NuGet }
 $npmDestination = if ($NpmRegistry) { Resolve-NamedDestination -Ecosystem npm -Address $NpmRegistry -InputName npm-registry -Listed $publishing.Npm }
-$nugetPackages = @($packages | Where-Object { $_.Ecosystem -ceq 'NuGet' })
-$npmPackages = @($packages | Where-Object { $_.Ecosystem -ceq 'npm' })
+$nugetPackages = @(if ($nugetDestination) { $packages | Where-Object { $_.Ecosystem -ceq 'NuGet' } })
+$npmPackages = @(if ($npmDestination) { $packages | Where-Object { $_.Ecosystem -ceq 'npm' } })
+$npmPublic = $npmDestination -and $npmDestination.Kind -ceq 'NpmRegistry'
+$npmName = if ($npmPublic) { 'the npm registry' } elseif ($npmDestination) { $npmDestination.Address }
 
-if ($nugetPackages.Count -gt 0 -and $nugetDestination) {
-    $destination = $nugetDestination
-    $address = $destination.Address
+# Each destination's credential and publish resources are found before any package is read or pushed.
+if ($nugetPackages.Count -gt 0) {
+    $address = $nugetDestination.Address
+    $symbolsOf = { param($Package) [System.IO.Path]::ChangeExtension($Package.Path, '.snupkg') }
 
-    if ($destination.Kind -ceq 'NuGetOrg') {
+    if ($nugetDestination.Kind -ceq 'NuGetOrg') {
         if (-not $NuGetApiKey) {
             throw "Publishing to $address takes its key, from the nuget-api-key input."
         }
+    }
+    else {
+        Assert-DestinationCredential -Destination $nugetDestination
+        $resource = Get-NuGetPublishResource -Destination $nugetDestination -Credential $credentials -GitHubToken $GitHubToken
+        $header = Resolve-RegistryCredential -Destination $nugetDestination -Uri $resource -Push -PublishResource $resource -Credential $credentials -GitHubToken $GitHubToken
 
-        foreach ($package in $nugetPackages) {
-            if ($PSCmdlet.ShouldProcess($address, "Push $($package.Id) $($package.Version)")) {
+        if (-not $header) {
+            throw "$address's credential doesn't reach the publish resource its service index names, $resource."
+        }
+
+        # The symbols publish resource is found before any push, so a destination that takes no symbols packages
+        # refuses the run before it holds part of the release.
+        $symbols = $null
+
+        if ($NuGetSymbols -and @($nugetPackages | Where-Object { Test-Path -LiteralPath (& $symbolsOf $_) -PathType Leaf }).Count -gt 0) {
+            try {
+                $symbolsResource = Get-NuGetPublishResource -Destination $nugetDestination -Symbols -Credential $credentials -GitHubToken $GitHubToken
+            }
+            catch {
+                throw "Publishing symbols packages to $address, as nuget-symbols asks, failed: $($_.Exception.Message)"
+            }
+
+            $symbols = [pscustomobject]@{
+                Uri    = $symbolsResource
+                Header = Resolve-RegistryCredential -Destination $nugetDestination -Uri $symbolsResource -Push -PublishResource $symbolsResource -Credential $credentials -GitHubToken $GitHubToken
+            }
+
+            if (-not $symbols.Header) {
+                throw "$address's credential doesn't reach the symbols publish resource its service index names, $symbolsResource."
+            }
+        }
+    }
+}
+
+if ($npmPackages.Count -gt 0 -and -not $npmPublic) {
+    Assert-DestinationCredential -Destination $npmDestination
+    $line = Get-NpmCredentialLine -Destination $npmDestination -Credential $credentials -GitHubToken $GitHubToken
+}
+
+# Each package's copy at its destination is read before anything is pushed or published, so a copy that isn't the
+# release's refuses the run before the destination holds any of it, naming every such copy. A copy with the release's
+# content is skipped. The reads only read, so a run under -WhatIf makes them alike, and says what a real run would.
+$holds = @{}
+$others = [System.Collections.Generic.List[string]]::new()
+$reading = @(
+    foreach ($package in $nugetPackages) { [pscustomobject]@{ Package = $package; Destination = $nugetDestination; Name = $nugetDestination.Address } }
+    foreach ($package in $npmPackages) { [pscustomobject]@{ Package = $package; Destination = $npmDestination; Name = $npmName } }
+)
+
+foreach ($read in $reading) {
+    $compared = Compare-HeldPackage -Package $read.Package -Destination $read.Destination
+
+    if (@($compared.Differences).Count -gt 0) {
+        $others.Add((Format-OtherCopy -Package $read.Package -Name $read.Name -Compared $compared))
+    }
+
+    $holds[$read.Package.Path] = [bool] $compared.Held
+}
+
+if ($others.Count -gt 0) {
+    throw ($others -join ' ')
+}
+
+if ($nugetPackages.Count -gt 0) {
+    $destination = $nugetDestination
+
+    foreach ($package in $nugetPackages) {
+        $label = "$($package.Id) $($package.Version)"
+
+        if ($destination.Kind -ceq 'NuGetOrg') {
+            if ($holds[$package.Path]) {
+                Write-Host "$address already holds $label"
+
+                # A held package's symbols go to nuget.org beside it, so a run that stopped between the two pushes them
+                # on the next.
+                $symbolsPath = & $symbolsOf $package
+
+                if ($NuGetSymbols -and (Test-Path -LiteralPath $symbolsPath -PathType Leaf) -and $PSCmdlet.ShouldProcess($address, "Push $label's symbols")) {
+                    $output = dotnet nuget push $symbolsPath --source $address --api-key $NuGetApiKey --skip-duplicate 2>&1
+
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Pushing $label's symbols to $address failed: $($output -join "`n")"
+                    }
+
+                    if (Test-DuplicatePush -Output @($output | ForEach-Object { "$_" })) {
+                        Write-Host "$address answered $label's symbols as a duplicate"
+                    }
+                    else {
+                        Write-Host "Pushed $label's symbols to $address"
+                    }
+                }
+            }
+            elseif ($PSCmdlet.ShouldProcess($address, "Push $label")) {
                 $arguments = @('nuget', 'push', $package.Path, '--source', $address, '--api-key', $NuGetApiKey, '--skip-duplicate')
 
                 if (-not $NuGetSymbols) {
@@ -258,60 +402,12 @@ if ($nugetPackages.Count -gt 0 -and $nugetDestination) {
                 $output = dotnet @arguments 2>&1
 
                 if ($LASTEXITCODE -ne 0) {
-                    throw "Pushing $($package.Id) $($package.Version) to $address failed: $($output -join "`n")"
+                    throw "Pushing $label to $address failed: $($output -join "`n")"
                 }
 
+                # A version that appeared between the read and the push is compared once nuget.org lists it.
                 if (Test-DuplicatePush -Output @($output | ForEach-Object { "$_" })) {
-                    Write-Host "$address already holds $($package.Id) $($package.Version)"
-                }
-                else {
-                    Write-Host "Pushed $($package.Id) $($package.Version) to $address"
-                }
-            }
-        }
-    }
-    else {
-        Assert-DestinationCredential -Destination $destination
-        $resource = Get-NuGetPublishResource -Destination $destination -Credential $credentials -GitHubToken $GitHubToken
-        $header = Resolve-RegistryCredential -Destination $destination -Uri $resource -Push -PublishResource $resource -Credential $credentials -GitHubToken $GitHubToken
-
-        if (-not $header) {
-            throw "$address's credential doesn't reach the publish resource its service index names, $resource."
-        }
-
-        # The symbols publish resource is found before any push, so a destination that takes no symbols packages
-        # refuses the run before it holds part of the release.
-        $symbolsOf = { param($Package) [System.IO.Path]::ChangeExtension($Package.Path, '.snupkg') }
-        $symbols = $null
-
-        if ($NuGetSymbols -and @($nugetPackages | Where-Object { Test-Path -LiteralPath (& $symbolsOf $_) -PathType Leaf }).Count -gt 0) {
-            try {
-                $symbolsResource = Get-NuGetPublishResource -Destination $destination -Symbols -Credential $credentials -GitHubToken $GitHubToken
-            }
-            catch {
-                throw "Publishing symbols packages to $address, as nuget-symbols asks, failed: $($_.Exception.Message)"
-            }
-
-            $symbols = [pscustomobject]@{
-                Uri    = $symbolsResource
-                Header = Resolve-RegistryCredential -Destination $destination -Uri $symbolsResource -Push -PublishResource $symbolsResource -Credential $credentials -GitHubToken $GitHubToken
-            }
-
-            if (-not $symbols.Header) {
-                throw "$address's credential doesn't reach the symbols publish resource its service index names, $symbolsResource."
-            }
-        }
-
-        foreach ($package in $nugetPackages) {
-            $label = "$($package.Id) $($package.Version)"
-
-            if (Test-FeedVersion -Ecosystem NuGet -Id $package.Id -Version $package.Version -Destination $destination -Credential $credentials -GitHubToken $GitHubToken) {
-                Write-Host "$address already holds $label"
-            }
-            elseif ($PSCmdlet.ShouldProcess($address, "Push $label")) {
-                $pushed = Send-NuGetPackage -Uri $resource -Header $header -Path $package.Path -Label $label -Address $address
-
-                if ($pushed -ceq 'held') {
+                    Assert-HeldPackage -Package $package -Destination $destination -Name $address -Action push
                     Write-Host "$address already holds $label"
                 }
                 else {
@@ -319,19 +415,38 @@ if ($nugetPackages.Count -gt 0 -and $nugetDestination) {
                 }
             }
 
-            # A package's symbols go beside it whether the run pushed it or found it held, so a run that stopped
-            # between the two pushes them on the next.
-            $symbolsPath = & $symbolsOf $package
+            continue
+        }
 
-            if ($symbols -and (Test-Path -LiteralPath $symbolsPath -PathType Leaf) -and $PSCmdlet.ShouldProcess($address, "Push $label's symbols")) {
-                $took = Send-NuGetPackage -Uri $symbols.Uri -Header $symbols.Header -Path $symbolsPath -Label "$label's symbols" -Address $address
+        if ($holds[$package.Path]) {
+            Write-Host "$address already holds $label"
+        }
+        elseif ($PSCmdlet.ShouldProcess($address, "Push $label")) {
+            $pushed = Send-NuGetPackage -Uri $resource -Header $header -Path $package.Path -Label $label -Address $address
 
-                if ($took -ceq 'held') {
-                    Write-Host "$address already holds $label's symbols"
-                }
-                else {
-                    Write-Host "Pushed $label's symbols to $address"
-                }
+            # A version that appeared between the read and the push is compared once the destination lists it.
+            if ($pushed -ceq 'held') {
+                Assert-HeldPackage -Package $package -Destination $destination -Name $address -Action push
+                Write-Host "$address already holds $label"
+            }
+            else {
+                Write-Host "Pushed $label to $address"
+            }
+        }
+
+        # A package's symbols go beside it whether the run pushed it or found it held, so a run that stopped
+        # between the two pushes them on the next. A symbols package the destination answers as a duplicate isn't
+        # compared, as a NuGet server has no standard way to read one back.
+        $symbolsPath = & $symbolsOf $package
+
+        if ($symbols -and (Test-Path -LiteralPath $symbolsPath -PathType Leaf) -and $PSCmdlet.ShouldProcess($address, "Push $label's symbols")) {
+            $took = Send-NuGetPackage -Uri $symbols.Uri -Header $symbols.Header -Path $symbolsPath -Label "$label's symbols" -Address $address
+
+            if ($took -ceq 'held') {
+                Write-Host "$address answered $label's symbols as a duplicate"
+            }
+            else {
+                Write-Host "Pushed $label's symbols to $address"
             }
         }
     }
@@ -354,35 +469,22 @@ function New-NpmPublishFolder {
     }
 }
 
-if ($npmPackages.Count -gt 0 -and $npmDestination) {
+if ($npmPackages.Count -gt 0) {
     $destination = $npmDestination
-    $public = $destination.Kind -ceq 'NpmRegistry'
-    $name = if ($public) { 'the npm registry' } else { $destination.Address }
+    $holder = if ($npmPublic) { 'The npm registry' } else { $npmName }
     $folder = $null
     $published = $false
 
-    if (-not $public) {
-        Assert-DestinationCredential -Destination $destination
-        $line = Get-NpmCredentialLine -Destination $destination -Credential $credentials -GitHubToken $GitHubToken
-    }
-
     try {
         foreach ($package in $npmPackages) {
-            $held = if ($public) {
-                Test-FeedVersion -Ecosystem npm -Id $package.Id -Version $package.Version
-            }
-            else {
-                Test-FeedVersion -Ecosystem npm -Id $package.Id -Version $package.Version -Destination $destination -Credential $credentials -GitHubToken $GitHubToken
-            }
-
-            if ($held) {
-                Write-Host "$(if ($public) { 'The npm registry' } else { $name }) already holds $($package.Id) $($package.Version)"
+            if ($holds[$package.Path]) {
+                Write-Host "$holder already holds $($package.Id) $($package.Version)"
                 continue
             }
 
             $tag = if ($package.Version -cmatch '-(beta|preview|rc)\.') { $Matches[1] } else { 'latest' }
 
-            if ($PSCmdlet.ShouldProcess($name, "Publish $($package.Id) $($package.Version) under $tag")) {
+            if ($PSCmdlet.ShouldProcess($npmName, "Publish $($package.Id) $($package.Version) under $tag")) {
                 # The registry a scoped package's scope names comes before --registry, wherever it's set.
                 $arguments = @('publish', $package.Path, '--tag', $tag, '--registry', $destination.Address)
 
@@ -390,14 +492,13 @@ if ($npmPackages.Count -gt 0 -and $npmDestination) {
                     $arguments += "--$($Matches[1]):registry=$($destination.Address)"
                 }
 
-                if ($public) {
+                if ($npmPublic) {
                     $output = npm @arguments --access public 2>&1
                 }
                 else {
-                    # A folder of the run's own, in the runner's temporary folder, or without one, the workspace's
-                    # .sandbox, named before it's written, so it's removed however its writing ends.
+                    # A folder of the run's own, in the temporary folder, named before it's written, so it's removed
+                    # however its writing ends.
                     if (-not $folder) {
-                        $temporary = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { Join-Path $Workspace '.sandbox' }
                         $folder = Join-Path $temporary "publish-packages-$([guid]::NewGuid().ToString('N'))"
                         New-NpmPublishFolder -Path $folder -Line $line
                     }
@@ -413,10 +514,17 @@ if ($npmPackages.Count -gt 0 -and $npmDestination) {
                 }
 
                 if ($LASTEXITCODE -ne 0) {
-                    throw "Publishing $($package.Id) $($package.Version) to $name failed: $($output -join "`n")"
+                    # A version that appeared between the read and the publish is compared once the registry lists it.
+                    if (Test-DuplicatePush -Output @($output | ForEach-Object { "$_" })) {
+                        Assert-HeldPackage -Package $package -Destination $destination -Name $npmName -Action publish
+                        Write-Host "$holder already holds $($package.Id) $($package.Version)"
+                        continue
+                    }
+
+                    throw "Publishing $($package.Id) $($package.Version) to $npmName failed: $($output -join "`n")"
                 }
 
-                Write-Host "Published $($package.Id) $($package.Version) to $name under $tag"
+                Write-Host "Published $($package.Id) $($package.Version) to $npmName under $tag"
             }
         }
 
@@ -430,7 +538,7 @@ if ($npmPackages.Count -gt 0 -and $npmDestination) {
                 [System.IO.Directory]::Delete($folder, $true)
             }
             catch {
-                $removal = "Removing $folder, which holds the credential of $name, failed: $($_.Exception.GetBaseException().Message)"
+                $removal = "Removing $folder, which holds the credential of $npmName, failed: $($_.Exception.GetBaseException().Message)"
 
                 if ($published) {
                     throw $removal

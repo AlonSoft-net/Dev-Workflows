@@ -50,6 +50,11 @@ is cut, and reads *Unreleased* until then.
 - `actions/release-check` and `actions/release-packages` decide alike which files a GitHub release holds. A file an
   upload left unfinished refuses the release in both, named, until it's removed from the GitHub release, where both
   read digests left so as attached.
+- `actions/publish-packages` compares each package's copy at its destination with the release's file by its content
+  before it publishes anything, at nuget.org and the npm registry too, and skips a copy with the release's content. A
+  copy with other content refuses the run before anything is published, naming each such copy and how it differs. A
+  push or a publish the destination answers as a duplicate is compared once the destination lists the version, which
+  can take up to the lookup's ten minutes of waits for its listing.
 - A registry lookup, in the release command, `actions/release-check` and `actions/publish-packages`, takes ten minutes
   at most, its tries and waits together. Each try waits 30 seconds at most for an answer to start, and as long at any
   pause within it, or what's left of the ten minutes where that's less. A try still running as the ten minutes end is

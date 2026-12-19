@@ -6,6 +6,17 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A symbols package isn't compared at its destination
+
+*December 19, 2026, by the session*
+
+- **Decided:** `publish-packages` compares each NuGet package and npm package at its destination by its content, as
+  [Every package at every destination](docs/publishing-design.md#every-package-at-every-destination) sets out, and
+  leaves symbols packages out. It reports a symbols push the destination answers as a duplicate as that answer, never
+  as a symbols package the destination holds.
+- **Why:** a NuGet server has no standard way to read a symbols package back, so there's no copy to compare.
+- **Turned down:** comparing symbols packages through a server-specific API.
+
 ## The documentation structure is proposed now and built in `1.1.0` with the documentation standards
 
 *December 19, 2026, by the maintainer*
