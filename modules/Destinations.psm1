@@ -22,7 +22,8 @@ function ConvertTo-PublishingDestination {
     - NpmServer: any other npm registry, at an address ending in /.
 
     A host is recognized by its whole name, so an address on a host that only begins like a known one, such as
-    nuget.pkg.github.com.example.org, is a NuGetServer or an NpmServer.
+    nuget.pkg.github.com.example.org, is a NuGetServer or an NpmServer. A host is written in ASCII, without a final
+    dot, so each host has one name: an internationalized name is written in its xn-- form.
 
     .PARAMETER Ecosystem
     The ecosystem the destination takes packages of, NuGet or npm.
@@ -68,6 +69,11 @@ function ConvertTo-PublishingDestination {
 
     if ($uri.Query -or $uri.Fragment) {
         throw "$shown is written with a query or a fragment, which a destination's address doesn't have."
+    }
+
+    # A final dot or a name outside ASCII reaches a host the comparisons below would read as another.
+    if ($uri.Host.EndsWith('.', [System.StringComparison]::Ordinal) -or $uri.Host -cmatch '[^\x21-\x7E]') {
+        throw "$shown names its host with a final dot or a character outside ASCII, which a destination's address doesn't have."
     }
 
     $canonical = $uri.AbsoluteUri

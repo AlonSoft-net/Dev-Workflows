@@ -3672,12 +3672,12 @@ jobs:
         if ($individual.PackageVersioning -cne 'individual' -or -not $individual.Enrolled -or $null -eq $individual.SdkTaker) { "packageVersioning individual beside the taker read as $($individual | ConvertTo-Json -Compress -Depth 4)" }
 
         $listing = { param($Destinations) (@($Destinations) | ForEach-Object { "$($_.Ecosystem) $($_.Kind) $($_.Address)" }) -join ', ' }
-        $published = ConvertFrom-ProjectFile -Repository 'sample-org/published' -Text '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json", "https://localhost:5555/v3/index.json", "https://nuget.pkg.github.com.example.org/v3/index.json"], "npm": ["https://npm.pkg.github.com", "https://LocalHost:4873/", "https://registry.npmjs.org/"] } }'
+        $published = ConvertFrom-ProjectFile -Repository 'sample-org/published' -Text '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json", "https://localhost:5555/v3/index.json", "https://nuget.pkg.github.com.example.org/v3/index.json", "https://[::1]:5555/v3/index.json"], "npm": ["https://npm.pkg.github.com", "https://LocalHost:4873/", "https://registry.npmjs.org/"] } }'
         $nugetOnly = ConvertFrom-ProjectFile -Repository 'sample-org/nuget' -Text '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json"] } }'
 
         if ($nothing.Publishing.Configured -or (& $listing $nothing.Publishing.NuGet) -cne 'NuGet NuGetOrg https://api.nuget.org/v3/index.json' -or (& $listing $nothing.Publishing.Npm) -cne 'npm NpmRegistry https://registry.npmjs.org/') { "a file without publishing publishes to $($nothing.Publishing | ConvertTo-Json -Compress -Depth 4)" }
         if (-not $published.Publishing.Configured -or $published.Enrolled) { "a file listing destinations read as configured $($published.Publishing.Configured), enrolled $($published.Enrolled)" }
-        if ((& $listing $published.Publishing.NuGet) -cne 'NuGet GitHubPackages https://nuget.pkg.github.com/sample-org/index.json, NuGet NuGetServer https://localhost:5555/v3/index.json, NuGet NuGetServer https://nuget.pkg.github.com.example.org/v3/index.json') { "the NuGet destinations read as $(& $listing $published.Publishing.NuGet)" }
+        if ((& $listing $published.Publishing.NuGet) -cne 'NuGet GitHubPackages https://nuget.pkg.github.com/sample-org/index.json, NuGet NuGetServer https://localhost:5555/v3/index.json, NuGet NuGetServer https://nuget.pkg.github.com.example.org/v3/index.json, NuGet NuGetServer https://[::1]:5555/v3/index.json') { "the NuGet destinations read as $(& $listing $published.Publishing.NuGet)" }
         if ((& $listing $published.Publishing.Npm) -cne 'npm GitHubPackages https://npm.pkg.github.com/, npm NpmServer https://localhost:4873/, npm NpmRegistry https://registry.npmjs.org/') { "the npm destinations read as $(& $listing $published.Publishing.Npm)" }
         if (-not $nugetOnly.Publishing.Configured -or (& $listing $nugetOnly.Publishing.NuGet) -cne 'NuGet NuGetOrg https://api.nuget.org/v3/index.json' -or @($nugetOnly.Publishing.Npm).Count -ne 0) { "a file listing NuGet's destinations alone read as $($nugetOnly.Publishing | ConvertTo-Json -Compress -Depth 4)" }
 
@@ -3718,6 +3718,9 @@ jobs:
             'the npm registry with a path' = @('{ "publishing": { "npm": ["https://registry.npmjs.org/sample/"] } }', 'https://registry.npmjs.org/sample/ is on the npm registry, whose address is https://registry.npmjs.org/.')
             'a NuGet server, no index'  = @('{ "publishing": { "nuget": ["https://example.org/nuget/"] } }', "https://example.org/nuget/ isn't a NuGet service index, whose address ends in index.json.")
             'an npm server, no slash'   = @('{ "publishing": { "npm": ["https://example.org/npm"] } }', "https://example.org/npm isn't an npm registry's address, which ends in /.")
+            'nuget.org with a final dot' = @('{ "publishing": { "nuget": ["https://api.nuget.org./v3/index.json"] } }', "https://api.nuget.org./v3/index.json names its host with a final dot or a character outside ASCII, which a destination's address doesn't have.")
+            'the npm registry with a final dot' = @('{ "publishing": { "npm": ["https://registry.npmjs.org./"] } }', "https://registry.npmjs.org./ names its host with a final dot or a character outside ASCII, which a destination's address doesn't have.")
+            'GitHub written in wide letters' = @('{ "publishing": { "nuget": ["https://\uff4euget.pkg.github.com/sample-org/index.json"] } }', "uget.pkg.github.com/sample-org/index.json names its host with a final dot or a character outside ASCII, which a destination's address doesn't have.")
             'an address listed twice'   = @('{ "publishing": { "npm": ["https://registry.npmjs.org/", "https://REGISTRY.npmjs.org"] } }', 'lists https://registry.npmjs.org/ more than once under publishing npm.')
         }
 
