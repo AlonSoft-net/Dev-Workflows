@@ -458,8 +458,11 @@ function Read-RegistryTry {
 
             $next = [uri]::new($address, $location)
 
+            # A redirect is named without its user and query, which can hold the registry's own secrets.
+            $parts = [System.UriComponents]::SchemeAndServer -bor [System.UriComponents]::Path
+
             if ($next.Scheme -cne 'https') {
-                throw "$Asked failed: $($address.AbsoluteUri) redirected it to $($next.AbsoluteUri), which isn't https."
+                throw "$Asked failed: $($address.GetComponents($parts, [System.UriFormat]::UriEscaped)) redirected it to $($next.GetComponents($parts, [System.UriFormat]::UriEscaped)), which isn't https."
             }
 
             if ($redirects -ge $script:RegistryRedirects) {

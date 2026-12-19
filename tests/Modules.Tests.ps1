@@ -2314,7 +2314,7 @@ $cases = [ordered]@{
             'https://storage.example.net/npm/@sample-org%2Fstored'                    = [pscustomobject]@{ versions = [pscustomobject]@{ '1.0.0' = @{} } }
             'https://registry.npmjs.org/@sample-org%2Fweb'                            = @{ Status = 302; Location = 'https://storage.example.net/npm/@sample-org%2Fweb' }
             'https://storage.example.net/npm/@sample-org%2Fweb'                       = [pscustomobject]@{ versions = [pscustomobject]@{ '1.0.0' = @{} } }
-            'https://packages.example.org/npm/a/@sample-org%2Fplain'                  = @{ Status = 302; Location = 'http://packages.example.org/npm/a/@sample-org%2Fplain' }
+            'https://packages.example.org/npm/a/@sample-org%2Fplain'                  = @{ Status = 302; Location = 'http://user:secret-1@packages.example.org/npm/a/@sample-org%2Fplain?signature=secret-2' }
             'https://packages.example.org/npm/a/@sample-org%2Floop'                   = @{ Status = 302; Location = '/npm/a/@sample-org%2Floop' }
         }
 
@@ -3748,6 +3748,7 @@ jobs:
             'an http address'           = @('{ "publishing": { "npm": ["http://localhost:4873/"] } }', "gives publishing npm a destination it can't publish to: http://localhost:4873/ isn't an absolute https address.")
             'a relative address'        = @('{ "publishing": { "npm": ["/npm/"] } }', "gives publishing npm a destination it can't publish to: /npm/ isn't an absolute https address.")
             'an http address with a password' = @('{ "publishing": { "npm": ["http://user:secret-1@localhost:4873/"] } }', "gives publishing npm a destination it can't publish to: http://localhost:4873/ isn't an absolute https address.")
+            'an unreadable address with a password' = @('{ "publishing": { "npm": ["https://user:secret-1@[bad/"] } }', "gives publishing npm a destination it can't publish to: https://***@[bad/ isn't an absolute https address.")
             'an empty address'          = @('{ "publishing": { "npm": [""] } }', "gives publishing npm a destination it can't publish to: An empty address isn't an absolute https address.")
             'an address with a query'   = @('{ "publishing": { "nuget": ["https://example.org/v3/index.json?token=secret-1"] } }', "https://example.org/v3/index.json is written with a query or a fragment, which a destination's address doesn't have.")
             'an address with a user'    = @('{ "publishing": { "npm": ["https://user:secret-1@example.org/npm/"] } }', "https://example.org/npm/ is written with a user before its host, which a destination's address doesn't have.")

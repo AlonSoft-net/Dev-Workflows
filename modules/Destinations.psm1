@@ -47,7 +47,9 @@ function ConvertTo-PublishingDestination {
     }
 
     if (-not [uri]::TryCreate($Address, [System.UriKind]::Absolute, [ref] $uri)) {
-        throw "$Address isn't an absolute https address."
+        # An address that can't be read is named without what comes before an @ in it, which can be a password.
+        $named = if ($Address.Contains('@')) { $Address.Trim() -replace '^([^:/]*://)?.*@', '$1***@' } else { $Address.Trim() }
+        throw "$named isn't an absolute https address."
     }
 
     # A refusal names the address as it's written, or without its user, query and fragment where it has them, since
