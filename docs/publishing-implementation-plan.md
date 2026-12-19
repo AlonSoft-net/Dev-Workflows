@@ -37,15 +37,19 @@ designs, and what's open. Each step lands on `dev` once its checks pass, and the
    The publication check reads the release's complete set, each package the release manifest carries forward taken
    from its own release, at every destination the configuration lists or at the one destination named, and names
    every package a destination lacks or holds with other content. Its configuration is read by the same function
-   `publish-packages` reads it with. The release workflow runs it in step 5, and the fill in step 7. Done.
-5. **The release workflow's shape:** the shared function, run by the release command before it tags and by the release
-   check at the tag, and the README's release workflow and the changelog's migration brought to it.
-6. **npm's dist-tags:** the temporary tag of the run attempt, the serialized group, the npm version check, the removal
-   of another attempt's tag only once that attempt has completed, and the verification after publishing.
+   `publish-packages` reads it with. Done. It landed as an action of its own, which step 5 moves into
+   `publish-packages`, as the design now sets out.
+5. **One step and the template:** `publish-packages` publishing to every destination and then checking them, with
+   the publication check moved into it; the release workflow template, its `release` values and the parts the
+   configuration switches; the install command writing it; and the one comparison, run by the release command before
+   it tags, by the release check at the tag and by the fill. The README's release workflow and the changelog's
+   migration are brought to it.
+6. **npm's dist-tags:** each version's temporary tag, the removal of every tag the mechanism owns on each run, the npm
+   version check, and the verification after publishing.
 7. **The fill:** the job's first step, which refuses a run off the default branch and verifies the configuration
-   commit, the release's set rebuilt from its own files under either package versioning, and the publication and the
-   check to the one destination.
+   commit, the release's set rebuilt from its own files under either package versioning, and the publication to the
+   one destination, which `publish-packages` checks.
 8. **The trial, built locally:** the fixture, the workflows, the hosted registries' start and save scripts, and the
-   scenario runner with its spending guard and report, run in WSL against the registries in Docker.
+   scenario runner with its storage report, run in WSL against the registries in Docker.
 9. **The trial, created and run:** the repository with its environment and rulesets, its $0 budget, its runners, its
    first commit and the `registry-storage` branch, and every scenario, each series' use reported.

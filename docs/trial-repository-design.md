@@ -156,64 +156,42 @@ The trial uses nothing that costs money.
 
 - **No paid service.** The hosted registries run in the trial's own runs, and locally, and its jobs run on
   [its own runners](#where-its-jobs-run).
-- **A $0 budget scoped to the trial repository,** for Actions and Packages, with usage stopped at the limit. The
-  organization's own spending policy stays as it is.
-- **Before a series, the scenario runner reads the organization's usage for the month.** It refuses to start where the
-  private repositories' included minutes and storage left, less what the others are on pace to use by the month's end, don't cover
-  the series. The series' need is the last series' measured use, with a margin.
-- **After a series, the runner reports what it used:** each job's minutes as billed, and the storage its packages and
-  artifacts take.
-- **The trial's own artifacts are kept one day.** The gate records a release and a fill read stay for the repository's
-  retention, since both read them after the gate.
+- **A $0 budget scoped to the trial repository,** for Actions and Packages, with usage stopped at the limit, where
+  GitHub supports a budget of that scope. The organization's own spending policy stays as it is.
+- **Each series reports the storage the trial takes,** its packages' and its artifacts', as GitHub reports them, at
+  the series' start and end. Private storage counts against the organization's shared allowance.
+- **The trial's disposable artifacts expire after one day,** and the scenario runner removes them at the series' end.
+  The gate records and the packages artifacts a later release or fill reads stay for the repository's retention.
 
 ## Scenarios
 
-Each scenario runs on a series of its own where it needs one.
+Module tests establish what holds without real infrastructure: the configuration's validation, version calculations,
+malformed inputs, destination matching, error handling, package comparison, the template's rendering and comparison,
+and each failure that reproduces deterministically. Each scenario here establishes, once, something only GitHub and
+real registries show. A scenario runs on a series of its own where it needs one.
 
 - **Releases and versions:**
-  - a series' first publication and baseline;
-  - a release publishing only its changed packages;
-  - exact pins propagating through a pre-release;
-  - a stage promoted, with every preview package published again;
-  - stable promotion, dependency floors, and independent stable versions;
-  - the mixed set installing and running, and a consumer upgrade;
+  - an individually versioned series: its first publication and baseline, then a release that publishes only its
+    changed packages;
   - a single-versioned series;
-  - signed tags.
+  - signed tags, and the GitHub releases they make;
+  - the mixed set installing and running, and a consumer upgrade.
 - **Publication:**
-  - an interrupted publication, run again safely;
-  - a GitHub release that already exists, its attachments and notes kept;
-  - a baseline that changes while a candidate is checked;
-  - a configuration lost or broken, which refuses, with nothing new on nuget.org or the npm registry;
+  - **An interrupted publication, resumed.** For its first run alone, BaGetter refuses the release's second package,
+    so the run stops after the first at the same point on every run. The second run reports that package as already
+    there, checked by its content, and publishes the rest.
+  - **A temporary tag an interrupted run left.** For its first run alone, the npm registry refuses the tag's removal,
+    so the version is published under its temporary tag and the run fails. The second run publishes nothing and
+    removes the tag.
   - each package private after every publication.
 - **Destinations and the fill:**
-  - **A destination the workflow leaves out.**
-    - The configuration lists the second destination, but the workflow publishes only to GitHub Packages.
-    - The release command and the release check refuse the workflow.
-    - With that check bypassed in a test commit, the publication check fails the run, naming each package the
-      destination lacks.
-  - **A workflow without the publication check, or with it skippable.** The release command and the release check
-    refuse it, naming the step.
-  - **A destination that holds the expected version with other contents.** A different package with the same name and
-    version is put on the second destination first. The publication and the fill refuse, naming it.
-  - **A destination added on `candidate` before it reaches `main`.** The fill runs from `main` with that commit as its
-    configuration, and the release then passes.
+  - **A destination added on `candidate` before it reaches `main`.** The release check refuses the release before
+    anything is published, naming each carried-forward package the destination lacks. The fill runs from `main` with
+    that commit as its configuration, and the release then passes.
   - **A fill dispatched on another branch.** It refuses before reading anything, and gets no environment secret.
-  - **A single-versioned release without a release manifest,** filled from its own attachments.
-  - **A fill interrupted halfway and resumed.**
-    1. For the first run alone, the start script sets BaGetter to refuse the fill's second package. That setting is
-       never saved. The run then stops after the first package, at the same point on every run.
-    2. The job's save step keeps the storage.
-    3. Before the fill runs again, the scenario checks that the saved storage holds the first package, with the
-       release's bytes, and nothing after it.
-    4. The second run, with the same inputs, must report that exact package as already there, checked by its content,
-       and publish the rest.
 - **Credentials:**
   - each destination accepts only its own credential, and both publications pass;
-  - the GitHub token never reaches the hosted registries, and their tokens never reach GitHub. The module's tests also
-    prove this against recorded headers.
-- **The hosted registries:**
-  - each answers not found for a public package;
-  - the saved storage holds only the paths the save script allows, and a file outside them refuses the save.
+  - the GitHub token never reaches the hosted registries, and their tokens never reach GitHub.
 - **npm's dist-tags and concurrency:**
   - **A fill of an older release where `latest` names a newer version.** Afterwards, `latest` still names the newer
     version and no temporary tag is left.
@@ -229,8 +207,6 @@ Each scenario runs on a series of its own where it needs one.
     since `queue: max` keeps every pending run, where GitHub's default keeps one and cancels it when another arrives.
   - **The concurrency group left out, in a test commit.** The publications overlap, which shows the scenarios would
     see the group missing.
-  - **A tag an earlier attempt left** is proven by the module's tests, against a stand-in registry and stand-in run
-    attempts: a rerun removes it once that attempt has completed.
 
 ## Permissions
 

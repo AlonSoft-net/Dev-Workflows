@@ -25,7 +25,8 @@ only. No credential and no registry setting goes in it.
 - **Invalid:** every step that reads it refuses, naming the problem. Nothing falls back to a public registry.
 
 One function in the module reads it, as it reads `packageVersioning`. The release command, `release-check`,
-`publish-packages`, the publication check and [the fill](#filling-a-destination) all use it. A NuGet destination's
+`publish-packages` and [the fill](#filling-a-destination) all use it. It reads `release` too, the values of
+[the release workflow](#the-release-workflow-is-dev-workflows-template). A NuGet destination's
 address is its service index, and an npm destination's is its registry.
 
 ## Credentials stay with their destination
@@ -87,33 +88,94 @@ That check runs at three points:
    destination the tag's configuration lists, with the right content.
 2. **`publish-packages`.** A version the destination already holds is skipped where its content matches. It's refused
    where the content differs, naming the destination, the package and the version.
-3. **The publication check,** `actions/publication-check`, the last step of the job that publishes.
-   - It reads the configuration and the release's complete set of packages, published and carried forward.
-   - It checks every package at every destination.
-   - It fails on a destination the workflow left out, naming every package that destination lacks.
+3. **The publication check,** the last part of `publish-packages`, once it has published.
+   - It reads the release's complete set of packages, published and carried forward, as the release check's
+     `versioning` output says the release versions them.
+   - It checks every package at every destination it published to, naming each package a destination lacks or holds
+     with other content.
 
-## The release workflow's shape is checked
+The release check and the publication check compare through one function of the module: its waits for a version not
+yet listed, its reads with each destination's credential, and its report of a destination whose read failed.
 
-A release never reports success without the publication check. A shared function reads the release workflow's text,
-as the release command does for the release check's inputs. It refuses unless all of these hold:
+## One step publishes and checks
 
-- **The publication check runs after every publication.** It's a step of the job that runs every `publish-packages`
-  step, placed after the last of them.
-- **Nothing can skip the check or let it fail quietly.**
-  - Neither the check nor its job carries `continue-on-error`.
-  - The check carries no `if`.
-  - The job's own `if` may only choose its trigger: a release tag's push or the fill's dispatch.
-- **The job is serialized.** It declares the concurrency group that [npm's dist-tags](#npms-dist-tags) require.
-- **The fill job is protected.** It runs in the `publish` environment that
-  [Filling a destination](#filling-a-destination) requires.
+`publish-packages` publishes the release to every destination its `destinations` input names, in one step, and then
+runs the publication check. Each part is a function of the module of its own, shared with the release check where
+both do it.
 
-Two points run that function:
+1. **Before anything is published, it refuses** where:
+   - `destinations` names other destinations than the configuration lists, as [Failing closed](#failing-closed) sets
+     out;
+   - the configuration lists no destination for an ecosystem of the release's packages;
+   - a destination's credential is missing, or nuget.org takes a NuGet package and `release.nugetUser` is absent;
+   - a copy a destination already holds has other content than the release's file.
+2. **It sets up only what the release's packages need:** Node, with an npm that meets
+   [npm's dist-tags](#npms-dist-tags)' requirements, where it publishes an npm package, and a nuget.org key, through
+   nuget.org's trusted publishing, where it publishes a NuGet package there. `dotnet` runs outside the checkout, so a
+   project's `global.json` doesn't choose the SDK that pushes.
+3. **It publishes to each destination in dependency order,** past what the destination holds. A symbols package goes
+   to each NuGet destination whose service index names a symbols publish resource.
+4. **It runs the publication check** at every destination it published to.
 
-1. **The release command,** on the workflow at the commit being released, before it tags anything.
-2. **The release check,** on the workflow at the tag, in the release run itself, so a tag pushed by hand is held too.
+[The fill](#filling-a-destination) runs the same step with one `destination` in place of `destinations`.
 
-A failure names the workflow, the job, and the missing or misplaced step. When the publication check itself fails, the
-job fails, and so does the workflow.
+## The release workflow is Dev-Workflows' template
+
+Each project's `.github/workflows/release.yml` is the release workflow template of the Dev-Workflows release it
+follows, rendered with the project's values. The template holds the steps that check and publish, and every release
+holds the file to the template, so:
+
+- **The publication check can't be left out, skipped or let fail quietly.** It's part of the one step that publishes,
+  which carries no `if` and no `continue-on-error`.
+- **Each job's `if` chooses its trigger alone:** a release tag's push, or the fill's dispatch.
+- **Both publishing jobs run in the project's environment** and declare the concurrency group `dev-workflows-publish`
+  with `queue: max`, as [npm's dist-tags](#npms-dist-tags) require.
+
+### Its values
+
+`dev-workflows.json` gives the values in `release`, and the function that reads `publishing` validates them:
+
+| Value | What it is | Its format |
+| --- | --- | --- |
+| `gateWorkflow` | The full-gate workflow's file name | A file name ending in `.yml` or `.yaml` |
+| `versionCommand` | PowerShell that writes the product version the checked-out commit declares | One line |
+| `runner` | The runner's label, or a list of labels | Letters, digits, `.`, `_` and `-` |
+| `packagesArtifact` | The artifact the full-gate run keeps the packages in, absent where the project publishes none | Letters, digits, `.`, `_` and `-` |
+| `name` | The project's name on its GitHub releases | One line, required with `packagesArtifact` |
+| `environment` | The GitHub environment the publishing jobs run in | An environment's name, required with `packagesArtifact` |
+| `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, which `publish-packages` reads | Letters, digits, `.`, `_` and `-` |
+
+Each value is rendered as a single-quoted YAML scalar, so no value adds YAML of its own.
+
+### What the configuration switches
+
+Four parts of the template are rendered only where the project needs them. The configuration is `publishing`, or its
+defaults where it's absent.
+
+| Part | Rendered where |
+| --- | --- |
+| The publishing job, the fill and the fill's dispatch inputs | `packagesArtifact` is given |
+| `id-token: write` | nuget.org or the npm registry is listed |
+| `packages: write` | GitHub Packages is listed |
+| The registry credentials, the environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS` | A NuGet server or another npm registry is listed |
+
+A project then holds only the permissions and the credentials its destinations use.
+
+### Rendering and comparing
+
+- **The install command writes the file,** beside the release's project rules and skills, rendered from the project's
+  `dev-workflows.json`. Each action is called at the release's commit, with the version in a comment beside it.
+  Dev-Workflows' own release workflow calls its actions from the tag's checkout, as `./actions/release-check`.
+- **One function renders the template and compares the file with it,** line by line, with both files' line endings
+  normalized. It names the first line that differs and what the template gives there, and says that the install
+  command writes the file.
+- **Three points run it:**
+  1. the release command, before it tags, on the candidate commit's `release.yml` and `dev-workflows.json`, read with
+     `git show`, against the template of the release the commit's `.claude/dev-workflows.json` names. It runs nothing
+     from the commit;
+  2. the release check, at the tag, against its own release's template;
+  3. the fill's first step, on the default branch's workflow.
+- **A project that follows a release from before the template** is held to that release's own rules.
 
 ## npm's dist-tags
 
@@ -121,8 +183,8 @@ Every npm publication keeps a newer dist-tag where it is. Before publishing a ve
 package's dist-tags at the destination:
 
 - **The stage's tag is absent, or names an older version:** the version is published under the stage's tag.
-- **The stage's tag names a newer version:** the version is published under a temporary tag that belongs to the run
-  attempt, `dev-workflows-publish-<run id>-<attempt>`. The run removes that tag once the version is published.
+- **The stage's tag names a newer version:** the version is published under its own temporary tag,
+  `dev-workflows-publish-<version>`, which the run then removes.
 
 Four things keep this safe while other publications run:
 
@@ -130,20 +192,22 @@ Four things keep this safe while other publications run:
   - Every job that publishes, the release's and the fill's, declares the concurrency group `dev-workflows-publish`
     with `queue: max`.
   - A project's publications then run one at a time, and each waits its turn.
-  - GitHub's default cancels a waiting run when another arrives, so the workflow check refuses a group without
-    `queue: max`.
+  - GitHub's default cancels a waiting run when another arrives, so the template declares `queue: max`.
 - **Each decision reads fresh tags.** The dist-tags are read inside the serialized job, just before each version is
   published. No decision rests on tags another publication has since changed.
-- **A run removes its own tag, and another attempt's only once that attempt has completed.**
-  - The tag names the run and the attempt that made it.
-  - A tag another attempt left is removed only once GitHub reports that attempt completed, read from the run attempt
-    itself, `GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}`.
-  - A rerun keeps its run's ID with a new attempt number, so its earlier attempt's tag is removed once that attempt
-    has completed, and is never mistaken for the current attempt's.
+- **A run removes only the temporary tags this mechanism owns.**
+  - A tag is the mechanism's where its name is `dev-workflows-publish-` and a version, and it names that version. Every
+    other tag stays where it is, and one with the prefix that names another version is reported.
+  - Such a tag exists only once its version is published, since npm adds it together with the version. Removing it
+    changes nothing another publication relies on, in this project or elsewhere: that publication's own removal finds
+    it gone, and its verification asks only that it's gone.
+  - Each run removes every such tag of each npm package of the release's complete set, at each npm destination,
+    whether or not it published the package. A rerun after an interruption removes what the interrupted run left, and
+    the next publication removes what an abandoned one left.
 - **The result is verified.**
   - After publishing, the run reads the dist-tags again.
   - The stage's tag must name the version it published there, or the newer version it found, unchanged.
-  - Its own temporary tag must be gone.
+  - No tag the mechanism owns may remain on the package.
   - Any other result fails the publication, naming each tag.
 
 Trusted publishing on the npm registry has two requirements for the temporary tag:
@@ -153,9 +217,9 @@ Trusted publishing on the npm registry has two requirements for the temporary ta
 
 How the design handles them:
 
-- Only a publication under a temporary tag needs either. Publishing a project's newest version needs neither.
-- `publish-packages` checks the npm version before it publishes under a temporary tag. It refuses an older npm, naming
-  the version needed.
+- Only a temporary tag needs either, published or removed. Publishing a project's newest version needs neither.
+- `publish-packages` sets up an npm that meets the version. It checks the version before it changes a temporary tag on
+  the npm registry, and refuses an older npm, naming the version needed.
 - Where the permission is off, the version is still published and the newer tag is left untouched. Removing the
   temporary tag then fails the run, naming the setting. The first run after the setting is turned on removes the tag.
 
@@ -175,10 +239,11 @@ inputs:
 Two things keep the fill on the default branch, and one limit remains:
 
 - **The fill's first step refuses a run anywhere else:** a run that isn't a `workflow_dispatch`, or whose ref, as the
-  event names it, isn't the repository's default branch.
+  event names it, isn't the repository's default branch. It also holds the default branch's workflow to
+  [the template](#the-release-workflow-is-dev-workflows-template).
 - **The credentials are kept to the default branch and release tags.**
-  - The fill job runs in a GitHub environment, `publish`, whose deployment rules admit only the default branch and
-    release tags.
+  - The fill job runs in the project's GitHub environment, `release.environment`, whose deployment rules admit only
+    the default branch and release tags.
   - A release job that publishes with that environment's credentials runs in it too.
   - The secrets for registries other than the public ones belong to that environment, and nuget.org's and npm's
     trusted publishers can name it as well.
@@ -189,9 +254,9 @@ Two things keep the fill on the default branch, and one limit remains:
 **It reads the configuration from one verified commit:**
 
 1. **The fill's first step verifies the commit** and gives its SHA as an output.
-2. **`publish-packages` and the publication check take that output** as their `configuration-commit` input. They read
-   `dev-workflows.json` at that commit with `git show`; nothing from the commit is checked out or run. In a release,
-   both read the tag's configuration instead.
+2. **`publish-packages` takes that output** as its `configuration-commit` input. It reads `dev-workflows.json` at that
+   commit with `git show`; nothing from the commit is checked out or run. In a release, it reads the tag's
+   configuration instead.
 
 **It rebuilds the named release's complete set of packages,** according to how that release versioned them, as its
 tag's configuration says:
@@ -204,8 +269,8 @@ tag's configuration says:
 
 The files are the released ones, byte for byte. Nothing is built or packed again.
 
-**It publishes to the named destination alone,** through `publish-packages`, and then runs the publication check for
-that destination.
+**It publishes to the named destination alone,** through `publish-packages`, whose publication check then checks the
+release at that destination.
 
 - It reports each package as already there, published, or refused.
 - A fill that stops halfway is run again with the same inputs. It skips what's already in place, each package checked
@@ -219,9 +284,11 @@ release check's refusal names the fill and that requirement.
 A missing or invalid configuration never publishes to a public registry. Three layers each hold this on their own:
 
 1. An invalid configuration refuses every step that reads it.
-2. `publish-packages` publishes only to the destination its inputs name, `nuget-source` or `npm-registry`, and refuses
-   one the configuration doesn't list. A project that loses its `dev-workflows.json` reads the public defaults, which
-   inputs naming another destination don't match.
+2. `publish-packages` publishes only to the destinations its `destinations` input names, which the install command
+   rendered into the workflow from the configuration, and refuses unless the configuration lists exactly those. A
+   project that loses its `publishing`, or its `dev-workflows.json`, reads the public defaults, which the workflow's
+   destinations don't match, and the release check's comparison with the template names the difference first. A
+   project that uses the defaults on purpose renders them, and publishes as before.
 3. A project that publishes nowhere public holds no credential for a public registry, and no trusted publisher names
    it.
 
@@ -230,22 +297,25 @@ on GitHub Packages a new package is private.
 
 ## Permissions
 
-The job that publishes gets `contents: write`, `packages: write` and `actions: read`, the last to read run attempts
-and gate records. It runs in the `publish` environment where the project has one.
+The jobs that publish get `contents: write` and `actions: read`, the last to read gate records, with `id-token: write`
+and `packages: write` where [the configuration switches them on](#what-the-configuration-switches). They run in the
+project's environment, `release.environment`.
 
 ## Compatibility
 
 What a project changes to take the release that brings this design:
 
-- **Nothing about destinations, where it keeps nuget.org and the npm registry and publishes only its newest line.**
-  Without `publishing`, it publishes as before. The release workflow's shape, in the next point, still has to hold.
-- **The release workflow** needs the publication check as the last step of the publishing job, and the concurrency
-  group with `queue: max`. The release command refuses a workflow without them, naming each, and the changelog says
-  how to migrate.
-- **A project that adds a destination** also needs the fill job, in a `publish` environment it creates for the
-  default branch and its release tags.
-- **`publish-packages`' input** `npm: 'true'` becomes `npm-registry: https://registry.npmjs.org/`. The action refuses
-  `npm`, naming the replacement.
+- **Nothing about destinations, where it keeps nuget.org and the npm registry:** without `publishing`, it publishes
+  there as before.
+- **Its release workflow becomes the template.** It gives the template's values in `dev-workflows.json`'s `release`,
+  and the install command writes `release.yml`. A step its release workflow ran beyond checking and publishing moves to
+  a workflow of its own.
+- **A project that publishes packages runs its publishing jobs in an environment,** which `release.environment` names
+  and whose deployment rules admit only the default branch and release tags. A trusted-publishing policy that names an
+  environment keeps that name.
+- **`publish-packages` takes `destinations`,** or `destination` in the fill, in place of `nuget-source`,
+  `npm-registry`, `nuget-api-key` and `nuget-symbols`. The template gives it, and the separate publication check is
+  gone into it.
 - **A project with an older line on the npm registry** sets its trusted publisher to allow `npm dist-tag`.
 - **A Dev-Workflows release before the one that brings this design** refuses `publishing`, as one before
   `1.0.0-rc.3` refuses `packageVersioning`.
@@ -264,6 +334,15 @@ What a project changes to take the release that brings this design:
 - **Relying on the next release to catch a missing publication check:** the next release may never catch it. It may
   publish every package again, use single versioning, or never come.
 - **One shared temporary tag:** two publications would remove it from each other.
-- **A leftover tag's run read without its attempt:** a rerun keeps its run's ID, so the run's state doesn't say
-  whether the attempt that made the tag has ended.
+- **A temporary tag for each run attempt:** telling a finished attempt's tag from a running one's takes GitHub's API,
+  and a version's own tag needs neither.
+- **A release workflow that Dev-Workflows calls as a reusable workflow:** nuget.org's trusted publishing reads the
+  called workflow's identity, its `job_workflow_ref`, so a policy would have to name Dev-Workflows' workflow rather
+  than the project's.
+- **Reading the release workflow's YAML,** with a reader of Dev-Workflows' own or a library: the template holds the
+  same guarantees by comparison, with no parser to maintain or to install in each release.
+- **A publication check the workflow runs as a step of its own:** a step can be left out or skipped, and the check
+  inside `publish-packages` can't.
+- **Checking the job's environment through its OIDC token:** the template already fixes the declaration, the
+  environment's rules enforce what it admits, and a project without trusted publishing would need a token for it.
 - **GitHub's default concurrency:** it cancels a waiting publication when a third arrives.

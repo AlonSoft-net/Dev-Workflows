@@ -6,6 +6,121 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Publication and its check run in one step, and each release workflow is Dev-Workflows' template
+
+*December 19, 2026, by the maintainer, and the template's values, its switched parts, the `destinations` input and
+the symbols rule by the session*
+
+- **Decided:**
+  - `publish-packages` publishes to every destination the configuration lists, in one step. It refuses before the
+    first publication whatever it can check then, and checks the whole release at each destination afterwards, as
+    [One step publishes and checks](docs/publishing-design.md#one-step-publishes-and-checks) sets out. The separate
+    publication check is removed, the fill runs the same step with its one destination, and separate functions of the
+    module do each part.
+  - Each project keeps its own `release.yml`, rendered from Dev-Workflows' template of the release it follows. A small
+    set of values from `dev-workflows.json`'s `release`, each validated by its format, fills it, and four parts are
+    switched on only where the project's destinations need them. The install command writes it, and the release
+    command, the release check and the fill compare it with the template through one function, as
+    [The release workflow is Dev-Workflows' template](docs/publishing-design.md#the-release-workflow-is-dev-workflows-template)
+    sets out.
+  - The workflow names its destinations in `publish-packages`' `destinations` input, rendered from the configuration,
+    and a run refuses unless the configuration lists exactly those. A lost configuration therefore can't send the
+    packages to the public defaults, and a project on the defaults keeps them.
+  - The template declares the job's environment, and the environment's deployment rules decide what it admits.
+  - A symbols package goes to each NuGet destination whose service index names a symbols publish resource.
+- **Why:** nuget.org's trusted publishing validates the called workflow, so a policy would have to name a reusable
+  workflow of Dev-Workflows' own rather than the project's. A check inside the step that publishes can't be left out
+  or skipped. Comparing the file with a template gives the shape's guarantees without parsing YAML. The workflow's own
+  list of destinations is what kept a lost configuration from the public registries, and the comparison keeps it.
+- **Turned down:** a reusable release workflow; a YAML reader of Dev-Workflows' own, and a YAML library installed in
+  each release; the publication check as a step of its own; checking the environment through the job's OIDC token,
+  which the session proposed; values that carry YAML of their own.
+
+## Each npm version publishes under its own temporary tag, and a run removes every tag the mechanism owns
+
+*December 19, 2026, by the maintainer, and the ownership rule by the session*
+
+- **Decided:** where the stage's tag names a newer version, the version is published under
+  `dev-workflows-publish-<version>`. Each run removes every such tag that names its own version, of each npm package of
+  the release, whether or not it published the package, and verifies none is left, as
+  [npm's dist-tags](docs/publishing-design.md#npms-dist-tags) sets out. The release and the fill share one
+  serialization group. The run-attempt tracking and its reads of GitHub's API are removed.
+- **Why:** such a tag exists only once its version is published, so removing it changes nothing another publication
+  relies on, in this project or elsewhere, while a concurrency group serializes only one repository's jobs. A
+  version's own tag needs no API to say whose it is.
+- **Turned down:** a temporary tag for each run attempt, which the session proposed; removing every tag that carries
+  the prefix, whatever it names.
+
+## The trial's spending is held by its $0 budget, and its scenarios keep what only real infrastructure shows
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:**
+  - The scenario runner no longer works out the shared minutes left, since the trial's jobs run on its own runners.
+    The repository's $0 budget stays, with usage stopped at the limit, where GitHub supports it. Each series reports
+    the storage its packages and artifacts take. Disposable artifacts expire after a day and are removed at the
+    series' end, and the gate records and packages a later release or fill reads are kept, as
+    [Spending](docs/trial-repository-design.md#spending) sets out. The organization's spending policy stays as it is.
+  - Module tests establish what holds without real infrastructure. The trial keeps one scenario for each thing only
+    GitHub and real registries show, as [Scenarios](docs/trial-repository-design.md#scenarios) sets out, and runs the
+    same template and `publish-packages` as every project.
+- **Why:** private packages and artifacts still take the organization's shared storage, while self-hosted runners take
+  no hosted minutes. A scenario a module test establishes repeats work and proves nothing new.
+- **Turned down:** the minutes guard; each scenario repeated under both package versionings.
+
+## Both checks of the destinations stay, through one implementation
+
+*December 19, 2026, by the maintainer*
+
+- **Decided:** the release check verifies the carried-forward packages before anything is published, and
+  `publish-packages` checks the complete release after publishing. Both compare through one function, so their
+  comparison, destination resolution, waits and failure reports can't diverge.
+- **Why:** a publication can't be undone, so a missing or wrong carried-forward package has to be found before the
+  first package is published.
+- **Turned down:** removing the check before publication, which the session proposed.
+
+## Work starts from the design's requirements and the existing code
+
+*December 19, 2026, by the maintainer*
+
+- **Decided, for `1.1.0`:** its design carries these practices into the shared rules, for Dev-Workflows and every
+  project, with every rule, skill and design they affect reconciled to them:
+  - **before implementing:** the approved design is read for its requirements, constraints, invariants and failure
+    conditions, and the existing code for what can be reused, extended or consolidated. A responsibility several
+    operations share is put in one place. The test cases are derived from the requirements, independently of the
+    implementation and before it, with negative cases, boundaries, interruptions, recovery and interactions between
+    features where they apply. A simpler architecture that meets the same requirements is considered first;
+  - **while implementing:** related changes are built as one whole, existing code is reused, and no rule, validation or
+    reading of configuration is duplicated. Root causes are fixed everywhere they reach, responsibilities stay clear,
+    and nothing is added that the requirements don't need: no abstraction, dependency, parser, infrastructure or
+    defensive mechanism;
+  - **in review and verification:** the combined change is reviewed, and every accepted finding is fixed together, by
+    the implementer where that's appropriate. A further review comes only where the fixes bring new risk or invalidate
+    the review. The required tests run in turn, every independent failure is collected before a correction round, and
+    the verification repeats until the corrected revision passes. A failed prerequisite may stop the tests that depend
+    on it, and the others go on;
+  - **the preparation is ordinary work:** a working checklist from the approved design, with no new mandatory
+    document, approval stage, permanent checklist, report or tool unless a requirement or a demonstrated need calls
+    for one.
+- **Decided, from now on:** a session applies these practices wherever today's rules allow, starting with step 5 of
+  the publishing work. A staged run still stops at the first stage that fails, and within a stage every independent
+  failure is collected.
+- **Why:** reviews kept finding what preparation would have: steps built as scripts of their own, rules duplicated,
+  tests that shared the implementation's assumptions, and design requirements first noticed in review.
+- **Turned down:** relying on independent reviewers to find the cases preparation should have found.
+
+## Publishing reads the workspace's configuration without checking which repository it is
+
+*December 19, 2026, by the session*
+
+- **Decided:** the publishing configuration is read from `dev-workflows.json` at the top of the workspace's checkout,
+  and the repository's name serves its messages alone. The checkout's remote isn't checked against the repository.
+- **Why:** a remote's address isn't a reliable identity, through SSH, GitHub Enterprise Server, renames and mirrors, so
+  a check would refuse correct runs in every project. A configuration commit that isn't in the checkout already fails,
+  and a job that checks another repository out at the top is a change to the project's own workflow, which the
+  template's comparison refuses.
+- **Turned down:** checking the remote's address against the repository.
+
 ## The trial's jobs run on isolated runners of its own, and its concurrency scenarios don't rest on them
 
 *December 19, 2026, by the maintainer, and the runners' isolation by the session*
@@ -160,6 +275,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 19, 2026, by the maintainer*
 
+*Superseded on December 19, 2026, by [The trial's spending is held by its $0 budget, and its scenarios keep what only
+real infrastructure shows](#the-trials-spending-is-held-by-its-0-budget-and-its-scenarios-keep-what-only-real-infrastructure-shows).*
+
 - **Decided:** the trial has no paid usage. A $0 budget scoped to the trial repository holds it where GitHub supports
   one, and the organization's spending policy stays as it is. The remaining shared allowance is verified before the
   trial runs, each series' compute and storage is reported, and the trial's disposable artifacts are kept a short
@@ -170,6 +288,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 ## The publishing destinations are built from the third revision, with five corrections
 
 *December 19, 2026, by the maintainer*
+
+*Its last correction, on another attempt's temporary dist-tag, is superseded on December 19, 2026, by [Each npm version
+publishes under its own temporary tag, and a run removes every tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-every-tag-the-mechanism-owns).*
 
 - **Decided:** [the third revision](#the-publishing-designs-third-revision-answers-five-corrections-before-anything-outside-is-created)
   is approved, as the [publishing design](docs/publishing-design.md) and the
@@ -229,6 +350,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 ## Every npm publication keeps a newer dist-tag
 
 *December 19, 2026, by the maintainer*
+
+*Superseded on December 19, 2026, by [Each npm version publishes under its own temporary tag, and a run removes every
+tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-every-tag-the-mechanism-owns).*
 
 - **Decided:** every npm publication, not only a fill, keeps a newer dist-tag. Where the stage's tag names a newer
   version, the version is published under a temporary tag the run owns, which only that run removes. A project's
