@@ -6,6 +6,17 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## rc.3's candidate is cut again once, for the pre-tests' findings
+
+*December 20, 2026, by the maintainer*
+
+- **Decided:** the job timeout, the environment check and the actionlint note land in one batch, with Forma's
+  migration line for its own targets, under one review and one replacement candidate. Each consumer renders its
+  release workflow from the new candidate and verifies what the batch changes. Its earlier results stand for the
+  rest, where the rules let them.
+- **Why:** the findings came from the consumers' pre-tests, and one candidate tests them together.
+- **Turned down:** a candidate for each finding.
+
 ## The README notes actionlint's diagnostic on queue
 
 *December 20, 2026, by the maintainer*
