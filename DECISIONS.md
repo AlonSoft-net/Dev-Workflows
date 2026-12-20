@@ -837,8 +837,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
   7. consumers upgrading through `Update-ProductRelease`;
   8. the right release notes, and only the packages needed published.
 
-  No artificial version reaches a public registry. The
-  [implementation plan](docs/package-versions-implementation-plan.md) holds the step.
+  No artificial version reaches a public registry.
 - **Why:** the first release under individual package versioning publishes every package, so a trial of that release
   alone can't show that selective publication works.
 - **Turned down:** a pre-test of one release.
@@ -1146,8 +1145,7 @@ release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
   package that changed since where the manifest's fingerprints are of the pass's algorithm, and decides nothing. Where
   the version is an alpha, it does the same against the alpha's baseline. It writes no decisions and no versions
   file, and reads no earlier pack job's decisions. Which release the gate on `dev` compares against while the
-  declared version is released is open for the maintainer, in the
-  [implementation plan](docs/package-versions-implementation-plan.md). The
+  declared version is released is open for the maintainer. The
   [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
 - **Why:** no release can take a released version again, and
   [an alpha publishes no package](docs/versions.md#stages), so decisions for either would serve no release. The

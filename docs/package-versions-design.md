@@ -132,6 +132,9 @@ installs the package. A package holding a path twice, or a path with a control c
 | ZIP timestamps, the OPC parts `[Content_Types].xml`, `_rels/` and `package/services/`, and `.signature.p7s` | No |
 | Symbols, the `.snupkg` | No, since they follow the assemblies they describe |
 
+A package packed at another version than the comparison version, or with a dependency on the same project's package at
+another version, is refused, since either would put a release's version into its fingerprint.
+
 **Deterministic.** The compiler derives each assembly's identity from its content, and those properties leave no
 commit in it. What a build can still pick up is its surroundings: a static web assets manifest records the folder it
 was built in, and a Razor component library's assembly varies with its folder. The comparison pass holds the folder
@@ -386,7 +389,8 @@ holds the version.
 - **The GitHub release's notes list the packages it published** and their versions, written by the release workflow
   from the release manifest, beside the release manifest itself. The workflow writes them between markers of its own
   and updates that part alone on each run, so notes written by hand outside it stay. Markers that are malformed or
-  ambiguous refuse the release.
+  ambiguous refuse the release. The notes also name each package the release before it listed and this one doesn't,
+  read from that release's release manifest, and are written alike on a GitHub release made outside the workflow.
 - **The destinations are set in one configuration,** which the release command, the release check and the
   publication workflow read: nuget.org and the npm registry, unless the project configures others. Credentials stay
   out of it, as the [publishing design](publishing-design.md) sets out.
