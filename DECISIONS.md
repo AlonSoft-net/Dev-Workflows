@@ -22,8 +22,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 20, 2026, by the maintainer*
 
 - **Decided:** the template keeps `queue: max`. [The release workflow](README.md#the-release-workflow) notes that
-  actionlint, through release 1.7.12, reports it as an unexpected key, gives the ignore for that one diagnostic, and
-  says when the ignore goes.
+  actionlint 1.7.12 reports it as an unexpected key, gives the ignore for that one diagnostic in the release workflow
+  alone, and says when the ignore goes.
 - **Why:** GitHub accepts the key, which keeps a waiting publication from being cancelled, and a project that lints
   its workflows fails on the template without the ignore. Locali's pre-test raised it.
 - **Turned down:** leaving the note to a later release; changing `queue: max`.

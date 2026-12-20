@@ -45,8 +45,8 @@ is cut, and reads *Unreleased* until then.
   - `actions/release-check` and the fill refuse a release environment with no deployment rules, such as the one
     GitHub creates when a job names an environment the repository lacks, or with a rule that admits any branch or tag
     but the default branch and `v*`. The refusal names the rules to set.
-  - actionlint, through release 1.7.12, reports the template's `queue: max` as an unexpected key, which GitHub
-    accepts. A project that lints its workflows ignores that diagnostic, as
+  - actionlint 1.7.12 reports the template's `queue: max` as an unexpected key, which GitHub accepts. A project that
+    lints its workflows ignores that diagnostic in the release workflow alone, as
     [The release workflow](README.md#the-release-workflow) sets out.
   - `actions/publish-packages` publishes to every destination the configuration lists in one run. It refuses unless
     the configuration lists exactly the destinations the workflow names, so a configuration that's lost or broken
