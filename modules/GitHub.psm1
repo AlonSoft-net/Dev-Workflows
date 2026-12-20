@@ -141,6 +141,10 @@ function Test-ReleaseEnvironment {
         return "The release environment $Environment admits every protected branch. $fix"
     }
 
+    if (-not $policy.custom_branch_policies) {
+        return "The release environment $Environment selects no branches or tags. $fix"
+    }
+
     $policies = [System.Collections.Generic.List[object]]::new()
 
     for ($page = 1; ; $page++) {

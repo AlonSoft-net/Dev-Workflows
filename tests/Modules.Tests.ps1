@@ -2742,6 +2742,7 @@ $cases = [ordered]@{
             'a missing environment'                   = @(@{ Environment = 'missing' }, "The release environment release doesn't exist, so GitHub would create it with no deployment rules. $fix")
             'no deployment rules'                     = @(@{ Environment = '{"name":"release","deployment_branch_policy":null}' }, "The release environment release admits every branch and tag. $fix")
             'every protected branch'                  = @(@{ Environment = '{"name":"release","deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}' }, "The release environment release admits every protected branch. $fix")
+            'neither kind of rule'                    = @(@{ Environment = '{"name":"release","deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":false}}'; Policies = @() }, "The release environment release selects no branches or tags. $fix")
             'other branches and tags'                 = @(@{ Environment = $custom; Policies = @((& $branch 'main'), (& $branch 'dev'), (& $tag '*')) }, "The release environment release admits the branch pattern dev and the tag pattern * too. $fix")
             'another policy on a later page'          = @(@{ Environment = $custom; Policies = $many }, "The release environment release admits the tag pattern release-* too. $fix")
         }
