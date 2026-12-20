@@ -38,6 +38,9 @@ beside the features, and the decisions open. The [README](../README.md) states e
 - **The pre-test configuration built through NuGet's own implementation,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#nugets-own-implementation-builds-the-pre-test-configuration-from-110) sets out. Its
   design is proposed once `1.1.0` opens.
+- **Consumer verification without a session in each repository,** considered for `1.1.0` as part of the development
+  efficiency work, as
+  [the decision](../DECISIONS.md#110-considers-consumer-verification-without-a-session-in-each-repository) sets out.
 
 ## Work outstanding
 

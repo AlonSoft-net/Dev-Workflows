@@ -6,6 +6,42 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## 1.1.0 considers consumer verification without a session in each repository
+
+*December 20, 2026, by the maintainer*
+
+- **Decided:** `1.1.0`'s development efficiency work considers how Dev-Workflows supports consumer verification
+  without an active AI session in every repository it manages. Whether a project's compatibility can be assessed
+  doesn't depend on a development session being available. It's part of
+  [the development efficiency work](#development-efficiency-and-maintainer-visibility-support-the-guiding-principle),
+  and `1.0.0-rc.3`'s scope stays as it is.
+- **Why:** a consumer's pre-test needs a session in its repository. In `1.0.0-rc.3`'s round, DOMQL and DOMQL.NET
+  seemed to have none, and the maintainer waived their pre-tests on that, as
+  [the decision](#rc3-doesnt-wait-for-domqls-and-domqlnets-pre-tests) sets out.
+- **Turned down:** building it in `1.0.0-rc.3`.
+
+## rc.3 doesn't wait for DOMQL's and DOMQL.NET's pre-tests
+
+*December 20, 2026, by the maintainer*
+
+- **Decided:** `1.0.0-rc.3` doesn't wait for DOMQL's and DOMQL.NET's consumer pre-tests, whose full form is waived
+  for this release. Nexo and Locali, which publish to the same ecosystems, test the candidate. The session checks
+  both projects' compatibility from their repositories, changing neither. Each project takes `1.0.0-rc.3` through its
+  normal migration and verification when it adopts it.
+- **The outcome:** both were pre-tested after all. Nexo's session, which holds DOMQL and DOMQL.NET too, tested each
+  on the candidate, and each passed. The session's check read each project's release workflow, version command,
+  packages, destinations and environment, and rendered the candidate's release workflow template with each one's
+  values. It found no incompatibility:
+  - each project's version command renders into the template and gives the version its current workflow reads;
+  - `actions/publish-packages` publishes what each one's steps of its own published: the NuGet package with its
+    symbols to nuget.org, and DOMQL's npm package to the npm registry under the dist-tag of its stage;
+  - the migration the changelog gives covers the rest: the nuget.org account moves from a repository variable to
+    `release.nugetUser`, and each `release` environment, which admits release tags alone, adds the default branch,
+    which only the fill needs.
+- **Why:** the session found no session named for either repository, and the consumers that publish the same way
+  test the same actions.
+- **Turned down:** holding the release until a session runs in each repository.
+
 ## rc.3's candidate follows a trial of three proofs
 
 *December 20, 2026, by the maintainer*
