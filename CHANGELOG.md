@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-rc.3`
 
-*Unreleased*
+*December 20, 2026*
 
 - The tooling requires PowerShell 7.6 or later, as [The tooling](README.md#the-tooling) states: the module, the
   actions, the commands and the automation refuse an earlier PowerShell before running anything. GitHub's hosted
