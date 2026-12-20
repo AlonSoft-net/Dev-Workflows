@@ -3,8 +3,7 @@
 The private, permanent repository that proves the release tooling end to end: real candidates, signed tags, GitHub
 releases, and publications to two destinations. It's written for whoever builds or runs the trial, and for whoever
 changes the release tooling it proves: the [package versions design](package-versions-design.md) and the
-[publishing design](publishing-design.md). The [publishing implementation plan](publishing-implementation-plan.md)
-says where building it stands.
+[publishing design](publishing-design.md).
 
 ## The repository
 
@@ -79,7 +78,9 @@ carried forward. The series' first commit therefore:
 3. sets the product version to `N.0.0-preview.1`, and the series' package versioning.
 
 A scenario that needs a package carried forward from the start leaves that package's number unchanged. The first
-commit is an ordinary commit through `candidate`, so the rulesets apply as they do for any project.
+commit is an ordinary commit through `candidate`, so the rulesets apply as they do for any project. Each candidate is
+cut through the candidate command, whose push starts the full gate: a commit pushed to `candidate` seconds after its
+own push to `dev` started none.
 
 - **Each release is real,** with its signed tag and its GitHub release. The history of every series stays.
 - **A scenario that needs a particular state starts a series of its own,** rather than undoing another series.

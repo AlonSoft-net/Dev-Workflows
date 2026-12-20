@@ -11,11 +11,11 @@ beside the features, and the decisions open. The [README](../README.md) states e
   opt-in, as [the decision](../DECISIONS.md#request-16-goes-into-100-rc3-as-an-opt-in) sets out. Its
   [design](package-versions-design.md) holds the answers of the projects it reaches, and its
   [implementation plan](package-versions-implementation-plan.md) says where building it stands.
-- **The publishing destinations,** planned for `1.0.0-rc.3` with request 16, as
+- **The publishing destinations,** built for `1.0.0-rc.3` with request 16, as
   [the decision](../DECISIONS.md#the-publishing-destinations-are-built-from-the-third-revision-with-five-corrections)
-  sets out. Its [design](publishing-design.md) is approved, and its
-  [implementation plan](publishing-implementation-plan.md) says where building it stands. The
-  [trial repository](trial-repository-design.md) proves it and request 16 end to end.
+  sets out, from its [design](publishing-design.md). The [trial repository](trial-repository-design.md) proved it
+  before rc.3's candidate, as [the decision](../DECISIONS.md#rc3s-candidate-follows-a-trial-of-three-proofs) sets
+  out.
 - **The affected set's rule and tooling,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-affected-sets-design-is-approved-for-110) sets out. Its
   [design](affected-set-design.md) is approved, and building it starts once `1.1.0` opens.

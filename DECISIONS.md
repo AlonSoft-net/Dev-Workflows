@@ -13,8 +13,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Decided:** before rc.3's candidate, the trial proves that a release publishes only its changed packages, makes one
   release through the release workflow to the trial's own NuGet and npm registries with their credentials, and fills
   a released version into a destination that lacks its packages. The concurrency group with `queue: max` is verified
-  on real GitHub Actions. The remaining stages and scenarios stay covered by the test suite, as
-  [the implementation plan](docs/publishing-implementation-plan.md#steps) records.
+  on real GitHub Actions. The remaining stages and scenarios stay covered by the test suite.
 - **Why:** the full trial would take three and a half to four and a half hours, mostly waiting on runs, for behavior
   the test suite already covers. These proofs are what only real GitHub Actions and real registries show.
 - **Turned down:** the full trial as designed; `preview.2` alone, which would prove the destinations other than

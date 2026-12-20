@@ -2,8 +2,7 @@
 
 Where a project's packages are published, how each destination gets its own credential, and how a release proves
 every package is at every destination. It's written for whoever builds or changes the release tooling, and for a
-project that adds a destination. Its [implementation plan](publishing-implementation-plan.md) says where building it
-stands, and the [trial repository](trial-repository-design.md) proves it end to end.
+project that adds a destination. The [trial repository](trial-repository-design.md) proves it end to end.
 
 ## The configuration
 
@@ -81,6 +80,8 @@ A package at a destination is checked by its content as well as its version:
   release's file. Only `.signature.p7s` is left out, because nuget.org adds it when it signs a package.
 - **npm:** the destination's `dist.integrity` for the version equals the SHA-512 of the release's tarball. Where a
   registry gives no integrity value, the tarball is downloaded and hashed instead.
+
+A symbols package isn't compared.
 
 That check runs at three points:
 

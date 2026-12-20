@@ -73,8 +73,7 @@ the plan retires once the last one has.
 14. **A GitHub release that exists:** `release-packages` checks every attachment before it changes anything, and
     keeps the notes written outside its markers, under either package versioning. Done.
 15. **The publishing destinations:** one configuration that the release command, the release check and the
-    publication workflow read, built from the [publishing design](publishing-design.md) by its
-    [implementation plan](publishing-implementation-plan.md).
+    publication workflow read, built from the [publishing design](publishing-design.md). Done.
 16. **Pre-testing:** the project that asked chooses `individual` against the `1.0.0-rc.3` candidate, and its
     consumers upgrade through the upgrade command. The setting stays off the project's `dev` until `1.0.0-rc.3` is
     released, since the automation reads `dev` with the newest release's reader, which refuses a property it doesn't
