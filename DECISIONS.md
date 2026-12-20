@@ -6,6 +6,20 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## rc.3's candidate follows a trial of three proofs
+
+*December 20, 2026, by the maintainer*
+
+- **Decided:** before rc.3's candidate, the trial proves that a release publishes only its changed packages, makes one
+  release through the release workflow to the trial's own NuGet and npm registries with their credentials, and fills
+  a released version into a destination that lacks its packages. The concurrency group with `queue: max` is verified
+  on real GitHub Actions. The remaining stages and scenarios stay covered by the test suite, as
+  [the implementation plan](docs/publishing-implementation-plan.md#steps) records.
+- **Why:** the full trial would take three and a half to four and a half hours, mostly waiting on runs, for behavior
+  the test suite already covers. These proofs are what only real GitHub Actions and real registries show.
+- **Turned down:** the full trial as designed; `preview.2` alone, which would prove the destinations other than
+  GitHub Packages only through the publish script's smoke run, outside the release workflow.
+
 ## The fill holds every permission and credential a destination can take
 
 *December 20, 2026, by the session*

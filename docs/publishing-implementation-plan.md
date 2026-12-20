@@ -60,6 +60,22 @@ designs, and what's open. Each step lands on `dev` once its checks pass, and the
    refuses a destination the configuration commit doesn't list before it downloads anything. It saves the version's
    GitHub release files, and `publish-packages` rebuilds the whole set from them, as a release does.
 8. **The trial, built locally:** the fixture, the workflows, the hosted registries' start and save scripts, and the
-   scenario runner with its storage report, run in WSL against the registries in Docker.
+   scenario runner with its storage report, run in WSL against the registries in Docker. Done, without a scenario
+   runner. Scripts start a series' first commit and each stage's, start and end a series' registries, and run the
+   ephemeral runners. Each release goes through the candidate and release commands by hand, since the trial run before
+   rc.3's candidate is the three proofs the maintainer chose.
 9. **The trial, created and run:** the repository with its environment and rulesets, its $0 budget, its runners, its
-   first commit and the `registry-storage` branch, and every scenario, each series' use reported.
+   first commit and the `registry-storage` branch, and every scenario, each series' use reported. Done, cut to the
+   maintainer's three proofs and the concurrency check. The remaining stages and scenarios stay with the test suite.
+   Series 1, individually versioned, ran through `1.0.0-preview.4`:
+   - `preview.1` published every package to GitHub Packages, and `preview.2` only the package that changed.
+   - `preview.3` published Charts and Grid again through Core's exact pins.
+   - `preview.4` added the trial's NuGet and npm registries. Three fills dispatched at once ran one at a time, none
+     cancelled. The first put `preview.3`'s NuGet packages in the new NuGet registry, and the others found them there.
+     The release then published to all four destinations, its carried-forward packages held at each.
+   - The trial found that the fill lacked the credentials of a kind of destination the default branch didn't list,
+     and the fix's review that npm offered the job's OIDC token to registries without trusted publishing. Both are
+     fixed.
+   - A commit pushed to `candidate` seconds after its own push to `dev` started no gate. The candidate command's
+     pushes started it every time.
+   - The series used 13 artifacts of 40 KB, ten package versions on GitHub Packages, and 92 KB of registry storage.
