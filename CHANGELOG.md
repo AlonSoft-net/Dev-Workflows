@@ -29,6 +29,9 @@ is cut, and reads *Unreleased* until then.
   - `Update-ProductRelease` moves a consumer's references to a release's versions, `Test-PackageResolution` checks
     what a consumer's restore resolved against them, and `New-CandidateFeed` fills a candidate's feed for its
     pre-test.
+  - Under a pre-release, the release pass packs a project reference as a dependency on its exact version, and leaves
+    a version already in brackets as it is. A project whose own target brackets a project reference's version skips
+    one already in brackets, since the release pass's target can run first in a multi-targeted project's outer build.
   - A project that leaves the setting out, or sets it to `single`, releases as before.
 - A project publishes its packages to the destinations its `dev-workflows.json` lists in `publishing`, as
   [Publishing](docs/publishing-design.md) sets out: NuGet servers, GitHub Packages and npm registries of its own, or
