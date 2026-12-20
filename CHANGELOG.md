@@ -42,6 +42,9 @@ is cut, and reads *Unreleased* until then.
   - `actions/release-check` and the fill refuse a release environment that's missing, which GitHub would create with
     no deployment rules, or whose rules admit any branch or tag but the default branch and `v*`. The refusal names the
     rules to set.
+  - actionlint, through release 1.7.12, reports the template's `queue: max` as an unexpected key, which GitHub
+    accepts. A project that lints its workflows ignores that diagnostic, as
+    [The release workflow](README.md#the-release-workflow) sets out.
   - `actions/publish-packages` publishes to every destination the configuration lists in one run. It refuses unless
     the configuration lists exactly the destinations the workflow names, so a configuration that's lost or broken
     never publishes to a public registry. It checks every destination and credential before it publishes anything, and
@@ -67,7 +70,8 @@ is cut, and reads *Unreleased* until then.
     3. where it publishes to nuget.org, names the account whose trusted-publishing policy names the workflow as
        `release.nugetUser`;
     4. where it keeps an older line on the npm registry, sets its trusted publisher to allow `npm dist-tag`;
-    5. where its release workflow set a job timeout, gives it as `release.timeoutMinutes`.
+    5. where its release workflow set a job timeout, gives it as `release.timeoutMinutes`;
+    6. where it lints its workflows with actionlint, ignores the diagnostic on `queue`.
 - A heavy run nested in another in the same PowerShell runs in the other's run slot, as
   [The tooling](README.md#the-tooling) states. A script that takes its own slot, run through `Invoke-HeavyRun`, then
   holds one slot rather than two. This takes effect once the PowerShell that starts the outer run imports this

@@ -446,6 +446,15 @@ its packages to every destination the [publishing configuration](docs/publishing
   with every one a destination can take, since the fill's destination comes from the candidate's configuration.
 - **The release command, the release check and the fill hold the file to the template,** naming the first line that
   differs. The file changes through the template alone: a step of the project's own goes in a workflow of its own.
+- **actionlint reports the template's `queue: max`** as `unexpected key "queue" for "concurrency" section`, through
+  release 1.7.12. GitHub accepts the key, which keeps each waiting publication in line rather than cancelling it. A
+  project that lints its workflows ignores that one diagnostic:
+
+  ```shell
+  actionlint -ignore 'unexpected key "queue" for "concurrency" section'
+  ```
+
+  The ignore goes once the project's actionlint accepts `queue`: when the diagnostic no longer appears without it.
 - **The publishing jobs run in the environment,** whose deployment rules admit only the default branch and release
   tags, `v*`. The release check and the fill refuse an environment that's missing, which GitHub would create with no
   rules, or whose rules admit any other branch or tag, naming the rules to set. A NuGet server's or another npm

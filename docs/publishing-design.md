@@ -330,6 +330,8 @@ What a project changes to take the release that brings this design:
   rules before its first release, which the release check refuses otherwise. A trusted-publishing policy that names an
   environment keeps that name.
 - **A job timeout its release workflow set** becomes `release.timeoutMinutes`, which the template renders on each job.
+- **A project that lints its workflows with actionlint** ignores the diagnostic on the template's `queue: max`, as the
+  README's release workflow section sets out.
 - **`publish-packages` takes `destinations`,** or `destination` in the fill, in place of `nuget-source`,
   `npm-registry`, `nuget-api-key` and `nuget-symbols`. The template gives it, and the separate publication check is
   gone into it.
