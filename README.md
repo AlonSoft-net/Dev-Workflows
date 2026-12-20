@@ -447,9 +447,11 @@ its packages to every destination the [publishing configuration](docs/publishing
 - **The release command, the release check and the fill hold the file to the template,** naming the first line that
   differs. The file changes through the template alone: a step of the project's own goes in a workflow of its own.
 - **The publishing jobs run in the environment,** whose deployment rules admit only the default branch and release
-  tags. A NuGet server's or another npm registry's credential goes in its secret
-  `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`, one line each: the destination's address, a space and the secret. nuget.org's
-  and npm's trusted publishers name the workflow, and can name the environment too.
+  tags, `v*`. The release check and the fill refuse an environment that's missing, which GitHub would create with no
+  rules, or whose rules admit any other branch or tag, naming the rules to set. A NuGet server's or another npm
+  registry's credential goes in its secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`, one line each: the destination's
+  address, a space and the secret. nuget.org's and npm's trusted publishers name the workflow, and can name the
+  environment too.
 - **The fill puts a released version's packages at a destination a later configuration adds,** run from the default
   branch with a candidate commit whose `dev-workflows.json` gives `publishing`, as
   [Filling a destination](docs/publishing-design.md#filling-a-destination) sets out:

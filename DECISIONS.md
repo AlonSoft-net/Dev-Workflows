@@ -6,6 +6,18 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The release check and the fill hold the environment to its rules
+
+*December 20, 2026, by the maintainer*
+
+- **Decided:** `actions/release-check` and `actions/fill-check` read the release environment and its deployment
+  rules, and refuse, naming the rules to set, unless the environment exists and each rule admits the default branch
+  or the release tags, `v*`, as [Filling a destination](docs/publishing-design.md#filling-a-destination) sets out.
+- **Why:** GitHub creates a missing environment with no rules on the first run that names it, and a rule that admits
+  another branch hands that branch the environment's credentials. Reading the rules takes no permission beyond what
+  the jobs hold. Forma's pre-test raised it.
+- **Turned down:** stating the rules in the documents alone.
+
 ## release.timeoutMinutes keeps a project's job timeout
 
 *December 20, 2026, by the maintainer*

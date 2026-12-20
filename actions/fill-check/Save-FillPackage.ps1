@@ -8,8 +8,9 @@ Holds a run of the release workflow's fill to the fill's rules, and saves the re
 .DESCRIPTION
 Refuses a run that isn't a workflow_dispatch on the repository's default branch, and a default branch whose
 .github/workflows/release.yml isn't the release workflow template of the Dev-Workflows release whose fill runs,
-rendered from its dev-workflows.json. The configuration commit has to be a full SHA that candidate holds, with the
-project's full-gate workflow passed on a push to candidate at it, and its dev-workflows.json has to list the
+rendered from its dev-workflows.json, and a release environment that's missing or whose deployment rules admit anything
+but the default branch and the release tags, v*. The configuration commit has to be a full SHA that candidate holds,
+with the project's full-gate workflow passed on a push to candidate at it, and its dev-workflows.json has to list the
 destination. The version's release tag and GitHub release have to exist, with no upload left unfinished. The files the
 GitHub release holds are saved into the directory, each checked against its digest, and the directory, how the tag's
 dev-workflows.json versions the packages, and the configuration commit are written to the step's outputs. Nothing from
@@ -96,6 +97,14 @@ $problem = Test-ProjectReleaseWorkflow -Project $project -Text $text -Template $
 
 if ($problem) {
     throw "The fill runs from the default branch's release workflow as Dev-Workflows v$templateVersion's template renders it, and $($problem.TrimEnd('.'))."
+}
+
+# The fill publishes from the release environment, whose deployment rules admit only the default branch and the release
+# tags.
+$environmentProblem = Test-ReleaseEnvironment -Repository $Repository -Environment $project.Release.Environment -DefaultBranch $DefaultBranch
+
+if ($environmentProblem) {
+    throw $environmentProblem
 }
 
 # The configuration commit is on candidate, with its full gate passed there, and lists the destination.

@@ -115,6 +115,63 @@ function Get-ReleaseAttachment {
     }
 }
 
+# The problem with the GitHub environment a release publishes from, or nothing where the environment exists and its
+# deployment rules admit the default branch, the release tags, v*, or both, and nothing else.
+function Test-ReleaseEnvironment {
+    param(
+        [Parameter(Mandatory)] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Environment,
+        [Parameter(Mandatory)] [string] $DefaultBranch
+    )
+
+    $fix = "Its deployment rules are to admit only the default branch, $DefaultBranch, and the release tags, v*, as selected branches and tags."
+    $found = Invoke-GitHubApi -Path "repos/$Repository/environments/$Environment" -AllowNotFound
+
+    if (-not $found) {
+        return "The release environment $Environment doesn't exist, so GitHub would create it with no deployment rules. $fix"
+    }
+
+    $policy = $found.deployment_branch_policy
+
+    if (-not $policy) {
+        return "The release environment $Environment admits every branch and tag. $fix"
+    }
+
+    if ($policy.protected_branches) {
+        return "The release environment $Environment admits every protected branch. $fix"
+    }
+
+    $policies = [System.Collections.Generic.List[object]]::new()
+
+    for ($page = 1; ; $page++) {
+        $listed = @((Invoke-GitHubApi -Path "repos/$Repository/environments/$Environment/deployment-branch-policies?per_page=100&page=$page").branch_policies)
+
+        foreach ($listing in $listed) {
+            $policies.Add($listing)
+        }
+
+        if ($listed.Count -lt 100) {
+            break
+        }
+    }
+
+    # A policy without a type is a branch's, as GitHub's API gave them before tags had policies.
+    $others = @(foreach ($listing in $policies) {
+        $type = if ($listing.PSObject.Properties['type'] -and $listing.type) { "$($listing.type)" } else { 'branch' }
+
+        if (-not (($type -ceq 'branch' -and "$($listing.name)" -ceq $DefaultBranch) -or ($type -ceq 'tag' -and "$($listing.name)" -ceq 'v*'))) {
+            "the $type pattern $($listing.name)"
+        }
+    })
+
+    if ($others.Count -gt 0) {
+        $named = if ($others.Count -gt 1) { "$($others[0..($others.Count - 2)] -join ', ') and $($others[-1])" } else { $others[0] }
+        return "The release environment $Environment admits $named too. $fix"
+    }
+
+    ''
+}
+
 # Runs git in a repository: what it wrote, and its exit code.
 function Invoke-GitCommand {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
@@ -203,4 +260,4 @@ function Invoke-ProjectCommand {
 }
 
 Export-ModuleMember -Function Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Read-GateRecord,
-    Get-ReleaseAttachment, Invoke-GitCommand, Get-RemoteDev, Invoke-ProjectCommand
+    Get-ReleaseAttachment, Test-ReleaseEnvironment, Invoke-GitCommand, Get-RemoteDev, Invoke-ProjectCommand

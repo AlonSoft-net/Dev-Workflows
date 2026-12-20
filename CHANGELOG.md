@@ -39,6 +39,9 @@ is cut, and reads *Unreleased* until then.
     release the project follows, naming the first line that differs.
   - `release.timeoutMinutes` gives each job of the release workflow the minutes it runs before GitHub cancels it.
     Without it, GitHub's own limit applies.
+  - `actions/release-check` and the fill refuse a release environment that's missing, which GitHub would create with
+    no deployment rules, or whose rules admit any branch or tag but the default branch and `v*`. The refusal names the
+    rules to set.
   - `actions/publish-packages` publishes to every destination the configuration lists in one run. It refuses unless
     the configuration lists exactly the destinations the workflow names, so a configuration that's lost or broken
     never publishes to a public registry. It checks every destination and credential before it publishes anything, and
@@ -57,10 +60,10 @@ is cut, and reads *Unreleased* until then.
     1. gives its release workflow's values in `dev-workflows.json`'s `release`, and runs the install command, which
        writes `release.yml`. A step its release workflow ran beyond checking and publishing moves to a workflow of its
        own;
-    2. where it publishes packages, runs its release workflow in the GitHub environment `release.environment` names,
-       whose deployment rules admit only the default branch and release tags, and keeps a registry's credentials in
-       that environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`. A trusted-publishing policy that names an
-       environment keeps that name;
+    2. where it publishes packages, creates the GitHub environment `release.environment` names before its first
+       release, with deployment rules that admit only the default branch and release tags, `v*`, and keeps a
+       registry's credentials in that environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`. A trusted-publishing
+       policy that names an environment keeps that name;
     3. where it publishes to nuget.org, names the account whose trusted-publishing policy names the workflow as
        `release.nugetUser`;
     4. where it keeps an older line on the npm registry, sets its trusted publisher to allow `npm dist-tag`;

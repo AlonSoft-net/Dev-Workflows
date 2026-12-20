@@ -2236,7 +2236,7 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
         $assets = Join-Path $repository.Directory 'assets'
         $null = New-TestNuGetPackage -Directory $assets -Id 'Sample.Core' -Version '1.1.0'
         New-DigestFile -Directory $assets -Path (Join-Path $assets 'SHA256SUMS')
-        $global:FillState = @{ Gate = $commit; Release = $true; Assets = $assets; Open = @() }
+        $global:FillState = @{ Gate = $commit; Release = $true; Assets = $assets; Open = @(); Environment = 'protected' }
 
         function global:gh {
             $global:LASTEXITCODE = 0
@@ -2247,6 +2247,16 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
                 $sha = $path -creplace '^.*head_sha=([0-9a-f]+).*$', '$1'
                 if ($sha -ceq $state.Gate) { return '{"workflow_runs":[{"id":41,"head_sha":"' + $sha + '","status":"completed","conclusion":"success"}]}' }
                 return '{"workflow_runs":[]}'
+            }
+
+            if ($args[0] -ceq 'api' -and $path -ceq 'repos/sample-org/sample/environments/release') {
+                if ($state.Environment -ceq 'missing') { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
+                return '{"name":"release","deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+            }
+
+            if ($args[0] -ceq 'api' -and $path -ceq 'repos/sample-org/sample/environments/release/deployment-branch-policies?per_page=100&page=1') {
+                $other = if ($state.Environment -ceq 'another branch') { ',{"name":"dev","type":"branch"}' } else { '' }
+                return '{"total_count":2,"branch_policies":[{"name":"main","type":"branch"},{"name":"v*","type":"tag"}' + $other + ']}'
             }
 
             if ($args[0] -ceq 'api' -and $path -ceq 'repos/sample-org/sample/releases/tags/v1.1.0') {
@@ -2294,6 +2304,14 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
             $line = @($rendered.Split("`n")).IndexOf('      - id: fill') + 1
             $expected['a workflow with a step of its own'] = @((& $fill), "Refused: The fill runs from the default branch's release workflow as Dev-Workflows v$version's template renders it, and line $line of the release workflow reads ``      - run: echo``, where Dev-Workflows v$version's release workflow template gives ``      - id: fill``; the install command writes the file from the template.")
             [System.IO.File]::WriteAllText($workflow, $rendered)
+
+            # A release environment that's missing, or whose deployment rules admit another branch.
+            $rules = 'Its deployment rules are to admit only the default branch, main, and the release tags, v*, as selected branches and tags.'
+            $global:FillState.Environment = 'missing'
+            $expected['a missing release environment'] = @((& $fill), "Refused: The release environment release doesn't exist, so GitHub would create it with no deployment rules. $rules")
+            $global:FillState.Environment = 'another branch'
+            $expected['an environment that admits another branch'] = @((& $fill), "Refused: The release environment release admits the branch pattern dev too. $rules")
+            $global:FillState.Environment = 'protected'
 
             # A configuration commit that isn't a full SHA, that candidate doesn't hold, or whose gate hasn't passed, and
             # a destination it doesn't list.
@@ -2426,6 +2444,9 @@ function global:gh {
     if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CHECK_COMMIT*") { '{"workflow_runs":[{"id":31,"head_sha":"' + $env:CHECK_COMMIT + '","status":"completed","conclusion":"success"}]}'; return }
     if ($path -match '/actions/runs/31/artifacts\?name=([^&]+)') { '{"artifacts":[{"name":"' + [uri]::UnescapeDataString($Matches[1]) + '","expired":false}]}'; return }
     if ($path -like '*/releases/tags/*') { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
+    if ($path -ceq 'repos/sample-org/sample') { '{"default_branch":"main"}'; return }
+    if ($path -ceq 'repos/sample-org/sample/environments/release') { if ($env:CHECK_ENVIRONMENT -ceq 'open') { '{"name":"release","deployment_branch_policy":null}' } else { '{"name":"release","deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' }; return }
+    if ($path -like 'repos/sample-org/sample/environments/release/deployment-branch-policies*') { '{"total_count":2,"branch_policies":[{"name":"main","type":"branch"},{"name":"v*","type":"tag"}]}'; return }
     if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
         $directory = $args[$args.IndexOf('--dir') + 1]
         $null = New-Item -ItemType Directory -Force -Path $directory
@@ -2435,9 +2456,10 @@ function global:gh {
     '{"workflow_runs":[]}'
 }
 '@
-        $saved = @{ CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_RECORD = $env:CHECK_RECORD; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
+        $saved = @{ CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_RECORD = $env:CHECK_RECORD; CHECK_ENVIRONMENT = $env:CHECK_ENVIRONMENT; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
         $env:GITHUB_OUTPUT = $null
         $env:GITHUB_STEP_SUMMARY = $null
+        $env:CHECK_ENVIRONMENT = $null
         $outcomes = [ordered]@{}
 
         try {
@@ -2485,6 +2507,16 @@ function global:gh {
                 $outcome.Check = "exit $LASTEXITCODE"
 
                 if ($LASTEXITCODE -ne 0) { "$configuration, the release check failed: $checked" }
+                if ($checked -notmatch 'holds\s+Environment\s+The release environment release admits only the default branch, main, and the release tags, v\*') { "$configuration, the release check didn't hold the environment: $checked" }
+
+                # An environment whose deployment rules admit every branch refuses the release before anything is published.
+                if ($configuration -ceq 'without the setting') {
+                    $env:CHECK_ENVIRONMENT = 'open'
+                    $open = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$checkScript' -ActionCommit $TestActionCommit -Repository sample-org/sample -Tag v1.2.0-preview.3 -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()' -PackagesArtifact packages; exit `$LASTEXITCODE" 2>&1) -join "`n"
+                    $code = $LASTEXITCODE
+                    $env:CHECK_ENVIRONMENT = $null
+                    if ($code -eq 0 -or $open -notmatch 'FAILS\s+Environment\s+The release environment release admits every branch and tag\. Its deployment rules are to admit only the default branch, main, and the release tags, v\*, as selected branches and tags\.') { "an environment that admits every branch wasn't refused: $open" }
+                }
 
                 # The release's packages, attached to its GitHub release from the gate run's artifact, and published from
                 # the folder they're saved in.
@@ -2718,6 +2750,9 @@ function global:gh {
     if ($path -like '*/actions/workflows/ci.yml/runs*' -and $path -like '*branch=candidate*' -and $path -like "*head_sha=$env:CHECK_COMMIT*") { '{"workflow_runs":[{"id":31,"head_sha":"' + $env:CHECK_COMMIT + '","status":"completed","conclusion":"success"}]}'; return }
     if ($path -match '/actions/runs/31/artifacts\?name=([^&]+)') { '{"artifacts":[{"name":"' + [uri]::UnescapeDataString($Matches[1]) + '","expired":false}]}'; return }
     if ($path -ceq 'repos/sample-org/sample/git/matching-refs/tags') { 'refs/tags/v1.1.0', 'refs/tags/v1.2.0', 'refs/tags/v1.2.0-alpha.1'; return }
+    if ($path -ceq 'repos/sample-org/sample') { '{"default_branch":"main"}'; return }
+    if ($path -ceq 'repos/sample-org/sample/environments/release') { if ($env:CHECK_ENVIRONMENT -ceq 'open') { '{"name":"release","deployment_branch_policy":null}' } else { '{"name":"release","deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' }; return }
+    if ($path -like 'repos/sample-org/sample/environments/release/deployment-branch-policies*') { '{"total_count":2,"branch_policies":[{"name":"main","type":"branch"},{"name":"v*","type":"tag"}]}'; return }
     if ($path -like '*/releases/tags/*') {
         $from = if ($path -like '*/releases/tags/v1.1.0') { $env:CHECK_BEFORE } elseif ($path -like '*/releases/tags/v1.2.0' -and $env:CHECK_ATTACHED) { $env:CHECK_ATTACHED } else { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
         $open = @(if ($path -like '*/releases/tags/v1.2.0') { "$env:CHECK_OPEN" -split ',' })

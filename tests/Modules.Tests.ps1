@@ -2707,6 +2707,69 @@ $cases = [ordered]@{
         }
     }
 
+    'a release environment holds where its deployment rules admit the default branch and the release tags alone, and is named otherwise' = {
+        # GitHub, as each case answers the environment's reads, its policies paged a hundred at a time.
+        function global:gh {
+            $global:LASTEXITCODE = 0
+            $path = "$($args[1])"
+            $answer = $global:EnvironmentAnswer
+
+            if ($path -ceq 'repos/sample-org/sample/environments/release') {
+                if ($answer.Environment -ceq 'missing') { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
+                if ($answer.Environment -ceq 'refused') { $global:LASTEXITCODE = 1; return 'gh: Resource not accessible by integration (HTTP 403)' }
+                return $answer.Environment
+            }
+
+            if ($path -cmatch '^repos/sample-org/sample/environments/release/deployment-branch-policies\?per_page=100&page=(\d+)$') {
+                $page = [int] $Matches[1]
+                $listed = @($answer.Policies | Select-Object -Skip (($page - 1) * 100) -First 100)
+                return @{ total_count = @($answer.Policies).Count; branch_policies = $listed } | ConvertTo-Json -Depth 5 -Compress
+            }
+
+            $global:LASTEXITCODE = 1
+            "the stand-in has no answer for gh $($args -join ' ')"
+        }
+
+        $custom = '{"name":"release","deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+        $branch = { param([string] $Name) @{ name = $Name; type = 'branch' } }
+        $tag = { param([string] $Name) @{ name = $Name; type = 'tag' } }
+        $fix = 'Its deployment rules are to admit only the default branch, main, and the release tags, v*, as selected branches and tags.'
+        $many = @(1..100 | ForEach-Object { & $branch 'main' }) + @(& $tag 'release-*')
+        $cases = [ordered]@{
+            'the default branch and the release tags' = @(@{ Environment = $custom; Policies = @((& $branch 'main'), (& $tag 'v*')) }, '')
+            'the release tags alone'                  = @(@{ Environment = $custom; Policies = @(& $tag 'v*') }, '')
+            'a policy without its type'               = @(@{ Environment = $custom; Policies = @(@{ name = 'main' }, (& $tag 'v*')) }, '')
+            'a missing environment'                   = @(@{ Environment = 'missing' }, "The release environment release doesn't exist, so GitHub would create it with no deployment rules. $fix")
+            'no deployment rules'                     = @(@{ Environment = '{"name":"release","deployment_branch_policy":null}' }, "The release environment release admits every branch and tag. $fix")
+            'every protected branch'                  = @(@{ Environment = '{"name":"release","deployment_branch_policy":{"protected_branches":true,"custom_branch_policies":false}}' }, "The release environment release admits every protected branch. $fix")
+            'other branches and tags'                 = @(@{ Environment = $custom; Policies = @((& $branch 'main'), (& $branch 'dev'), (& $tag '*')) }, "The release environment release admits the branch pattern dev and the tag pattern * too. $fix")
+            'another policy on a later page'          = @(@{ Environment = $custom; Policies = $many }, "The release environment release admits the tag pattern release-* too. $fix")
+        }
+
+        try {
+            foreach ($case in $cases.Keys) {
+                $global:EnvironmentAnswer, $wanted = $cases[$case]
+                $actual = Test-ReleaseEnvironment -Repository 'sample-org/sample' -Environment 'release' -DefaultBranch 'main'
+                if ($actual -cne $wanted) { "$case gave: $actual" }
+            }
+
+            # An environment the token can't read fails the check with GitHub's answer, rather than passing it.
+            $global:EnvironmentAnswer = @{ Environment = 'refused' }
+
+            try {
+                $actual = Test-ReleaseEnvironment -Repository 'sample-org/sample' -Environment 'release' -DefaultBranch 'main'
+                "an environment that can't be read gave: $actual"
+            }
+            catch {
+                if ($_.Exception.Message -cne 'gh api GET repos/sample-org/sample/environments/release failed: gh: Resource not accessible by integration (HTTP 403)') { "an environment that can't be read failed as: $($_.Exception.Message)" }
+            }
+        }
+        finally {
+            Remove-Item -Path Function:\gh
+            Remove-Variable -Scope Global -Name EnvironmentAnswer
+        }
+    }
+
     'the release workflow template renders each project''s release job with only the parts its destinations need, and its fill with every part a destination can take, and a file that differs is named at its first differing line' = {
         $template = [System.IO.File]::ReadAllText((Join-Path $root 'templates' 'release.yml'))
         $sha = 'a' * 40

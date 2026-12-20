@@ -251,8 +251,11 @@ Two things keep the fill on the default branch, and one limit remains:
   [the template](#the-release-workflow-is-dev-workflows-template).
 - **The credentials are kept to the default branch and release tags.**
   - The fill job runs in the project's GitHub environment, `release.environment`, whose deployment rules admit only
-    the default branch and release tags.
+    the default branch and release tags, `v*`.
   - A release job that publishes with that environment's credentials runs in it too.
+  - The release check and the fill's first step read those rules, and refuse an environment that's missing, which
+    GitHub would create with no rules, or whose rules admit any other branch or tag. The refusal names the rules to
+    set.
   - The secrets for registries other than the public ones belong to that environment, and nuget.org's and npm's
     trusted publishers can name it as well.
   - A run anywhere else gets none of them.
@@ -311,7 +314,7 @@ The release's publishing job gets `contents: write` and `actions: read`, the las
 `id-token: write` and `packages: write` where [the configuration switches them on](#what-the-configuration-switches).
 The fill gets `contents: read`, `actions: read`, `id-token: write` and `packages: write`. Both run in the project's
 environment, `release.environment`. Only nuget.org and the npm registry are offered the job's OIDC token, for their
-trusted publishing.
+trusted publishing. Reading the environment's deployment rules takes no permission beyond these.
 
 ## Compatibility
 
@@ -323,7 +326,8 @@ What a project changes to take the release that brings this design:
   and the install command writes `release.yml`. A step its release workflow ran beyond checking and publishing moves to
   a workflow of its own.
 - **A project that publishes packages runs its publishing jobs in an environment,** which `release.environment` names
-  and whose deployment rules admit only the default branch and release tags. A trusted-publishing policy that names an
+  and whose deployment rules admit only the default branch and release tags. It creates the environment with those
+  rules before its first release, which the release check refuses otherwise. A trusted-publishing policy that names an
   environment keeps that name.
 - **A job timeout its release workflow set** becomes `release.timeoutMinutes`, which the template renders on each job.
 - **`publish-packages` takes `destinations`,** or `destination` in the fill, in place of `nuget-source`,
@@ -361,3 +365,5 @@ What a project changes to take the release that brings this design:
 - **GitHub's default concurrency:** it cancels a waiting publication when a third arrives.
 - **One job timeout the template fixes:** a lookup can wait ten minutes for a package's listing, so no one limit fits
   every project's releases.
+- **Stating the environment's deployment rules without checking them:** GitHub creates a missing environment with no
+  rules on the first run that names it, and a rule that admits another branch hands its credentials to that branch.
