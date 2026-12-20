@@ -460,10 +460,10 @@ its packages to every destination the [publishing configuration](docs/publishing
 
   An earlier actionlint takes the same pattern as `-ignore`. The ignore goes once the project's actionlint accepts
   `queue`: when the diagnostic no longer appears without it.
-- **The publishing jobs run in the environment,** whose deployment rules admit only the default branch and release
-  tags, `v*`. The project creates it with those rules before its first release, since GitHub creates an environment
-  a job names that the repository lacks with no rules. The release check and the fill refuse an environment with no
-  rules, or with a rule that admits any other branch or tag, naming the rules to set. A NuGet server's or another npm
+- **The publishing jobs run in the environment,** whose deployment rules admit only the default branch and release tags,
+  `v*`. The project creates it with those rules before its first release, since, when a job names an environment the
+  repository lacks, GitHub creates it with no rules. The release check and the fill refuse an environment with no rules,
+  or with a rule that admits any other branch or tag, naming the rules to set. A NuGet server's or another npm
   registry's credential goes in its secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`, one line each: the destination's
   address, a space and the secret. nuget.org's and npm's trusted publishers name the workflow, and can name the
   environment too.
