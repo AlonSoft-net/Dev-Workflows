@@ -1650,6 +1650,7 @@ function global:gh {
                 if ($global:PublishDestinations.Hold) { $global:PublishDestinations.Held = [System.IO.File]::Open($file, 'Open', 'Read', 'None') }
             }
             else { '' }
+            if ($env:ACTIONS_ID_TOKEN_REQUEST_URL -or $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN) { $config += ', offered the job''s OIDC token' }
             $global:PublishDestinations.Calls.Add("npm $($shown -join ' ')$config")
             if ($global:PublishDestinations.NpmFails) { $global:LASTEXITCODE = 1; return 'npm ERR! code E503' }
 
@@ -1687,6 +1688,10 @@ function global:gh {
 
         $savedRunner = $env:RUNNER_TEMP
         $env:RUNNER_TEMP = $runner
+        # The job's OIDC token is offered only where a scenario gives it, whatever job runs the case.
+        $oidcNames = 'ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN'
+        $savedOidc = @{}
+        foreach ($name in $oidcNames) { $savedOidc[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $null) }
 
         try {
             # A configuration commit that lists the NuGet server, under a checkout whose file no longer does.
@@ -1793,6 +1798,24 @@ function global:gh {
                 if ($actual -cne $wanted) { "$case gave: $actual" }
             }
 
+            # A job that can request an OIDC token offers it to the npm registry alone, which takes trusted publishing.
+            foreach ($name in $oidcNames) { [Environment]::SetEnvironmentVariable($name, 'oidc') }
+
+            try {
+                $offered = [ordered]@{
+                    'an npm registry, the job holding an OIDC token' = @((& $publish @{ Destination = $npmA; RegistryCredentials = "$npmA token-a"; Workspace = $workspace }), "Published @sample/web 1.2.0-rc.1 to $npmA under rc | $npmHolds; called $npmRead; $npmRead; $npmPublish; $npmRead; $npmRead")
+                    'the npm registry, the job holding an OIDC token' = @((& $publish @{ Destination = 'https://registry.npmjs.org/'; Workspace = $plain }), "Published @sample/web 1.2.0-rc.1 to the npm registry under rc | the npm registry holds the release's npm package with the release's content; called $publicRead; $publicRead; npm publish sample-web-1.2.0-rc.1.tgz --tag rc --registry https://registry.npmjs.org/ --@sample:registry=https://registry.npmjs.org/ --access public, offered the job's OIDC token; $publicRead; $publicRead")
+                }
+            }
+            finally {
+                foreach ($name in $oidcNames) { [Environment]::SetEnvironmentVariable($name, $null) }
+            }
+
+            foreach ($case in $offered.Keys) {
+                $actual, $wanted = $offered[$case]
+                if ($actual -cne $wanted) { "$case gave: $actual" }
+            }
+
             # A folder that can't be removed, as one whose .npmrc is open on Windows, fails the run, and where npm
             # already failed, goes beside npm's failure as a warning.
             if ($IsWindows) {
@@ -1870,6 +1893,7 @@ function global:gh {
         }
         finally {
             $env:RUNNER_TEMP = $savedRunner
+            foreach ($name in $oidcNames) { [Environment]::SetEnvironmentVariable($name, $savedOidc[$name]) }
             Remove-Item -Path Function:\Invoke-RestMethod, Function:\Invoke-WebRequest, Function:\npm, Function:\dotnet, Function:\Start-Sleep
             Remove-Variable -Scope Global -Name PublishDestinations
         }

@@ -306,7 +306,8 @@ on GitHub Packages a new package is private.
 The release's publishing job gets `contents: write` and `actions: read`, the last to read gate records, with
 `id-token: write` and `packages: write` where [the configuration switches them on](#what-the-configuration-switches).
 The fill gets `contents: read`, `actions: read`, `id-token: write` and `packages: write`. Both run in the project's
-environment, `release.environment`.
+environment, `release.environment`. Only nuget.org and the npm registry are offered the job's OIDC token, for their
+trusted publishing.
 
 ## Compatibility
 

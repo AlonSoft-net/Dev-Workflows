@@ -210,13 +210,18 @@ function Invoke-Npm {
         return npm @Arguments 2>&1
     }
 
+    # Only the npm registry takes trusted publishing, so no other registry is offered the job's OIDC token.
+    $oidc = @{}
+    foreach ($name in 'ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN') { $oidc[$name] = [Environment]::GetEnvironmentVariable($name) }
     $folder = Get-NpmFolder -Target $Target
     Push-Location -LiteralPath $folder
 
     try {
+        foreach ($name in $oidc.Keys) { [Environment]::SetEnvironmentVariable($name, $null) }
         npm @Arguments --userconfig (Join-Path $folder '.npmrc') 2>&1
     }
     finally {
+        foreach ($name in $oidc.Keys) { [Environment]::SetEnvironmentVariable($name, $oidc[$name]) }
         Pop-Location
     }
 }
