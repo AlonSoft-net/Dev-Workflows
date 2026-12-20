@@ -2733,10 +2733,17 @@ $cases = [ordered]@{
             'every kind at once'    = '1 1 2 2 2 2 3'
         }
 
+        # The fill, the workflow's last job, holds every right a destination can take, whatever its destinations.
+        $rights = 'id-token', 'packages: write', 'credentials'
+
         foreach ($shape in $workflows.Keys) {
             $text = $workflows[$shape]
             $counted = @($lines.Values | ForEach-Object { & $count $text $_ }) -join ' '
             if ($counted -cne $wanted[$shape]) { "$shape rendered $(@($lines.Keys) -join ', ') $counted times, not $($wanted[$shape])" }
+            $parts = @($text -split '(?m)^  fill:$', 2)
+            $fillRights = @($rights | ForEach-Object { if ($parts.Count -gt 1) { & $count $parts[1] $lines[$_] } else { 0 } }) -join ' '
+            $wantedRights = if ($shape -ceq 'Dev-Workflows itself') { '0 0 0' } else { '1 1 1' }
+            if ($fillRights -cne $wantedRights) { "$shape rendered the fill's $($rights -join ', ') $fillRights times, not $wantedRights" }
             $own = @($text.Split("`n") | Where-Object { $_ -cmatch '^#(if|endif)|^##|(?<!\$)\{\{' })
             if ($own) { "$shape rendered the template's own $($own[0])" }
         }
