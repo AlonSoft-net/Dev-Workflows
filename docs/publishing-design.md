@@ -156,11 +156,14 @@ defaults where it's absent.
 | Part | Rendered where |
 | --- | --- |
 | The publishing job, the fill and the fill's dispatch inputs | `packagesArtifact` is given |
-| `id-token: write` | nuget.org or the npm registry is listed |
-| `packages: write` | GitHub Packages is listed |
-| The registry credentials, the environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS` | A NuGet server or another npm registry is listed |
+| The publishing job's `id-token: write` | nuget.org or the npm registry is listed |
+| The publishing job's `packages: write` | GitHub Packages is listed |
+| The publishing job's registry credentials, the environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS` | A NuGet server or another npm registry is listed |
 
-A project then holds only the permissions and the credentials its destinations use.
+A project's publishing job then holds only the permissions and the credentials its destinations use.
+
+The fill holds all three wherever it's rendered. Its destination comes from the candidate's configuration, which can
+list a kind of destination the default branch's doesn't, and the release that adds that kind waits for the fill.
 
 ### Rendering and comparing
 
@@ -300,9 +303,10 @@ on GitHub Packages a new package is private.
 
 ## Permissions
 
-The jobs that publish get `contents: write` and `actions: read`, the last to read gate records, with `id-token: write`
-and `packages: write` where [the configuration switches them on](#what-the-configuration-switches). They run in the
-project's environment, `release.environment`.
+The release's publishing job gets `contents: write` and `actions: read`, the last to read gate records, with
+`id-token: write` and `packages: write` where [the configuration switches them on](#what-the-configuration-switches).
+The fill gets `contents: read`, `actions: read`, `id-token: write` and `packages: write`. Both run in the project's
+environment, `release.environment`.
 
 ## Compatibility
 

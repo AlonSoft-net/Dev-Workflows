@@ -2703,7 +2703,7 @@ $cases = [ordered]@{
         }
     }
 
-    'the release workflow template renders each project''s workflow with only the parts its destinations need, and a file that differs is named at its first differing line' = {
+    'the release workflow template renders each project''s release job with only the parts its destinations need, and its fill with every part a destination can take, and a file that differs is named at its first differing line' = {
         $template = [System.IO.File]::ReadAllText((Join-Path $root 'templates' 'release.yml'))
         $sha = 'a' * 40
         $render = { param([string] $Text, [string] $Repository = 'sample-org/sample') Get-ReleaseWorkflowText -Template $template -Project (ConvertFrom-ProjectFile -Repository $Repository -Text $Text) -Version '1.0.0-rc.3' -Commit $sha }
@@ -2727,9 +2727,9 @@ $cases = [ordered]@{
         }
         $wanted = @{
             'Dev-Workflows itself'  = '0 0 0 0 0 0 0'
-            'the public defaults'   = '1 1 2 2 2 0 0'
-            'GitHub Packages alone' = '1 1 2 2 0 2 0'
-            'servers of its own'    = '1 1 2 2 0 0 3'
+            'the public defaults'   = '1 1 2 2 2 1 1'
+            'GitHub Packages alone' = '1 1 2 2 1 2 1'
+            'servers of its own'    = '1 1 2 2 1 1 3'
             'every kind at once'    = '1 1 2 2 2 2 3'
         }
 

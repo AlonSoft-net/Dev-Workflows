@@ -46,7 +46,8 @@ is cut, and reads *Unreleased* until then.
     a patch of an older line leaves `latest` where it is.
   - The release workflow's fill job puts a released version's packages at a destination a later configuration adds,
     started by a `workflow_dispatch` on the default branch, through the new `actions/fill-check`. It publishes only by
-    a configuration commit whose `dev-workflows.json` gives `publishing`.
+    a configuration commit whose `dev-workflows.json` gives `publishing`, and holds every permission and credential a
+    destination can take.
   - The release command holds the packages to a destination for each of their ecosystems, before it tags.
   - `actions/publish-packages` takes `destinations`, or `destination` in the fill, and `versioning`, in place of
     `nuget-source`, `npm-registry`, `nuget-api-key` and `nuget-symbols`. The template gives them.

@@ -440,7 +440,8 @@ its packages to every destination the [publishing configuration](docs/publishing
 | `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, where the project publishes there |
 
 - **The install command writes the file,** with `-Project`, as [Installing them](#installing-them) sets out. It
-  renders only the permissions and credentials the project's destinations use.
+  renders the publishing job with only the permissions and credentials the project's destinations use, and the fill
+  with every one a destination can take, since the fill's destination comes from the candidate's configuration.
 - **The release command, the release check and the fill hold the file to the template,** naming the first line that
   differs. The file changes through the template alone: a step of the project's own goes in a workflow of its own.
 - **The publishing jobs run in the environment,** whose deployment rules admit only the default branch and release

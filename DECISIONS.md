@@ -6,6 +6,24 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The fill holds every permission and credential a destination can take
+
+*December 20, 2026, by the session*
+
+- **Decided:** the release workflow template renders the fill job's `id-token: write`, `packages: write` and
+  `registry-credentials` wherever it renders the fill, as
+  [What the configuration switches](docs/publishing-design.md#what-the-configuration-switches) sets out. The
+  publishing job keeps only the parts its destinations need.
+- **Why:** the fill runs from the default branch's workflow, rendered from the default branch's configuration, while
+  its destination comes from the candidate's. A release that adds the first destination of a kind, such as a NuGet
+  server, refuses until the fill puts its carried-forward packages there, and main takes that configuration only
+  through the release. A fill without that kind's credential or permission was refused, so the release could never
+  land. The trial found it. A trusted publisher still has to name the workflow for `id-token: write` to reach a public
+  registry, so a project that publishes nowhere public stays without a credential for one.
+- **Turned down:** requiring the kind on the default branch before the destination is added, which only the blocked
+  release can do; running the fill from the candidate's workflow, already turned down for running the candidate's code
+  with publishing rights.
+
 ## The trial's registries run for a series, beside its runners
 
 *December 19, 2026, by the maintainer, on the session's proposal*

@@ -89,17 +89,13 @@ jobs:
     concurrency:
       group: dev-workflows-publish
       queue: max
+## The fill's destination comes from the candidate's configuration, which the default branch's may lack, so the fill
+## holds every permission and credential a destination can take.
     permissions:
       contents: read
       actions: read
-#endif
-#if trusted
       id-token: write
-#endif
-#if github-packages
       packages: write
-#endif
-#if packages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -116,7 +112,5 @@ jobs:
           versioning: ${{ steps.fill.outputs.versioning }}
           destination: ${{ inputs.destination }}
           configuration-commit: ${{ steps.fill.outputs.configuration-commit }}
-#endif
-#if servers
           registry-credentials: ${{ secrets.DEV_WORKFLOWS_REGISTRY_CREDENTIALS }}
 #endif
