@@ -38,8 +38,8 @@ function ConvertFrom-ProjectFile {
     publishes none leaves out, and with it name, the project's name on its GitHub releases, and environment, the
     environment its publishing jobs run in; nugetUser, the nuget.org account whose trusted-publishing policy names the
     workflow, which the result's Publishing holds as NuGetUser; and timeoutMinutes, the minutes each of the workflow's
-    jobs runs before GitHub cancels it, a whole number of 1 or more, which the result holds as 0 where the file leaves
-    it out. The result's Release holds them, or nothing where the file has no release.
+    jobs runs before GitHub cancels it, a whole number from 1 to 2147483647, which the result holds as 0 where the file
+    leaves it out. The result's Release holds them, or nothing where the file has no release.
 
     The result's Enrolled holds where the file enables a job the App runs, the watcher or the SDK taker, so the
     App's installation is to reach the repository.
@@ -225,7 +225,7 @@ function ConvertFrom-ProjectFile {
             $given = $settings['timeoutMinutes']
 
             if (($given -isnot [long] -and $given -isnot [int]) -or $given -lt 1 -or $given -gt [int]::MaxValue) {
-                throw "$name gives release timeoutMinutes as $(ConvertTo-Json -InputObject $given -Compress), where it takes a whole number of minutes, 1 or more."
+                throw "$name gives release timeoutMinutes as $(ConvertTo-Json -InputObject $given -Compress), where it takes a whole number of minutes from 1 to 2147483647."
             }
 
             $timeoutMinutes = [int] $given

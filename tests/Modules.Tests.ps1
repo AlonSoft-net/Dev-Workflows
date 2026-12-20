@@ -2679,10 +2679,10 @@ $cases = [ordered]@{
             'an environment without packages'     = @("{ $base, ""environment"": ""release"" }", "$name gives release environment, which a project gives only with the packagesArtifact it publishes.")
             'an environment with a space'         = @("{ $base, ""packagesArtifact"": ""packages"", ""name"": ""Sample"", ""environment"": ""re lease"" }", "$name gives release environment as ""re lease"", where it takes an environment's name, of letters, digits, '.', '_' and '-'.")
             'a value it doesn''t take'            = @("{ $base, ""shell"": ""bash"" }", "$name gives release shell, where it takes gateWorkflow, versionCommand, runner, packagesArtifact, name, environment, nugetUser, timeoutMinutes.")
-            'a timeout of no minutes'             = @("{ $base, ""timeoutMinutes"": 0 }", "$name gives release timeoutMinutes as 0, where it takes a whole number of minutes, 1 or more.")
-            'a timeout as text'                   = @("{ $base, ""timeoutMinutes"": ""15"" }", "$name gives release timeoutMinutes as ""15"", where it takes a whole number of minutes, 1 or more.")
-            'a timeout with a fraction'           = @("{ $base, ""timeoutMinutes"": 1.5 }", "$name gives release timeoutMinutes as 1.5, where it takes a whole number of minutes, 1 or more.")
-            'a timeout past a whole number''s range' = @("{ $base, ""timeoutMinutes"": 3000000000 }", "$name gives release timeoutMinutes as 3000000000, where it takes a whole number of minutes, 1 or more.")
+            'a timeout of no minutes'             = @("{ $base, ""timeoutMinutes"": 0 }", "$name gives release timeoutMinutes as 0, where it takes a whole number of minutes from 1 to 2147483647.")
+            'a timeout as text'                   = @("{ $base, ""timeoutMinutes"": ""15"" }", "$name gives release timeoutMinutes as ""15"", where it takes a whole number of minutes from 1 to 2147483647.")
+            'a timeout with a fraction'           = @("{ $base, ""timeoutMinutes"": 1.5 }", "$name gives release timeoutMinutes as 1.5, where it takes a whole number of minutes from 1 to 2147483647.")
+            'a timeout past a whole number''s range' = @("{ $base, ""timeoutMinutes"": 3000000000 }", "$name gives release timeoutMinutes as 3000000000, where it takes a whole number of minutes from 1 to 2147483647.")
             'no runner'                           = @('{ "gateWorkflow": "ci.yml", "versionCommand": "1" }', "$name gives release no runner.")
         }
 
