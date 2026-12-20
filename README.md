@@ -424,7 +424,8 @@ its packages to every destination the [publishing configuration](docs/publishing
     "packagesArtifact": "packages",
     "name": "Sample",
     "environment": "release",
-    "nugetUser": "sample-owner"
+    "nugetUser": "sample-owner",
+    "timeoutMinutes": 60
   }
 }
 ```
@@ -438,6 +439,7 @@ its packages to every destination the [publishing configuration](docs/publishing
 | `name` | The project's name on its GitHub releases, given with `packagesArtifact` |
 | `environment` | The GitHub environment the publishing jobs run in, given with `packagesArtifact` |
 | `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, where the project publishes there |
+| `timeoutMinutes` | The minutes each job runs before GitHub cancels it, a whole number of 1 or more, left out for GitHub's own limit |
 
 - **The install command writes the file,** with `-Project`, as [Installing them](#installing-them) sets out. It
   renders the publishing job with only the permissions and credentials the project's destinations use, and the fill

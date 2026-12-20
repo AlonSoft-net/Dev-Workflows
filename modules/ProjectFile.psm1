@@ -36,9 +36,10 @@ function ConvertFrom-ProjectFile {
     file name; versionCommand, one line of PowerShell that writes the product version; runner, a runner's label or a
     list of labels; packagesArtifact, the artifact the full-gate run keeps the packages in, which a project that
     publishes none leaves out, and with it name, the project's name on its GitHub releases, and environment, the
-    environment its publishing jobs run in; and nugetUser, the nuget.org account whose trusted-publishing policy names
-    the workflow, which the result's Publishing holds as NuGetUser. The result's Release holds them, or nothing where
-    the file has no release.
+    environment its publishing jobs run in; nugetUser, the nuget.org account whose trusted-publishing policy names the
+    workflow, which the result's Publishing holds as NuGetUser; and timeoutMinutes, the minutes each of the workflow's
+    jobs runs before GitHub cancels it, a whole number of 1 or more, which the result holds as 0 where the file leaves
+    it out. The result's Release holds them, or nothing where the file has no release.
 
     The result's Enrolled holds where the file enables a job the App runs, the watcher or the SDK taker, so the
     App's installation is to reach the repository.
@@ -148,7 +149,7 @@ function ConvertFrom-ProjectFile {
 
     if ($file.Contains('release')) {
         $settings = $file['release']
-        $known = 'gateWorkflow', 'versionCommand', 'runner', 'packagesArtifact', 'name', 'environment', 'nugetUser'
+        $known = 'gateWorkflow', 'versionCommand', 'runner', 'packagesArtifact', 'name', 'environment', 'nugetUser', 'timeoutMinutes'
         $unknown = @($settings.Keys | Where-Object { $_ -cnotin $known })
 
         if ($unknown.Count -gt 0) {
@@ -218,6 +219,18 @@ function ConvertFrom-ProjectFile {
         }
 
         $nugetUser = if ($settings.Contains('nugetUser')) { & $value 'nugetUser' $label "a nuget.org account's name, of letters, digits, '.', '_' and '-'" } else { '' }
+        $timeoutMinutes = 0
+
+        if ($settings.Contains('timeoutMinutes')) {
+            $given = $settings['timeoutMinutes']
+
+            if (($given -isnot [long] -and $given -isnot [int]) -or $given -lt 1 -or $given -gt [int]::MaxValue) {
+                throw "$name gives release timeoutMinutes as $(ConvertTo-Json -InputObject $given -Compress), where it takes a whole number of minutes, 1 or more."
+            }
+
+            $timeoutMinutes = [int] $given
+        }
+
         $release = [pscustomobject]@{
             GateWorkflow     = & $value 'gateWorkflow' '^[A-Za-z0-9._-]+\.ya?ml$' "a workflow's file name, ending in .yml or .yaml"
             VersionCommand   = & $value 'versionCommand' '' 'one line of PowerShell'
@@ -226,6 +239,7 @@ function ConvertFrom-ProjectFile {
             Name             = $releaseName
             Environment      = $environment
             NuGetUser        = $nugetUser
+            TimeoutMinutes   = $timeoutMinutes
         }
         $publishing.NuGetUser = $nugetUser
     }

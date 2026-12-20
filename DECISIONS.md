@@ -6,6 +6,18 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## release.timeoutMinutes keeps a project's job timeout
+
+*December 20, 2026, by the maintainer*
+
+- **Decided:** `release.timeoutMinutes`, optional, a whole number of 1 or more, is rendered as `timeout-minutes` on
+  each job of the release workflow, as [The release workflow](README.md#the-release-workflow) sets out. Left out,
+  GitHub's own limit applies. A project whose release workflow set a timeout keeps it there.
+- **Why:** projects already set a job timeout, and taking the template mustn't take it away, which makes this a
+  compatibility fix. Watching runs and cancelling them by hand isn't a lasting safeguard.
+- **Turned down:** keeping `1.0.0-rc.3` as it is and planning the setting for `1.1.0`; one timeout the template
+  fixes, since a lookup can wait ten minutes for a package's listing.
+
 ## 1.1.0 considers consumer verification without a session in each repository
 
 *December 20, 2026, by the maintainer*

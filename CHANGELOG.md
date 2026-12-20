@@ -37,6 +37,8 @@ is cut, and reads *Unreleased* until then.
     `dev-workflows.json` gives in `release`, as [The release workflow](README.md#the-release-workflow) sets out. The
     install command writes it. The release command, `actions/release-check` and the fill hold it to the template of the
     release the project follows, naming the first line that differs.
+  - `release.timeoutMinutes` gives each job of the release workflow the minutes it runs before GitHub cancels it.
+    Without it, GitHub's own limit applies.
   - `actions/publish-packages` publishes to every destination the configuration lists in one run. It refuses unless
     the configuration lists exactly the destinations the workflow names, so a configuration that's lost or broken
     never publishes to a public registry. It checks every destination and credential before it publishes anything, and
@@ -61,7 +63,8 @@ is cut, and reads *Unreleased* until then.
        environment keeps that name;
     3. where it publishes to nuget.org, names the account whose trusted-publishing policy names the workflow as
        `release.nugetUser`;
-    4. where it keeps an older line on the npm registry, sets its trusted publisher to allow `npm dist-tag`.
+    4. where it keeps an older line on the npm registry, sets its trusted publisher to allow `npm dist-tag`;
+    5. where its release workflow set a job timeout, gives it as `release.timeoutMinutes`.
 - A heavy run nested in another in the same PowerShell runs in the other's run slot, as
   [The tooling](README.md#the-tooling) states. A script that takes its own slot, run through `Invoke-HeavyRun`, then
   holds one slot rather than two. This takes effect once the PowerShell that starts the outer run imports this

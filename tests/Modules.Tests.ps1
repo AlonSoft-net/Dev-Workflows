@@ -2652,14 +2652,14 @@ $cases = [ordered]@{
     }
 
     'a project''s release values are read for its release workflow, and a value of any other format is refused' = {
-        $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "full.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample''s", "environment": "release", "nugetUser": "sample-owner" } }'
+        $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "full.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample''s", "environment": "release", "nugetUser": "sample-owner", "timeoutMinutes": 45 } }'
         $labels = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yaml", "versionCommand": "1", "runner": ["self-hosted", "trial"] } }'
         $oneLabel = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": ["self-hosted"] } }'
         $none = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{}'
-        $read = { param($Project) $r = $Project.Release; "$($r.GateWorkflow)|$($r.VersionCommand)|$(@($r.Runner) -join ',')|$($r.PackagesArtifact)|$($r.Name)|$($r.Environment)|$($r.NuGetUser)|$($Project.Publishing.NuGetUser)" }
+        $read = { param($Project) $r = $Project.Release; "$($r.GateWorkflow)|$($r.VersionCommand)|$(@($r.Runner) -join ',')|$($r.PackagesArtifact)|$($r.Name)|$($r.Environment)|$($r.NuGetUser)|$($Project.Publishing.NuGetUser)|$($r.TimeoutMinutes)" }
 
-        if ((& $read $full) -cne 'full.yml|(Get-Content VERSION -Raw).Trim()|ubuntu-24.04|packages|Sample''s|release|sample-owner|sample-owner') { "a full release read as $(& $read $full)" }
-        if ((& $read $labels) -cne 'ci.yaml|1|self-hosted,trial|||||') { "a release without packages read as $(& $read $labels)" }
+        if ((& $read $full) -cne 'full.yml|(Get-Content VERSION -Raw).Trim()|ubuntu-24.04|packages|Sample''s|release|sample-owner|sample-owner|45') { "a full release read as $(& $read $full)" }
+        if ((& $read $labels) -cne 'ci.yaml|1|self-hosted,trial||||||0') { "a release without packages read as $(& $read $labels)" }
         if (@($oneLabel.Release.Runner).Count -ne 1 -or $oneLabel.Release.Runner[0] -cne 'self-hosted') { "a list of one label read as $($oneLabel.Release.Runner | ConvertTo-Json -Compress)" }
         if ($null -ne $none.Release -or $none.Publishing.NuGetUser -cne '') { "a file without release read as $($none.Release | ConvertTo-Json -Compress)" }
 
@@ -2678,7 +2678,11 @@ $cases = [ordered]@{
             'packages without their environment'  = @("{ $base, ""packagesArtifact"": ""packages"", ""name"": ""Sample"" }", "$name gives release a packagesArtifact and no environment, which a project that publishes packages gives.")
             'an environment without packages'     = @("{ $base, ""environment"": ""release"" }", "$name gives release environment, which a project gives only with the packagesArtifact it publishes.")
             'an environment with a space'         = @("{ $base, ""packagesArtifact"": ""packages"", ""name"": ""Sample"", ""environment"": ""re lease"" }", "$name gives release environment as ""re lease"", where it takes an environment's name, of letters, digits, '.', '_' and '-'.")
-            'a value it doesn''t take'            = @("{ $base, ""shell"": ""bash"" }", "$name gives release shell, where it takes gateWorkflow, versionCommand, runner, packagesArtifact, name, environment, nugetUser.")
+            'a value it doesn''t take'            = @("{ $base, ""shell"": ""bash"" }", "$name gives release shell, where it takes gateWorkflow, versionCommand, runner, packagesArtifact, name, environment, nugetUser, timeoutMinutes.")
+            'a timeout of no minutes'             = @("{ $base, ""timeoutMinutes"": 0 }", "$name gives release timeoutMinutes as 0, where it takes a whole number of minutes, 1 or more.")
+            'a timeout as text'                   = @("{ $base, ""timeoutMinutes"": ""15"" }", "$name gives release timeoutMinutes as ""15"", where it takes a whole number of minutes, 1 or more.")
+            'a timeout with a fraction'           = @("{ $base, ""timeoutMinutes"": 1.5 }", "$name gives release timeoutMinutes as 1.5, where it takes a whole number of minutes, 1 or more.")
+            'a timeout past a whole number''s range' = @("{ $base, ""timeoutMinutes"": 3000000000 }", "$name gives release timeoutMinutes as 3000000000, where it takes a whole number of minutes, 1 or more.")
             'no runner'                           = @('{ "gateWorkflow": "ci.yml", "versionCommand": "1" }', "$name gives release no runner.")
         }
 
@@ -2747,6 +2751,26 @@ $cases = [ordered]@{
             $own = @($text.Split("`n") | Where-Object { $_ -cmatch '^#(if|endif)|^##|(?<!\$)\{\{' })
             if ($own) { "$shape rendered the template's own $($own[0])" }
         }
+
+        # A timeout the project gives is rendered on each job, beneath its runner, and nothing else changes; a project that
+        # gives none keeps GitHub's own.
+        $timed = & $render "{ ""release"": { $release, ""nugetUser"": ""sample-owner"", ""timeoutMinutes"": 45 } }"
+        $checkAlone = '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04"%s } }'
+        $timedCheck = & $render ($checkAlone.Replace('%s', ', "timeoutMinutes": 10'))
+        $beneath = { param([string] $Text, [string] $Minutes) [regex]::Matches($Text, "(?m)^    runs-on: 'ubuntu-24\.04'\n    timeout-minutes: $Minutes\n").Count }
+        $timeouts = [ordered]@{
+            'the release job and the fill'    = @((& $beneath $timed '45'), 2)
+            'a check alone'                   = @((& $beneath $timedCheck '10'), 1)
+            'a project that gives none'       = @(@($workflows.Values | Where-Object { $_.Contains('timeout-minutes') }).Count, 0)
+        }
+
+        foreach ($case in $timeouts.Keys) {
+            $actual, $wantedCount = $timeouts[$case]
+            if ($actual -ne $wantedCount) { "$case rendered its timeout beneath the runner $actual times, not $wantedCount" }
+        }
+
+        if ($timed.Replace("    timeout-minutes: 45`n", '') -cne $workflows['the public defaults']) { 'a timeout changed more of the workflow than its lines' }
+        if ($timedCheck.Replace("    timeout-minutes: 10`n", '') -cne (& $render ($checkAlone.Replace('%s', '')))) { 'a check alone''s timeout changed more of the workflow than its line' }
 
         $exact = [ordered]@{
             'Dev-Workflows'' own actions'  = @($workflows['Dev-Workflows itself'], '        uses: ./actions/release-check')

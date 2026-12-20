@@ -32,6 +32,9 @@ jobs:
     name: Release
     if: github.event_name == 'push'
     runs-on: {{runner}}
+#if timeout
+    timeout-minutes: {{timeout-minutes}}
+#endif
 #if packages
     environment: {{environment}}
     concurrency:
@@ -85,6 +88,11 @@ jobs:
     name: Fill
     if: github.event_name == 'workflow_dispatch'
     runs-on: {{runner}}
+#endif
+#if fill-timeout
+    timeout-minutes: {{timeout-minutes}}
+#endif
+#if packages
     environment: {{environment}}
     concurrency:
       group: dev-workflows-publish

@@ -145,13 +145,15 @@ holds the file to the template, so:
 | `name` | The project's name on its GitHub releases | One line, required with `packagesArtifact` |
 | `environment` | The GitHub environment the publishing jobs run in | An environment's name, required with `packagesArtifact` |
 | `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, which `publish-packages` reads | Letters, digits, `.`, `_` and `-` |
+| `timeoutMinutes` | The minutes each job runs before GitHub cancels it, absent for GitHub's own limit | A whole number from 1 to 2,147,483,647 |
 
-Each value is rendered as a single-quoted YAML scalar, so no value adds YAML of its own. A value holding `${{` is
-refused, since GitHub Actions evaluates an expression even inside a quoted scalar.
+Each value but `timeoutMinutes` is rendered as a single-quoted YAML scalar, and `timeoutMinutes` as a number, so no
+value adds YAML of its own. A value holding `${{` is refused, since GitHub Actions evaluates an expression even inside
+a quoted scalar.
 
 ### What the configuration switches
 
-Four parts of the template are rendered only where the project needs them. The configuration is `publishing`, or its
+Five parts of the template are rendered only where the project needs them. The configuration is `publishing`, or its
 defaults where it's absent.
 
 | Part | Rendered where |
@@ -160,6 +162,7 @@ defaults where it's absent.
 | The publishing job's `id-token: write` | nuget.org or the npm registry is listed |
 | The publishing job's `packages: write` | GitHub Packages is listed |
 | The publishing job's registry credentials, the environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS` | A NuGet server or another npm registry is listed |
+| Each job's `timeout-minutes` | `timeoutMinutes` is given |
 
 A project's publishing job then holds only the permissions and the credentials its destinations use.
 
@@ -322,6 +325,7 @@ What a project changes to take the release that brings this design:
 - **A project that publishes packages runs its publishing jobs in an environment,** which `release.environment` names
   and whose deployment rules admit only the default branch and release tags. A trusted-publishing policy that names an
   environment keeps that name.
+- **A job timeout its release workflow set** becomes `release.timeoutMinutes`, which the template renders on each job.
 - **`publish-packages` takes `destinations`,** or `destination` in the fill, in place of `nuget-source`,
   `npm-registry`, `nuget-api-key` and `nuget-symbols`. The template gives it, and the separate publication check is
   gone into it.
@@ -355,3 +359,5 @@ What a project changes to take the release that brings this design:
 - **Checking the job's environment through its OIDC token:** the template already fixes the declaration, the
   environment's rules enforce what it admits, and a project without trusted publishing would need a token for it.
 - **GitHub's default concurrency:** it cancels a waiting publication when a third arrives.
+- **One job timeout the template fixes:** a lookup can wait ten minutes for a package's listing, so no one limit fits
+  every project's releases.
