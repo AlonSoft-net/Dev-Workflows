@@ -113,7 +113,7 @@ The release check runs on the tag's push, before anything is published, and hold
 | Packages | The full-gate run holds the packages it built, or an earlier run of the release attached them to the tag's GitHub release, and the GitHub release holds no file an upload left unfinished |
 | Changelog | The changelog at the tagged commit holds the version's entry, dated |
 | Release workflow | The tagged commit's `.github/workflows/release.yml` is the [release workflow template](publishing-design.md#the-release-workflow-is-dev-workflows-template) of the Dev-Workflows release whose release check runs, rendered from the commit's `dev-workflows.json` |
-| Environment | Where `release.environment` names one, the environment exists, and its deployment rules admit only the default branch and the release tags, `v*` |
+| Environment | Where `release.environment` names one, the environment has deployment rules, and each admits the default branch or the release tags, `v*` |
 | Release manifest | Under [individual package versioning](package-versions-design.md), the release manifest beside the packages names the tagged commit and the tag's version, the packages are exactly those it publishes, each package it carries forward matches the digest its own GitHub release recorded and is held, with that file's content, at every destination the tag's [publishing configuration](publishing-design.md#every-package-at-every-destination) lists for its ecosystem, and the baseline the release manifest records is the release's baseline still, its release manifest matching the digest recorded, until the packages are attached to the tag's GitHub release |
 
 Publication runs only once every check holds, and publishes the packages the full gate built from the tagged commit.

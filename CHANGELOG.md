@@ -42,9 +42,9 @@ is cut, and reads *Unreleased* until then.
     release the project follows, naming the first line that differs.
   - `release.timeoutMinutes` gives each job of the release workflow the minutes it runs before GitHub cancels it.
     Without it, GitHub's own limit applies.
-  - `actions/release-check` and the fill refuse a release environment that's missing, which GitHub would create with
-    no deployment rules, or whose rules admit any branch or tag but the default branch and `v*`. The refusal names the
-    rules to set.
+  - `actions/release-check` and the fill refuse a release environment with no deployment rules, such as the one
+    GitHub creates when a job names an environment the repository lacks, or with a rule that admits any branch or tag
+    but the default branch and `v*`. The refusal names the rules to set.
   - actionlint, through release 1.7.12, reports the template's `queue: max` as an unexpected key, which GitHub
     accepts. A project that lints its workflows ignores that diagnostic, as
     [The release workflow](README.md#the-release-workflow) sets out.

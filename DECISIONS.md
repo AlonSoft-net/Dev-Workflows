@@ -33,8 +33,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 20, 2026, by the maintainer*
 
 - **Decided:** `actions/release-check` and `actions/fill-check` read the release environment and its deployment
-  rules, and refuse, naming the rules to set, unless the environment exists and each rule admits the default branch
-  or the release tags, `v*`, as [Filling a destination](docs/publishing-design.md#filling-a-destination) sets out.
+  rules, and refuse, naming the rules to set, unless the environment has deployment rules and each admits the
+  default branch or the release tags, `v*`, as [Filling a destination](docs/publishing-design.md#filling-a-destination)
+  sets out.
 - **Why:** GitHub creates a missing environment with no rules on the first run that names it, and a rule that admits
   another branch hands that branch the environment's credentials. Reading the rules takes no permission beyond what
   the jobs hold. Forma's pre-test raised it.

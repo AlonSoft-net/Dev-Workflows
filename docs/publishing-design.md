@@ -253,9 +253,9 @@ Two things keep the fill on the default branch, and one limit remains:
   - The fill job runs in the project's GitHub environment, `release.environment`, whose deployment rules admit only
     the default branch and release tags, `v*`.
   - A release job that publishes with that environment's credentials runs in it too.
-  - The release check and the fill's first step read those rules, and refuse an environment that's missing, which
-    GitHub would create with no rules, or whose rules admit any other branch or tag. The refusal names the rules to
-    set.
+  - The release check and the fill's first step read those rules, and refuse an environment with none, such as the
+    one GitHub creates when a job names an environment the repository lacks, or with a rule that admits any other
+    branch or tag. The refusal names the rules to set.
   - The secrets for registries other than the public ones belong to that environment, and nuget.org's and npm's
     trusted publishers can name it as well.
   - A run anywhere else gets none of them.

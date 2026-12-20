@@ -14,8 +14,8 @@ gate's record names that commit and the tag's version; the tag's version is the 
 holds the version's entry, dated; the release's packages are held by the full-gate run or attached to the tag's GitHub
 release; and the commit's .github/workflows/release.yml is the release workflow template of the Dev-Workflows release
 whose release check runs, rendered from the commit's dev-workflows.json. Where the project publishes packages, the
-environment its release workflow publishes them from exists, and its deployment rules admit only the default branch and
-the release tags, v*. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
+environment its release workflow publishes them from has deployment rules, and each admits the default branch or the
+release tags, v*. Where the tag's dev-workflows.json versions the packages individually, the release manifest beside
 the packages names the commit and the tag's version, the packages are exactly those it publishes, each package it
 carries forward matches the digest its own GitHub release recorded and is held, with that file's content, at every
 destination the tag's publishing configuration lists for its ecosystem, and the baseline the release manifest records
