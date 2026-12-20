@@ -2822,15 +2822,18 @@ $cases = [ordered]@{
         $checkAlone = '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04"%s } }'
         $timedCheck = & $render ($checkAlone.Replace('%s', ', "timeoutMinutes": 10'))
         $beneath = { param([string] $Text, [string] $Minutes) [regex]::Matches($Text, "(?m)^    runs-on: 'ubuntu-24\.04'\n    timeout-minutes: $Minutes\n").Count }
+        $anywhere = { param([string] $Text) [regex]::Matches($Text, '(?m)^\s*timeout-minutes:').Count }
         $timeouts = [ordered]@{
-            'the release job and the fill'    = @((& $beneath $timed '45'), 2)
-            'a check alone'                   = @((& $beneath $timedCheck '10'), 1)
-            'a project that gives none'       = @(@($workflows.Values | Where-Object { $_.Contains('timeout-minutes') }).Count, 0)
+            'beneath the runners of the release job and the fill' = @((& $beneath $timed '45'), 2)
+            'beneath the runner of a check alone'                 = @((& $beneath $timedCheck '10'), 1)
+            'in the release job and the fill'                     = @((& $anywhere $timed), 2)
+            'in a check alone'                                    = @((& $anywhere $timedCheck), 1)
+            'in the workflows of projects that give none'         = @(@($workflows.Values | ForEach-Object { & $anywhere $_ } | Measure-Object -Sum).Sum, 0)
         }
 
         foreach ($case in $timeouts.Keys) {
             $actual, $wantedCount = $timeouts[$case]
-            if ($actual -ne $wantedCount) { "$case rendered its timeout beneath the runner $actual times, not $wantedCount" }
+            if ($actual -ne $wantedCount) { "$actual timeouts were rendered $case, not $wantedCount" }
         }
 
         if ($timed.Replace("    timeout-minutes: 45`n", '') -cne $workflows['the public defaults']) { 'a timeout changed more of the workflow than its lines' }
