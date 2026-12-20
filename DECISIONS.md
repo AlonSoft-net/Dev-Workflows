@@ -47,7 +47,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 - **Decided:** `release.timeoutMinutes`, optional, a whole number of 1 or more, is rendered as `timeout-minutes` on
   each job of the release workflow, as [The release workflow](README.md#the-release-workflow) sets out. Left out,
-  GitHub's own limit applies. A project whose release workflow set a timeout keeps it there.
+  GitHub's own limit applies. A project whose release workflow set a timeout keeps it by giving it as
+  `release.timeoutMinutes`.
 - **Why:** projects already set a job timeout, and taking the template mustn't take it away, which makes this a
   compatibility fix. Watching runs and cancelling them by hand isn't a lasting safeguard.
 - **Turned down:** keeping `1.0.0-rc.3` as it is and planning the setting for `1.1.0`; one timeout the template
