@@ -31,6 +31,10 @@ beside the features, and the decisions open. The [README](../README.md) states e
 - **Consumer verification without a session in each repository,** considered for `1.1.0` as part of the development
   efficiency work, as
   [the decision](../DECISIONS.md#110-considers-consumer-verification-without-a-session-in-each-repository) sets out.
+- **Cleanup of what's no longer needed,** planned for `1.1.0`, as
+  [the decision](../DECISIONS.md#110-cleans-up-whats-no-longer-needed) sets out: the build removes from `.sandbox`
+  what can be deleted, sensitive information first, and the probes, tests, designs and documents no longer needed. Its
+  design is proposed once `1.1.0` opens.
 
 ## Work outstanding
 

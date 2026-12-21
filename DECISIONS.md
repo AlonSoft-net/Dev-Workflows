@@ -6,6 +6,17 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## 1.1.0 cleans up what's no longer needed
+
+*December 22, 2026, by the maintainer*
+
+- **Decided:** `1.1.0` adds cleanup. The build removes what's no longer needed and can be deleted, in `.sandbox`
+  above all: sensitive information and other data, and probes, tests, designs and documents that are no longer
+  needed. Its design is proposed, and approved by the maintainer, once `1.1.0` opens.
+- **Why:** what a session leaves in `.sandbox` stays on the machine after its work ends, sensitive information
+  included, and nothing removes it.
+- **Turned down:** none yet; the design weighs the ways to build it.
+
 ## rc.3's candidate is cut again once, for the pre-tests' findings
 
 *December 20, 2026, by the maintainer*
