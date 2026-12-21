@@ -6,6 +6,20 @@ beside the features, and the decisions open. The [README](../README.md) states e
 
 ## Features under way
 
+- **Standards for documentation and agent work,** the maintainer's
+  [proposal](proposals/documentation-and-agent-work/README.md), planned for `1.0.0-rc.4`, as
+  [the decision](../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup) sets
+  out. Each of its two parts is designed and approved before any of it is built.
+- **One documentation structure in every repository Dev-Workflows manages,** planned for `1.0.0-rc.4` with the
+  standards for documentation, as
+  [the decision](../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
+  sets out. Its [design](proposals/documentation-structure-design.md) is proposed and waits for the maintainer's
+  approval.
+- **Cleanup of what's no longer needed,** planned for `1.0.0-rc.4`, as
+  [the decision](../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup) sets
+  out: the build removes from `.sandbox` what can be deleted, sensitive information first, and the probes, tests,
+  designs and documents no longer needed. It also removes the branches and worktrees no longer needed, and no worktree
+  takes a branch the main checkout uses. Its design is proposed and approved before any of it is built.
 - **The affected set's rule and tooling,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-affected-sets-design-is-approved-for-110) sets out. Its
   [design](affected-set-design.md) is approved, and building it starts once `1.1.0` opens.
@@ -14,15 +28,6 @@ beside the features, and the decisions open. The [README](../README.md) states e
 - **A tip build in two jobs,** one that packs without a token and one that publishes, planned for `1.1.0`, as
   [the decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) sets out. Its design waits
   for the maintainer's approval.
-- **Standards for documentation and agent work,** the maintainer's
-  [proposal](proposals/documentation-and-agent-work/README.md), planned for `1.1.0`, as
-  [the decision](../DECISIONS.md#the-standards-for-documentation-and-agent-work-are-proposed-for-110) sets out. Its
-  parts are designed and approved once `1.1.0` opens.
-- **One documentation structure in every repository Dev-Workflows manages,** planned for `1.1.0` with the standards
-  for documentation, as
-  [the decision](../DECISIONS.md#the-documentation-structure-is-proposed-now-and-built-in-110-with-the-documentation-standards)
-  sets out. Its [design](proposals/documentation-structure-design.md) is proposed and waits for the maintainer's
-  approval.
 - **A rule that the lowest runtime a project declares is tested in CI,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110) sets out.
 - **The pre-test configuration built through NuGet's own implementation,** planned for `1.1.0`, as
@@ -31,12 +36,6 @@ beside the features, and the decisions open. The [README](../README.md) states e
 - **Consumer verification without a session in each repository,** considered for `1.1.0` as part of the development
   efficiency work, as
   [the decision](../DECISIONS.md#110-considers-consumer-verification-without-a-session-in-each-repository) sets out.
-- **Cleanup of what's no longer needed,** planned for `1.1.0`, as
-  [the decision](../DECISIONS.md#110-cleans-up-whats-no-longer-needed) sets out: the build removes from `.sandbox`
-  what can be deleted, sensitive information first, and the probes, tests, designs and documents no longer needed.
-  It also removes the branches and worktrees no longer needed, and no worktree takes a branch the main checkout uses,
-  as [the decision that extends it](../DECISIONS.md#110s-cleanup-takes-branches-and-worktrees-and-no-worktree-holds-the-main-checkouts-branch)
-  sets out. Its design is proposed once `1.1.0` opens.
 
 ## Work outstanding
 

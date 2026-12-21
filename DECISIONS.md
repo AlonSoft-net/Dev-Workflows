@@ -6,9 +6,38 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## `1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup
+
+*December 22, 2026, by the maintainer*
+
+- **Supersedes:** the release named by
+  [The documentation structure is proposed now and built in `1.1.0` with the documentation standards](#the-documentation-structure-is-proposed-now-and-built-in-110-with-the-documentation-standards),
+  [The standards for documentation and agent work are proposed for `1.1.0`](#the-standards-for-documentation-and-agent-work-are-proposed-for-110),
+  [`1.1.0` cleans up what's no longer needed](#110-cleans-up-whats-no-longer-needed) and
+  [its extension to branches and worktrees](#110s-cleanup-takes-branches-and-worktrees-and-no-worktree-holds-the-main-checkouts-branch).
+  What each decided otherwise stands.
+- **Decided:** `1.0.0-rc.4` is the next release, and its theme is three pieces of work:
+  - the documentation structure, from [its design](docs/proposals/documentation-structure-design.md);
+  - both parts of
+    [the standards for documentation and agent work](docs/proposals/documentation-and-agent-work/README.md): the
+    records every repository keeps, and which model does each job, with the context, reviews and capacity that go
+    with it;
+  - cleanup of what's no longer needed, branches and worktrees included.
+
+  Each is designed and approved before any of it is built. Each arrives as an addition, as `1.0.0-rc.3`'s individual
+  package versions did under [the freeze](#dev-workflows-freezes-its-rules-at-100-rc1), and as the standards'
+  proposal asks: a project stays in compliance whichever release it follows, and takes each piece up once it takes
+  `1.0.0-rc.4`.
+- **Why:** the maintainer chose them as the next release's theme. Why each is wanted stands in the decision it
+  supersedes.
+- **Turned down:** keeping them for `1.1.0`, after `1.0.0`.
+
 ## 1.1.0's cleanup takes branches and worktrees, and no worktree holds the main checkout's branch
 
 *December 22, 2026, by the maintainer*
+
+*Its release superseded on December 22, 2026, by [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): it's built in
+`1.0.0-rc.4`.*
 
 - **Decided:** the cleanup [`1.1.0` adds](#110-cleans-up-whats-no-longer-needed) also removes the local branches,
   the remote branches and the worktrees that are no longer needed. A worktree never takes a branch the main checkout
@@ -21,6 +50,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 ## 1.1.0 cleans up what's no longer needed
 
 *December 22, 2026, by the maintainer*
+
+*Its release superseded on December 22, 2026, by [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): it's built in
+`1.0.0-rc.4`.*
 
 - **Decided:** `1.1.0` adds cleanup. The build removes what's no longer needed and can be deleted, in `.sandbox`
   above all: sensitive information and other data, and probes, tests, designs and documents that are no longer
@@ -398,6 +430,9 @@ the symbols rule by the session*
 
 *December 19, 2026, by the maintainer*
 
+*Its release superseded on December 22, 2026, by [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): it's built in
+`1.0.0-rc.4`.*
+
 - **Decided:** every repository Dev-Workflows manages keeps one documentation structure: general documents at the
   root of `docs/`, `docs/proposals/`, `docs/accepted/` and `docs/rejected/` for a document's approval,
   `docs/templates/` and `docs/examples/` for the shared templates and examples, and filenames that name a document's
@@ -681,6 +716,9 @@ maintainer on December 19, 2026.*
 ## The standards for documentation and agent work are proposed for `1.1.0`
 
 *December 19, 2026, by the maintainer*
+
+*Its release superseded on December 22, 2026, by [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): it's built in
+`1.0.0-rc.4`.*
 
 - **Decided:** the maintainer's proposal of standards for documentation and agent work is taken up for `1.1.0`, not
   `1.0.0-rc.3`. It's kept as the maintainer wrote it, with its templates and examples, in
