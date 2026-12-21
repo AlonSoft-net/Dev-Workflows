@@ -6,6 +6,18 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## 1.1.0's cleanup takes branches and worktrees, and no worktree holds the main checkout's branch
+
+*December 22, 2026, by the maintainer*
+
+- **Decided:** the cleanup [`1.1.0` adds](#110-cleans-up-whats-no-longer-needed) also removes the local branches,
+  the remote branches and the worktrees that are no longer needed. A worktree never takes a branch the main checkout
+  uses, such as `dev`: it works on a branch of its own, or detached at a commit.
+- **Why:** a worktree made on `dev` held it after its one commit landed, so the main checkout couldn't switch to
+  `dev` until the worktree was removed. Finished branches and worktrees stay beside the ones in use: Dev-Workflows
+  keeps seven worktrees beside its main checkout, and seven local branches merged into `dev` already.
+- **Turned down:** none yet; the design weighs the ways to build it.
+
 ## 1.1.0 cleans up what's no longer needed
 
 *December 22, 2026, by the maintainer*

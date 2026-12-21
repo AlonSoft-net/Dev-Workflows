@@ -33,8 +33,10 @@ beside the features, and the decisions open. The [README](../README.md) states e
   [the decision](../DECISIONS.md#110-considers-consumer-verification-without-a-session-in-each-repository) sets out.
 - **Cleanup of what's no longer needed,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#110-cleans-up-whats-no-longer-needed) sets out: the build removes from `.sandbox`
-  what can be deleted, sensitive information first, and the probes, tests, designs and documents no longer needed. Its
-  design is proposed once `1.1.0` opens.
+  what can be deleted, sensitive information first, and the probes, tests, designs and documents no longer needed.
+  It also removes the branches and worktrees no longer needed, and no worktree takes a branch the main checkout uses,
+  as [the decision that extends it](../DECISIONS.md#110s-cleanup-takes-branches-and-worktrees-and-no-worktree-holds-the-main-checkouts-branch)
+  sets out. Its design is proposed once `1.1.0` opens.
 
 ## Work outstanding
 
