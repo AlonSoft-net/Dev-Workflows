@@ -3,6 +3,19 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 21. A candidate's gate runs what its change reaches
+
+*Deferred: the maintainer keeps it in mind, with no design and no change for now*
+
+- **Needed:** a push to `candidate` filters its jobs the way a scheduled run does, and the release command and the
+  release check accept that run for a tag. The change is counted from the newest commit the candidate holds that the
+  full gate passed on, and a job the change doesn't reach counts as passed. The packages a release publishes are still
+  built from the candidate's own commit.
+  [Within a run, each job runs where its change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it)
+  has a push to `candidate` reach every job.
+  - The case: a one-line fix to a deployment's setting, landed after a candidate's full gate passed, ran the whole
+    gate again before the tag, about 44 minutes, though it reached few of the project's checks.
+
 ## 20. A follow-up goes to the agent that did the work
 
 *Open: planned for `1.1.0`, as [the decision](DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out*
