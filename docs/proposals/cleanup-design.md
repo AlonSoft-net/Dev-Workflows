@@ -1,0 +1,205 @@
+# Cleanup design
+
+How a project removes what its sessions left behind and no longer need: the content of `.sandbox`, local and remote
+branches, and worktrees. It's written for the maintainer, who approves it, and for each project's sessions, which run
+the cleanup. It decides what counts as a leftover, what guards every removal, who removes leftovers and when, how no
+worktree holds a branch the main checkout uses, and how each piece arrives without leaving a project out of
+compliance. It's proposed for `1.0.0-rc.4`, as
+[the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
+sets out. Nothing in it is built before it's approved.
+
+## Leftovers
+
+A leftover is something a project's sessions made that no work needs any longer and that holds nothing unsaved. The
+tooling's `Remove-Leftover` finds a project's leftovers and removes them. A thing is a leftover only where the rule
+for its kind finds it so and every [guard](#the-guards) holds.
+
+The rules share one measure, the window: seven days in which nothing wrote to the thing. Work in progress writes to
+what it uses, so a thing untouched for the window belongs to finished work.
+
+### In `.sandbox`
+
+Each entry at the top of a working tree's `.sandbox` is an item: a folder, a file or a clone. The rule covers the main
+working tree's `.sandbox` and each linked worktree's.
+
+- **An item is a leftover once the window has passed since anything in it was written,** unless it's kept. A
+  finished review folder, a probe, a pre-test folder, a design draft, a clone of another repository and a loose note
+  are all items under the same rule.
+- **An item is kept when a `.keep` file sits at its top.** The file's first line says what needs the item, such as
+  "the clone the release commands use". A session that makes an item meant to outlive its task, such as a clone the
+  release commands use or a script every gate runs, writes its `.keep` as it makes it. A kept item is kept whole.
+- **A file that must outlive its task lives in a kept folder,** since a loose file can't hold a marker. A needed
+  script beside finished probes moves to a folder of its own, so the probes can go.
+- **The folders the tooling writes and reads again are kept whole without a marker:** the tools it installs, the
+  gate's record of passes, and the upgrade's work folder and the packages it restores. The module names them in one
+  place, beside the functions that write them.
+- **In the folders runs write to once each, `tmp` and `logs`, each entry is an item of its own,** so an interrupted
+  run's temporary folder and an old log go once the window passes.
+- **`worktrees` holds worktrees,** which [their own rule](#worktrees) decides.
+
+### Local branches
+
+A local branch is a leftover when every one of these holds:
+
+- it's none of the [permanent branches](../branches.md), `dev`, `candidate`, `main` or a `release/X.Y`;
+- no working tree has it checked out;
+- every commit on it is on the remote's `dev`, as an ancestor or as an equivalent patch, which a rebase landing
+  leaves;
+- it hasn't moved within the window, so a branch just made at `dev`'s tip, such as a new integration branch, stays.
+
+The remote is the project's own: the one `dev` tracks. A branch on another remote's line is never on the project's
+`dev`, so it stays.
+
+### Remote branches
+
+A branch on the project's remote is a leftover when it's none of the permanent branches, every commit on it is on
+`dev`, it hasn't moved within the window, and no open pull request has it as its head. A remote branch with a commit
+`dev` lacks stays, whatever its age, since that commit may exist nowhere else. Remote-tracking references to branches
+the remote no longer has are pruned. Another remote's branches are never touched.
+
+### Worktrees
+
+A linked worktree is a leftover when every one of these holds:
+
+- it isn't locked: a long-lived [worktree slot](../agents.md#worktree-slots) is locked through `git worktree lock`,
+  with the reason it's kept;
+- it holds no change, staged or not, and no file git doesn't ignore;
+- every commit its `HEAD` reaches is on the remote: it's detached at such a commit, or on a branch whose commits all
+  are;
+- nothing committed, checked out or staged in it within the window.
+
+The main working tree is never removed. A worktree record whose folder is gone is pruned.
+
+## Sensitive data
+
+Sensitive data is a credential, a private key, a certificate, or a browser's profile with its cookies and site data.
+It's handled before anything else.
+
+- **A session removes a secret it writes to disk once the step that needs it ends,** in the command that wrote it
+  where it can, as it stops every process it starts. A tool that starts a browser gives it a profile of its own and
+  removes it the same way.
+- **A secret kept between tasks lives in a kept item** whose `.keep` says it holds one.
+- **`Remove-Leftover` removes sensitive leftovers first and names each one,** so the session's report says where a
+  secret was found. It recognizes them by their kind: certificate and key files, a package registry's credential
+  file, an environment file, and a folder that holds a browser's profile. With `-WhatIf`, it also lists the
+  sensitive files that sit in kept items.
+
+## The guards
+
+Every removal passes all of these first. Where one fails, the thing stays and the command says why.
+
+| Guard | What it protects | How it's read |
+| --- | --- | --- |
+| Unsaved git work | Changes, files git doesn't ignore, a clone's stashes, and commits on no remote branch | git, in each repository the item holds, and in each worktree |
+| A running process | A run, a server or an editor using the thing | No run slot is held from inside it, and the system lets it be moved aside in one rename |
+| Another session's work | Work in progress the command can't otherwise see | The window; a branch checked out anywhere; a locked worktree; an open pull request |
+| What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
+| What a session keeps | Anything meant to outlive its task | A `.keep` file, or a worktree's lock |
+
+- **A thing is moved aside before it's removed,** into `.sandbox/.removing`, in one rename. On Windows, the rename
+  fails while any process holds a file in it or works in it, so that thing stays. A removal that stops partway leaves
+  its remnant there, and the next run finishes it.
+- **On Linux and macOS a rename succeeds while a process holds the folder,** so the window and the run slots guard
+  alone.
+- **Who made a thing doesn't decide whether it goes.** Its maker's session has usually ended by the time the thing is
+  found, and the guards protect what any session still uses.
+
+## Who removes leftovers, and when
+
+**A session runs `Remove-Leftover` in its project as it starts,** beside its check of the CI watcher. No work of its
+own is in progress then, and the leftovers of every earlier session are there to find. An agent another session
+started doesn't run it, since its orchestrator's work is in progress around it. The maintainer may run it at any
+time.
+
+- **`-WhatIf` lists what it would remove and what it keeps,** each with its reason, and removes nothing.
+- **It acts on one project:** the repository its working directory is in, its worktrees and their `.sandbox`, and
+  its remote. It never touches another project's files, the Dev-Workflows home, or another remote.
+- **It fetches the project's remote once,** and reads its open pull requests in one call, within
+  [the shared API limits](../agents.md#shared-api-limits).
+- **The session's report names only what needs the maintainer:** each sensitive leftover it removed, and each fault
+  it found, such as a worktree on a permanent branch. What it removed otherwise is trivia.
+- **A project's first run is with `-WhatIf`,** once it takes `1.0.0-rc.4`. The session first marks what the project
+  keeps and locks its slots, then shows the maintainer the one list. The maintainer's word on that list covers the
+  first removal. Every later run needs no ask.
+
+### The permission
+
+The machine rules gain one standing permission, an addition to what a session does on its own:
+
+- remove what the tooling's `Remove-Leftover` finds no longer needed in the project you work in, where the project's
+  release has it, remote branches included.
+
+The rule that removing a resource a session didn't create waits for the maintainer's word stays as it is. The new
+permission covers only what the command finds under the guards. Anything else a session didn't make, and anything
+the command keeps, still waits for the maintainer.
+
+## No worktree holds a permanent branch
+
+**A linked worktree never checks out a permanent branch:** `dev`, `candidate`, `main` or a `release/X.Y`. It works on
+a branch of its own, or detached at a commit, as the gate slot is. The main checkout can then always switch to any of
+them, since git refuses a branch that another worktree has checked out.
+
+- **The rule is stated** in [Worktree slots](../agents.md#worktree-slots) and in `dev-workflows-orchestrating`,
+  whose commands already make each slot on a branch of its own or detached.
+- **`Remove-Leftover` enforces it as it runs.** A worktree on a permanent branch that's a leftover by its rule is
+  removed. One in use is reported as a fault, naming the worktree and the remedy: `git switch --detach` in it, by
+  the session that works there.
+
+## Tracked files
+
+A tracked design, document, test or probe that's no longer needed is removed by a commit, never by the cleanup. A
+document follows the lifecycle [the documentation structure](documentation-structure-design.md#the-lifecycle) sets,
+which removes a rejected document that adds no history. A test or a probe goes in the commit that removes what it
+covers, since the commit carries what the change makes false.
+
+## Compatibility
+
+Each piece arrives as an addition, as [the freeze](../../DECISIONS.md#dev-workflows-freezes-its-rules-at-100-rc1)
+requires, so a project following an earlier release stays in compliance.
+
+- **The command, the project rule to run it at a session's start, and the worktree rule** come with
+  `1.0.0-rc.4`'s tooling, project rules and skills. A project on an earlier release has none of them, and its
+  sessions go on as before.
+- **The machine rules' new permission** names the command and holds only where the project's release has it. A
+  session in a project on an earlier release reads it and finds nothing it applies to.
+- **The machine rules' new rule on secrets** asks a session to remove what it writes, which every release's tooling
+  allows. It leaves no project out of compliance.
+- **An earlier release's tooling ignores `.keep` files and worktree locks.** git ignores a `.keep` file, since
+  `.sandbox` is ignored whole, and a lock only stops a locked worktree from being moved or removed without `--force`.
+- **No file a project commits changes,** `dev-workflows.json` included, so the automation and the release tooling
+  read every project as before.
+
+## What the design adds
+
+| Part | Files |
+| --- | --- |
+| The command | A component module for cleanup in `modules/`, joined to the manifest's nested modules and exports |
+| Its cases | `tests/Modules.Tests.ps1`, on temporary repositories and folders in `.sandbox/tmp` |
+| The tooling's own folders | Named in the cleanup module, beside the module functions that write them |
+| The machine rules | `instructions/machine.md` and `docs/permissions.md`: the permission, and the rule on secrets |
+| The project rules | `instructions/project.md`: run `Remove-Leftover` as a session starts |
+| The rules in full | `docs/agents.md`: a section on leftovers and the guards, and the worktree rule in Worktree slots |
+| The skill | `.claude/skills/dev-workflows-orchestrating/SKILL.md`: lock a long-lived slot, never a permanent branch |
+| The tooling's reference | `README.md`: the command's row and its notes in The tooling |
+| The records | `CHANGELOG.md`, with the first run's step for a project taking the release; `docs/features-status.md`; `DECISIONS.md` |
+
+Dev-Workflows takes it as every project does: its sessions mark what its `.sandbox` keeps, lock its slots, give the
+script its gates use a folder of its own, and run the command once with `-WhatIf` for the maintainer.
+
+## Turned down
+
+- **A step in the build or the gate:** a gate runs on snapshots while sessions work and in CI, where there's nothing
+  to clean, and a check that removes files fails for more than a bug or a change.
+- **A step in `Test-Machine`:** it checks the machine and reports, and a removal is neither.
+- **A scheduled job:** it adds an install step, and its report reaches no session.
+- **A record of which session made each item:** its session has ended by the time the item is found, and the guards
+  protect live work.
+- **A keep list in `dev-workflows.json`:** its readers refuse a property they don't know, and what's kept is the
+  machine's, not the repository's.
+- **A shorter window for sensitive data:** the rule on secrets removes one when its step ends, and one window keeps
+  one setting.
+- **A holding area that keeps removed items for a while:** it would keep the secrets the cleanup removes, and the
+  guards protect what's still in use.
+- **A git hook that stops a worktree from taking a permanent branch:** a hook lives in each clone, unversioned, and
+  Dev-Workflows installs none.
+- **Removing an unmerged branch by its age:** its commits may exist nowhere else.

@@ -2,9 +2,9 @@
 
 One structure for the documents of every repository Dev-Workflows manages, so a reader finds a general document at
 the root of `docs/` and sees at once whether a design or a plan is proposed, accepted or rejected. It's written for
-the maintainer, who approves it, and for each repository's sessions, which follow it. It's proposed for `1.1.0`, as
-part of [the standards for documentation](documentation-and-agent-work/README.md) and aligned with them, as
-[the decision](../../DECISIONS.md#the-documentation-structure-is-proposed-now-and-built-in-110-with-the-documentation-standards)
+the maintainer, who approves it, and for each repository's sessions, which follow it. It's built in `1.0.0-rc.4`,
+with [the documentation standards](documentation-standards-design.md) and aligned with them, as
+[the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. Nothing in it is built before it's approved.
 
 ## The directories
@@ -68,8 +68,9 @@ A document that changes directory has every link to it updated in the same chang
 
 ## The Documents check
 
-The Documents check validates the structure. It reads each document's place, name and links, and never reads a
-directory as approval.
+The Documents check validates the structure once a repository turns on the documents action's `standard` input, as
+[the standards' check](documentation-standards-design.md#the-check) sets out. It reads each document's place, name and
+links, and never reads a directory as approval.
 
 - **Placement:**
   - a design, a plan or a specification awaiting a decision isn't at the root of `docs/`;
@@ -91,16 +92,16 @@ directory as approval.
 - **A template shows a type's structure,** the information it requires and the writing conventions. An example shows a
   finished document of that type, with realistic content.
 
-The templates and examples of [the standards for documentation](documentation-and-agent-work/README.md) become these
-once that proposal is accepted.
+The templates and examples of [the standards for documentation](documentation-and-agent-work/README.md) become these,
+as [the standards design](documentation-standards-design.md#the-templates-and-the-examples) sets out.
 
 ## Adoption and migration
 
-A repository moves its documents and turns the check on in one change, when it takes `1.1.0`. Nothing changes before
-then, and nothing else is needed alongside.
+A repository moves its documents and turns the check on in one change, once it takes `1.0.0-rc.4`, with the rest of
+[the standards' adoption](documentation-standards-design.md#adoption). Nothing changes before then.
 
-Dev-Workflows migrates first, in `1.1.0`'s first change, and serves as the reference: its own documents follow the
-structure, and its release notes give the procedure every repository follows.
+Dev-Workflows migrates first, in `1.0.0-rc.4`, and serves as the reference: its own documents follow the structure,
+and its release notes give the procedure every repository follows.
 
 ### The procedure
 
@@ -113,7 +114,7 @@ structure, and its release notes give the procedure every repository follows.
 5. **Update every reference** to a moved document: links in documents, instructions, skills, scripts, workflows and
    checks.
 6. **Run the Documents check,** and fix what it names until it passes.
-7. **Commit the move with the release it takes,** in the commit that takes `1.1.0`.
+7. **Commit the move in the change that turns the check on.**
 
 Links into a repository at a release tag keep working, since a tag doesn't change. A link to a branch from outside
 the repository can break, and the release notes say so.
@@ -124,7 +125,7 @@ the repository can break, and the release notes say so.
   filenames.
 - The Documents check gains placement, filenames and the records result.
 - The README's description of where designs live follows the structure.
-- The release notes of `1.1.0` give the procedure.
+- The release notes of `1.0.0-rc.4` give the procedure.
 
 ## Turned down
 
