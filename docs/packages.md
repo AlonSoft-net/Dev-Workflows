@@ -64,7 +64,8 @@ sources. The packages it packs are verified on their own:
 - **Each package's declared dependencies resolve** from that feed and the public registries, with nothing the source
   checkout supplies.
 - **From the first stable release on, each package's public API stays compatible** with the release before it, where
-  the ecosystem's tools check it.
+  the ecosystem's tools check it. A NuGet package can be checked from the first release candidate on, as
+  [Validating from the first release candidate](#validating-from-the-first-release-candidate) sets out.
 
 The full gate runs the verification on the packages it builds, and those are the packages the release
 [publishes](releases.md#publication).
@@ -104,5 +105,80 @@ The full gate runs the verification on the packages it builds, and those are the
 - Source Link is on, with `PublishRepositoryUrl` and `ContinuousIntegrationBuild` set for the build that packs.
 - A package that holds assemblies publishes its symbols beside it, as a `.snupkg`.
 - Package validation, `EnablePackageValidation`, checks each package's assemblies across its targets. From the first
-  stable release on, it also checks them against the release before it, through `PackageValidationBaselineVersion`.
+  stable release on, it also checks them against the package's own previous version, through
+  `PackageValidationBaselineVersion`. A project may check from its first release candidate on, as
+  [Validating from the first release candidate](#validating-from-the-first-release-candidate) sets out.
 - A version consumers should leave is deprecated, naming its replacement where it has one, and unlisted.
+
+### Validating from the first release candidate
+
+A project may validate each package against its own previous version from its first release candidate on, rather than
+from its first stable release. Dev-Workflows recommends it for a project that publishes NuGet packages, and requires it
+of none. A break then shows in the release candidate that makes it: an accidental one fails, and an intentional one
+is suppressed where its review sees it. A project that adopts it:
+
+1. **Sets `EnablePackageValidation`** on every package, so each is checked across its targets.
+2. **Compares each package with its own previous version** where that version is a release candidate or a stable
+   release, through `PackageValidationBaselineVersion`. The first release candidate is the first baseline, and needn't
+   keep its preview's contract.
+3. **Reads that version from the baseline's release manifest** where the project
+   [versions its packages individually](versions.md#individual-package-versions), through `Read-BaselineManifest`. A
+   package carried forward is listed there at the version that last published it, the version it's compared with.
+   The product's previous release can't stand in, since it holds no version of a package it carried forward.
+4. **Validates a package with no such version across its targets alone:** a new package, and every package of the
+   first release candidate.
+5. **Gives the [comparison pass](accepted/package-versions-design.md#fingerprints) no baseline.** It packs at
+   `0.0.0-fingerprint`, below every baseline's version, which validation fails as CP0003. The pack that publishes
+   takes the baseline.
+6. **Permits unnecessary suppressions in a pack without a baseline, and only there,** after the baseline is set, as
+   in `Directory.Build.targets`:
+
+   ```xml
+   <PropertyGroup Condition="'$(PackageValidationBaselineVersion)' == ''">
+     <ApiCompatPermitUnnecessarySuppressions>true</ApiCompatPermitUnnecessarySuppressions>
+   </PropertyGroup>
+   ```
+
+   Without a baseline, every baseline suppression is unnecessary, so such a pack, the comparison pass included, fails
+   with "Unnecessary suppressions found". A pack with a baseline still fails on an unnecessary suppression.
+
+#### An intentional break
+
+Where validation finds an intentional break, the package project's `CompatibilitySuppressions.xml` suppresses it.
+Each suppression:
+
+- answers an intentional break the changelog documents under Breaking changes;
+- names that incompatibility alone: its diagnostic, its member and its assemblies;
+- is reviewed with the change, and committed with it and its changelog line;
+- goes once the package's baseline advances to a version that holds the change. Validation then fails it as
+  unnecessary, so it goes in the first change after the release that carried the break.
+
+The file goes once it holds no suppression still needed.
+
+`dotnet pack -p:ApiCompatGenerateSuppressionFile=true` writes the file. It suppresses every incompatibility the pack
+found, an accidental break beside the intended one included, so the file is reviewed before it's committed.
+
+A project never lets an intentional break through by disabling validation, through `EnablePackageValidation` or
+`DisablePackageBaselineValidation`, by suppressing compatibility diagnostics broadly, as through `NoWarn`, or by
+permitting unnecessary suppressions in a pack with a baseline.
+
+#### Proving it
+
+A project proves its validation by planting each failure it catches. The proof shows that:
+
+- an accidental break fails;
+- an intentional break, suppressed alone, passes;
+- an accidental break beside a suppressed one still fails;
+- an obsolete suppression fails;
+- advancing the baseline past a break removes the need for its suppression;
+- a package carried forward is compared with the version that last published it;
+- a pack without a baseline, the comparison pass included, passes where the file holds baseline suppressions.
+
+#### Its limits
+
+- **Validation checks the API's shape, never its behavior.** Some breaks pass it, such as an interface member that
+  loses its default implementation, and so does every change of behavior. Validation supplements the review, the
+  changelog and the consumers' pre-tests, and its pass shows no more than that the shape it checks holds.
+- **Validation runs again only where a package's inputs or its suppression files changed.** A pack that changes only
+  the baseline reuses the earlier result, and validates nothing. A pack that validates against a baseline starts from a
+  clean build, as a CI job's fresh checkout does.

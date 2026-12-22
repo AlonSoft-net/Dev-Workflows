@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 24. A release candidate before a project's first stable release breaks wherever a better design calls for it
 
-*Open: the maintainer's to decide, beside [request 22](#22-a-release-candidate-takes-compatible-additions)*
+*Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate) sets out*
 
 - **Needed:**
   - A project's maintainer decides once, in the project's decision record, that until its first stable release a
@@ -27,6 +27,19 @@ under Dev-Workflows' number, with what was needed and the release that answers i
       review stay the record of a break.
 - **Why:** before the first stable release, a better design costs each consumer one migration, while a worse one
   costs every consumer until the next major version.
+- **Answer:** a project's maintainer may record a standing decision that its release candidates before its first
+  stable release take deliberate breaks, which is the explicit decision each of them needs, as
+  [A standing decision before the first stable release](docs/versions.md#a-standing-decision-before-the-first-stable-release)
+  sets out. Validating packages from the first release candidate is a compatible addition, recommended for a project
+  that publishes NuGet packages and required of none, as
+  [Validating from the first release candidate](docs/packages.md#validating-from-the-first-release-candidate)
+  sets out. A probe on the .NET SDK 11.0.101 confirmed the request's case, and found three more steps an adopting
+  project takes:
+  - a pack without a baseline permits unnecessary suppressions, and only that pack, since without a baseline every
+    baseline suppression fails as unnecessary, the comparison pass's among them;
+  - the comparison pass takes no baseline, since its version fails validation against one as CP0003;
+  - a pack that validates against a baseline starts from a clean build, since validation runs again only where the
+    package's inputs or its suppression files changed, and reuses its result where only the baseline did.
 
 ## 23. A consumer's test of a .NET tool candidate runs that candidate
 

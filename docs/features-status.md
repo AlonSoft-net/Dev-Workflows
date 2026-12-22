@@ -56,6 +56,7 @@ waits for the work registry's design, as
 | [Agent work](accepted/agent-work-design.md): the roles, the independent reviewer, Fable on the maintainer's word, context and capacity | `1.0.0-rc.4` | [The changelog's entry](../CHANGELOG.md#100-rc4) |
 | [Cleanup](accepted/cleanup-design.md) of what's no longer needed, branches and worktrees included, with `Remove-Leftover` | `1.0.0-rc.4` | [The changelog's entry](../CHANGELOG.md#100-rc4) |
 | [A release candidate takes compatible additions, and a break only on the maintainer's decision](versions.md#breaking-changes) | `1.0.0-rc.4` | [Request 22](../REQUESTS.md#22-a-release-candidate-takes-compatible-additions) |
+| [A standing decision for the breaks before a first stable release](versions.md#a-standing-decision-before-the-first-stable-release), and [package validation from the first release candidate](packages.md#validating-from-the-first-release-candidate) | `1.0.0-rc.4` | [Request 24](../REQUESTS.md#24-a-release-candidate-before-a-projects-first-stable-release-breaks-wherever-a-better-design-calls-for-it) |
 
 ## Available
 

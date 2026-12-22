@@ -9,7 +9,8 @@ is cut, and reads *Unreleased* until then.
 
 This release adds the documentation standard, the roles and the capacity agents work under, and the cleanup of what
 sessions leave behind. A release candidate now takes compatible additions, and a break only on the maintainer's
-decision. Three new project rules are breaking changes. Answers request 22.
+decision, which before a project's first stable release can be a standing one. Three new project rules are breaking
+changes. Answers requests 22 and 24.
 
 ### Breaking changes
 
@@ -65,6 +66,11 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   local and remote branches and among the worktrees, and removes it under the guards
   [Leftovers](docs/agents.md#leftovers) sets out. Sensitive leftovers go first and are named. `-WhatIf` lists each
   thing with its reason and removes nothing. It needs git 2.41 or later.
+- **Package validation from the first release candidate,** which a project adopts when it chooses, as
+  [Validating from the first release candidate](docs/packages.md#validating-from-the-first-release-candidate)
+  sets out: each package compared with its own previous version from the first release candidate on, and an
+  intentional break suppressed alone in the package project's `CompatibilitySuppressions.xml`. Dev-Workflows
+  recommends it for a project that publishes NuGet packages. Answers request 24.
 - **The cleanup's machine rules:**
   - the standing permission to remove what `Remove-Leftover` finds, once the maintainer has approved a project's first
     run, listed with `-WhatIf`;
@@ -79,6 +85,9 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **A break is deliberate,** as [Breaking changes](docs/versions.md#breaking-changes) sets out: it says what changes
   and why, names the consumers it affects, gives its migration, and is verified against them. A release candidate
   takes one only on the maintainer's decision. The project rules say so, and Dev-Workflows' own releases follow them.
+  Before a project's first stable release, that decision can be a standing one, as
+  [A standing decision before the first stable release](docs/versions.md#a-standing-decision-before-the-first-stable-release)
+  sets out, and a break under it needs no approval of its own. Answers request 24.
 - **The project rules name roles** in place of matching effort to a task.
 - **`-Count` on `Invoke-HeavyRun` and `Enter-RunSlot` is an approved total,** under which a run takes no automatic
   fourth slot.

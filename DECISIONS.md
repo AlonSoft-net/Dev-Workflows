@@ -6,6 +6,64 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A standing decision can approve the breaks before a first stable release, and packages can be validated from the first release candidate
+
+*December 22, 2026, by the maintainer, on [request 24](REQUESTS.md#24-a-release-candidate-before-a-projects-first-stable-release-breaks-wherever-a-better-design-calls-for-it)*
+
+- **Supersedes:** in part, [A break is deliberate, and a release candidate takes one only on the maintainer's
+  decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision): its point
+  that each break in a release candidate is made on the maintainer's explicit decision, which before a project's first
+  stable release a standing decision meets. What it decided otherwise stands.
+- **Decided:**
+  - A project's maintainer may record a standing decision that the project's release candidates before its first
+    stable release take deliberate breaks. It's the explicit decision each break within its scope needs, so no such
+    break needs an approval or an entry of its own.
+    - Each break still meets [Breaking changes](docs/versions.md#breaking-changes), passes its checks and takes the
+      independent review.
+    - A significant architectural decision is still recorded, whether or not it breaks anything.
+    - The decision ends when the project publishes its first stable release, and grants no exception to the stable
+      rules.
+    - A project without one decides each break.
+
+    [A standing decision before the first stable release](docs/versions.md#a-standing-decision-before-the-first-stable-release)
+    states it.
+  - Validating packages from the first release candidate is a compatible addition, recommended for a project that
+    publishes NuGet packages and required of none. An intentional break passes it through the package project's
+    `CompatibilitySuppressions.xml`, one suppression to each documented break, removed once the package's baseline
+    holds the change.
+    [Validating from the first release candidate](docs/packages.md#validating-from-the-first-release-candidate) states
+    it, with the validator's limits.
+  - `1.0.0-rc.4` carries both, and its consumers' pre-tests cover them. No consumer migrates. The project that asked
+    keeps its validation as it is, and may record its standing decision.
+- **Why:** before the first stable release, correcting a poor design costs consumers one migration, while keeping it
+  costs every later consumer and maintainer. A release candidate is still meant to be fit for release, so each break
+  it takes is deliberate, justified, documented and verified. Validating from the first release candidate shows a
+  break in the release candidate that makes it.
+- **Turned down:** a decision for each break in every project, which the session recommended; and early validation
+  required of every project, which would have been a breaking change for each one that publishes NuGet packages.
+
+## A pack without a baseline permits unnecessary suppressions, and the comparison pass takes none
+
+*December 22, 2026, by Dev-Workflows' session, on its probe of request 24*
+
+- **Decided:** a project that validates from its first release candidate:
+  - permits unnecessary suppressions in a pack without a baseline, and only there;
+  - gives the comparison pass no baseline;
+  - validates against a baseline from a clean build.
+
+  [Validating from the first release candidate](docs/packages.md#validating-from-the-first-release-candidate)
+  states these.
+- **Why:** the maintainer's decision has a pack without a baseline, the comparison pass included, keep working where
+  the suppression file holds baseline suppressions. A probe on the .NET SDK 11.0.101 showed:
+  - such a pack fails with "Unnecessary suppressions found", and passes where it permits them. A pack with a baseline
+    still fails an obsolete suppression;
+  - the comparison pass, given a baseline, fails as CP0003, since its version is below the baseline's;
+  - validation runs again only where the package's inputs or its suppression files changed. So a pack that added a
+    baseline after a passing pack of the same inputs passed a break, and failed it from a clean build.
+- **Turned down:** a second suppression file for the baseline suppressions, read only with a baseline, which splits
+  the one file the maintainer's decision names and the one file generation writes; and turning validation off in
+  the comparison pass, which the decision rules out.
+
 ## The review of the cleanup's git fixes settles what the run's read of the remote holds
 
 *December 22, 2026, by Dev-Workflows' session, on the independent review of the two git fixes `1.0.0-rc.4` waits for*
@@ -233,6 +291,9 @@ fixes, and the work registry is approved for after it](#100-rc4-waits-for-two-gi
 ## A break is deliberate, and a release candidate takes one only on the maintainer's decision
 
 *December 22, 2026, by the maintainer*
+
+*Superseded in part on December 22, 2026, by [A standing decision can approve the breaks before a first stable
+release, and packages can be validated from the first release candidate](#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate).*
 
 - **Supersedes:** [A release candidate takes compatible additions, and Dev-Workflows' own releases follow
   it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it).

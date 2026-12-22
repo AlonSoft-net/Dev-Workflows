@@ -56,7 +56,8 @@ full.
   keep a design no longer held correct, or block a meaningful improvement. Never add an option, a compatibility layer
   or a legacy implementation only to keep a decision no longer held. A break says what changes and why, names the
   consumers it affects, gives its migration, updates the records it makes false, and is verified against those
-  consumers. A release candidate takes one only on the maintainer's word, as
+  consumers. A release candidate takes one only on the maintainer's word: for that break, or a standing decision
+  recorded before the project's first stable release, as
   [Breaking changes](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/versions.md#breaking-changes)
   sets out.
 - **Don't retrofit a new convention** onto existing code unless asked; it applies to what's written from then on.

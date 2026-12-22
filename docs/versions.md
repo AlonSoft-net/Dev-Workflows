@@ -52,7 +52,7 @@ public contract.
 | Alpha | `X.0.0-alpha.N` | None: anything can change from one alpha to the next, and a change that breaks what the release before it allowed says nothing of how to migrate. An alpha is never published as a package, so its release is its tag alone |
 | Beta | `X.0.0-beta.N` | Meant to be steadier than an alpha, with the same promise: anything can change, and a breaking change says nothing of how to migrate. Unlike an alpha, a beta is published as a package where the project publishes |
 | Preview | `X.0.0-preview.N` | The contract can change from one preview to the next, and a change that breaks what the release before it allowed says how to migrate |
-| Release candidate | `X.0.0-rc.N` | The contract is protected: a release candidate changes by compatible fixes and compatible additions, and an addition holds the same promise from the release candidate that adds it. A break is the exception, made only on the maintainer's explicit decision and with its migration, as [Breaking changes](#breaking-changes) sets out |
+| Release candidate | `X.0.0-rc.N` | The contract is protected: a release candidate changes by compatible fixes and compatible additions, and an addition holds the same promise from the release candidate that adds it. A break is the exception, made only on the maintainer's explicit decision, which before the first stable release can be a standing one, and with its migration, as [Breaking changes](#breaking-changes) sets out |
 | Stable | `X.0.0` | Semantic Versioning's promise: a patch release fixes compatibly, a minor release adds compatibly, and only a major release breaks |
 
 - **The first release of a major version** is preceded by at least one preview and one release candidate. Alphas and
@@ -165,9 +165,45 @@ Each break:
   [Requests](requests.md#pre-testing-a-candidate) sets out.
 
 Which releases take a break follows the [stages](#stages). A preview takes one with its migration. A release candidate
-takes one only on the maintainer's explicit decision, recorded in the project's decision record. A stable release
-takes one only as a major version. A project that takes a release adapts to what the release requires, as its
-migration says.
+takes one only on the maintainer's explicit decision, recorded in the project's decision record: a decision for that
+break, or, before the project's first stable release,
+[a standing one](#a-standing-decision-before-the-first-stable-release). A stable release takes one only as a major
+version. A project that takes a release adapts to what the release requires, as its migration says.
+
+### A standing decision before the first stable release
+
+A project's maintainer may record, once, a standing decision that the project's release candidates before its first
+stable release take deliberate breaks. That decision is the explicit decision each break within its scope needs. A
+session then asks for no approval of such a break, and records no entry of its own for it.
+
+- **Compatibility stays a strong preference.** A break under the decision still meaningfully improves the project's
+  correctness, consistency, simplicity, maintainability or public API.
+- **Each break under it still meets every point above:** it says what changes and why, names the consumers it
+  affects, gives its migration under the changelog's Breaking changes, updates the documents it makes false and
+  supersedes the decisions it changes, and is verified against those consumers. It passes its checks and the
+  [independent review](verification.md#reviewing-a-change) a change to the public contract takes.
+- **A significant architectural decision is still recorded** as any decision is, whether or not it breaks anything.
+- **The decision ends when the project publishes its first stable release.** From then on, the stable rules hold, and
+  a decision made before that release grants no exception to them.
+- **A project without one** takes each break in a release candidate on an explicit decision of its own.
+
+Before the first stable release, correcting a poor design costs the project's consumers one migration, while keeping
+it costs every later consumer and maintainer. A release candidate is still meant to be fit for release, so each break
+it takes is deliberate, justified, documented and verified.
+
+The decision is an entry in the project's decision record, such as:
+
+```markdown
+## Release candidates break where a better design calls for it, until the first stable release
+
+*May 4, 2026, by the maintainer*
+
+- **Decided:** until the project publishes its first stable release, each release candidate takes a deliberate break
+  wherever it meaningfully improves the project, under the rule for breaking changes. The decision ends when that
+  release is published.
+- **Why:** a better contract costs consumers one migration now, where a worse one costs every later consumer.
+- **Turned down:** a decision for each break.
+```
 
 ## Advancing a version
 
