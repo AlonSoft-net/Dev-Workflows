@@ -2058,7 +2058,7 @@ $cases = [ordered]@{
             $after = $env:LC_ALL
         }
         finally {
-            Remove-Item -LiteralPath 'function:global:git'
+            Remove-Item -LiteralPath 'Function:\git'
             $env:LC_ALL = $language
         }
 
@@ -6539,7 +6539,7 @@ jobs:
             $down = & $read
         }
         finally {
-            Remove-Item -LiteralPath 'function:global:docker'
+            Remove-Item -LiteralPath 'Function:\docker'
             Remove-Variable -Name DevWorkflowsDocker -Scope Global
         }
 
