@@ -75,7 +75,9 @@ with the same ID by its start time.
 
   A place with no machine ID binds no hold to a process: each hold there takes an end time, and the command that
   holds refuses one without it, naming why. An empty `/etc/machine-id`, or one that reads `uninitialized`, is no
-  machine ID. The command refuses a hold too where it can't read the process it binds to, and names why.
+  machine ID. The command refuses a hold too where it can't read the process it binds to, and names why. By the same
+  test, a cleanup run that can't read the process its own session's hold would bind to, as in a sandbox with a PID
+  namespace of its own, ends no hold bound to a process: it keeps each as Uncertain, and names it.
 - **A hold's end** is a file of its own, `.sandbox/.registry/ended/<key>/<hold-id>.json`, with the time the hold
   ended. Its holder writes it, or the cleanup does once the hold's process has ended, before the hold's file is
   deleted.
@@ -121,7 +123,7 @@ never removes anything by itself.
 | --- | --- |
 | `New-WorkItem` | Makes a folder in `.sandbox`, registers it with its purpose, and holds it for the calling session. `-Until` gives the hold an end time in place of a process. `-Persistent` writes its `.keep` file instead |
 | `Enter-WorkItem` | Holds an existing item for the calling session, registering it first where it's new. `-Until` gives the hold an end time in place of a process |
-| `Exit-WorkItem` | Releases the calling session's hold |
+| `Exit-WorkItem` | Releases the calling session's hold. `-Hold` ends the hold it names instead, writing its end, as the cleanup ends a hold whose process ended |
 | `Complete-WorkItem` | Records the work as completed, and releases the calling session's hold |
 | `Get-WorkItem` | Lists each item with its state, purpose, holders, times, and the date it can become eligible |
 | `Remove-Leftover` | Registers new items, ends the holds whose process has ended, and judges and removes as now |
@@ -210,7 +212,7 @@ An item removed and made again at the same path is a new item, and never inherit
 | A process ID is reused | The hold records its process's start time, and a different start time ends it |
 | A hold's process is in another place, as a hold taken in WSL that a run on Windows reads | Its item stays, as Uncertain, and the run names the hold. A run in the hold's own place ends it once its process has ended |
 | A hold's place started again, after a reboot or a WSL distribution's stop | A run in that place finds no process with the hold's ID and start, and ends the hold. On Linux the boot ID tells a start after a reboot from one before it |
-| A hold's place never comes back, as a container rebuilt or a WSL distribution removed | Its item stays, as Uncertain, and every run names the hold and its place, so a person can delete it |
+| A hold's place never comes back, as a container rebuilt or a WSL distribution removed | Its item stays, as Uncertain, and every run names the hold and its place. `Exit-WorkItem -Hold` ends it, and the window counts from then |
 | Two PID namespaces share a place, as a WSL distribution cloned from another, a container given its host's machine ID and host name, or a sandbox with a namespace of its own | A run in one can't see the other's processes, so it ends the other's holds while they run. The window still keeps an item that's written to, and a hold there that gives an end time is judged by it alone |
 | A hold's process start time can't be read | Its item stays, as Uncertain, and the run names the hold |
 | The host process outlives the conversation, as after `/clear` | The hold lasts until the process ends, unless `Exit-WorkItem` ends it first |
