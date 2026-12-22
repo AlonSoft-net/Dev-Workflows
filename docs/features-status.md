@@ -10,6 +10,7 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 | Question | Recommendation | What it affects |
 | --- | --- | --- |
 | Where do the trial's jobs run, so it costs nothing? | A self-hosted runner in WSL on the maintainer's machine, registered to the trial alone and running only while a series runs, with the trial's $0 budget created once the repository exists | [The trial repository's spending](accepted/trial-repository-design.md#spending) |
+| How does cleanup read when a file came on Linux, where .NET reads no creation time? | Read the last change to each item's status there, which no extraction sets back, through a step the cases replace, since a case can't set it back either | [The window](accepted/cleanup-design.md#leftovers) |
 
 In December's first 19 days the organization's private repositories used 1,720 of the 3,000 included Linux minutes,
 about 90 a day, which leaves about 200 by the month's end, and the organization's Actions budget allows $30 of paid
@@ -18,6 +19,11 @@ allowance turn the other private repositories' later runs into paid ones, at $0.
 runners under the spending guard, which leaves the trial about 200 minutes a month; the self-hosted runner, which uses
 no included minutes; and a public trial repository, whose runs are free, which reverses
 [the decision](../DECISIONS.md#the-trial-repository-is-permanent-and-never-reset) that it's private.
+
+On Linux, an item's time is its newest write time alone, since .NET reads no creation time there. An extraction
+that keeps the archive's write times, as `tar` does, can then make a folder another session is using read as untouched
+for the window. On Windows and macOS the creation time is read, as
+[the window](accepted/cleanup-design.md#leftovers) states.
 
 ## In progress
 
