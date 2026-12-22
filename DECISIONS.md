@@ -20,7 +20,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     order mark whatever the session's output encoding.
   - Where the remote's `dev` is fetched into more than one tracking reference, every branch stays, as where none is.
   - A tracking reference git can't read before the fetch, such as one whose object is missing, keeps every branch and
-    worktree, and the run fetches nothing, in the listing and the removal alike.
+    worktree, and the run fetches nothing, in the listing and the removal alike. A read of them that fails after the
+    fetch keeps every branch and worktree too, and the run reports no tracking reference as gone.
 - **Why:**
   - git's prune passes over a symbolic reference and over one with any source left out, so either can hold what the
     remote no longer has. For an exact refspec this is stricter than git, which keeps more.

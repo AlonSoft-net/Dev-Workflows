@@ -4981,7 +4981,7 @@ jobs:
         }
     }
 
-    'Remove-Leftover keeps every branch and worktree, fetching nothing, where a tracking reference can''t be read, in the listing and the removal alike' = {
+    'Remove-Leftover keeps every branch and worktree where a tracking reference can''t be read, before the fetch or after it, in the listing and the removal alike' = {
         $repository = New-LeftoverRepository -Name 'leftover-unread'
         $clone = $repository.Clone
         $trees = Join-Path $clone '.sandbox' 'worktrees'
@@ -5007,11 +5007,34 @@ jobs:
             Test-LeftoverResult -Result $results -Run $run -Expected $kept
 
             foreach ($result in @($results | Where-Object { $_.Kind -in 'Worktree', 'Branch' -and $_.Name -in '.sandbox/worktrees/done', 'feature/done' })) {
-                if ($result.Reason -notlike "git can't read every one of origin's tracking references, so what's on it can't be read: *refs/remotes/origin/broken*") { "$run kept $($result.Name) for: $($result.Reason)" }
+                if ($result.Reason -notlike "git can't read every one of origin's tracking references, so what's on it can't be read: *refs/remotes/origin/broken*" -or $result.Reason -like '* commit refs/*') { "$run kept $($result.Name) for: $($result.Reason)" }
             }
             if (-not @($warnings | Where-Object { "$_" -like 'Every branch and worktree stays: *refs/remotes/origin/broken*' })) { "$run warned: $($warnings -join '; ')" }
             if (-not [System.IO.File]::Exists($broken)) { "$run removed the tracking reference it couldn't read" }
         }
+
+        # A reference that breaks once the removal's fetch has updated the remote's dev: a hook git runs as the fetch's
+        # change is committed writes it.
+        [System.IO.File]::Delete($broken)
+        $other = Join-Path $repository.Directory 'other'
+        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, $other
+        $null = New-TestCommit -Path $other -Name 'later'
+        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
+        $hook = Join-Path $clone '.git' 'hooks' 'reference-transaction'
+        [System.IO.File]::WriteAllText($hook, "#!/bin/sh`nif [ `"`$1`" = committed ]; then printf '%s
+' $('1' * 40) > `"`$(git rev-parse --git-dir)/refs/remotes/origin/broken`"; fi`n")
+        if (-not $IsWindows) { & chmod +x $hook }
+        $warnings = @()
+        $results = @(Remove-Leftover -Path $clone -WarningVariable warnings -WarningAction SilentlyContinue)
+        [System.IO.File]::Delete($hook)
+        Test-LeftoverResult -Result $results -Run 'The removal whose fetch breaks a reference' -Expected $kept
+        $tracking = @($results | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { $_.Name })
+        if ($tracking) { "the removal whose fetch broke a reference named as gone: $($tracking -join ', ')" }
+
+        foreach ($result in @($results | Where-Object { $_.Kind -in 'Worktree', 'Branch' -and $_.Name -in '.sandbox/worktrees/done', 'feature/done' })) {
+            if ($result.Reason -notlike "git can't read every one of origin's tracking references, so what's on it can't be read: *refs/remotes/origin/broken*") { "the removal whose fetch broke a reference kept $($result.Name) for: $($result.Reason)" }
+        }
+        if (-not @($warnings | Where-Object { "$_" -like 'Every branch and worktree stays: *refs/remotes/origin/broken*' })) { "the removal whose fetch broke a reference warned: $($warnings -join '; ')" }
     }
 
     'Remove-Leftover reads git whatever the console''s code page and the session''s output encoding' = {
