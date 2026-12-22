@@ -1420,7 +1420,8 @@ function Remove-Leftover {
             $removed = $false
 
             # It's removed only at the tip it was judged at, in one step, so a commit that lands after its verdict keeps it.
-            # Its configuration goes with it, as git branch -D removes it.
+            # A branch that's a symbolic reference is removed itself, never the branch it names. Its configuration goes
+            # with it, as git branch -D removes it.
             if (-not $reason -and $PSCmdlet.ShouldProcess($branch, 'Remove the leftover branch')) {
                 & $removalSteps.BeforeBranchDelete $branch
                 $held = & $holdBranch $branch -Fresh
@@ -1429,7 +1430,7 @@ function Remove-Leftover {
                     $reason = "it stays, since $held"
                 }
                 else {
-                    $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'update-ref', '-d', $reference, $tip
+                    $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'update-ref', '--no-deref', '-d', $reference, $tip
 
                     if ($deleted.Code -ne 0) {
                         $reason = "it stays, since it isn't at the commit it was judged at, $tip, or git refused to remove it: $($deleted.Text)"

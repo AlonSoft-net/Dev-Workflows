@@ -4663,6 +4663,8 @@ jobs:
         try {
             foreach ($branch in 'merged', 'release/1.2', 'main', 'landing', 'rebasing', 'bisected') { $null = Invoke-TestGit -Path $clone -Arguments 'branch', $branch, 'dev' }
             $null = Invoke-TestGit -Path $clone -Arguments 'config', 'branch.merged.description', 'merged into dev'
+            # A branch that's a symbolic alias of dev, which the main working tree has checked out.
+            $null = Invoke-TestGit -Path $clone -Arguments 'symbolic-ref', 'refs/heads/trunk', 'refs/heads/dev'
             $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'rebased'
             $rebased = New-TestCommit -Path $clone -Name 'rebased'
             $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'unmerged', 'dev'
@@ -4705,7 +4707,8 @@ jobs:
             & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
         }
 
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected (@('Branch merged: leftover, removed', 'Branch rebased: leftover, removed', 'Branch landing: kept') + $kept)
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected (@('Branch merged: leftover, removed', 'Branch rebased: leftover, removed', 'Branch landing: kept', 'Branch trunk: leftover, removed') + $kept)
+        if ((Invoke-GitCommand -Path $clone -Arguments 'symbolic-ref', '--short', 'HEAD').Text -cne 'dev' -or (Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/dev').Code -ne 0) { 'removing the alias of dev removed dev' }
         $branches = @((Invoke-TestGit -Path $clone -Arguments 'for-each-ref', '--format=%(refname:short)', 'refs/heads/') -split "`n" | Sort-Object)
         if (($branches -join ', ') -cne 'bisected, checked, dev, fresh, landing, main, rebasing, release/1.2, unmerged') { "the branches left are $($branches -join ', ')" }
         if ((Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'refs/heads/landing') -cne $landed) { 'the branch a commit landed on after its verdict lost the commit' }
