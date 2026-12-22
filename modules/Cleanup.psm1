@@ -775,10 +775,11 @@ function Remove-Leftover {
     - A linked worktree is a leftover where it isn't locked, holds no change and no file git doesn't ignore, every
       commit its HEAD reaches is on the remote, nothing was committed, checked out, staged or written in it within the
       window, its .sandbox's tooling folders included, no repository nested in it, in those tooling folders too, holds
-      unsaved work, and its .sandbox holds nothing kept. Its content is read as an item's is, and its secrets named. One
-      whose HEAD names no commit stays. A worktree record whose folder is gone is removed on its own where every commit
-      its HEAD reaches is on the remote and its record shows nothing done in it within the window. One that a worktree
-      in a .sandbox still uses, moved there by hand, stays as a fault naming git worktree repair.
+      unsaved work, and its .sandbox holds nothing kept. Its content is read as an item's is, and its secrets named, its
+      .sandbox's tooling folders' too. One whose HEAD names no commit stays. A worktree record whose folder is gone is
+      removed on its own where every commit its HEAD reaches is on the remote and its record shows nothing done in it
+      within the window. One that a worktree in a .sandbox still uses, moved there by hand, stays as a fault naming git
+      worktree repair.
 
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash or a
     commit that a branch, a tag or HEAD holds and no remote branch does, or a filter command its own configuration
@@ -1276,14 +1277,15 @@ function Remove-Leftover {
             # What it holds is read before its own status, which runs its submodules' filters.
             $heldWork = Get-HeldWork -Content $content -ShownName $shownName -Registered $registeredPaths
             if ($heldWork) { return $heldWork }
-            # Its .sandbox's tooling folders, which no item rule reads, are read whole too, for the work they hold and
-            # their times.
+            # Its .sandbox's tooling folders, which no item rule reads, are read whole too, for the work they hold,
+            # their secrets and their times.
             $toolingNewest = [System.Collections.Generic.List[object]]::new()
 
             foreach ($toolingFolder in $toolingFolders.Keys) {
                 $tooling = Join-Path $worktree.Path '.sandbox' $toolingFolder
                 if (-not [System.IO.Directory]::Exists($tooling)) { continue }
                 $toolingContent = try { Read-ItemContent -Path $tooling } catch { return "$(& $shownName $tooling) can't be read whole: $($_.Exception.Message)" }
+                $Verdict.Sensitive = @($Verdict.Sensitive) + @($toolingContent.Sensitive | ForEach-Object { & $shownName $_ })
                 $heldWork = Get-HeldWork -Content $toolingContent -ShownName $shownName -Registered $registeredPaths
                 if ($heldWork) { return $heldWork }
                 $toolingNewest.Add([pscustomobject]@{ Path = $tooling; Newest = $toolingContent.Newest })

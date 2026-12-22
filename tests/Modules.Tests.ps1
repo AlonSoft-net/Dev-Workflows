@@ -5224,6 +5224,9 @@ jobs:
         try {
             foreach ($name in 'plain', 'secret', 'nested', 'written') { & $add $name @('--detach') ; $null = Invoke-TestGit -Path (Join-Path $trees $name) -Arguments 'switch', '--quiet', '--detach', 'dev' }
             [System.IO.File]::WriteAllText((Join-Path $trees 'secret' '.env'), 'not a secret')
+            # A secret in a tooling folder of its .sandbox, which no item rule names.
+            $null = New-Item -ItemType Directory -Path (Join-Path $trees 'secret' '.sandbox' 'tools')
+            [System.IO.File]::WriteAllText((Join-Path $trees 'secret' '.sandbox' 'tools' '.env'), 'not a secret')
             $nested = Join-Path $trees 'nested' 'scratch' 'repo'
             $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, $nested
             $null = New-TestCommit -Path $nested -Name 'unpushed'
@@ -5248,7 +5251,7 @@ jobs:
         }
 
         $secret = @($results | Where-Object { $_.Name -ceq '.sandbox/worktrees/secret' } | ForEach-Object { $_.Sensitive }) -join ', '
-        if ($secret -cne '.sandbox/worktrees/secret/.env') { "the worktree's secrets were named as: $secret" }
+        if ($secret -cne '.sandbox/worktrees/secret/.env, .sandbox/worktrees/secret/.sandbox/tools/.env') { "the worktree's secrets were named as: $secret" }
         $order = @($results | Where-Object { $_.Kind -ceq 'Worktree' -and $_.Removed } | ForEach-Object { $_.Name })
         if ($order[0] -cne '.sandbox/worktrees/secret') { "the worktrees were removed in the order $($order -join ', ')" }
     }
