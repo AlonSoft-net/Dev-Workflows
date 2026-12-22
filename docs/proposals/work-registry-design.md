@@ -46,23 +46,30 @@ with the same ID by its start time.
 - **A work item** is what the cleanup judges: an entry at the top of a `.sandbox`, or in one of its entry folders,
   `tmp`, `logs`, `probes`, `clones` and `worktrees`, as `probes/authorization` or `clones/aspnetcore`. A folder of
   50,000 extracted files is one item. The cleanup counts `probes` and `clones` as entry folders, beside `tmp` and
-  `logs`. A worktree in `worktrees` is an item too, and keeps its own rules, read from git. The tooling's folders
-  and the registry aren't items, and branches aren't either.
+  `logs`. A `.keep` file at the top of an entry folder keeps that folder whole, as one at an item's top does. A
+  worktree in `worktrees` is an item too, and keeps its own rules, read from git. The tooling's folders and the
+  registry aren't items, and branches aren't either.
 - **A record** describes one item, in a file of its own: `.sandbox/.registry/items/<key>.json`, where the key is
   derived from the item's path. It's written once, as the item is registered, and holds:
   - the item's path in its `.sandbox`, and a GUID for this instance of it;
-  - its identity: on Windows the volume and file ID of its top, and on Linux and macOS its device and inode;
+  - its identity, with the kind of system that read it: on Windows the volume and file ID of its top, and on Linux
+    and macOS its device and inode;
   - when it was registered, and whether a command made it or the cleanup found it;
   - its purpose, where a command gave one;
   - the session that made it, where one is known.
 - **A hold** says that someone is using an item, in a file of its own:
   `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID, and either its process's ID, start
   time and system, or the time the hold ends. Several sessions can hold one item at once, each through its own file.
+  A system is the platform with the boot it runs in: on Linux the kernel's boot ID, on macOS the boot session's ID,
+  and on Windows its boot time. A WSL distribution and its Windows host are two systems, though they share the host
+  name.
 - **A hold's end** is a file of its own, `.sandbox/.registry/ended/<key>/<hold-id>.json`, with the time the hold
   ended. Its holder writes it, or the cleanup does once the hold's process has ended, before the hold's file is
   deleted.
 - **A completion** is a file of its own, `.sandbox/.registry/completed/<key>.json`, with the time the work was
   completed and the session that completed it.
+- **A hold, an end and a completion each name the GUID of the record they belong to.** One whose GUID isn't its
+  record's belongs to an earlier item at the path: it's passed over, and the next run removes it.
 - **A `.keep` file** keeps an item for good, as now. Persistence stays in the item itself, so it survives a lost
   registry and moves with the item. `New-WorkItem -Persistent` writes it.
 
@@ -135,7 +142,9 @@ Every change to the registry is one atomic step, so nothing needs a registry-wid
 - **A temporary file an interrupted write leaves** is ignored, and the next cleanup run removes it.
 - **The registry is a tooling folder.** It's never an item, and it's kept whole. Where the cleanup reads a worktree's
   `.sandbox` for what stays, or for writes after the worktree is moved aside, it passes over the registry's files the
-  run wrote itself. A hold written there keeps the worktree.
+  run wrote itself. A hold written there keeps the worktree. A worktree's window passes over its registry, unlike
+  the tooling's other folders, since each run's own registrations would otherwise keep the worktree for another
+  window. Its holds keep it as holds do.
 
 ### A hold taken while the item is removed
 
@@ -160,7 +169,14 @@ An item removed and made again at the same path is a new item, and never inherit
   counts a reused file record's sequence number into it. The file system's tunneling restores a removed file's
   creation time and short name, never its file ID.
 - **On Linux and macOS, a new item can reuse a freed inode.** It can then pass the identity check, but the
-  status-change time of its top is when it was made, so the window still counts from then.
+  status-change time of its top is no earlier than when it was made, so the window still counts from then.
+- **An identity is compared only with one a system of the same kind read.** A `.sandbox` on a Windows drive is read
+  by Windows and by WSL, which give the same folder different identities. A run that finds a record another kind of
+  system wrote compares the time of the item's top instead: its creation time on Windows, and its status-change time
+  on Linux and macOS. An item made again at the path after its record was registered gives a later time, so it's
+  new. A change at the top after registration gives a later time too, and the item is registered again, which only
+  keeps it longer. On Windows, an archiver that restores a folder's creation time can hide an item made again from a
+  run that reads a Linux record, as it hides an item's age today.
 
 ## Failure cases
 
@@ -228,9 +244,13 @@ measurement goes to the maintainer before the step lands.
 - **The commands are additions.** A project that doesn't use them keeps its items through the cleanup's
   registration and the window.
 - **The first run with the registry registers every item it finds,** so nothing in `.sandbox` is removed for the
-  window after it. A list the maintainer approved before the registry shows the same things a week later.
-- **The rule that a session makes and holds its items through the commands** is a new obligation, so it's a breaking
-  change, with that migration. Without it, holds are rare, and the registry gives the registration times alone.
+  window after it. A list the maintainer approved before the registry shows the same things a week later, except
+  that each entry of `probes` and `clones` shows in place of its folder, unless a `.keep` file at the folder's top
+  keeps it whole.
+- **The rule that a session makes and holds its items through the commands** asks a session to work a certain way
+  from then on, and nothing of a project's files, settings or worktrees. So it's a compatible addition, as
+  [the decision on `1.0.0-rc.4`'s other rules](../../DECISIONS.md#100-rc4s-other-new-rules-are-compatible-additions)
+  counts such rules. Without it, holds are rare, and the registry gives the registration times alone.
 - **`.keep` files stay valid** and keep their meaning.
 
 ## Alternatives
@@ -251,7 +271,7 @@ Build C, in two steps, each its own release's work:
    status-change time of each item's top on Linux and macOS, and `probes` and `clones` as entry folders. It closes
    the extraction gap on every system, and the Windows archiver's limit with it, with no rule for sessions, and it's
    the base C builds on.
-2. **The holds and the commands,** with the rule for sessions, as a breaking change with its migration.
+2. **The holds and the commands,** with the rule for sessions, as a compatible addition.
 
 Which release takes each step is the maintainer's decision. `1.0.0-rc.4` can carry the first step, or keep the Linux
 limit stated and carry neither.
