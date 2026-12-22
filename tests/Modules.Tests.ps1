@@ -5203,7 +5203,8 @@ jobs:
         [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
                     'A [wrapped'
                     'label](missing-wrapped.md), a [reference][ref], a [collapsed][], a [Shortcut], an ![image][picture],'
-                    'an [undefined] bracket, an [aside][none](guide.md), ``[code](missing-code.md)``, a footnote[^1], and an [unclosed'
+                    'an [undefined] bracket, an [aside][none](guide.md), ``[code](missing-code.md)``, an escaped \` before [escaped](missing-escaped.md) and a `'
+                    'tick, a footnote[^1], and an [unclosed'
                     ''
                     'paragraph](not-a-link.md).'
                     ''
@@ -5221,9 +5222,10 @@ jobs:
             'README.md links to missing-reference.md, and missing-reference.md doesn''t exist'
             'README.md links to missing-shortcut.md, and missing-shortcut.md doesn''t exist'
             'README.md links to missing.png, and missing.png doesn''t exist'
+            'README.md links to missing-escaped.md, and missing-escaped.md doesn''t exist'
         )
 
-        if ($result.Links -ne 6) { "$($result.Links) links were counted, where six are given: one wrapped, three by reference, an image, and one after a bracket no definition names" }
+        if ($result.Links -ne 7) { "$($result.Links) links were counted, where seven are given: one wrapped, three by reference, an image, one after a bracket no definition names, and one after an escaped tick" }
         if ((@($result.Problems) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
     }
 
@@ -5401,7 +5403,7 @@ jobs:
         & $write 'docs/accepted/area-design.md' '# Area'
         & $write 'docs/accepted/other-design.md' '# Other'
         & $write 'docs/rejected/fenced-design.md' '# Fenced'
-        & $write 'docs/features-status.md' '# Features status', '', '<!-- a comment that opens a line', '', '## Not a section', 'and closes -->', '',
+        & $write 'docs/features-status.md' '# Features status', '', '<!-- a comment that opens a line', '', '## Not a section', 'and closes -->', '', '- An item:', '', '    <!-- its note', '    {{Hidden}}', '    -->', '',
         'Write ``<!--`` or `<!--` to open a comment. An unclosed <!-- is text.', '', $fence, '## Not a section either', $fence, '',
         '## Needs a decision', '', '| Question | Recommendation | What it affects |', '| --- | --- | --- |', '| Q | R | A |', '', '## In progress <!-- moving -->', '',
         'Work | Stage | Next step or blocker | Target', '--- | --- | --- | ---', 'A | Verifying | B | 1.0', '', 'A is explained here.', '', '| Term | Means |', '| --- | --- |', '| A | B |', '',

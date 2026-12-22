@@ -3,8 +3,9 @@
 
 Set-StrictMode -Version Latest
 
-# An inline code span, as CommonMark reads one: a run of backticks, and the text up to a run of the same length.
-$script:CodeSpanPattern = '(?<!`)(?<run>`+)(?!`).+?(?<!`)\k<run>(?!`)'
+# An inline code span, as CommonMark reads one: a run of backticks no backslash escapes, and the text up to a run of
+# the same length.
+$script:CodeSpanPattern = '(?<![`\\])(?<run>`+)(?!`).+?(?<!`)\k<run>(?!`)'
 
 # The code blocks of a Markdown document's lines, fenced and indented, at any depth of lists and quotes, as Markdig
 # reads them: the CommonMark parser PowerShell ships. Each with the indexes of its first and last lines, the first word
@@ -663,7 +664,7 @@ function Test-DocumentDiagram {
 }
 
 # The lines of a Markdown document outside its code blocks and its HTML comments, as CommonMark reads them: a comment
-# that opens a line, past up to three spaces, runs to the line that closes it, and is left out with it, and one within
+# that opens a line, past any indentation, runs to the line that closes it, and is left out with it, and one within
 # a line, outside inline code, is taken out up to its --> on that line. A <!-- that no --> on its line closes is text.
 function Get-UncommentedProseLine {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
@@ -672,7 +673,7 @@ function Get-UncommentedProseLine {
     $spanPattern = "(?<code>$script:CodeSpanPattern)|<!--.*?-->"
 
     foreach ($prose in Get-ProseLine -Line $Line) {
-        if ($inComment -or $prose -match '^ {0,3}<!--') {
+        if ($inComment -or $prose -match '^\s*<!--') {
             $inComment = $prose -notmatch '-->'
             continue
         }
