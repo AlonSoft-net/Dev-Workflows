@@ -377,8 +377,8 @@ it a write time in the past.
   repository's common one is a linked worktree, at any depth. One git lists for this project is decided by the
   worktree rule, even under a linked folder, and an item that holds any other stays.
 - **A local branch** is a leftover when it's none of the [permanent branches](branches.md), no working tree has it
-  checked out, every commit on it is on the remote's `dev`, as an ancestor or as an equivalent patch, and it hasn't
-  moved within the window.
+  checked out, is rebasing it or is bisecting from it, every commit on it is on the remote's `dev`, as an ancestor or
+  as an equivalent patch, and it hasn't moved within the window.
 - **A remote branch** is a leftover when it's none of the permanent branches, every commit on it is on `dev`, it
   hasn't moved within the window, and no open pull request has it as its base, or as its head from the same
   repository. The remote-tracking references to branches the remote no longer has are pruned.
@@ -427,9 +427,14 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   Windows, the rename fails while any process holds a file in it or works in it, so that thing stays. A removal that
   stops partway leaves its remnant there, and the next run removes it.
 - **A thing is read again once it's moved aside.** Where something in it was written after the run started, a `.keep`
-  file is now at its top, or a worktree is now locked, it's moved back and stays.
+  file is now at its top, or a worktree is now locked, it's moved back and stays. A worktree is read again with its
+  `.sandbox`, past the changes the run made there itself, and stays where the read can't tell those from another
+  process's.
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
   for the maintainer.
+- **A branch is removed at the tip it was judged at,** in one step. One that moved meanwhile stays, and so does one
+  a working tree checked out, started rebasing or started bisecting from meanwhile. Its configuration goes with it. A
+  branch that names another is removed itself, never the branch it names.
 - **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
   and a second run started meanwhile stops, naming it.
 - **On Linux and macOS a rename succeeds while a process holds the folder,** so the window and the run slots guard

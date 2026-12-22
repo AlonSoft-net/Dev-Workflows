@@ -48,7 +48,7 @@ working tree's `.sandbox` and each linked worktree's.
 A local branch is a leftover when every one of these holds:
 
 - it's none of the [permanent branches](../branches.md), `dev`, `candidate`, `main` or a `release/X.Y`;
-- no working tree has it checked out;
+- no working tree has it checked out, is rebasing it or is bisecting from it, as `git branch -D` reads it;
 - every commit on it is on the remote's `dev`, as an ancestor or as an equivalent patch, which a rebase landing
   leaves;
 - it hasn't moved within the window, so a branch just made at `dev`'s tip, such as a new integration branch, stays.
@@ -131,6 +131,10 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   run's own changes from another process's, the worktree stays, and the command says why.
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
   for the maintainer.
+- **A branch is removed at the tip it was judged at,** in one step, so a commit that lands after its verdict keeps
+  it. Just before the removal, the working trees are read again, and a branch one checked out, started rebasing or
+  started bisecting from meanwhile stays. Its configuration goes with it, as `git branch -D` removes it. A branch
+  that's a symbolic reference is removed itself, never the branch it names.
 - **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
   and a second run started meanwhile stops, naming it.
 - **On Linux and macOS a rename succeeds while a process holds the folder,** so the window and the run slots guard
