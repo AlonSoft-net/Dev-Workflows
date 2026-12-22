@@ -1,0 +1,877 @@
+# What a project's sessions left behind and no longer need: the leftovers in .sandbox, the branches and the worktrees,
+# found under the guards and removed.
+
+Set-StrictMode -Version Latest
+
+Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Machine.psm1')
+
+# How long nothing has written to a thing before it can be a leftover.
+$leftoverWindow = [timespan]::FromDays(7)
+
+# The folders at the top of a .sandbox that the tooling writes and reads again, each kept whole, with what writes it.
+$toolingFolders = [ordered]@{
+    tools    = 'Test-DocumentDiagram installs the Mermaid parser in it'
+    gate     = 'the gate records its passes in it'
+    upgrade  = 'Update-ProductRelease works in it'
+    packages = 'Update-ProductRelease restores a candidate''s packages in it'
+}
+
+# The folders at the top of a .sandbox whose entries are each an item of their own. An entry of worktrees that's a
+# worktree is decided by the worktree rule.
+$entryFolders = 'tmp', 'logs', 'worktrees'
+
+# The folder at the top of a .sandbox a removal moves a thing into before removing it.
+$removingFolder = '.removing'
+
+# The file at the top of an item that keeps it, its first line saying what needs it.
+$keepFile = '.keep'
+
+# The names of the files that hold a secret by their kind: certificates and keys, a package registry's credentials, and
+# an environment's variables.
+$sensitiveFilePatterns = @(
+    '*.pem', '*.key', '*.pfx', '*.p12', '*.p8', '*.crt', '*.cer', '*.der', '*.jks', '*.keystore', '*.ppk', '*.snk',
+    'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519',
+    '.npmrc', '.yarnrc.yml', '.pypirc', '.netrc', '_netrc', '.git-credentials', 'nuget.config',
+    '.env', '.env.*', '*.env'
+)
+
+# The files whose folder holds a browser's profile: Chromium's user data and profile, and Firefox's profile.
+$browserProfileFiles = 'Local State', 'Cookies', 'cookies.sqlite'
+
+# The permanent branches, which nothing removes and no linked worktree checks out.
+$permanentBranchPattern = '^(dev|candidate|main|release/\d+\.\d+)$'
+
+$pathComparison = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+
+# A path in full, without a trailing separator.
+function ConvertTo-FullPath {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($Path))
+}
+
+# Whether a path is a folder or sits inside it.
+function Test-PathWithin {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Path, [Parameter(Mandatory)] [string] $Folder)
+
+    $Path -and ([string]::Equals($Path, $Folder, $pathComparison) -or
+        $Path.StartsWith($Folder + [System.IO.Path]::DirectorySeparatorChar, $pathComparison))
+}
+
+# Runs git without the optional locks, so a read never writes the index, and returns what it wrote and its exit code.
+function Invoke-LeftoverGit {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
+
+    Invoke-GitCommand -Path $Path -Arguments (@('--no-optional-locks') + $Arguments)
+}
+
+# The latest of the times given, or the earliest time where none is given.
+function Get-LatestTime {
+    param([AllowEmptyCollection()] [datetime[]] $Time = @())
+
+    $latest = [datetime]::MinValue
+
+    foreach ($each in $Time) {
+        if ($each -gt $latest) { $latest = $each }
+    }
+
+    $latest
+}
+
+# The time a reference last moved, as its reflog records it, or the earliest time where it has no reflog.
+function Get-ReferenceMoveTime {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Reference)
+
+    $entry = Invoke-LeftoverGit -Path $Path -Arguments 'log', '--walk-reflogs', '-1', '--format=%gd', '--date=unix', $Reference, '--'
+
+    if ($entry.Code -eq 0 -and $entry.Text -match '@\{(?<time>\d+)\}$') {
+        [DateTimeOffset]::FromUnixTimeSeconds([long] $Matches['time']).UtcDateTime
+    }
+    else {
+        [datetime]::MinValue
+    }
+}
+
+# The time a commit was made, by its committer's date.
+function Get-CommitTime {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Commit)
+
+    $read = Invoke-LeftoverGit -Path $Path -Arguments 'log', '-1', '--format=%ct', $Commit, '--'
+
+    if ($read.Code -ne 0) {
+        throw "git couldn't read the commit $Commit in ${Path}: $($read.Text)"
+    }
+
+    [DateTimeOffset]::FromUnixTimeSeconds([long] $read.Text).UtcDateTime
+}
+
+# What an item holds, read without following a link: when anything in it was last written, the folders in it that are
+# repositories, and the files and the browsers' profile folders in it that hold a secret by their kind. A file a
+# repository in it tracks isn't counted as a secret.
+function Read-ItemContent {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.AttributesToSkip = [System.IO.FileAttributes]0
+    $options.IgnoreInaccessible = $false
+    $repositories = [System.Collections.Generic.List[string]]::new()
+    $sensitive = [System.Collections.Generic.List[string]]::new()
+    $profiles = [System.Collections.Generic.List[string]]::new()
+    $top = if ([System.IO.Directory]::Exists($Path)) { [System.IO.DirectoryInfo]::new($Path) } else { [System.IO.FileInfo]::new($Path) }
+    $isFolder = $top -is [System.IO.DirectoryInfo] -and ($top.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0
+    $newest = $top.LastWriteTimeUtc
+    $isSensitiveName = { param([string] $Name) @($sensitiveFilePatterns | Where-Object { $Name -like $_ }).Count -gt 0 }
+
+    if (-not $isFolder) {
+        if (& $isSensitiveName $top.Name) { $sensitive.Add($top.FullName) }
+    }
+    else {
+        # Each folder is read with whether it's inside a .git folder, where nothing is a secret by its name.
+        $pending = [System.Collections.Generic.Stack[object]]::new()
+        $pending.Push(@($top, $false))
+
+        while ($pending.Count -gt 0) {
+            $folder, $inGit = $pending.Pop()
+
+            foreach ($entry in $folder.EnumerateFileSystemInfos('*', $options)) {
+                $time = $entry.LastWriteTimeUtc
+                if ($time -gt $newest) { $newest = $time }
+
+                $isLink = ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+
+                if ($entry.Name -ceq '.git' -and -not $inGit) {
+                    $repositories.Add($folder.FullName)
+                }
+
+                if ($entry -is [System.IO.DirectoryInfo]) {
+                    if (-not $isLink) { $pending.Push(@($entry, ($inGit -or $entry.Name -ceq '.git'))) }
+                }
+                elseif (-not $inGit) {
+                    if (@($browserProfileFiles | Where-Object { $entry.Name -eq $_ }).Count -gt 0) {
+                        $profiles.Add($folder.FullName)
+                    }
+                    elseif (& $isSensitiveName $entry.Name) {
+                        $sensitive.Add($entry.FullName)
+                    }
+                }
+            }
+        }
+    }
+
+    # A browser's profile is named by its outermost folder, and the secrets in it go with it.
+    $outermost = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($candidate in @($profiles | Select-Object -Unique | Sort-Object -Property { $_.Length })) {
+        if (-not @($outermost | Where-Object { Test-PathWithin -Path $candidate -Folder $_ })) { $outermost.Add($candidate) }
+    }
+
+    $files = @($sensitive | Where-Object { $file = $_; -not @($outermost | Where-Object { Test-PathWithin -Path $file -Folder $_ }) })
+
+    if ($files.Count -gt 0 -and $repositories.Count -gt 0) {
+        $tracked = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::FromComparison($pathComparison))
+
+        foreach ($repository in $repositories) {
+            $listed = Invoke-LeftoverGit -Path $repository -Arguments 'ls-files', '-z', '--cached'
+
+            if ($listed.Code -eq 0) {
+                foreach ($file in $listed.Text -split "`0" | Where-Object { $_ }) {
+                    $null = $tracked.Add((ConvertTo-FullPath (Join-Path $repository $file)))
+                }
+            }
+        }
+
+        $files = @($files | Where-Object { -not $tracked.Contains($_) })
+    }
+
+    [pscustomobject]@{
+        Newest       = $newest
+        Repositories = @($repositories)
+        Sensitive    = @(@($outermost) + @($files) | Sort-Object)
+    }
+}
+
+# Why a repository holds work saved nowhere else: a change, a file git doesn't ignore, a stash, or a commit on no remote
+# branch. Nothing where it holds none.
+function Get-UnsavedWork {
+    param([Parameter(Mandatory)] [string] $Repository)
+
+    $status = Invoke-LeftoverGit -Path $Repository -Arguments 'status', '--porcelain'
+
+    if ($status.Code -ne 0) {
+        return "git can't read it: $($status.Text)"
+    }
+
+    if ($status.Text) {
+        return "it holds changes or files git doesn't ignore"
+    }
+
+    if ((Invoke-LeftoverGit -Path $Repository -Arguments 'rev-parse', '--verify', '--quiet', 'refs/stash').Code -eq 0) {
+        return 'it holds stashes'
+    }
+
+    $tips = @('--branches')
+
+    if ((Invoke-LeftoverGit -Path $Repository -Arguments 'rev-parse', '--verify', '--quiet', 'HEAD').Code -eq 0) {
+        $tips += 'HEAD'
+    }
+
+    $unpushed = Invoke-LeftoverGit -Path $Repository -Arguments (@('rev-list', '--max-count=1') + $tips + @('--not', '--remotes'))
+
+    if ($unpushed.Code -ne 0) {
+        return "git can't read its commits: $($unpushed.Text)"
+    }
+
+    if ($unpushed.Text) {
+        return 'it holds commits on no remote branch'
+    }
+}
+
+# Whether every commit a tip reaches is on the references given, or else on the remote's dev as an equivalent patch,
+# which a rebase landing leaves.
+function Test-CommitSaved {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [string] $Tip,
+        [Parameter(Mandatory)] [string[]] $On,
+        [AllowEmptyString()] [string] $Dev
+    )
+
+    $missing = Invoke-LeftoverGit -Path $Path -Arguments (@('rev-list', $Tip, '--not') + $On)
+
+    if ($missing.Code -ne 0) {
+        throw "git couldn't read the commits $Tip reaches in ${Path}: $($missing.Text)"
+    }
+
+    $commits = @($missing.Text -split "`n" | Where-Object { $_ })
+
+    if ($commits.Count -eq 0) {
+        return $true
+    }
+
+    if (-not $Dev) {
+        return $false
+    }
+
+    # A merge has no patch of its own to compare.
+    if ((Invoke-LeftoverGit -Path $Path -Arguments (@('rev-list', '--merges', '--max-count=1', $Tip, '--not') + $On)).Text) {
+        return $false
+    }
+
+    $unmatched = Invoke-LeftoverGit -Path $Path -Arguments 'rev-list', '--cherry-pick', '--right-only', '--no-merges', "$Dev...$Tip"
+
+    if ($unmatched.Code -ne 0) {
+        throw "git couldn't compare $Tip with $Dev in ${Path}: $($unmatched.Text)"
+    }
+
+    $unmatchedCommits = @($unmatched.Text -split "`n" | Where-Object { $_ })
+    @($commits | Where-Object { $unmatchedCommits -ccontains $_ }).Count -eq 0
+}
+
+# Moves a thing aside, into a .sandbox's removing folder, in one rename, and returns where it went. Throws where the
+# system refuses the rename, as Windows does while a process holds a file in it or works in it.
+function Move-Aside {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Removing)
+
+    $null = New-Item -ItemType Directory -Force -Path $Removing -WhatIf:$false
+    $target = Join-Path $Removing ([guid]::NewGuid().ToString('N'))
+
+    if ([System.IO.Directory]::Exists($Path)) {
+        [System.IO.Directory]::Move($Path, $target)
+    }
+    else {
+        [System.IO.File]::Move($Path, $target)
+    }
+
+    $target
+}
+
+# Removes a thing moved aside, its read-only files included, removing a link, in it or as it, rather than what it links
+# to.
+function Remove-Aside {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $top = if ([System.IO.Directory]::Exists($Path)) { [System.IO.DirectoryInfo]::new($Path) } else { [System.IO.FileInfo]::new($Path) }
+
+    if ($top -is [System.IO.DirectoryInfo] -and ($top.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+        [System.IO.Directory]::Delete($Path, $false)
+        return
+    }
+
+    if ($top -is [System.IO.FileInfo]) {
+        [System.IO.File]::SetAttributes($Path, [System.IO.FileAttributes]::Normal)
+        [System.IO.File]::Delete($Path)
+        return
+    }
+
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.AttributesToSkip = [System.IO.FileAttributes]0
+    $options.IgnoreInaccessible = $false
+    $pending = [System.Collections.Generic.Stack[System.IO.DirectoryInfo]]::new()
+    $pending.Push([System.IO.DirectoryInfo]::new($Path))
+
+    while ($pending.Count -gt 0) {
+        foreach ($entry in $pending.Pop().EnumerateFileSystemInfos('*', $options)) {
+            if (($entry.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+                $entry.Attributes = $entry.Attributes -band -bnot [System.IO.FileAttributes]::ReadOnly
+            }
+
+            if ($entry -is [System.IO.DirectoryInfo] -and ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
+                $pending.Push($entry)
+            }
+        }
+    }
+
+    [System.IO.Directory]::Delete($Path, $true)
+}
+
+# One thing the cleanup found: what it is, whether it's a leftover and was removed, why, the secrets it holds by their
+# kind, and whether it's a fault the maintainer needs to hear of.
+function New-LeftoverResult {
+    param(
+        [Parameter(Mandatory)] [string] $Kind,
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [bool] $Leftover,
+        [Parameter(Mandatory)] [string] $Reason,
+        [bool] $Removed = $false,
+        [string[]] $Sensitive = @(),
+        [bool] $Fault = $false
+    )
+
+    [pscustomobject]@{
+        Kind      = $Kind
+        Name      = $Name
+        Leftover  = $Leftover
+        Removed   = $Removed
+        Reason    = $Reason
+        Sensitive = @($Sensitive)
+        Fault     = $Fault
+    }
+}
+
+function Remove-Leftover {
+    <#
+    .SYNOPSIS
+    Finds what a project's sessions left behind and no longer need, and removes it: the items in .sandbox, the local
+    and remote branches, and the worktrees.
+
+    .DESCRIPTION
+    Acts on one project: the repository the path is in, its worktrees, the .sandbox of each working tree, and the
+    remote dev tracks. A thing is a leftover only where its rule finds it so and every guard holds, as the cleanup
+    rules in Agents set out. The window is seven days in which nothing wrote to the thing.
+
+    - An item is an entry at the top of a .sandbox, or an entry of its tmp, logs or worktrees folder. It's a leftover
+      once the window has passed since anything in it was written, unless a .keep file sits at its top, whose first
+      line says what needs it. The folders the tooling writes and reads again, tools, gate, upgrade and packages, are
+      kept whole.
+    - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, every commit on
+      it is on the remote's dev, as an ancestor or as an equivalent patch, and it hasn't moved within the window.
+    - A remote branch is a leftover by the same rule, where no open pull request has it as its head. The remote-tracking
+      references to branches the remote no longer has are pruned.
+    - A linked worktree is a leftover where it isn't locked, holds no change and no file git doesn't ignore, every
+      commit its HEAD reaches is on the remote, nothing was committed, checked out or staged in it within the window,
+      and its .sandbox holds nothing kept. A worktree record whose folder is gone is pruned.
+
+    The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash or a
+    commit on no remote branch. A thing a run slot is held from inside, or that holds the session's location, stays.
+    A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so on Windows a
+    thing a process holds a file in, or works in, stays. A removal that stops partway leaves its remnant there, and the
+    next run removes it.
+
+    A leftover that holds a secret by its kind, a certificate or key file, a package registry's credential file, an
+    environment file or a browser's profile, is removed first and names each one. With -WhatIf, the secrets in kept
+    items are named too. A linked worktree that has a permanent branch checked out and stays is a fault, whose reason
+    names the remedy.
+
+    It fetches the remote once, and reads the open pull requests in one call where a remote branch could be a
+    leftover. With -WhatIf, it reads which remote-tracking references are stale from the remote too.
+
+    .PARAMETER Path
+    The repository, or any worktree of it.
+
+    .PARAMETER Remote
+    The project's remote: the one dev tracks by default, or origin where dev tracks none.
+
+    .PARAMETER Repository
+    The repository on GitHub, as owner/name, whose open pull requests are read: the remote's by default.
+
+    .PARAMETER RunSlotDirectory
+    The folder the machine's run slots are in.
+
+    .OUTPUTS
+    One result for each thing found: its Kind (Item, Worktree, WorktreeRecord, Branch, RemoteBranch or
+    TrackingReference), its Name, whether it's a Leftover and was Removed, the Reason, the Sensitive files and folders
+    it holds, and whether it's a Fault.
+
+    .EXAMPLE
+    Remove-Leftover -WhatIf
+
+    .EXAMPLE
+    Remove-Leftover | Where-Object { $_.Sensitive -or $_.Fault }
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    [OutputType([pscustomobject])]
+    param(
+        [string] $Path = (Get-Location).Path,
+        [string] $Remote = '',
+        [string] $Repository = '',
+        [string] $RunSlotDirectory = (Join-Path $HOME '.dev-workflows' 'slots')
+    )
+
+    $Path = ConvertTo-FullPath $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    $isListing = [bool] $WhatIfPreference
+    $since = [datetime]::UtcNow - $leftoverWindow
+    $windowText = "the last $($leftoverWindow.TotalDays) days"
+    $formatDate = { param([datetime] $Time) $Time.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) }
+
+    # The repository's worktrees, the main working tree first.
+    $listed = Invoke-LeftoverGit -Path $Path -Arguments 'worktree', 'list', '--porcelain'
+
+    if ($listed.Code -ne 0) {
+        throw "$Path isn't in a git repository: $($listed.Text)"
+    }
+
+    $worktrees = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($block in $listed.Text -split "`n`n") {
+        $worktree = [ordered]@{ Path = ''; Head = ''; Branch = ''; Locked = $null; Prunable = $false; Bare = $false }
+
+        foreach ($line in $block -split "`n") {
+            switch -Regex ($line) {
+                '^worktree (?<path>.+)$' { $worktree.Path = ConvertTo-FullPath $Matches['path'] }
+                '^HEAD (?<commit>[0-9a-f]+)$' { $worktree.Head = $Matches['commit'] }
+                '^branch refs/heads/(?<branch>.+)$' { $worktree.Branch = $Matches['branch'] }
+                '^locked ?(?<reason>.*)$' { $worktree.Locked = $Matches['reason'] }
+                '^prunable' { $worktree.Prunable = $true }
+                '^bare$' { $worktree.Bare = $true }
+            }
+        }
+
+        if ($worktree.Path) { $worktrees.Add([pscustomobject] $worktree) }
+    }
+
+    $main = $worktrees[0]
+
+    if ($main.Bare) {
+        throw "The repository at $($main.Path) is bare, so it has no main working tree to clean."
+    }
+
+    $devWorkflowsHome = ConvertTo-FullPath (Join-Path $HOME '.dev-workflows')
+
+    if (Test-PathWithin -Path $main.Path -Folder $devWorkflowsHome) {
+        throw "$($main.Path) is in the machine's Dev-Workflows home, whose checkouts the cleanup never touches."
+    }
+
+    if (-not $Remote) {
+        $tracked = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--get', 'branch.dev.remote'
+        $Remote = if ($tracked.Code -eq 0 -and $tracked.Text) { $tracked.Text } else { 'origin' }
+    }
+
+    if ((Invoke-LeftoverGit -Path $main.Path -Arguments 'remote', 'get-url', $Remote).Code -ne 0) {
+        throw "The repository at $($main.Path) has no remote $Remote; give -Remote, the project's own."
+    }
+
+    $shownName = {
+        param([string] $Full)
+        if (Test-PathWithin -Path $Full -Folder $main.Path) { [System.IO.Path]::GetRelativePath($main.Path, $Full) -replace '\\', '/' } else { $Full }
+    }
+    $location = ConvertTo-FullPath (Get-Location).ProviderPath
+    $slotHolders = @(Get-RunSlot -Count 64 -Directory $RunSlotDirectory | Where-Object { $_.Held -and $_.Directory } |
+            ForEach-Object { [pscustomobject]@{ Slot = $_.Slot; Directory = ConvertTo-FullPath $_.Directory } })
+    $registered = @($worktrees | ForEach-Object { $_.Path })
+
+    # Why a thing stays whatever its rule finds: it holds another worktree, the session's location, or where a run slot
+    # is held from. Nothing where none of these holds.
+    $heldBy = {
+        param([string] $Full)
+        $worktree = @($registered | Where-Object { $_ -ne $Full -and (Test-PathWithin -Path $_ -Folder $Full) } | Select-Object -First 1)
+        if ($worktree) { return "it holds the worktree $(& $shownName $worktree[0]), which its own rule decides" }
+        if (Test-PathWithin -Path $location -Folder $Full) { return 'this session works in it' }
+        $slot = @($slotHolders | Where-Object { Test-PathWithin -Path $_.Directory -Folder $Full } | Select-Object -First 1)
+        if ($slot) { return "run slot $($slot[0].Slot) is held from inside it" }
+    }
+
+    # Moves a thing aside and removes it. Returns why it stays where the move is refused, and nothing otherwise.
+    $remove = {
+        param([string] $Full, [string] $Removing)
+        try {
+            $aside = Move-Aside -Path $Full -Removing $Removing
+        }
+        catch {
+            $cause = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
+            return "the system refused to move it aside, as it does while a process holds a file in it or works in it: $cause"
+        }
+        try {
+            Remove-Aside -Path $aside
+        }
+        catch {
+            Write-Warning "$(& $shownName $Full) was moved aside to $aside, and removing it stopped partway; the next run removes the rest: $($_.Exception.Message)"
+        }
+    }
+
+    # The .sandbox of each working tree there is.
+    $sandboxes = @(foreach ($worktree in $worktrees) {
+            $sandbox = Join-Path $worktree.Path '.sandbox'
+            if ([System.IO.Directory]::Exists($sandbox)) { [pscustomobject]@{ Worktree = $worktree.Path; Path = $sandbox } }
+        })
+
+    # What a removal that stopped partway left goes first.
+    foreach ($sandbox in $sandboxes) {
+        $removing = Join-Path $sandbox.Path $removingFolder
+
+        foreach ($remnant in @(if ([System.IO.Directory]::Exists($removing)) { Get-ChildItem -LiteralPath $removing -Force })) {
+            $name = & $shownName $remnant.FullName
+            $removed = $false
+
+            if ($PSCmdlet.ShouldProcess($name, 'Remove what a removal that stopped partway left')) {
+                try { Remove-Aside -Path $remnant.FullName; $removed = $true }
+                catch { Write-Warning "Removing $name stopped partway again: $($_.Exception.Message)" }
+            }
+
+            New-LeftoverResult -Kind 'Item' -Name $name -Leftover $true -Removed $removed -Reason 'a removal that stopped partway left it'
+        }
+    }
+
+    # Each item's verdict, read before anything is removed.
+    $toolingResults = [System.Collections.Generic.List[object]]::new()
+    $items = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($sandbox in $sandboxes) {
+        $entries = [System.Collections.Generic.List[System.IO.FileSystemInfo]]::new()
+
+        foreach ($entry in Get-ChildItem -LiteralPath $sandbox.Path -Force) {
+            if ($entry.Name -ceq $removingFolder) {
+                continue
+            }
+
+            if ($entry.PSIsContainer -and $toolingFolders.Contains($entry.Name)) {
+                $toolingResults.Add((New-LeftoverResult -Kind 'Item' -Name (& $shownName $entry.FullName) -Leftover $false -Reason "the tooling writes it and reads it again: $($toolingFolders[$entry.Name])"))
+            }
+            elseif ($entry.PSIsContainer -and $entryFolders -ccontains $entry.Name) {
+                foreach ($inner in Get-ChildItem -LiteralPath $entry.FullName -Force) {
+                    if ($registered -notcontains (ConvertTo-FullPath $inner.FullName)) { $entries.Add($inner) }
+                }
+            }
+            else {
+                $entries.Add($entry)
+            }
+        }
+
+        foreach ($entry in $entries) {
+            $full = ConvertTo-FullPath $entry.FullName
+            $verdict = [pscustomobject]@{ Sandbox = $sandbox; Path = $full; Name = (& $shownName $full); Leftover = $false; Gone = $false; Reported = $false; Reason = ''; Sensitive = @() }
+            $items.Add($verdict)
+            $keep = Join-Path $full $keepFile
+
+            if ($entry.PSIsContainer -and [System.IO.File]::Exists($keep)) {
+                $need = "$(@([System.IO.File]::ReadAllLines($keep))[0])".Trim()
+                $verdict.Reason = "it's kept: $(if ($need) { $need } else { "its $keepFile file doesn't say what needs it" })"
+                if ($isListing) { $verdict.Sensitive = @((Read-ItemContent -Path $full).Sensitive | ForEach-Object { & $shownName $_ }) }
+                continue
+            }
+
+            $held = & $heldBy $full
+
+            if ($held) {
+                $verdict.Reason = $held
+                continue
+            }
+
+            try {
+                $content = Read-ItemContent -Path $full
+            }
+            catch {
+                $verdict.Reason = "it can't be read whole: $($_.Exception.Message)"
+                continue
+            }
+
+            $verdict.Sensitive = @($content.Sensitive | ForEach-Object { & $shownName $_ })
+
+            if ($content.Newest -gt $since) {
+                $verdict.Reason = "something in it was written within $windowText, on $(& $formatDate $content.Newest)"
+                continue
+            }
+
+            foreach ($repository in $content.Repositories) {
+                $why = Get-UnsavedWork -Repository $repository
+
+                if ($why) {
+                    $verdict.Reason = "the repository $(& $shownName $repository) holds work saved nowhere else: $why"
+                    break
+                }
+            }
+
+            if (-not $verdict.Reason) {
+                $verdict.Leftover = $true
+                $verdict.Reason = "nothing in it was written within $windowText, and nothing keeps it"
+            }
+        }
+    }
+
+    # The sensitive leftovers are removed first, then the rest, and then the kept items are listed.
+    $leftovers = @($items | Where-Object { $_.Leftover -and $_.Sensitive.Count -gt 0 }) + @($items | Where-Object { $_.Leftover -and $_.Sensitive.Count -eq 0 })
+
+    foreach ($item in $leftovers) {
+        $removed = $false
+
+        if ($PSCmdlet.ShouldProcess($item.Name, 'Remove the leftover')) {
+            $refused = & $remove $item.Path (Join-Path $item.Sandbox.Path $removingFolder)
+
+            if ($refused) {
+                $item.Leftover = $false
+                $item.Reason = "it stays, since $refused"
+            }
+            else {
+                $removed = $true
+            }
+        }
+
+        $item.Gone = $removed -or ($isListing -and $item.Leftover)
+        $item.Reported = $true
+        New-LeftoverResult -Kind 'Item' -Name $item.Name -Leftover $item.Leftover -Removed $removed -Reason $item.Reason -Sensitive $item.Sensitive
+    }
+
+    foreach ($item in @($items | Where-Object { -not $_.Reported })) {
+        New-LeftoverResult -Kind 'Item' -Name $item.Name -Leftover $false -Reason $item.Reason -Sensitive $item.Sensitive
+    }
+
+    $toolingResults
+
+    # The remote is fetched once. Where the fetch fails, every branch and worktree stays, since what's on the remote
+    # can't be read.
+    $trackingPrefix = "refs/remotes/$Remote/"
+    $readTracking = {
+        @((Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(refname)', $trackingPrefix).Text -split "`n" |
+                Where-Object { $_ -and $_ -cne "${trackingPrefix}HEAD" })
+    }
+    $trackingBefore = & $readTracking
+    $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments $(if ($isListing) { @('fetch', '--quiet', $Remote) } else { @('fetch', '--quiet', '--prune', $Remote) })
+    $remoteProblem = if ($fetched.Code -ne 0) { "fetching $Remote failed, so what's on it can't be read: $($fetched.Text)" } else { '' }
+    $stale = @()
+
+    if ($remoteProblem) {
+        Write-Warning "Every branch and worktree stays: $remoteProblem"
+    }
+    elseif ($isListing) {
+        $pruned = Invoke-LeftoverGit -Path $main.Path -Arguments 'remote', 'prune', '--dry-run', $Remote
+        $stale = @(foreach ($line in $pruned.Text -split "`n") { if ($line -match '\[would prune\] (?<name>\S+)') { "refs/remotes/$($Matches['name'])" } })
+    }
+    else {
+        $trackingAfter = & $readTracking
+        $stale = @($trackingBefore | Where-Object { $trackingAfter -cnotcontains $_ })
+    }
+
+    foreach ($reference in $stale) {
+        New-LeftoverResult -Kind 'TrackingReference' -Name $reference.Substring('refs/remotes/'.Length) -Leftover $true -Removed (-not $isListing) -Reason "$Remote no longer has the branch"
+    }
+
+    $devReference = "${trackingPrefix}dev"
+    $dev = if ((Invoke-LeftoverGit -Path $main.Path -Arguments 'rev-parse', '--verify', '--quiet', $devReference).Code -eq 0) { $devReference } else { '' }
+
+    # The worktrees go before the branches, so a branch a removed worktree had checked out is judged by the branch rule.
+    $remaining = [System.Collections.Generic.List[object]]::new()
+    $remaining.Add($main)
+    New-LeftoverResult -Kind 'Worktree' -Name $main.Path -Leftover $false -Reason 'it''s the main working tree'
+    $records = @($worktrees | Select-Object -Skip 1 | Where-Object { $_.Prunable -and $null -eq $_.Locked })
+    $removedWorktree = $false
+
+    foreach ($worktree in @($worktrees | Select-Object -Skip 1 | Where-Object { $records -notcontains $_ })) {
+        $name = & $shownName $worktree.Path
+        $keptItem = @($items | Where-Object { [string]::Equals($_.Sandbox.Worktree, $worktree.Path, $pathComparison) -and -not $_.Gone } | Select-Object -First 1)
+        $held = & $heldBy $worktree.Path
+        $reason = if ($null -ne $worktree.Locked) {
+            "it's locked: $(if ($worktree.Locked) { $worktree.Locked } else { 'no reason is given' })"
+        }
+        elseif ($held) {
+            $held
+        }
+        elseif ($keptItem) {
+            "its .sandbox holds $($keptItem[0].Name), which stays"
+        }
+        elseif ($remoteProblem) {
+            $remoteProblem
+        }
+        else {
+            $gitDirectory = Invoke-LeftoverGit -Path $worktree.Path -Arguments 'rev-parse', '--absolute-git-dir'
+            $unsaved = Invoke-LeftoverGit -Path $worktree.Path -Arguments 'status', '--porcelain'
+
+            if ($gitDirectory.Code -ne 0 -or $unsaved.Code -ne 0) {
+                "git can't read it: $(@($gitDirectory, $unsaved | Where-Object { $_.Code } | ForEach-Object { $_.Text })[0])"
+            }
+            else {
+                $latest = Get-LatestTime @(
+                    Get-ReferenceMoveTime -Path $worktree.Path -Reference 'HEAD'
+                    Get-CommitTime -Path $worktree.Path -Commit $worktree.Head
+                    foreach ($file in 'index', 'HEAD') {
+                        $state = Join-Path $gitDirectory.Text $file
+                        if ([System.IO.File]::Exists($state)) { [System.IO.File]::GetLastWriteTimeUtc($state) }
+                    }
+                )
+
+                if ($latest -gt $since) {
+                    "something was committed, checked out or staged in it within $windowText, on $(& $formatDate $latest)"
+                }
+                elseif ($unsaved.Text) {
+                    "it holds changes or files git doesn't ignore"
+                }
+                elseif (-not (Test-CommitSaved -Path $main.Path -Tip $worktree.Head -On "--remotes=$Remote" -Dev $dev)) {
+                    "its HEAD reaches commits that aren't on $Remote"
+                }
+            }
+        }
+
+        if (-not $reason) {
+            $removed = $false
+
+            if ($PSCmdlet.ShouldProcess($name, 'Remove the leftover worktree')) {
+                $refused = & $remove $worktree.Path (Join-Path $main.Path '.sandbox' $removingFolder)
+                if ($refused) { $reason = "it stays, since $refused" } else { $removed = $true; $removedWorktree = $true }
+            }
+
+            if (-not $reason) {
+                New-LeftoverResult -Kind 'Worktree' -Name $name -Leftover $true -Removed $removed -Reason "it holds nothing unsaved, and nothing was done in it within $windowText"
+                continue
+            }
+        }
+
+        $remaining.Add($worktree)
+
+        if ($worktree.Branch -match $permanentBranchPattern) {
+            New-LeftoverResult -Kind 'Worktree' -Name $name -Leftover $false -Fault $true -Reason "$reason; it has the permanent branch $($worktree.Branch) checked out, which keeps the main checkout from switching to it, so the session that works there runs git switch --detach in it"
+        }
+        else {
+            New-LeftoverResult -Kind 'Worktree' -Name $name -Leftover $false -Reason $reason
+        }
+    }
+
+    # A worktree's record goes with its folder, as does a record whose folder is gone.
+    $prunedRecords = $false
+
+    if (($records.Count -gt 0 -or $removedWorktree) -and $PSCmdlet.ShouldProcess($main.Path, 'Prune the records of the worktrees whose folders are gone')) {
+        $pruned = Invoke-LeftoverGit -Path $main.Path -Arguments 'worktree', 'prune'
+        if ($pruned.Code -eq 0) { $prunedRecords = $true } else { Write-Warning "Pruning the worktrees' records failed: $($pruned.Text)" }
+    }
+
+    foreach ($record in $records) {
+        New-LeftoverResult -Kind 'WorktreeRecord' -Name (& $shownName $record.Path) -Leftover $true -Removed $prunedRecords -Reason 'its folder is gone'
+    }
+
+    # The local branches.
+    $checkedOut = @($remaining | Where-Object { $_.Branch } | ForEach-Object { $_.Branch })
+    $heads = (Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(refname)%09%(objectname)', 'refs/heads/').Text
+
+    foreach ($line in @($heads -split "`n" | Where-Object { $_ })) {
+        $reference, $tip = $line -split "`t"
+        $branch = $reference.Substring('refs/heads/'.Length)
+        $reason = if ($branch -match $permanentBranchPattern) {
+            "it's a permanent branch"
+        }
+        elseif ($checkedOut -ccontains $branch) {
+            'a working tree has it checked out'
+        }
+        elseif ($remoteProblem) {
+            $remoteProblem
+        }
+        elseif (-not $dev) {
+            "$Remote has no dev"
+        }
+        elseif (-not (Test-CommitSaved -Path $main.Path -Tip $tip -On $dev -Dev $dev)) {
+            "it holds commits that aren't on $Remote's dev"
+        }
+        else {
+            $moved = Get-LatestTime @((Get-ReferenceMoveTime -Path $main.Path -Reference $reference), (Get-CommitTime -Path $main.Path -Commit $tip))
+            if ($moved -gt $since) { "it moved within $windowText, on $(& $formatDate $moved)" }
+        }
+
+        $removed = $false
+
+        if (-not $reason -and $PSCmdlet.ShouldProcess($branch, 'Remove the leftover branch')) {
+            $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'branch', '--delete', '--force', $branch
+            if ($deleted.Code -eq 0) { $removed = $true } else { $reason = "it stays, since git refused to remove it: $($deleted.Text)" }
+        }
+
+        $leftover = -not $reason
+        New-LeftoverResult -Kind 'Branch' -Name $branch -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on $Remote's dev, and it hasn't moved within $windowText" } else { $reason })
+    }
+
+    if ($remoteProblem) {
+        return
+    }
+
+    # The remote's branches. Their open pull requests are read only where one could be a leftover.
+    $candidates = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($reference in @(& $readTracking | Where-Object { $stale -cnotcontains $_ })) {
+        $branch = $reference.Substring($trackingPrefix.Length)
+        $tip = (Invoke-LeftoverGit -Path $main.Path -Arguments 'rev-parse', $reference).Text
+        $reason = if ($branch -match $permanentBranchPattern) {
+            "it's a permanent branch"
+        }
+        elseif (-not $dev) {
+            "$Remote has no dev"
+        }
+        elseif (-not (Test-CommitSaved -Path $main.Path -Tip $tip -On $dev -Dev $dev)) {
+            "it holds commits that aren't on dev"
+        }
+        else {
+            $moved = Get-LatestTime @((Get-ReferenceMoveTime -Path $main.Path -Reference $reference), (Get-CommitTime -Path $main.Path -Commit $tip))
+            if ($moved -gt $since) { "it moved within $windowText, on $(& $formatDate $moved)" }
+        }
+
+        if ($reason) { New-LeftoverResult -Kind 'RemoteBranch' -Name "$Remote/$branch" -Leftover $false -Reason $reason }
+        else { $candidates.Add([pscustomobject]@{ Branch = $branch; Tip = $tip }) }
+    }
+
+    if ($candidates.Count -eq 0) {
+        return
+    }
+
+    $pullProblem = ''
+
+    if (-not $Repository) {
+        $url = (Invoke-LeftoverGit -Path $main.Path -Arguments 'remote', 'get-url', $Remote).Text
+        if ($url -match 'github\.com[:/](?<repository>[^/]+/[^/]+?)(\.git)?$') { $Repository = $Matches['repository'] }
+        else { $pullProblem = "$Remote's address, $url, isn't a GitHub repository's, so its open pull requests can't be read" }
+    }
+
+    $openHeads = @()
+
+    if (-not $pullProblem) {
+        try {
+            $openHeads = @(for ($page = 1; ; $page++) {
+                    $pulls = @(Invoke-GitHubApi -Path "repos/$Repository/pulls?state=open&per_page=100&page=$page")
+
+                    foreach ($pull in $pulls) {
+                        $head = $pull.head
+                        $headRepository = if ($head.PSObject.Properties['repo'] -and $head.repo) { "$($head.repo.full_name)" } else { '' }
+                        if ([string]::Equals($headRepository, $Repository, [System.StringComparison]::OrdinalIgnoreCase)) { "$($head.ref)" }
+                    }
+
+                    if ($pulls.Count -lt 100) { break }
+                })
+        }
+        catch {
+            $pullProblem = "its open pull requests couldn't be read: $($_.Exception.Message)"
+        }
+    }
+
+    if ($pullProblem) {
+        Write-Warning "The remote branches stay: $pullProblem."
+    }
+
+    foreach ($candidate in $candidates) {
+        $name = "$Remote/$($candidate.Branch)"
+        $reason = if ($pullProblem) { $pullProblem } elseif ($openHeads -ccontains $candidate.Branch) { 'an open pull request has it as its head' } else { '' }
+        $removed = $false
+
+        if (-not $reason -and $PSCmdlet.ShouldProcess($name, 'Remove the leftover remote branch')) {
+            $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'push', '--quiet', "--force-with-lease=refs/heads/$($candidate.Branch):$($candidate.Tip)", $Remote, ":refs/heads/$($candidate.Branch)"
+            if ($deleted.Code -eq 0) { $removed = $true } else { $reason = "it stays, since git refused to remove it: $($deleted.Text)" }
+        }
+
+        $leftover = -not $reason
+        New-LeftoverResult -Kind 'RemoteBranch' -Name $name -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on dev, it hasn't moved within $windowText, and no open pull request has it as its head" } else { $reason })
+    }
+}
+
+Export-ModuleMember -Function Remove-Leftover

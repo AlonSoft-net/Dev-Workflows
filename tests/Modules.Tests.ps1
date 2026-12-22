@@ -210,9 +210,86 @@ function New-TestRepository {
 
     [pscustomobject]@{ Directory = $directory; Remote = $remote; Clone = $clone; First = $first }
 }
+
+# A time past the cleanup's window of seven days.
+$leftoverAge = [datetime]::UtcNow.AddDays(-10)
+
+# Gives git's commits and reflog entries the time past the cleanup's window, until Clear-LeftoverGitAge.
+function Set-LeftoverGitAge {
+    $env:GIT_COMMITTER_DATE = $env:GIT_AUTHOR_DATE = $leftoverAge.ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
+}
+
+function Clear-LeftoverGitAge {
+    Remove-Item -Path env:GIT_COMMITTER_DATE, env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
+}
+
+# Sets the time everything at each path, and under it, was last written to one past the cleanup's window.
+function Set-LeftoverAge {
+    param([Parameter(Mandatory)] [string[]] $Path)
+
+    foreach ($each in $Path) {
+        foreach ($entry in @(Get-Item -LiteralPath $each -Force) + @(Get-ChildItem -LiteralPath $each -Recurse -Force)) {
+            $entry.LastWriteTimeUtc = $leftoverAge
+        }
+    }
+}
+
+# A test repository made past the cleanup's window, whose .sandbox git ignores.
+function New-LeftoverRepository {
+    param([Parameter(Mandatory)] [string] $Name)
+
+    Set-LeftoverGitAge
+
+    try {
+        $repository = New-TestRepository -Name $Name
+        [System.IO.File]::WriteAllText((Join-Path $repository.Clone '.gitignore'), ".sandbox/`n")
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'add', '--', '.gitignore'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'ignore'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'dev'
+        $repository
+    }
+    finally {
+        Clear-LeftoverGitAge
+    }
+}
+
+# The cleanup's results, each as its kind and name, whether it's a leftover and whether it was removed, as in
+# "Item .sandbox/probe: leftover, removed".
+function Format-LeftoverResult {
+    param([AllowEmptyCollection()] [object[]] $Result)
+
+    @($Result | ForEach-Object { "$($_.Kind) $($_.Name): $(if ($_.Leftover) { 'leftover' } else { 'kept' })$(if ($_.Removed) { ', removed' })" })
+}
+
+# The lines of the expected results the results lack, each named as a problem.
+function Test-LeftoverResult {
+    param([AllowEmptyCollection()] [object[]] $Result, [Parameter(Mandatory)] [string[]] $Expected, [Parameter(Mandatory)] [string] $Run)
+
+    $found = Format-LeftoverResult -Result $Result
+
+    foreach ($line in $Expected) {
+        if ($found -cnotcontains $line) { "$Run didn't give '$line', but: $($found -join '; ')" }
+    }
+}
+
+# Defines the gh command the cleanup's cases read open pull requests through: each branch $global:LeftoverOpenHeads
+# lists is the head of one, and $global:LeftoverPullsFail makes the read fail. $global:LeftoverPullReads counts the reads.
+$useLeftoverGh = {
+    function global:gh {
+        $global:LeftoverPullReads++
+
+        if ($global:LeftoverPullsFail) {
+            $global:LASTEXITCODE = 1
+            return 'HTTP 502: Bad Gateway'
+        }
+
+        $global:LASTEXITCODE = 0
+        ConvertTo-Json -Compress -Depth 5 -InputObject @(@($global:LeftoverOpenHeads) | ForEach-Object { @{ head = @{ ref = $_; repo = @{ full_name = 'sample-org/sample' } } } })
+    }
+}
 # The cases' git reads a configuration of their own, rather than the machine's, and finds no repository above the
 # scratch folder, so a case's folder is a repository only where the case makes it one.
-$gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM; GIT_CEILING_DIRECTORIES = $env:GIT_CEILING_DIRECTORIES }
+$gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM; GIT_CEILING_DIRECTORIES = $env:GIT_CEILING_DIRECTORIES; GIT_COMMITTER_DATE = $env:GIT_COMMITTER_DATE; GIT_AUTHOR_DATE = $env:GIT_AUTHOR_DATE }
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
 $env:GIT_CONFIG_NOSYSTEM = '1'
 $env:GIT_CEILING_DIRECTORIES = $scratch
@@ -4259,6 +4336,322 @@ jobs:
         if ($behind -notmatch 'and the local one at') { "a local branch past its pushed tip landed, or was refused as: $behind" }
         if ($refused -notmatch 'rebase the branch onto dev') { "a branch over a dev that had moved landed, or was refused as: $refused" }
         if ($dev -cne $moved) { "dev is at $dev rather than where it moved, $moved" }
+    }
+
+    'Remove-Leftover lists and removes the items untouched for the window, and keeps a recent item, a kept one and the tooling''s folders' = {
+        $repository = New-LeftoverRepository -Name 'leftover-items'
+        $sandbox = Join-Path $repository.Clone '.sandbox'
+
+        foreach ($file in 'probe/probe.ps1', 'note.txt', 'kept/script.ps1', 'fresh/draft.md', 'tools/tool.js', 'tmp/old-run/out.txt', 'tmp/new-run/out.txt', 'logs/old.log', 'logs/new.log') {
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $sandbox $file))
+            [System.IO.File]::WriteAllText((Join-Path $sandbox $file), 'x')
+        }
+
+        [System.IO.File]::WriteAllText((Join-Path $sandbox 'kept' '.keep'), "the script every gate runs`n")
+        Set-LeftoverAge -Path (Join-Path $sandbox 'probe'), (Join-Path $sandbox 'note.txt'), (Join-Path $sandbox 'kept'), (Join-Path $sandbox 'tools'), (Join-Path $sandbox 'tmp' 'old-run'), (Join-Path $sandbox 'logs' 'old.log')
+        $leftovers = 'probe', 'note.txt', 'tmp/old-run', 'logs/old.log'
+        $kept = 'kept', 'fresh', 'tools', 'tmp/new-run', 'logs/new.log'
+
+        $listed = @(Remove-Leftover -Path $repository.Clone -WhatIf)
+        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@($leftovers | ForEach-Object { "Item .sandbox/${_}: leftover" }) + @($kept | ForEach-Object { "Item .sandbox/${_}: kept" }))
+        $gone = @($leftovers | Where-Object { -not (Test-Path -LiteralPath (Join-Path $sandbox $_)) })
+        if ($gone) { "-WhatIf removed $($gone -join ', ')" }
+
+        $removed = @(Remove-Leftover -Path $repository.Clone)
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected (@($leftovers | ForEach-Object { "Item .sandbox/${_}: leftover, removed" }) + @($kept | ForEach-Object { "Item .sandbox/${_}: kept" }))
+        $left = @($leftovers | Where-Object { Test-Path -LiteralPath (Join-Path $sandbox $_) })
+        $lost = @($kept | Where-Object { -not (Test-Path -LiteralPath (Join-Path $sandbox $_)) })
+        if ($left) { "the leftovers $($left -join ', ') stayed" }
+        if ($lost) { "the kept items $($lost -join ', ') were removed" }
+
+        $reason = @($removed | Where-Object { $_.Name -ceq '.sandbox/kept' } | ForEach-Object { $_.Reason })
+        if ($reason -cne "it's kept: the script every gate runs") { "the kept item's reason read: $reason" }
+    }
+
+    'Remove-Leftover keeps an item whose repository holds a change, a file git doesn''t ignore, a stash or a commit on no remote' = {
+        $repository = New-LeftoverRepository -Name 'leftover-clones'
+        $sandbox = Join-Path $repository.Clone '.sandbox'
+        $clone = { param([string] $Name) $path = Join-Path $sandbox $Name 'repository'; $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, $path; $path }
+        Set-LeftoverGitAge
+
+        try {
+            $changed = & $clone 'changed'
+            [System.IO.File]::WriteAllText((Join-Path $changed 'first.txt'), 'changed in the clone')
+            $untracked = & $clone 'untracked'
+            [System.IO.File]::WriteAllText((Join-Path $untracked 'new.txt'), 'new')
+            $stashed = & $clone 'stashed'
+            [System.IO.File]::WriteAllText((Join-Path $stashed 'first.txt'), 'stashed in the clone')
+            $null = Invoke-TestGit -Path $stashed -Arguments 'stash', 'push', '--quiet'
+            $unpushed = & $clone 'unpushed'
+            $null = New-TestCommit -Path $unpushed -Name 'unpushed'
+            $null = & $clone 'saved'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Set-LeftoverAge -Path (Get-ChildItem -LiteralPath $sandbox -Directory | ForEach-Object { $_.FullName })
+        $results = @(Remove-Leftover -Path $repository.Clone)
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/saved: leftover, removed', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept'
+
+        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = 'commits on no remote branch' }
+
+        foreach ($name in $reasons.Keys) {
+            $reason = @($results | Where-Object { $_.Name -ceq ".sandbox/$name" } | ForEach-Object { $_.Reason })
+            if ("$reason" -notlike "*$($reasons[$name])*") { "the item $name stayed for: $reason" }
+        }
+    }
+
+    'Remove-Leftover removes the sensitive leftovers first, naming each secret, and with -WhatIf names those in kept items' = {
+        $repository = New-LeftoverRepository -Name 'leftover-sensitive'
+        $sandbox = Join-Path $repository.Clone '.sandbox'
+        Set-LeftoverGitAge
+
+        try {
+            $null = New-Item -ItemType Directory -Path (Join-Path $repository.Clone 'fixtures')
+            [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'fixtures' 'test.pem'), 'a test fixture, tracked')
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'add', '--', 'fixtures'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'fixture'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'dev'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, (Join-Path $sandbox 'clone')
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        foreach ($file in 'aaa-plain/readme.txt', 'secrets/cert.pem', 'secrets/.env', 'secrets/nested/deploy.key', 'browser/profile/Local State', 'browser/profile/Default/Cookies', 'kept/signing.pfx', 'kept/.keep') {
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $sandbox $file))
+            [System.IO.File]::WriteAllText((Join-Path $sandbox $file), 'not a secret')
+        }
+
+        # A link to a folder outside the .sandbox is a leftover of its own, removed as the link alone.
+        $outside = Join-Path $repository.Directory 'outside'
+        $outsideFile = Join-Path $outside 'elsewhere.pem'
+        $null = New-Item -ItemType Directory -Path $outside
+        [System.IO.File]::WriteAllText($outsideFile, 'not a secret')
+        [System.IO.File]::SetAttributes($outsideFile, [System.IO.FileAttributes]::ReadOnly)
+        $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path (Join-Path $sandbox 'link') -Target $outside
+        Set-LeftoverAge -Path (Get-ChildItem -LiteralPath $sandbox -Directory | ForEach-Object { $_.FullName })
+        $sensitive = { param([object[]] $Results, [string] $Name) (@($Results | Where-Object { $_.Name -ceq $Name } | ForEach-Object { $_.Sensitive }) -join ', ') }
+
+        $listed = @(Remove-Leftover -Path $repository.Clone -WhatIf)
+        $kept = & $sensitive $listed '.sandbox/kept'
+        if ($kept -cne '.sandbox/kept/signing.pfx') { "-WhatIf named the kept item's secrets as: $kept" }
+
+        $removed = @(Remove-Leftover -Path $repository.Clone)
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'Item .sandbox/aaa-plain: leftover, removed', 'Item .sandbox/secrets: leftover, removed', 'Item .sandbox/browser: leftover, removed', 'Item .sandbox/clone: leftover, removed', 'Item .sandbox/link: leftover, removed', 'Item .sandbox/kept: kept'
+
+        $secrets = & $sensitive $removed '.sandbox/secrets'
+        $browser = & $sensitive $removed '.sandbox/browser'
+        $clone = & $sensitive $removed '.sandbox/clone'
+        $keptAfter = & $sensitive $removed '.sandbox/kept'
+        if ($secrets -cne '.sandbox/secrets/.env, .sandbox/secrets/cert.pem, .sandbox/secrets/nested/deploy.key') { "the secrets were named as: $secrets" }
+        if ($browser -cne '.sandbox/browser/profile') { "the browser's profile was named as: $browser" }
+        if ($clone) { "a file the clone tracks was named a secret: $clone" }
+        if ($keptAfter) { "the kept item's secrets were named without -WhatIf: $keptAfter" }
+        if (-not (Test-Path -LiteralPath $outsideFile)) { "the folder a leftover link pointed to lost its file" }
+        elseif (([System.IO.File]::GetAttributes($outsideFile) -band [System.IO.FileAttributes]::ReadOnly) -eq 0) { "removing a link changed what it pointed to" }
+        $throughLink = & $sensitive $removed '.sandbox/link'
+        if ($throughLink) { "the secrets behind a link were named: $throughLink" }
+        [System.IO.File]::SetAttributes($outsideFile, [System.IO.FileAttributes]::Normal)
+
+        $order = @($removed | Where-Object { $_.Removed } | ForEach-Object { $_.Name })
+        if (($order[0..1] | Sort-Object) -join ', ' -cne '.sandbox/browser, .sandbox/secrets') { "the leftovers were removed in the order $($order -join ', ')" }
+    }
+
+    'Remove-Leftover leaves an item a process holds, one a run slot is held from, one the session works in and one holding a worktree, and finishes a stopped removal' = {
+        $repository = New-LeftoverRepository -Name 'leftover-held'
+        $sandbox = Join-Path $repository.Clone '.sandbox'
+        $slots = Join-Path $repository.Directory 'slots'
+
+        foreach ($file in 'held/file.txt', 'slot/file.txt', 'here/file.txt', '.removing/0123/file.txt') {
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $sandbox $file))
+            [System.IO.File]::WriteAllText((Join-Path $sandbox $file), 'x')
+        }
+
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'tree' 'inside'), 'dev'
+        Set-LeftoverAge -Path (Join-Path $sandbox 'held'), (Join-Path $sandbox 'slot'), (Join-Path $sandbox 'here'), (Join-Path $sandbox 'tree')
+        $stream = $null
+        $slot = $null
+        $isHere = $false
+
+        try {
+            # A file held open with every sharing allowed, delete included, still keeps its folder from being renamed on
+            # Windows. Elsewhere a rename succeeds, so the window and the run slots guard alone.
+            if ($IsWindows) {
+                $stream = [System.IO.FileStream]::new((Join-Path $sandbox 'held' 'file.txt'), 'Open', 'Read', [System.IO.FileShare] 'ReadWrite, Delete')
+            }
+
+            Push-Location -LiteralPath (Join-Path $sandbox 'slot')
+
+            try { $slot = Enter-RunSlot -Directory $slots }
+            finally { Pop-Location }
+
+            Push-Location -LiteralPath (Join-Path $sandbox 'here')
+            $isHere = $true
+            $results = @(Remove-Leftover -Path $repository.Clone -RunSlotDirectory $slots)
+        }
+        finally {
+            if ($isHere) { Pop-Location }
+            if ($slot) { Exit-RunSlot $slot }
+            if ($stream) { $stream.Dispose() }
+        }
+
+        $expected = @('Item .sandbox/slot: kept', 'Item .sandbox/here: kept', 'Item .sandbox/tree: kept', 'Item .sandbox/.removing/0123: leftover, removed')
+        if ($IsWindows) { $expected += 'Item .sandbox/held: kept' }
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected $expected
+
+        $reasons = @{ slot = 'run slot 1 is held from inside it'; here = 'this session works in it'; tree = 'it holds the worktree .sandbox/tree/inside, which its own rule decides' }
+        if ($IsWindows) { $reasons['held'] = 'it stays, since the system refused to move it aside*' }
+
+        foreach ($name in $reasons.Keys) {
+            $reason = @($results | Where-Object { $_.Name -ceq ".sandbox/$name" } | ForEach-Object { $_.Reason })
+            if ("$reason" -notlike $reasons[$name]) { "the item $name stayed for: $reason" }
+            if (-not (Test-Path -LiteralPath (Join-Path $sandbox $name))) { "the item $name was moved" }
+        }
+
+        if (@(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Force).Count -ne 0) { 'what a stopped removal left stayed' }
+    }
+
+    'Remove-Leftover removes a local branch whose commits are on dev and that hasn''t moved, and keeps the rest' = {
+        $repository = New-LeftoverRepository -Name 'leftover-branches'
+        $clone = $repository.Clone
+        Set-LeftoverGitAge
+
+        try {
+            foreach ($branch in 'merged', 'release/1.2', 'main') { $null = Invoke-TestGit -Path $clone -Arguments 'branch', $branch, 'dev' }
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'rebased'
+            $rebased = New-TestCommit -Path $clone -Name 'rebased'
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'unmerged', 'dev'
+            $null = New-TestCommit -Path $clone -Name 'unmerged'
+            # dev moves on before the rebased commit lands, so the commit that lands is an equivalent patch rather
+            # than the same commit.
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', 'dev'
+            $null = New-TestCommit -Path $clone -Name 'later'
+            $null = Invoke-TestGit -Path $clone -Arguments 'cherry-pick', $rebased
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '-b', 'checked', (Join-Path $clone '.sandbox' 'worktrees' 'checked'), 'dev'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'fresh', 'dev'
+        $kept = 'unmerged', 'fresh', 'checked', 'release/1.2', 'main', 'dev' | ForEach-Object { "Branch ${_}: kept" }
+        $listed = @(Remove-Leftover -Path $clone -WhatIf)
+        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@('Branch merged: leftover', 'Branch rebased: leftover') + $kept)
+        $results = @(Remove-Leftover -Path $clone)
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected (@('Branch merged: leftover, removed', 'Branch rebased: leftover, removed') + $kept)
+        $branches = @((Invoke-TestGit -Path $clone -Arguments 'for-each-ref', '--format=%(refname:short)', 'refs/heads/') -split "`n" | Sort-Object)
+        if (($branches -join ', ') -cne 'checked, dev, fresh, main, release/1.2, unmerged') { "the branches left are $($branches -join ', ')" }
+    }
+
+    'Remove-Leftover removes a remote branch on dev that no open pull request heads, and prunes a stale tracking reference' = {
+        $repository = New-LeftoverRepository -Name 'leftover-remote'
+        $clone = $repository.Clone
+        Set-LeftoverGitAge
+
+        try {
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:refs/heads/done', 'dev:refs/heads/open', 'dev:refs/heads/gone', 'dev:refs/heads/candidate'
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '--detach', 'dev'
+            $null = New-TestCommit -Path $clone -Name 'unmerged'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'HEAD:refs/heads/unmerged'
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', 'dev'
+            $null = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--delete', '--force', 'gone'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:refs/heads/fresh'
+        $remoteBranches = { @((Invoke-TestGit -Path $repository.Remote -Arguments 'for-each-ref', '--format=%(refname:short)', 'refs/heads/') -split "`n" | Sort-Object) -join ', ' }
+
+        try {
+            . $useLeftoverGh
+            $global:LeftoverOpenHeads = @('open')
+            $global:LeftoverPullsFail = $false
+            $global:LeftoverPullReads = 0
+            $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
+            Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected 'TrackingReference origin/gone: leftover', 'RemoteBranch origin/done: leftover', 'RemoteBranch origin/open: kept', 'RemoteBranch origin/unmerged: kept', 'RemoteBranch origin/fresh: kept', 'RemoteBranch origin/candidate: kept', 'RemoteBranch origin/dev: kept'
+            if ((& $remoteBranches) -cne 'candidate, dev, done, fresh, open, unmerged') { "-WhatIf left the remote's branches as $(& $remoteBranches)" }
+            if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/gone').Code -ne 0) { '-WhatIf pruned the stale tracking reference' }
+
+            $global:LeftoverPullsFail = $true
+            $unread = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WarningAction SilentlyContinue)
+            $reason = @($unread | Where-Object { $_.Name -ceq 'origin/done' } | ForEach-Object { $_.Reason })
+            if ("$reason" -notlike "its open pull requests couldn't be read*") { "a branch whose pull requests couldn't be read went, or stayed for: $reason" }
+            if ((& $remoteBranches) -cne 'candidate, dev, done, fresh, open, unmerged') { "with its pull requests unread, the remote's branches are $(& $remoteBranches)" }
+
+            $global:LeftoverPullsFail = $false
+            $global:LeftoverPullReads = 0
+            $removed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample')
+            $reads = $global:LeftoverPullReads
+        }
+        finally {
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            $global:LeftoverOpenHeads = @()
+            $global:LeftoverPullsFail = $false
+        }
+
+        Test-LeftoverResult -Result $unread -Run 'The run that couldn''t read the pull requests' -Expected 'TrackingReference origin/gone: leftover, removed'
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'RemoteBranch origin/done: leftover, removed', 'RemoteBranch origin/open: kept'
+        if ((& $remoteBranches) -cne 'candidate, dev, fresh, open, unmerged') { "the remote's branches left are $(& $remoteBranches)" }
+        if ($reads -ne 1) { "the open pull requests were read $reads times" }
+    }
+
+    'Remove-Leftover removes a finished worktree and its branch, prunes a gone one''s record, and keeps the rest, naming a fault' = {
+        $repository = New-LeftoverRepository -Name 'leftover-worktrees'
+        $clone = $repository.Clone
+        $trees = Join-Path $clone '.sandbox' 'worktrees'
+        $add = { param([string] $Name, [string[]] $Option, [string] $Commit) $null = Invoke-TestGit -Path $clone -Arguments (@('worktree', 'add', '--quiet') + $Option + @((Join-Path $trees $Name), $Commit)) }
+        Set-LeftoverGitAge
+
+        try {
+            $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'candidate', 'dev'
+            & $add 'finished' @('-b', 'feature/done') 'dev'
+            & $add 'locked' @('--detach') 'dev'
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'lock', '--reason', 'the gate slot', (Join-Path $trees 'locked')
+            & $add 'changed' @('--detach') 'dev'
+            [System.IO.File]::WriteAllText((Join-Path $trees 'changed' 'new.txt'), 'new')
+            & $add 'unpushed' @('--detach') 'dev'
+            $null = New-TestCommit -Path (Join-Path $trees 'unpushed') -Name 'unpushed'
+            & $add 'with-kept' @('--detach') 'dev'
+            $null = New-Item -ItemType Directory -Path (Join-Path $trees 'with-kept' '.sandbox' 'release-clone')
+            [System.IO.File]::WriteAllText((Join-Path $trees 'with-kept' '.sandbox' 'release-clone' '.keep'), 'the clone the release commands use')
+            & $add 'holding' @() 'candidate'
+            [System.IO.File]::WriteAllText((Join-Path $trees 'holding' 'new.txt'), 'new')
+            & $add 'vanished' @('--detach') 'dev'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Remove-Item -LiteralPath (Join-Path $trees 'vanished') -Recurse -Force
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), (Join-Path $trees 'with-kept' '.sandbox')
+        & $add 'recent' @('--detach') 'dev'
+        $kept = 'locked', 'changed', 'unpushed', 'with-kept', 'holding', 'recent' | ForEach-Object { "Worktree .sandbox/worktrees/${_}: kept" }
+
+        $listed = @(Remove-Leftover -Path $clone -WhatIf)
+        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@('Worktree .sandbox/worktrees/finished: leftover', 'WorktreeRecord .sandbox/worktrees/vanished: leftover', 'Branch feature/done: leftover') + $kept)
+        if (-not (Test-Path -LiteralPath (Join-Path $trees 'finished'))) { '-WhatIf removed the finished worktree' }
+
+        $removed = @(Remove-Leftover -Path $clone)
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected (@('Worktree .sandbox/worktrees/finished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/vanished: leftover, removed', 'Branch feature/done: leftover, removed', 'Branch candidate: kept') + $kept)
+
+        $reasons = @{ locked = "it's locked: the gate slot"; changed = "it holds changes or files git doesn't ignore"; unpushed = "its HEAD reaches commits that aren't on origin"; recent = 'something was committed, checked out or staged in it within the last 7 days, on *'; 'with-kept' = 'its .sandbox holds .sandbox/worktrees/with-kept/.sandbox/release-clone, which stays' }
+
+        foreach ($name in $reasons.Keys) {
+            $reason = @($removed | Where-Object { $_.Name -ceq ".sandbox/worktrees/$name" } | ForEach-Object { $_.Reason })
+            if ("$reason" -cnotlike $reasons[$name]) { "the worktree $name stayed for: $reason" }
+        }
+
+        $holding = @($removed | Where-Object { $_.Name -ceq '.sandbox/worktrees/holding' })
+        if (-not $holding -or -not $holding[0].Fault -or $holding[0].Reason -notlike '*permanent branch candidate*git switch --detach*') { "the worktree on candidate wasn't named a fault with its remedy: $($holding | ConvertTo-Json -Compress)" }
+        if (@($removed | Where-Object { $_.Fault }).Count -ne 1) { "more than the one fault was named: $(@($removed | Where-Object { $_.Fault } | ForEach-Object { $_.Name }) -join ', ')" }
+
+        $records = Invoke-TestGit -Path $clone -Arguments 'worktree', 'list', '--porcelain'
+        if ($records -match 'finished|vanished') { "the worktrees' records stayed: $records" }
+        if (Test-Path -LiteralPath (Join-Path $trees 'finished')) { "the finished worktree's folder stayed" }
     }
 
     'the machine check finds a process left running and a volume short of space, and passes a clear machine' = {
