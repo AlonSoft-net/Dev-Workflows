@@ -4987,11 +4987,11 @@ jobs:
         }
     }
 
-    'Remove-Leftover reads a worktree''s .sandbox again once it''s moved aside, past the run''s own changes there' = {
+    'Remove-Leftover judges a worktree''s tooling folders by its window, and reads its .sandbox again once it''s moved aside, past the run''s own changes there' = {
         $repository = New-LeftoverRepository -Name 'leftover-worktree-sandbox'
         $clone = $repository.Clone
         $trees = Join-Path $clone '.sandbox' 'worktrees'
-        $names = 'cleaned', 'written', 'moved-in', 'tooled', 'held-back', 'stepped', 'renamed-in', 'modified', 'marked'
+        $names = 'cleaned', 'written', 'moved-in', 'tooled', 'held-back', 'stepped', 'renamed-in', 'modified', 'marked', 'tool-fresh'
         Set-LeftoverGitAge
 
         try {
@@ -5018,6 +5018,11 @@ jobs:
         }
 
         Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees, $outside, $outsideFolder
+        # A worktree whose only write within the window, a day ago, is in a tooling folder of its .sandbox.
+        $recent = Join-Path $trees 'tool-fresh' '.sandbox' 'tools' 'recent.txt'
+        [System.IO.File]::WriteAllText($recent, 'recent')
+        $dayAgo = [datetime]::UtcNow.AddDays(-1)
+        foreach ($entry in (Get-Item -LiteralPath $recent), (Get-Item -LiteralPath (Split-Path -Parent $recent))) { $entry.CreationTimeUtc = $dayAgo; $entry.LastWriteTimeUtc = $dayAgo }
         # Another session's change to a worktree's .sandbox between the worktree's verdict and its move aside.
         $change = {
             param([string] $Path)
@@ -5048,7 +5053,7 @@ jobs:
             & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
         }
 
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/cleaned: leftover, removed', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/moved-in: kept', 'Worktree .sandbox/worktrees/tooled: kept', 'Worktree .sandbox/worktrees/held-back: kept', 'Worktree .sandbox/worktrees/stepped: kept', 'Worktree .sandbox/worktrees/renamed-in: kept', 'Worktree .sandbox/worktrees/modified: kept', 'Worktree .sandbox/worktrees/marked: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/cleaned: leftover, removed', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/moved-in: kept', 'Worktree .sandbox/worktrees/tooled: kept', 'Worktree .sandbox/worktrees/held-back: kept', 'Worktree .sandbox/worktrees/stepped: kept', 'Worktree .sandbox/worktrees/renamed-in: kept', 'Worktree .sandbox/worktrees/modified: kept', 'Worktree .sandbox/worktrees/marked: kept', 'Worktree .sandbox/worktrees/tool-fresh: kept'
         $reasons = @{
             written    = 'it stays, since its .sandbox holds .sandbox/worktrees/written/.sandbox/tmp/late.txt, which the run didn''t remove'
             'moved-in' = 'it stays, since its .sandbox holds .sandbox/worktrees/moved-in/.sandbox/tmp/repository, which the run didn''t remove'
@@ -5057,12 +5062,13 @@ jobs:
             'renamed-in' = 'it stays, since its .sandbox holds .sandbox/worktrees/renamed-in/.sandbox/upgrade, which the run didn''t remove'
             modified   = 'it stays, since .sandbox/worktrees/modified/.sandbox/tools/old.txt was written as the run removed it'
             marked     = 'it stays, since its .sandbox holds .sandbox/worktrees/marked/.sandbox/.keep, which the run didn''t remove'
+            'tool-fresh' = 'something in .sandbox/worktrees/tool-fresh/.sandbox/tools was written within the last 7 days, on *'
             'held-back' = 'its .sandbox holds .sandbox/worktrees/held-back/.sandbox/.removing/earlier.kept, which waits for the maintainer'
         }
 
         foreach ($name in $reasons.Keys) {
             $reason = @($results | Where-Object { $_.Kind -ceq 'Worktree' -and $_.Name -ceq ".sandbox/worktrees/$name" } | ForEach-Object { $_.Reason })
-            if ("$reason" -cne $reasons[$name]) { "the worktree $name stayed for: $reason" }
+            if ("$reason" -cnotlike $reasons[$name]) { "the worktree $name stayed for: $reason" }
         }
 
         foreach ($file in (Join-Path 'written' '.sandbox' 'tmp' 'late.txt'), (Join-Path 'moved-in' '.sandbox' 'tmp' 'repository' '.git'), (Join-Path 'tooled' '.sandbox' 'tools' 'new.txt')) {

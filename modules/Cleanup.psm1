@@ -774,7 +774,8 @@ function Remove-Leftover {
       remote-tracking references to branches the remote no longer has are pruned.
     - A linked worktree is a leftover where it isn't locked, holds no change and no file git doesn't ignore, every
       commit its HEAD reaches is on the remote, nothing was committed, checked out, staged or written in it within the
-      window, no repository nested in it holds unsaved work, and its .sandbox holds nothing kept. Its content is read
+      window, its .sandbox's tooling folders included, no repository nested in it holds unsaved work, and its .sandbox
+      holds nothing kept. Its content is read
       as an item's is, and its secrets named. One whose HEAD names no commit stays. A worktree record whose folder is
       gone is removed on its own where every commit its HEAD reaches is on the remote and its record shows nothing
       done in it within the window. One that a worktree in a .sandbox still uses, moved there by hand, stays as a fault
@@ -1301,6 +1302,14 @@ function Remove-Leftover {
 
             if ($latest -gt $since) { return "something was committed, checked out or staged in it within $windowText, on $(& $formatDate $latest)" }
             if ($content.Newest -gt $since) { return "something in it was written within $windowText, on $(& $formatDate $content.Newest)" }
+
+            # Its .sandbox's tooling folders, which no item rule reads, count in its window.
+            foreach ($toolingFolder in $toolingFolders.Keys) {
+                $tooling = Join-Path $worktree.Path '.sandbox' $toolingFolder
+                if (-not [System.IO.Directory]::Exists($tooling)) { continue }
+                $newest = try { (Read-ItemContent -Path $tooling).Newest } catch { return "$(& $shownName $tooling) can't be read whole: $($_.Exception.Message)" }
+                if ($newest -gt $since) { return "something in $(& $shownName $tooling) was written within $windowText, on $(& $formatDate $newest)" }
+            }
             if ($unsaved.Text) { return "it holds changes or files git doesn't ignore" }
             if (-not (Test-CommitSaved -Path $main.Path -Tip $worktree.Head -On "--remotes=$Remote" -Dev $dev)) { return "its HEAD reaches commits that aren't on $Remote" }
         }
