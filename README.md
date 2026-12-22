@@ -58,7 +58,7 @@ Complexity must justify its ongoing cost, wherever that cost is incurred.
 | Part | What it is | How a project takes it |
 | --- | --- | --- |
 | [The rules](#the-rules) | The documents below | Its `CLAUDE.md` names the release it follows, and states only what's particular to the project |
-| [The instructions](#the-instructions) | The machine rules every session reads, and the project rules and skills a project's sessions read | Its project rules and skills, installed in the project from the release by a command of the tooling |
+| [The instructions](#the-instructions) | The machine rules every session reads, and the project rules, skills and agent definitions a project's sessions read | Its project rules, skills and agent definitions, installed in the project from the release by a command of the tooling |
 | [The tooling](#the-tooling) | A PowerShell module, GitHub Actions and commands | Its workflows call the actions by the release's commit, and its scripts import the module from the release |
 
 A project takes all three from one release, so the rules it follows, the instructions its sessions read and the
@@ -103,8 +103,8 @@ A project adopts one release of Dev-Workflows at a time:
 1. Its `CLAUDE.md` names the release and links to these documents at the release's tag, as
    `https://github.com/AlonSoft-net/Dev-Workflows/blob/<tag>/README.md`. It imports the release's project rules with
    the line `@.claude/dev-workflows/rules.md`, and keeps only what's particular to the project.
-2. The release's project rules and skills are [installed](#installing-them) in the project. The machine's rules are
-   those of the newest release any of its projects follows.
+2. The release's project rules, skills and agent definitions are [installed](#installing-them) in the project. The
+   machine's rules are those of the newest release any of its projects follows.
 3. Its workflows call the release's [actions](#the-checks) by the release's full commit SHA, with the version in a
    comment beside it. Its scripts use the release's [tooling](#the-tooling).
 
@@ -117,7 +117,8 @@ A project takes a later release when it needs something in it, in a change of it
   or to a rule it follows, in a decision in force too. A link in an account of what happened keeps its release, such
   as one to an earlier release the project took or to a feature or a rule as that release had it, in a changelog entry
   or a decision in force alike, and so does every link of a superseded decision;
-- the [install command](#installing-them) installs the release's project rules and skills, and records the release
+- the [install command](#installing-them) installs the release's project rules, skills and agent definitions, and
+  records the release
   in the project's `.claude/dev-workflows.json`;
 - every action its workflows call moves to the release's commit;
 - its scripts import or run the release's tooling;
@@ -168,12 +169,14 @@ The rules a session reads, at two scopes:
 
 - **The machine rules hold for every session on the machine,** in every folder. They're installed at the user level,
   as `~/.claude/CLAUDE.md`, from the newest release any project on the machine follows.
-- **A project's rules and skills are those of the release it pins.** They're installed in the project: the project
-  rules as `.claude/dev-workflows/rules.md`, which the project's `CLAUDE.md` imports with the line
-  `@.claude/dev-workflows/rules.md`, and the skills in `.claude/skills/`, beside the project's own.
+- **A project's rules, skills and agent definitions are those of the release it pins.** They're installed in the
+  project: the project rules as `.claude/dev-workflows/rules.md`, which the project's `CLAUDE.md` imports with the
+  line `@.claude/dev-workflows/rules.md`, the skills in `.claude/skills/` and the agent definitions in
+  `.claude/agents/`, beside the project's own.
 
-No Dev-Workflows skill is installed at the user level, since Claude Code runs a user-level skill over a project's
-skill of the same name. A folder that pins no release reads the machine rules alone.
+No Dev-Workflows skill or agent definition is installed at the user level, since Claude Code runs a user-level skill
+over a project's skill of the same name, and a user-level definition would reach a project on an earlier release. A
+folder that pins no release reads the machine rules alone.
 
 | Instruction | Scope | What it holds |
 | --- | --- | --- |
@@ -183,6 +186,8 @@ skill of the same name. A folder that pins no release reads the machine rules al
 | [`dev-workflows-verifying`](.claude/skills/dev-workflows-verifying/SKILL.md) | A project | How to choose and run a change's checks, review it before it lands, write tests that fail only for a bug, isolate a failure and prove a fix |
 | [`dev-workflows-orchestrating`](.claude/skills/dev-workflows-orchestrating/SKILL.md) | A project | How to split work among agents, brief them, share the machine and land their work through an integration branch |
 | [`dev-workflows-requesting`](.claude/skills/dev-workflows-requesting/SKILL.md) | A project | How to ask another project for a change, answer one, pre-test a candidate and take a release |
+| [`dev-workflows-delegated-agent`](.claude/agents/dev-workflows-delegated-agent.md) | A project | The agent definition a session starts a [delegated agent](docs/agents.md#the-roles) through: its model, its effort and its rules in short |
+| [`dev-workflows-independent-reviewer`](.claude/agents/dev-workflows-independent-reviewer.md) | A project | The agent definition the primary session starts the [independent reviewer](docs/agents.md#the-independent-reviewer) through: its model, its effort, the tools that keep it to reading and probing, and its rules in short |
 
 The rules themselves are the documents above, which the instructions link to at their release's tag rather than
 restate. Dev-Workflows itself reads its project rules and skills from its working tree, through its own
@@ -202,8 +207,8 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.4/commands/Install-Instructions
 ```
 
 - **Without `-Project`,** the command installs the machine rules.
-- **With `-Project`,** it installs a release's project rules and skills in a project: the release `-Release` names, or
-  the command's own.
+- **With `-Project`,** it installs a release's project rules, skills and agent definitions in a project: the release
+  `-Release` names, or the command's own. A release from before `1.0.0-rc.4` ships no agent definitions.
 - **The machine rules are the newest release's** that any project on the machine follows. They stay compatible with
   the projects following an earlier release, as [Dev-Workflows' releases](#dev-workflows-releases) sets out.
 - **The command refuses a release older than the one installed,** at either scope, unless `-Force`.
@@ -252,10 +257,10 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.4/modules/Dev-Workflows.psd1
 | Command | What it does |
 | --- | --- |
 | `Start-VisibleRun` | Runs a long command in a window of its own, titled with its project and what it is, showing its output as it comes, and keeps the output in a log |
-| `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends |
-| `Enter-RunSlot` | Takes one of the machine's run slots once one is free, and holds it until `Exit-RunSlot` frees it, for a heavy run that holds its slot across steps of its own, such as a container's |
+| `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends; `-Count` gives an approved number of slots |
+| `Enter-RunSlot` | Takes one of the machine's run slots once one is free, and holds it until `Exit-RunSlot` frees it, for a heavy run that holds its slot across steps of its own, such as a container's; `-Count` gives an approved number of slots |
 | `Exit-RunSlot` | Frees a run slot `Enter-RunSlot` took |
-| `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
+| `Get-RunSlot` | Lists the machine's run slots, the fourth included, and the process, directory and start of what holds each |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, and the shape of the README's links, the features status, the roadmap and the changelog, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true` |
@@ -303,8 +308,15 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.4/modules/Dev-Workflows.psd1
 - **`Complete-IntegrationBranch` lands the branch only once** the project's full workflow passed on its tip, as read
   from CI, and the branch holds `dev`.
 - **The machine's run slots** are three lock files in `~/.dev-workflows/slots`, in the machine's
-  [Dev-Workflows home](#the-dev-workflows-home), which every project on the machine shares. A run holds its slot's
-  file open, and the system frees it however the run ends.
+  [Dev-Workflows home](#the-dev-workflows-home), which every project on the machine shares, and a fourth beside them.
+  A run holds its slot's file open, and the system frees it however the run ends.
+- **A run on the default count takes the fourth slot** once the three are held, it has waited 60 seconds, and the
+  machine has room: over the last 60 seconds of the wait, its processors were under three-quarters busy on average,
+  and at least a quarter of its physical memory is available. The tooling reads both on Windows and Linux, and each
+  time a run would take the fourth slot. Elsewhere, or where a reading fails, the run waits for a regular slot, as
+  [The fourth run slot](docs/agents.md#the-fourth-run-slot) sets out.
+- **A run given `-Count`,** the number of slots the maintainer approved, takes the lowest free slot up to it, and no
+  automatic fourth.
 - **A heavy run nested in another in the same PowerShell runspace runs in the other's slot,** as a script that takes
   its own slot does when a session runs it through `Invoke-HeavyRun { ./build.ps1 }`. The runspace's global variable
   `DevWorkflowsHeldRunSlots` lists the slots it holds, so a script that imports the module again finds them. A run in
