@@ -48,7 +48,8 @@ working tree's `.sandbox` and each linked worktree's.
 A local branch is a leftover when every one of these holds:
 
 - it's none of the [permanent branches](../branches.md), `dev`, `candidate`, `main` or a `release/X.Y`;
-- no working tree has it checked out, is rebasing it or is bisecting from it, as `git branch -D` reads it;
+- no working tree has it checked out, is rebasing it, has a rebase that updates it, or is bisecting from it, as
+  `git branch -D` reads it;
 - every commit on it is on the remote's `dev`, as an ancestor or as an equivalent patch, which a rebase landing
   leaves;
 - it hasn't moved within the window, so a branch just made at `dev`'s tip, such as a new integration branch, stays.
@@ -61,7 +62,7 @@ The remote is the project's own: the one `dev` tracks. A branch on another remot
 A branch on the project's remote is a leftover when it's none of the permanent branches, every commit on it is on
 `dev`, it hasn't moved within the window, and no open pull request has it as its base, or as its head from the same
 repository. A remote branch with a commit `dev` lacks stays, whatever its age, since that commit may exist nowhere
-else. Remote-tracking references to branches the remote no longer has are pruned. Another remote's branches are never
+else. Remote-tracking references to what the remote no longer has are pruned. Another remote's branches are never
 touched.
 
 ### Worktrees
@@ -132,16 +133,18 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   keeps the worktree, and so does a new `.keep` file, repository or worktree there. So does an entry at its top that
   wasn't there at the worktree's verdict, whatever its name, since a folder moved in keeps its times. Where the read
   can't tell the run's own changes from another process's, the worktree stays, and the command says why.
-  A write counts as made during the run from a minute before the run started, since a system's clock can step back,
-  as WSL's does by about a second.
+  A write counts as made during the run where it's later than the run's start less a minute, taking the earlier of
+  the run's own clock and the time the file system gives its lock as the run starts. Two clocks can differ, as WSL's
+  and the Windows drive's do, and a clock can step back, as WSL's does by about a second.
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
   for the maintainer.
 - **A branch is removed at the tip it was judged at,** in one step, so a commit that lands after its verdict keeps
-  it. Just before the removal, the working trees are read again, and a branch one checked out, started rebasing or
-  started bisecting from meanwhile stays. Its configuration goes with it, as `git branch -D` removes it. A branch
+  it. Just before the removal, the working trees are read again, and a branch one checked out, started rebasing,
+  put in a rebase's updates or started bisecting from meanwhile stays. Its configuration goes with it, as `git branch -D` removes it. A branch
   that's a symbolic reference is removed itself, never the branch it names.
 - **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
-  and a second run started meanwhile stops, naming it.
+  and a second run started meanwhile stops, naming it. Off Windows, a run denied access to the lock, as where a run
+  on Windows holds it beside WSL, stops and says that a run on another system may hold it.
 - **On Linux and macOS a rename succeeds while a process holds the folder,** so the window and the run slots guard
   alone.
 - **Who made a thing doesn't decide whether it goes.** Its maker's session has usually ended by the time the thing is
@@ -161,8 +164,9 @@ time.
   once more. It reads the open pull requests in one call where a remote branch could be a leftover, within
   [the shared API limits](../agents.md#shared-api-limits). With `-WhatIf` it fetches without pruning, and reads what a
   prune would remove from the same fetch run dry, since a fetch that prunes removes the references it lists.
-- **It fetches into the remote's tracking references alone,** by the configured refspecs that fetch into them from
-  anything but tags, or by the standard one for its branches where none does, and never a submodule. A prune then
+- **It fetches into the remote's tracking references alone,** by every configured refspec that fetches into them,
+  whatever its source, with the negative ones, or by the standard one for its branches where none does, and never a
+  submodule. A prune then
   removes a tracking reference and no tag, whatever the configuration says. A tracking reference is a remote branch
   only where every refspec that fetches into it names a branch, so a pull request's is neither stale nor a branch.
 - **It needs git 2.41 or later,** whose `fetch --porcelain` the listing reads, and refuses an older one before it
