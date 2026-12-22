@@ -774,7 +774,7 @@ function global:npm {
         if ($quiet.Count -gt 0) { "a run without a failure called gh: $($quiet -join ' | ')" }
 
         $refused = try { $null = Invoke-NightlyIssue -Results '{"documents":{"result":"failure"}}' -Labels 'nightly' -Failing 'issue create'; 'nothing' } catch { $_.Exception.Message }
-        if ($refused -cne 'Opening an issue for the failure of documents failed: gh: HTTP 403') { "a failure to open the issue gave: $refused" }
+        if ($refused -cne 'Opening an issue for the failure of documents failed with exit code 1: gh: HTTP 403') { "a failure to open the issue gave: $refused" }
     }
 
     'the gate''s record names the checked-out commit, the version it declares and each package by digest, and refuses a record it can''t vouch for' = {
@@ -831,7 +831,7 @@ function global:npm {
         # git looks no higher than it.
         $workspace = $repository.Directory
         $outside = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $workspace -Command "`$env:GIT_CEILING_DIRECTORIES = '$scratch'; try { & '$script' -Commit $commit -VersionCommand `"'1.2.0-preview.3'`" -Path record/outside.json } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
-        if ($LASTEXITCODE -eq 0 -or -not $outside.Contains("Refused: git can't read the commit checked out in $workspace`: fatal: not a git repository")) { "a record made outside the checkout wasn't refused, naming why: $outside" }
+        if ($LASTEXITCODE -eq 0 -or -not $outside.Contains("Refused: git can't read the commit checked out in $workspace, and exited with 128: fatal: not a git repository")) { "a record made outside the checkout wasn't refused, naming why: $outside" }
 
         $refusals = [ordered]@{
             'another commit'      = @(& $save $repository.First '(Get-Content VERSION -Raw).Trim()' $packages), "Refused: The workflow checked out $commit in $clone; the record is of the commit the run checked, $($repository.First)."
@@ -1136,11 +1136,12 @@ function global:gh {
     '{"workflow_runs":[]}'
 }
 '@
-        # The workflow checks the repository out at the tag's commit, and the check reads it there.
+        # The workflow checks the repository out at the tag's commit, and the check reads it there, in a session whose
+        # preference would stop it at a native command's failure, where git's exit codes are the check's to read.
         $check = {
             param([string] $Tag)
             $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '--detach', $Tag
-            (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n& '$script' -ActionCommit $TestActionCommit -Repository sample-org/sample -Tag $Tag -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'; exit `$LASTEXITCODE" 2>&1) -join "`n"
+            (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $clone -Command "$gh`n`$PSNativeCommandUseErrorActionPreference = `$true`n& '$script' -ActionCommit $TestActionCommit -Repository sample-org/sample -Tag $Tag -GateWorkflow ci.yml -VersionCommand '(Get-Content VERSION -Raw).Trim()'; exit `$LASTEXITCODE" 2>&1) -join "`n"
         }
         $saved = @{ CHECK_BRANCH = $env:CHECK_BRANCH; CHECK_COMMIT = $env:CHECK_COMMIT; CHECK_TAGS = $env:CHECK_TAGS; CHECK_VERSION = $env:CHECK_VERSION; GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY; RUNNER_TEMP = $env:RUNNER_TEMP }
         $env:GITHUB_OUTPUT = $null
@@ -3370,6 +3371,9 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             $env:GITHUB_OUTPUT = $outputPath
             $env:GITHUB_STEP_SUMMARY = $null
             Push-Location -LiteralPath $clone
+            # A preference that would stop the pass at a native command's failure, where git's exit codes are its to read.
+            $nativeErrorAction = $global:PSNativeCommandUseErrorActionPreference
+            $global:PSNativeCommandUseErrorActionPreference = $true
 
             try {
                 $global:PassSaid = @()
@@ -3382,6 +3386,7 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
                 "Refused: $($_.Exception.Message)"
             }
             finally {
+                $global:PSNativeCommandUseErrorActionPreference = $nativeErrorAction
                 Pop-Location
                 foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
             }

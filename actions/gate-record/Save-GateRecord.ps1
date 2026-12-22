@@ -47,16 +47,14 @@ if ($Packages) {
 
 $Path = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
 
-$output = @(git rev-parse HEAD 2>&1)
-$errors = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
-
 $location = (Get-Location).Path
+$read = Invoke-GitCommand -Path $location -Arguments 'rev-parse', 'HEAD'
 
-if ($LASTEXITCODE -ne 0) {
-    throw "git can't read the commit checked out in $location`: $($errors -join ' ')"
+if ($read.Code -ne 0) {
+    throw "git can't read the commit checked out in $location, and exited with $($read.Code): $($read.ErrorOutput -join ' ')"
 }
 
-$checkedOut = "$(@($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })[0])".Trim()
+$checkedOut = "$(@($read.Output)[0])".Trim()
 
 if ($checkedOut -cne $Commit) {
     throw "The workflow checked out $checkedOut in $location; the record is of the commit the run checked, $Commit."

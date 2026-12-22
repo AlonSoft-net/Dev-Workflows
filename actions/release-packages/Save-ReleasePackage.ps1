@@ -139,10 +139,10 @@ function Merge-ReleaseNote {
 function Invoke-GitHubCli {
     param([Parameter(Mandatory)] [string[]] $Argument)
 
-    $output = gh @Argument 2>&1
+    $called = Invoke-NativeCommand -Command gh -Arguments $Argument
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "gh $($Argument -join ' ') failed: $($output -join "`n")"
+    if ($called.Code -ne 0) {
+        throw "gh $($Argument -join ' ') failed with exit code $($called.Code): $($called.Text)"
     }
 }
 

@@ -97,9 +97,9 @@ $readRecord = {
     param($Run)
 
     $directory = Join-Path $temporary "reach-run-$($Run.id)"
-    $null = & gh run download $Run.id --repo $Repository --name reach --dir $directory 2>&1
+    $downloaded = Invoke-NativeCommand -Command gh -Arguments 'run', 'download', "$($Run.id)", '--repo', $Repository, '--name', 'reach', '--dir', $directory
     $file = Join-Path $directory 'reach-commit.txt'
-    $lines = @(if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $file)) { Get-Content -LiteralPath $file | ForEach-Object { $_.Trim() } })
+    $lines = @(if ($downloaded.Code -eq 0 -and (Test-Path -LiteralPath $file)) { Get-Content -LiteralPath $file | ForEach-Object { $_.Trim() } })
 
     if ($lines.Count -gt 0 -and $lines[0]) {
         $skippedRecord = $lines.Count -gt 1 -and $lines[1] -ceq 'skipped'

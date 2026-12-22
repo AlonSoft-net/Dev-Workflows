@@ -1222,6 +1222,35 @@ $cases = [ordered]@{
 
             if ($refusal -notmatch 'dotnet restore src/Web exited with 1') { "a failed restore wasn't told: $refusal" }
             if ((Get-Location).ProviderPath -cne $savedLocation) { "a failed restore left the location at $((Get-Location).ProviderPath)" }
+
+            # A lock file in a folder named in Spanish and Hebrew, read under a console whose code page reads git's UTF-8
+            # wrongly, in a session whose preference would stop it at a native command's failure.
+            $named = "src/A$([char] 0xF1)o-$(-join [char[]] (0x05E9, 0x05DC, 0x05D5, 0x05DD))/packages.lock.json"
+            $null = git -C $repository checkout --quiet -- .
+            $null = git -C $repository clean -fdq
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $repository $named))
+            [System.IO.File]::WriteAllText((Join-Path $repository $named), 'as committed')
+            $null = git -C $repository add -A
+            $null = git -C $repository -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit --quiet -m 'Add a project named outside ASCII'
+            $global:SdkLockExit = 0
+            $global:SdkLockMoves = @{ $named = 'moved' }
+            Remove-Item -LiteralPath $outputs -Force -ErrorAction SilentlyContinue
+            $consoleEncoding = [Console]::OutputEncoding
+            $nativeErrorAction = $global:PSNativeCommandUseErrorActionPreference
+
+            try {
+                [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
+                $global:PSNativeCommandUseErrorActionPreference = $true
+                $failure = try { $null = & $save -Workspace $workspace -Path 'checkout' -Ref 'refs/heads/dev' -Restore 'src/Web' -Directory $saved 6>$null; $null } catch { $_.Exception.Message }
+            }
+            finally {
+                [Console]::OutputEncoding = $consoleEncoding
+                $global:PSNativeCommandUseErrorActionPreference = $nativeErrorAction
+            }
+
+            if ($failure) { "the restore that moved a lock file named outside ASCII failed: $failure" }
+            $namedWritten = @(if (Test-Path -LiteralPath $outputs) { Get-Content -LiteralPath $outputs -Encoding utf8 })
+            if (($namedWritten -join '|') -cne "moved=1|files=$named|directory=$saved|taker=false") { "the restore that moved a lock file named outside ASCII wrote outputs $($namedWritten -join ' | ')" }
         }
         finally {
             Set-Location -LiteralPath $savedLocation

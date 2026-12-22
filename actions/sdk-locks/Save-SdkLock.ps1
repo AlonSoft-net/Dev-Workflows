@@ -45,6 +45,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 # Writes a value to the step's outputs, where the step has them.
 function Write-StepOutput {
@@ -60,9 +61,9 @@ $branch = if ($isTaker) { "is an SDK taker's branch, so the restore runs with th
 Write-Host "$Ref $branch."
 
 $checkout = Join-Path $Workspace $Path
-$top = @(git -C $checkout rev-parse --show-toplevel 2>$null)
+$top = @((Invoke-GitCommand -Path $checkout -Arguments 'rev-parse', '--show-toplevel').Output)
 
-if ($LASTEXITCODE -ne 0 -or $top.Count -ne 1) {
+if ($top.Count -ne 1) {
     throw "$Path in the workspace isn't a checkout of a repository, so the lock files a restore moves can't be told."
 }
 
@@ -81,8 +82,9 @@ foreach ($target in $Restore) {
     Push-Location -LiteralPath $folder
 
     try {
-        dotnet restore $targetPath '--force-evaluate' '-p:RestoreLockedMode=false'
-        $exitCode = $LASTEXITCODE
+        $restored = Invoke-NativeCommand -Command dotnet -Arguments 'restore', $targetPath, '--force-evaluate', '-p:RestoreLockedMode=false'
+        $restored.Text | Out-Host
+        $exitCode = $restored.Code
     }
     finally {
         Pop-Location
@@ -93,13 +95,13 @@ foreach ($target in $Restore) {
     }
 }
 
-$listed = @(git -C $repositoryRoot -c core.quotepath=off diff --name-only -- ':(glob)**/packages.lock.json')
+$listed = Invoke-GitCommand -Path $repositoryRoot -Arguments 'diff', '--name-only', '--', ':(glob)**/packages.lock.json'
 
-if ($LASTEXITCODE -ne 0) {
-    throw "git couldn't list the lock files the restore moved, and exited with $LASTEXITCODE."
+if ($listed.Code -ne 0) {
+    throw "git couldn't list the lock files the restore moved, and exited with $($listed.Code): $($listed.ErrorOutput -join ' ')"
 }
 
-$moved = @($listed | Where-Object { $_ })
+$moved = @($listed.Output | Where-Object { $_ })
 
 if (Test-Path -LiteralPath $Directory) {
     Remove-Item -LiteralPath $Directory -Recurse -Force

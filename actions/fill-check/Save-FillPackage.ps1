@@ -73,12 +73,12 @@ Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1')
 function Invoke-WorkspaceGit {
     param([Parameter(Mandatory)] [string[]] $Arguments)
 
-    $written = @(& git -C $Workspace @Arguments 2>&1)
+    $called = Invoke-GitCommand -Path $Workspace -Arguments $Arguments
 
     [pscustomobject]@{
-        Code   = $LASTEXITCODE
-        Answer = @($written | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
-        Said   = @($written | ForEach-Object { "$_" }) -join "`n"
+        Code   = $called.Code
+        Answer = $called.Output
+        Said   = "exit code $($called.Code): $($called.Text)"
     }
 }
 
@@ -169,10 +169,10 @@ if (Test-Path -LiteralPath $directory) {
     throw "The fill saves the release's packages into $directory, which exists already."
 }
 
-$output = gh release download $tag --repo $Repository --dir $directory 2>&1
+$downloaded = Invoke-NativeCommand -Command gh -Arguments 'release', 'download', $tag, '--repo', $Repository, '--dir', $directory
 
-if ($LASTEXITCODE -ne 0) {
-    throw "Downloading the files of the GitHub release $tag failed: $(($output | ForEach-Object { "$_" }) -join "`n")"
+if ($downloaded.Code -ne 0) {
+    throw "Downloading the files of the GitHub release $tag failed with exit code $($downloaded.Code): $($downloaded.Text)"
 }
 
 $digestProblems = @(Test-DigestFile -Directory $directory)

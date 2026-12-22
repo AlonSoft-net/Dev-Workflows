@@ -85,13 +85,13 @@ $checkout = (Get-Location).Path
 function Invoke-PassGit {
     param([Parameter(Mandatory)] [string[]] $Arguments)
 
-    $output = @(& git -C $checkout @Arguments 2>&1)
+    $called = Invoke-GitCommand -Path $checkout -Arguments $Arguments
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "git $($Arguments -join ' ') failed in $checkout`: $(($output | ForEach-Object { "$_" }) -join "`n")"
+    if ($called.Code -ne 0) {
+        throw "git $($Arguments -join ' ') failed in $checkout with exit code $($called.Code): $($called.Text)"
     }
 
-    @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_".Trim() })
+    @($called.Output | ForEach-Object { $_.Trim() })
 }
 
 # Writes a step output for each name and value.
@@ -129,9 +129,7 @@ if ($outputs['versioning'] -cne 'individual') {
     return
 }
 
-$null = & git -C $checkout cat-file -e "$Commit`:.gitmodules" 2>$null
-
-if ($LASTEXITCODE -eq 0) {
+if ((Invoke-GitCommand -Path $checkout -Arguments 'cat-file', '-e', "$Commit`:.gitmodules").Code -eq 0) {
     throw "$Commit holds submodules, as its .gitmodules lists them, and the comparison pass's builds check out the commit without them, so a package built from a submodule's files would be fingerprinted without them."
 }
 

@@ -42,18 +42,20 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
-# Runs gh and returns what it printed, or fails where gh fails, naming what was being done and what gh said.
+# Runs gh and returns what it printed to its output, or fails where gh fails, naming what was being done, what gh said
+# and its exit code.
 function Invoke-Gh {
     param([Parameter(Mandatory)] [string] $What, [Parameter(Mandatory)] [string[]] $Arguments)
 
-    $output = @(& gh @Arguments 2>&1 | ForEach-Object { "$_" })
+    $called = Invoke-NativeCommand -Command gh -Arguments $Arguments
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "$What failed: $($output -join ' ')"
+    if ($called.Code -ne 0) {
+        throw "$What failed with exit code $($called.Code): $($called.Text -replace '\s+', ' ')"
     }
 
-    $output -join "`n"
+    $called.Output -join "`n"
 }
 
 $jobs = $Results | ConvertFrom-Json -AsHashtable

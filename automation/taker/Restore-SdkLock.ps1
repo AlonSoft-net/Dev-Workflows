@@ -42,6 +42,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Taker.psm1') -Force
 Add-Type -AssemblyName System.IO.Compression.ZipFile
 
@@ -156,16 +157,18 @@ function Restore-Take {
         Push-Location -LiteralPath (Split-Path -Parent $project)
 
         try {
-            $resolved = @(dotnet --version 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
-            $resolvedExit = $LASTEXITCODE
+            $read = Invoke-NativeCommand -Command dotnet -Arguments '--version'
+            $resolved = @($read.Output | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+            $resolvedExit = $read.Code
 
             if ($resolvedExit -ne 0 -or $resolved.Count -eq 0 -or $resolved[-1] -cne $Take.version) {
                 $sdk = if ($resolvedExit -ne 0) { "no SDK, as dotnet --version exited with $resolvedExit" } else { "the SDK $(@($resolved)[-1])" }
                 throw "A project's folder resolves $sdk, rather than $($Take.version), so it isn't restored with the patch."
             }
 
-            dotnet restore $project '--force-evaluate' '-p:RestoreLockedMode=false' | Out-Host
-            $exitCode = $LASTEXITCODE
+            $restored = Invoke-NativeCommand -Command dotnet -Arguments 'restore', $project, '--force-evaluate', '-p:RestoreLockedMode=false'
+            $restored.Text | Out-Host
+            $exitCode = $restored.Code
         }
         finally {
             Pop-Location

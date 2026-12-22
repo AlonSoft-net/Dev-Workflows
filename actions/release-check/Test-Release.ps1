@@ -75,21 +75,36 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1') -Force
 
 $results = [System.Collections.Generic.List[object]]::new()
+$checkout = (Get-Location).Path
+
+# The object a name resolves to in the checkout, or a failure naming it and what git said where git can't read it.
+function Read-CheckoutObject {
+    param([Parameter(Mandatory)] [string] $Name)
+
+    $read = Invoke-GitCommand -Path $checkout -Arguments 'rev-parse', '--verify', $Name
+
+    if ($read.Code -ne 0) {
+        throw "git can't read $Name in $checkout, and exited with $($read.Code): $($read.ErrorOutput -join ' ')"
+    }
+
+    ($read.Output -join '').Trim()
+}
+
 $tagVersion = if ($Tag -cmatch '^v(.+)$') { $Matches[1] } else { '' }
 
 # A checkout can leave the tag lightweight, so the tag object is fetched as the repository holds it.
-$null = git fetch --quiet --force --no-tags origin "+refs/tags/$($Tag):refs/tags/$($Tag)" 2>&1
+$null = Invoke-GitCommand -Path $checkout -Arguments 'fetch', '--quiet', '--force', '--no-tags', 'origin', "+refs/tags/$($Tag):refs/tags/$($Tag)"
 $tagProblems = [System.Collections.Generic.List[string]]::new()
 
 if (-not (Test-VersionRule -Version $tagVersion)) {
     $tagProblems.Add("$Tag isn't v and a version by the version rules")
 }
 
-if ((git cat-file -t "refs/tags/$Tag" 2>&1) -cne 'tag') {
+if (((Invoke-GitCommand -Path $checkout -Arguments 'cat-file', '-t', "refs/tags/$Tag").Output -join '') -cne 'tag') {
     $tagProblems.Add("$Tag is lightweight; a release tag is annotated")
 }
 else {
-    $tagObject = Invoke-GitHubApi -Path "repos/$Repository/git/tags/$((git rev-parse "refs/tags/$Tag").Trim())"
+    $tagObject = Invoke-GitHubApi -Path "repos/$Repository/git/tags/$(Read-CheckoutObject -Name "refs/tags/$Tag")"
 
     if (-not $tagObject.verification.verified) {
         $tagProblems.Add("GitHub doesn't verify $Tag's signature: $($tagObject.verification.reason)")
@@ -99,25 +114,24 @@ else {
 $tagDetail = if ($tagProblems.Count -gt 0) { $tagProblems -join '; ' } else { "$Tag, annotated, with a signature GitHub verifies" }
 $results.Add((New-CheckResult -Check 'Tag' -Holds ($tagProblems.Count -eq 0) -Detail $tagDetail))
 
-$commit = (git rev-parse "refs/tags/$Tag^{commit}").Trim()
+$commit = Read-CheckoutObject -Name "refs/tags/$Tag^{commit}"
 $commitProblems = [System.Collections.Generic.List[string]]::new()
+$head = Read-CheckoutObject -Name 'HEAD'
 
-if ((git rev-parse HEAD).Trim() -cne $commit) {
-    $commitProblems.Add("the workflow checked out $((git rev-parse HEAD).Trim()); the check reads the tag's commit, $commit")
+if ($head -cne $commit) {
+    $commitProblems.Add("the workflow checked out $head; the check reads the tag's commit, $commit")
 }
 
-$null = git fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' 2>&1
-$null = git merge-base --is-ancestor $commit refs/remotes/origin/main 2>&1
-$onMain = $LASTEXITCODE -eq 0
+$null = Invoke-GitCommand -Path $checkout -Arguments 'fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main'
+$onMain = (Invoke-GitCommand -Path $checkout -Arguments 'merge-base', '--is-ancestor', $commit, 'refs/remotes/origin/main').Code -eq 0
 
 # A patch of a long-term line is released from the line's branch, release/X.Y, rather than promoted to main.
 $lineBranch = if (-not $onMain -and $tagVersion -match '^(?<line>(0|[1-9]\d*)\.(0|[1-9]\d*))\.[1-9]\d*$') { "release/$($Matches['line'])" } else { '' }
 $onLine = $false
 
 if ($lineBranch) {
-    $null = git fetch --quiet --no-tags origin "+refs/heads/${lineBranch}:refs/remotes/origin/$lineBranch" 2>&1
-    $null = git merge-base --is-ancestor $commit "refs/remotes/origin/$lineBranch" 2>&1
-    $onLine = $LASTEXITCODE -eq 0
+    $null = Invoke-GitCommand -Path $checkout -Arguments 'fetch', '--quiet', '--no-tags', 'origin', "+refs/heads/${lineBranch}:refs/remotes/origin/$lineBranch"
+    $onLine = (Invoke-GitCommand -Path $checkout -Arguments 'merge-base', '--is-ancestor', $commit, "refs/remotes/origin/$lineBranch").Code -eq 0
 }
 
 if ($onLine) {
@@ -308,10 +322,10 @@ elseif ($versioning -ceq 'individual') {
             $null = New-Item -ItemType Directory -Force -Path $folder
 
             if ($attached) {
-                $output = gh release download $Tag --repo $Repository --dir $folder 2>&1
+                $downloaded = Invoke-NativeCommand -Command gh -Arguments 'release', 'download', $Tag, '--repo', $Repository, '--dir', $folder
 
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Downloading the packages attached to $Tag failed: $(($output | ForEach-Object { "$_" }) -join "`n")"
+                if ($downloaded.Code -ne 0) {
+                    throw "Downloading the packages attached to $Tag failed with exit code $($downloaded.Code): $($downloaded.Text)"
                 }
 
                 $digestProblems = @(Test-DigestFile -Directory $folder)
