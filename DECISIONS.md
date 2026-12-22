@@ -19,6 +19,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - The cleanup reads git's output as UTF-8 whatever the console's code page, and writes git's input without a byte
     order mark whatever the session's output encoding.
   - Where the remote's `dev` is fetched into more than one tracking reference, every branch stays, as where none is.
+  - A tracking reference git can't read before the fetch, such as one whose object is missing, keeps every branch and
+    worktree, and the run fetches nothing, in the listing and the removal alike.
 - **Why:**
   - git's prune passes over a symbolic reference and over one with any source left out, so either can hold what the
     remote no longer has. For an exact refspec this is stricter than git, which keeps more.
@@ -28,6 +30,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     it. Under an encoding that writes a byte order mark, git refused the first reference on its input.
   - Two references fetched from `dev` are one more configuration to judge, and keeping every branch is the safe
     reading.
+  - The listing's fetch failed on a reference whose object was missing, so the listing kept everything. The removal's
+    prune dropped that reference first and went on, so the removal removed what the listing had kept.
 - **Turned down:** counting a reference any of whose sources a refspec doesn't leave out, as the first fix did;
   taking either of two references fetched from `dev` as the remote's `dev`.
 

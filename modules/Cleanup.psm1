@@ -827,11 +827,12 @@ function Remove-Leftover {
     its branches where none does, and never a submodule. So a prune removes a tracking reference alone, and no tag,
     whatever the configuration says. A tracking reference is a remote branch only where every refspec that fetches into
     it names a branch. The remote's dev is the one tracking reference fetched from its dev, whatever its name, and every
-    branch stays where none is, or more than one. A worktree's commits are saved only where a tracking reference holds
-    them that a configured refspec fetches into from no source a negative refspec leaves out, that isn't symbolic, and
-    that the prune doesn't remove, since git's prune passes over a symbolic reference and one with any source left out.
-    With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names the tracking references the removal would
-    prune, which the listing leaves out too.
+    branch stays where none is, or more than one. Where a tracking reference can't be read, as where its object is
+    missing, it fetches nothing, and every branch and worktree stays. A worktree's commits are saved only where a
+    tracking reference holds them that a configured refspec fetches into from no source a negative refspec leaves out,
+    that isn't symbolic, and that the prune doesn't remove, since git's prune passes over a symbolic reference and one
+    with any source left out. With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names the tracking
+    references the removal would prune, which the listing leaves out too.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1190,12 +1191,13 @@ function Remove-Leftover {
 
         $toolingResults
 
-        # The remote is fetched once, and with -WhatIf read once more in the dry run below. Where the fetch fails, every
-        # branch and worktree stays, since what's on the remote can't be read. With -WhatIf the fetch prunes nothing,
-        # whatever the configuration says. It fetches by the configured refspecs that fetch into the remote's tracking
-        # references, whatever they fetch from, with the negative ones, or by the standard one for its branches where
-        # none does. Tag following and tag pruning take no part, so a prune removes a tracking reference alone. It never
-        # fetches a submodule, whose own fetch would prune by the submodule's refspecs.
+        # The remote is fetched once, and with -WhatIf read once more in the dry run below. Where the fetch fails, or a
+        # tracking reference can't be read before it, every branch and worktree stays, since what's on the remote can't
+        # be read. With -WhatIf the fetch prunes nothing, whatever the configuration says. It fetches by the configured
+        # refspecs that fetch into the remote's tracking references, whatever they fetch from, with the negative ones,
+        # or by the standard one for its branches where none does. Tag following and tag pruning take no part, so a
+        # prune removes a tracking reference alone. It never fetches a submodule, whose own fetch would prune by the
+        # submodule's refspecs.
         $trackingPrefix = "refs/remotes/$Remote/"
         $configuredFetch = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--get-all', "remote.$Remote.fetch"
         $refspecProblem = if ($configuredFetch.Code -notin 0, 1) { "git couldn't read $Remote's refspecs, so what's on it can't be read: $($configuredFetch.Text)" } else { '' }
@@ -1232,16 +1234,23 @@ function Remove-Leftover {
             if ($sources.Count -ne 1 -or -not $sources[0].StartsWith('refs/heads/', [System.StringComparison]::Ordinal) -or (& $isLeftOut $sources[0])) { return '' }
             $sources[0].Substring('refs/heads/'.Length)
         }
-        # The remote's tracking references, each with the commit it holds, less HEAD and the symbolic ones, which no prune
-        # removes.
+        # The remote's tracking references, each with the commit it holds, less HEAD and the symbolic ones, which no
+        # prune removes. Each object is read for its type, so a reference whose object is missing fails the read. A
+        # failed read, or anything else git writes as it reads them, goes to the unread list. One there before the fetch
+        # keeps every branch and worktree, in the listing and the removal alike, since the removal's prune would drop
+        # the reference that the listing's fetch fails on.
+        $unreadTracking = [System.Collections.Generic.List[string]]::new()
         $readTracking = {
-            @(foreach ($line in (Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(if)%(symref)%(then)%(else)%(objectname) %(refname)%(end)', $trackingPrefix).Text -split "`n") {
-                    $object, $name = $line -split ' ', 2
-                    if ($name -and $name -cne "${trackingPrefix}HEAD") { [pscustomobject]@{ Name = $name; Object = $object } }
+            $read = Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(if)%(symref)%(then)%(else)%(objectname) %(objecttype) %(refname)%(end)', $trackingPrefix
+            if ($read.Code -ne 0) { $unreadTracking.Add($read.Text) }
+            @(foreach ($line in @($read.Text -split "`n" | Where-Object { $_ -and $read.Code -eq 0 })) {
+                    $object, $type, $name = $line -split ' ', 3
+                    if ($object -notmatch '^[0-9a-f]+$' -or -not $type -or -not "$name".StartsWith($trackingPrefix, [System.StringComparison]::Ordinal)) { $unreadTracking.Add($line) }
+                    elseif ($name -cne "${trackingPrefix}HEAD") { [pscustomobject]@{ Name = $name; Object = $object } }
                 })
         }
         $trackingBefore = @(& $readTracking | ForEach-Object Name)
-        $remoteProblem = $refspecProblem
+        $remoteProblem = if ($refspecProblem) { $refspecProblem } elseif ($unreadTracking.Count) { "git can't read every one of $Remote's tracking references, so what's on it can't be read: $($unreadTracking[0])" } else { '' }
 
         if (-not $remoteProblem) {
             $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments (@('fetch', '--quiet', $(if ($isListing) { '--no-prune' } else { '--prune' })) + $fetchArguments)

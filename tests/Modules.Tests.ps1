@@ -4974,6 +4974,39 @@ jobs:
         }
     }
 
+    'Remove-Leftover keeps every branch and worktree, fetching nothing, where a tracking reference can''t be read, in the listing and the removal alike' = {
+        $repository = New-LeftoverRepository -Name 'leftover-unread'
+        $clone = $repository.Clone
+        $trees = Join-Path $clone '.sandbox' 'worktrees'
+        Set-LeftoverGitAge
+
+        try {
+            $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'feature/done', 'dev'
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $trees 'done'), 'dev'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees
+        # A tracking reference that names an object the repository doesn't hold.
+        $broken = Join-Path $clone '.git' 'refs' 'remotes' 'origin' 'broken'
+        [System.IO.File]::WriteAllText($broken, "$('1' * 40)`n")
+        $kept = 'Worktree .sandbox/worktrees/done: kept', 'Branch feature/done: kept'
+
+        foreach ($run in '-WhatIf', 'The removal') {
+            $warnings = @()
+            $results = @(if ($run -ceq '-WhatIf') { Remove-Leftover -Path $clone -WhatIf -WarningVariable warnings -WarningAction SilentlyContinue } else { Remove-Leftover -Path $clone -WarningVariable warnings -WarningAction SilentlyContinue })
+            Test-LeftoverResult -Result $results -Run $run -Expected $kept
+
+            foreach ($result in @($results | Where-Object { $_.Kind -in 'Worktree', 'Branch' -and $_.Name -in '.sandbox/worktrees/done', 'feature/done' })) {
+                if ($result.Reason -notlike "git can't read every one of origin's tracking references, so what's on it can't be read: *refs/remotes/origin/broken*") { "$run kept $($result.Name) for: $($result.Reason)" }
+            }
+            if (-not @($warnings | Where-Object { "$_" -like 'Every branch and worktree stays: *refs/remotes/origin/broken*' })) { "$run warned: $($warnings -join '; ')" }
+            if (-not [System.IO.File]::Exists($broken)) { "$run removed the tracking reference it couldn't read" }
+        }
+    }
+
     'Remove-Leftover reads git whatever the console''s code page and the session''s output encoding' = {
         $repository = New-LeftoverRepository -Name 'leftover-encoding'
         $clone = $repository.Clone
