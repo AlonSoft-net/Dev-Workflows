@@ -800,12 +800,13 @@ function Remove-Leftover {
 
     It needs git 2.41 or later, and refuses an older one before it reads or changes anything.
 
-    It fetches the remote once, and reads the open pull requests in one call where a remote branch could be a
-    leftover. It fetches by the configured refspecs that fetch into the remote's tracking references from anything but
-    its tags, with the negative ones, or by the standard one for its branches where none does, and never a submodule.
-    So a prune removes a tracking reference alone, and no tag, whatever the configuration says. A tracking reference
-    is a remote branch only where every refspec that fetches into it names a branch. With -WhatIf, the fetch prunes
-    nothing, and the same fetch, run dry, names the tracking references the removal would prune.
+    It reads the remote once, in one fetch, and with -WhatIf once more, in that fetch's dry run. It reads the open pull
+    requests in one call where a remote branch could be a leftover. It fetches by the configured refspecs that fetch
+    into the remote's tracking references from anything but its tags, with the negative ones, or by the standard one for
+    its branches where none does, and never a submodule. So a prune removes a tracking reference alone, and no tag,
+    whatever the configuration says. A tracking reference is a remote branch only where every refspec that fetches into
+    it names a branch. With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names the tracking
+    references the removal would prune.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1143,12 +1144,12 @@ function Remove-Leftover {
 
         $toolingResults
 
-        # The remote is fetched once. Where the fetch fails, every branch and worktree stays, since what's on the remote
-        # can't be read. With -WhatIf the fetch prunes nothing, whatever the configuration says. It fetches by the
-        # configured refspecs that fetch into the remote's tracking references from anything but its tags, with the
-        # negative ones, or by the standard one for its branches where none does. Tags and tag pruning take no part, so a
-        # prune removes a tracking reference alone. It never fetches a submodule, whose own fetch would prune by the
-        # submodule's refspecs.
+        # The remote is fetched once, and with -WhatIf read once more in the dry run below. Where the fetch fails, every
+        # branch and worktree stays, since what's on the remote can't be read. With -WhatIf the fetch prunes nothing,
+        # whatever the configuration says. It fetches by the configured refspecs that fetch into the remote's tracking
+        # references from anything but its tags, with the negative ones, or by the standard one for its branches where
+        # none does. Tags and tag pruning take no part, so a prune removes a tracking reference alone. It never fetches
+        # a submodule, whose own fetch would prune by the submodule's refspecs.
         $trackingPrefix = "refs/remotes/$Remote/"
         $configuredFetch = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--get-all', "remote.$Remote.fetch"
         $refspecProblem = if ($configuredFetch.Code -notin 0, 1) { "git couldn't read $Remote's refspecs, so what's on it can't be read: $($configuredFetch.Text)" } else { '' }
