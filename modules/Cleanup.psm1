@@ -775,7 +775,7 @@ function Remove-Leftover {
       as an equivalent patch, and it hasn't moved within the window. It's removed only at the commit it was judged at,
       with its configuration.
     - A remote branch is a leftover by the same rule, where no open pull request has it as its head or its base. The
-      remote-tracking references to branches the remote no longer has are pruned.
+      remote-tracking references to what the remote no longer has are pruned.
     - A linked worktree is a leftover where it isn't locked, holds no change and no file git doesn't ignore, every
       commit its HEAD reaches is on the remote, nothing was committed, checked out, staged or written in it within the
       window, its .sandbox's tooling folders included, no repository nested in it, in those tooling folders too, holds
@@ -1238,7 +1238,7 @@ function Remove-Leftover {
         }
 
         foreach ($reference in $stale) {
-            New-LeftoverResult -Kind 'TrackingReference' -Name $reference.Substring('refs/remotes/'.Length) -Leftover $true -Removed (-not $isListing) -Reason "$Remote no longer has the branch"
+            New-LeftoverResult -Kind 'TrackingReference' -Name $reference.Substring('refs/remotes/'.Length) -Leftover $true -Removed (-not $isListing) -Reason "$Remote no longer has what it tracks"
         }
 
         $devReference = "${trackingPrefix}dev"

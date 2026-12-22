@@ -4928,6 +4928,8 @@ jobs:
             $shown = $configured.Reference.Substring('refs/remotes/'.Length)
             $listedStale = @($listed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { $_.Name })
             if (($listedStale -join ', ') -cne 'origin/gone') { "-WhatIf with $($configured.Shown) named as stale: $($listedStale -join ', ')" }
+            $staleReasons = @($listed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { $_.Reason })
+            if (($staleReasons -join ', ') -cne 'origin no longer has what it tracks') { "-WhatIf with $($configured.Shown) gave the stale reference the reason: $($staleReasons -join ', ')" }
             $removedStale = @($removed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { "$($_.Name): $(if ($_.Removed) { 'removed' } else { 'kept' })" })
             if (($removedStale -join ', ') -cne 'origin/gone: removed') { "the removal with $($configured.Shown) pruned: $($removedStale -join ', ')" }
             $asBranch = @(@($listed) + @($removed) | Where-Object { $_.Kind -ceq 'RemoteBranch' -and $_.Name -ceq $shown } | ForEach-Object { "$($_.Leftover)" })
