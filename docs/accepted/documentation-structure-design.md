@@ -6,7 +6,7 @@ the maintainer, who approves it, and for each repository's sessions, which follo
 with [the documentation standards](documentation-standards-design.md) and aligned with them, as
 [the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. Nothing in it is built before it's approved.
-Its [implementation plan](documentation-structure-implementation-plan.md) carries it out.
+Its [implementation plan](../proposals/documentation-structure-implementation-plan.md) carries it out.
 
 ## The directories
 
@@ -93,7 +93,7 @@ links, and never reads a directory as approval.
 - **A template shows a type's structure,** the information it requires and the writing conventions. An example shows a
   finished document of that type, with realistic content.
 
-The templates and examples of [the standards for documentation](../accepted/documentation-and-agent-work-proposal.md) become these,
+The templates and examples of [the standards for documentation](documentation-and-agent-work-proposal.md) become these,
 as [the standards design](documentation-standards-design.md#the-templates-and-the-examples) sets out.
 
 ## Adoption and migration

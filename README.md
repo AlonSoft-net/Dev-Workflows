@@ -447,7 +447,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 
 A project's `.github/workflows/release.yml` is the release workflow template of the Dev-Workflows release it
 follows, rendered from the values its `dev-workflows.json` gives in `release`. It checks a release tag, and publishes
-its packages to every destination the [publishing configuration](docs/publishing-design.md#the-configuration) lists.
+its packages to every destination the [publishing configuration](docs/accepted/publishing-design.md#the-configuration) lists.
 
 ```json
 {
@@ -503,7 +503,7 @@ its packages to every destination the [publishing configuration](docs/publishing
   environment too.
 - **The fill puts a released version's packages at a destination a later configuration adds,** run from the default
   branch with a candidate commit whose `dev-workflows.json` gives `publishing`, as
-  [Filling a destination](docs/publishing-design.md#filling-a-destination) sets out:
+  [Filling a destination](docs/accepted/publishing-design.md#filling-a-destination) sets out:
 
   ```shell
   gh workflow run release.yml -f version=1.2.0 -f configuration-commit=<candidate commit> -f destination=https://npm.example.org/
@@ -516,7 +516,7 @@ A project whose packages change at different paces sets `"packageVersioning": "i
 before it, those that pin a package it publishes exactly under a pre-release, and those of a stage it leaves. It
 carries every other package forward at the version of the release that last published it. Its release manifest,
 `release-manifest.json` on each GitHub release, lists every package's version in that release.
-[Package versions](docs/package-versions-design.md) sets the model out.
+[Package versions](docs/accepted/package-versions-design.md) sets the model out.
 
 - **Each job that packs the release's packages** runs `actions/comparison-pass`, then packs them for the release
   through the module the action gives as its `module` output:
@@ -720,7 +720,7 @@ record of the instructions the [install command](#installing-them) wrote.
   [Individual package versions](#individual-package-versions) sets out: `single`, the default, or `individual`. The
   tooling reads it from the commit it checks, rather than from `dev`.
 - **`publishing` lists where the project's packages are published,** as
-  [Publishing](docs/publishing-design.md#the-configuration) sets out, and **`release` gives the values its
+  [Publishing](docs/accepted/publishing-design.md#the-configuration) sets out, and **`release` gives the values its
   [release workflow](#the-release-workflow) is rendered with.** The release tooling reads both from the commit it
   checks.
 
@@ -945,6 +945,9 @@ The taker's log masks every repository's name before it prints anything, and pri
 read or write, a commit GitHub didn't sign, and a branch the full workflow never ran on each fail its owner's job.
 
 ## Dev-Workflows' releases
+
+[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) ·
+[Decisions](DECISIONS.md) · [Requests](REQUESTS.md)
 
 Dev-Workflows follows its own rules, and states here what they leave to a project:
 

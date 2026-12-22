@@ -33,10 +33,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 22, 2026, by the maintainer*
 
-- **Decided:** [the development cycle design](docs/development-cycle-design.md) and
-  [the package versions design](docs/package-versions-design.md) are accepted. Each goes to `docs/accepted/` with the
+- **Decided:** [the development cycle design](docs/accepted/development-cycle-design.md) and
+  [the package versions design](docs/accepted/package-versions-design.md) are accepted. Each goes to `docs/accepted/` with the
   other accepted designs once Dev-Workflows moves its documents to
-  [the documentation structure](docs/proposals/documentation-structure-design.md).
+  [the documentation structure](docs/accepted/documentation-structure-design.md).
 - **Why:** the structure's migration places a design by its recorded approval, and no decision recorded either's,
   while both describe behavior that's built, released and in use.
 - **Turned down:** leaving them at the root of `docs/` until later.
@@ -46,9 +46,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 22, 2026, by the maintainer*
 
 - **Decided:** the four designs `1.0.0-rc.4` builds are approved:
-  [the documentation structure](docs/proposals/documentation-structure-design.md),
-  [the documentation standards](docs/proposals/documentation-standards-design.md),
-  [agent work](docs/proposals/agent-work-design.md) and [cleanup](docs/proposals/cleanup-design.md). With them come
+  [the documentation structure](docs/accepted/documentation-structure-design.md),
+  [the documentation standards](docs/accepted/documentation-standards-design.md),
+  [agent work](docs/accepted/agent-work-design.md) and [cleanup](docs/accepted/cleanup-design.md). With them come
   the session's recommendations on their open points:
   - the record keeps the name features status;
   - the independent reviewer has a shell, which the rules hold to reading, checks and probes;
@@ -75,7 +75,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 22, 2026, by the maintainer, on the agent work design*
 
-- **Decided:** in [the agent work design](docs/proposals/agent-work-design.md), the independent reviewer runs on
+- **Decided:** in [the agent work design](docs/accepted/agent-work-design.md), the independent reviewer runs on
   Opus, at high effort, or extra high where the review's risk calls for it. Fable is used only in the reviewer's
   cases:
   - the reviews the review policy requires, and security and architecture reviews;
@@ -102,7 +102,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   [its extension to branches and worktrees](#110s-cleanup-takes-branches-and-worktrees-and-no-worktree-holds-the-main-checkouts-branch).
   What each decided otherwise stands.
 - **Decided:** `1.0.0-rc.4` is the next release, and its theme is three pieces of work:
-  - the documentation structure, from [its design](docs/proposals/documentation-structure-design.md);
+  - the documentation structure, from [its design](docs/accepted/documentation-structure-design.md);
   - both parts of
     [the standards for documentation and agent work](docs/accepted/documentation-and-agent-work-proposal.md): the
     records every repository keeps, and which model does each job, with the context, reviews and capacity that go
@@ -174,7 +174,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 - **Decided:** `actions/release-check` and `actions/fill-check` read the release environment and its deployment
   rules, and refuse, naming the rules to set, unless the environment has deployment rules and each admits the
-  default branch or the release tags, `v*`, as [Filling a destination](docs/publishing-design.md#filling-a-destination)
+  default branch or the release tags, `v*`, as [Filling a destination](docs/accepted/publishing-design.md#filling-a-destination)
   sets out.
 - **Why:** GitHub creates a missing environment with no rules on the first run that names it, and a rule that admits
   another branch hands that branch the environment's credentials. Reading the rules takes no permission beyond what
@@ -249,7 +249,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 - **Decided:** the release workflow template renders the fill job's `id-token: write`, `packages: write` and
   `registry-credentials` wherever it renders the fill, as
-  [What the configuration switches](docs/publishing-design.md#what-the-configuration-switches) sets out. The
+  [What the configuration switches](docs/accepted/publishing-design.md#what-the-configuration-switches) sets out. The
   publishing job keeps only the parts its destinations need.
 - **Why:** the fill runs from the default branch's workflow, rendered from the default branch's configuration, while
   its destination comes from the candidate's. A release that adds the first destination of a kind, such as a NuGet
@@ -269,7 +269,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   saves their storage to `registry-storage` after each scenario, whatever its jobs' outcome, and stops them when the
   series ends. Each series' credentials are the `publish` environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`
   while it runs, and the runners start trusting the trial's authority through `SSL_CERT_FILE` and
-  `NODE_EXTRA_CA_CERTS`, as [The hosted registries](docs/trial-repository-design.md#the-hosted-registries) sets out.
+  `NODE_EXTRA_CA_CERTS`, as [The hosted registries](docs/accepted/trial-repository-design.md#the-hosted-registries) sets out.
   The session creates the trial repository's $0 budgets for Actions and Packages.
 - **Why:** the release workflow is exactly the template, which holds no step of the trial's own and passes a registry's
   credential only from the environment's secret. Registries that outlive the jobs are saved whatever a job's outcome,
@@ -282,7 +282,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 19, 2026, by the session*
 
 - **Decided:** the fill refuses a configuration commit whose `dev-workflows.json` is missing or gives no `publishing`,
-  as [Failing closed](docs/publishing-design.md#failing-closed) sets out. A release on the public defaults publishes
+  as [Failing closed](docs/accepted/publishing-design.md#failing-closed) sets out. A release on the public defaults publishes
   as before.
 - **Why:** a release's destinations are rendered into its workflow, so a lost `publishing` doesn't match them and is
   refused. The fill's destination is an input with nothing rendered behind it, so a commit that reads as the defaults
@@ -300,14 +300,14 @@ the symbols rule by the session*
 - **Decided:**
   - `publish-packages` publishes to every destination the configuration lists, in one step. It refuses before the
     first publication whatever it can check then, and checks the whole release at each destination afterwards, as
-    [One step publishes and checks](docs/publishing-design.md#one-step-publishes-and-checks) sets out. The separate
+    [One step publishes and checks](docs/accepted/publishing-design.md#one-step-publishes-and-checks) sets out. The separate
     publication check is removed, the fill runs the same step with its one destination, and separate functions of the
     module do each part.
   - Each project keeps its own `release.yml`, rendered from Dev-Workflows' template of the release it follows. A small
     set of values from `dev-workflows.json`'s `release`, each validated by its format, fills it, and four parts are
     switched on only where the project's destinations need them. The install command writes it, and the release
     command, the release check and the fill compare it with the template through one function, as
-    [The release workflow is Dev-Workflows' template](docs/publishing-design.md#the-release-workflow-is-dev-workflows-template)
+    [The release workflow is Dev-Workflows' template](docs/accepted/publishing-design.md#the-release-workflow-is-dev-workflows-template)
     sets out.
   - The workflow names its destinations in `publish-packages`' `destinations` input, rendered from the configuration,
     and a run refuses unless the configuration lists exactly those. A lost configuration therefore can't send the
@@ -329,7 +329,7 @@ the symbols rule by the session*
 - **Decided:** where the stage's tag names a newer version, the version is published under
   `dev-workflows-publish-<version>`. Each run removes every such tag that names its own version, of each npm package of
   the release, whether or not it published the package, and verifies none is left, as
-  [npm's dist-tags](docs/publishing-design.md#npms-dist-tags) sets out. The release and the fill share one
+  [npm's dist-tags](docs/accepted/publishing-design.md#npms-dist-tags) sets out. The release and the fill share one
   serialization group. The run-attempt tracking and its reads of GitHub's API are removed.
 - **Why:** such a tag exists only once its version is published, so removing it changes nothing another publication
   relies on, in this project or elsewhere, while a concurrency group serializes only one repository's jobs. A
@@ -346,9 +346,9 @@ the symbols rule by the session*
     The repository's $0 budget stays, with usage stopped at the limit, where GitHub supports it. Each series reports
     the storage its packages and artifacts take. Disposable artifacts expire after a day and are removed at the
     series' end, and the gate records and packages a later release or fill reads are kept, as
-    [Spending](docs/trial-repository-design.md#spending) sets out. The organization's spending policy stays as it is.
+    [Spending](docs/accepted/trial-repository-design.md#spending) sets out. The organization's spending policy stays as it is.
   - Module tests establish what holds without real infrastructure. The trial keeps one scenario for each thing only
-    GitHub and real registries show, as [Scenarios](docs/trial-repository-design.md#scenarios) sets out, and runs the
+    GitHub and real registries show, as [Scenarios](docs/accepted/trial-repository-design.md#scenarios) sets out, and runs the
     same template and `publish-packages` as every project.
 - **Why:** private packages and artifacts still take the organization's shared storage, while self-hosted runners take
   no hosted minutes. A scenario a module test establishes repeats work and proves nothing new.
@@ -413,7 +413,7 @@ the symbols rule by the session*
 
 - **Decided:**
   - The trial's jobs run on two self-hosted runners in a WSL distribution of their own, isolated from the machine, as
-    [Where its jobs run](docs/trial-repository-design.md#where-its-jobs-run) sets out.
+    [Where its jobs run](docs/accepted/trial-repository-design.md#where-its-jobs-run) sets out.
   - The $0 budget scoped to the trial repository alone is approved, and the session sets it before the trial's first
     run.
   - The concurrency scenarios prove that the workflow's concurrency group serializes the publications, whatever
@@ -472,7 +472,7 @@ the symbols rule by the session*
 *December 19, 2026, by the session*
 
 - **Decided:** `actions/release-check` reads each destination a carried-forward package is compared at as
-  [the publishing design](docs/publishing-design.md#credentials-stay-with-their-destination) sends credentials:
+  [the publishing design](docs/accepted/publishing-design.md#credentials-stay-with-their-destination) sends credentials:
   GitHub Packages with its existing `token` input, and a private npm registry with a new `registry-credentials`
   input, one line to a destination, as `publish-packages` takes it. nuget.org, the npm registry and any other NuGet
   server are read anonymously. Its step reads the credentials and removes them from the
@@ -505,7 +505,7 @@ the symbols rule by the session*
 *December 19, 2026, by the session*
 
 - **Decided:** `publish-packages` compares each NuGet package and npm package at its destination by its content, as
-  [Every package at every destination](docs/publishing-design.md#every-package-at-every-destination) sets out, and
+  [Every package at every destination](docs/accepted/publishing-design.md#every-package-at-every-destination) sets out, and
   leaves symbols packages out. It reports a symbols push the destination answers as a duplicate as that answer, never
   as a symbols package the destination holds.
 - **Why:** a NuGet server has no standard way to read a symbols package back, so there's no copy to compare.
@@ -523,7 +523,7 @@ the symbols rule by the session*
   `docs/templates/` and `docs/examples/` for the shared templates and examples, and filenames that name a document's
   type and subject. It's built in `1.1.0`, as part of
   [the standards for documentation](#the-standards-for-documentation-and-agent-work-are-proposed-for-110) and aligned
-  with them, and `1.0.0-rc.3` stays frozen. [Its design](docs/proposals/documentation-structure-design.md) is proposed
+  with them, and `1.0.0-rc.3` stays frozen. [Its design](docs/accepted/documentation-structure-design.md) is proposed
   now, an exception to that decision's timing for the proposal alone. Building it waits for `1.1.0` and the design's
   approval. The design:
   - leaves out implementation records, and keeps a plan's retention: a plan retires once its last step lands;
@@ -546,7 +546,7 @@ the symbols rule by the session*
 *Its point on the step that saves the storage superseded on December 19, 2026, by [The trial's registries run for a
 series, beside its runners](#the-trials-registries-run-for-a-series-beside-its-runners).*
 
-- **Decided:** as [the trial repository design](docs/trial-repository-design.md) sets out:
+- **Decided:** as [the trial repository design](docs/accepted/trial-repository-design.md) sets out:
   - the interrupted fill's scenario stops the fill by BaGetter refusing its second package, set up for that run alone,
     rather than by cancelling the run;
   - the hosted registries answer at `https://localhost:<port>`, on a runner and on the machine, rather than at a name
@@ -573,7 +573,7 @@ real infrastructure shows](#the-trials-spending-is-held-by-its-0-budget-and-its-
 - **Decided:** the trial has no paid usage. A $0 budget scoped to the trial repository holds it where GitHub supports
   one, and the organization's spending policy stays as it is. The remaining shared allowance is verified before the
   trial runs, each series' compute and storage is reported, and the trial's disposable artifacts are kept a short
-  time, as [Spending](docs/trial-repository-design.md#spending) sets out.
+  time, as [Spending](docs/accepted/trial-repository-design.md#spending) sets out.
 - **Why:** an organization-wide hard limit could interrupt unrelated projects once the shared allowance runs out.
 - **Turned down:** a $0 budget for the whole organization, which the session proposed.
 
@@ -585,8 +585,8 @@ real infrastructure shows](#the-trials-spending-is-held-by-its-0-budget-and-its-
 publishes under its own temporary tag, and a run removes every tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-every-tag-the-mechanism-owns).*
 
 - **Decided:** [the third revision](#the-publishing-designs-third-revision-answers-five-corrections-before-anything-outside-is-created)
-  is approved, as the [publishing design](docs/publishing-design.md) and the
-  [trial repository design](docs/trial-repository-design.md) state it, with BaGetter and Verdaccio hosted in the
+  is approved, as the [publishing design](docs/accepted/publishing-design.md) and the
+  [trial repository design](docs/accepted/trial-repository-design.md) state it, with BaGetter and Verdaccio hosted in the
   trial's runs as its second destination. No further revision of the whole design is needed. Its implementation and
   acceptance tests take five corrections:
   - **a publication that stops partway keeps what it published:** the interrupted fill's scenario checks that the
@@ -670,7 +670,7 @@ tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-
 
 - **Decided:** [a registry lookup's one deadline](#a-registry-lookup-ends-by-one-deadline) stops the whole of a try
   still running when it comes, however its answer is arriving, as
-  [Publication](docs/package-versions-design.md#publication) sets out, and a regression test covers an answer that
+  [Publication](docs/accepted/package-versions-design.md#publication) sets out, and a regression test covers an answer that
   keeps arriving. The lookup has no further timeout to configure.
 - **Why:** PowerShell's `-OperationTimeoutSeconds` bounds each pause while an answer arrives, so an answer that kept
   arriving went on past the deadline.
@@ -947,7 +947,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 - **Decided:** `Test-PackageResolution`, and `Update-ProductRelease` after it installs, need an npm lock file to record
   each of the product's packages a `package.json` names in `dependencies`, `devDependencies` or
   `optionalDependencies`, and no peer dependency. A peer the lock file records is checked at its version as any other
-  package, as [the package versions design](docs/package-versions-design.md#consumers) states.
+  package, as [the package versions design](docs/accepted/package-versions-design.md#consumers) states.
 - **Why:** npm installs a peer only as its configuration asks. It leaves out a peer marked optional, and every peer
   where `legacy-peer-deps` is set, so a check that needed a record of each peer failed a consumer that installed as
   configured.
@@ -962,7 +962,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 - **Decided:** `Test-PackageResolution` fails each project whose last restore logged an error, naming each error's
   code and package, whether or not the package is one of the product's, as
-  [the package versions design](docs/package-versions-design.md#consumers) states.
+  [the package versions design](docs/accepted/package-versions-design.md#consumers) states.
 - **Why:** a restore that failed resolved part of the project's graph at most. The product's packages the project
   would reach through the package that failed go unrecorded, so the check can't tell which they are.
 - **Turned down:** failing only an error that names one of the product's packages, which passes a project that
@@ -1064,7 +1064,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
   A check restores into a cache of its own, and holds the versions resolved to the release manifest through one
   shared command, `Test-PackageResolution`, which `Update-ProductRelease` uses too. A rebuild of a carried-forward
   package never stands in for the package published. The
-  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#building-with-individual-versions) sets this out.
 - **Why:** nuget.org repository-signs each package it accepts, which changes its bytes, so the artifact digest stays
   tied to the GitHub release.
 - **Turned down:** the GitHub release as the only source to install from; each project checking what its restore
@@ -1075,7 +1075,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 *December 18, 2026, by the maintainer*
 
 - **Decided:** the candidate's full gate holds the release to every check of
-  [Verification](docs/package-versions-design.md#verification) but the registry's, and the release check holds it to
+  [Verification](docs/accepted/package-versions-design.md#verification) but the registry's, and the release check holds it to
   the checks of what's released: each package at the release manifest's version, the release manifest and every
   carried-forward package by their digests, the dependencies through the verified files, the registry, and the
   baseline. The release manifest records the baseline it was decided against, its version and its release manifest's
@@ -1098,7 +1098,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
   changed since, still checks that every package builds reproducibly, and decides nothing. Where the version is an
   alpha, it does the same against the alpha's baseline. It writes no decisions and no versions file, and reads no
   earlier pack job's decisions. The next candidate, of a product version not yet released, decides what's published.
-  The [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+  The [package versions design](docs/accepted/package-versions-design.md#building-with-individual-versions) sets this out.
 - **Why:** no release can take a released version again, and an alpha publishes no package, so decisions for either
   would serve no release. The packages that changed since are what the next release publishes.
 - **Turned down:** comparing against the release below the declared version, and failing the pass.
@@ -1109,7 +1109,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 - **Decided:** a release compares against the highest release below its product version, by Semantic Versioning's
   precedence, that isn't an alpha. Where `release/1.2` releases `1.2.1` before `main` releases `1.3.0`, `1.3.0`'s
-  baseline is `1.2.1`. The [package versions design](docs/package-versions-design.md#terms) states it.
+  baseline is `1.2.1`. The [package versions design](docs/accepted/package-versions-design.md#terms) states it.
 - **Why:** a consumer upgrading from the baseline then never receives an older version of a package that didn't
   change. An alpha publishes no package, so it holds no release manifest to compare against.
 - **Turned down:** the release before it on its own line, which the design named.
@@ -1119,7 +1119,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 *December 18, 2026, by Dev-Workflows' session*
 
 - **Decided:** the rules, the README and the actions' help call a release's version the product version, as the
-  [package versions design](docs/package-versions-design.md) does. A package version is the version a package
+  [package versions design](docs/accepted/package-versions-design.md) does. A package version is the version a package
   carries, which under individual package versioning is the product version of the release that last published it.
   [What carries a version](docs/versions.md#what-carries-a-version) states it.
 - **Why:** a concept keeps one name, and under individual package versioning the two are different versions.
@@ -1175,7 +1175,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
   The file sets each project's `Version` and `PackageVersion` by its package id: its `PackageId`, else its assembly's
   name, else its project's name. Under a pre-release, it pins each project reference exactly where the project hasn't.
   A packable project's pack fails where the file gives it no version, or where its id or version is set again after
-  the file. The [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this
+  the file. The [package versions design](docs/accepted/package-versions-design.md#building-with-individual-versions) sets this
   out.
 - **Why:** no project adds an import, and the file comes after `Directory.Build.targets`, where the asking project sets
   its packages' ids. A project that sets either property itself gives it up to the release pass's pack.
@@ -1195,7 +1195,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
   holds the packages to them. Where no pack job kept decisions, as under shared versions, for a released version or for
   an alpha, it writes nothing and says so. A pack job's own script runs the release pass's other commands through the
   module the comparison pass names. The
-  [package versions design](docs/package-versions-design.md#more-than-one-pack-job) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#more-than-one-pack-job) sets this out.
 - **Why:** the gathering job runs no comparison pass, so it has no module to import the commands from.
 - **Turned down:**
   - a checkout of Dev-Workflows in the gathering job to import its module, a step each project would write;
@@ -1220,7 +1220,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 - **Decided:** the upgrade command refuses, naming the file, a package the release lists that the consumer takes as an
   MSBuild SDK: in `global.json`'s `msbuild-sdks`, or in an MSBuild file through a `Project`'s `Sdk`, alone or with its
   version, an `Sdk` element or an `Import`'s `Sdk`, in either quote. The
-  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** an SDK takes the version `global.json` or the file naming it gives, which no package reference sets. The
   command reported the upgrade done while the consumer still built with the earlier SDK.
 - **Turned down:**
@@ -1241,7 +1241,7 @@ orchestrating session, on a third and a fourth*
   feed, a project in such a restore graph that resolves one of the product's packages, as its references, its lock file
   or its assets file show, fails the command before it sets a version where no restore of the pre-test writes its assets
   file, naming it. The command then reads whether the graph resolves one of the product's packages, as for any other
-  project outside the solution. The [package versions design](docs/package-versions-design.md#consumers) sets this out.
+  project outside the solution. The [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** such a project can reach one of the product's packages only through another package, which no file shows
   until it's restored. Left out, it kept the earlier version after the upgrade. A pre-test restores a project outside
   the solution alone, so a project it references that was never restored, such as a library beside the consumer that the
@@ -1270,7 +1270,7 @@ orchestrating session, on a third and a fourth*
   project's text, its lock file and its last restore's assets file beside it. Where one of them names one of the
   product's packages, MSBuild's error fails the command, and so does a lock file or an assets file that can't be read,
   naming it. Otherwise the command leaves the project as it is and returns it as not read, naming it. The
-  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** a consumer can hold a project MSBuild can't read on the machine, such as a test's fixture or a sample for a
   workload the machine lacks, which has nothing to do with the product. Reading C#, F# and VB projects alone missed a
   `.proj` that references the product.
@@ -1292,7 +1292,7 @@ release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
   the version is an alpha, it does the same against the alpha's baseline. It writes no decisions and no versions
   file, and reads no earlier pack job's decisions. Which release the gate on `dev` compares against while the
   declared version is released is open for the maintainer. The
-  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#building-with-individual-versions) sets this out.
 - **Why:** no release can take a released version again, and
   [an alpha publishes no package](docs/versions.md#stages), so decisions for either would serve no release. The
   packages that changed since the release compared against are what the next release will publish, so the pass shows
@@ -1308,7 +1308,7 @@ release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
 *December 17, 2026, by Dev-Workflows' session, on an independent review's finding*
 
 - **Decided:** the comparison pass refuses a commit whose tree holds a `.gitmodules`, naming it. The
-  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#building-with-individual-versions) sets this out.
 - **Why:** the pass builds in fresh checkouts of the commit, which hold no submodule's files. A package built from a
   submodule's files would be fingerprinted without them, so a change to the submodule would never publish it. The
   asking project holds none.
@@ -1324,7 +1324,7 @@ release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
   packages into the folder `PACKAGES_DIRECTORY` names with the MSBuild arguments `PACKAGE_PROPERTIES` holds, and the
   folder of the earlier jobs' decisions. Each job decides its own packages. The action outputs the path of the module
   it ran with, so a job's own script can run the release pass's commands. The
-  [package versions design](docs/package-versions-design.md#building-with-individual-versions) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#building-with-individual-versions) sets this out.
 - **Why:** the asking project packs in two jobs, one of them on Windows alone, and packs its packages and builds its
   examples from them in one script. A step runs the pass once in each job, and the module lets the script run the
   release pass between its pack and its examples. The asking project confirmed that the interface fits its jobs.
@@ -1339,7 +1339,7 @@ release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
   digests, and npm installs from copies of the feed's files in a folder named the same way. The command checks the
   feed against its release manifest, removes each of the feed's exact ids from any other source's mapping, and fails
   where a package of the feed that a project resolves isn't the feed's file. The
-  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** a candidate cut again under the same version kept the earlier cut's packages: NuGet reuses a package it
   extracted, and npm keeps what it installed from a path while the path stays the same. A consumer's own mapping of
   an exact id to another source makes that source eligible for the package too, and a fallback folder serves a
@@ -1368,7 +1368,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
   the line disabling it included. It stays in the consumer's `.sandbox`, created its owner's alone, replacing any file
   at its path. On Windows, its access list holds the current user alone, with full control and no entry inherited from
   its folder, as the maintainer decided. Elsewhere, its mode lets its owner alone read and write it. The
-  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** a restore given one configuration file reads that file alone, so a private source needs its credentials
   there. The consumer's fast gate restores the candidate after the command, as
   [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out, and this file gives it
@@ -1400,7 +1400,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 - **Decided:** the upgrade command learns what it restores from the restore graph NuGet builds, as MSBuild evaluates
   it: the projects a solution or a project reaches, where each writes its assets file, the configuration files and
   sources each reads, and the packages each references in any of its frameworks. A project with no assets file where
-  its graph names one fails the command. The [package versions design](docs/package-versions-design.md#consumers)
+  its graph names one fails the command. The [package versions design](docs/accepted/package-versions-design.md#consumers)
   sets this out.
 - **Why:** MSBuild decides each of these: a solution lists projects of any kind, an output path can read `SolutionDir`
   or `ArtifactsPath`, an imported file or a framework's condition can add a reference, and MSBuild can add a source.
@@ -1415,7 +1415,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 - **Decided:** against a candidate's feed, the upgrade command refuses a solution whose projects read different NuGet
   configuration files, as their restore graph names them. Each other project it restores restores alone, without the
   projects it references, with a configuration merged from the files its own restore graph names for it. The
-  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** a solution restore reads each project's own folder's configuration, and a restore given one configuration
   file reads that file alone, so a project's own sources would drop out of the pre-test. A project's own restore reads
   its configuration for it and each project it references reads its own, so a sample that reads a configuration of its
@@ -1436,7 +1436,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
   depends on an earlier version than the feed holds, as it pins one that resolves to another version. It knows such a
   package by NuGet's warning, or, for a project that keeps a lock file, by a version above the highest that any
   package of the same target asks for at least. It then restores again with the consumer's own warning settings. The
-  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** the feed holds only the release's version of each of the candidate's packages. A carried-forward package
   that depends on an earlier version of a moved one resolves the release's version by an approximate match. For a
   project that keeps no lock file NuGet warns, NU1603, so a consumer that takes warnings as errors failed its pre-test
@@ -1460,7 +1460,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
   file: the nearest lock file at or above it within the consumer, its own or its workspace's, where that isn't npm's.
   It refuses as well any such lock file under the consumer's folder that names one of the product's packages, where a
   name within a scope is never the unscoped one it ends in. The
-  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** yarn, pnpm and bun keep their own pins, such as `resolutions` and `pnpm.overrides`, and their own lock
   files, which an npm install neither reads nor rewrites. Editing such a folder's `package.json` and leaving its lock
   file alone would leave the consumer's install at the old versions while the command reported the upgrade done. A
@@ -1475,7 +1475,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 - **Decided:** the upgrade command also takes the product's packages and their versions from a file that lists them
   as a release manifest does, beside a GitHub release's release manifest and a candidate feed's. It holds the file to
   listing at least one package and to giving each version as text. The
-  [package versions design](docs/package-versions-design.md#consumers) sets this out.
+  [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** the asking project's own examples build against the packages their build packed, at the versions its pack
   jobs decided. No release holds those packages yet, so neither a GitHub release nor a candidate's feed can give their
   versions.
@@ -1510,7 +1510,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
   there in turn, each time in a fresh checkout, the second time as another commit of the same tree on a branch of its
   own. A NuGet comparison build also sets `RepositoryCommit` and `RepositoryBranch` to `fingerprint`. The fingerprint
   reads a static web assets manifest without its assets' `LastWriteTime` and its endpoints' `Last-Modified` headers.
-  The [package versions design](docs/package-versions-design.md#fingerprints) sets this out.
+  The [package versions design](docs/accepted/package-versions-design.md#fingerprints) sets this out.
 - **Why:**
   - Two checkouts of one commit, packed in two folders with the design's properties, differed in 15 of the asking
     project's 63 packages. Its static web assets manifests recorded the build folder and each file's modification
@@ -1534,7 +1534,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 *December 17, 2026, by the maintainer*
 
 - **Decided:** a project chooses how its packages are versioned through `packageVersioning` in its own
-  `dev-workflows.json`, as the [package versions design](docs/package-versions-design.md#choosing-the-versioning-model)
+  `dev-workflows.json`, as the [package versions design](docs/accepted/package-versions-design.md#choosing-the-versioning-model)
   sets out.
   - `single`, the default where the setting is absent, publishes every package at the product version at every
     release, as before. `individual` gives each package the product version of the most recent release that changed
@@ -1557,7 +1557,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 *December 17, 2026, by the maintainer*
 
-- **Decided:** the [affected set's design](docs/affected-set-design.md), which answers
+- **Decided:** the [affected set's design](docs/accepted/affected-set-design.md), which answers
   [request 14](REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
   [request 15](REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged),
   is approved for `1.1.0`, as both projects that asked confirmed it.
@@ -1660,7 +1660,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 *December 16, 2026, by the maintainer*
 
-- **Decided:** a run of the [SDK taker](docs/development-cycle-design.md#the-sdk-taker) started without an owner, as
+- **Decided:** a run of the [SDK taker](docs/accepted/development-cycle-design.md#the-sdk-taker) started without an owner, as
   its schedule starts one, reads the App's owners and dispatches the workflow once for each. Its one job that
   dispatches holds the automation repository's token with `actions: write`, used only to dispatch. An owner's
   run reads, restores and takes for that owner alone. An owner's next run waits for the one in progress, and owners'
@@ -1703,7 +1703,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 *December 16, 2026, by the maintainer*
 
-- **Decided:** the [SDK taker](docs/development-cycle-design.md#the-sdk-taker) restores every take of one owner in
+- **Decided:** the [SDK taker](docs/accepted/development-cycle-design.md#the-sdk-taker) restores every take of one owner in
   one job, which holds no token. A project's code that runs there runs beside the sources of the owner's other
   projects that take a patch in the same run.
 - **Why:** a lock file that job writes reaches `dev` only through checks the job can't reach. The taker fails a take
@@ -2359,7 +2359,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 - **Decided:** a change to Dev-Workflows serves every project alike, and a need one project shows is met for every
   project or not at all. A project whose own rule departs from Dev-Workflows aligns, as
-  [The rules a change keeps](docs/development-cycle-design.md#the-rules-a-change-keeps) sets out.
+  [The rules a change keeps](docs/accepted/development-cycle-design.md#the-rules-a-change-keeps) sets out.
 - **Why:** Dev-Workflows exists so that every project follows the same path: the same guidelines, the same patterns
   and the same cycle.
 - **Turned down:** an option on the candidate command for one project's commit scope. That project aligned its commit
@@ -2384,7 +2384,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 *December 10, 2026, by the maintainer*
 
 - **Decided:** the release command releases the commit the consumers tested, held to five checks, while `dev` goes on
-  taking changes, as [Releases](docs/development-cycle-design.md#releases) sets out.
+  taking changes, as [Releases](docs/accepted/development-cycle-design.md#releases) sets out.
 - **Why:** most candidates pass on their first cut, so a pause would hold `dev` for nothing, and the release command
   releases nothing the consumers didn't test.
 - **Turned down:** pausing `dev` while a candidate is tested; and a promotion pull request into `main`.
@@ -2394,7 +2394,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 *December 10, 2026, by the maintainer*
 
 - **Decided:** the machine rules stay at the user level, and each project's rules and skills are installed in the
-  project from the release it pins, as [The instructions](docs/development-cycle-design.md#the-instructions) sets out.
+  project from the release it pins, as [The instructions](docs/accepted/development-cycle-design.md#the-instructions) sets out.
 - **Why:** every project followed the newest release at once, so each release moved every project.
 - **Turned down:** the skills at the user level, since a user-level copy hides the project's pinned one.
 
@@ -2470,7 +2470,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 - **Decided:** a private automation repository runs the CI watcher's and the SDK taker's schedules, from the scripts
   of a Dev-Workflows commit it pins. Each release moves the pin to itself, and a fix goes live early by moving the pin
-  to it, as [Where it runs](docs/development-cycle-design.md#where-it-runs) sets out.
+  to it, as [Where it runs](docs/accepted/development-cycle-design.md#where-it-runs) sets out.
 - **Why:** a fix to the automation reaches every project without a release and without a change in any project, a
   private repository keeps its schedules running however long it goes without a commit, and the scripts stay where
   Dev-Workflows' gate tests them.
@@ -2483,7 +2483,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 - **Decided:** the taker restores with the new SDK in a job that holds no token and no secret. The job that holds the
   write token commits the pins and the moved lock files in one commit, and runs none of the project's code, as
-  [The SDK taker](docs/development-cycle-design.md#the-sdk-taker) sets out.
+  [The SDK taker](docs/accepted/development-cycle-design.md#the-sdk-taker) sets out.
 - **Why:** a restore runs the project's own code, so it never runs beside a token that writes to the repositories the
   App reaches.
 - **Turned down:** a restore beside the write token; and a second commit carrying the lock files the project's own CI
@@ -2495,7 +2495,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 - **Decided:** the release command runs from a released Dev-Workflows checkout, outside the project's clone, and reads
   the commit and the gate's record as data, as
-  [The rules a change keeps](docs/development-cycle-design.md#the-rules-a-change-keeps) and
+  [The rules a change keeps](docs/accepted/development-cycle-design.md#the-rules-a-change-keeps) and
   [The release command](README.md#the-release-command) set out.
 - **Why:** what's being released can't change what signs it.
 - **Turned down:** nothing else is recorded.

@@ -1,14 +1,14 @@
 # Documentation standards design
 
 How Dev-Workflows builds the records half of
-[the standards for documentation and agent work](../accepted/documentation-and-agent-work-proposal.md#part-i-documentation-standards):
+[the standards for documentation and agent work](documentation-and-agent-work-proposal.md#part-i-documentation-standards):
 the records every repository keeps, the sections each holds, and how they change together. It's written for the
 maintainer, who approves it, and for the sessions that build it in `1.0.0-rc.4`, as
 [the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. [The documentation structure](documentation-structure-design.md) places each document, and this design sets
 what the records hold. [The agent work design](agent-work-design.md) builds the proposal's other half. Nothing in it is
 built before it's approved.
-Its [implementation plan](documentation-standards-implementation-plan.md) carries it out.
+Its [implementation plan](../proposals/documentation-standards-implementation-plan.md) carries it out.
 
 ## The standard
 

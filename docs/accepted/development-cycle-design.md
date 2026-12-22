@@ -15,7 +15,7 @@ It's written for whoever changes Dev-Workflows' instructions, tooling, automatio
   project's own rules add only what's particular to it.
 - **A project changes only when it takes a release.** A Dev-Workflows release asks nothing of a project that doesn't
   take it. A project takes a release when it needs something in it. It takes the release whole, in a commit of its
-  own, as [Requests](requests.md#taking-a-release) sets out.
+  own, as [Requests](../requests.md#taking-a-release) sets out.
 - **A fix to the automation reaches every project without a release,** and without a change in any project.
 - **What every project on a machine shares stays compatible across releases:** the machine rules, the run slots, and
   what the automation asks of a project.
@@ -71,7 +71,7 @@ machine pins. A folder that pins no release reads the machine rules alone.
 - **No Dev-Workflows skill is installed at the user level.** Claude Code runs a personal skill over a project skill of
   the same name, so a user-level copy would hide the project's pinned one.
 - **A project's sessions import the tooling from its pinned release's checkout,** in the machine's
-  [Dev-Workflows home](../README.md#the-dev-workflows-home).
+  [Dev-Workflows home](../../README.md#the-dev-workflows-home).
 
 ### Dev-Workflows itself
 
@@ -81,8 +81,8 @@ commands run from a released checkout, so what's being changed can't change what
 
 ## The automation
 
-Two scheduled jobs keep projects current and watched: the [SDK taker](../README.md#the-sdk-taker) and the
-[CI watcher](../README.md#the-ci-watcher).
+Two scheduled jobs keep projects current and watched: the [SDK taker](../../README.md#the-sdk-taker) and the
+[CI watcher](../../README.md#the-ci-watcher).
 
 ### Where it runs
 
@@ -131,7 +131,7 @@ its work needs:
   SDK runs in a job of its own. Its lock files pass as an artifact to the job that holds the token.
 - **Each owner's take runs in a workflow run of its own.** A run started without an owner reads the App's owners and
   dispatches one run for each. A run's artifacts belong to that run, so an owner's run holds no other owner's sources.
-- **A project provides, once, what [The SDK taker](../README.md#the-sdk-taker) lists.**
+- **A project provides, once, what [The SDK taker](../../README.md#the-sdk-taker) lists.**
 
 ### The CI watcher
 
@@ -155,7 +155,7 @@ through the runs, issues and comments it reads.
 
 ## Releases
 
-`dev`, `candidate` and `main` keep the roles [Branches](branches.md) gives them. The candidate command moves
+`dev`, `candidate` and `main` keep the roles [Branches](../branches.md) gives them. The candidate command moves
 `candidate` once. The full gate on the candidate records, beside the packages it keeps:
 
 - the commit it checked;
@@ -176,7 +176,7 @@ A candidate that needs a fix is replaced:
 
 The release command takes the version and the commit the known consumers tested. It reads everything it checks as
 data, running none of the candidate's code, and holds the release to the five checks
-[Releasing a candidate](releases.md#releasing-a-candidate) sets out.
+[Releasing a candidate](../releases.md#releasing-a-candidate) sets out.
 
 It then signs the tag, verifies its signature, and pushes `main` and the tag in one atomic push. A release that
 stopped partway resumes from where it stopped.
@@ -184,9 +184,9 @@ stopped partway resumes from where it stopped.
 - **`main` moves only through the release command, at the maintainer's word,** run by the maintainer or by a session
   carrying a release they started. The ruleset kept under the name Promotion lets only bypass actors update `main`,
   and Branch history keeps it signed and linear. Keeping the name lets the
-  [rulesets command](../README.md#the-rulesets-command) change each repository's copy in place.
-- **The release check holds the tag** to the checks [The release check](releases.md#the-release-check) sets out,
+  [rulesets command](../../README.md#the-rulesets-command) change each repository's copy in place.
+- **The release check holds the tag** to the checks [The release check](../releases.md#the-release-check) sets out,
   before anything is published.
 - **Publication stays in the project's release workflow,** through trusted publishing, as
-  [Releases](releases.md#publication) sets out. A rerun for the same tag publishes what each feed lacks.
+  [Releases](../releases.md#publication) sets out. A rerun for the same tag publishes what each feed lacks.
 - **A project runs the release commands of the release it pins.**

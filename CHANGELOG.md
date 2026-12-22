@@ -7,6 +7,66 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+This release adds the documentation standard, the roles and the capacity agents work under, and the cleanup of what
+sessions leave behind. A release candidate now takes compatible additions. Answers request 22.
+
+### Added
+
+- **The documentation standard,** as [The documentation standard](docs/records.md#the-documentation-standard) sets
+  out: where each document lives by its recorded approval, the README's five links, the features status's and the
+  roadmap's sections, the changelog's categories, how the records change together, and each document's reading order.
+  [The shared templates and examples](docs/templates/README.md) show each record. A project adopts it in one change,
+  when it chooses, and moves its documents this way:
+  1. List the documents under `docs/`, each with its type.
+  2. Classify each by the decision that accepted, rejected or deferred it. A document's filename, age, place or
+     whether it's built is never evidence.
+  3. Take each document whose approval no decision records to the maintainer. The move waits for the decision.
+  4. Move each document with `git mv`, keeping its name and its contents.
+  5. Update every reference to a moved document: in documents, instructions, skills, scripts, workflows and checks.
+  6. Turn on the documents action's `standard` input, and fix what it names until it passes, in the same change.
+
+  A link into the repository at a release tag keeps working. A link to a branch from outside the repository can break.
+- **`actions/documents`' `standard` input,** off by default, holds a repository's documents to the standard through
+  the module's `Test-DocumentStandard`. A document in `docs/accepted/` or `docs/rejected/` that no decision links fails
+  apart, as unrecorded.
+- **Three roles,** the primary session, a delegated agent and the independent reviewer, each with its model and
+  effort, as [The roles](docs/agents.md#the-roles) sets out. Fable runs only on the maintainer's word.
+- **The independent reviewer's restrictions, the context each role receives, and the review loop,** as
+  [The independent reviewer](docs/agents.md#the-independent-reviewer) and
+  [The review loop](docs/verification.md#the-review-loop) set out.
+- **Capacity:** a third agent where its benefit justifies it, and more agents or run slots on the maintainer's word,
+  as [Capacity](docs/agents.md#capacity) sets out.
+- **Two agent definitions,** `dev-workflows-delegated-agent` and `dev-workflows-independent-reviewer`, which the
+  install command installs into a project's `.claude/agents/` with its skills.
+- **A fourth run slot,** which a run on the default count takes once the three are held, it has waited 60 seconds and
+  the machine has room, as [The fourth run slot](docs/agents.md#the-fourth-run-slot) sets out. `Get-RunSlot` lists it.
+- **`Remove-Leftover`,** which finds what a project's sessions left behind and no longer need, in `.sandbox`, among the
+  local and remote branches and among the worktrees, and removes it under the guards
+  [Leftovers](docs/agents.md#leftovers) sets out. Sensitive leftovers go first and are named. `-WhatIf` lists each
+  thing with its reason and removes nothing.
+- **The cleanup rules:**
+  - the machine rules' standing permission to remove what `Remove-Leftover` finds, once the maintainer has approved a
+    project's first run, listed with `-WhatIf`;
+  - the machine rule that a session removes a secret it writes to disk once the step that needs it ends;
+  - the project rules that a session runs `Remove-Leftover` as it starts, that a linked worktree never checks out a
+    permanent branch, and that a long-lived worktree slot is locked.
+
+### Changed
+
+- **A release candidate takes compatible additions** as well as compatible fixes, as
+  [Stages](docs/versions.md#stages) sets out: a new component, a new compatible API or a new optional parameter, each
+  held to the same promise from the release candidate that adds it. Nothing breaks the contract before the next major
+  version, and the stable release adds nothing beyond its release candidates. Dev-Workflows' own releases follow the
+  same stages. Answers request 22.
+- **The project rules name roles** in place of matching effort to a task.
+- **`-Count` on `Invoke-HeavyRun` and `Enter-RunSlot` is an approved total,** under which a run takes no automatic
+  fourth slot.
+- **The machine rules allow a third agent and a fourth run slot.** A session on an earlier release keeps its lower
+  limits.
+- **Taking this release:** a project marks the `.sandbox` items it keeps with a `.keep` file whose first line says
+  what needs the item, locks its worktree slots with `git worktree lock --reason`, and moves any slot off a permanent
+  branch. It runs `Remove-Leftover -WhatIf` and takes the list to the maintainer before the first removal.
+
 ## `1.0.0-rc.3`
 
 *December 20, 2026*
@@ -38,7 +98,7 @@ is cut, and reads *Unreleased* until then.
     one already in brackets, since the release pass's target can run first in a multi-targeted project's outer build.
   - A project that leaves the setting out, or sets it to `single`, releases as before.
 - A project publishes its packages to the destinations its `dev-workflows.json` lists in `publishing`, as
-  [Publishing](docs/publishing-design.md) sets out: NuGet servers, GitHub Packages and npm registries of its own, or
+  [Publishing](docs/accepted/publishing-design.md) sets out: NuGet servers, GitHub Packages and npm registries of its own, or
   nuget.org and the npm registry where it lists none, as before.
   - The project's `.github/workflows/release.yml` is Dev-Workflows' release workflow template, rendered from the values
     `dev-workflows.json` gives in `release`, as [The release workflow](README.md#the-release-workflow) sets out. The

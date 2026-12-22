@@ -333,7 +333,11 @@ try {
 
         $diagramCheck = Test-DocumentDiagram -Root $root
 
-        foreach ($problem in @($documentCheck.Problems) + @($diagramCheck.Problems)) {
+        # Dev-Workflows' own documents follow the documentation standard, and a decided document no decision links
+        # fails the check as a problem does.
+        $standardCheck = Test-DocumentStandard -Root $root -Exclude '.git', '.sandbox', 'node_modules', 'templates'
+
+        foreach ($problem in @($documentCheck.Problems) + @($diagramCheck.Problems) + @($standardCheck.Problems) + @($standardCheck.Unrecorded | ForEach-Object { "Unrecorded: $_" })) {
             $problems.Add($problem)
         }
 

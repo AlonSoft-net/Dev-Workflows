@@ -85,7 +85,7 @@ own push to `dev` started none.
 - **Each release is real,** with its signed tag and its GitHub release. The history of every series stays.
 - **A scenario that needs a particular state starts a series of its own,** rather than undoing another series.
 - **A long-term line is a series' stable release named long-term,** with its branch `release/N.Y`, as
-  [Branches](branches.md) sets out for long-term lines. It's kept for the scenarios that publish two lines.
+  [Branches](../branches.md) sets out for long-term lines. It's kept for the scenarios that publish two lines.
 - **Routine testing needs no right to delete packages.** The workflows use `GITHUB_TOKEN` and the hosted registries'
   tokens, made in each run. The local scripts use a token with `read:packages` and `write:packages`.
 

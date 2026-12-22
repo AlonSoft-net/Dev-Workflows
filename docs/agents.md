@@ -345,7 +345,7 @@ A failure in the integration run goes back to the agent whose change it reaches,
 A leftover is something a project's sessions made that no work needs any longer and that holds nothing unsaved. The
 [tooling's](../README.md#the-tooling) `Remove-Leftover` finds a project's leftovers and removes them: the items in
 each working tree's `.sandbox`, the local and remote branches, and the worktrees.
-[The cleanup design](proposals/cleanup-design.md) gives the reason for each rule.
+[The cleanup design](accepted/cleanup-design.md) gives the reason for each rule.
 
 ### When it runs
 

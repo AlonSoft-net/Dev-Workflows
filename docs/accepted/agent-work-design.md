@@ -1,14 +1,14 @@
 # Agent work design
 
 How Dev-Workflows builds the agent-work half of
-[the standards for documentation and agent work](../accepted/documentation-and-agent-work-proposal.md#part-ii-model-selection-context-and-resource-management):
+[the standards for documentation and agent work](documentation-and-agent-work-proposal.md#part-ii-model-selection-context-and-resource-management):
 which model does each job, the context each receives, how an independent review runs, and the capacity a session may
 take beyond the default limits. It's written for the maintainer, who approves it, and for the sessions that build it
 in `1.0.0-rc.4`, as
 [the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. [The documentation standards design](documentation-standards-design.md) builds the proposal's other half.
 Nothing in this design is built before it's approved.
-Its [implementation plan](agent-work-implementation-plan.md) carries it out.
+Its [implementation plan](../proposals/agent-work-implementation-plan.md) carries it out.
 
 The design is Part II of the proposal, as the maintainer wrote it, apart from the departures
 [listed below](#departures-from-the-proposal).
@@ -271,7 +271,7 @@ Each rule is stated in full once, and every other place states it in a sentence 
 - [Permissions](../permissions.md): capacity beyond the exceptions waits for the maintainer's word, and more capacity
   grants no permission.
 - [Reporting](../reporting.md): Asking names the request for capacity.
-- [The development cycle](../development-cycle.md) and [its design](../development-cycle-design.md): the machine
+- [The development cycle](../development-cycle.md) and [its design](development-cycle-design.md): the machine
   rules' limits read as above.
 - `.claude/skills/dev-workflows-orchestrating/SKILL.md`: starting each role through its definition, the limits, the
   approved count, and where an approval is kept.

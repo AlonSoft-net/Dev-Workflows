@@ -1,6 +1,6 @@
 # Agent work implementation plan
 
-The steps that carry out [the agent work design](agent-work-design.md), approved as
+The steps that carry out [the agent work design](../accepted/agent-work-design.md), approved as
 [the decision](../../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out, in
 `1.0.0-rc.4`. Each step lands with its checks, and is marked here as it lands. The plan retires once its last
 step has landed.

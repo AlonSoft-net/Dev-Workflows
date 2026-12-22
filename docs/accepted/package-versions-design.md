@@ -2,10 +2,10 @@
 
 How a project that publishes several packages releases only the packages that changed, while its maintainer still
 manages one product version. It answers
-[request 16](../REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed).
+[request 16](../../REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed).
 
 It's written for whoever builds or changes the release tooling, for a project turning it on, and for a project that
-takes another's packages. [The features status](features-status.md) says where building it stands.
+takes another's packages. [The features status](../features-status.md) says where building it stands.
 
 ## The principle
 
@@ -29,7 +29,7 @@ the assemblies' versions alone.
 | Setting | Behavior |
 | --- | --- |
 | Absent | `single` |
-| `"single"` | Every package carries the product version and is published at every release, as [Packages](packages.md#identity) sets out |
+| `"single"` | Every package carries the product version and is published at every release, as [Packages](../packages.md#identity) sets out |
 | `"individual"` | Each package carries the product version of the most recent release that changed it, as this design sets out |
 | Any other value | Refused |
 
@@ -79,7 +79,7 @@ A package's version names the release that published it, so its tag, its GitHub 
 release recorded are found from the version alone. Everything that has to trust a carried-forward package uses that.
 
 The product version keeps its one declaration, in the project's sources, as
-[Versions](versions.md#what-carries-a-version) sets out. Package versions have no declaration: they're derived each
+[Versions](../versions.md#what-carries-a-version) sets out. Package versions have no declaration: they're derived each
 time a candidate is built.
 
 ## What a release publishes
@@ -169,7 +169,7 @@ Content comparison and propagation are separate steps. The first finds the packa
 second walks the dependency graph from them, in dependency order, to find what else must be published.
 
 - **While the release is a pre-release,** a package depends on the same project's packages at their exact versions,
-  as [Packages](packages.md#dependencies) sets out. A package whose exact pin names a package being published is
+  as [Packages](../packages.md#dependencies) sets out. A package whose exact pin names a package being published is
   published too, transitively, or NuGet would reject the set: `Maps 33` pinning `[Localization 33]` beside `Core 32`
   pinning `[Localization 32]` doesn't resolve. A change low in the graph therefore publishes everything above it.
   That's accepted: during the previews it costs publications, and never correctness.
@@ -408,7 +408,7 @@ holds the version.
 | A project's first release | Has no baseline, so every package is published |
 | The first release under this design | Publishes every package once, establishing the first release manifest and its fingerprints |
 | A new package | Isn't in the baseline, so it's published at the product version |
-| A removed package | Is missing from the release manifest, and the release notes name it. Its deprecation stays the maintainer's step, as [Packages](packages.md#identity) sets out |
+| A removed package | Is missing from the release manifest, and the release notes name it. Its deprecation stays the maintainer's step, as [Packages](../packages.md#identity) sets out |
 | A long-term patch | Compares against its line's previous release, and publishes what changed at the patch's version |
 | A release after a long-term patch | Compares against the patch where it's the highest release below, as `1.3.0` on `main` against `1.2.1` on `release/1.2`, so a package unchanged since the patch keeps the patch's version |
 | A tip build | Publishes every package at the tip version, since a tip build promises nothing and the next replaces it. It serves development and early integration, and never stands in for a candidate's final pre-test, since a set of one version can pass where the candidate's mixed versions fail |
@@ -513,7 +513,7 @@ package the release manifest lists is resolved by no project or folder it checks
 
 **Pre-testing a candidate uses the same command against the candidate's actual release manifest and packages,** in the
 consumer's snapshot worktree, committing nothing, as
-[How a consumer tests a candidate](requests.md#how-a-consumer-tests-a-candidate) sets out. The candidate's feed holds
+[How a consumer tests a candidate](../requests.md#how-a-consumer-tests-a-candidate) sets out. The candidate's feed holds
 the complete set: the packages the gate built, and every carried-forward package taken from the GitHub release its
 version names and checked by its artifact digest. The command checks the feed against its release manifest: each
 package the manifest lists, at its version, in one file, and no other package.

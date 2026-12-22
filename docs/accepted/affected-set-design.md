@@ -2,11 +2,11 @@
 
 How a project names its checks and what reaches each, how the tooling works out and runs the checks a change reaches,
 and how a change too wide for one machine lands. It answers
-[request 14](../REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
-[request 15](../REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged).
+[request 14](../../REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
+[request 15](../../REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged).
 
 It's written for whoever builds or changes the affected set's tooling, and for a project taking it up.
-[The features status](features-status.md) says where building it stands.
+[The features status](../features-status.md) says where building it stands.
 
 ## The check map
 
@@ -232,8 +232,8 @@ Each check that passes is recorded against a hash of what it reads. A later run 
 ### The affected set is the check map's
 
 A project with a check map computes its affected set with `Get-AffectedSet`, and runs it with `Invoke-AffectedSet`. A
-project without one computes it its own way, and states how, as [The affected set](verification.md#the-affected-set)
-asks. [Verification](verification.md#the-tiers) and [Agents](agents.md#landing-several-agents-work) state the tiers and
+project without one computes it its own way, and states how, as [The affected set](../verification.md#the-affected-set)
+asks. [Verification](../verification.md#the-tiers) and [Agents](../agents.md#landing-several-agents-work) state the tiers and
 how several agents' work lands.
 
 ## Taking it up

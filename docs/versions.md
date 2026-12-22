@@ -40,7 +40,7 @@ default, `single`, gives every package the product version.
   attached to the release's GitHub release as `release-manifest.json`, and a consumer takes the release's whole set
   through it.
 
-The [package versions design](package-versions-design.md) sets out the fingerprint, the baseline and the build.
+The [package versions design](accepted/package-versions-design.md) sets out the fingerprint, the baseline and the build.
 
 ## Stages
 
