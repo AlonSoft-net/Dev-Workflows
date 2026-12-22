@@ -814,12 +814,11 @@ function Test-Machine {
         else {
             $watch = [System.Diagnostics.Stopwatch]::StartNew()
             $before = [DateTimeOffset]::UtcNow
-            $output = & docker info --format '{{.SystemTime}}' 2>&1
-            $code = $LASTEXITCODE
+            $answered = Invoke-NativeCommand -Command docker -Arguments 'info', '--format', '{{.SystemTime}}'
             $half = $watch.Elapsed.TotalSeconds / 2
-            $text = (($output | ForEach-Object { "$_" }) -join "`n").Trim()
+            $text = $answered.Text
             $time = [DateTimeOffset]::MinValue
-            $isTime = $code -eq 0 -and [DateTimeOffset]::TryParse($text, [cultureinfo]::InvariantCulture,
+            $isTime = $answered.Code -eq 0 -and [DateTimeOffset]::TryParse($text, [cultureinfo]::InvariantCulture,
                 [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref] $time)
 
             if (-not $isTime) {
@@ -861,13 +860,13 @@ function Test-Machine {
     }
 
     if ($Container -and $dockerAnswers) {
-        $output = & docker ps --all --format '{{.Names}}' 2>&1
-        $names = @($output | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+        $listed = Invoke-NativeCommand -Command docker -Arguments 'ps', '--all', '--format', '{{.Names}}'
 
-        if ($LASTEXITCODE -ne 0) {
-            New-CheckResult -Check 'Containers' -Holds $false -Detail "Docker's containers couldn't be listed: $($names -join ' ')"
+        if ($listed.Code -ne 0) {
+            New-CheckResult -Check 'Containers' -Holds $false -Detail "Docker's containers couldn't be listed: $($listed.Text)"
         }
         else {
+            $names = @($listed.Output | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             $left = @($names | Where-Object { $name = $_; @($Container | Where-Object { $name -like $_ }).Count -gt 0 } | Sort-Object)
             $detail = if ($left) { "Left: $($left -join ', ')" } else { "None of $($Container -join ', ') exists" }
             New-CheckResult -Check 'Containers' -Holds ($left.Count -eq 0) -Detail $detail

@@ -111,13 +111,13 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **The documents' link check reads a link whose label wraps across lines, and a reference link,** as
   [`Test-DocumentLink`](modules/Documents.psm1) sets out, so a broken one of either fails the check. A link in a code
   span of several backticks is text, as in a span of one.
-- **The tooling's native commands read alike whatever the caller's settings.** Its git, gh, node, npm and dotnet calls,
-  in the modules, the commands, the gate, the watcher, the actions and the SDK taker, read the command's exit code
-  whatever the session's `$ErrorActionPreference` and `$PSNativeCommandUseErrorActionPreference`. They write their
-  input and read their output as UTF-8 whatever the console's code page and the session's output encoding, and
-  restore both afterwards. A failure's message keeps the command's own words and gives its exit code, and a command
-  that isn't installed fails, naming it. Git names a path outside ASCII as it is, so repositories, worktrees, branches
-  and files named in Spanish or Hebrew read correctly.
+- **The tooling's native commands read alike whatever the caller's settings.** Its git, gh, node, npm, dotnet and docker
+  calls, in the modules, the commands, the gate, the watcher, the actions and the SDK taker, read the command's exit
+  code whatever the session's `$ErrorActionPreference` and `$PSNativeCommandUseErrorActionPreference`. They write their
+  input and read their output as UTF-8 whatever the console's code page and the session's output encoding, and restore
+  both afterwards. A failure's message keeps the command's own words and gives its exit code, and a command that isn't
+  installed fails, naming it. Git names a path outside ASCII as it is, so repositories, worktrees, branches and files
+  named in Spanish or Hebrew read correctly.
 - **`Update-ProductRelease` restores a pre-test into the `.sandbox/packages` of the consumer's main working tree,** in
   a folder for each consumer and build of the candidate, where it restored into the consumer's own
   `.sandbox/packages/<version>`. A snapshot worktree's restore stays within Windows' path limit, and on Windows a

@@ -3879,7 +3879,7 @@ jobs:
         }
     }
 
-    'git and gh run through the shared runner read alike whatever the caller''s preferences, the console''s code page and the session''s output encoding' = {
+    'git, gh and docker run through the shared runner read alike whatever the caller''s preferences, the console''s code page and the session''s output encoding' = {
         # Spanish and Hebrew text, written by code point so the file stays ASCII.
         $hebrew = { param([int[]] $Points) -join [char[]] $Points }
         $shalom = & $hebrew 0x05E9, 0x05DC, 0x05D5, 0x05DD
@@ -3922,6 +3922,26 @@ jobs:
             [System.IO.File]::SetUnixFileMode((Join-Path $standIns 'gh'), [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
         }
 
+        # A docker that answers its engine's time and refuses to list the containers where DEV_WORKFLOWS_DOCKER is up,
+        # and otherwise refuses both, each refusal in UTF-8 bytes.
+        $dockerStandIn = Join-Path $standIns 'docker-stand-in.ps1'
+        $dockerRefusal = "Cannot connect to the Docker daemon at $shalom"
+        [System.IO.File]::WriteAllText($dockerStandIn, (@(
+                    '$utf8 = [System.Text.UTF8Encoding]::new($false)'
+                    '$write = { param($Stream, [string] $Text) $bytes = $utf8.GetBytes("$Text`n"); $Stream.Write($bytes, 0, $bytes.Length); $Stream.Flush() }'
+                    "if (`$args[0] -ceq 'info' -and `$env:DEV_WORKFLOWS_DOCKER -ceq 'up') { & `$write ([Console]::OpenStandardOutput()) ([DateTimeOffset]::UtcNow.ToString('o', [cultureinfo]::InvariantCulture)); exit 0 }"
+                    "& `$write ([Console]::OpenStandardError()) $(& $quoted $dockerRefusal)"
+                    'exit 1'
+                ) -join "`n"))
+
+        if ($IsWindows) {
+            [System.IO.File]::WriteAllText((Join-Path $standIns 'docker.cmd'), "@`"$pwsh`" -NoProfile -NonInteractive -File `"$dockerStandIn`" %*`r`n")
+        }
+        else {
+            [System.IO.File]::WriteAllText((Join-Path $standIns 'docker'), "#!/bin/sh`nexec '$pwsh' -NoProfile -NonInteractive -File '$dockerStandIn' `"`$@`"`n")
+            [System.IO.File]::SetUnixFileMode((Join-Path $standIns 'docker'), [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+        }
+
         # A Latin-1 console reads git's and gh's UTF-8 wrongly, and an output encoding that writes a byte order mark first
         # marks their input.
         $environments = [ordered]@{
@@ -3935,6 +3955,7 @@ jobs:
             ErrorAction = $global:ErrorActionPreference
             Native      = $global:PSNativeCommandUseErrorActionPreference
             Path        = $env:PATH
+            Docker      = $env:DEV_WORKFLOWS_DOCKER
         }
         $number = 0
 
@@ -4016,6 +4037,15 @@ jobs:
                 $bytes = [System.IO.File]::ReadAllBytes($written)
                 if (($bytes.Count -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) -or [System.Text.Encoding]::UTF8.GetString($bytes).Trim() -cne ('{"mensaje":"' + "$ene $message" + '"}')) { "under $name, gh was given $([System.BitConverter]::ToString($bytes))" }
                 & $unchanged 'a gh call that passed'
+
+                # Docker's engine that doesn't answer, and containers it can't list, in Docker's own words.
+                $env:DEV_WORKFLOWS_DOCKER = 'down'
+                $down = @(Test-Machine -Docker -ClockReference '' -MinimumFreeSpace 1 -Path $directory | Where-Object Check -ceq 'Docker')
+                if ($down.Count -ne 1 -or $down[0].Holds -or $down[0].Detail -cne "Docker's engine doesn't answer: $dockerRefusal") { "under $name, Docker's engine not answering read as: $($down.Detail)" }
+                $env:DEV_WORKFLOWS_DOCKER = 'up'
+                $up = @(Test-Machine -Container 'app-*' -ClockReference '' -MinimumFreeSpace 1 -Path $directory | Where-Object Check -cne 'Disk')
+                if (((@($up | ForEach-Object { "$($_.Check):$($_.Holds):$($_.Detail)" })) -join ' | ') -cnotlike "Docker:True:* | Containers:False:Docker's containers couldn't be listed: $dockerRefusal") { "under $name, Docker's containers not listed read as: $(($up | ForEach-Object Detail) -join ' | ')" }
+                & $unchanged 'a docker call that failed'
             }
             catch {
                 "under $name, a call threw: $($_.Exception.Message)"
@@ -4026,6 +4056,7 @@ jobs:
                 [Console]::OutputEncoding = $saved.Console
                 $global:OutputEncoding = $saved.Output
                 $env:PATH = $saved.Path
+                $env:DEV_WORKFLOWS_DOCKER = $saved.Docker
             }
         }
     }
