@@ -182,7 +182,8 @@ shares it. A run on the tooling's default count takes it only when all three hol
 
 The machine has room when, over the run's last 60 seconds of waiting, its processors were under three-quarters busy on
 average, and at least a quarter of its physical memory is available. The tooling reads both on Windows and Linux.
-On any other system, or where a reading fails, the machine has no room, and the run waits for a regular slot.
+On any other system, or where a reading fails, the machine has no room, and the run waits for a regular slot,
+reading the machine no more while that wait lasts.
 
 - **Each run that would take the fourth slot reads the machine first,** so the slot's availability is reassessed each
   time it's freed.
