@@ -6,6 +6,38 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The cleanup's independent review settles three choices and keeps three points
+
+*December 22, 2026, by Dev-Workflows' session, on the independent review of `1.0.0-rc.4`'s fixes and its
+verification*
+
+- **Decided:**
+  - Three choices in the fixes:
+    - `Remove-Leftover` refuses a git older than 2.41, whose `fetch --porcelain` names what a prune would remove
+      without removing it;
+    - it fetches by every configured refspec that fetches into the remote's tracking references, so it prunes what the
+      project's own fetch would prune, and nothing else;
+    - a run's start is the earlier of its own clock and the time the file system gives its lock, less a minute.
+  - Three points stay as the cleanup has them:
+    - a branch can be checked out between the removal's last read of the working trees and the removal itself, the
+      gap `git branch -D` has too;
+    - the one-run lock holds between Windows and WSL on a Windows drive;
+    - the walk that reads an item's times lists a folder as it goes, since a throw inside it releases the folder.
+  - A tooling folder replaced under its own name between a worktree's verdict and its move is left to the work
+    registry's design, as [the features status](docs/features-status.md#outstanding-work) records.
+- **Why:**
+  - An older git has no way to list a prune without making it, and a second way to read the stale set would be a
+    second implementation to keep in step.
+  - The configured refspecs are the project's own view of its remote. The standard one alone pruned the tracking
+    references of a pull request and of a tag, which the project's own fetch keeps.
+  - WSL's clock steps back by about a second, and a probe showed a file time on the Windows drive trailing the
+    process's clock.
+  - Probes showed the lock refusing a second run in every direction across the two systems, and a throw in the walk
+    leaving no handle open.
+  - The same-name replacement needs an identity for each entry, which the registry designs.
+- **Turned down:** reading the stale set through `ls-remote` for an older git; the standard branch refspec alone; and
+  a fixed minute before the process's own start, which a skew between clocks larger than the minute defeats.
+
 ## The changelog's categories name what each holds
 
 *December 22, 2026, by the maintainer*
