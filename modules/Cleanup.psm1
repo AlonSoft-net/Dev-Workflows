@@ -534,8 +534,8 @@ function Remove-Leftover {
       worktree rule, and another repository's is kept.
     - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, every commit on
       it is on the remote's dev, as an ancestor or as an equivalent patch, and it hasn't moved within the window.
-    - A remote branch is a leftover by the same rule, where no open pull request has it as its head. The remote-tracking
-      references to branches the remote no longer has are pruned.
+    - A remote branch is a leftover by the same rule, where no open pull request has it as its head or its base. The
+      remote-tracking references to branches the remote no longer has are pruned.
     - A linked worktree is a leftover where it isn't locked, holds no change and no file git doesn't ignore, every
       commit its HEAD reaches is on the remote, nothing was committed, checked out, staged or written in it within the
       window, no repository nested in it holds unsaved work, and its .sandbox holds nothing kept. Its content is read
@@ -1067,21 +1067,24 @@ function Remove-Leftover {
         else { $pullProblem = "$Remote's address, $url, isn't a GitHub repository's, so its open pull requests can't be read" }
     }
 
-    $openHeads = @()
+    # An open pull request protects its base, and its head where the head is in the base's repository, which the
+    # repository's id says however it was renamed.
+    $openHeads = [System.Collections.Generic.List[string]]::new()
+    $openBases = [System.Collections.Generic.List[string]]::new()
 
     if (-not $pullProblem) {
         try {
-            $openHeads = @(for ($page = 1; ; $page++) {
-                    $pulls = @(Invoke-GitHubApi -Path "repos/$Repository/pulls?state=open&per_page=100&page=$page")
+            for ($page = 1; ; $page++) {
+                $pulls = @(Invoke-GitHubApi -Path "repos/$Repository/pulls?state=open&per_page=100&page=$page")
 
-                    foreach ($pull in $pulls) {
-                        $head = $pull.head
-                        $headRepository = if ($head.PSObject.Properties['repo'] -and $head.repo) { "$($head.repo.full_name)" } else { '' }
-                        if ([string]::Equals($headRepository, $Repository, [System.StringComparison]::OrdinalIgnoreCase)) { "$($head.ref)" }
-                    }
+                foreach ($pull in $pulls) {
+                    $openBases.Add("$($pull.base.ref)")
+                    $headRepository = if ($pull.head.PSObject.Properties['repo'] -and $pull.head.repo) { $pull.head.repo.id } else { $null }
+                    if ($null -ne $headRepository -and $headRepository -eq $pull.base.repo.id) { $openHeads.Add("$($pull.head.ref)") }
+                }
 
-                    if ($pulls.Count -lt 100) { break }
-                })
+                if ($pulls.Count -lt 100) { break }
+            }
         }
         catch {
             $pullProblem = "its open pull requests couldn't be read: $($_.Exception.Message)"
@@ -1094,7 +1097,10 @@ function Remove-Leftover {
 
     foreach ($candidate in $candidates) {
         $name = "$Remote/$($candidate.Branch)"
-        $reason = if ($pullProblem) { $pullProblem } elseif ($openHeads -ccontains $candidate.Branch) { 'an open pull request has it as its head' } else { '' }
+        $reason = if ($pullProblem) { $pullProblem }
+        elseif ($openHeads -ccontains $candidate.Branch) { 'an open pull request has it as its head' }
+        elseif ($openBases -ccontains $candidate.Branch) { 'an open pull request has it as its base' }
+        else { '' }
         $removed = $false
 
         if (-not $reason -and $PSCmdlet.ShouldProcess($name, 'Remove the leftover remote branch')) {
@@ -1103,7 +1109,7 @@ function Remove-Leftover {
         }
 
         $leftover = -not $reason
-        New-LeftoverResult -Kind 'RemoteBranch' -Name $name -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on dev, it hasn't moved within $windowText, and no open pull request has it as its head" } else { $reason })
+        New-LeftoverResult -Kind 'RemoteBranch' -Name $name -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on dev, it hasn't moved within $windowText, and no open pull request has it as its head or its base" } else { $reason })
     }
 }
 

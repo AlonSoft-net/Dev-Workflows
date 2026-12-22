@@ -378,8 +378,8 @@ it a write time in the past.
   checked out, every commit on it is on the remote's `dev`, as an ancestor or as an equivalent patch, and it hasn't
   moved within the window.
 - **A remote branch** is a leftover when it's none of the permanent branches, every commit on it is on `dev`, it
-  hasn't moved within the window, and no open pull request has it as its head. The remote-tracking references to
-  branches the remote no longer has are pruned.
+  hasn't moved within the window, and no open pull request has it as its base, or as its head from the same
+  repository. The remote-tracking references to branches the remote no longer has are pruned.
 - **A linked worktree** is a leftover when it isn't locked, it holds no change and no file git doesn't ignore, every
   commit its `HEAD` reaches is on the remote, or on its `dev` as an equivalent patch, nothing was committed, checked
   out or staged in it within the window, nothing in it was written within the window, no repository nested in it

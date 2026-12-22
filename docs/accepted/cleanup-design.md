@@ -58,9 +58,10 @@ The remote is the project's own: the one `dev` tracks. A branch on another remot
 ### Remote branches
 
 A branch on the project's remote is a leftover when it's none of the permanent branches, every commit on it is on
-`dev`, it hasn't moved within the window, and no open pull request has it as its head. A remote branch with a commit
-`dev` lacks stays, whatever its age, since that commit may exist nowhere else. Remote-tracking references to branches
-the remote no longer has are pruned. Another remote's branches are never touched.
+`dev`, it hasn't moved within the window, and no open pull request has it as its base, or as its head from the same
+repository. A remote branch with a commit `dev` lacks stays, whatever its age, since that commit may exist nowhere
+else. Remote-tracking references to branches the remote no longer has are pruned. Another remote's branches are never
+touched.
 
 ### Worktrees
 

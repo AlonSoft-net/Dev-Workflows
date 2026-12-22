@@ -274,7 +274,9 @@ function Test-LeftoverResult {
 }
 
 # Defines the gh command the cleanup's cases read open pull requests through: each branch $global:LeftoverOpenHeads
-# lists is the head of one, and $global:LeftoverPullsFail makes the read fail. $global:LeftoverPullReads counts the reads.
+# lists is the head of one in the repository, since renamed, and each branch $global:LeftoverOpenBases lists is the base
+# of one from a fork whose head is done. $global:LeftoverPullsFail makes the read fail. $global:LeftoverPullReads counts
+# the reads.
 $useLeftoverGh = {
     function global:gh {
         $global:LeftoverPullReads++
@@ -285,7 +287,11 @@ $useLeftoverGh = {
         }
 
         $global:LASTEXITCODE = 0
-        ConvertTo-Json -Compress -Depth 5 -InputObject @(@($global:LeftoverOpenHeads) | ForEach-Object { @{ head = @{ ref = $_; repo = @{ full_name = 'sample-org/sample' } } } })
+        $repository = @{ id = 1; full_name = 'sample-org/renamed' }
+        $fork = @{ id = 2; full_name = 'someone/sample' }
+        $pulls = @(@($global:LeftoverOpenHeads) | ForEach-Object { @{ head = @{ ref = $_; repo = $repository }; base = @{ ref = 'dev'; repo = $repository } } }) +
+        @(@($global:LeftoverOpenBases) | ForEach-Object { @{ head = @{ ref = 'done'; repo = $fork }; base = @{ ref = $_; repo = $repository } } })
+        ConvertTo-Json -Compress -Depth 5 -InputObject $pulls
     }
 }
 # The cases' git reads a configuration of their own, rather than the machine's, and finds no repository above the
@@ -4602,7 +4608,7 @@ jobs:
         Set-LeftoverGitAge
 
         try {
-            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:refs/heads/done', 'dev:refs/heads/open', 'dev:refs/heads/gone', 'dev:refs/heads/candidate'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:refs/heads/done', 'dev:refs/heads/open', 'dev:refs/heads/stacked', 'dev:refs/heads/gone', 'dev:refs/heads/candidate'
             $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '--detach', 'dev'
             $null = New-TestCommit -Path $clone -Name 'unmerged'
             $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'HEAD:refs/heads/unmerged'
@@ -4619,18 +4625,19 @@ jobs:
         try {
             . $useLeftoverGh
             $global:LeftoverOpenHeads = @('open')
+            $global:LeftoverOpenBases = @('stacked')
             $global:LeftoverPullsFail = $false
             $global:LeftoverPullReads = 0
             $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
-            Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected 'TrackingReference origin/gone: leftover', 'RemoteBranch origin/done: leftover', 'RemoteBranch origin/open: kept', 'RemoteBranch origin/unmerged: kept', 'RemoteBranch origin/fresh: kept', 'RemoteBranch origin/candidate: kept', 'RemoteBranch origin/dev: kept'
-            if ((& $remoteBranches) -cne 'candidate, dev, done, fresh, open, unmerged') { "-WhatIf left the remote's branches as $(& $remoteBranches)" }
+            Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected 'TrackingReference origin/gone: leftover', 'RemoteBranch origin/done: leftover', 'RemoteBranch origin/open: kept', 'RemoteBranch origin/stacked: kept', 'RemoteBranch origin/unmerged: kept', 'RemoteBranch origin/fresh: kept', 'RemoteBranch origin/candidate: kept', 'RemoteBranch origin/dev: kept'
+            if ((& $remoteBranches) -cne 'candidate, dev, done, fresh, open, stacked, unmerged') { "-WhatIf left the remote's branches as $(& $remoteBranches)" }
             if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/gone').Code -ne 0) { '-WhatIf pruned the stale tracking reference' }
 
             $global:LeftoverPullsFail = $true
             $unread = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WarningAction SilentlyContinue)
             $reason = @($unread | Where-Object { $_.Name -ceq 'origin/done' } | ForEach-Object { $_.Reason })
             if ("$reason" -notlike "its open pull requests couldn't be read*") { "a branch whose pull requests couldn't be read went, or stayed for: $reason" }
-            if ((& $remoteBranches) -cne 'candidate, dev, done, fresh, open, unmerged') { "with its pull requests unread, the remote's branches are $(& $remoteBranches)" }
+            if ((& $remoteBranches) -cne 'candidate, dev, done, fresh, open, stacked, unmerged') { "with its pull requests unread, the remote's branches are $(& $remoteBranches)" }
 
             $global:LeftoverPullsFail = $false
             $global:LeftoverPullReads = 0
@@ -4640,12 +4647,15 @@ jobs:
         finally {
             Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
             $global:LeftoverOpenHeads = @()
+            $global:LeftoverOpenBases = @()
             $global:LeftoverPullsFail = $false
         }
 
         Test-LeftoverResult -Result $unread -Run 'The run that couldn''t read the pull requests' -Expected 'TrackingReference origin/gone: leftover, removed'
-        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'RemoteBranch origin/done: leftover, removed', 'RemoteBranch origin/open: kept'
-        if ((& $remoteBranches) -cne 'candidate, dev, fresh, open, unmerged') { "the remote's branches left are $(& $remoteBranches)" }
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'RemoteBranch origin/done: leftover, removed', 'RemoteBranch origin/open: kept', 'RemoteBranch origin/stacked: kept'
+        if ((& $remoteBranches) -cne 'candidate, dev, fresh, open, stacked, unmerged') { "the remote's branches left are $(& $remoteBranches)" }
+        $stacked = @($removed | Where-Object { $_.Name -ceq 'origin/stacked' } | ForEach-Object { $_.Reason })
+        if ("$stacked" -cne 'an open pull request has it as its base') { "the base of an open pull request stayed for: $stacked" }
         if ($reads -ne 1) { "the open pull requests were read $reads times" }
     }
 
