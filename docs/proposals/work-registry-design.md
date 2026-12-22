@@ -46,7 +46,8 @@ with the same ID by its start time.
 - **A work item** is what the cleanup judges: an entry at the top of a `.sandbox`, or in one of its entry folders,
   `tmp`, `logs`, `probes`, `clones` and `worktrees`, as `probes/authorization` or `clones/aspnetcore`. A folder of
   50,000 extracted files is one item. The cleanup counts `probes` and `clones` as entry folders, beside `tmp` and
-  `logs`. A `.keep` file at the top of an entry folder keeps that folder whole, as one at an item's top does. A
+  `logs`. A `.keep` file at the top of an entry folder keeps that folder whole, as one at an item's top does, and
+  at the top of `worktrees` it keeps the folder's other entries, each worktree keeping its own rule. A
   worktree in `worktrees` is an item too, and keeps its own rules, read from git. The tooling's folders and the
   registry aren't items, and branches aren't either.
 - **A record** describes one item, in a file of its own: `.sandbox/.registry/items/<key>.json`, where the key is
@@ -60,9 +61,10 @@ with the same ID by its start time.
 - **A hold** says that someone is using an item, in a file of its own:
   `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID, and either its process's ID, start
   time and system, or the time the hold ends. Several sessions can hold one item at once, each through its own file.
-  A system is the platform with the boot it runs in: on Linux the kernel's boot ID, on macOS the boot session's ID,
-  and on Windows its boot time. A WSL distribution and its Windows host are two systems, though they share the host
-  name.
+  A system is the platform with the boot and the process table it runs in: on Linux the kernel's boot ID with the
+  PID namespace, read from `/proc/self/ns/pid`, on macOS the boot session's ID, and on Windows its boot time. A WSL
+  distribution and its Windows host are two systems, though they share the host name, and so are two distributions
+  or two containers, though they share a kernel's boot ID.
 - **A hold's end** is a file of its own, `.sandbox/.registry/ended/<key>/<hold-id>.json`, with the time the hold
   ended. Its holder writes it, or the cleanup does once the hold's process has ended, before the hold's file is
   deleted.
@@ -171,12 +173,16 @@ An item removed and made again at the same path is a new item, and never inherit
 - **On Linux and macOS, a new item can reuse a freed inode.** It can then pass the identity check, but the
   status-change time of its top is no earlier than when it was made, so the window still counts from then.
 - **An identity is compared only with one a system of the same kind read.** A `.sandbox` on a Windows drive is read
-  by Windows and by WSL, which give the same folder different identities. A run that finds a record another kind of
-  system wrote compares the time of the item's top instead: its creation time on Windows, and its status-change time
-  on Linux and macOS. An item made again at the path after its record was registered gives a later time, so it's
-  new. A change at the top after registration gives a later time too, and the item is registered again, which only
-  keeps it longer. On Windows, an archiver that restores a folder's creation time can hide an item made again from a
-  run that reads a Linux record, as it hides an item's age today.
+  by Windows and by WSL, which give the same folder different identities. Each kind of system adds its own identity
+  beside the record, once, in a file of its own: `.sandbox/.registry/items/<key>.<kind>.json`.
+  - A run that finds no identity of its kind compares the time of the item's top with the registration: its creation
+    time on Windows, and its status-change time on Linux and macOS.
+  - Where the top's time is earlier, it's the same item, and the run adds its identity.
+  - Where it's later, the run can't tell an item made again from a change at the top, so the record, its GUID and
+    its holds stay as they are. The window counts from the top's time anyway, as its latest time.
+  - A run of a kind whose identity the record holds finds an item made again by its identity.
+  - On Windows, an archiver that restores a folder's creation time can hide an item made again from a run that reads a
+    Linux record, as it hides an item's age today.
 
 ## Failure cases
 
