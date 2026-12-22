@@ -482,9 +482,9 @@ function Get-RefspecMatch {
 }
 
 # Why a repository may hold work saved nowhere else: a change, a file git doesn't ignore, a stash, or any commit any of
-# its references holds, HEAD and its own tracking references included, since the cleanup reads no remote but the
-# project's, so those tracking references can't show a commit saved. A bare repository has no changes to hold. Nothing
-# where it holds none.
+# its references or their reflogs holds, HEAD and its own tracking references included, since the cleanup reads no
+# remote but the project's, so those tracking references can't show a commit saved. A bare repository has no changes to
+# hold. Nothing where it holds none.
 function Get-UnsavedWork {
     param([Parameter(Mandatory)] [string] $Repository, [switch] $Bare)
 
@@ -506,7 +506,7 @@ function Get-UnsavedWork {
         return 'it holds stashes'
     }
 
-    $held = Invoke-LeftoverGit -Path $Repository -Arguments ($at + @('rev-list', '--max-count=1', '--all'))
+    $held = Invoke-LeftoverGit -Path $Repository -Arguments ($at + @('rev-list', '--max-count=1', '--all', '--reflog'))
 
     if ($held.Code -ne 0) {
         return "git can't read its commits: $($held.Text)"
@@ -801,18 +801,18 @@ function Remove-Leftover {
       worktree repair.
 
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash, any
-    commit that any of its references holds, HEAD and its own tracking references included, since the cleanup reads no
-    remote but the project's and so can't show the commit saved, or a filter command its own configuration names, which
-    git status would run. A bare repository counts, read through its git folder, so a scratch bare remote stays, as does
-    one git refuses to read. A thing a run slot is held from inside, or that holds the session's location, stays. A
-    thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so on Windows a thing a
-    process holds a file in, or works in, stays. A removal that stops partway leaves its remnant there, and the next run
-    removes it. A thing moved aside is read again, and moved back where something in it was written after the run
-    started, a .keep file is now at its top or a worktree is now locked. The run's start is the earlier of its own
-    clock's and the file system's, less a minute. A worktree is read again with its .sandbox, past the run's own changes
-    there, and stays where another process put or wrote anything in it. One whose path was made again meanwhile waits
-    there as a .kept folder for the maintainer. One run at a time works on a project, and a second one started meanwhile
-    stops.
+    commit that any of its references or their reflogs holds, HEAD and its own tracking references included, since the
+    cleanup reads no remote but the project's and so can't show the commit saved, or a filter command its own
+    configuration names, which git status would run. A bare repository counts, read through its git folder, so a scratch
+    bare remote stays, as does one git refuses to read. A thing a run slot is held from inside, or that holds the
+    session's location, stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's
+    removed, so on Windows a thing a process holds a file in, or works in, stays. A removal that stops partway leaves
+    its remnant there, and the next run removes it. A thing moved aside is read again, and moved back where something in
+    it was written after the run started, a .keep file is now at its top or a worktree is now locked. The run's start is
+    the earlier of its own clock's and the file system's, less a minute. A worktree is read again with its .sandbox,
+    past the run's own changes there, and stays where another process put or wrote anything in it. One whose path was
+    made again meanwhile waits there as a .kept folder for the maintainer. One run at a time works on a project, and a
+    second one started meanwhile stops.
 
     A leftover that holds a secret by its kind, a certificate or key file, a package registry's credential file, an
     environment file or a browser's profile, is removed first and names each one. A thing kept once it was read whole
