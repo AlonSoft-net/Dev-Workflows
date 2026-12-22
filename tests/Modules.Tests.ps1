@@ -4827,6 +4827,29 @@ jobs:
             if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/tags/local-only').Code -ne 0) { "the removal under $setting removed the tag the remote lacks" }
             if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', $stale).Code -eq 0) { "the removal under $setting kept the stale tracking reference" }
         }
+
+        # A submodule fetched with its project, whose own refspec maps tags, keeps a tag that alone holds a commit.
+        $inner = New-TestRepository -Name 'leftover-prune-inner'
+        $submodule = Join-Path $clone 'inner'
+        $env:GIT_CONFIG_COUNT = '1'
+        $env:GIT_CONFIG_KEY_0 = 'protocol.file.allow'
+        $env:GIT_CONFIG_VALUE_0 = 'always'
+
+        try {
+            $null = Invoke-TestGit -Path $clone -Arguments 'submodule', 'add', '--quiet', $inner.Remote, 'inner'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'inner'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+            $held = Invoke-TestGit -Path $submodule -Arguments 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'held'
+            $null = Invoke-TestGit -Path $submodule -Arguments 'tag', 'local-only', $held
+            $null = Invoke-TestGit -Path $submodule -Arguments 'config', '--add', 'remote.origin.fetch', '+refs/tags/*:refs/tags/*'
+            $null = Invoke-TestGit -Path $clone -Arguments 'config', 'submodule.recurse', 'true'
+            $null = @(Remove-Leftover -Path $clone)
+        }
+        finally {
+            Remove-Item -Path env:GIT_CONFIG_COUNT, env:GIT_CONFIG_KEY_0, env:GIT_CONFIG_VALUE_0 -ErrorAction SilentlyContinue
+        }
+
+        if ((Invoke-GitCommand -Path $submodule -Arguments 'rev-parse', '--verify', '--quiet', 'refs/tags/local-only').Code -ne 0) { "the removal pruned the submodule's tag that alone holds a commit" }
     }
 
     'Remove-Leftover leaves a worktree in .sandbox to the worktree rule, under a linked worktrees folder too, and keeps another repository''s' = {

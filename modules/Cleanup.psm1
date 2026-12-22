@@ -1092,9 +1092,10 @@ function Remove-Leftover {
         # The remote is fetched once. Where the fetch fails, every branch and worktree stays, since what's on the remote
         # can't be read. With -WhatIf the fetch prunes nothing, whatever the configuration says. It fetches the remote's
         # branches alone into its remote-tracking branches, so the configured refspecs, tags and tag pruning take no part,
-        # and a prune removes a remote-tracking branch alone.
+        # and a prune removes a remote-tracking branch alone. It never fetches a submodule, whose own fetch would prune by
+        # the submodule's refspecs.
         $trackingPrefix = "refs/remotes/$Remote/"
-        $fetchArguments = '--no-tags', '--no-prune-tags', '--refmap=', $Remote, "+refs/heads/*:$trackingPrefix*"
+        $fetchArguments = '--no-tags', '--no-prune-tags', '--no-recurse-submodules', '--refmap=', $Remote, "+refs/heads/*:$trackingPrefix*"
         $readTracking = {
             @((Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(refname)', $trackingPrefix).Text -split "`n" |
                     Where-Object { $_ -and $_ -cne "${trackingPrefix}HEAD" })
