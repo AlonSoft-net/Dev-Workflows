@@ -123,7 +123,8 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   a folder for each consumer and build of the candidate, where it restored into the consumer's own
   `.sandbox/packages/<version>`. A snapshot worktree's restore stays within Windows' path limit, and on Windows a
   restore that leaves a path past 259 characters fails, naming the package, the path, its length and the limit.
-  Answers request 25.
+  `Remove-Leftover` keeps the folder while its consumer is in a working tree and no later pre-test of that consumer
+  replaced it. Answers request 25.
 
 ## `1.0.0-rc.3`
 

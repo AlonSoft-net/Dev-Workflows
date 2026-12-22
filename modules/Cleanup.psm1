@@ -801,7 +801,8 @@ function Remove-Leftover {
       line says what needs it. The folders the tooling writes and reads again, tools, gate, upgrade and packages, are
       kept whole. In the main working tree's packages, each folder holding a .consumer file is a pre-test's package
       folder and an item of its own, kept while the folder the file's first line names is there, in the main working
-      tree or a worktree git lists; every other entry there is kept whole. A folder with a .git file whose git folder
+      tree or a worktree git lists, unless a later pre-test of that consumer and of the tool its second line names
+      replaced it; every other entry there is kept whole. A folder with a .git file whose git folder
       isn't the common one is a linked worktree, at any depth: one git lists for this project is left to the worktree
       rule, and an item that holds any other is kept.
     - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, is rebasing it,
@@ -1102,7 +1103,8 @@ function Remove-Leftover {
 
         foreach ($sandbox in $sandboxes) {
             $entries = [System.Collections.Generic.List[System.IO.FileSystemInfo]]::new()
-            # The pre-test package folders, by their full paths, each with the consumer its consumer file names.
+            # The pre-test package folders, by their full paths, each with the consumer and the tool its consumer file
+            # names, and when that file was written.
             $preTests = @{}
 
             foreach ($entry in Get-ChildItem -LiteralPath $sandbox.Path -Force) {
@@ -1118,7 +1120,11 @@ function Remove-Leftover {
 
                         if ($inner.PSIsContainer -and ($inner.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -and [System.IO.File]::Exists($marker)) {
                             $lines = [System.IO.File]::ReadAllLines($marker)
-                            $preTests[(ConvertTo-FullPath $inner.FullName)] = if ($lines.Count -gt 0) { $lines[0].Trim() } else { '' }
+                            $preTests[(ConvertTo-FullPath $inner.FullName)] = [pscustomobject]@{
+                                Consumer = if ($lines.Count -gt 0) { $lines[0].Trim() } else { '' }
+                                Tool     = if ($lines.Count -gt 1) { $lines[1].Trim() } else { '' }
+                                Written  = [System.IO.File]::GetLastWriteTimeUtc($marker)
+                            }
                             $entries.Add($inner)
                         }
                         else {
@@ -1135,6 +1141,15 @@ function Remove-Leftover {
                 else {
                     $entries.Add($entry)
                 }
+            }
+
+            # When the newest consumer file of each consumer and tool was written: a later pre-test of the consumer
+            # restores into a folder of its own, which the consumer reads from then on.
+            $newestPreTest = [System.Collections.Generic.Dictionary[string, datetime]]::new([System.StringComparer]::FromComparison($pathComparison))
+
+            foreach ($preTest in $preTests.Values) {
+                $group = "$($preTest.Consumer)`n$($preTest.Tool)"
+                if (-not $newestPreTest.ContainsKey($group) -or $preTest.Written -gt $newestPreTest[$group]) { $newestPreTest[$group] = $preTest.Written }
             }
 
             foreach ($entry in $entries) {
@@ -1155,9 +1170,9 @@ function Remove-Leftover {
                 }
 
                 # A pre-test's package folder stays while the folder its consumer file names is there, in one of the
-                # repository's working trees.
-                if ($preTests.ContainsKey($full)) {
-                    $consumer = $preTests[$full]
+                # repository's working trees, and no later pre-test of that consumer and tool replaced it.
+                if ($preTests.ContainsKey($full) -and $preTests[$full].Written -ge $newestPreTest["$($preTests[$full].Consumer)`n$($preTests[$full].Tool)"]) {
+                    $consumer = $preTests[$full].Consumer
                     $resolvedConsumer = if ($consumer -and [System.IO.Path]::IsPathFullyQualified($consumer) -and [System.IO.Directory]::Exists($consumer)) { Resolve-LinkPath $consumer } else { '' }
                     # The working tree named is the innermost that holds the folder, as a snapshot worktree sits in the
                     # main working tree's .sandbox.

@@ -39,7 +39,9 @@ working tree's `.sandbox` and each linked worktree's.
   `.consumer` file at its top, whose first line names the consumer that reads it. `Update-ProductRelease` and
   `Install-CandidateTool` make one for each consumer and each build of a candidate, in the main working tree whatever
   worktree the pre-test runs in. It's kept while the folder its file names is there, in the main working tree or a
-  worktree git lists. Once that folder is gone, it's a leftover under the window and every guard, as any item is.
+  worktree git lists, and no later pre-test of that consumer replaced it. A tool's folder names the tool on the file's
+  second line, and only a later pre-test of the same tool replaces it. Once the folder is gone or replaced, it's a
+  leftover under the window and every guard, as any item is.
   Every other entry of the main working tree's `packages`, and a linked worktree's own `.sandbox/packages`, is kept
   whole.
 - **In the folders runs write to once each, `tmp` and `logs`, each entry is an item of its own,** so an interrupted

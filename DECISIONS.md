@@ -73,9 +73,13 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     characters of a SHA-256 over the consumer's full path and the hash of the feed's `SHA256SUMS`, and a tool's key
     adds its id. The main working tree is the first entry `git worktree list --porcelain` gives. Outside a
     repository, or in a bare one, the folder is in the consumer's own `.sandbox`.
-  - A `.consumer` file at the folder's top names the consumer's path on its first line. `Remove-Leftover` keeps the
-    folder while that path lies in the main working tree or a listed worktree, naming the innermost, and otherwise
-    removes it once the window passes, under every guard. An entry of `.sandbox/packages` with no such file, and a
+  - A `.consumer` file at the folder's top names the consumer's path on its first line, and a tool's id on its second
+    in a tool's folder. `Remove-Leftover` keeps the folder while that path lies in the main working tree or a listed
+    worktree, naming the innermost, and while no later pre-test of the same consumer and tool replaced it: among the
+    folders naming one consumer and tool, only the one whose `.consumer` file was written last is kept for its
+    consumer. Every other folder is removed once the window passes, under every guard. A consumer reads only the
+    folder its latest restore or install took, so a consumer kept for good, such as the main working tree or a locked
+    worktree slot, holds one folder of each kind rather than one for each candidate. An entry of `.sandbox/packages` with no such file, and a
     linked worktree's own `.sandbox/packages`, are kept whole.
   - On Windows, every file a build or the tool can read in the folder is held to 259 characters once the restore or
     the install ends. On the .NET SDK 11.0.101 with long paths off, MSBuild accepts an assembly path of 259 characters
@@ -105,6 +109,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - reading only the closest `nuget.config`;
   - counting the tool store's lock files, which refuses a working install wherever the consumer's main working tree is
     deeper than about 140 characters;
+  - keeping every folder while its consumer is there, which keeps a folder for each candidate a lasting consumer
+    pre-tested;
+  - a step that removes the folder at the round's end, which a consumer can leave undone, and which can't tell when no
+    build reads the folder any more;
   - shortening the tests' shared scratch folder name instead of the cases' own folders, which every test file's
     convention uses.
 

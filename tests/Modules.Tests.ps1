@@ -5307,7 +5307,7 @@ jobs:
         if (($order[0..1] | Sort-Object) -join ', ' -cne '.sandbox/browser, .sandbox/secrets') { "the leftovers were removed in the order $($order -join ', ')" }
     }
 
-    'Remove-Leftover keeps a pre-test''s package folder while the folder its consumer file names is in a working tree, removes it once that''s gone and the window passed, and keeps every other entry of packages whole' = {
+    'Remove-Leftover keeps a pre-test''s package folder while the folder its consumer file names is in a working tree and no later pre-test of that consumer and tool replaced it, removes it once the window passed after either, and keeps every other entry of packages whole' = {
         $repository = New-LeftoverRepository -Name 'leftover-pretest'
         $clone = $repository.Clone
         $packages = Join-Path $clone '.sandbox' 'packages'
@@ -5317,9 +5317,12 @@ jobs:
         $null = New-Item -ItemType Directory -Path $elsewhere
         # Each folder is made as the upgrade command makes a pre-test's.
         $upgrade = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Upgrade'
-        $make = { param([string] $Folder, [string] $Consumer) & $upgrade { param([string] $Folder, [string] $Path) Initialize-PreTestPackageFolder -Folder $Folder -Path $Path } $Folder $Consumer }
+        $make = { param([string] $Folder, [string] $Consumer, [string] $Id = '') & $upgrade { param([string] $Folder, [string] $Path, [string] $Id) Initialize-PreTestPackageFolder -Folder $Folder -Path $Path -Id $Id } $Folder $Consumer $Id }
         $gone = Join-Path $clone '.sandbox' 'worktrees' 'gone'
         & $make (Join-Path $packages 'of-main') $clone
+        # An earlier pre-test of the main working tree, which a later one replaced, and its tool's, which none did.
+        & $make (Join-Path $packages 'of-main-replaced') $clone
+        & $make (Join-Path $packages 'of-main-tool') $clone 'Sample.Tool'
         & $make (Join-Path $packages 'of-snapshot') $snapshot
         & $make (Join-Path $packages 'of-gone') $gone
         & $make (Join-Path $packages 'of-gone-fresh') $gone
@@ -5327,11 +5330,13 @@ jobs:
         # An entry without a consumer file, and a linked worktree's own package folder, are kept whole.
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $packages '1.2.1' 'old')
         & $make (Join-Path $snapshot '.sandbox' 'packages' 'of-gone') $gone
-        Set-LeftoverAge -Path (Join-Path $packages 'of-main'), (Join-Path $packages 'of-snapshot'), (Join-Path $packages 'of-gone'), (Join-Path $packages 'of-elsewhere'), (Join-Path $packages '1.2.1'), (Join-Path $snapshot '.sandbox' 'packages')
+        Set-LeftoverAge -Path (Join-Path $packages 'of-main'), (Join-Path $packages 'of-main-replaced'), (Join-Path $packages 'of-main-tool'), (Join-Path $packages 'of-snapshot'), (Join-Path $packages 'of-gone'), (Join-Path $packages 'of-elsewhere'), (Join-Path $packages '1.2.1'), (Join-Path $snapshot '.sandbox' 'packages')
+        [System.IO.File]::SetLastWriteTimeUtc((Join-Path $packages 'of-main-replaced' '.consumer'), $leftoverAge.AddDays(-1))
+        [System.IO.File]::SetLastWriteTimeUtc((Join-Path $packages 'of-main-tool' '.consumer'), $leftoverAge.AddDays(-1))
         $reasonOf = { param([object[]] $Results, [string] $Name) "$(@($Results | Where-Object { $_.Name -ceq $Name } | ForEach-Object Reason))" }
 
         $listed = @(Remove-Leftover -Path $clone -WhatIf)
-        Test-LeftoverResult -Result $listed -Run 'The listing' -Expected 'Item .sandbox/packages/of-main: kept', 'Item .sandbox/packages/of-snapshot: kept', 'Item .sandbox/packages/of-gone: leftover', 'Item .sandbox/packages/of-gone-fresh: kept', 'Item .sandbox/packages/of-elsewhere: leftover', 'Item .sandbox/packages/1.2.1: kept', 'Item .sandbox/worktrees/snapshot/.sandbox/packages: kept'
+        Test-LeftoverResult -Result $listed -Run 'The listing' -Expected 'Item .sandbox/packages/of-main: kept', 'Item .sandbox/packages/of-main-replaced: leftover', 'Item .sandbox/packages/of-main-tool: kept', 'Item .sandbox/packages/of-snapshot: kept', 'Item .sandbox/packages/of-gone: leftover', 'Item .sandbox/packages/of-gone-fresh: kept', 'Item .sandbox/packages/of-elsewhere: leftover', 'Item .sandbox/packages/1.2.1: kept', 'Item .sandbox/worktrees/snapshot/.sandbox/packages: kept'
         $reason = & $reasonOf $listed '.sandbox/packages/of-snapshot'
         if ($reason -cne 'a pre-test of .sandbox/worktrees/snapshot reads it, and that folder is in the working tree .sandbox/worktrees/snapshot') { "the listing kept the snapshot worktree's package folder as: $reason" }
         $reason = & $reasonOf $listed '.sandbox/packages/1.2.1'
@@ -5340,9 +5345,9 @@ jobs:
         # Once the snapshot worktree is gone, its package folder goes too.
         $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'remove', '--force', $snapshot
         $removed = @(Remove-Leftover -Path $clone)
-        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'Item .sandbox/packages/of-main: kept', 'Item .sandbox/packages/of-snapshot: leftover, removed', 'Item .sandbox/packages/of-gone: leftover, removed', 'Item .sandbox/packages/of-gone-fresh: kept', 'Item .sandbox/packages/of-elsewhere: leftover, removed', 'Item .sandbox/packages/1.2.1: kept'
-        foreach ($name in 'of-snapshot', 'of-gone', 'of-elsewhere') { if (Test-Path -LiteralPath (Join-Path $packages $name)) { "the removal left .sandbox/packages/$name" } }
-        foreach ($name in 'of-main', 'of-gone-fresh', '1.2.1') { if (-not (Test-Path -LiteralPath (Join-Path $packages $name))) { "the removal removed .sandbox/packages/$name" } }
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'Item .sandbox/packages/of-main: kept', 'Item .sandbox/packages/of-main-replaced: leftover, removed', 'Item .sandbox/packages/of-main-tool: kept', 'Item .sandbox/packages/of-snapshot: leftover, removed', 'Item .sandbox/packages/of-gone: leftover, removed', 'Item .sandbox/packages/of-gone-fresh: kept', 'Item .sandbox/packages/of-elsewhere: leftover, removed', 'Item .sandbox/packages/1.2.1: kept'
+        foreach ($name in 'of-main-replaced', 'of-snapshot', 'of-gone', 'of-elsewhere') { if (Test-Path -LiteralPath (Join-Path $packages $name)) { "the removal left .sandbox/packages/$name" } }
+        foreach ($name in 'of-main', 'of-main-tool', 'of-gone-fresh', '1.2.1') { if (-not (Test-Path -LiteralPath (Join-Path $packages $name))) { "the removal removed .sandbox/packages/$name" } }
         if (-not (Test-Path -LiteralPath $elsewhere)) { 'the removal removed the folder a consumer file named' }
     }
 

@@ -9,7 +9,7 @@ Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 
 # The file at the top of a pre-test's package folder whose first line names the consumer that reads it, by which the
-# cleanup keeps the folder while that consumer's working tree is there.
+# cleanup keeps the newest folder of each consumer and tool while that consumer's working tree is there.
 $script:ConsumerFile = '.consumer'
 
 # The longest path Windows' build tools take where the machine's long-path policy is off: MAX_PATH, 260 characters with
@@ -1148,12 +1148,13 @@ function Get-PreTestPackageFolder {
     Join-Path (Get-PreTestHome -Path $Path) '.sandbox' 'packages' $key
 }
 
-# Makes a pre-test's package folder, with its consumer named in the file at its top.
+# Makes a pre-test's package folder, with its consumer named on the first line of the file at its top and, for a tool's
+# folder, the tool's id on the second.
 function Initialize-PreTestPackageFolder {
-    param([Parameter(Mandatory)] [string] $Folder, [Parameter(Mandatory)] [string] $Path)
+    param([Parameter(Mandatory)] [string] $Folder, [Parameter(Mandatory)] [string] $Path, [string] $Id = '')
 
     $null = New-Item -ItemType Directory -Force -Path $Folder
-    [System.IO.File]::WriteAllText((Join-Path $Folder $script:ConsumerFile), "$Path`n")
+    [System.IO.File]::WriteAllText((Join-Path $Folder $script:ConsumerFile), "$Path`n$(if ($Id) { "$($Id.ToLowerInvariant())`n" })")
 }
 
 # Each file under a pre-test's package folder whose path passes the limit Windows' build tools apply, on Windows alone and
@@ -1706,7 +1707,7 @@ function Update-ProductRelease {
     consumer where it's in none: .sandbox/packages/<key>, where the key is the first 16 hexadecimal digits of a SHA-256
     over the consumer's full path and the feed's digests, so each consumer, each worktree and each build of a candidate
     takes its own. A .consumer file at its top names the consumer, and the cleanup keeps the folder while the
-    consumer's working tree is there. The command fails where a package of the feed a project resolves isn't the
+    consumer's working tree is there, until a later pre-test of the consumer replaces it. The command fails where a package of the feed a project resolves isn't the
     feed's file, and on Windows, whatever the machine's long-path policy, where a restore leaves a file in the package
     folder whose path passes 259 characters, the limit Windows' build tools take with MAX_PATH of 260 and its
     terminating null, naming the package, the path and its length. The first restore takes NuGet's
@@ -2134,8 +2135,9 @@ function Install-CandidateTool {
     .sandbox/packages/<key> of the main working tree of the consumer's repository, or of the consumer where it's in
     none. The key is the first 16 hexadecimal digits of a SHA-256 over the consumer's full path, the feed's digests and
     the tool's id, so each build of a candidate at one version installs into a folder of its own. A folder left by an
-    earlier install of the same build is installed afresh. A .consumer file at the folder's top names the consumer, and
-    the cleanup keeps the folder while the consumer's working tree is there.
+    earlier install of the same build is installed afresh. A .consumer file at the folder's top names the consumer and
+    the tool, and the cleanup keeps the folder while the consumer's working tree is there, until a later pre-test of the
+    consumer's tool replaces it.
 
     The install reads a NuGet configuration made as a pre-test's restore reads it: the configuration files that apply
     in the consumer's folder, as dotnet nuget config paths lists them, merged as NuGet merges them, without their API
@@ -2234,7 +2236,7 @@ function Install-CandidateTool {
         Remove-Item -LiteralPath $folder -Recurse -Force
     }
 
-    Initialize-PreTestPackageFolder -Folder $folder -Path $Path
+    Initialize-PreTestPackageFolder -Folder $folder -Path $Path -Id $package.Id
     $config = Join-Path $Path '.sandbox' 'upgrade' "$(Split-Path -Leaf $folder).nuget.config"
 
     try {
