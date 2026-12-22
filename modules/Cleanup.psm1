@@ -565,8 +565,8 @@ function Remove-Leftover {
     project, and a second one started meanwhile stops.
 
     A leftover that holds a secret by its kind, a certificate or key file, a package registry's credential file, an
-    environment file or a browser's profile, is removed first and names each one. With -WhatIf, the secrets in kept
-    items are named too. A linked worktree that has a permanent branch checked out and stays is a fault, whose reason
+    environment file or a browser's profile, is removed first and names each one. A thing kept once it was read whole
+    names its secrets too, and with -WhatIf so does an item a .keep file keeps. A linked worktree that has a permanent branch checked out and stays is a fault, whose reason
     names the remedy.
 
     It fetches the remote once, and reads the open pull requests in one call where a remote branch could be a
@@ -593,7 +593,7 @@ function Remove-Leftover {
     Remove-Leftover -WhatIf
 
     .EXAMPLE
-    Remove-Leftover | Where-Object { $_.Sensitive -or $_.Fault }
+    Remove-Leftover | Where-Object { ($_.Removed -and $_.Sensitive) -or $_.Fault }
     #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]

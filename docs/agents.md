@@ -436,5 +436,5 @@ Sensitive data is a credential, a private key, a certificate, or a browser's pro
 - **A secret kept between tasks lives in a kept item** whose `.keep` says it holds one.
 - **`Remove-Leftover` removes sensitive leftovers first and names each one,** so the session's report says where a
   secret was found. It recognizes them by their kind: certificate and key files, a package registry's credential
-  file, an environment file, and a folder that holds a browser's profile. With `-WhatIf`, it also names the sensitive
-  files in kept items.
+  file, an environment file, and a folder that holds a browser's profile. A thing it keeps once it has read it
+  whole names its secrets too, and with `-WhatIf` so does an item a `.keep` file keeps.

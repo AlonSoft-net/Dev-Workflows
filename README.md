@@ -310,13 +310,14 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.4/modules/Dev-Workflows.psd1
   from CI, and the branch holds `dev`.
 - **`Remove-Leftover` returns one result for each thing it finds:** its kind, its name, whether it's a leftover and
   was removed, the reason, the secrets it holds by their kind, and whether it's a fault the maintainer needs to hear
-  of, such as a worktree in use on a permanent branch. Sensitive leftovers go first. It keeps an item with a `.keep`
-  file at its top, the tooling's own folders, a locked worktree and anything a guard protects, as
-  [Leftovers](docs/agents.md#leftovers) sets out:
+  of, such as a worktree in use on a permanent branch. Sensitive leftovers go first. It names the secrets in each thing
+  it reads whole, kept or removed, and with `-WhatIf` in each item a `.keep` keeps too. It keeps an item with a
+  `.keep` file at its top, the tooling's own folders, a locked worktree and anything a guard protects, as
+  [Leftovers](docs/agents.md#leftovers) sets out. A session's report takes the secrets it removed and the faults:
 
   ```powershell
   Remove-Leftover -WhatIf
-  Remove-Leftover | Where-Object { $_.Sensitive -or $_.Fault }
+  Remove-Leftover | Where-Object { ($_.Removed -and $_.Sensitive) -or $_.Fault }
   ```
 
 - **The machine's run slots** are three lock files in `~/.dev-workflows/slots`, in the machine's
