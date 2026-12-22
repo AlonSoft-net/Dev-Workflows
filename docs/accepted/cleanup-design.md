@@ -7,7 +7,6 @@ worktree holds a branch the main checkout uses, and how each piece arrives witho
 compliance. It's proposed for `1.0.0-rc.4`, as
 [the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. Nothing in it is built before it's approved.
-Its [implementation plan](../proposals/cleanup-implementation-plan.md) carries it out.
 
 ## Leftovers
 
@@ -130,8 +129,9 @@ time.
 - **`-WhatIf` lists what it would remove and what it keeps,** each with its reason, and removes nothing.
 - **It acts on one project:** the repository its working directory is in, its worktrees and their `.sandbox`, and
   its remote. It never touches another project's files, the Dev-Workflows home, or another remote.
-- **It fetches the project's remote once,** and reads its open pull requests in one call, within
-  [the shared API limits](../agents.md#shared-api-limits).
+- **It fetches the project's remote once,** pruning what the remote no longer has, and reads its open pull requests
+  in one call, within [the shared API limits](../agents.md#shared-api-limits). With `-WhatIf` it fetches without
+  pruning and reads what a prune would remove, since a fetch that prunes removes the references it lists.
 - **The session's report names only what needs the maintainer:** each sensitive leftover it removed, and each fault
   it found, such as a worktree on a permanent branch. What it removed otherwise is trivia.
 - **A project's first run is with `-WhatIf`,** once it takes `1.0.0-rc.4`. The session first marks what the project
