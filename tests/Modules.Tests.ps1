@@ -4834,7 +4834,23 @@ jobs:
             if ("$reason" -notlike "its open pull requests couldn't be read*") { "a branch whose pull requests couldn't be read went, or stayed for: $reason" }
             if ((& $remoteBranches) -cne 'candidate, dev, done, fresh, open, stacked, unmerged') { "with its pull requests unread, the remote's branches are $(& $remoteBranches)" }
 
+            # A remote whose hook refuses every push, as a protected branch's does: the reason names what the remote said.
             $global:LeftoverPullsFail = $false
+            $hook = Join-Path $repository.Remote 'hooks' 'pre-receive'
+            [System.IO.File]::WriteAllText($hook, "#!/bin/sh`necho 'done is protected here' >&2`nexit 1`n")
+            if (-not $IsWindows) { & chmod +x $hook }
+
+            try {
+                $refused = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample')
+            }
+            finally {
+                [System.IO.File]::Delete($hook)
+            }
+
+            $reason = "$(@($refused | Where-Object { $_.Name -ceq 'origin/done' } | ForEach-Object { $_.Reason }))"
+            if (-not $reason.StartsWith('it stays, since git refused to remove it: ', [System.StringComparison]::Ordinal) -or -not $reason.Contains('remote: done is protected here') -or -not $reason.Contains('(pre-receive hook declined)')) { "a branch the remote refused to remove stayed for: $reason" }
+            if ((& $remoteBranches) -cne 'candidate, dev, done, fresh, open, stacked, unmerged') { "with the remote refusing, its branches are $(& $remoteBranches)" }
+
             $global:LeftoverPullReads = 0
             $removed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample')
             $reads = $global:LeftoverPullReads

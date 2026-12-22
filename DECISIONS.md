@@ -24,8 +24,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     fetch keeps every branch and worktree too.
   - The removal reports each tracking reference its prune removed, read from their names alone, even where its fetch
     or a later read failed.
-  - A failed git command is named by its error and warning lines, where it wrote any, and a warning git gives as it
-    reads a nested repository's commits keeps the item.
+  - A failed git command is named by what it wrote to its error stream, where it wrote anything there, and a warning git
+    gives as it reads a nested repository's commits keeps the item.
 - **Why:**
   - git's prune passes over a symbolic reference and over one with any source left out, so either can hold what the
     remote no longer has. For an exact refspec this is stricter than git, which keeps more.
@@ -39,10 +39,12 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     prune dropped that reference first and went on, so the removal removed what the listing had kept.
   - git prunes before it fetches, so a fetch or a read that failed after the prune left references removed that the
     run didn't report. A name is listed beside a missing object, where a read of the objects fails.
-  - A fetch run dry that fails has already written the references it would prune, which the reason carried. A
+  - A fetch run dry that fails has already listed the references it would prune, which the reason carried. A
     warning read as a commit named the item for commits it may not hold.
-- **Turned down:** counting a reference any of whose sources a refspec doesn't leave out, as the first fix did;
-  taking either of two references fetched from `dev` as the remote's `dev`.
+- **Turned down:** counting a reference any of whose sources a refspec doesn't leave out, as the first fix did; taking
+  either of two references fetched from `dev` as the remote's `dev`; naming a failed git command by its lines that start
+  with `fatal:`, `error:` or `warning:`, which leaves out a cause git reports on other lines, such as the remote's
+  refusal.
 
 ## A repository inside a `.sandbox` item stays where it holds a commit
 
