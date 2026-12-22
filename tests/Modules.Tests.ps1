@@ -4379,6 +4379,15 @@ jobs:
             $afterBisected = & $localDev
             $null = Invoke-TestGit -Path $repository.Clone -Arguments 'bisect', 'reset'
 
+            # A rebase with --update-refs of a branch whose range holds dev, stopped at a command that fails.
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '-c', 'stack'
+            $null = New-TestCommit -Path $repository.Clone -Name 'stack'
+            $null = & git -C $repository.Clone rebase --quiet --update-refs --exec false 'HEAD~2' 2>&1
+            $stacked = & $land 'stacked'
+            $afterStacked = & $localDev
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'rebase', '--abort'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'dev'
+
             # A commit of the local dev's own.
             $own = New-TestCommit -Path $repository.Clone -Name 'own'
             $diverged = & $land 'diverged'
@@ -4395,6 +4404,7 @@ jobs:
         if ($afterIgnored -cne $unchecked.Commit -or $ignoredText -cne 'local' -or "$($ignored.Warnings)" -notmatch 'refused to fast-forward') { "the local dev under an ignored file the landing adds is at $afterIgnored, the file reads $ignoredText, with the warnings: $($ignored.Warnings)" }
         if ($afterRebasing -cne $unchecked.Commit -or "$($rebasing.Warnings)" -notmatch 'is rebasing it') { "the local dev under a rebase is at $afterRebasing, with the warnings: $($rebasing.Warnings)" }
         if ($afterBisected -cne $unchecked.Commit -or "$($bisected.Warnings)" -notmatch 'is bisecting from it') { "the local dev under a bisect is at $afterBisected, with the warnings: $($bisected.Warnings)" }
+        if ($afterStacked -cne $unchecked.Commit -or "$($stacked.Warnings)" -notmatch 'is rebasing it') { "the local dev in a rebase's branches to update is at $afterStacked, with the warnings: $($stacked.Warnings)" }
         if ($afterDiverged -cne $own -or "$($diverged.Warnings)" -notmatch "holds commits $($diverged.Commit) doesn't") { "the local dev with a commit of its own is at $afterDiverged rather than $own, with the warnings: $($diverged.Warnings)" }
     }
 

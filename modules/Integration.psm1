@@ -106,6 +106,10 @@ function Update-LocalDev {
             if ([System.IO.File]::Exists($headName) -and "$(@([System.IO.File]::ReadAllLines($headName))[0])".Trim() -ceq 'refs/heads/dev') { return 'a working tree is rebasing it' }
         }
 
+        # A rebase with --update-refs lists each branch it moves as it ends, by name, each followed by two commits.
+        $updateRefs = Join-Path $gitFolder 'rebase-merge' 'update-refs'
+        if ([System.IO.File]::Exists($updateRefs) -and @([System.IO.File]::ReadAllLines($updateRefs) | ForEach-Object { $_.Trim() }) -ccontains 'refs/heads/dev') { return 'a working tree is rebasing it' }
+
         $bisectStart = Join-Path $gitFolder 'BISECT_START'
         if ([System.IO.File]::Exists((Join-Path $gitFolder 'BISECT_LOG')) -and [System.IO.File]::Exists($bisectStart) -and "$(@([System.IO.File]::ReadAllLines($bisectStart))[0])".Trim() -ceq 'dev') { return 'a working tree is bisecting from it' }
     }
