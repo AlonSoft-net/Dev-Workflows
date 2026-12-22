@@ -3,6 +3,22 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 23. A consumer's test of a .NET tool candidate runs that candidate
+
+*Open: when it's answered is the maintainer's to decide*
+
+- **Needed:** a consumer's test of a candidate that is a .NET tool runs the candidate it was given, and the
+  consumer's take after the round runs the published package.
+  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) has the consumer restore the
+  candidate into a package cache of its own, which doesn't reach a local tool. .NET resolves a local tool through a
+  cache of the machine's own, `~/.dotnet/toolResolverCache`. It maps each tool's package and version to the path a
+  restore found it at, and trusts that path without checking it.
+  - The case: a candidate replaced at the same version after its first round was restored into a new package cache
+    for its retest. `dotnet tool restore` reported success and restored nothing, and the tool ran the first round's
+    build. After the release, a restore and a reinstall still found the first round's removed folder, until that
+    version's element was removed from the tool's entry in the resolver cache. A candidate installed into a tool path
+    of its own, through `dotnet tool install --tool-path`, ran the replacement.
+
 ## 22. A release candidate takes compatible additions
 
 *Open: planned for `1.0.0-rc.4`, as
