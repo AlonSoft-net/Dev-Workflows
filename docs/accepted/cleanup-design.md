@@ -35,6 +35,12 @@ working tree's `.sandbox` and each linked worktree's.
 - **The folders the tooling writes and reads again are kept whole without a marker:** the tools it installs, the
   gate's record of passes, and the upgrade's work folder and the packages it restores. The module names them in one
   place, beside the functions that write them.
+- **A pre-test's package folder in the main working tree's `.sandbox/packages` is an item of its own,** known by the
+  `.consumer` file at its top, whose first line names the consumer that reads it. `Update-ProductRelease` makes one
+  for each consumer and each build of a candidate, in the main working tree whatever worktree the pre-test runs in. It's kept while the folder its file names is there, in the main working tree or a
+  worktree git lists. Once that folder is gone, it's a leftover under the window and every guard, as any item is.
+  Every other entry of the main working tree's `packages`, and a linked worktree's own `.sandbox/packages`, is kept
+  whole.
 - **In the folders runs write to once each, `tmp` and `logs`, each entry is an item of its own,** so an interrupted
   run's temporary folder and an old log go once the window passes.
 - **A folder with a `.git` file whose git folder isn't its repository's common one is a linked worktree,** at any

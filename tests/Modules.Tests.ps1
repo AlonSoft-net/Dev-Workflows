@@ -401,6 +401,9 @@ $upgradeMoves = {
     $installedOf = { param([string] $Folder) @((Get-Content -LiteralPath (Join-Path $Folder 'package-lock.json') -Raw | ConvertFrom-Json -AsHashtable)['packages'].GetEnumerator() | Where-Object Key -Like 'node_modules/*' | ForEach-Object { "$($_.Key -replace '^node_modules/', '')=$($_.Value['version'])" } | Sort-Object) -join ', ' }
     # The folder a pre-test of a feed keeps what it reads in, named for the feed's digests.
     $keyOf = { param([string] $Feed) (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant() }
+    # The package folder a pre-test of a consumer outside any repository restores a feed's packages into, in its own
+    # .sandbox, named for the consumer and the feed's digests.
+    $packagesOf = { param([string] $Consumer, [string] $Feed) $sums = (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash; Join-Path $Consumer '.sandbox' 'packages' ([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes("$Consumer`n$sums"))).Substring(0, 16).ToLowerInvariant()) }
     # A file's text, its lines joined by LF, from the line after the first that reads a given line where one is given.
     $textOf = { param([string] $Path, [string] $From = '') $lines = @([System.IO.File]::ReadAllText($Path) -split "`n" | Where-Object { $_ }); if ($From) { $lines = $lines[([array]::IndexOf($lines, $From) + 1)..($lines.Count - 1)] }; $lines -join "`n" }
     $resolvedAll = 'Product.Core=1.2.0, Product.Extras=1.0.0, Product.Localization=1.2.1, Product.Maps=1.0.0'
@@ -655,7 +658,7 @@ $upgradeMoves = {
             if ($sources -cne "tools=$toolsFeed, extras=$extras, old=$old, dev-workflows-candidate=$feed") { "against a candidate's feed, the sample's restore's sources were $sources" }
             $assets = & $assetsOf $pretestSample
             if ($assets -cne 'Product.Core/1.2.0, Sample.Tools/1.0.0') { "against a candidate's feed, the sample's assets file resolves $assets" }
-            if (-not (Test-Path -LiteralPath (Join-Path $pretest '.sandbox' 'packages' '1.2.1' $key 'product.core' '1.2.0'))) { "against a candidate's feed, the restore didn't use a package folder of its own" }
+            if (-not (Test-Path -LiteralPath (Join-Path (& $packagesOf $pretest $feed) 'product.core' '1.2.0'))) { "against a candidate's feed, the restore didn't use a package folder of its own" }
             if ((& $textOf (Join-Path $pretest 'nuget.config')) -cne ($ownConfig -join "`n")) { "against a candidate's feed, the command changed the consumer's own configuration" }
 
             # A consumer without a mapping, whose solution's projects keep their builds under the solution's folder, one
@@ -711,7 +714,7 @@ $upgradeMoves = {
             if ($integrity -cne "sha512-$([Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData([System.IO.File]::ReadAllBytes((Join-Path $feed 'product-web-1.2.1.tgz')))))") { "against a candidate cut again, npm installed Web with the integrity $integrity" }
 
             # The pre-test's package folder holds another Core than the feed's.
-            $kept = Join-Path $pretest '.sandbox' 'packages' '1.2.1' (& $keyOf $feed) 'product.core' '1.2.0' 'product.core.1.2.0.nupkg'
+            $kept = Join-Path (& $packagesOf $pretest $feed) 'product.core' '1.2.0' 'product.core.1.2.0.nupkg'
             [System.IO.File]::WriteAllText($kept, 'changed')
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
             if ($failed -cne "After restoring, $(Join-Path $pretest 'src' 'App' 'obj' 'project.assets.json') resolves Product.Core 1.2.0, which isn't the feed's package; $(Join-Path $pretest 'samples' 'Sample' 'obj' 'project.assets.json') resolves Product.Core 1.2.0, which isn't the feed's package.") { "a package the feed doesn't hold, in the package folder, was refused as: $failed" }
@@ -1838,6 +1841,138 @@ $cases = [ordered]@{
     'the upgrade command moves a consumer''s references to the product''s packages to a release manifest''s versions, pins what it reaches through another, and restores to them' = { & $upgradeMoves -Consumers Manifest }
 
     'the upgrade command moves a consumer to a candidate''s feed through a configuration of the sources it reads, wherever its builds are, and refuses a feed that doesn''t hold its digests or its release manifest' = { & $upgradeMoves -Consumers Feed }
+
+    'a pre-test restores into a folder of the main working tree''s .sandbox for each consumer, worktree and build of a candidate, and on Windows fails on a path past its limit, naming it' = {
+        $directory = Join-Path $scratch 'upgrade-folder'
+        $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
+        $put = { param([string] $Folder, [string] $Name, [string[]] $Line) $path = Join-Path $Folder $Name; $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path); [System.IO.File]::WriteAllText($path, ($Line -join "`n") + "`n") }
+        $refused = { param([scriptblock] $Run) try { $null = & $Run; 'nothing' } catch { $_.Exception.Message } }
+        # The folder a pre-test of a consumer reads a feed's packages from, in the .sandbox of the working tree given.
+        $folderOf = {
+            param([string] $Tree, [string] $Consumer, [string] $Feed)
+            $sums = (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash
+            $key = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes("$Consumer`n$sums"))).Substring(0, 16).ToLowerInvariant()
+            Join-Path $Tree '.sandbox' 'packages' $key
+        }
+        $main = Join-Path $directory 'main'
+        # A package's file whose path, in the main working tree's package folder, is 250 characters: within Windows'
+        # limit of 259, while a snapshot worktree's own .sandbox would take it past.
+        $inPackage = Join-Path 'product.core' '1.2.0' 'lib' 'netstandard2.0'
+        $nameLength = 250 - (Join-Path $main '.sandbox' 'packages' ('0' * 16) $inPackage 'x').Length + 1
+        if ($nameLength -lt 10) { return "the case's folder, $main, is too long to leave a package's file within Windows' limit" }
+        $assembly = "Product.Core.$('x' * ($nameLength - 'Product.Core..dll'.Length)).dll"
+        $saved = @{ NUGET_PACKAGES = $env:NUGET_PACKAGES; DOTNET_CLI_TELEMETRY_OPTOUT = $env:DOTNET_CLI_TELEMETRY_OPTOUT }
+        $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+        $env:NUGET_PACKAGES = Join-Path $directory 'nuget'
+
+        # Writes a feed holding Core 1.2.0, with an assembly of the name given and a description that tells its builds
+        # apart, its release manifest and their digests.
+        $feedOf = {
+            param([string] $Folder, [string] $Description)
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+            $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $Folder 'Product.Core.1.2.0.nupkg'), 'Create')
+            try {
+                $writer = [System.IO.StreamWriter]::new($archive.CreateEntry('Product.Core.nuspec').Open())
+                $writer.Write("<?xml version=`"1.0`" encoding=`"utf-8`"?><package xmlns=`"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd`"><metadata><id>Product.Core</id><version>1.2.0</version><authors>sample</authors><description>$Description</description></metadata></package>")
+                $writer.Dispose()
+                $writer = [System.IO.StreamWriter]::new($archive.CreateEntry("lib/netstandard2.0/$assembly").Open())
+                $writer.Write($Description)
+                $writer.Dispose()
+            }
+            finally {
+                $archive.Dispose()
+            }
+            $release = [ordered]@{ manifest = 1; repository = 'sample-org/product'; version = '1.2.1'; baseline = $null; packages = [ordered]@{ 'Product.Core' = '1.2.0' }; fingerprints = [ordered]@{ algorithm = 1; packages = [ordered]@{ 'Product.Core' = "sha256:$('a' * 64)" } } } | ConvertTo-Json -Depth 5
+            & $put $Folder 'release-manifest.json' $release
+            New-DigestFile -Directory $Folder -Path (Join-Path $Folder 'SHA256SUMS')
+        }
+        # Writes a consumer's repository: a solution whose App references Core, restoring from no source of its own.
+        $repositoryOf = {
+            param([string] $Folder)
+            & $put $Folder '.gitignore' '.sandbox/', 'bin/', 'obj/'
+            & $put $Folder 'nuget.config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', '  </packageSources>', '</configuration>'
+            & $put $Folder 'Consumer.slnx' '<Solution>', '  <Project Path="src/App/App.csproj" />', '</Solution>'
+            & $put $Folder 'src/App/App.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>", '  </PropertyGroup>', '  <ItemGroup>', '    <PackageReference Include="Product.Core" Version="1.0.0" />', '  </ItemGroup>', '</Project>'
+            $null = Invoke-TestGit -Path $Folder -Arguments 'init', '--quiet', '--initial-branch=dev'
+            $null = Invoke-TestGit -Path $Folder -Arguments 'add', '--', '.'
+            $null = Invoke-TestGit -Path $Folder -Arguments 'commit', '--quiet', '-m', 'consumer'
+        }
+        # The pre-test's verdict on its package folder: the folder it restored into holds Core from the feed given, its
+        # consumer file names the consumer, and every file in it is within Windows' limit.
+        $restoredOf = {
+            param([string] $Consumer, [string] $Folder, [string] $Feed, [string] $Case)
+            $kept = Join-Path $Folder 'product.core' '1.2.0' 'product.core.1.2.0.nupkg'
+            if (-not (Test-Path -LiteralPath $kept)) { return "$Case, nothing was restored into $Folder" }
+            if ((Get-FileHash -LiteralPath $kept).Hash -cne (Get-FileHash -LiteralPath (Join-Path $Feed 'Product.Core.1.2.0.nupkg')).Hash) { "$Case, $Folder holds another Core than the feed's" }
+            $named = @([System.IO.File]::ReadAllLines((Join-Path $Folder '.consumer')))[0]
+            if ($named -cne $Consumer) { "$Case, the folder's consumer file names $named" }
+            $folders = @((Get-Content -LiteralPath (Join-Path $Consumer 'src' 'App' 'obj' 'project.assets.json') -Raw | ConvertFrom-Json).packageFolders.PSObject.Properties.Name)
+            if ($folders.Count -ne 1 -or [System.IO.Path]::TrimEndingDirectorySeparator($folders[0]) -cne $Folder) { "$Case, the build reads its packages from $($folders -join ', ')" }
+            $longest = (Get-ChildItem -LiteralPath $Folder -Recurse -File -Force | ForEach-Object { $_.FullName.Length } | Measure-Object -Maximum).Maximum
+            if ($longest -gt 259) { "$Case, a file of the package folder has a path of $longest characters" }
+            if ($Consumer -cne $main -and (Test-Path -LiteralPath (Join-Path $Consumer '.sandbox' 'packages'))) { "$Case, the snapshot worktree's own .sandbox holds a package folder" }
+        }
+
+        try {
+            $feed = Join-Path $directory 'feed'
+            & $feedOf $feed 'first'
+            & $repositoryOf $main
+
+            # An ordinary checkout restores into its own .sandbox.
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $main }
+            if ($failed -cne 'nothing') { "an ordinary checkout's pre-test was refused as: $failed" }
+            else { & $restoredOf $main (& $folderOf $main $main $feed) $feed 'in an ordinary checkout' }
+
+            # A snapshot worktree, where the folder in its own .sandbox, named for the version, would pass the limit, as
+            # it did at 274 characters, and one nested deep, restore into the main working tree's .sandbox.
+            $snapshot = Join-Path $main '.sandbox' 'worktrees' 'snapshot'
+            $nested = Join-Path $main '.sandbox' 'worktrees' 'agents' 'second' 'third' 'nested-snapshot'
+            foreach ($worktree in $snapshot, $nested) {
+                $null = Invoke-TestGit -Path $main -Arguments 'worktree', 'add', '--quiet', '--detach', $worktree, 'dev'
+                $old = Join-Path $worktree '.sandbox' 'packages' '1.2.1' ('0' * 16) $inPackage $assembly
+                if ($old.Length -le 259) { "the case's snapshot worktree $worktree leaves the folder its own .sandbox would take within the limit, at $($old.Length) characters" }
+                $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $worktree }
+                if ($failed -cne 'nothing') { "the pre-test of the snapshot worktree $worktree was refused as: $failed" }
+                else { & $restoredOf $worktree (& $folderOf $main $worktree $feed) $feed "in the snapshot worktree $worktree" }
+            }
+
+            # Two worktrees restore at once, each into a folder of its own.
+            $first = Join-Path $main '.sandbox' 'worktrees' 'first'
+            $second = Join-Path $main '.sandbox' 'worktrees' 'second'
+            $runs = foreach ($worktree in $first, $second) {
+                $null = Invoke-TestGit -Path $main -Arguments 'worktree', 'add', '--quiet', '--detach', $worktree, 'dev'
+                [pscustomobject]@{ Worktree = $worktree; Process = Start-PowerShell "Import-Module '$module'; try { `$null = Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed '$feed' -Path '$worktree'; 'nothing' } catch { `$_.Exception.Message }" }
+            }
+            foreach ($run in $runs) {
+                $answer = @($run.Process.StandardOutput.ReadToEnd() -split "`r?`n" | Where-Object { $_ })[-1]
+                $run.Process.WaitForExit()
+                $run.Process.Dispose()
+                if ($answer -cne 'nothing') { "the pre-test of $($run.Worktree), beside another's, was refused as: $answer" }
+                else { & $restoredOf $run.Worktree (& $folderOf $main $run.Worktree $feed) $feed "beside another pre-test, in $($run.Worktree)" }
+            }
+            if ((& $folderOf $main $first $feed) -ceq (& $folderOf $main $second $feed)) { 'two worktrees of one consumer took one package folder' }
+
+            # The candidate cut again under its version: the restore takes a new folder, and the build reads it.
+            $again = Join-Path $directory 'feed-again'
+            & $feedOf $again 'cut again'
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $again -Path $main }
+            if ($failed -cne 'nothing') { "a candidate cut again was refused as: $failed" }
+            else { & $restoredOf $main (& $folderOf $main $main $again) $again 'against a candidate cut again' }
+            if ((& $folderOf $main $main $again) -ceq (& $folderOf $main $main $feed)) { 'a candidate cut again took the folder of its first build' }
+
+            # A main working tree so deep that even its own folder passes the limit fails on Windows, naming the package,
+            # the path, its length and the limit.
+            $deep = Join-Path $directory ('d' * 19) 'main'
+            & $repositoryOf $deep
+            $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $deep }
+            $path = Join-Path (& $folderOf $deep $deep $feed) $inPackage $assembly
+            $expected = if ($IsWindows) { "After restoring, product.core 1.2.0 holds $path, of $($path.Length) characters, where Windows' limit is 259." } else { 'nothing' }
+            if ($failed -cne $expected) { "a main working tree too deep for the limit was refused as: $failed" }
+        }
+        finally {
+            foreach ($name in $saved.Keys) { if ($null -eq $saved[$name]) { Remove-Item -Path "Env:\$name" -ErrorAction SilentlyContinue } else { Set-Item -Path "Env:\$name" -Value $saved[$name] } }
+        }
+    }
 
     'the upgrade command restores every project and npm folder that resolves the product, refuses one of its packages taken as an MSBuild SDK, and gives a pre-test the configuration of the sources it reads, its owner''s alone' = {
         $directory = Join-Path $scratch 'upgrade-reach'
@@ -4816,6 +4951,45 @@ jobs:
 
         $order = @($removed | Where-Object { $_.Removed } | ForEach-Object { $_.Name })
         if (($order[0..1] | Sort-Object) -join ', ' -cne '.sandbox/browser, .sandbox/secrets') { "the leftovers were removed in the order $($order -join ', ')" }
+    }
+
+    'Remove-Leftover keeps a pre-test''s package folder while the folder its consumer file names is in a working tree, removes it once that''s gone and the window passed, and keeps every other entry of packages whole' = {
+        $repository = New-LeftoverRepository -Name 'leftover-pretest'
+        $clone = $repository.Clone
+        $packages = Join-Path $clone '.sandbox' 'packages'
+        $snapshot = Join-Path $clone '.sandbox' 'worktrees' 'snapshot'
+        $elsewhere = Join-Path $repository.Directory 'elsewhere'
+        $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', $snapshot, 'dev'
+        $null = New-Item -ItemType Directory -Path $elsewhere
+        # Each folder is made as the upgrade command makes a pre-test's.
+        $upgrade = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Upgrade'
+        $make = { param([string] $Folder, [string] $Consumer) & $upgrade { param([string] $Folder, [string] $Path) Initialize-PreTestPackageFolder -Folder $Folder -Path $Path } $Folder $Consumer }
+        $gone = Join-Path $clone '.sandbox' 'worktrees' 'gone'
+        & $make (Join-Path $packages 'of-main') $clone
+        & $make (Join-Path $packages 'of-snapshot') $snapshot
+        & $make (Join-Path $packages 'of-gone') $gone
+        & $make (Join-Path $packages 'of-gone-fresh') $gone
+        & $make (Join-Path $packages 'of-elsewhere') $elsewhere
+        # An entry without a consumer file, and a linked worktree's own package folder, are kept whole.
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $packages '1.2.1' 'old')
+        & $make (Join-Path $snapshot '.sandbox' 'packages' 'of-gone') $gone
+        Set-LeftoverAge -Path (Join-Path $packages 'of-main'), (Join-Path $packages 'of-snapshot'), (Join-Path $packages 'of-gone'), (Join-Path $packages 'of-elsewhere'), (Join-Path $packages '1.2.1'), (Join-Path $snapshot '.sandbox' 'packages')
+        $reasonOf = { param([object[]] $Results, [string] $Name) "$(@($Results | Where-Object { $_.Name -ceq $Name } | ForEach-Object Reason))" }
+
+        $listed = @(Remove-Leftover -Path $clone -WhatIf)
+        Test-LeftoverResult -Result $listed -Run 'The listing' -Expected 'Item .sandbox/packages/of-main: kept', 'Item .sandbox/packages/of-snapshot: kept', 'Item .sandbox/packages/of-gone: leftover', 'Item .sandbox/packages/of-gone-fresh: kept', 'Item .sandbox/packages/of-elsewhere: leftover', 'Item .sandbox/packages/1.2.1: kept', 'Item .sandbox/worktrees/snapshot/.sandbox/packages: kept'
+        $reason = & $reasonOf $listed '.sandbox/packages/of-snapshot'
+        if ($reason -cne 'a pre-test of .sandbox/worktrees/snapshot reads it, and that folder is in the working tree .sandbox/worktrees/snapshot') { "the listing kept the snapshot worktree's package folder as: $reason" }
+        $reason = & $reasonOf $listed '.sandbox/packages/1.2.1'
+        if (-not $reason.StartsWith('the tooling writes it and reads it again: ', [System.StringComparison]::Ordinal)) { "the listing kept an entry without a consumer file as: $reason" }
+
+        # Once the snapshot worktree is gone, its package folder goes too.
+        $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'remove', '--force', $snapshot
+        $removed = @(Remove-Leftover -Path $clone)
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'Item .sandbox/packages/of-main: kept', 'Item .sandbox/packages/of-snapshot: leftover, removed', 'Item .sandbox/packages/of-gone: leftover, removed', 'Item .sandbox/packages/of-gone-fresh: kept', 'Item .sandbox/packages/of-elsewhere: leftover, removed', 'Item .sandbox/packages/1.2.1: kept'
+        foreach ($name in 'of-snapshot', 'of-gone', 'of-elsewhere') { if (Test-Path -LiteralPath (Join-Path $packages $name)) { "the removal left .sandbox/packages/$name" } }
+        foreach ($name in 'of-main', 'of-gone-fresh', '1.2.1') { if (-not (Test-Path -LiteralPath (Join-Path $packages $name))) { "the removal removed .sandbox/packages/$name" } }
+        if (-not (Test-Path -LiteralPath $elsewhere)) { 'the removal removed the folder a consumer file named' }
     }
 
     'Remove-Leftover leaves an item a process holds, one a run slot is held from, one the session works in and one holding a worktree, and finishes a stopped removal' = {

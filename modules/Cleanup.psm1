@@ -17,6 +17,12 @@ $toolingFolders = [ordered]@{
     packages = 'Update-ProductRelease restores a candidate''s packages in it'
 }
 
+# The tooling folder of the main working tree's .sandbox whose entries holding a consumer file are each an item of their
+# own: a pre-test's package folder, which Update-ProductRelease makes, and whose consumer file's first line names the
+# consumer that reads it.
+$preTestFolder = 'packages'
+$consumerFile = '.consumer'
+
 # The folders at the top of a .sandbox whose entries are each an item of their own. An entry, in them or at the top,
 # that's a worktree of this repository is decided by the worktree rule.
 $entryFolders = 'tmp', 'logs', 'worktrees'
@@ -793,8 +799,11 @@ function Remove-Leftover {
     - An item is an entry at the top of a .sandbox, or an entry of its tmp, logs or worktrees folder. It's a leftover
       once the window has passed since anything in it was written, unless a .keep file sits at its top, whose first
       line says what needs it. The folders the tooling writes and reads again, tools, gate, upgrade and packages, are
-      kept whole. A folder with a .git file whose git folder isn't the common one is a linked worktree, at any depth:
-      one git lists for this project is left to the worktree rule, and an item that holds any other is kept.
+      kept whole. In the main working tree's packages, each folder holding a .consumer file is a pre-test's package
+      folder and an item of its own, kept while the folder the file's first line names is there, in the main working
+      tree or a worktree git lists; every other entry there is kept whole. A folder with a .git file whose git folder
+      isn't the common one is a linked worktree, at any depth: one git lists for this project is left to the worktree
+      rule, and an item that holds any other is kept.
     - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, is rebasing it,
       has a rebase that updates it or is bisecting from it, every commit on it is on the remote's dev, as an ancestor or
       as an equivalent patch, and it hasn't moved within the window. It's removed only at the commit it was judged at,
@@ -1093,13 +1102,31 @@ function Remove-Leftover {
 
         foreach ($sandbox in $sandboxes) {
             $entries = [System.Collections.Generic.List[System.IO.FileSystemInfo]]::new()
+            # The pre-test package folders, by their full paths, each with the consumer its consumer file names.
+            $preTests = @{}
 
             foreach ($entry in Get-ChildItem -LiteralPath $sandbox.Path -Force) {
                 if ($entry.Name -ceq $removingFolder) {
                     continue
                 }
 
-                if ($entry.PSIsContainer -and $toolingFolders.Contains($entry.Name)) {
+                # In the main working tree's packages folder, a folder holding a consumer file is a pre-test's, an item of
+                # its own, and every other entry is kept whole.
+                if ($entry.PSIsContainer -and $entry.Name -ceq $preTestFolder -and $sandbox.Worktree -ceq $main.Path -and ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
+                    foreach ($inner in Get-ChildItem -LiteralPath $entry.FullName -Force) {
+                        $marker = Join-Path $inner.FullName $consumerFile
+
+                        if ($inner.PSIsContainer -and ($inner.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -and [System.IO.File]::Exists($marker)) {
+                            $lines = [System.IO.File]::ReadAllLines($marker)
+                            $preTests[(ConvertTo-FullPath $inner.FullName)] = if ($lines.Count -gt 0) { $lines[0].Trim() } else { '' }
+                            $entries.Add($inner)
+                        }
+                        else {
+                            $toolingResults.Add((New-LeftoverResult -Kind 'Item' -Name (& $shownName $inner.FullName) -Leftover $false -Reason "the tooling writes it and reads it again: $($toolingFolders[$entry.Name])"))
+                        }
+                    }
+                }
+                elseif ($entry.PSIsContainer -and $toolingFolders.Contains($entry.Name)) {
                     $toolingResults.Add((New-LeftoverResult -Kind 'Item' -Name (& $shownName $entry.FullName) -Leftover $false -Reason "the tooling writes it and reads it again: $($toolingFolders[$entry.Name])"))
                 }
                 elseif ($entry.PSIsContainer -and $entryFolders -ccontains $entry.Name) {
@@ -1125,6 +1152,21 @@ function Remove-Leftover {
                     $verdict.Reason = "it's kept: $(if ($need) { $need } else { "its $keepFile file doesn't say what needs it" })"
                     if ($isListing) { $verdict.Sensitive = @((Read-ItemContent -Path $full).Sensitive | ForEach-Object { & $shownName $_ }) }
                     continue
+                }
+
+                # A pre-test's package folder stays while the folder its consumer file names is there, in one of the
+                # repository's working trees.
+                if ($preTests.ContainsKey($full)) {
+                    $consumer = $preTests[$full]
+                    $resolvedConsumer = if ($consumer -and [System.IO.Path]::IsPathFullyQualified($consumer) -and [System.IO.Directory]::Exists($consumer)) { Resolve-LinkPath $consumer } else { '' }
+                    # The working tree named is the innermost that holds the folder, as a snapshot worktree sits in the
+                    # main working tree's .sandbox.
+                    $holder = @(if ($resolvedConsumer) { $registered | Where-Object { Test-PathWithin -Path $resolvedConsumer -Folder $_.Resolved } | Sort-Object -Property { $_.Resolved.Length } -Descending })
+
+                    if ($holder.Count -gt 0) {
+                        $verdict.Reason = "a pre-test of $(& $shownName $consumer) reads it, and that folder is in the working tree $(& $shownName $holder[0].Path)"
+                        continue
+                    }
                 }
 
                 $held = & $heldBy $full

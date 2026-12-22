@@ -402,6 +402,10 @@ it a write time in the past.
 - **A file that must outlive its task lives in a kept folder,** since a loose file can't hold a marker.
 - **The folders the tooling writes and reads again are kept whole without a marker:** `tools`, `gate`, `upgrade` and
   `packages`.
+- **A pre-test's package folder is kept while its consumer's folder is there.** In the main working tree's
+  `.sandbox/packages`, a folder with a `.consumer` file at its top is an item of its own. It stays while the folder the
+  file's first line names is there, in the main working tree or a worktree git lists, and is a leftover by the item
+  rule once that folder is gone, as [the cleanup design](accepted/cleanup-design.md#in-sandbox) sets out.
 - **A locked worktree is kept,** as a [worktree slot](#worktree-slots) is.
 - **A tracked file no longer needed is removed by a commit,** never by the cleanup. A test or a probe goes in the
   commit that removes what it covers.

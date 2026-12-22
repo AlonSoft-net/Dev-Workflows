@@ -165,6 +165,7 @@ $partShares = @{
         , @('the upgrade command moves a consumer''s references *')
         , @('the upgrade command moves a consumer to a candidate''s feed *')
         , @('the upgrade command restores every project *')
+        , @('a pre-test restores into a folder *')
     )
     Actions = @(
         , @('a project that versions its packages individually *')

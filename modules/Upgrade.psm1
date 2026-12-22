@@ -6,6 +6,15 @@ Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Packages.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Checks.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
+Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+
+# The file at the top of a pre-test's package folder whose first line names the consumer that reads it, by which the
+# cleanup keeps the folder while that consumer's working tree is there.
+$script:ConsumerFile = '.consumer'
+
+# The longest path Windows' build tools take where the machine's long-path policy is off: MAX_PATH, 260 characters with
+# the terminating null. MSBuild's ResolveAssemblyReference fails a longer one with MSB3106.
+$script:WindowsPathLimit = 259
 
 # The folders a search of a consumer's files leaves out: build output, installed packages, git's and the sandbox.
 $script:SkippedFolders = 'bin', 'obj', 'artifacts', 'node_modules', '.git', '.sandbox', '.vs'
@@ -1054,6 +1063,84 @@ function Invoke-UpgradeStep {
     }
 }
 
+# The working tree whose .sandbox holds a consumer's pre-test package folders: the main working tree of the repository
+# the consumer is in, as git lists it first, so a snapshot worktree's own depth stays out of their paths. The consumer's
+# own folder where it's in no working tree, or its repository is bare.
+function Get-PreTestHome {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $listed = Invoke-GitCommand -Path $Path -Arguments 'worktree', 'list', '--porcelain'
+
+    if ($listed.Code -ne 0) {
+        if ($listed.Text -match '(?m)^fatal: not a git repository') {
+            return $Path
+        }
+
+        throw "git couldn't list the worktrees of the repository $Path is in: $($listed.Text)"
+    }
+
+    $main = ($listed.Text -split "`n`n")[0]
+
+    if ($main -cmatch '(?m)^bare$') {
+        return $Path
+    }
+
+    if ($main -notmatch '(?m)^worktree (?<path>.+)$') {
+        throw "git listed no main working tree for the repository $Path is in: $($listed.Text)"
+    }
+
+    [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($Matches['path']))
+}
+
+# A consumer's package folder for a pre-test of a candidate's feed: <home>/.sandbox/packages/<key>, in the working tree
+# Get-PreTestHome gives. The key is the first 16 hexadecimal digits of a SHA-256 over the consumer's full path and the
+# SHA-256 of the feed's SHA256SUMS, so each consumer, each worktree of one and each build of a candidate at one version
+# takes a folder of its own.
+function Get-PreTestPackageFolder {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Feed)
+
+    $sums = (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash
+    $identity = "$Path`n$sums"
+    $key = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($identity))).Substring(0, 16).ToLowerInvariant()
+    Join-Path (Get-PreTestHome -Path $Path) '.sandbox' 'packages' $key
+}
+
+# Makes a pre-test's package folder, with its consumer named in the file at its top.
+function Initialize-PreTestPackageFolder {
+    param([Parameter(Mandatory)] [string] $Folder, [Parameter(Mandatory)] [string] $Path)
+
+    $null = New-Item -ItemType Directory -Force -Path $Folder
+    [System.IO.File]::WriteAllText((Join-Path $Folder $script:ConsumerFile), "$Path`n")
+}
+
+# Each file under a pre-test's package folder whose path passes the limit Windows' build tools apply, on Windows alone and
+# whatever the machine's long-path policy: the package it's of, as the id and version the folders it's in name, as
+# NuGet lays a package folder out, its path, its length and the limit. MSBuild reads a package's assemblies from it,
+# and fails one past the limit with MSB3106.
+function Find-LongPreTestPath {
+    param([Parameter(Mandatory)] [string] $Folder)
+
+    if (-not $IsWindows -or -not [System.IO.Directory]::Exists($Folder)) {
+        return
+    }
+
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.AttributesToSkip = [System.IO.FileAttributes]::ReparsePoint
+    $options.IgnoreInaccessible = $false
+    $options.RecurseSubdirectories = $true
+
+    foreach ($file in [System.IO.Directory]::EnumerateFiles($Folder, '*', $options) | Sort-Object) {
+        if ($file.Length -le $script:WindowsPathLimit) {
+            continue
+        }
+
+        $parts = [System.IO.Path]::GetRelativePath($Folder, $file).Split([System.IO.Path]::DirectorySeparatorChar)
+        $named = if ($parts.Count -ge 3) { "$($parts[0]) $($parts[1])" } else { 'the package folder' }
+
+        "$named holds $file, of $($file.Length) characters, where Windows' limit is $($script:WindowsPathLimit)"
+    }
+}
+
 # The release manifest a consumer moves to or is checked against: one a file holds, one a candidate's feed holds, checked
 # against the digests beside it and against the packages the feed holds, or else the product's GitHub release's, checked
 # against the digests attached there.
@@ -1566,8 +1653,14 @@ function Update-ProductRelease {
     configuration files is refused, and each other project restores alone, with the configuration it reads. A project
     such a restore reaches that resolves one of the product's packages, as its references, its lock file or its assets
     file show, is refused before a version is set where no restore of a pre-test writes its assets file. The restores
-    take a package folder of their own, .sandbox/packages/<version>/<digest>, named for the feed's digests, and the
-    command fails where a package of the feed a project resolves isn't the feed's file. The first restore takes NuGet's
+    take a package folder of their own in the .sandbox of the main working tree of the consumer's repository, or of the
+    consumer where it's in none: .sandbox/packages/<key>, where the key is the first 16 hexadecimal digits of a SHA-256
+    over the consumer's full path and the feed's digests, so each consumer, each worktree and each build of a candidate
+    takes its own. A .consumer file at its top names the consumer, and the cleanup keeps the folder while the
+    consumer's working tree is there. The command fails where a package of the feed a project resolves isn't the
+    feed's file, and on Windows, whatever the machine's long-path policy, where a restore leaves a file in the package
+    folder whose path passes 259 characters, the limit Windows' build tools take with MAX_PATH of 260 and its
+    terminating null, naming the package, the path and its length. The first restore takes NuGet's
     warnings as warnings, and the approximate match's as a message, which a response file's -warnaserror can't make an
     error, since the feed holds only the release's version of each of its packages and NuGet resolves it by an
     approximate match where a dependency asks for an earlier one, warning for a project without a lock file. The command
@@ -1716,10 +1809,12 @@ function Update-ProductRelease {
 
     if ($Feed) {
         # What a pre-test restores and installs lives in folders named for the feed's digests, so a candidate cut again
-        # under the same version is read afresh.
+        # under the same version is read afresh. Its packages live in the main working tree's .sandbox, so a snapshot
+        # worktree's depth stays out of their paths, in a folder of the consumer's own.
         $key = (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant()
         $feedWork = Join-Path $work $Version $key
-        $packagesFolder = Join-Path $Path '.sandbox' 'packages' $Version $key
+        $packagesFolder = Get-PreTestPackageFolder -Path $Path -Feed $Feed
+        Initialize-PreTestPackageFolder -Folder $packagesFolder -Path $Path
         $restoreArguments += '--packages', $packagesFolder
         $nugetIds = @($feedPackages | Where-Object Ecosystem -ceq 'NuGet' | ForEach-Object Id)
 
@@ -1814,6 +1909,13 @@ function Update-ProductRelease {
             $config = @(if ($configFor.ContainsKey($target)) { '--configfile', $configFor[$target] })
             $alone = @(if ($Feed -and $solutions -notcontains $target) { '-p:RestoreRecursive=false' })
             Invoke-UpgradeStep -Name "Restoring $(Split-Path -Leaf $target)" -Command 'dotnet' -Argument (@('restore', $target) + $restoreArguments + $config + $alone + $Extra)
+        }
+
+        # A path past Windows' limit restores and fails the build that reads it, so the restore fails on it.
+        $long = @(if ($Feed) { Find-LongPreTestPath -Folder $packagesFolder })
+
+        if ($long.Count -gt 0) {
+            throw "After restoring, $($long -join '; ')."
         }
     }
     $install = {

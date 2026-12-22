@@ -560,6 +560,10 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
   Update-ProductRelease -Repository sample-org/product -Version 1.2.0-rc.1 -Feed ../product/.sandbox/feed/1.2.0-rc.1
   ```
 
+  The restores take a package folder in the `.sandbox` of the consumer's main working tree, one for each consumer,
+  worktree and build of the candidate, so a snapshot worktree's depth stays out of its paths. On Windows, a restore
+  that leaves a path past 259 characters, the limit Windows' build tools take, fails, naming the package, the path
+  and its length.
 - **A consumer checks what its restore resolved** against a release, or a candidate's feed, without changing anything.
   `-Complete` also fails where no project or npm folder resolves a package the release manifest lists, as a check of
   the product's whole set does:
