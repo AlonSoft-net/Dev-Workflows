@@ -2041,11 +2041,15 @@ $cases = [ordered]@{
         if ($after -cne [System.Text.Encoding]::Latin1.WebName) { "running the step left the console's encoding as $after" }
     }
 
-    'a pre-test of a .NET tool reads the NuGet configuration of a consumer in a folder of Hebrew and Spanish characters, whatever the console''s code page and the caller''s preferences' = {
+    'a pre-test of a .NET tool reads the NuGet configuration of a consumer in a folder of Hebrew and Spanish characters under its own SDK, whatever the console''s code page, the caller''s preferences and the caller''s folder' = {
         $consumer = Join-Path $scratch "config-$([char]0x05e7)$([char]0x05d5)$([char]0x05e0)$([char]0x05e4)-a$([char]0x00f1)o"
         $config = Join-Path $consumer 'nuget.config'
         $null = New-Item -ItemType Directory -Force -Path $consumer
         [System.IO.File]::WriteAllText($config, "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<configuration />`n")
+        # The caller's folder pins an SDK no machine has, which only the caller's own commands take.
+        $caller = Join-Path $scratch 'config-caller'
+        $null = New-Item -ItemType Directory -Force -Path $caller
+        [System.IO.File]::WriteAllText((Join-Path $caller 'global.json'), '{ "sdk": { "version": "6.0.999", "rollForward": "disable" } }')
         $upgrade = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Upgrade'
         $consoleEncoding = [Console]::OutputEncoding
         $errorAction = $global:ErrorActionPreference
@@ -2057,10 +2061,13 @@ $cases = [ordered]@{
             [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
             $global:ErrorActionPreference = 'Stop'
             $global:PSNativeCommandUseErrorActionPreference = $true
+            Push-Location -LiteralPath $caller
             $files = @(& $upgrade { param([string] $Path) Get-NuGetConfigFile -Path $Path } $consumer)
             $after = [Console]::OutputEncoding.WebName
+            $left = (Get-Location).Path
         }
         finally {
+            Pop-Location
             $global:ErrorActionPreference = $errorAction
             $global:PSNativeCommandUseErrorActionPreference = $nativeErrorAction
             [Console]::OutputEncoding = $consoleEncoding
@@ -2069,6 +2076,7 @@ $cases = [ordered]@{
         $named = @($files | Where-Object { [System.IO.Path]::GetDirectoryName($_) -ceq $consumer })
         if ($named.Count -ne 1) { "the consumer's own configuration file wasn't read; the files read are: $($files -join '; ')" }
         if ($after -cne [System.Text.Encoding]::Latin1.WebName) { "reading the configuration left the console's encoding as $after" }
+        if ($left -cne $caller) { "reading the configuration left the caller in $left" }
     }
 
     'a pre-test of a .NET tool installs and runs the exact build of the candidate it''s given, each build at one version apart, and the published package installs and runs as before once the round ends' = {

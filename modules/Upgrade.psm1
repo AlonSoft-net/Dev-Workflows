@@ -1068,12 +1068,21 @@ function Invoke-UpgradeStep {
     }
 }
 
-# The NuGet configuration files that apply in a folder, closest first, as dotnet nuget config paths lists them, read as
-# UTF-8 whatever the console's code page. Its other lines, such as the .NET CLI's first-run notice, are passed over.
+# The NuGet configuration files that apply in a folder, closest first, as dotnet nuget config paths lists them under the
+# SDK the folder's global.json selects, read as UTF-8 whatever the console's code page. Its other lines, such as the
+# .NET CLI's first-run notice, are passed over.
 function Get-NuGetConfigFile {
     param([Parameter(Mandatory)] [string] $Path)
 
-    $listed = Invoke-NativeCommand -Command 'dotnet' -Arguments 'nuget', 'config', 'paths', '--working-directory', $Path
+    # dotnet takes the SDK from the global.json above its working directory, whatever folder it's given.
+    Push-Location -LiteralPath $Path
+
+    try {
+        $listed = Invoke-NativeCommand -Command 'dotnet' -Arguments 'nuget', 'config', 'paths', '--working-directory', $Path
+    }
+    finally {
+        Pop-Location
+    }
 
     if ($listed.Code -ne 0) {
         throw "Listing the NuGet configuration files of $Path failed with exit code $($listed.Code): $($listed.Text)"
