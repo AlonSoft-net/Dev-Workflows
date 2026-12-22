@@ -4851,6 +4851,42 @@ jobs:
             if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', $stale).Code -eq 0) { "the removal under $setting kept the stale tracking reference" }
         }
 
+        # A configured refspec for the pull requests' heads, whose tracking references are neither stale nor branches.
+        $pull = 'refs/remotes/origin/pr/1'
+        $null = Invoke-TestGit -Path $repository.Remote -Arguments 'update-ref', 'refs/pull/1/head', 'dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'config', '--add', 'remote.origin.fetch', '+refs/pull/*/head:refs/remotes/origin/pr/*'
+        Set-LeftoverGitAge
+
+        try {
+            $null = Invoke-TestGit -Path $clone -Arguments 'fetch', '--quiet', 'origin'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', $stale, 'dev'
+
+        try {
+            . $useLeftoverGh
+            $global:LeftoverOpenHeads = @()
+            $global:LeftoverOpenBases = @()
+            $global:LeftoverPullsFail = $false
+            $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
+            $removed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample')
+        }
+        finally {
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset', 'remote.origin.fetch', '^\+refs/pull/'
+        }
+
+        $listedStale = @($listed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { $_.Name })
+        if (($listedStale -join ', ') -cne 'origin/gone') { "-WhatIf with a pull requests' refspec named as stale: $($listedStale -join ', ')" }
+        $removedStale = @($removed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { "$($_.Name): $(if ($_.Removed) { 'removed' } else { 'kept' })" })
+        if (($removedStale -join ', ') -cne 'origin/gone: removed') { "the removal with a pull requests' refspec pruned: $($removedStale -join ', ')" }
+        $asBranch = @(@($listed) + @($removed) | Where-Object { $_.Kind -ceq 'RemoteBranch' -and $_.Name -ceq 'origin/pr/1' } | ForEach-Object { "$($_.Leftover)" })
+        if ($asBranch) { "a pull request's tracking reference was judged as a remote branch: $($asBranch -join ', ')" }
+        if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', $pull).Code -ne 0) { "the removal removed the pull request's tracking reference" }
+
         # A submodule fetched with its project, whose own refspec maps tags, keeps a tag that alone holds a commit.
         $inner = New-TestRepository -Name 'leftover-prune-inner'
         $submodule = Join-Path $clone 'inner'

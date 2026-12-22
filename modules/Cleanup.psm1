@@ -429,6 +429,29 @@ function Find-SandboxChange {
     $changedFolder
 }
 
+# What one side of a refspec gives for a reference: the part its * stands for, or '' where the side names the reference
+# whole. Nothing where the side doesn't match the reference.
+function Get-RefspecMatch {
+    param([Parameter(Mandatory)] [string] $Pattern, [Parameter(Mandatory)] [string] $Reference)
+
+    $star = $Pattern.IndexOf('*')
+
+    if ($star -lt 0) {
+        if ($Pattern -ceq $Reference) { return '' }
+        return $null
+    }
+
+    $prefix = $Pattern.Substring(0, $star)
+    $suffix = $Pattern.Substring($star + 1)
+
+    if ($Reference.Length -ge $prefix.Length + $suffix.Length -and $Reference.StartsWith($prefix, [System.StringComparison]::Ordinal) -and
+        $Reference.EndsWith($suffix, [System.StringComparison]::Ordinal)) {
+        return $Reference.Substring($prefix.Length, $Reference.Length - $prefix.Length - $suffix.Length)
+    }
+
+    $null
+}
+
 # Why a repository holds work saved nowhere else: a change, a file git doesn't ignore, a stash, or a commit a branch, a
 # tag or HEAD holds and no remote branch does. A bare repository has no changes to hold. Nothing where it holds none.
 function Get-UnsavedWork {
@@ -758,9 +781,11 @@ function Remove-Leftover {
     names the remedy.
 
     It fetches the remote once, and reads the open pull requests in one call where a remote branch could be a
-    leftover. It fetches the remote's branches alone into its remote-tracking branches, so a prune removes no tag and
-    no other reference, whatever the configuration says. With -WhatIf, the fetch prunes nothing, and the same fetch,
-    run dry, names the remote-tracking branches the removal would prune.
+    leftover. It fetches by the configured refspecs that fetch into the remote's tracking references from anything but
+    its tags, with the negative ones, or by the standard one for its branches where none does, and never a submodule.
+    So a prune removes a tracking reference alone, and no tag, whatever the configuration says. A tracking reference
+    is a remote branch only where every refspec that fetches into it names a branch. With -WhatIf, the fetch prunes
+    nothing, and the same fetch, run dry, names the tracking references the removal would prune.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1093,19 +1118,50 @@ function Remove-Leftover {
         $toolingResults
 
         # The remote is fetched once. Where the fetch fails, every branch and worktree stays, since what's on the remote
-        # can't be read. With -WhatIf the fetch prunes nothing, whatever the configuration says. It fetches the remote's
-        # branches alone into its remote-tracking branches, so the configured refspecs, tags and tag pruning take no part,
-        # and a prune removes a remote-tracking branch alone. It never fetches a submodule, whose own fetch would prune by
-        # the submodule's refspecs.
+        # can't be read. With -WhatIf the fetch prunes nothing, whatever the configuration says. It fetches by the
+        # configured refspecs that fetch into the remote's tracking references from anything but its tags, with the
+        # negative ones, or by the standard one for its branches where none does. Tags and tag pruning take no part, so a
+        # prune removes a tracking reference alone. It never fetches a submodule, whose own fetch would prune by the
+        # submodule's refspecs.
         $trackingPrefix = "refs/remotes/$Remote/"
-        $fetchArguments = '--no-tags', '--no-prune-tags', '--no-recurse-submodules', '--refmap=', $Remote, "+refs/heads/*:$trackingPrefix*"
+        $configuredFetch = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--get-all', "remote.$Remote.fetch"
+        $refspecProblem = if ($configuredFetch.Code -notin 0, 1) { "git couldn't read $Remote's refspecs, so what's on it can't be read: $($configuredFetch.Text)" } else { '' }
+        $refspecs = @(if ($configuredFetch.Code -eq 0) { $configuredFetch.Text -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
+        $negativeRefspecs = @($refspecs | Where-Object { $_.StartsWith('^', [System.StringComparison]::Ordinal) })
+        $trackingRefspecs = @(foreach ($refspec in @($refspecs | Where-Object { -not $_.StartsWith('^', [System.StringComparison]::Ordinal) })) {
+                $source, $destination = $refspec.TrimStart('+') -split ':', 2
+                if ($destination -and $destination.StartsWith($trackingPrefix, [System.StringComparison]::Ordinal) -and -not $source.StartsWith('refs/tags/', [System.StringComparison]::Ordinal)) {
+                    [pscustomobject]@{ Refspec = $refspec; Source = $source; Destination = $destination }
+                }
+            })
+        if (-not $trackingRefspecs) { $trackingRefspecs = @([pscustomobject]@{ Refspec = "+refs/heads/*:$trackingPrefix*"; Source = 'refs/heads/*'; Destination = "$trackingPrefix*" }) }
+        $fetchArguments = @('--no-tags', '--no-prune-tags', '--no-recurse-submodules', '--refmap=', $Remote) + @($trackingRefspecs | ForEach-Object { $_.Refspec }) + $negativeRefspecs
+
+        # The remote's branch a tracking reference holds: the one every refspec that fetches into it names under
+        # refs/heads/, and that no negative refspec leaves out. Nothing where it holds anything else, such as a pull
+        # request's head.
+        $remoteBranchOf = {
+            param([string] $Reference)
+            $sources = @(@(foreach ($refspec in $trackingRefspecs) {
+                        $part = Get-RefspecMatch -Pattern $refspec.Destination -Reference $Reference
+                        if ($null -ne $part) { $refspec.Source.Replace('*', $part) }
+                    }) | Sort-Object -CaseSensitive -Unique)
+            if ($sources.Count -ne 1 -or -not $sources[0].StartsWith('refs/heads/', [System.StringComparison]::Ordinal)) { return '' }
+            foreach ($negative in $negativeRefspecs) { if ($null -ne (Get-RefspecMatch -Pattern $negative.Substring(1) -Reference $sources[0])) { return '' } }
+            $sources[0].Substring('refs/heads/'.Length)
+        }
         $readTracking = {
             @((Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(refname)', $trackingPrefix).Text -split "`n" |
                     Where-Object { $_ -and $_ -cne "${trackingPrefix}HEAD" })
         }
         $trackingBefore = & $readTracking
-        $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments (@('fetch', '--quiet', $(if ($isListing) { '--no-prune' } else { '--prune' })) + $fetchArguments)
-        $remoteProblem = if ($fetched.Code -ne 0) { "fetching $Remote failed, so what's on it can't be read: $($fetched.Text)" } else { '' }
+        $remoteProblem = $refspecProblem
+
+        if (-not $remoteProblem) {
+            $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments (@('fetch', '--quiet', $(if ($isListing) { '--no-prune' } else { '--prune' })) + $fetchArguments)
+            if ($fetched.Code -ne 0) { $remoteProblem = "fetching $Remote failed, so what's on it can't be read: $($fetched.Text)" }
+        }
+
         $stale = @()
 
         if ($remoteProblem) {
@@ -1466,7 +1522,8 @@ function Remove-Leftover {
         $candidates = [System.Collections.Generic.List[object]]::new()
 
         foreach ($reference in @(& $readTracking | Where-Object { $stale -cnotcontains $_ })) {
-            $branch = $reference.Substring($trackingPrefix.Length)
+            $branch = & $remoteBranchOf $reference
+            if (-not $branch) { continue }
             $tip = (Invoke-LeftoverGit -Path $main.Path -Arguments 'rev-parse', $reference).Text
             $reason = if ($branch -match $permanentBranchPattern) {
                 "it's a permanent branch"
