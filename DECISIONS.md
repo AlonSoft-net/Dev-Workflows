@@ -822,6 +822,9 @@ rules are breaking changes.*
 
 *December 19, 2026, by the maintainer, on the session's proposal*
 
+- **Supersedes:** in part, [The trial's interruption is a refusal it sets up, and its registries answer at
+  localhost](#the-trials-interruption-is-a-refusal-it-sets-up-and-its-registries-answer-at-localhost): its point on the
+  step that saves the storage.
 - **Decided:** the scenario runner starts BaGetter and Verdaccio in the runners' WSL distribution when a series starts,
   saves their storage to `registry-storage` after each scenario, whatever its jobs' outcome, and stops them when the
   series ends. Each series' credentials are the `publish` environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS`
@@ -883,6 +886,11 @@ the symbols rule by the session*
 
 *December 19, 2026, by the maintainer, and the ownership rule by the session*
 
+- **Supersedes:**
+  - [Every npm publication keeps a newer dist-tag](#every-npm-publication-keeps-a-newer-dist-tag).
+  - In part, [The publishing destinations are built from the third revision, with five
+    corrections](#the-publishing-destinations-are-built-from-the-third-revision-with-five-corrections): its last
+    correction, on another attempt's temporary dist-tag.
 - **Decided:** where the stage's tag names a newer version, the version is published under
   `dev-workflows-publish-<version>`. Each run removes every such tag that names its own version, of each npm package of
   the release, whether or not it published the package, and verifies none is left, as
@@ -898,6 +906,8 @@ the symbols rule by the session*
 
 *December 19, 2026, by the maintainer*
 
+- **Supersedes:** [The trial spends nothing, under a budget of its
+  own](#the-trial-spends-nothing-under-a-budget-of-its-own).
 - **Decided:**
   - The scenario runner no longer works out the shared minutes left, since the trial's jobs run on its own runners.
     The repository's $0 budget stays, with usage stopped at the limit, where GitHub supports it. Each series reports
@@ -2514,6 +2524,7 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 *December 14, 2026, by the maintainer*
 
+- **Supersedes:** [At most two agents run at once](#at-most-two-agents-run-at-once).
 - **Decided:** a session runs at most two agents of its own at once, unless the maintainer approves more. The agents
   of every session on the machine share its run slots, as [Resource efficiency](docs/agents.md#resource-efficiency)
   sets out.
@@ -2526,6 +2537,8 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 *December 14, 2026, by the maintainer*
 
+- **Supersedes:** [Heavy runs share two run slots across the
+  machine](#heavy-runs-share-two-run-slots-across-the-machine).
 - **Decided:** every heavy run takes one of the machine's three run slots, across every project on it, as
   [The machine's budget](docs/agents.md#the-machines-budget) sets out. A session on an earlier release counts two,
   and takes only the first two, until its project takes `1.0.0-preview.26`.
