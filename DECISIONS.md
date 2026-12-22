@@ -6,6 +6,38 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A pack with no baseline fails unless it's the comparison pack or declares none, and validation runs on every pack
+
+*December 22, 2026, by Dev-Workflows' session, on [the maintainer's safeguard](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) for request 24*
+
+- **Decided:** [Validating from the first release candidate](docs/packages.md#validating-from-the-first-release-candidate)
+  gives one `Directory.Build.targets` snippet that:
+  - marks the comparison pack by the comparison version, `0.0.0-fingerprint`, which that pass sets as a global
+    property;
+  - has the release pass declare a package with no previous version through `PackageHasNoBaseline`, where it would
+    give the baseline's version;
+  - permits unnecessary suppressions in those two alone, and fails every other pack without a baseline, through a
+    target added to the SDK's `RunPackageValidationDependsOn`, which runs before validation's own check of its inputs;
+  - touches a file that target adds to validation's inputs, so validation runs again on every pack.
+- **Why:** the default is the strict case, so only a pack that is the comparison pack or says it has no previous
+  version escapes a baseline, and a missing or incomplete baselines file fails the pack. A probe on the .NET SDK
+  11.0.101, kept in `.sandbox/scratch/pv`, showed each part catching what it's for:
+  - with the snippet, a pack with neither a baseline nor the declaration failed, with or without a suppression file.
+    The comparison pack and a declared package passed with baseline suppressions in the file, and a baseline given
+    stayed strict, failing an obsolete suppression;
+  - with the permit tested on a missing baseline alone, those packs without a baseline passed;
+  - without the touched file, a pack that added a baseline, or moved it from one version to another, over the same
+    build output passed a break the clean pack failed. With it, both failed. The comparison pass followed by the
+    release pass over the same build output failed the break either way, since the version recompiles the assembly,
+    so the touched file is what makes it hold where nothing recompiles.
+- **Turned down:**
+  - a stamp holding the baseline's identity, rerunning validation only when it changes: it has to name every input
+    that decides the result, a replaced baseline file included, to save the few seconds a validation takes;
+  - removing the SDK's own record of a pass, which has a private name;
+  - a clean build before each pass, which the maintainer's decision rules out as the only guard;
+  - marking the release pass rather than the comparison pack, which would let any other pack, one run by hand
+    included, pass without a baseline.
+
 ## `1.0.0-rc.4` closes its scope with the shared runners and requests 23 and 25, and starts once they've landed
 
 *December 22, 2026, by the maintainer*

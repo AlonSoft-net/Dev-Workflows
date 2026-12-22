@@ -69,8 +69,9 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **Package validation from the first release candidate,** which a project adopts when it chooses, as
   [Validating from the first release candidate](docs/packages.md#validating-from-the-first-release-candidate)
   sets out: each package compared with its own previous version from the first release candidate on, and an
-  intentional break suppressed alone in the package project's `CompatibilitySuppressions.xml`. Dev-Workflows
-  recommends it for a project that publishes NuGet packages. Answers request 24.
+  intentional break suppressed alone in the package project's `CompatibilitySuppressions.xml`. A pack whose baseline
+  is missing fails, and validation runs again on every pack. Dev-Workflows recommends it for a project that publishes
+  NuGet packages. Answers request 24.
 - **The cleanup's machine rules:**
   - the standing permission to remove what `Remove-Leftover` finds, once the maintainer has approved a project's first
     run, listed with `-WhatIf`;

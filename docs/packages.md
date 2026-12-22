@@ -126,25 +126,55 @@ is suppressed where its review sees it. A project that adopts it:
   `packages`, read through `Read-ReleaseManifest`, which checks the manifest against the digests attached to the
   baseline's GitHub release. A package carried forward is listed
   there at the version that last published it, the version it's compared with. The product's previous version can't
-  stand in, since the package wasn't published at it.
+  stand in, since the package wasn't published at it. The release pass gives each package that version, as through a
+  file the project writes from the manifest and imports.
 - **Validates a package with no such version across its targets alone:** a new package, and every package of the
-  first release candidate.
+  first release candidate. The release pass declares it, setting `PackageHasNoBaseline` to `true` in place of the
+  version.
 - **Gives the [comparison pass](accepted/package-versions-design.md#fingerprints) no baseline.** That pass decides
   which packages changed, and the pack that publishes checks their compatibility. At `0.0.0-fingerprint`, a package's
   assemblies carry version 0.0.0.0 unless the project sets `AssemblyVersion` itself, which validation against a
   baseline fails as CP0003.
-- **Permits unnecessary suppressions in a pack without a baseline, and only there,** after the baseline is set, as in
-  `Directory.Build.targets`:
+- **Fails a pack that has no baseline, unless it's the comparison pack or declares that it has none,** and permits
+  unnecessary suppressions in those two alone. `Directory.Build.targets` does both, after the file that sets the
+  baselines:
 
   ```xml
-  <PropertyGroup Condition="'$(PackageValidationBaselineVersion)' == '' and '$(PackageValidationBaselinePath)' == ''">
+  <PropertyGroup Condition="'$(Version)' == '0.0.0-fingerprint'">
+    <ComparisonPack>true</ComparisonPack>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PackageValidationBaselineVersion)' == '' and '$(PackageValidationBaselinePath)' == '' and ('$(ComparisonPack)' == 'true' or '$(PackageHasNoBaseline)' == 'true')">
     <ApiCompatPermitUnnecessarySuppressions>true</ApiCompatPermitUnnecessarySuppressions>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <RunPackageValidationDependsOn>$(RunPackageValidationDependsOn);RequirePackageValidationBaseline</RunPackageValidationDependsOn>
+  </PropertyGroup>
+
+  <Target Name="RequirePackageValidationBaseline">
+    <Error Condition="'$(PackageValidationBaselineVersion)' == '' and '$(PackageValidationBaselinePath)' == '' and '$(ComparisonPack)' != 'true' and '$(PackageHasNoBaseline)' != 'true'"
+           Text="$(PackageId) has no baseline for package validation: set PackageValidationBaselineVersion to the version that last published it, or PackageHasNoBaseline to true where no release candidate or stable release published it." />
+    <Touch Files="$(IntermediateOutputPath)PackageValidation.stamp" AlwaysCreate="true" />
+    <ItemGroup>
+      <NuGetPackInput Include="$(IntermediateOutputPath)PackageValidation.stamp" />
+    </ItemGroup>
+  </Target>
   ```
 
-  Without a baseline, every baseline suppression is unnecessary, so such a pack, the comparison pass included, fails
-  with "Unnecessary suppressions found". A pack with a baseline, given by its version or by its path, still fails on
-  an unnecessary suppression.
+  A pack is one of three cases:
+  - **The comparison pack** takes no baseline. The comparison version it packs at marks it.
+  - **A package with no previous version** takes none either, as its declaration says.
+  - **Every other pack needs a baseline,** a pack run by hand included. Where the file that sets it is missing or
+    leaves the package out, the target fails the pack, so a missing baseline never passes as a pack without one. A
+    baseline that can't be found fails the restore that fetches it, as NU1102.
+
+  Without a baseline, every baseline suppression is unnecessary, so the first two permit them. A pack with a baseline,
+  given by its version or by its path, still fails on an unnecessary suppression.
+
+  The file the target touches is among validation's inputs, so validation runs again on every pack. A pass against one
+  baseline then never stands for another, also where the comparison pass and the release pass pack over the same
+  build output in one job.
 
 #### An intentional break
 
@@ -176,15 +206,26 @@ A project proves its validation with a case for each of these:
 - an obsolete suppression fails;
 - advancing the baseline past a break removes the need for its suppression;
 - a package carried forward is compared with the version that last published it;
-- a pack without a baseline, the comparison pass included, passes where the file holds baseline suppressions.
+- the comparison pack, and a pack that declares it has no baseline, pass where the file holds baseline suppressions;
+- a pack with neither a baseline nor that declaration fails, with or without a suppression file;
+- a baseline that can't be found fails;
+- a pack that changes only its baseline, over the same build output, validates against the new one, as the release
+  pass does after the comparison pass in one job.
 
 #### Its limits
+
+These are the validator's behaviors on the .NET SDK 11.0.101, the version they were tested on. A project that takes
+another SDK checks them again through its proving cases, since the steps above rest on them.
 
 - **Validation checks the API's shape, never its behavior.** Some breaks pass it, such as an interface member that
   loses its default implementation, and so does every change of behavior. Validation supplements the review, the
   changelog and the consumers' pre-tests, and its pass shows no more than that the shape it checks holds.
-- **Validation runs again only where a package's inputs or its suppression files changed.** A pack that changes only
-  the baseline reuses the earlier result, and validates nothing. A pack that validates against a baseline starts from a
-  clean build, as a CI job's fresh checkout does.
+- **Validation runs again only where a package's inputs or its suppression files changed,** and the baseline isn't
+  among them. Without the file the target touches, a pack that changes only its baseline reuses the earlier result,
+  and validates nothing.
+- **Without a baseline, every baseline suppression is unnecessary,** so a pack without one fails where the suppression
+  file holds any, unless it permits them.
 - **The permit covers every suppression.** In a pack without a baseline, an obsolete suppression between a package's
   targets passes too, and fails only at the package's first pack with a baseline.
+- **At `0.0.0-fingerprint`, a package's assemblies carry version 0.0.0.0** unless the project sets `AssemblyVersion`,
+  and validation against a baseline fails them as CP0003.
