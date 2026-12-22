@@ -4438,19 +4438,53 @@ jobs:
             [System.IO.File]::WriteAllText($monitor, "#!/bin/sh`necho ran > '$($ran -replace '\\', '/')'`nexit 1`n")
             if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($monitor, [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') }
             $null = Invoke-TestGit -Path $saved -Arguments 'config', 'core.fsmonitor', ($monitor -replace '\\', '/')
+            # A filter command git status runs for a file whose time changed: one a clone's configuration names through
+            # a file it includes, and one a submodule's own configuration names, which the clone's status runs.
+            $filter = Join-Path $repository.Directory 'filter.sh'
+            $filtered = Join-Path $repository.Directory 'filter-ran.txt'
+            [System.IO.File]::WriteAllText($filter, "#!/bin/sh`necho ran >> '$($filtered -replace '\\', '/')'`ncat`n")
+            if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($filter, [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') }
+            $useFilter = {
+                param([string] $Path)
+                $attributes = Invoke-TestGit -Path $Path -Arguments 'rev-parse', '--path-format=absolute', '--git-path', 'info/attributes'
+                $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $attributes)
+                [System.IO.File]::WriteAllText($attributes, "*.txt filter=cases.dotted`n")
+            }
+            $included = & $clone 'included'
+            $configuration = Join-Path $repository.Directory 'included.gitconfig'
+            [System.IO.File]::WriteAllText($configuration, "[filter `"cases.dotted`"]`n`tclean = sh '$($filter -replace '\\', '/')'`n")
+            $null = Invoke-TestGit -Path $included -Arguments 'config', 'include.path', ($configuration -replace '\\', '/')
+            & $useFilter $included
+            $outer = & $clone 'submodule'
+            $null = Invoke-TestGit -Path $outer -Arguments '-c', 'protocol.file.allow=always', 'submodule', 'add', '--quiet', $repository.Remote, 'inner'
+            $inner = Join-Path $outer 'inner'
+            $null = Invoke-TestGit -Path $inner -Arguments 'config', 'filter.cases.dotted.clean', "sh '$($filter -replace '\\', '/')'"
+            & $useFilter $inner
         }
         finally {
             Clear-LeftoverGitAge
         }
 
         Set-LeftoverAge -Path (Get-ChildItem -LiteralPath $sandbox -Directory | ForEach-Object { $_.FullName })
-        $results = @(Remove-Leftover -Path $repository.Clone)
+        # git refuses to read the bare clone where it finds one on its own, as safe.bareRepository=explicit has it.
+        $env:GIT_CONFIG_COUNT = '1'
+        $env:GIT_CONFIG_KEY_0 = 'safe.bareRepository'
+        $env:GIT_CONFIG_VALUE_0 = 'explicit'
+
+        try {
+            $results = @(Remove-Leftover -Path $repository.Clone)
+        }
+        finally {
+            Remove-Item -Path env:GIT_CONFIG_COUNT, env:GIT_CONFIG_KEY_0, env:GIT_CONFIG_VALUE_0 -ErrorAction SilentlyContinue
+        }
+
         if (Test-Path -LiteralPath $ran) { 'git ran the file system monitor a clone configures' }
+        if (Test-Path -LiteralPath $filtered) { 'git ran a filter command a repository in an item configures' }
         $changed = @($packs | Where-Object { -not (& $readOnly $_) })
         if ($changed) { "removing a clone made the source's pack files writable: $($changed -join ', ')" }
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/saved: leftover, removed', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/saved: leftover, removed', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept', 'Item .sandbox/included: kept', 'Item .sandbox/submodule: kept'
 
-        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = 'commits on no remote branch'; hidden = 'holds changes'; tagged = 'commits on no remote branch'; bare = 'commits on no remote branch' }
+        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = 'commits on no remote branch'; hidden = 'holds changes'; tagged = 'commits on no remote branch'; bare = 'commits on no remote branch'; included = 'configures a filter command, filter.cases.dotted.clean'; submodule = 'inner configures a filter command, filter.cases.dotted.clean' }
 
         foreach ($name in $reasons.Keys) {
             $reason = @($results | Where-Object { $_.Name -ceq ".sandbox/$name" } | ForEach-Object { $_.Reason })
@@ -4676,25 +4710,34 @@ jobs:
                 $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'lock', '--reason', 'a slot', (Join-Path $sandbox $tree)
             }
 
-            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'init', '--quiet', '--initial-branch=dev', $other
-            $null = New-TestCommit -Path $other -Name 'other'
+            # Another clone of the remote is another repository whose commits are all on the remote.
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, $other
             $null = Invoke-TestGit -Path $other -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'foreign'), 'dev'
+            # Another repository's locked worktree below an item's top, and a copy of this repository's worktree, which
+            # git doesn't list.
+            $null = Invoke-TestGit -Path $other -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'pretest' 'other-wt'), 'dev'
+            $null = Invoke-TestGit -Path $other -Arguments 'worktree', 'lock', (Join-Path $sandbox 'pretest' 'other-wt')
+            Copy-Item -LiteralPath (Join-Path $sandbox 'direct') -Destination (Join-Path $sandbox 'copy') -Recurse
         }
         finally {
             Clear-LeftoverGitAge
         }
 
-        Set-LeftoverAge -Path (Join-Path $sandbox 'direct'), (Join-Path $elsewhere 'linked'), (Join-Path $sandbox 'foreign'), (Join-Path $clone '.git' 'worktrees')
+        Set-LeftoverAge -Path (Join-Path $sandbox 'direct'), (Join-Path $elsewhere 'linked'), (Join-Path $sandbox 'foreign'), (Join-Path $sandbox 'pretest'), (Join-Path $sandbox 'copy'), (Join-Path $clone '.git' 'worktrees')
         $linked = Resolve-Path -LiteralPath (Join-Path $elsewhere 'linked')
         $results = @(Remove-Leftover -Path $clone)
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/direct: kept', "Worktree $(([string] $linked).TrimEnd([System.IO.Path]::DirectorySeparatorChar)): kept", 'Item .sandbox/foreign: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/direct: kept', "Worktree $(([string] $linked).TrimEnd([System.IO.Path]::DirectorySeparatorChar)): kept", 'Item .sandbox/foreign: kept', 'Item .sandbox/pretest: kept', 'Item .sandbox/copy: kept'
 
         $asItems = @($results | Where-Object { $_.Kind -ceq 'Item' -and $_.Name -in '.sandbox/direct', '.sandbox/worktrees/linked' } | ForEach-Object { $_.Name })
         if ($asItems) { "the worktrees $($asItems -join ', ') were judged as items" }
         $foreign = @($results | Where-Object { $_.Name -ceq '.sandbox/foreign' } | ForEach-Object { $_.Reason })
-        if ("$foreign" -notlike "it's a worktree of another repository*") { "another repository's worktree stayed for: $foreign" }
+        if ("$foreign" -notlike "*a worktree git doesn't list for this project*") { "another repository's worktree stayed for: $foreign" }
+        $pretest = @($results | Where-Object { $_.Name -ceq '.sandbox/pretest' } | ForEach-Object { $_.Reason })
+        if ("$pretest" -notlike "it holds .sandbox/pretest/other-wt, a worktree git doesn't list for this project*") { "the item holding another repository's worktree stayed for: $pretest" }
+        $copy = @($results | Where-Object { $_.Name -ceq '.sandbox/copy' } | ForEach-Object { $_.Reason })
+        if ("$copy" -notlike "it holds .sandbox/copy, a worktree git doesn't list for this project*") { "the copy of a worktree stayed for: $copy" }
 
-        foreach ($tree in 'direct', (Join-Path 'worktrees' 'linked'), 'foreign') {
+        foreach ($tree in 'direct', (Join-Path 'worktrees' 'linked'), 'foreign', (Join-Path 'pretest' 'other-wt'), 'copy') {
             if (-not (Test-Path -LiteralPath (Join-Path $sandbox $tree))) { "the worktree $tree was removed" }
         }
     }

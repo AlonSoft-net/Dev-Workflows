@@ -37,9 +37,11 @@ working tree's `.sandbox` and each linked worktree's.
   place, beside the functions that write them.
 - **In the folders runs write to once each, `tmp` and `logs`, each entry is an item of its own,** so an interrupted
   run's temporary folder and an old log go once the window passes.
-- **A folder with a `.git` file at its top is a linked worktree,** in `worktrees` or anywhere an item can be. One of
-  this repository's is decided by [the worktree rule](#worktrees), and another repository's stays. Paths are compared
-  with their links resolved, so a linked `worktrees` folder can't hide a match.
+- **A folder with a `.git` file whose git folder isn't its repository's common one is a linked worktree,** at any
+  depth. A worktree git lists for this project is decided by [the worktree rule](#worktrees), and an item that holds
+  one stays. An item that holds any other linked worktree, another repository's or a copy of one of this project's,
+  stays. A `.git` file whose git folder is the common one, as a submodule's is, makes its folder a repository. Paths
+  are compared with their links resolved, so a linked `worktrees` folder can't hide a match.
 
 ### Local branches
 
@@ -105,8 +107,13 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 | What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
 | What a session keeps | Anything meant to outlive its task | A `.keep` file, or a worktree's lock |
 
-- **A bare repository an item holds is a repository too:** a folder holding `HEAD`, `objects` and `refs` that git reads
-  as bare. It's unsaved while any branch or tag holds a commit its remotes don't, so a scratch bare remote stays.
+- **A bare repository an item holds is a repository too:** a folder holding `HEAD`, `objects` and `refs` and no
+  `.git`. It's read through its git folder, and it's unsaved while any branch or tag holds a commit its remotes don't,
+  or while git refuses to read it. A scratch bare remote stays.
+- **A repository's filter command keeps what holds it.** Where a repository's own configuration, or a file it
+  includes, names a `filter.<name>.clean` or `filter.<name>.process` command, git status would run it, so the thing
+  stays. Every repository's configuration is read before any status runs, since a status runs its submodules' filters
+  too. The system's and the user's configuration are left out.
 - **A thing is moved aside before it's removed,** into `.sandbox/.removing`, in one rename. On Windows, the rename
   fails while any process holds a file in it or works in it, so that thing stays. A removal that stops partway leaves
   its remnant there, and the next run finishes it.

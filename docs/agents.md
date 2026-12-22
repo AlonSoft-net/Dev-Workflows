@@ -373,8 +373,9 @@ it a write time in the past.
 
 - **An item** is an entry at the top of a working tree's `.sandbox`: a folder, a file or a clone. In `tmp` and `logs`,
   which runs write to once each, each entry is an item of its own. An item is a leftover once the window has passed
-  since anything in it was written, unless it's kept. A folder with a `.git` file at its top is a linked worktree: one
-  of this repository's is decided by the worktree rule, even under a linked folder, and another repository's stays.
+  since anything in it was written, unless it's kept. A folder with a `.git` file whose git folder isn't its
+  repository's common one is a linked worktree, at any depth. One git lists for this project is decided by the
+  worktree rule, even under a linked folder, and an item that holds any other stays.
 - **A local branch** is a leftover when it's none of the [permanent branches](branches.md), no working tree has it
   checked out, every commit on it is on the remote's `dev`, as an ancestor or as an equivalent patch, and it hasn't
   moved within the window.
@@ -412,8 +413,13 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 | What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
 | What a session keeps | Anything meant to outlive its task | A `.keep` file, or a worktree's lock |
 
-- **A bare repository an item holds is a repository too:** a folder holding `HEAD`, `objects` and `refs` that git reads
-  as bare. It's unsaved while any branch or tag holds a commit its remotes don't, so a scratch bare remote stays.
+- **A bare repository an item holds is a repository too:** a folder holding `HEAD`, `objects` and `refs` and no
+  `.git`. It's read through its git folder, and it's unsaved while any branch or tag holds a commit its remotes don't,
+  or while git refuses to read it. A scratch bare remote stays.
+- **A repository's filter command keeps what holds it.** Where a repository's own configuration, or a file it
+  includes, names a `filter.<name>.clean` or `filter.<name>.process` command, git status would run it, so the thing
+  stays. Every repository's configuration is read before any status runs, since a status runs its submodules' filters
+  too. The system's and the user's configuration are left out.
 - **A thing is moved aside before it's removed,** into its `.sandbox`'s `.removing` folder, in one rename. On
   Windows, the rename fails while any process holds a file in it or works in it, so that thing stays. A removal that
   stops partway leaves its remnant there, and the next run removes it.
