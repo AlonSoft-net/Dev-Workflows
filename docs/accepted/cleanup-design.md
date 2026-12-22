@@ -84,7 +84,8 @@ stays. The main working tree is never removed.
 A worktree's record whose folder is gone is removed by the same rule, since the folder may have been moved by hand:
 every commit its `HEAD` reaches is on the remote, and its record shows nothing committed, checked out or staged within
 the window. Each record is removed on its own, as is a removed worktree's, so a record that becomes prunable during
-the run stays.
+the run stays. A record that a worktree in a `.sandbox` still uses, moved there by hand, stays as a fault, naming
+`git worktree repair` as the remedy.
 
 ## Sensitive data
 

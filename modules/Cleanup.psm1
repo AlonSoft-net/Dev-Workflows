@@ -200,11 +200,12 @@ function Get-CommitTime {
 }
 
 # What an item holds, read without following a link: when anything in it was last written or made, the folders in it
-# that are repositories, the bare ones apart, the folders that are linked worktrees, each with its repository's git
-# folder, and the files and the browsers' profile folders in it that hold a secret by their kind. A .git file makes its
-# folder a linked worktree where its git folder isn't its repository's common one, and a repository otherwise, as a
-# submodule's is. A file a repository in it tracks isn't counted as a secret. The entries at its top named to exclude are
-# passed over, and with -InsideOnly a folder's own times are, which a move into another folder can change.
+# that are repositories, the bare ones apart, the folders that are linked worktrees, each with the git folder its .git
+# file names and its repository's common one, and the files and the browsers' profile folders in it that hold a secret
+# by their kind. A .git file makes its folder a linked worktree where its git folder isn't its repository's common one,
+# and a repository otherwise, as a submodule's is. A file a repository in it tracks isn't counted as a secret. The
+# entries at its top named to exclude are passed over, and with -InsideOnly a folder's own times are, which a move into
+# another folder can change.
 function Read-ItemContent {
     param([Parameter(Mandatory)] [string] $Path, [string[]] $Exclude = @(), [switch] $InsideOnly)
 
@@ -258,17 +259,21 @@ function Read-ItemContent {
                         $repositories.Add($folder.FullName)
                     }
                     else {
+                        # The git folder the file names, read as git reads it, so it's known where git can't read the
+                        # folder: a relative path is against the folder that holds the file.
+                        $named = @([System.IO.File]::ReadAllLines($entry.FullName) | Where-Object { $_ -clike 'gitdir: *' } | Select-Object -First 1)
+                        $gitDirectory = if ($named) { Resolve-LinkPath ([System.IO.Path]::GetFullPath($named[0].Substring('gitdir: '.Length).Trim(), $folder.FullName)) } else { '' }
                         $read = Invoke-LeftoverGit -Path $folder.FullName -Arguments 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'
                         $directories = @($read.Text -split "`n")
 
                         if ($read.Code -ne 0 -or $directories.Count -ne 2) {
-                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; Common = ''; Problem = "git can't read its .git file: $($read.Text)" })
+                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; GitDirectory = $gitDirectory; Common = ''; Problem = "git can't read its .git file: $($read.Text)" })
                         }
                         elseif ([string]::Equals((Resolve-LinkPath $directories[0]), (Resolve-LinkPath $directories[1]), $pathComparison)) {
                             $repositories.Add($folder.FullName)
                         }
                         else {
-                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; Common = (Resolve-LinkPath $directories[1]); Problem = '' })
+                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; GitDirectory = $gitDirectory; Common = (Resolve-LinkPath $directories[1]); Problem = '' })
                         }
                     }
                 }
@@ -631,7 +636,8 @@ function Remove-Leftover {
       window, no repository nested in it holds unsaved work, and its .sandbox holds nothing kept. Its content is read
       as an item's is, and its secrets named. One whose HEAD names no commit stays. A worktree record whose folder is
       gone is removed on its own where every commit its HEAD reaches is on the remote and its record shows nothing
-      done in it within the window.
+      done in it within the window. One that a worktree in a .sandbox still uses, moved there by hand, stays as a fault
+      naming git worktree repair.
 
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash or a
     commit that a branch, a tag or HEAD holds and no remote branch does, or a filter command its own configuration
@@ -1147,16 +1153,41 @@ function Remove-Leftover {
             }
         }
 
+        # The worktrees in each .sandbox, by the record folder their .git file names, read once a record's folder is gone:
+        # a worktree moved there by hand still uses its record. Where a .sandbox can't be read whole, the records stay.
+        $movedWorktrees = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::FromComparison($pathComparison))
+        $unreadSandbox = ''
+
+        if ($records) {
+            foreach ($sandbox in $sandboxes) {
+                try {
+                    foreach ($found in (Read-ItemContent -Path $sandbox.Path).Worktrees) {
+                        if ($found.GitDirectory) { $movedWorktrees[$found.GitDirectory] = $found.Path }
+                    }
+                }
+                catch {
+                    $unreadSandbox = "$(& $shownName $sandbox.Path) can't be read whole, so its worktree may be in it: $($_.Exception.Message)"
+                }
+            }
+        }
+
         # A record whose folder is gone is judged as its worktree would be, by its HEAD and by what its record folder says
         # was committed, checked out or staged in it, since the folder may have been moved rather than removed.
         foreach ($record in $records) {
             $name = & $shownName $record.Path
             $folder = & $recordFolder $record.Path
+            $movedTo = if ($folder -and $movedWorktrees.ContainsKey((Resolve-LinkPath $folder))) { $movedWorktrees[(Resolve-LinkPath $folder)] } else { '' }
             $reason = if ($remoteProblem) {
                 $remoteProblem
             }
             elseif (-not $folder) {
                 "its record can't be found in $(Join-Path $commonDirectory 'worktrees')"
+            }
+            elseif ($movedTo) {
+                "its worktree was moved to $(& $shownName $movedTo), which still uses this record, so the session that moved it runs git worktree repair $movedTo"
+            }
+            elseif ($unreadSandbox) {
+                $unreadSandbox
             }
             elseif (-not $record.Head -or $record.Head -match '^0+$') {
                 "git can't read its commit, since its HEAD names none"
@@ -1185,7 +1216,7 @@ function Remove-Leftover {
             }
 
             $leftover = -not $reason
-            New-LeftoverResult -Kind 'WorktreeRecord' -Name $name -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "its folder is gone, every commit its HEAD reaches is on $Remote, and nothing was done in it within $windowText" } else { $reason })
+            New-LeftoverResult -Kind 'WorktreeRecord' -Name $name -Leftover $leftover -Removed $removed -Fault ([bool] $movedTo) -Reason $(if ($leftover) { "its folder is gone, every commit its HEAD reaches is on $Remote, and nothing was done in it within $windowText" } else { $reason })
         }
 
         # The local branches.

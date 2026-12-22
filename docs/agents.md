@@ -389,7 +389,8 @@ it a write time in the past.
   `HEAD` names no commit stays. The main working tree is never removed.
 - **A worktree's record whose folder is gone** is removed on its own where every commit its `HEAD` reaches is on the
   remote and its record shows nothing committed, checked out or staged within the window, since the folder may have
-  been moved by hand.
+  been moved by hand. A record that a worktree in a `.sandbox` still uses stays as a fault, naming
+  `git worktree repair` as the remedy.
 
 ### What's kept
 

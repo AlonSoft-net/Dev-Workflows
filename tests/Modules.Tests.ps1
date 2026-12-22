@@ -4935,6 +4935,10 @@ jobs:
             # A worktree whose folder was moved by hand, holding a commit on no remote, which its record alone reaches.
             & $add 'moved' @('--detach') 'dev'
             $null = New-TestCommit -Path (Join-Path $trees 'moved') -Name 'moved'
+            # A worktree moved by hand into .sandbox, with an edit to a file it tracks, whose HEAD is on the remote.
+            & $add 'moving' @('--detach') 'dev'
+            $trackedFile = @((Invoke-TestGit -Path (Join-Path $trees 'moving') -Arguments 'ls-files') -split "`n")[0]
+            [System.IO.File]::AppendAllText((Join-Path $trees 'moving' $trackedFile), 'edited')
         }
         finally {
             Clear-LeftoverGitAge
@@ -4942,19 +4946,24 @@ jobs:
 
         Remove-Item -LiteralPath (Join-Path $trees 'vanished') -Recurse -Force
         Move-Item -LiteralPath (Join-Path $trees 'moved') -Destination (Join-Path $repository.Directory 'moved-by-hand')
-        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees
+        $movedFolder = Join-Path $clone '.sandbox' 'moved'
+        $null = New-Item -ItemType Directory -Path $movedFolder
+        Move-Item -LiteralPath (Join-Path $trees 'moving') -Destination (Join-Path $movedFolder 'wt')
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees, $movedFolder
         & $add 'recent' @('--detach') 'dev'
         # A worktree whose folder went within the window.
         & $add 'just-gone' @('--detach') 'dev'
         Remove-Item -LiteralPath (Join-Path $trees 'just-gone') -Recurse -Force
         $kept = 'locked', 'changed', 'unpushed', 'with-kept', 'holding', 'recent' | ForEach-Object { "Worktree .sandbox/worktrees/${_}: kept" }
 
+        $kept += 'Item .sandbox/moved: kept'
+
         $listed = @(Remove-Leftover -Path $clone -WhatIf)
         Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@('Worktree .sandbox/worktrees/finished: leftover', 'WorktreeRecord .sandbox/worktrees/vanished: leftover', 'Branch feature/done: leftover') + $kept)
         if (-not (Test-Path -LiteralPath (Join-Path $trees 'finished'))) { '-WhatIf removed the finished worktree' }
 
         $removed = @(Remove-Leftover -Path $clone)
-        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected (@('Worktree .sandbox/worktrees/finished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/vanished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/moved: kept', 'WorktreeRecord .sandbox/worktrees/just-gone: kept', 'Branch feature/done: leftover, removed', 'Branch candidate: kept') + $kept)
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected (@('Worktree .sandbox/worktrees/finished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/vanished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/moved: kept', 'WorktreeRecord .sandbox/worktrees/just-gone: kept', 'WorktreeRecord .sandbox/worktrees/moving: kept', 'Branch feature/done: leftover, removed', 'Branch candidate: kept') + $kept)
         $recordReasons = @{ moved = "its HEAD reaches commits that aren't on origin"; 'just-gone' = 'something was committed, checked out or staged in it within the last 7 days, on *' }
 
         foreach ($name in $recordReasons.Keys) {
@@ -4972,11 +4981,15 @@ jobs:
 
         $holding = @($removed | Where-Object { $_.Name -ceq '.sandbox/worktrees/holding' })
         if (-not $holding -or -not $holding[0].Fault -or $holding[0].Reason -notlike '*permanent branch candidate*git switch --detach*') { "the worktree on candidate wasn't named a fault with its remedy: $($holding | ConvertTo-Json -Compress)" }
-        if (@($removed | Where-Object { $_.Fault }).Count -ne 1) { "more than the one fault was named: $(@($removed | Where-Object { $_.Fault } | ForEach-Object { $_.Name }) -join ', ')" }
+        $moving = @($removed | Where-Object { $_.Kind -ceq 'WorktreeRecord' -and $_.Name -ceq '.sandbox/worktrees/moving' })
+        if (-not $moving -or -not $moving[0].Fault -or $moving[0].Reason -cnotlike "its worktree was moved to .sandbox/moved/wt, which still uses this record, so the session that moved it runs git worktree repair $(Join-Path $movedFolder 'wt')") { "the record of the worktree moved into .sandbox wasn't named a fault with its remedy: $($moving | ConvertTo-Json -Compress)" }
+        if (@($removed | Where-Object { $_.Fault }).Count -ne 2) { "more than the two faults were named: $(@($removed | Where-Object { $_.Fault } | ForEach-Object { $_.Name }) -join ', ')" }
+        $movedStatus = Invoke-TestGit -Path (Join-Path $movedFolder 'wt') -Arguments 'status', '--porcelain'
+        if ("$movedStatus" -notlike "*$trackedFile*") { "git can't read the worktree moved into .sandbox: $movedStatus" }
 
         $records = Invoke-TestGit -Path $clone -Arguments 'worktree', 'list', '--porcelain'
         if ($records -match 'finished|vanished') { "the worktrees' records stayed: $records" }
-        if ($records -notmatch 'moved' -or $records -notmatch 'just-gone') { "the records a guard keeps were removed: $records" }
+        if ($records -notmatch 'moved-by-hand|worktrees/moved' -or $records -notmatch 'just-gone' -or $records -notmatch 'moving') { "the records a guard keeps were removed: $records" }
         if (Test-Path -LiteralPath (Join-Path $trees 'finished')) { "the finished worktree's folder stayed" }
     }
 
