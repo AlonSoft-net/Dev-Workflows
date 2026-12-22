@@ -38,9 +38,9 @@ $keepFile = '.keep'
 # configuration hides.
 $statusArguments = 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'
 
-# What a removal does between a thing's verdict and its move aside: nothing. A test replaces it in the module's scope,
-# to change the thing in that moment.
-$removalSteps = @{ BeforeMove = { param([string] $Path) } }
+# What a removal does between a thing's verdict and its move aside, and between the move and the check that follows it:
+# nothing. A test replaces them in the module's scope, to change the thing in those moments.
+$removalSteps = @{ BeforeMove = { param([string] $Path) }; AfterMove = { param([string] $Path, [string] $Aside) } }
 
 # The names of the files that hold a secret by their kind: certificates and keys, a package registry's credentials, and
 # an environment's variables.
@@ -640,8 +640,9 @@ function Remove-Leftover {
     stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so on Windows
     a thing a process holds a file in, or works in, stays. A removal that stops partway leaves its remnant there, and
     the next run removes it. A thing moved aside is read again, and moved back where something in it was written
-    after the run started, a .keep file is now at its top or a worktree is now locked. One run at a time works on a
-    project, and a second one started meanwhile stops.
+    after the run started, a .keep file is now at its top or a worktree is now locked. One whose path was made again
+    meanwhile waits there as a .kept folder for the maintainer. One run at a time works on a project, and a second one
+    started meanwhile stops.
 
     A leftover that holds a secret by its kind, a certificate or key file, a package registry's credential file, an
     environment file or a browser's profile, is removed first and names each one. A thing kept once it was read whole
@@ -787,7 +788,10 @@ function Remove-Leftover {
             $cause = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
             return [pscustomobject]@{ Reason = "the system refused to move it aside, as it does while a process holds a file in it or works in it: $cause"; Fault = $false }
         }
+        & $removalSteps.AfterMove $Full $aside
         $changed = try { & $Check $aside } catch { "it couldn't be read again as the run removed it: $($_.Exception.Message)" }
+        # A write that makes the path again after the move is a change too, and the thing can't then go back there.
+        if (-not $changed -and ([System.IO.Directory]::Exists($Full) -or [System.IO.File]::Exists($Full))) { $changed = 'its path was made again as the run removed it' }
         if ($changed) {
             try {
                 if ([System.IO.Directory]::Exists($aside)) { [System.IO.Directory]::Move($aside, $Full) } else { [System.IO.File]::Move($aside, $Full) }
@@ -820,11 +824,18 @@ function Remove-Leftover {
         $lockFolder = Join-Path $main.Path '.sandbox' $removingFolder
         $null = New-Item -ItemType Directory -Force -Path $lockFolder -WhatIf:$false
 
+        $lockPath = Join-Path $lockFolder $runLockFile
+
         try {
-            $lock = [System.IO.FileStream]::new((Join-Path $lockFolder $runLockFile), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+            $lock = [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
         }
-        catch [System.IO.IOException] {
-            throw "Another run of Remove-Leftover works on the project at $($main.Path), as $(Join-Path $lockFolder $runLockFile) is held; run it again once that one ends."
+        catch {
+            $cause = if ($_.Exception.InnerException) { $_.Exception.InnerException } else { $_.Exception }
+            # A sharing or lock violation on Windows, and the lock's EAGAIN or EWOULDBLOCK elsewhere, mean another process
+            # holds the file.
+            $isHeld = $cause -is [System.IO.IOException] -and $(if ($IsWindows) { ($cause.HResult -band 0xFFFF) -in 32, 33 } else { $cause.HResult -in 11, 35 })
+            if ($isHeld) { throw "Another run of Remove-Leftover holds the project's lock, $lockPath; run it again once that one ends: $($cause.Message)" }
+            throw "The project's lock, $lockPath, can't be opened: $($cause.Message)"
         }
     }
 

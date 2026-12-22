@@ -4748,7 +4748,7 @@ jobs:
         $sandbox = Join-Path $clone '.sandbox'
         $trees = Join-Path $sandbox 'worktrees'
 
-        foreach ($file in 'written/old.txt', 'marked/old.txt', 'plain/old.txt') {
+        foreach ($file in 'written/old.txt', 'marked/old.txt', 'plain/old.txt', 'recreated/old.txt') {
             $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $sandbox $file))
             [System.IO.File]::WriteAllText((Join-Path $sandbox $file), 'x')
         }
@@ -4762,7 +4762,7 @@ jobs:
             Clear-LeftoverGitAge
         }
 
-        Set-LeftoverAge -Path (Join-Path $sandbox 'written'), (Join-Path $sandbox 'marked'), (Join-Path $sandbox 'plain'), $trees, (Join-Path $clone '.git' 'worktrees')
+        Set-LeftoverAge -Path (Join-Path $sandbox 'written'), (Join-Path $sandbox 'marked'), (Join-Path $sandbox 'plain'), (Join-Path $sandbox 'recreated'), $trees, (Join-Path $clone '.git' 'worktrees')
         # Each change lands between the thing's verdict and its move aside.
         $plant = {
             param([string] $Path)
@@ -4774,11 +4774,16 @@ jobs:
             }
         }
         $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
-        $saved = & $cleanup { $removalSteps.BeforeMove }
+        $saved = & $cleanup { $removalSteps.Clone() }
         $lockPath = Join-Path $sandbox '.removing' '.lock'
+        # A write that makes an item's path again once it's moved aside.
+        $remake = {
+            param([string] $Path, [string] $Aside)
+            if ((Split-Path -Leaf $Path) -ceq 'recreated') { $null = New-Item -ItemType Directory -Path $Path; [System.IO.File]::WriteAllText((Join-Path $Path 'new.txt'), 'new') }
+        }
 
         try {
-            & $cleanup { param($Step) $removalSteps.BeforeMove = $Step } $plant
+            & $cleanup { param($Before, $After) $removalSteps.BeforeMove = $Before; $removalSteps.AfterMove = $After } $plant $remake
             $results = @(Remove-Leftover -Path $clone)
 
             # A second run while one holds the project's lock stops before it reads anything.
@@ -4790,9 +4795,15 @@ jobs:
             finally {
                 $held.Dispose()
             }
+
+            # A lock that can't be opened, here since a folder has its name, stops a run too, naming why.
+            Remove-Item -LiteralPath $lockPath -Force
+            $null = New-Item -ItemType Directory -Path $lockPath
+            $unopened = try { $null = Remove-Leftover -Path $clone; '' } catch { $_.Exception.Message }
+            Remove-Item -LiteralPath $lockPath -Force
         }
         finally {
-            & $cleanup { param($Step) $removalSteps.BeforeMove = $Step } $saved
+            & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
         }
 
         Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/plain: leftover, removed', 'Item .sandbox/written: kept', 'Item .sandbox/marked: kept', 'Worktree .sandbox/worktrees/locking: kept', 'Worktree .sandbox/worktrees/staging: kept'
@@ -4810,7 +4821,11 @@ jobs:
         }
 
         if (-not (Test-Path -LiteralPath (Join-Path $sandbox 'written' 'new.txt'))) { 'the write planted in an item was lost' }
-        if ($second -notlike 'Another run of Remove-Leftover works on the project*') { "a second run went on while the first held the lock, or stopped for: $second" }
+        if ($second -notlike "Another run of Remove-Leftover holds the project's lock, *; run it again once that one ends: ?*") { "a second run went on while the first held the lock, or stopped for: $second" }
+        if ($unopened -notlike "The project's lock, *, can't be opened: ?*") { "a run whose lock couldn't be opened went on, or stopped for: $unopened" }
+        $recreated = @($results | Where-Object { $_.Name -ceq '.sandbox/recreated' })
+        if (-not $recreated -or -not $recreated[0].Fault -or $recreated[0].Reason -notlike 'it stays, since its path was made again as the run removed it, and moving it back failed, so it waits in .sandbox/.removing/*.kept for the maintainer*') { "the item whose path was made again went, or stayed as: $($recreated | ConvertTo-Json -Compress)" }
+        if (@(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Filter '*.kept').Count -ne 1) { 'the item whose path was made again wasn''t kept aside' }
     }
 
     'Remove-Leftover keeps every branch and worktree where the fetch fails, and names the remote without its user''s part' = {

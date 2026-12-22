@@ -124,6 +124,8 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   its remnant there, and the next run finishes it.
 - **A thing is read again once it's moved aside.** Where something in it was written after the run started, a `.keep`
   file is now at its top, or a worktree is now locked, it's moved back and stays.
+  Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
+  for the maintainer.
 - **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
   and a second run started meanwhile stops, naming it.
 - **On Linux and macOS a rename succeeds while a process holds the folder,** so the window and the run slots guard
