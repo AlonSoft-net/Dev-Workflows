@@ -4061,6 +4061,49 @@ jobs:
         }
     }
 
+    'a command the shared runner runs with -ShowOutput shows each line as the command writes it, and returns it too' = {
+        $folder = Join-Path $scratch 'shown-output'
+        $release = Join-Path $folder 'release'
+        $writer = Join-Path $folder 'writer.ps1'
+        $caller = Join-Path $folder 'caller.ps1'
+        $null = New-Item -ItemType Directory -Path $folder
+        # The command writes a line, waits for the case to release it, and writes another, or says it wasn't released.
+        [System.IO.File]::WriteAllText($writer, (@(
+                    'param([string] $Release)'
+                    "[Console]::Out.WriteLine('first'); [Console]::Out.Flush()"
+                    '$deadline = [datetime]::UtcNow.AddSeconds(60)'
+                    'while (-not (Test-Path -LiteralPath $Release) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }'
+                    "[Console]::Out.WriteLine(`$(if (Test-Path -LiteralPath `$Release) { 'second' } else { 'not released' })); [Console]::Out.Flush()"
+                ) -join "`n"))
+        [System.IO.File]::WriteAllText($caller, (@(
+                    'param([string] $Module, [string] $Pwsh, [string] $Writer, [string] $Release)'
+                    'Import-Module $Module'
+                    '$run = Invoke-NativeCommand -Command $Pwsh -Arguments ''-NoProfile'', ''-NonInteractive'', ''-File'', $Writer, $Release -ShowOutput'
+                    '"returned $($run.Code): $($run.Output -join '' '')"'
+                ) -join "`n"))
+        $start = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+        foreach ($argument in '-NoProfile', '-NonInteractive', '-File', $caller, $module, $pwsh, $writer, $release) { $start.ArgumentList.Add($argument) }
+        $start.RedirectStandardOutput = $true
+        $start.UseShellExecute = $false
+        $process = [System.Diagnostics.Process]::Start($start)
+
+        try {
+            # The first line comes while the command still waits to be released.
+            $first = $process.StandardOutput.ReadLine()
+            $null = New-Item -ItemType File -Path $release
+            $rest = @($process.StandardOutput.ReadToEnd() -split '\r?\n' | Where-Object { $_ })
+            $process.WaitForExit()
+            $exitCode = $process.ExitCode
+        }
+        finally {
+            if (-not $process.HasExited) { $process.Kill($true) }
+            $process.Dispose()
+        }
+
+        if ($first -cne 'first') { "the first line shown was '$first', rather than the command's own while it ran" }
+        if (($rest -join ' | ') -cne 'second | returned 0: first second' -or $exitCode -ne 0) { "after the release, the caller wrote '$($rest -join ' | ')' and exited with $exitCode" }
+    }
+
     'a gate run counts once the run itself says it completed with success, whatever GitHub''s status filter lists' = {
         $commit = 'a' * 40
         $global:GateRunsListed = @()

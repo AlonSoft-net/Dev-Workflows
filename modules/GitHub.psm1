@@ -8,13 +8,15 @@ Set-StrictMode -Version Latest
 # of PowerShell's. Any lines given reach it on its input, written as UTF-8 without a byte order mark, and what it writes
 # is read as UTF-8, whatever the session's output encoding and the console's code page, which are as they were
 # afterwards. Returns its exit code as Code, the lines it wrote to its output as Output and to its error stream as
-# ErrorOutput, and every line in the order written, joined and trimmed, as Text. Throws where the command isn't found,
-# naming it. A function of the command's name, as a test defines, runs in its place.
+# ErrorOutput, and every line in the order written, joined and trimmed, as Text. With -ShowOutput, each line is also
+# written to the host as the command writes it. Throws where the command isn't found, naming it. A function of the
+# command's name, as a test defines, runs in its place.
 function Invoke-NativeCommand {
     param(
         [Parameter(Mandatory)] [string] $Command,
         [AllowEmptyCollection()] [string[]] $Arguments = @(),
-        [AllowEmptyCollection()] [string[]] $StandardInput
+        [AllowEmptyCollection()] [string[]] $StandardInput,
+        [switch] $ShowOutput
     )
 
     $PSNativeCommandUseErrorActionPreference = $false
@@ -27,7 +29,9 @@ function Invoke-NativeCommand {
     }
 
     try {
-        $written = @(if ($PSBoundParameters.ContainsKey('StandardInput')) { $StandardInput | & $Command @Arguments 2>&1 } else { & $Command @Arguments 2>&1 })
+        $hasInput = $PSBoundParameters.ContainsKey('StandardInput')
+        $running = { if ($hasInput) { $StandardInput | & $Command @Arguments 2>&1 } else { & $Command @Arguments 2>&1 } }
+        $written = @(if ($ShowOutput) { & $running | ForEach-Object { "$_" | Out-Host; $_ } } else { & $running })
         $code = $LASTEXITCODE
     }
     catch [System.Management.Automation.CommandNotFoundException] {

@@ -166,8 +166,7 @@ function Restore-Take {
                 throw "A project's folder resolves $sdk, rather than $($Take.version), so it isn't restored with the patch."
             }
 
-            $restored = Invoke-NativeCommand -Command dotnet -Arguments 'restore', $project, '--force-evaluate', '-p:RestoreLockedMode=false'
-            $restored.Text | Out-Host
+            $restored = Invoke-NativeCommand -Command dotnet -Arguments 'restore', $project, '--force-evaluate', '-p:RestoreLockedMode=false' -ShowOutput
             $exitCode = $restored.Code
         }
         finally {

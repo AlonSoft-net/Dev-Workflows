@@ -78,7 +78,8 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   out. A pre-test runs the build it was given, even where an earlier build has the same version, and the published
   package runs after the round. Answers request 23.
 - **`Invoke-NativeCommand`,** which runs a native command whatever the caller's preferences and console, and returns
-  its exit code, its output and its error output. `Invoke-GitCommand` takes input lines and returns the same fields.
+  its exit code, its output and its error output. With `-ShowOutput`, it also shows each line as the command writes
+  it. `Invoke-GitCommand` takes input lines and returns the same fields.
 - **The cleanup's machine rules:**
   - the standing permission to remove what `Remove-Leftover` finds, once the maintainer has approved a project's first
     run, listed with `-WhatIf`;

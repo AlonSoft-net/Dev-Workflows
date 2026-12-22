@@ -39,6 +39,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     as local variables, and switches the console's output encoding to UTF-8 only where it isn't already, restoring it
     in a `finally`. It returns `Code`, `Output`, `ErrorOutput` and `Text`, and writes `-StandardInput` only where
     it's given.
+  - With `-ShowOutput`, it writes each line to the host as the command writes it, and still returns every line. The SDK
+    locks' restores in CI take it, so a restore's progress, or the point where it hangs, shows in the run's log.
   - `Invoke-GitCommand` builds on it and adds `-c core.quotePath=false`, so git names a path outside ASCII as it is.
     The cleanup's own git runner builds on `Invoke-GitCommand`, keeping `--no-optional-locks` and
     `core.fsmonitor=false`.
@@ -56,6 +58,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - separate runners for git and gh;
   - resolving the command's path first, which would pass over a test's stand-in;
   - setting `$ErrorActionPreference` too, which nothing needs;
+  - the restores calling dotnet directly to keep their output streaming, which would keep a second way to run a native
+    command;
   - `-z` on each git caller in place of `core.quotePath=false`;
   - moving the publishing actions' calls in `1.0.0-rc.4`.
 

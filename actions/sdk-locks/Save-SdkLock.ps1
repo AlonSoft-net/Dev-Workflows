@@ -82,8 +82,7 @@ foreach ($target in $Restore) {
     Push-Location -LiteralPath $folder
 
     try {
-        $restored = Invoke-NativeCommand -Command dotnet -Arguments 'restore', $targetPath, '--force-evaluate', '-p:RestoreLockedMode=false'
-        $restored.Text | Out-Host
+        $restored = Invoke-NativeCommand -Command dotnet -Arguments 'restore', $targetPath, '--force-evaluate', '-p:RestoreLockedMode=false' -ShowOutput
         $exitCode = $restored.Code
     }
     finally {
