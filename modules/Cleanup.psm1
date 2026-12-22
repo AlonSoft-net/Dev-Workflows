@@ -688,8 +688,9 @@ function Remove-Leftover {
     names the remedy.
 
     It fetches the remote once, and reads the open pull requests in one call where a remote branch could be a
-    leftover. With -WhatIf, the fetch prunes nothing, whatever the configuration says, and it reads which
-    remote-tracking references are stale from the remote too.
+    leftover. It fetches the remote's branches alone into its remote-tracking branches, so a prune removes no tag and
+    no other reference, whatever the configuration says. With -WhatIf, the fetch prunes nothing, and the same fetch,
+    run dry, names the remote-tracking branches the removal would prune.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1011,14 +1012,17 @@ function Remove-Leftover {
         $toolingResults
 
         # The remote is fetched once. Where the fetch fails, every branch and worktree stays, since what's on the remote
-        # can't be read. With -WhatIf the fetch prunes nothing, whatever the configuration says.
+        # can't be read. With -WhatIf the fetch prunes nothing, whatever the configuration says. It fetches the remote's
+        # branches alone into its remote-tracking branches, so the configured refspecs, tags and tag pruning take no part,
+        # and a prune removes a remote-tracking branch alone.
         $trackingPrefix = "refs/remotes/$Remote/"
+        $fetchArguments = '--no-tags', '--no-prune-tags', '--refmap=', $Remote, "+refs/heads/*:$trackingPrefix*"
         $readTracking = {
             @((Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(refname)', $trackingPrefix).Text -split "`n" |
                     Where-Object { $_ -and $_ -cne "${trackingPrefix}HEAD" })
         }
         $trackingBefore = & $readTracking
-        $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments $(if ($isListing) { @('fetch', '--quiet', '--no-prune', $Remote) } else { @('fetch', '--quiet', '--prune', $Remote) })
+        $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments (@('fetch', '--quiet', $(if ($isListing) { '--no-prune' } else { '--prune' })) + $fetchArguments)
         $remoteProblem = if ($fetched.Code -ne 0) { "fetching $Remote failed, so what's on it can't be read: $($fetched.Text)" } else { '' }
         $stale = @()
 
@@ -1026,8 +1030,16 @@ function Remove-Leftover {
             Write-Warning "Every branch and worktree stays: $remoteProblem"
         }
         elseif ($isListing) {
-            $pruned = Invoke-LeftoverGit -Path $main.Path -Arguments 'remote', 'prune', '--dry-run', $Remote
-            $stale = @(foreach ($line in $pruned.Text -split "`n") { if ($line -match '\[would prune\] (?<name>\S+)') { "refs/remotes/$($Matches['name'])" } })
+            # The same fetch, pruning, run dry, names what the removal would prune: a line whose flag is - per reference.
+            $pruned = Invoke-LeftoverGit -Path $main.Path -Arguments (@('fetch', '--porcelain', '--dry-run', '--prune') + $fetchArguments)
+
+            if ($pruned.Code -ne 0) {
+                $remoteProblem = "reading which of $Remote's branches are gone failed, so what's on it can't be read: $($pruned.Text)"
+                Write-Warning "Every branch and worktree stays: $remoteProblem"
+            }
+            else {
+                $stale = @(foreach ($line in $pruned.Text -split "`n") { if ($line -match '^- \S+ \S+ (?<reference>\S+)$') { $Matches['reference'] } })
+            }
         }
         else {
             $trackingAfter = & $readTracking

@@ -4693,7 +4693,7 @@ jobs:
         if ($reads -ne 1) { "the open pull requests were read $reads times" }
     }
 
-    'Remove-Leftover prunes nothing with -WhatIf, whatever the configuration says' = {
+    'Remove-Leftover prunes nothing with -WhatIf, and only remote-tracking branches otherwise, whatever the configuration says' = {
         $repository = New-LeftoverRepository -Name 'leftover-prune-settings'
         $clone = $repository.Clone
         $stale = 'refs/remotes/origin/gone'
@@ -4711,6 +4711,35 @@ jobs:
 
             Test-LeftoverResult -Result $listed -Run "-WhatIf under $setting" -Expected 'TrackingReference origin/gone: leftover'
             if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', $stale).Code -ne 0) { "-WhatIf under $setting pruned the stale tracking reference" }
+        }
+
+        # The settings that prune tags, or fetch them through a refspec, leave a tag the remote lacks, and the listing
+        # names as stale what the removal prunes.
+        $tagRefspec = 'remote.origin.fetch=+refs/tags/*:refs/tags/*'
+
+        foreach ($setting in 'fetch.pruneTags', 'remote.origin.pruneTags', $tagRefspec) {
+            $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', $stale, 'dev'
+            $null = Invoke-TestGit -Path $clone -Arguments 'tag', '--force', 'local-only', 'dev'
+            if ($setting -ceq $tagRefspec) { $null = Invoke-TestGit -Path $clone -Arguments 'config', '--add', 'remote.origin.fetch', '+refs/tags/*:refs/tags/*' }
+            else { $null = Invoke-TestGit -Path $clone -Arguments 'config', $setting, 'true' }
+
+            try {
+                $listed = @(Remove-Leftover -Path $clone -WhatIf)
+                $listedTag = (Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/tags/local-only').Code
+                $removed = @(Remove-Leftover -Path $clone)
+            }
+            finally {
+                if ($setting -ceq $tagRefspec) { $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset', 'remote.origin.fetch', '^\+refs/tags/' }
+                else { $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset', $setting }
+            }
+
+            $listedStale = @($listed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { $_.Name })
+            if (($listedStale -join ', ') -cne 'origin/gone') { "-WhatIf under $setting named as stale: $($listedStale -join ', ')" }
+            $removedStale = @($removed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { "$($_.Name): $(if ($_.Removed) { 'removed' } else { 'kept' })" })
+            if (($removedStale -join ', ') -cne 'origin/gone: removed') { "the removal under $setting pruned: $($removedStale -join ', ')" }
+            if ($listedTag -ne 0) { "-WhatIf under $setting removed the tag the remote lacks" }
+            if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/tags/local-only').Code -ne 0) { "the removal under $setting removed the tag the remote lacks" }
+            if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', $stale).Code -eq 0) { "the removal under $setting kept the stale tracking reference" }
         }
     }
 
