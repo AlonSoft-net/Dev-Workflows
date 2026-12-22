@@ -3946,8 +3946,9 @@ jobs:
         $machine = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine'
         $saved = & $machine { $slotReadings.Clone() }
         # The readings the slots take, pinned: the clock moves 20 seconds at each reading of it, the processors are
-        # busy the case's share of each 20 seconds, and the case's share of the memory is available. A pause frees slot
-        # 2 once the case's number of pauses has passed, so a run that waits for a regular slot ends.
+        # busy the case's share of each 20 seconds, or of its phase's where its load changes, and the case's share of
+        # the memory is available. A pause frees slot 2 once the case's number of pauses has passed, so a run that
+        # waits for a regular slot ends, and a case can free it as the load is read instead.
         $state = @{}
         $readings = @{
             Now   = { $state.Clock = $state.Clock.AddSeconds(20); $state.Clock }.GetNewClosure()
@@ -3957,9 +3958,13 @@ jobs:
                 if ($state.Fails) { throw 'the stand-in reading failed' }
 
                 if (-not $state.Still) {
+                    $elapsed = ($state.Clock - $state.Start).TotalSeconds
+                    $busy = if ($state.Phases) { @($state.Phases | Where-Object { $elapsed -le $_.Until })[0].Busy } else { $state.Busy }
                     $state.Total += 20
-                    $state.Idle += 20 * (1 - $state.Busy)
+                    $state.Idle += 20 * (1 - $busy)
                 }
+
+                if ($state.Reads.Count -eq $state.FreeOnRead) { $state.Locks[1].Dispose() }
 
                 [pscustomobject]@{ ProcessorIdle = $state.Idle; ProcessorTotal = $state.Total; MemoryAvailable = $state.Available * 1000; MemoryTotal = 1000 }
             }.GetNewClosure()
@@ -3973,8 +3978,10 @@ jobs:
             'at the edge of room'                         = @{ Busy = 0.74; Available = 0.25; Slot = 4; Reads = 4 }
             'with the processors three-quarters busy'     = @{ Busy = 0.75; Available = 0.5; Slot = 2 }
             'with less than a quarter of the memory free' = @{ Busy = 0.5; Available = 0.24; Slot = 2 }
-            'where the load can''t be read'               = @{ Busy = 0.5; Available = 0.5; Slot = 2; Fails = $true; Unread = $true }
-            'where the processors'' time doesn''t move'   = @{ Busy = 0.5; Available = 0.5; Slot = 2; Still = $true; Unread = $true }
+            'busy for three minutes, then idle'           = @{ Phases = @(@{ Until = 180; Busy = 0.95 }, @{ Until = [double]::MaxValue; Busy = 0.1 }); Available = 0.5; Slot = 4; TakenAt = 200; FreeAfter = 30 }
+            'where a regular slot frees as the load is read' = @{ Busy = 0.5; Available = 0.5; Slot = 2; FreeOnRead = 4 }
+            'where the load can''t be read'               = @{ Busy = 0.5; Available = 0.5; Slot = 2; Fails = $true; Unread = $true; Reads = 1 }
+            'where the processors'' time doesn''t move'   = @{ Busy = 0.5; Available = 0.5; Slot = 2; Still = $true; Unread = $true; Reads = 4 }
             'where the fourth slot is held'               = @{ Busy = 0.5; Available = 0.5; Slot = 2; Held = 4 }
             'given an approved count'                     = @{ Busy = 0.5; Available = 0.5; Slot = 2; Count = 3; Reads = 0 }
             'in a heavy run with room'                    = @{ Busy = 0.5; Available = 0.5; Slot = 4; Heavy = $true }
@@ -3991,15 +3998,18 @@ jobs:
                 $held = @(1, 2, 3) + @($case['Held'] | Where-Object { $_ })
                 $state.Clear()
                 $state.Clock = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+                $state.Start = $state.Clock
+                $state.Phases = $case['Phases']
+                $state.FreeOnRead = if ($case['FreeOnRead']) { $case.FreeOnRead } else { -1 }
                 $state.Idle = 0.0
                 $state.Total = 0.0
-                $state.Busy = $case.Busy
+                $state.Busy = $case['Busy']
                 $state.Available = $case.Available
                 $state.Fails = [bool] $case['Fails']
                 $state.Still = [bool] $case['Still']
                 $state.Reads = [System.Collections.Generic.List[datetime]]::new()
                 $state.Pauses = 0
-                $state.FreeAfter = 6
+                $state.FreeAfter = if ($case['FreeAfter']) { $case.FreeAfter } else { 6 }
                 $state.Locks = @(foreach ($number in $held) {
                         [System.IO.FileStream]::new((Join-Path $slots "slot-$number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
                     })
@@ -4025,6 +4035,7 @@ jobs:
 
                 if ($number -ne $case.Slot) { "$name, the run took slot $number, where it takes $($case.Slot)" }
                 if ($case.ContainsKey('Reads') -and $state.Reads.Count -ne $case.Reads) { "$name, the run read the machine's load $($state.Reads.Count) times, where it reads it $($case.Reads)" }
+                if ($case['TakenAt'] -and ($state.Reads[-1] - $state.Start).TotalSeconds -ne $case.TakenAt) { "$name, the run took slot $number at $(($state.Reads[-1] - $state.Start).TotalSeconds) seconds, where it takes slot 4 at $($case.TakenAt)" }
                 if ($case.Slot -eq 4 -and ($state.Reads[-1] - $state.Reads[0]).TotalSeconds -lt 60) { "$name, the run took the fourth slot after a wait of $(($state.Reads[-1] - $state.Reads[0]).TotalSeconds) seconds" }
                 if ($case.Slot -eq 4 -and -not ($lines -ceq 'Holding run slot 4, since the regular slots are held, this run has waited 60 seconds, and the machine has room.')) { "$name, the run didn't say why it holds slot 4: $($lines -join ' | ')" }
                 if ($case['Unread'] -and $unread.Count -ne 1) { "$name, the run said $($unread.Count) times that the load can't be read: $($lines -join ' | ')" }
@@ -4035,7 +4046,8 @@ jobs:
 
                 if ($waiting.Count -ne 1) { "$name, the run said it waits $($waiting.Count) times: $($lines -join ' | ')" }
                 elseif ($case['Count'] -and ($waiting[0].Contains($automatic) -or -not $waiting[0].StartsWith('Every run slot is held'))) { "$name, the waiting line read '$($waiting[0])'" }
-                elseif (-not $case['Count'] -and -not ($waiting[0].StartsWith('Every regular run slot is held') -and $waiting[0].EndsWith($automatic))) { "$name, the waiting line read '$($waiting[0])'" }
+                elseif (-not $case['Count'] -and -not $waiting[0].StartsWith('Every regular run slot is held')) { "$name, the waiting line read '$($waiting[0])'" }
+                elseif (-not $case['Count'] -and $waiting[0].EndsWith($automatic) -eq [bool] $case['Fails']) { "$name, the waiting line read '$($waiting[0])', where a run whose load $(if ($case['Fails']) { "can't be read takes no fourth slot" } else { 'can be read takes the fourth slot' })" }
             }
         }
         finally {

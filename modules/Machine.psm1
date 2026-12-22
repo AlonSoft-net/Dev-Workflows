@@ -459,12 +459,14 @@ function Enter-RunSlot {
     # A run given a count takes the lowest free slot up to it. One on the default count takes the automatic slot
     # once the regular ones are held, it has waited the automatic slot's wait, and the machine has room.
     $takesAutomaticSlot = -not $PSBoundParameters.ContainsKey('Count')
+    # Whether the run still reads the machine's load, which it stops for the rest of its wait once a reading fails.
+    $readsLoad = $takesAutomaticSlot
     # The loads read while the run waits, each with its time, from the newest read at least the wait before the latest.
     $loads = [System.Collections.Generic.List[object]]::new()
     $hasSaidWaiting = $false
-    $hasSaidUnread = $false
 
-    while ($true) {
+    # The lowest free slot up to the count, which the run takes and holds. Nothing where every one is held.
+    $lockRegularSlot = {
         for ($number = 1; $number -le $Count; $number++) {
             $slot = Lock-RunSlot -Directory $Directory -Number $number
 
@@ -474,8 +476,16 @@ function Enter-RunSlot {
                 return $slot
             }
         }
+    }
 
-        if ($takesAutomaticSlot) {
+    while ($true) {
+        $slot = & $lockRegularSlot
+
+        if ($slot) {
+            return $slot
+        }
+
+        if ($readsLoad) {
             $now = & $slotReadings.Now
             $hasRoom = $false
 
@@ -489,16 +499,20 @@ function Enter-RunSlot {
                 $hasRoom = $loads.Count -ge 2 -and ($now - $loads[0].At) -ge $automaticSlotWait -and (Test-MachineRoom -Earlier $loads[0].Load -Later $loads[$loads.Count - 1].Load)
             }
             catch {
-                # The machine has no room where its load can't be read, so the wait counts again from the next reading.
-                $loads.Clear()
-
-                if (-not $hasSaidUnread) {
-                    Write-Host "The machine's load can't be read, so this run waits for a regular slot: $($_.Exception.Message)"
-                    $hasSaidUnread = $true
-                }
+                # The machine has no room where its load can't be read, so the run reads it no more and waits for a
+                # regular slot.
+                $readsLoad = $false
+                Write-Host "The machine's load can't be read, so this run waits for a regular slot: $($_.Exception.Message)"
             }
 
             if ($hasRoom) {
+                # A regular slot freed while the load was read goes before the automatic slot.
+                $slot = & $lockRegularSlot
+
+                if ($slot) {
+                    return $slot
+                }
+
                 $slot = Lock-RunSlot -Directory $Directory -Number $automaticSlot
 
                 if ($slot) {
@@ -515,7 +529,7 @@ function Enter-RunSlot {
                 if ($held.ProcessId) { "slot $($held.Slot) by process $($held.ProcessId) in $($held.Directory)" } else { "slot $($held.Slot)" }
             }
 
-            $automatic = if ($takesAutomaticSlot) { " It takes slot $automaticSlot once it has waited $($automaticSlotWait.TotalSeconds) seconds, where the machine has room." } else { '' }
+            $automatic = if ($readsLoad) { " It takes slot $automaticSlot once it has waited $($automaticSlotWait.TotalSeconds) seconds, where the machine has room." } else { '' }
             Write-Host "Every $(if ($takesAutomaticSlot) { 'regular ' })run slot is held, so this run waits for one: $($holders -join '; ').$automatic"
             $hasSaidWaiting = $true
         }
