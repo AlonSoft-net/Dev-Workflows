@@ -156,6 +156,12 @@ Each project states, in its own documentation:
 - the jobs of the [automation](#the-automation) it takes, in its [`dev-workflows.json`](#a-projects-dev-workflowsjson);
 - where it keeps its other records: its decision record, its requests, its roadmap and its features status.
 
+A project that adopts [the documentation standard](docs/records.md#the-documentation-standard) keeps its documents and
+records in the standard's places and shapes: its designs and plans in `docs/proposals/`, `docs/accepted/` and
+`docs/rejected/` by their recorded approval, and the five records the standard sets. It starts each from
+[the shared templates](docs/templates/README.md), at the release it pins, and turns on `actions/documents`'
+`standard` input to hold them to it.
+
 ## The instructions
 
 The rules a session reads, at two scopes:

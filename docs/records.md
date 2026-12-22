@@ -1,7 +1,7 @@
 # Records
 
-What a project keeps that outlives a session, the documents it writes, and the one standard every document is
-written to.
+What a project keeps that outlives a session, the documents it writes, the documentation standard that places and
+shapes them, and the one standard every document is written to.
 
 ## What outlives a session
 
@@ -84,6 +84,221 @@ Each document says what its title promises.
   implementation plan while one stands. The design then goes on stating the design, and a reader finds where the code
   falls short of it.
 - **A document changes in the commit that makes it false,** as [Commits](commits.md#what-a-commit-holds) asks.
+
+## The documentation standard
+
+The documentation standard gives every repository the same places and the same records. A maintainer moving between
+projects finds the next decision, the work under way, the next planned change and the last release in the same place
+in each. A consumer opening a release sees its upgrade steps first.
+[The templates and the examples](templates/README.md) show each record, and a project links them at the release it
+pins rather than copying them. It keeps a template of its own only for what's particular to it.
+
+### Adopting it
+
+**A project adopts the standard in one change, when it chooses.** The standard is an addition, so a project that
+hasn't adopted it keeps its documents and records in their form, and stays in compliance. The change:
+
+1. moves the project's documents to [their places](#where-each-document-lives), with every link to them;
+2. rewrites the features status and the roadmap to the standard. Every item goes to its new home, and a state the
+   records don't settle is marked unknown for the maintainer, never inferred;
+3. writes the unreleased changelog entry in categories, and leaves the published entries as they are;
+4. gives the README [the five links](#the-readme);
+5. turns on the documents action's `standard` input, and passes [the check](#the-check).
+
+Reformatting a published record is never needed. A project that wants it does it in a change of its own, reviewed for
+lost meaning.
+
+### Where each document lives
+
+A document's directory says its approval, and its filename says its type and its subject.
+
+| Directory | Holds |
+| --- | --- |
+| `docs/` | General documents a reader consults regularly: guides, references, specifications, catalogs, the features status and the roadmap |
+| `docs/proposals/` | Designs, implementation plans and other documents awaiting a decision |
+| `docs/accepted/` | Accepted designs, implementation plans and other approved proposals |
+| `docs/rejected/` | Rejected documents worth keeping for their history |
+| `docs/templates/` | Templates that set each document type's structure and content |
+| `docs/examples/` | Worked examples of documents written to the standard |
+
+- **A directory is made only once a document needs it,** and no other sits under `docs/`. A document is a file
+  directly in its directory. A proposal of several files keeps them in one folder named by its subject, in
+  `docs/proposals/`, and once accepted each file goes where its type belongs.
+- **The repository's own records stay at its root:** `README.md`, `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` and
+  `SECURITY.md`. Runnable samples may live in a repository-level `examples/`.
+- **A design, a plan or a specification is named `<subject>-<type>.md`:** `<subject>-design.md`,
+  `<subject>-implementation-plan.md` or `<subject>-specification.md`, the subject in lowercase words joined by
+  hyphens. Related documents share their subject and link each other. A general document keeps its established name,
+  and a document keeps its name when it moves.
+- **A document that moves has every link to it updated** in the same change.
+
+The decision record holds every approval and every rejection, and a document's directory follows the decision:
+
+- **Proposed:** a new design, plan or other proposal goes to `docs/proposals/` and stays there until it's decided. A
+  proposal authorizes nothing.
+- **Accepted:** once the maintainer approves a document, it moves to `docs/accepted/`, in the change that records the
+  decision. Each document is accepted on its own.
+  - A change to an accepted document that needs approval is proposed in `docs/proposals/` under the same filename, and
+    replaces the accepted one once it's approved.
+  - Acceptance says nothing of whether building has started, finished or been released. The plan, the features status
+    and the changelog record those.
+- **Rejected:** a rejected document is kept only where it adds history the decision record lacks. It moves to
+  `docs/rejected/`, links the decision that rejected it, and is never current guidance. Otherwise it's removed.
+- **Deferred:** a deferred document stays where it is, and the roadmap records the deferral. Deferring an accepted
+  design keeps its approval, and deferring a proposal neither accepts nor rejects it.
+- **Completed:** a plan retires once its last step has landed, as [The documents](#the-documents) sets out. An
+  accepted design stays in `docs/accepted/` while the behavior it describes is current.
+- **Superseded:** a superseded document says so at its top, links its replacement and the decision that replaced it,
+  and stays in `docs/accepted/` until it's removed.
+
+### The README
+
+The README gives these five links together, under these labels, whatever path a project already uses:
+
+| Reader's question | Label | Location in a new project |
+| --- | --- | --- |
+| What needs my attention? What is being designed or built? | Features status | `docs/features-status.md` |
+| What comes next? What was put aside? | Roadmap | `docs/roadmap.md` |
+| What was released? What do I need to change? | Changelog | `CHANGELOG.md` |
+| What was decided or rejected, and why? | Decisions | `DECISIONS.md` |
+| What did another project ask for? | Requests | `REQUESTS.md` |
+
+Each fact has one home. A second document names the item and links to it.
+
+### The features status
+
+The features status is the maintainer's starting point. It opens with links to the latest published release and the
+current development entry, where they exist, and an application's links its deployment record. It holds five
+sections, at the second level, in this order and nothing else at that level. Each holds its table, its fields as
+columns in this order, or *None* where the project established there's nothing. During a migration, an unknown is
+marked as one.
+
+| Section | Holds | Fields |
+| --- | --- | --- |
+| Needs a decision | An open question the maintainer can answer | Question · Recommendation · What it affects |
+| In progress | Work being designed, built or verified | Work · Stage · Next step or blocker · Target |
+| Outstanding work | A known gap the project agreed to close | Gap · What closes it · Dependency |
+| Awaiting release | A completed change on `dev` that consumers can't take yet | Outcome · Target release · Evidence |
+| Available | Where to find what consumers can use today | Released capability or area · Availability · Reference |
+
+A stage is one of four:
+
+| Stage | Means |
+| --- | --- |
+| Designing | The approach is being worked out, and the design still needs approval |
+| Awaiting approval | A proposal is ready for an answer, its question under Needs a decision |
+| Implementing | Work on the approved scope has started, and the next concrete step is named |
+| Verifying | The implementation is ready for its remaining checks, review or consumer testing |
+
+- ***Blocked* follows a stage,** as *Implementing · Blocked*, with the condition that unblocks it as its next step or
+  blocker. A decision that affects one step blocks no other work.
+- **An approved design whose building is scheduled for a later release is on the roadmap.** An agreed gap is under
+  Outstanding work until work on it starts.
+- **An open decision carries a recommendation,** and an approval is never inferred from a proposed target.
+- **A large product links its catalog from Available,** which keeps the detailed inventory. A new capability of a
+  shipped feature is tracked under In progress, while the feature stays under Available.
+
+### The roadmap
+
+The roadmap holds the order of future work, one line to an outcome, linked by the feature's name, in five sections in
+this order:
+
+| Section | Holds | Each item gives |
+| --- | --- | --- |
+| Next | Agreed work, in its intended order | The outcome, its dependency or agreed target, and its link |
+| Later | Agreed work with no immediate place in the queue | The outcome, and why it follows the earlier work |
+| Proposed | An idea still being considered | The problem it would solve, and the question to settle |
+| Deferred | Work deliberately paused, as a table of Work · Why it waits · Reconsider when | The reason, the concrete trigger that reopens it, and its link |
+| Rejected proposals | A short index of the proposals declined | A link to the decision that says why |
+
+Later means the project intends the work, Deferred that something must change before it's revisited, and Rejected
+closes the proposal. A new decision can reopen a rejected one, linking back to it. Only a declined proposal a
+maintainer might look for is indexed: an alternative to an accepted feature stays in its decision's entry.
+
+### The changelog
+
+The changelog keeps one entry to a release, newest first. Each entry keeps its version heading and the first nonblank
+line below it, which the release tooling reads and dates, and the contract versions, anchors and request numbers it
+gives. Within an entry, the changes come under these categories, in this order, each once, an empty one left out:
+
+| Category | Holds |
+| --- | --- |
+| Breaking changes | Existing usage that must change: the old behavior, the new one, and the **Migration** beside it |
+| Security | A security change, and what affected consumers should do, under the project's disclosure policy |
+| Added | A new capability: its entry point and any setting that turns it on |
+| Changed | An existing behavior or default that changed compatibly |
+| Deprecated | Something still supported and to be replaced: its replacement and any agreed deadline |
+| Removed | A retired capability: its replacement or the way forward |
+| Fixed | A visible defect: the symptom or the operation it affected first, then what now works |
+| Performance | A meaningful change in speed, memory or resource use, with the workload of a measured claim |
+
+Each change is classified once:
+
+1. A change that existing usage must follow is a breaking change, with its migration beside it, even where it's a
+   security change.
+2. Otherwise, a change whose security impact is the main reason to act is under Security.
+3. Every other change goes under the category that best describes its outcome for the reader. A retirement that needs
+   no migration is under Removed.
+4. A long category groups its changes under fourth-level headings by product area. In a short one, each change opens
+   with the component or the action it affects.
+
+A change is a bullet of its own, the highest-impact fixes first. An entry may open with one sentence on the release's
+main effect.
+
+### How the records change together
+
+Each event changes the records it reaches in the same change:
+
+| Event | Changes |
+| --- | --- |
+| An idea is raised | Its outcome goes under Proposed. A decision it needs now goes under Needs a decision, with its recommendation |
+| Work is agreed, before it starts | Its roadmap item moves to Next or Later, and a decision a later session must keep is recorded |
+| Design begins | The item moves to In progress. Its question goes under Needs a decision when the proposal is ready |
+| A design is approved | The decision is recorded, and the design and its plan are written before building. Work scheduled for later returns to the roadmap, with the design's link |
+| A step lands | The plan marks it, the next step is updated, and a change a consumer can notice joins the unreleased entry |
+| Building and its checks finish | The outcome moves to Awaiting release. A finished plan retires, its reasoning and its open gaps moved first |
+| A candidate enters the release | The release command dates the changelog's entry. A date alone doesn't prove publication |
+| A release is published | Availability is updated, the requests it answers are closed, and their pending items removed. An application's deployment is recorded when it happens |
+| Work is deferred | It moves to Deferred, with its reason and its trigger. What already shipped is kept |
+| A proposal is rejected | The decision is recorded, and the proposal leaves the planned work for Rejected proposals |
+| A decision changes | The old entry is marked superseded, the two entries link each other, and the document that states the rule changes |
+
+### The other documents
+
+Each document type gives its information in this order. A technical explanation's headings keep the vocabulary of its
+subject.
+
+| Document | Reading order |
+| --- | --- |
+| A repository's README | Purpose, first use, a working example, the project's links |
+| A design | Purpose, concepts, behavior and constraints, failure cases, examples, related decisions |
+| An implementation plan | The approved design, the ordered steps and their verification, open issues and departures |
+| A decision | The decision and its date, who decided it, why, what was turned down, its review or what superseded it |
+| A request | The need, the workaround meanwhile, its status and target, how it's known to be done, the release that answered it |
+| A specification | Scope, terms, rules, valid and invalid examples, the contract's history |
+| A guide | Goal, prerequisites, steps, expected result, troubleshooting |
+| A catalog | Area, what's available, a line of purpose each, a link to its reference |
+
+The decision record and the requests keep their earlier entries in their form, as
+[What outlives a session](#what-outlives-a-session) sets out.
+
+### The check
+
+The documents action's `standard` input holds a repository's documents to the standard, through the module's
+`Test-DocumentStandard`. It reads actual Markdown elements, outside code and comments, so a fenced example never
+counts:
+
+- each document's place and filename, and that a plan has a design of its subject;
+- the README's five links;
+- the features status's and the roadmap's sections, in order, each table's columns, the stages and each deferral's
+  reason and trigger;
+- the changelog's newest entry, and each entry that uses a category: the categories, their order, none empty, and
+  each breaking change's migration;
+- no template placeholder, text in double braces, left outside `docs/templates/`.
+
+A document in `docs/accepted/` or `docs/rejected/` that no decision links is named apart, as unrecorded, so the
+maintainer can decide it. Either fails the check. A pass says the records have their shape. Whether a migration is
+right, a recommendation useful or a trigger real is a review's question.
 
 ## The writing standard
 

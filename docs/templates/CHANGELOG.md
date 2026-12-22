@@ -1,6 +1,6 @@
 # Changelog
 
-[Feature status](docs/features-status.md) · [Roadmap](docs/roadmap.md)
+[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md)
 
 <!-- Replace the version placeholder. Keep the date line first. Preserve existing contract and anchor conventions. Omit unused categories and these comments. -->
 

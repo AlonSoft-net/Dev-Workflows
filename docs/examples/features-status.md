@@ -1,4 +1,4 @@
-# Feature status
+# Features status
 
 **Latest release** [`1.0.0-rc.2`](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/CHANGELOG.md#100-rc2) · **On dev** [`1.0.0-rc.3`](CHANGELOG.md#100-rc3) · [Roadmap](roadmap.md) · [Decisions](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/DECISIONS.md) · [Requests](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/REQUESTS.md)
 

@@ -13,5 +13,5 @@ step has landed.
 2. **The Documents check holds the structure** behind the documents action's `standard` input: placement, filenames
    and the records result, with a case for each. Done.
 3. **Records and the `dev-workflows-documenting` skill state the structure,** its lifecycle and its filenames, and
-   the README says where designs live.
+   the README says where designs live. Done.
 4. **The release notes give the procedure** every repository follows to move its documents.

@@ -6,7 +6,7 @@ Start with the [documentation standard](../accepted/documentation-and-agent-work
 
 | Question | Example |
 | --- | --- |
-| What does the maintainer need to decide? | [Feature status](../examples/features-status.md#needs-a-decision) |
+| What does the maintainer need to decide? | [Features status](../examples/features-status.md#needs-a-decision) |
 | What is being implemented? | [In progress](../examples/features-status.md#in-progress) |
 | Which design is already approved for a later release? | [Roadmap](../examples/roadmap.md) |
 | What must I change before upgrading? | [Categorized release notes](../examples/CHANGELOG.md#breaking-changes) |
@@ -19,7 +19,7 @@ The project examples use Dev-Workflows at [`9003c1d`](https://github.com/AlonSof
 | Situation | Template |
 | --- | --- |
 | Introduce a repository | [Repository README](repository-readme.md) |
-| Track active work and availability | [Feature status](features-status.md) |
+| Track active work and availability | [Features status](features-status.md) |
 | Order future work | [Roadmap](roadmap.md) |
 | Write release notes | [Changelog](CHANGELOG.md) |
 | Capture a durable choice | [Decisions](DECISIONS.md) |

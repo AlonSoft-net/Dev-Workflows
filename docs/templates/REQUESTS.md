@@ -1,6 +1,6 @@
 # Requests
 
-[Feature status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)
+[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)
 
 <!-- Preserve request numbers and stable anchors. Use the project’s own number. Omit private consumer details from public records. -->
 

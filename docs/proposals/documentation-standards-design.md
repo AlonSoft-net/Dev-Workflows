@@ -110,7 +110,8 @@ and a large one before any consumer adopts them, as the proposal asks.
 
 - **The record is the features status,** under the label Features status, rather than Feature status. It's the name
   the file, the records and every repository already use, and a concept keeps one name.
-- **A repository turns the check on,** rather than its being required, since the freeze keeps each piece an addition.
+- **A repository turns the check on,** rather than its being required, since a release candidate keeps each piece an
+  addition.
   The proposal asks the same of enforcement.
 - **Published changelog entries keep their form.** The check reads only the newest entry and the entries that use a
   category.

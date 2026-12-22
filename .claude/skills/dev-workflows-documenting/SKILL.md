@@ -205,6 +205,29 @@ who consumes the project, what may or may not happen, internals the reader didn'
 - **Neither the features status nor the changelog records** a fix, a refactoring or a document that changes nothing a
   consumer relies on.
 
+## The documentation standard
+
+A project that adopted the standard, as its documents action's `standard` input shows, keeps its documents and
+records as
+[The documentation standard](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/records.md#the-documentation-standard)
+sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/templates/README.md):
+
+- **Each document in its place.** A design, a plan or another proposal is in `docs/proposals/` until it's decided,
+  then in `docs/accepted/`, or in `docs/rejected/` where it's worth keeping. A general document is at the root of
+  `docs/`. A design, a plan or a specification is named `<subject>-design.md`, `<subject>-implementation-plan.md` or
+  `<subject>-specification.md`. It moves in the change that records the decision, with every link to it, and its
+  folder never stands in for the decision.
+- **The README's five links:** Features status, Roadmap, Changelog, Decisions and Requests.
+- **The features status:** Needs a decision, In progress, Outstanding work, Awaiting release and Available, each its
+  table or *None*. A stage is Designing, Awaiting approval, Implementing or Verifying, with *· Blocked* and its
+  condition where it applies.
+- **The roadmap:** Next, Later, Proposed, Deferred and Rejected proposals. A deferral gives its reason and the trigger
+  that reopens it.
+- **The changelog's entry in categories,** in this order, each once: Breaking changes, Security, Added, Changed,
+  Deprecated, Removed, Fixed and Performance. A breaking change gives its **Migration** beside it.
+- **The records change together:** an event changes every record it reaches in the same change, as the standard's
+  table sets out.
+
 ## Instructions
 
 An instruction, such as a skill or a project's working rules, says how to work, so it stays true when the project

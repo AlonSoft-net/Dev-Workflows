@@ -1,6 +1,6 @@
 # Decisions
 
-[Feature status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)
+[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)
 
 <!-- New records use newest first. Preserve existing identifiers, anchors, order and legacy records. Omit optional fields that do not apply. -->
 

@@ -8,7 +8,7 @@ The next action tells the reader which label to use.
 | The team wants the capability, with no immediate place in the queue. | Roadmap · Later | The project changes its priorities. |
 | Someone has suggested a capability and the team has made no commitment. | Roadmap · Proposed | A decision on whether to pursue it. |
 | Work is deliberately paused. | Roadmap · Deferred | The specific condition recorded with the item occurs. |
-| An active task cannot proceed. | Feature status · In progress | The named blocker is removed. Keep the current stage visible. |
+| An active task cannot proceed. | Features status · In progress | The named blocker is removed. Keep the current stage visible. |
 | The maintainer declined a proposal. | Decisions, linked from Roadmap · Rejected proposals | A new decision explicitly reopens or supersedes it. |
 
 ## A real deferral

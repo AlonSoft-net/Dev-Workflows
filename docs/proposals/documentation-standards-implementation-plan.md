@@ -13,6 +13,6 @@ step has landed.
    changelog's categories and placeholders. `actions/documents` gains `standard`, and `build.ps1` turns it on, with a
    case for each check.
 3. **Records states the standard,** the `dev-workflows-documenting` skill its short form, and the README the five
-   links, the input and where the templates are.
+   links, the input and where the templates are. Done.
 4. **Dev-Workflows adopts the standard:** its features status, a roadmap of its own, and its `1.0.0-rc.4` changelog
    entry in categories, with the check on.

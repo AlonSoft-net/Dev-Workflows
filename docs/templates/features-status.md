@@ -1,4 +1,4 @@
-# Feature status
+# Features status
 
 **Latest release** [{{published version}}]({{release link}}) · **On dev** [{{development version}}](../CHANGELOG.md) · [Roadmap](roadmap.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 

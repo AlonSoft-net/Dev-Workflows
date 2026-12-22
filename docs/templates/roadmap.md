@@ -1,8 +1,8 @@
 # Roadmap
 
-[Feature status](features-status.md) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
+[Features status](features-status.md) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 
-<!-- Keep the headings. Use “None.” for an empty section. Each item has one home. Move it to feature status when work starts. -->
+<!-- Keep the headings. Use “None.” for an empty section. Each item has one home. Move it to the features status when work starts. -->
 
 ## Next
 
