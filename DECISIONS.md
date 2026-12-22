@@ -6,6 +6,26 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The independent reviewer runs on Opus, and Fable only on the maintainer's word
+
+*December 22, 2026, by the maintainer, on the agent work design*
+
+- **Decided:** in [the agent work design](docs/proposals/agent-work-design.md), the independent reviewer runs on
+  Opus, at high effort, or extra high where the review's risk calls for it. Fable is used only in the reviewer's
+  cases:
+  - the reviews the review policy requires, and security and architecture reviews;
+  - investigations of security, of sensitive code and of a regression in sensitive behavior;
+  - verifying a fix made for one of its own findings.
+
+  Even then, a session asks the maintainer before using Fable, saying why Opus isn't enough, and an approval holds
+  for the task it names. Sensitive code is code whose mistakes are hard to undo or expose something: credentials and
+  permissions, releases and publishing, and data migrations, as the session proposed.
+- **Why:** Opus at extra high or high effort may well be enough for the issue at hand, so Fable is used where the
+  maintainer judges it's needed.
+- **Turned down:** Fable for every independent review and investigation, as the proposal gave it; and reading a
+  sensitive review as any risky change's review, as the design's draft did, which made every feature's investigation
+  Fable's.
+
 ## `1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup
 
 *December 22, 2026, by the maintainer*

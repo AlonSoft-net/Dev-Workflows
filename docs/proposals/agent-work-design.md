@@ -20,18 +20,29 @@ Every session and agent works in one of three roles. The role decides its model 
 | --- | --- | --- | --- |
 | The primary session | Owns the result: design, decisions, implementation, orchestration, briefs, weighing findings, verification and integration, and everything the maintainer hears | Opus | Extra high (`xhigh`) |
 | A delegated agent | Every assignment the primary session delegates, except an independent review or investigation: implementation, fixes, tests, refactoring, documentation, verification runs and investigating a defect | Opus | High |
-| The independent reviewer | Independent reviews and investigations: code, security, architecture, a regression in sensitive behavior, and verifying a fix made for one of its findings | Fable | High |
+| The independent reviewer | The reviews the review policy requires, security and architecture reviews, investigations of security, sensitive code and a regression in sensitive behavior, and verifying a fix made for one of its findings | Opus | High, or extra high where the review's risk calls for it |
 
 - **The primary session is the session the maintainer started.** The agents it starts, and the agents they start, are
   its delegation tree.
 - **The rules name the role, never the model.** The table above is the one statement of each role's model and effort,
   and it lives in [Agents](../agents.md). Every other rule, skill and brief names the role and links to it.
-- **The table names each model by its family's alias,** `opus` or `fable`, which Claude Code resolves to the newest
-  model of that family. A newer generation of a family arrives with no change to Dev-Workflows. Only a role that moves
+- **The table names each model by its family's alias,** `opus`, which Claude Code resolves to the newest model of
+  that family, as it resolves `fable`. A newer generation of a family arrives with no change to Dev-Workflows. Only a role that moves
   to another family, or another effort, changes the table and the two agent definitions below, in one commit.
-- **A sensitive review is a risky change's review.** The independent reviewer takes the reviews
-  [Reviewing a change](../verification.md#reviewing-a-change) already requires, and the investigations of a risky
-  change's area, so "sensitive" keeps the one name the rules already give it: risky.
+- **Sensitive code is code whose mistakes are hard to undo or expose something:** credentials and permissions,
+  releases and publishing, and data migrations. Every other defect's investigation is a delegated agent's.
+
+### Fable, on the maintainer's word
+
+The independent reviewer runs on Opus, since Opus at high or extra high effort is often enough for the issue at hand.
+Fable is used only in the reviewer's cases above, and only once the maintainer approves it for the task, as
+[the decision](../../DECISIONS.md#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word) sets out.
+
+- **A session asks before it uses Fable,** with the work's other open questions: the case, why Opus isn't enough for
+  it, and the task it's for.
+- **An approval names its task and ends with it,** as an approved capacity does, and grants nothing else.
+- **Fable runs as the independent reviewer,** through the reviewer's definition with Fable named for that one agent,
+  under every restriction below, and one Fable instance at a time to a primary session.
 
 ### How the roles are started
 
@@ -88,12 +99,12 @@ A shell can write files, and Claude Code's permission rules match a command's te
 a security boundary. The shell's restriction is therefore a rule, as every permission is. Whether the reviewer gets a
 shell at all is [an open question](#open-questions).
 
-### One reviewer at a time
+### Who starts the reviewer
 
-- **Only the primary session starts the independent reviewer,** and runs one at a time. A delegated agent that needs
-  a review or an investigation reports it to the primary session. The reviewer starts none, through its tools.
-- **The one-reviewer limit therefore holds across the whole delegation tree,** counted in one place. It counts toward
-  the session's agents, and no extension of capacity raises it.
+- **Only the primary session starts the independent reviewer.** A delegated agent that needs a review or an
+  investigation reports it to the primary session. The reviewer starts none, through its tools.
+- **The one-Fable limit therefore holds across the whole delegation tree,** counted in one place. A reviewer counts
+  toward the session's agents, and no extension of capacity raises the Fable limit.
 - **Several reviews run one after another,** or combined into one assignment where they're related.
 
 ## Context
@@ -145,7 +156,7 @@ loop runs to its end before the change lands:
 | --- | ---: | ---: | --- |
 | Agents to a session | 2 | 3 | The total the maintainer approves |
 | Run slots on the machine | 3 | 4 | The total the maintainer approves |
-| Independent reviewers to a primary session | 1 | 1 | 1 |
+| Fable instances to a primary session | None | None | 1, for a task the maintainer approves it for |
 
 A session plans around the defaults. Free capacity is never itself a reason to start an agent or a heavy run, and a
 session releases an exception's capacity once it's done with it.
@@ -154,7 +165,7 @@ session releases an exception's capacity once it's done with it.
 
 A session may run a third agent of its own, without asking, where its benefit justifies its context and its model
 usage: an independent review that would otherwise hold the work, an unrelated failure to investigate, or another
-independent task that shortens the work materially. The third agent keeps every rule, the reviewer's limit included.
+independent task that shortens the work materially. The third agent keeps every rule, the Fable limit included.
 Nothing records or counts it but the session.
 
 ### The fourth run slot
@@ -189,7 +200,7 @@ and goes on with what it has while it waits. The request says:
 The maintainer's answer sets a total for a task, a session or a time:
 
 - **An approved total is the whole capacity,** never added to an automatic exception.
-- **Agents and run slots are approved apart.** More of one never brings more of the other, nor another reviewer.
+- **Agents and run slots are approved apart.** More of one never brings more of the other, nor Fable.
 - **More capacity grants no permission.** Every other rule holds.
 - **It ends with its task, session or time,** and changes no standing rule. Runs holding the extra capacity then
   finish, and new runs wait for the default capacity.
@@ -280,8 +291,11 @@ Each rule is stated in full once, and every other place states it in a sentence 
 - **Only the primary session starts the independent reviewer.** The proposal bars a delegated agent from starting one
   to get around the limit. Barring it outright lets the primary session count the limit alone, with nothing to track
   across the tree.
-- **A sensitive review is a risky change's review,** so the policy that decides when a review runs keeps one trigger
-  and one name.
+- **The independent reviewer runs on Opus, and Fable only on the maintainer's word,** in the reviewer's cases, as
+  [the decision](../../DECISIONS.md#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word) sets out. The proposal gave every
+  independent review to Fable.
+- **Sensitive code is named:** credentials and permissions, releases and publishing, and data migrations. The proposal
+  leaves it open, and the reviewer's cases need it.
 - **The fourth slot's room is a stated threshold,** under three-quarters busy and a quarter of memory free, read on
   Windows and Linux. The proposal leaves "sufficient" open, and the tooling needs a number to read against.
 - **A fix's verification continues the reviewer that made the finding** where it's still available, which keeps the
@@ -321,6 +335,3 @@ These are for the maintainer, each with its recommendation.
    it, to the slot code every project uses. It gains a heavy run's start where the three running ones leave the
    machine idle, such as a browser suite waiting on its pages. *Recommended: build it, as above,* since a reading that
    fails falls back to the three slots, and its cost stays in one function.
-4. **What runs a review where the reviewer's model can't be started,** such as when its account's limit is reached?
-   *Recommended: the review waits for the reviewer where the work can wait, and otherwise runs on the delegated
-   agent's model under the reviewer's definition and restrictions, with the report naming the stand-in.*
