@@ -7,14 +7,16 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 ## Needs a decision
 
-None.
+| Question | Recommendation | What it affects |
+| --- | --- | --- |
+| Does Dev-Workflows record each `.sandbox` item's lifecycle in a work registry, and in which release? | Build it in two steps: registration records with the top's status-change time first, then holds bound to the session's process, with the commands and a rule for sessions | [The work registry design](proposals/work-registry-design.md) and [the window](accepted/cleanup-design.md#leftovers) |
 
 ## In progress
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
 | [Cleanup](accepted/cleanup-design.md)'s four defects from the maintainer's review | Implementing | The fixes, their cases on Windows and Linux, and an independent review | `1.0.0-rc.4` |
-| [A work registry](../DECISIONS.md#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list), which records each `.sandbox` item's lifecycle | Designing | The design, its alternatives and a recommendation, for the maintainer | Unscheduled |
+| [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle | Awaiting approval | The maintainer's decision on the design and its releases | Unscheduled |
 
 ## Outstanding work
 
