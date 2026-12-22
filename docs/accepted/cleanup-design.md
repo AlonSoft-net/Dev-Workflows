@@ -57,6 +57,11 @@ A local branch is a leftover when every one of these holds:
 The remote is the project's own: the one `dev` tracks. A branch on another remote's line is never on the project's
 `dev`, so it stays.
 
+The remote's `dev` is the one tracking reference the run's fetch writes from the remote's `refs/heads/dev`, whatever
+its name. A tracking reference named for `dev` that holds another branch, or that no refspec fetches into, is never
+taken for it. Where no one reference is fetched from `dev`, every local and remote branch stays, since what's on `dev`
+can't be read.
+
 ### Remote branches
 
 A branch on the project's remote is a leftover when it's none of the permanent branches, every commit on it is on

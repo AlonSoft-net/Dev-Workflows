@@ -810,8 +810,9 @@ function Remove-Leftover {
     into the remote's tracking references, whatever they fetch from, with the negative ones, or by the standard one for
     its branches where none does, and never a submodule. So a prune removes a tracking reference alone, and no tag,
     whatever the configuration says. A tracking reference is a remote branch only where every refspec that fetches into
-    it names a branch. With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names the tracking
-    references the removal would prune.
+    it names a branch. The remote's dev is the one tracking reference fetched from its dev, whatever its name, and
+    every branch stays where no one is. With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names
+    the tracking references the removal would prune.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1241,8 +1242,23 @@ function Remove-Leftover {
             New-LeftoverResult -Kind 'TrackingReference' -Name $reference.Substring('refs/remotes/'.Length) -Leftover $true -Removed (-not $isListing) -Reason "$Remote no longer has what it tracks"
         }
 
-        $devReference = "${trackingPrefix}dev"
-        $dev = if ((Invoke-LeftoverGit -Path $main.Path -Arguments 'rev-parse', '--verify', '--quiet', $devReference).Code -eq 0) { $devReference } else { '' }
+        # What the remote holds, as this run read it: the tracking references its fetch wrote, which a configured refspec
+        # fetches into from a source no negative refspec leaves out, less those its prune removed or, with -WhatIf, would
+        # remove. The remote's dev is the one of them fetched from its dev, whatever its name, and none where no one is.
+        $fetchedInto = {
+            param([string] $Reference)
+            foreach ($refspec in $trackingRefspecs) {
+                $part = Get-RefspecMatch -Pattern $refspec.Destination -Reference $Reference
+                if ($null -eq $part) { continue }
+                $source = $refspec.Source.Replace('*', $part)
+                if (-not @($negativeRefspecs | Where-Object { $null -ne (Get-RefspecMatch -Pattern $_.Substring(1) -Reference $source) })) { return $true }
+            }
+            $false
+        }
+        $onRemote = @(if (-not $remoteProblem) { & $readTracking | Where-Object { $stale -cnotcontains $_ -and (& $fetchedInto $_) } })
+        $devs = @($onRemote | Where-Object { (& $remoteBranchOf $_) -ceq 'dev' })
+        $dev = if ($devs.Count -eq 1) { $devs[0] } else { '' }
+        $noDev = "no one tracking reference is fetched from $Remote's dev, so what's on it can't be read"
 
         # The worktrees go before the branches, so a branch a removed worktree had checked out is judged by the branch rule.
         $remaining = [System.Collections.Generic.List[object]]::new()
@@ -1545,7 +1561,7 @@ function Remove-Leftover {
                 $remoteProblem
             }
             elseif (-not $dev) {
-                "$Remote has no dev"
+                $noDev
             }
             elseif (-not (Test-CommitSaved -Path $main.Path -Tip $tip -On $dev -Dev $dev)) {
                 "it holds commits that aren't on $Remote's dev"
@@ -1607,7 +1623,7 @@ function Remove-Leftover {
                 "it's a permanent branch"
             }
             elseif (-not $dev) {
-                "$Remote has no dev"
+                $noDev
             }
             elseif (-not (Test-CommitSaved -Path $main.Path -Tip $tip -On $dev -Dev $dev)) {
                 "it holds commits that aren't on dev"

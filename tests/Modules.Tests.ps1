@@ -4821,6 +4821,78 @@ jobs:
         if ($reads -ne 1) { "the open pull requests were read $reads times" }
     }
 
+    'Remove-Leftover reads dev from the tracking reference fetched from the remote''s dev alone, and keeps what dev decides where none is' = {
+        # Each configuration in a repository of its own, whose topic/dev holds a commit dev lacks, fetched past the window.
+        $scenarios = @(
+            [pscustomobject]@{ Name = 'the standard refspec'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*'); Stale = $false; Read = $true }
+            [pscustomobject]@{ Name = 'dev fetched under another name'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/line', '+refs/heads/done:refs/remotes/origin/done', '+refs/heads/topic/*:refs/remotes/origin/topic/*'); Stale = $false; Read = $true }
+            [pscustomobject]@{ Name = 'another branch fetched into origin/dev'; Refspecs = @('+refs/heads/topic/*:refs/remotes/origin/*'); Stale = $false; Read = $false }
+            [pscustomobject]@{ Name = 'refspecs that fetch no dev, beside a stale origin/dev'; Refspecs = @('+refs/heads/done:refs/remotes/origin/done', '+refs/heads/topic/*:refs/remotes/origin/topic/*'); Stale = $true; Read = $false }
+            [pscustomobject]@{ Name = 'dev fetched into two tracking references'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/dev', '+refs/heads/dev:refs/remotes/origin/line', '+refs/heads/done:refs/remotes/origin/done', '+refs/heads/topic/*:refs/remotes/origin/topic/*'); Stale = $false; Read = $false }
+            [pscustomobject]@{ Name = 'two branches fetched into origin/dev'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/dev', '+refs/heads/topic/dev:refs/remotes/origin/dev'); Stale = $false; Read = $false }
+        )
+        $noDev = "no one tracking reference is fetched from origin's dev, so what's on it can't be read"
+
+        try {
+            . $useLeftoverGh
+            $global:LeftoverOpenHeads = @()
+            $global:LeftoverOpenBases = @()
+            $global:LeftoverPullsFail = $false
+            $global:LeftoverPullReads = 0
+
+            for ($index = 0; $index -lt $scenarios.Count; $index++) {
+                $scenario = $scenarios[$index]
+                $repository = New-LeftoverRepository -Name "leftover-dev-source-$index"
+                $clone = $repository.Clone
+                Set-LeftoverGitAge
+
+                try {
+                    $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:refs/heads/done'
+                    $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'feature/done', 'dev'
+                    $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '--detach', 'dev'
+                    $unique = New-TestCommit -Path $clone -Name 'topic'
+                    $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'HEAD:refs/heads/topic/dev'
+                    $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', 'dev'
+                    $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset-all', 'remote.origin.fetch'
+                    foreach ($refspec in $scenario.Refspecs) { $null = Invoke-TestGit -Path $clone -Arguments 'config', '--add', 'remote.origin.fetch', $refspec }
+                    foreach ($reference in @((Invoke-TestGit -Path $clone -Arguments 'for-each-ref', '--format=%(refname)', 'refs/remotes/') -split "`n" | Where-Object { $_ })) {
+                        $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', '-d', $reference
+                    }
+                    # git refuses to fetch two branches into one reference, so that configuration's own fetch fails too.
+                    $null = Invoke-GitCommand -Path $clone -Arguments 'fetch', '--quiet', '--no-tags', 'origin'
+                    if ($scenario.Stale) { $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', 'refs/remotes/origin/dev', $unique }
+                }
+                finally {
+                    Clear-LeftoverGitAge
+                }
+
+                $expected = if ($scenario.Read) { 'leftover' } else { 'kept' }
+                $remoteResults = @(if ($scenario.Name -cne 'two branches fetched into origin/dev') { "RemoteBranch origin/topic/dev: kept" })
+                $remoteResults += @(if ($scenario.Refspecs -match 'heads/(\*|done):') { "RemoteBranch origin/done: $expected" })
+                $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf -WarningAction SilentlyContinue)
+                Test-LeftoverResult -Result $listed -Run "-WhatIf under $($scenario.Name)" -Expected (@("Branch feature/done: $expected") + $remoteResults)
+
+                if (-not $scenario.Read) {
+                    $reason = @($listed | Where-Object { $_.Kind -ceq 'Branch' -and $_.Name -ceq 'feature/done' } | ForEach-Object { $_.Reason })
+                    $fetchFails = $scenario.Name -ceq 'two branches fetched into origin/dev'
+                    if (-not $fetchFails -and "$reason" -cne $noDev) { "under $($scenario.Name), feature/done stayed for: $reason" }
+                    if ($fetchFails -and "$reason" -notlike "fetching origin failed*") { "under $($scenario.Name), feature/done stayed for: $reason" }
+                }
+
+                $null = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WarningAction SilentlyContinue)
+                $remoteBranches = @((Invoke-TestGit -Path $repository.Remote -Arguments 'for-each-ref', '--format=%(refname:short)', 'refs/heads/') -split "`n" | Sort-Object) -join ', '
+                $wanted = if ($scenario.Read) { 'dev, topic/dev' } else { 'dev, done, topic/dev' }
+                if ($remoteBranches -cne $wanted) { "under $($scenario.Name), the remote's branches left are $remoteBranches" }
+                $local = (Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/feature/done').Code -eq 0
+                if ($local -eq $scenario.Read) { "under $($scenario.Name), feature/done $(if ($local) { 'stayed' } else { 'was removed' })" }
+            }
+        }
+        finally {
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            Clear-LeftoverGitAge
+        }
+    }
+
     'Remove-Leftover refuses a git older than 2.41 before it reads or changes anything' = {
         $repository = New-LeftoverRepository -Name 'leftover-old-git'
         $sandbox = Join-Path $repository.Clone '.sandbox'
