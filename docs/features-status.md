@@ -26,7 +26,7 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 | Dev-Workflows' gate takes about 210 seconds under another project's run, past its two-minute aim | The gate passing within two minutes under that load | None |
 | Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins | A record of which projects pin which release |
 | A tooling folder in a worktree's `.sandbox`, replaced under its own name by another old folder between the worktree's verdict and its move, escapes the check after the move | The verdict recording the identity of each entry at the `.sandbox`'s top, as the work registry's records do | The work registry's design |
-| On Linux, an item's time is its newest write time alone | The work registry, or the status-change time where the registry still reads times | The work registry's design |
+| On Linux, an item's time is its newest write time alone | The work registry's first step, for an item as it arrives. An extraction into an item already registered, while nothing holds it, stays a stated limit | The work registry's first step |
 
 The gate's parts run side by side, at most six shares of their cases at once. Three full runs took 209 to 217 seconds
 while another project's run held a second run slot, against 578 to 621 seconds with the parts in turn: within the

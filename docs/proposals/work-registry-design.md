@@ -1,6 +1,8 @@
 # Work registry design
 
-*Proposed for the maintainer's decision. It changes nothing until it's approved.*
+*Approved by the maintainer on December 22, 2026, as option C, built in two steps after `1.0.0-rc.4`, as
+[the decision](../../DECISIONS.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
+sets out. It moves to the accepted designs as its first step starts.*
 
 The cleanup decides whether a `.sandbox` item is still needed by one measure, the window: seven days in which nothing
 wrote to it. That measure fails in two ways:
@@ -56,17 +58,18 @@ with the same ID by its start time.
 - **A record** describes one item, in a file of its own: `.sandbox/.registry/items/<key>.json`, where the key is
   derived from the item's path. It's written once, as the item is registered, and holds:
   - the item's path in its `.sandbox`, and a GUID for this instance of it;
-  - its identity, with the kind of system that read it: on Windows the volume and file ID of its top, and on Linux
-    and macOS its inode;
+  - its identity, as the kind of system that registered it read it, as [Identity](#identity) sets out;
   - when it was registered, and whether a command made it or the cleanup found it;
   - its purpose, where a command gave one;
   - the session that made it, where one is known.
 - **A hold** says that someone is using an item, in a file of its own:
-  `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID, and either its process and the place
-  it runs in, or the time the hold ends. Several sessions can hold one item at once, each through its own file.
+  `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID, the time it was taken, and either its
+  process and the place it runs in, or the time the hold ends. Several sessions can hold one item at once, each
+  through its own file.
   - **Its process** is the process's ID and start, read so that setting the clock can't move them. On Windows the
     start is the process's creation time, and on macOS its start time. On Linux it's the start in clock ticks since
-    boot, from `/proc/<pid>/stat`, with the kernel's boot ID.
+    boot, from `/proc/<pid>/stat`, with the kernel's boot ID and the process's PID namespace, from
+    `/proc/<pid>/ns/pid`.
   - **Its place** is the machine ID every process there reads, with the host name. The machine ID is the
     `MachineGuid` Windows keeps under its cryptography key, read from the registry's 64-bit view, `/etc/machine-id`
     on Linux, and the platform UUID on macOS. Each WSL distribution installed on its own has a machine ID of its
@@ -78,11 +81,22 @@ with the same ID by its start time.
   machine ID. The command refuses a hold too where it can't read the process it binds to, and names why. By the same
   test, a cleanup run that can't read the process its own session's hold would bind to, as in a sandbox with a PID
   namespace of its own, ends no hold bound to a process: it keeps each as Uncertain, and names it.
+
+  A run ends a hold bound to a process only where it observes the process table the hold's process ran in, and finds
+  no process there with the hold's ID and start:
+  - **In the hold's place, on Windows,** it reads the machine's processes.
+  - **In the hold's place, on Linux,** its own PID namespace must be the hold's, under the same boot ID. A different
+    boot ID ends the hold, since no process outlives its kernel's boot, as on Windows none outlives a restart. Both
+    rest on one place running one system at a time.
+  - **Anywhere else,** as another place, or another PID namespace under the same boot, the hold stays Uncertain. Its
+    item stays until its holder releases it, its end time passes, or the maintainer ends it through
+    `Exit-WorkItem -Hold`.
 - **A hold's end** is a file of its own, `.sandbox/.registry/ended/<key>/<hold-id>.json`, with the time the hold
   ended. Its holder writes it, or the cleanup does once the hold's process has ended, before the hold's file is
   deleted.
-- **A completion** is a file of its own, `.sandbox/.registry/completed/<key>.json`, with the time the work was
-  completed and the session that completed it.
+- **A completion** is a file of its own, `.sandbox/.registry/completed/<key>/<completion-id>.json`, with the time the
+  work was completed and the session that completed it. Work completed, held again and completed again leaves two,
+  and the newer one counts.
 - **A hold, an end, a completion and an added identity each name the GUID of the record they belong to.** One whose
   GUID isn't its record's belongs to an earlier item at the path: it's passed over, and the next run removes it.
 - **A `.keep` file** keeps an item for good, as now. Persistence stays in the item itself, so it survives a lost
@@ -101,16 +115,19 @@ An item's state comes from its record, its holds, its `.keep` file and the file 
 | Held | A hold whose process runs, or whose end is ahead | Keeps it |
 | Persistent | A `.keep` file is at its top | Keeps it |
 | New | No record, or a record whose identity isn't the item's | Registers it, without `-WhatIf`, and keeps it |
-| Completed | Its work was completed, and nothing holds it | Judges it from its completion |
-| Released | Nothing holds it, and its work wasn't completed | Judges it from the latest time it was registered, released or written |
-| Uncertain | A record or a hold can't be read | Keeps it, and names why |
+| Completed | Its newest completion is later than every hold's start, and nothing holds it | Judges it from its completion |
+| Released | Nothing holds it, and no completion is later than every hold's start | Judges it from the latest time it was registered, released or written |
+| Uncertain | A record or a hold can't be read, a hold can't be judged, or its identity can't be confirmed | Keeps it, and names why |
+
+The newest event decides between Completed and Released: work completed, then held again and released without a
+second completion, is Released, and `Get-WorkItem` gives its latest completion beside the hold that followed it.
 
 Of these, the Completed and Released items are judged. Each is eligible once the window has passed since the latest
 of:
 
-- when it was registered;
+- when it was registered, or first read by the kind of system that judges it, as [Identity](#identity) sets out;
 - when its last hold ended;
-- when its work was completed;
+- when its work was last completed;
 - the newest write or creation time in it, as now;
 - on Linux and macOS, the status-change time of its top.
 
@@ -146,11 +163,12 @@ Every change to the registry is one atomic step, so nothing needs a registry-wid
 
 - **A file is created whole:** written under a temporary name, then moved to its own name without replacing what's
   there. A reader sees it whole or not at all. Where two writers register one path at once, the first move wins and
-  the second reads its record. A second completion finds the first, and leaves it.
+  the second reads its record.
 - **A hold is its holder's own file,** made and deleted by its holder, and deleted by the cleanup once its process
   has ended or its time has passed, each after writing the hold's end.
 - **The cleanup alone deletes a record, an end or a completion,** with its item, under the one-run lock. It keeps
-  only the newest end of each item, so the registry holds no history of removed items or ended holds.
+  only the newest end and the newest completion of each item, so the registry holds no history of removed items,
+  ended holds or earlier completions.
 - **A reader opens a registry file letting others delete or rename it,** as `FileShare.Delete` does on Windows, so
   a reader never holds up a writer. Where the system still refuses a delete or a move, as while a virus scanner holds
   the file, the writer tries again for a few seconds, then names the file and stops.
@@ -166,39 +184,57 @@ Every change to the registry is one atomic step, so nothing needs a registry-wid
 A session can hold an item between the cleanup's judgement and its removal. Two orderings, each step a file system
 operation, rule that race out:
 
-1. `Enter-WorkItem` writes its hold, then checks that the item is still at its path.
-2. The cleanup moves the item aside, then reads its holds again, and moves it back where one appeared.
+1. `Enter-WorkItem` reads the item's record and its identity, writes its hold naming the record's GUID, then checks
+   that the item at the path still has that record, by its GUID, and that identity, where its kind of system
+   confirms identities on that file system. Where either changed, it deletes its hold and fails, naming why.
+2. The cleanup moves the item aside, then reads its holds again, and moves it back where one names the item's GUID.
 
 If the cleanup's second read finds no hold, the hold was written after the move, so the session's check finds the
-item gone, and `Enter-WorkItem` fails, naming it. A path made again during the move is caught as now.
+item gone, and `Enter-WorkItem` fails, naming it. An item removed and made again at the path between the session's
+read and its check has another identity, or another record once it's registered, so the check fails too. A path made
+again during the move is caught as now. `New-WorkItem` makes its folder, registers it and holds it in the same order,
+so a registration the cleanup makes first is read and held rather than replaced.
 
-## Path reuse
+Cases force each ordering at one path, through a step the tests can hold: a removal against a hold, an item replaced
+against a hold, two registrations, and a registration against a hold.
 
-An item removed and made again at the same path is a new item, and never inherits the old one's times:
+## Identity
+
+An item removed and made again at the same path is a new item, and never inherits the old one's times. The registry
+tells it by the identity of the item's top, and keeps an item, with a fresh window, wherever it can't confirm that
+identity.
 
 - **The cleanup deletes a record in the step that removes its item.** A record whose item has gone some other way is
   deleted at the next run, so the registry holds only live items.
-- **Each run compares the item's identity with its record's.** A difference makes it a new item, registered now.
-- **On Windows, the identity is the file ID,** read through the system's `GetFileInformationByHandleEx`, as the
-  module already calls the system to delete a read-only file. A folder made again at a path gets a new file ID: NTFS
-  counts a reused file record's sequence number into it. The file system's tunneling restores a removed file's
-  creation time and short name, never its file ID.
-- **On Linux and macOS, the identity is the inode alone.** A mount's device number differs between distributions and
-  can change when WSL starts again, and the record's key already fixes the path.
-- **On Linux and macOS, a new item can reuse a freed inode.** It can then pass the identity check, but the
-  status-change time of its top is no earlier than when it was made, so the window still counts from then.
-- **An identity is compared only with one a system of the same kind read.** A `.sandbox` on a Windows drive is read
-  by Windows and by WSL, which give the same folder different identities. Each kind of system adds its own identity
-  beside the record, once, in a file of its own: `.sandbox/.registry/items/<key>.<kind>.json`.
-  - A run that finds no identity of its kind compares the time of the item's top with the registration: its creation
-    time on Windows, and its status-change time on Linux and macOS.
-  - Where the top's time is earlier, it's the same item, and the run adds its identity.
-  - Where it's later, the run can't tell an item made again from a change at the top, so the record, its GUID and
-    its holds stay as they are, and it adds no identity. The window counts from the top's time anyway, as its latest
-    time, and the next run of that kind compares the times again.
-  - A run of a kind whose identity the record holds finds an item made again by its identity.
-  - On Windows, an archiver that restores a folder's creation time can hide an item made again from a run that reads a
-    Linux record, as it hides an item's age today.
+- **An identity is read by one kind of system, on one file system,** and names both:
+  - **On Windows,** the volume's serial number and the top's 128-bit file ID, read through the system's
+    `GetFileInformationByHandleEx`, as the module already calls the system to delete a read-only file.
+  - **On Linux and macOS,** the file system's ID, as `statfs` gives it, the top's inode, and the top's birth time:
+    `statx`'s on Linux, read for every item's top in one `stat` call, and `st_birthtime` on macOS.
+- **An identity is confirmed only where a reused one can't repeat it:**
+  - on Windows, on NTFS and ReFS, whose file IDs a folder made again never takes, since NTFS counts a reused file
+    record's sequence number into its ID;
+  - on Linux and macOS, where the file system records a birth time, since a folder made again in a freed inode has a
+    later one.
+
+  Elsewhere, as WSL reading a Windows drive, which gives no birth time, runs of that kind confirm nothing there: they
+  keep each registered item, name why, and write nothing, and runs of the other kind judge it. The file system's
+  tunneling restores a removed file's creation time and short name, never its file ID.
+- **Each kind of system, on each file system, records the identity it first reads, once,** in a file of its own:
+  `.sandbox/.registry/items/<key>.<kind>-<file-system>.json`, beside the record.
+  - **A run that finds no identity for its kind and file system** adds one, and its window counts from then. This is
+    the case for another kind of system, a file system that changed and a mount that was replaced. The record, its
+    GUID and its holds stay as they are, since nothing shows the item was made again.
+  - **A run whose identity matches the one recorded** judges the item by its record.
+  - **A run whose identity differs from the one recorded,** on the same file system, finds an item made again: the
+    cleanup replaces the record, and the old record's holds, ends and completions are passed over.
+- **A path is compared in the spelling the file system gives.** Each component is resolved to the name its folder
+  lists, and links and junctions as the cleanup resolves them now, and the two paths are then compared exactly. So two
+  spellings of one item give one record, on a volume of either case rule, and two items whose names differ in case
+  alone stay two where the volume tells them apart. A record's key is made from that spelling. Cases cover
+  case-insensitive and case-sensitive folders on Windows, case-sensitive Linux file systems, a Windows drive read from
+  WSL, macOS's case-insensitive volume and a case-sensitive one where the runner has it, links and junctions, and
+  paths whose middle components differ in case.
 
 ## Failure cases
 
@@ -211,9 +247,11 @@ An item removed and made again at the same path is a new item, and never inherit
 | A session forgets to release its hold | The hold ends with the session's process, or at its end time |
 | A process ID is reused | The hold records its process's start time, and a different start time ends it |
 | A hold's process is in another place, as a hold taken in WSL that a run on Windows reads | Its item stays, as Uncertain, and the run names the hold. A run in the hold's own place ends it once its process has ended |
-| A hold's place started again, after a reboot or a WSL distribution's stop | A run in that place finds no process with the hold's ID and start, and ends the hold. On Linux the boot ID tells a start after a reboot from one before it |
+| A hold's place restarted, as a reboot | A run in that place finds no process with the hold's ID and start, or on Linux another boot ID, and ends the hold |
+| A WSL distribution stopped and started again under the same boot | The run's PID namespace isn't the hold's, so the hold stays Uncertain until its holder releases it, its end time passes, or the maintainer ends it |
 | A hold's place never comes back, as a container rebuilt or a WSL distribution removed | Its item stays, as Uncertain, and every run names the hold and its place. `Exit-WorkItem -Hold` ends it, and the window counts from then |
-| Two PID namespaces share a place, as a WSL distribution cloned from another, a container given its host's machine ID and host name, or a session that runs wholly in a sandbox with a namespace of its own | A run in one can't see the other's processes, so it ends the other's holds while they run. The window still keeps an item that's written to, and a hold there that gives an end time is judged by it alone |
+| Two PID namespaces share a place, as a WSL distribution cloned from another, a container given its host's machine ID and host name, or a session that runs wholly in a sandbox with a namespace of its own | A run in one never judges the other's holds: each stays Uncertain, so each item stays until its hold is released, its end time passes, or the maintainer ends it |
+| An item's identity can't be confirmed, or was first read by this kind of system or on this file system | It stays, and the run names why. A first reading restarts its window, and holds stay in force |
 | A hold's process start time can't be read | Its item stays, as Uncertain, and the run names the hold |
 | The host process outlives the conversation, as after `/clear` | The hold lasts until the process ends, unless `Exit-WorkItem` ends it first |
 | A resumed conversation runs in a new process | Its old holds end with the old process, and the window counts from then. It holds its items again through `Enter-WorkItem` |
@@ -227,12 +265,13 @@ An item removed and made again at the same path is a new item, and never inherit
   every system.
 - **Reduced:** on Linux and macOS, the status-change time is read for each item's top alone, through `Get-Item`, in
   the process. In WSL on the machine's drive, reading it for every entry through `Get-ChildItem` took about 3.8 seconds
-  for 2,040 entries, against 1.4 seconds for .NET's enumeration, which the cleanup reads through. Reading the top alone costs one read for
-  each item.
+  for 2,040 entries, against 1.4 seconds for .NET's enumeration, which the cleanup reads through. Reading the top
+  alone costs one read for each item.
 - **Kept:** `.keep`, the tooling's folders, the guards for unsaved work, the branch and worktree rules, the move aside
   and the check that follows it, the one-run lock, the sensitive items first, and `-WhatIf`'s promise.
-- **Uncovered:** a tool that extracts into an item already registered, while nothing holds it, inside a subfolder
-  whose times it sets back. Only a status-change time for every entry would see that, at the cost above.
+- **Uncovered:** registration finds an item when it first arrives, and sees nothing done inside one already
+  registered. A tool that extracts into a registered item, while nothing holds it, inside a subfolder whose times it
+  sets back, goes unseen. Only a status-change time for every entry would see that, at the cost above.
 
 ## The cleanup's open findings
 
@@ -245,9 +284,9 @@ leaves open, against this design:
 | A read-only file on a volume without the delete that passes over the read-only attribute stays, with a warning | Stays. The registry decides what's eligible, never how a thing is deleted |
 | On Windows, an item's time reads the creation time an archiver restored | Closed for every registered item, whose window counts from its registration |
 | A worktree moved by hand is matched to its record by the name its git folder ends in | Stays. A worktree keeps git's record, and the registry names no git folder |
-| On Linux, an item's time is its newest write time alone | Closed by registration, with the status-change time of each item's top. An extraction into a registered item's subfolder while nothing holds it stays uncovered, as [What changes in the cleanup](#what-changes-in-the-cleanup-and-what-stays) says |
+| On Linux, an item's time is its newest write time alone | Narrowed: registration closes it for an item's arrival, with the status-change time of each item's top. An extraction into a registered item's subfolder while nothing holds it stays uncovered, as [What changes in the cleanup](#what-changes-in-the-cleanup-and-what-stays) says |
 | A tooling folder replaced under the same name by another old folder, between a worktree's verdict and its move | Closed where the verdict records the identity of each entry at the `.sandbox`'s top, as a record does |
-| A path spelled in another case, on a volume whose case rule the comparison doesn't follow, as macOS's default volume or a case-sensitive Windows folder | Open, for the maintainer's decision. The registry inherits it, since a record's key comes from its path, so a key is made from the path as the file system lists it |
+| A path spelled in another case, on a volume whose case rule the comparison doesn't follow, as macOS's default volume or a case-sensitive Windows folder | Closed by the first step, which compares paths in the spelling the file system gives, as [Identity](#identity) sets out |
 | The fixes `1.0.0-rc.4` carries: the prune, the removal at a branch's judged tip, the git floor and the worktree's reread | Unchanged. Each reads git or the file system, which the registry doesn't replace |
 
 ## Measuring it
@@ -288,21 +327,24 @@ measurement goes to the maintainer before the step lands.
 | D. The proposal as sketched: one record for each item that sessions update, with its last use, its completion and its retention, a lock file for each item and a lease for a session's short commands, and `.keep` folded into the registry once its files are migrated | The same as C, and one retention mechanism in the end | Every session that uses an item rewrites its record, so concurrent sessions need the item's lock to keep each other's changes. Retention held in the registry is lost with a lost registry, so `.keep` stays protected beside it until the migration ends |
 | E. A Claude Code hook that records each path a tool's input names | Use recorded without declarations | It sees a path only where a tool's input names it, never the clone a script reads. It runs a process on every tool call. Outside Claude Code it records nothing, and Dev-Workflows would install a hook for the first time |
 
-## Recommendation
+## Steps
 
-Build C, in two steps, each its own release's work:
+C is built in two steps after `1.0.0-rc.4`, each a compatible addition:
 
-1. **B, the registration records, in place of the paused status-change time,** with the file ID on Windows, the
-   status-change time of each item's top on Linux and macOS, and `probes` and `clones` as entry folders. It closes
-   the extraction gap on every system, and the Windows archiver's limit with it, with no rule for sessions, and it's
-   the base C builds on.
-2. **The holds and the commands,** with the rule for sessions, as a compatible addition.
-
-Which release takes each step is the maintainer's decision. `1.0.0-rc.4` can carry the first step, or keep the Linux
-limit stated and carry neither.
+1. **Registration:** the records, the cleanup's registration of each item it finds, a fresh window for a newly found
+   item, the identities and their confirmation, the paths in the file system's spelling, `.keep` as now, the guards
+   against a reused path, the registry's recovery from loss and damage, and the measurements. It replaces the paused
+   status-change time, with the status-change time of each item's top on Linux and macOS, and `probes` and `clones`
+   as entry folders. It closes the gap for an item that arrives with old times, on every system, and the Windows
+   archiver's limit with it, with no rule for sessions.
+2. **Holds and commands:** `New-WorkItem`, `Enter-WorkItem`, `Exit-WorkItem`, `Complete-WorkItem` and
+   `Get-WorkItem`, several holders at once, holds bound to a process and holds that end at a time given through
+   `-Until`, and the rule for sessions, with the tooling's commands that make items.
 
 ## Related decisions
 
+- [`1.0.0-rc.4` waits for two git fixes, and the work registry is approved for after
+  it](../../DECISIONS.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
 - [`1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh
   list](../../DECISIONS.md#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list)
 - [The cleanup design's turned-down record of which session made each
