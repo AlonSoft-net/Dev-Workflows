@@ -6,6 +6,40 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Records stay readable at size, in the release after `1.0.0-rc.4`
+
+*December 22, 2026, by the maintainer, on the session's assessment of three consumers' records*
+
+- **Decided:**
+  - **The release:** the release after `1.0.0-rc.4` carries the work, and rc.4's scope stays closed. Each change is
+    classified by what it requires. A mandatory improvement that meaningfully benefits the projects' long-term quality
+    may break, with a documented migration, rather than the design bending to stay a compatible addition.
+  - **Old decision records may be restructured,** keeping identifiers, meaning, rationale, authorship, dates,
+    alternatives, supersessions and inbound links. A mechanical restructuring, shown to lose no content, is reviewed
+    apart from any editorial improvement, which may simplify wording while keeping the meaning and every material
+    qualification. This changes the rule that a record kept before the standard keeps its entries in their form.
+  - **A large decision record is navigated by subject:** areas the project chooses for its domain, concise titles and
+    links to stable anchors, the index generated or verified from the records so it can't drift. 50 entries is a first
+    advisory threshold, and a smaller record may have an index too.
+  - **A decision's lifecycle tells implemented from in force:** a decision implemented and later superseded, in full
+    or in part, says what still applies and links its replacement, so a reader finds the current rule without its
+    history.
+  - **A finished delivery history is kept by a link pinned to its last commit,** discoverable from the current
+    documents, once its open work, questions, dependencies, lasting rationale and requirements have a home.
+  - **Five advisory checks are approved in principle,** with their definitions, thresholds, rationale and false
+    positives stated. What can be established reliably, a broken reference, a contradictory state or an invalid
+    supersession, is enforced more strongly than a length, and no threshold invites shortening text mechanically.
+  - **Readability is the measure:** a reader new to the project finds where it stands, the work under way, what needs
+    the maintainer, what's blocked and why, what's next and when, and where the detail lives, within about 30 seconds
+    of the rendered overview, and an agent finds it without loading unrelated history. It's measured with
+    representative questions against the original and the proposed documents.
+  - **Dev-Workflows adopts its own standard,** its decision record among the migration cases.
+- **Why:** a record can meet every structural rule and still be hard to read. The assessment found decisions kept in
+  table cells without addresses, a roadmap whose future came after its history, and a status mixing finished work,
+  inventories and request logs into its overview.
+- **Turned down:** classifying every change as compatible at the design's cost; a flat index of every decision; a
+  restructuring that mixes mechanical and editorial changes.
+
 ## A pack with no baseline fails unless it's the comparison pack or declares none, and validation runs on every pack
 
 *December 22, 2026, by Dev-Workflows' session, on [the maintainer's safeguard](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) for request 24*

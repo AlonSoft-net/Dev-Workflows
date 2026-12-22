@@ -7,9 +7,7 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 ## Needs a decision
 
-| Question | Recommendation | What it affects |
-| --- | --- | --- |
-| Which release makes the documentation standard's records readable at size, and how? | The release after `1.0.0-rc.4`, as compatible additions: a rule on reading levels, short summary cells, an index for a large decision record, a reviewed restructuring of a decision record's presentation that keeps what it decided, history kept out of active records, and five advisory findings in the documents check | [The documentation standard](records.md#the-documentation-standard), its templates and its check |
+None
 
 ## In progress
 
