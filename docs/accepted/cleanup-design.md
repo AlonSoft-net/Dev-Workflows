@@ -78,8 +78,9 @@ A linked worktree is a leftover when every one of these holds:
   work.
 
 Its content is read as an item's is, past its `.sandbox`, whose items have their own rule. The tooling's folders in its
-`.sandbox`, which no item rule reads, count in its window. Its secrets are named, and a
-sensitive leftover worktree is removed first. A worktree whose `HEAD` names no commit, as on a branch with none yet,
+`.sandbox`, which no item rule reads, are read as its content is: for their times, for unsaved work in the
+repositories they hold, and for their secrets. Its secrets are named, and a sensitive leftover worktree is removed
+first. A worktree whose `HEAD` names no commit, as on a branch with none yet,
 stays. The main working tree is never removed.
 
 A worktree's record whose folder is gone is removed by the same rule, since the folder may have been moved by hand:

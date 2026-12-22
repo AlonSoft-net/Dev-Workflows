@@ -385,10 +385,10 @@ it a write time in the past.
   repository. The remote-tracking references to branches the remote no longer has are pruned.
 - **A linked worktree** is a leftover when it isn't locked, it holds no change and no file git doesn't ignore, every
   commit its `HEAD` reaches is on the remote, or on its `dev` as an equivalent patch, nothing was committed, checked
-  out or staged in it within the window, nothing in it was written within the window, the tooling's folders in its
-  `.sandbox` included, no repository nested in it
-  holds unsaved work, and its `.sandbox` holds nothing that stays. Its secrets are named as an item's are. One whose
-  `HEAD` names no commit stays. The main working tree is never removed.
+  out or staged in it within the window, nothing in it was written within the window, no repository nested in it
+  holds unsaved work, and its `.sandbox` holds nothing that stays. The tooling's folders in its `.sandbox` are read as
+  its content is, for their times, their repositories and their secrets. Its secrets are named as an item's are. One
+  whose `HEAD` names no commit stays. The main working tree is never removed.
 - **A worktree's record whose folder is gone** is removed on its own where every commit its `HEAD` reaches is on the
   remote and its record shows nothing committed, checked out or staged within the window, since the folder may have
   been moved by hand. A record that a worktree in a `.sandbox` still uses stays as a fault, naming
