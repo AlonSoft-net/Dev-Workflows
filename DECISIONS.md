@@ -6,6 +6,38 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The tooling runs its native commands through one runner, `Invoke-NativeCommand`
+
+*December 23, 2026, by a session*
+
+- **Decided:**
+  - `Invoke-NativeCommand` lives in `modules/GitHub.psm1`, beside the git and gh runners, and is exported, so the
+    modules, the commands, the watcher and the actions reach it. It runs any command by name, so a test's stand-in
+    function of the same name still takes the command's place, and a command that isn't installed fails, naming it.
+  - It sets `$PSNativeCommandUseErrorActionPreference` to off and `$OutputEncoding` to UTF-8 without a byte order mark
+    as local variables, and switches the console's output encoding to UTF-8 only where it isn't already, restoring it
+    in a `finally`. It returns `Code`, `Output`, `ErrorOutput` and `Text`, and writes `-StandardInput` only where
+    it's given.
+  - `Invoke-GitCommand` builds on it and adds `-c core.quotePath=false`, so git names a path outside ASCII as it is.
+    The cleanup's own git runner builds on `Invoke-GitCommand`, keeping `--no-optional-locks` and
+    `core.fsmonitor=false`.
+  - A failure's message gives the command's own words and its exit code. The watcher's still never shows GitHub's
+    words.
+  - The actions load the module from their own checkout, as every action does.
+  - The publishing actions' `dotnet nuget push`, `npm publish` and `npm --version` keep their own calls. They run only
+    in the release and nightly workflows, on Linux runners under the action's own settings, which the caller's
+    preferences and console don't reach, and they carry the publishing credentials.
+- **Why:** a preference or a code page the caller set changed what the tooling read: a failure stopped on PowerShell's
+  own exception rather than the command's words, and a name outside ASCII came back garbled. One runner fixes it in
+  one place, and two copies of the encoding handling in `Documents.psm1` go.
+- **Turned down:**
+  - a module of its own for the runner, which adds a file and an import for nothing;
+  - separate runners for git and gh;
+  - resolving the command's path first, which would pass over a test's stand-in;
+  - setting `$ErrorActionPreference` too, which nothing needs;
+  - `-z` on each git caller in place of `core.quotePath=false`;
+  - moving the publishing actions' calls in `1.0.0-rc.4`.
+
 ## A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a folder for each consumer and build
 
 *December 22, 2026, by a session*
