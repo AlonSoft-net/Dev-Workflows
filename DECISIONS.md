@@ -6,6 +6,17 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Dev-Workflows runs its cleanup from a released checkout
+
+*December 22, 2026, by Dev-Workflows' session, on an independent review's finding*
+
+- **Decided:** Dev-Workflows' sessions run `Remove-Leftover` from a released checkout in the machine's Dev-Workflows
+  home, as they run the candidate, release and install commands, and never from the working tree. Its `CLAUDE.md`
+  says so. Its first removal waits for a release that carries the command, beside the maintainer's word on its list.
+- **Why:** Dev-Workflows imports its tooling from its working tree, where the cleanup can be under change, and a
+  removal run by code being changed could remove what the released code keeps.
+- **Turned down:** running it from the working tree, as Dev-Workflows' other tooling commands run.
+
 ## The standard's check reads the unreleased changelog entry, and every link as the link check reads it
 
 *December 22, 2026, by Dev-Workflows' session, on an independent review's finding*

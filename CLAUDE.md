@@ -12,5 +12,5 @@ Dev-Workflows follows its own rules from this working tree, rather than from a r
   Import-Module ./modules/Dev-Workflows.psd1
   ```
 
-- **The candidate, release and install commands run from a released checkout** in the machine's Dev-Workflows home,
-  so what's being changed can't change what they do.
+- **The candidate, release, install and cleanup commands run from a released checkout** in the machine's
+  Dev-Workflows home, so what's being changed can't change what they do.
