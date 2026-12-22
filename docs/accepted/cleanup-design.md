@@ -91,12 +91,14 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 
 | Guard | What it protects | How it's read |
 | --- | --- | --- |
-| Unsaved git work | Changes, files git doesn't ignore, a clone's stashes, and commits on no remote branch | git, in each repository the item holds, and in each worktree |
+| Unsaved git work | Changes, files git doesn't ignore, whatever the repository's configuration hides, a clone's stashes, and commits a branch or a tag holds and no remote branch does | git, in each repository the item holds, and in each worktree |
 | A running process | A run, a server or an editor using the thing | No run slot is held from inside it, and the system lets it be moved aside in one rename |
 | Another session's work | Work in progress the command can't otherwise see | The window; a branch checked out anywhere; a locked worktree; an open pull request |
 | What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
 | What a session keeps | Anything meant to outlive its task | A `.keep` file, or a worktree's lock |
 
+- **A bare repository an item holds is a repository too:** a folder holding `HEAD`, `objects` and `refs` that git reads
+  as bare. It's unsaved while any branch or tag holds a commit its remotes don't, so a scratch bare remote stays.
 - **A thing is moved aside before it's removed,** into `.sandbox/.removing`, in one rename. On Windows, the rename
   fails while any process holds a file in it or works in it, so that thing stays. A removal that stops partway leaves
   its remnant there, and the next run finishes it.

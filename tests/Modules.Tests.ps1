@@ -4396,6 +4396,18 @@ jobs:
             $null = Invoke-TestGit -Path $stashed -Arguments 'stash', 'push', '--quiet'
             $unpushed = & $clone 'unpushed'
             $null = New-TestCommit -Path $unpushed -Name 'unpushed'
+            # A clone whose configuration hides its untracked files from git status.
+            $hidden = & $clone 'hidden'
+            $null = Invoke-TestGit -Path $hidden -Arguments 'config', 'status.showUntrackedFiles', 'no'
+            [System.IO.File]::WriteAllText((Join-Path $hidden 'new.txt'), 'new')
+            # A clone whose one unpushed commit only a tag holds.
+            $tagged = & $clone 'tagged'
+            $null = Invoke-TestGit -Path $tagged -Arguments 'switch', '--quiet', '--detach', 'dev'
+            $null = New-TestCommit -Path $tagged -Name 'tagged'
+            $null = Invoke-TestGit -Path $tagged -Arguments 'tag', 'only-here'
+            $null = Invoke-TestGit -Path $tagged -Arguments 'switch', '--quiet', 'dev'
+            # A bare clone, which has no remote branches, so each of its commits is on none.
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--bare', $repository.Remote, (Join-Path $sandbox 'bare')
             $saved = & $clone 'saved'
             # A file system monitor the clone configures is a command git would start as it reads the clone's status.
             $monitor = Join-Path $repository.Directory 'monitor.sh'
@@ -4411,9 +4423,9 @@ jobs:
         Set-LeftoverAge -Path (Get-ChildItem -LiteralPath $sandbox -Directory | ForEach-Object { $_.FullName })
         $results = @(Remove-Leftover -Path $repository.Clone)
         if (Test-Path -LiteralPath $ran) { 'git ran the file system monitor a clone configures' }
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/saved: leftover, removed', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/saved: leftover, removed', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept'
 
-        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = 'commits on no remote branch' }
+        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = 'commits on no remote branch'; hidden = 'holds changes'; tagged = 'commits on no remote branch'; bare = 'commits on no remote branch' }
 
         foreach ($name in $reasons.Keys) {
             $reason = @($results | Where-Object { $_.Name -ceq ".sandbox/$name" } | ForEach-Object { $_.Reason })

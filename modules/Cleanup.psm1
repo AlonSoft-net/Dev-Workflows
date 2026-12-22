@@ -27,6 +27,10 @@ $removingFolder = '.removing'
 # The file at the top of an item that keeps it, its first line saying what needs it.
 $keepFile = '.keep'
 
+# What git status reads of a working tree: each change and each file git doesn't ignore, whatever the repository's own
+# configuration hides.
+$statusArguments = 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'
+
 # The names of the files that hold a secret by their kind: certificates and keys, a package registry's credentials, and
 # an environment's variables.
 $sensitiveFilePatterns = @(
@@ -59,6 +63,31 @@ function Test-PathWithin {
         $Path.StartsWith($Folder + [System.IO.Path]::DirectorySeparatorChar, $pathComparison))
 }
 
+# A path in full with each link along it resolved to what it links to, so two spellings of one folder compare equal.
+function Resolve-LinkPath {
+    param([Parameter(Mandatory)] [string] $Path, [int] $Depth = 0)
+
+    if ($Depth -gt 40) {
+        throw "Resolving the links along $Path took more than 40 steps, so they loop."
+    }
+
+    $full = ConvertTo-FullPath $Path
+    $root = [System.IO.Path]::GetPathRoot($full)
+    $resolved = $root
+
+    foreach ($part in $full.Substring($root.Length).Split([System.IO.Path]::DirectorySeparatorChar, [System.StringSplitOptions]::RemoveEmptyEntries)) {
+        $resolved = Join-Path $resolved $part
+        $info = if ([System.IO.Directory]::Exists($resolved)) { [System.IO.DirectoryInfo]::new($resolved) } else { [System.IO.FileInfo]::new($resolved) }
+
+        if ($null -ne $info.LinkTarget) {
+            $target = $info.ResolveLinkTarget($true)
+            if ($target) { $resolved = Resolve-LinkPath -Path $target.FullName -Depth ($Depth + 1) }
+        }
+    }
+
+    ConvertTo-FullPath $resolved
+}
+
 # Text with the user's part of each URL in it left out, such as the token in https://user:token@host/. git prints some
 # URLs without their scheme, so the part is found after the two slashes alone.
 function Hide-UrlUserInfo {
@@ -76,6 +105,24 @@ function Invoke-LeftoverGit {
     $result = Invoke-GitCommand -Path $Path -Arguments (@('--no-optional-locks', '-c', 'core.fsmonitor=false') + $Arguments)
     $result.Text = Hide-UrlUserInfo -Text $result.Text
     $result
+}
+
+# Whether a folder is a bare repository: it holds HEAD, objects and refs and no .git, and git reads it as a bare
+# repository of its own.
+function Test-BareRepository {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    if ([System.IO.File]::Exists((Join-Path $Path '.git')) -or [System.IO.Directory]::Exists((Join-Path $Path '.git')) -or
+        -not [System.IO.File]::Exists((Join-Path $Path 'HEAD')) -or -not [System.IO.Directory]::Exists((Join-Path $Path 'objects')) -or
+        -not [System.IO.Directory]::Exists((Join-Path $Path 'refs'))) {
+        return $false
+    }
+
+    $read = Invoke-LeftoverGit -Path $Path -Arguments 'rev-parse', '--is-bare-repository', '--absolute-git-dir'
+    $lines = @($read.Text -split "`n")
+
+    $read.Code -eq 0 -and $lines.Count -eq 2 -and $lines[0] -ceq 'true' -and
+    [string]::Equals((Resolve-LinkPath $lines[1]), (Resolve-LinkPath $Path), $pathComparison)
 }
 
 # The latest of the times given, or the earliest time where none is given.
@@ -119,8 +166,8 @@ function Get-CommitTime {
 }
 
 # What an item holds, read without following a link: when anything in it was last written, the folders in it that are
-# repositories, and the files and the browsers' profile folders in it that hold a secret by their kind. A file a
-# repository in it tracks isn't counted as a secret.
+# repositories, bare ones included, and the files and the browsers' profile folders in it that hold a secret by their
+# kind. A file a repository in it tracks isn't counted as a secret.
 function Read-ItemContent {
     param([Parameter(Mandatory)] [string] $Path)
 
@@ -145,6 +192,12 @@ function Read-ItemContent {
 
         while ($pending.Count -gt 0) {
             $folder, $inGit = $pending.Pop()
+
+            # Nothing in a bare repository is a secret by its name, as in a .git folder.
+            if (-not $inGit -and (Test-BareRepository -Path $folder.FullName)) {
+                $repositories.Add($folder.FullName)
+                $inGit = $true
+            }
 
             foreach ($entry in $folder.EnumerateFileSystemInfos('*', $options)) {
                 $time = $entry.LastWriteTimeUtc
@@ -203,26 +256,34 @@ function Read-ItemContent {
     }
 }
 
-# Why a repository holds work saved nowhere else: a change, a file git doesn't ignore, a stash, or a commit on no remote
-# branch. Nothing where it holds none.
+# Why a repository holds work saved nowhere else: a change, a file git doesn't ignore, a stash, or a commit a branch, a
+# tag or HEAD holds and no remote branch does. A bare repository has no changes to hold. Nothing where it holds none.
 function Get-UnsavedWork {
     param([Parameter(Mandatory)] [string] $Repository)
 
-    $status = Invoke-LeftoverGit -Path $Repository -Arguments 'status', '--porcelain'
+    $bare = Invoke-LeftoverGit -Path $Repository -Arguments 'rev-parse', '--is-bare-repository'
 
-    if ($status.Code -ne 0) {
-        return "git can't read it: $($status.Text)"
+    if ($bare.Code -ne 0) {
+        return "git can't read it: $($bare.Text)"
     }
 
-    if ($status.Text) {
-        return "it holds changes or files git doesn't ignore"
+    if ($bare.Text -cne 'true') {
+        $status = Invoke-LeftoverGit -Path $Repository -Arguments $statusArguments
+
+        if ($status.Code -ne 0) {
+            return "git can't read it: $($status.Text)"
+        }
+
+        if ($status.Text) {
+            return "it holds changes or files git doesn't ignore"
+        }
     }
 
     if ((Invoke-LeftoverGit -Path $Repository -Arguments 'rev-parse', '--verify', '--quiet', 'refs/stash').Code -eq 0) {
         return 'it holds stashes'
     }
 
-    $tips = @('--branches')
+    $tips = @('--branches', '--tags')
 
     if ((Invoke-LeftoverGit -Path $Repository -Arguments 'rev-parse', '--verify', '--quiet', 'HEAD').Code -eq 0) {
         $tips += 'HEAD'
@@ -385,8 +446,9 @@ function Remove-Leftover {
       and its .sandbox holds nothing kept. A worktree record whose folder is gone is pruned.
 
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash or a
-    commit on no remote branch. A thing a run slot is held from inside, or that holds the session's location, stays.
-    A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so on Windows a
+    commit that a branch, a tag or HEAD holds and no remote branch does. A bare repository counts, with no changes to
+    hold, so a scratch bare remote stays. A thing a run slot is held from inside, or that holds the session's location,
+    stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so on Windows a
     thing a process holds a file in, or works in, stays. A removal that stops partway leaves its remnant there, and the
     next run removes it.
 
@@ -705,7 +767,7 @@ function Remove-Leftover {
         }
         else {
             $gitDirectory = Invoke-LeftoverGit -Path $worktree.Path -Arguments 'rev-parse', '--absolute-git-dir'
-            $unsaved = Invoke-LeftoverGit -Path $worktree.Path -Arguments 'status', '--porcelain'
+            $unsaved = Invoke-LeftoverGit -Path $worktree.Path -Arguments $statusArguments
 
             if ($gitDirectory.Code -ne 0 -or $unsaved.Code -ne 0) {
                 "git can't read it: $(@($gitDirectory, $unsaved | Where-Object { $_.Code } | ForEach-Object { $_.Text })[0])"
