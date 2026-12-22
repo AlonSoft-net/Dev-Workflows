@@ -3,6 +3,18 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 22. A release candidate takes compatible additions
+
+*Open: planned for `1.0.0-rc.4`, as
+[the decision](DECISIONS.md#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it) sets out*
+
+- **Needed:** a release candidate takes compatible additions as well as compatible fixes: new components, new
+  compatible APIs and new optional parameters. Nothing breaks the contract before the next major version, and the
+  stable release adds nothing beyond what a release candidate exercised.
+  [Stages](docs/versions.md#stages) has a release candidate change only by compatible fixes.
+  - The case: a component a host asked for waits, under that rule, for the minor release after the stable one, where
+    its project's next release candidate could carry it.
+
 ## 21. A candidate's gate runs what its change reaches
 
 *Deferred: the maintainer keeps it in mind, with no design and no change for now*

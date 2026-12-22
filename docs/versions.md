@@ -52,11 +52,13 @@ public contract.
 | Alpha | `X.0.0-alpha.N` | None: anything can change from one alpha to the next, and a change that breaks what the release before it allowed says nothing of how to migrate. An alpha is never published as a package, so its release is its tag alone |
 | Beta | `X.0.0-beta.N` | Meant to be steadier than an alpha, with the same promise: anything can change, and a breaking change says nothing of how to migrate. Unlike an alpha, a beta is published as a package where the project publishes |
 | Preview | `X.0.0-preview.N` | The contract can change from one preview to the next, and a change that breaks what the release before it allowed says how to migrate |
-| Release candidate | `X.0.0-rc.N` | The contract is frozen: a release candidate changes only by compatible fixes, and nothing breaks the contract before the next major version |
+| Release candidate | `X.0.0-rc.N` | The contract is protected: a release candidate changes by compatible fixes and compatible additions, and nothing breaks the contract before the next major version. An addition holds the same promise from the release candidate that adds it |
 | Stable | `X.0.0` | Semantic Versioning's promise: a patch release fixes compatibly, a minor release adds compatibly, and only a major release breaks |
 
 - **The first release of a major version** is preceded by at least one preview and one release candidate. Alphas and
   betas may come before the first preview.
+- **The stable release adds nothing beyond its release candidates:** each capability `X.0.0` ships was exercised in a
+  release candidate. After it, Semantic Versioning's promise holds.
 - **A version moves only forward through the stages:** alpha, beta, preview, release candidate, stable. Each release's
   version is higher than the version before it, and Semantic Versioning orders the stages that way.
 - **A minor or a patch release is published stable directly, unless its changes are worth trying first.** Then it's
@@ -66,6 +68,22 @@ public contract.
   number, so `preview.10` follows `preview.9`.
 - **A compatible fix** brings the implementation to what the contract states. A change to what the contract states
   is a change to the contract, whatever it corrects.
+- **A compatible addition** adds to the contract and keeps everything it states: a new component, a new compatible API
+  or a new optional parameter. A change that breaks existing behavior, or the removal of an existing API, breaks the
+  contract, whatever it adds.
+
+What each stage and kind of release takes:
+
+| Change | Preview | Release candidate | Stable patch | Stable minor |
+| --- | --- | --- | --- | --- |
+| A compatible fix | Yes | Yes | Yes | Yes |
+| A new component | Yes | Yes | No | Yes |
+| A new compatible API | Yes | Yes | No | Yes |
+| A new optional parameter | Yes | Yes | No | Yes |
+| A change that breaks existing behavior | Yes, with its migration | No | No | No |
+| The removal of an existing API | Yes, with its migration | No | No | No |
+
+A major release, `X+1.0.0`, takes any change, through its own previews and release candidates.
 
 ## Kinds of release
 
@@ -137,7 +155,8 @@ A project states its public contract in its own documentation, and the stages' p
 - **The declaration advances by the smallest step that change requires:**
   - from `X.Y.Z-alpha.N` to `X.Y.Z-alpha.N+1`, or from `X.Y.Z-beta.N` to `X.Y.Z-beta.N+1`, for any change;
   - from `X.Y.Z-preview.N` to `X.Y.Z-preview.N+1`, for any change the preview's promise allows;
-  - from `X.Y.Z-rc.N` to `X.Y.Z-rc.N+1`, for a compatible fix, the one change a release candidate takes;
+  - from `X.Y.Z-rc.N` to `X.Y.Z-rc.N+1`, for a compatible fix or a compatible addition, the changes a release
+    candidate takes;
   - from a stable `X.Y.Z` to `X.Y.Z+1` for a fix, to `X.Y+1.0` for an addition, or `X.Y+1.0-preview.1` where it's
     tried first, and to `X+1.0.0-preview.1` for a break. Where the maintainer chooses, a version tried first starts
     at its first alpha or beta instead, as `X+1.0.0-alpha.1`.
@@ -151,4 +170,4 @@ A project states its public contract in its own documentation, and the stages' p
   - The first change to the contract after a release advances its declaration and opens the next entry of its
     history, in the same commit.
   - Each later change before the next release joins that entry.
-  - Moving a frozen contract from `X.0.0-rc.N` to `X.0.0` changes only its version, and its history entry says so.
+  - Moving a contract from `X.0.0-rc.N` to `X.0.0` changes only its version, and its history entry says so.

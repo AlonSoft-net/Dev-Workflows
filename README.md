@@ -923,13 +923,13 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
     makes a check refuse what it accepted.
   - A rule a project may take up is an addition.
   - A rewording that changes no obligation is a fix.
-- **Its compatibility** follows its version's [stage](docs/versions.md#stages). From `1.0.0-rc.1` on, the rules are
-  frozen: a release changes them only by compatible fixes until `2.0.0`. `1.0.0-rc.3` adds one rule as the exception,
-  [individual package versions](#individual-package-versions), which changes nothing for a project that leaves it off. A
-  project reads its own release's rules, skills and tooling, so a later release changes nothing in it until it takes
-  that release, when it needs something in it. What every project on a machine shares, the machine rules, the run slots
-  and what the automation asks of a project, stays compatible with every release a project on the machine follows. A
-  machine therefore installs the machine rules of the newest of them.
+- **Its compatibility** follows its version's [stage](docs/versions.md#stages). From `1.0.0-rc.1` on, a release changes
+  the rules only by compatible fixes and additions until `2.0.0`, so a project following an earlier release stays in
+  compliance. An addition, such as [individual package versions](#individual-package-versions), changes nothing for a
+  project that leaves it off. A project reads its own release's rules, skills and tooling, so a later release changes
+  nothing in it until it takes that release, when it needs something in it. What every project on a machine shares,
+  the machine rules, the run slots and what the automation asks of a project, stays compatible with every release a
+  project on the machine follows. A machine therefore installs the machine rules of the newest of them.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in

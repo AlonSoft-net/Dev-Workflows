@@ -6,6 +6,29 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A release candidate takes compatible additions, and Dev-Workflows' own releases follow it
+
+*December 22, 2026, by the maintainer*
+
+- **Supersedes:** [Dev-Workflows freezes its rules at `1.0.0-rc.1`](#dev-workflows-freezes-its-rules-at-100-rc1).
+- **Decided:** from a version's first release candidate on, its public contract is protected, as
+  [Stages](docs/versions.md#stages) and [Advancing a version](docs/versions.md#advancing-a-version) set out:
+  - a release candidate takes compatible fixes and compatible additions: new components, new compatible APIs and new
+    optional parameters;
+  - existing public APIs, documented behavior and guarantees hold until the next major version, and each addition
+    holds them from the release candidate that adds it;
+  - a preview may break the contract, with its migration, and a release candidate never does;
+  - the stable release adds nothing beyond what a release candidate exercised, and Semantic Versioning applies after
+    it.
+
+  Dev-Workflows' own releases follow the same stages. From `1.0.0-rc.1` on, a release changes its rules by compatible
+  fixes and additions, and a change that leaves a project out of compliance waits for `2.0.0`. `1.0.0-rc.4` carries
+  it, answering [request 22](REQUESTS.md#22-a-release-candidate-takes-compatible-additions).
+- **Why:** a component a consumer needs ships in a release candidate, rather than waiting for the minor release after
+  the stable one. A release candidate still breaks nothing a consumer relies on.
+- **Turned down:** a release candidate that takes compatible fixes alone; and Dev-Workflows keeping its rules frozen
+  while the projects it manages add in theirs.
+
 ## The development cycle's and package versions' designs are accepted
 
 *December 22, 2026, by the maintainer*
@@ -1758,6 +1781,9 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 ## Dev-Workflows freezes its rules at `1.0.0-rc.1`
 
 *December 15, 2026, by the maintainer*
+
+*Superseded on December 22, 2026, by [A release candidate takes compatible additions, and Dev-Workflows' own releases
+follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it).*
 
 - **Decided:** `1.0.0-rc.1` is released with `1.0.0-preview.27`'s rules, skills and tooling unchanged, and from it on
   the rules, Dev-Workflows' public contract, change only by compatible fixes until `2.0.0`, as
