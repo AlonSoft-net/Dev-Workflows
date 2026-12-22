@@ -4893,6 +4893,53 @@ jobs:
         }
     }
 
+    'Remove-Leftover counts a worktree''s commits saved only where what this run read from the remote holds them, in the listing and the removal alike' = {
+        # A worktree, and a record whose folder is gone, at a commit only a stale tracking reference holds: one outside
+        # refspecs that fetch dev alone, and one the standard refspec's prune removes.
+        $scenarios = @(
+            [pscustomobject]@{ Name = 'refspecs that fetch dev alone'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/dev'); Pruned = $false }
+            [pscustomobject]@{ Name = 'the standard refspec'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*'); Pruned = $true }
+        )
+
+        for ($index = 0; $index -lt $scenarios.Count; $index++) {
+            $scenario = $scenarios[$index]
+            $repository = New-LeftoverRepository -Name "leftover-saved-on-$index"
+            $clone = $repository.Clone
+            $trees = Join-Path $clone '.sandbox' 'worktrees'
+            Set-LeftoverGitAge
+
+            try {
+                $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '--detach', 'dev'
+                $side = New-TestCommit -Path $clone -Name 'side'
+                $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'HEAD:refs/heads/side'
+                $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', 'dev'
+                $null = Invoke-TestGit -Path $clone -Arguments 'fetch', '--quiet', 'origin'
+                foreach ($name in 'side', 'side-gone') { $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $trees $name), $side }
+                $null = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--delete', '--force', 'side'
+                $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset-all', 'remote.origin.fetch'
+                foreach ($refspec in $scenario.Refspecs) { $null = Invoke-TestGit -Path $clone -Arguments 'config', '--add', 'remote.origin.fetch', $refspec }
+            }
+            finally {
+                Clear-LeftoverGitAge
+            }
+
+            Remove-Item -LiteralPath (Join-Path $trees 'side-gone') -Recurse -Force
+            Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees
+            $kept = 'Worktree .sandbox/worktrees/side: kept', 'WorktreeRecord .sandbox/worktrees/side-gone: kept'
+            $pruned = @(if ($scenario.Pruned) { 'TrackingReference origin/side: leftover' })
+
+            $listed = @(Remove-Leftover -Path $clone -WhatIf)
+            Test-LeftoverResult -Result $listed -Run "-WhatIf under $($scenario.Name)" -Expected (@($kept) + $pruned)
+            $removed = @(Remove-Leftover -Path $clone)
+            Test-LeftoverResult -Result $removed -Run "The removal under $($scenario.Name)" -Expected (@($kept) + @($pruned | ForEach-Object { "$_, removed" }))
+
+            foreach ($result in @($listed + $removed | Where-Object { $_.Kind -in 'Worktree', 'WorktreeRecord' -and $_.Name -like '.sandbox/worktrees/side*' })) {
+                if ($result.Reason -cne "its HEAD reaches commits that aren't on origin") { "under $($scenario.Name), $($result.Name) stayed for: $($result.Reason)" }
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $trees 'side'))) { "under $($scenario.Name), the worktree whose commit the remote lacks was removed" }
+        }
+    }
+
     'Remove-Leftover refuses a git older than 2.41 before it reads or changes anything' = {
         $repository = New-LeftoverRepository -Name 'leftover-old-git'
         $sandbox = Join-Path $repository.Clone '.sandbox'

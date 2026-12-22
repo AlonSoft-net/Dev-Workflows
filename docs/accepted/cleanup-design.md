@@ -174,6 +174,10 @@ time.
   submodule. A prune then
   removes a tracking reference and no tag, whatever the configuration says. A tracking reference is a remote branch
   only where every refspec that fetches into it names a branch, so a pull request's is neither stale nor a branch.
+- **Only what the run read from the remote shows that a worktree's commits are saved:** the tracking references its
+  fetch wrote, less those its prune removes. A tracking reference no configured refspec fetches into, or one whose
+  source the remote no longer has, shows nothing. With `-WhatIf` the listing leaves out what the prune would remove, so
+  it judges as the removal does.
 - **It needs git 2.41 or later,** whose `fetch --porcelain` the listing reads, and refuses an older one before it
   reads or changes anything.
 - **The session's report names only what needs the maintainer:** each sensitive leftover it removed, and each fault

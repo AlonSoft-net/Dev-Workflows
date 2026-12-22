@@ -547,16 +547,23 @@ function Get-HeldWork {
 }
 
 # Whether every commit a tip reaches is on the references given, or else on the remote's dev as an equivalent patch,
-# which a rebase landing leaves.
+# which a rebase landing leaves. The references reach git on its input, so their number has no limit.
 function Test-CommitSaved {
     param(
         [Parameter(Mandatory)] [string] $Path,
         [Parameter(Mandatory)] [string] $Tip,
-        [Parameter(Mandatory)] [string[]] $On,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $On,
         [AllowEmptyString()] [string] $Dev
     )
 
-    $missing = Invoke-LeftoverGit -Path $Path -Arguments (@('rev-list', $Tip, '--not') + $On)
+    # The commits the tip reaches that no reference given reaches, read with the arguments given.
+    $readMissing = {
+        param([string[]] $Arguments)
+        $output = @($On | ForEach-Object { "^$_" }) | & git -C $Path --no-optional-locks -c core.fsmonitor=false rev-list --stdin @Arguments $Tip 2>&1
+        [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n").Trim() }
+    }
+
+    $missing = & $readMissing @()
 
     if ($missing.Code -ne 0) {
         throw "git couldn't read the commits $Tip reaches in ${Path}: $($missing.Text)"
@@ -573,7 +580,7 @@ function Test-CommitSaved {
     }
 
     # A merge has no patch of its own to compare.
-    if ((Invoke-LeftoverGit -Path $Path -Arguments (@('rev-list', '--merges', '--max-count=1', $Tip, '--not') + $On)).Text) {
+    if ((& $readMissing @('--merges', '--max-count=1')).Text) {
         return $false
     }
 
@@ -811,8 +818,9 @@ function Remove-Leftover {
     its branches where none does, and never a submodule. So a prune removes a tracking reference alone, and no tag,
     whatever the configuration says. A tracking reference is a remote branch only where every refspec that fetches into
     it names a branch. The remote's dev is the one tracking reference fetched from its dev, whatever its name, and
-    every branch stays where no one is. With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names
-    the tracking references the removal would prune.
+    every branch stays where no one is. A worktree's commits are saved only where the tracking references the fetch
+    wrote hold them, less those its prune removes. With -WhatIf, the fetch prunes nothing, and the same fetch, run
+    dry, names the tracking references the removal would prune, which the listing leaves out too.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1244,7 +1252,8 @@ function Remove-Leftover {
 
         # What the remote holds, as this run read it: the tracking references its fetch wrote, which a configured refspec
         # fetches into from a source no negative refspec leaves out, less those its prune removed or, with -WhatIf, would
-        # remove. The remote's dev is the one of them fetched from its dev, whatever its name, and none where no one is.
+        # remove. Only these show that a worktree's commits are saved, so the listing and the removal judge alike. The
+        # remote's dev is the one of them fetched from its dev, whatever its name, and none where no one is.
         $fetchedInto = {
             param([string] $Reference)
             foreach ($refspec in $trackingRefspecs) {
@@ -1364,7 +1373,7 @@ function Remove-Leftover {
                 if ($tooling.Newest -gt $since) { return "something in $(& $shownName $tooling.Path) was written within $windowText, on $(& $formatDate $tooling.Newest)" }
             }
             if ($unsaved.Text) { return "it holds changes or files git doesn't ignore" }
-            if (-not (Test-CommitSaved -Path $main.Path -Tip $worktree.Head -On "--remotes=$Remote" -Dev $dev)) { return "its HEAD reaches commits that aren't on $Remote" }
+            if (-not (Test-CommitSaved -Path $main.Path -Tip $worktree.Head -On $onRemote -Dev $dev)) { return "its HEAD reaches commits that aren't on $Remote" }
         }
 
         $worktreeVerdicts = @(foreach ($worktree in @($worktrees | Select-Object -Skip 1 | Where-Object { $records -notcontains $_ })) {
@@ -1493,7 +1502,7 @@ function Remove-Leftover {
                     "something was committed, checked out or staged in it within $windowText, on $(& $formatDate $latest)"
                 }
                 else {
-                    $saved = try { Test-CommitSaved -Path $main.Path -Tip $record.Head -On "--remotes=$Remote" -Dev $dev } catch { $_.Exception.Message }
+                    $saved = try { Test-CommitSaved -Path $main.Path -Tip $record.Head -On $onRemote -Dev $dev } catch { $_.Exception.Message }
                     if ($saved -is [string]) { "git can't read its commits: $saved" }
                     elseif (-not $saved) { "its HEAD reaches commits that aren't on $Remote" }
                 }
