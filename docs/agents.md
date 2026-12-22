@@ -81,15 +81,15 @@ It never:
 
 | Restriction | Held by |
 | --- | --- |
-| No file-editing tool | The definition's tool list: Read, Grep, Glob, the shells and Skill, and no Edit, Write, NotebookEdit, Agent or publishing tool |
-| No agent of its own | The definition's tool list, which has no Agent |
+| No file-editing tool | The definition's tool list: Read, Grep, Glob and the shells, and no Edit, Write, NotebookEdit, Skill, Agent or publishing tool |
+| No agent of its own | The definition's tool list, which has no Agent, and no Skill, since a skill can run in a forked subagent |
 | Nothing changed or committed through a shell | The rule, in the definition's body and here: the shell runs reads, checks and probes, and a probe's files go in `.sandbox` |
 | Fresh context | The definition: a definition's agent starts fresh, and the reviewer is never started as a fork |
 
 Claude Code holds a subagent to the tools its definition lists, so the first two hold whatever the brief says. A shell
 can write files, and Claude Code's permission rules match a command's text, which isn't a security boundary. The
 shell's restriction is therefore a rule, as every permission is. The reviewer has a shell, since independent
-verification means running the probe itself.
+verification means running the probe itself. It reads the skills it needs, their `SKILL.md` files, with Read.
 
 ### Who starts the reviewer
 
