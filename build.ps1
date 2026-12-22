@@ -78,13 +78,13 @@ Build: tests/Build.Tests.ps1 tests/Modules.Tests.ps1 tests/Actions.Tests.ps1
 function Invoke-GateGit {
     param([Parameter(Mandatory)] [string[]] $Arguments)
 
-    $output = @(& git -C $root @Arguments 2>&1)
+    $called = Invoke-GitCommand -Path $root -Arguments $Arguments
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "git $($Arguments -join ' ') failed in $root`: $($output -join "`n")"
+    if ($called.Code -ne 0) {
+        throw "git $($Arguments -join ' ') failed in $root with exit code $($called.Code): $($called.Text)"
     }
 
-    @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+    $called.Output
 }
 
 # The commit the working tree holds unchanged, where it's the top of a git working tree and holds no change; nothing
@@ -93,8 +93,8 @@ $atTop = $false
 $head = $null
 
 if (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue) {
-    $prefix = @(& git -C $root rev-parse --show-prefix 2>$null)
-    $atTop = $LASTEXITCODE -eq 0 -and -not ($prefix -join '').Trim()
+    $prefix = Invoke-GitCommand -Path $root -Arguments 'rev-parse', '--show-prefix'
+    $atTop = $prefix.Code -eq 0 -and -not ($prefix.Output -join '').Trim()
 }
 
 if ($atTop -and @(Invoke-GateGit -Arguments 'status', '--porcelain').Count -eq 0) {
@@ -111,7 +111,7 @@ if ($atTop) {
     $passes = Join-Path (Split-Path -Parent ((Invoke-GateGit -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir') -join '')) '.sandbox' 'gate' 'passes.txt'
     $node = Get-Command -Name node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $system = if ($IsWindows) { 'Windows' } elseif ($IsMacOS) { 'macOS' } else { 'Linux' }
-    $configuration = "$system, PowerShell $($PSVersionTable.PSVersion), $((& git --version) -join ''), Node.js $(if ($node) { (& $node.Source --version) -join '' } else { 'none' })"
+    $configuration = "$system, PowerShell $($PSVersionTable.PSVersion), $(@(Invoke-GateGit -Arguments '--version') -join ''), Node.js $(if ($node) { (Invoke-NativeCommand -Command $node.Source -Arguments '--version').Output -join '' } else { 'none' })"
 }
 
 $counted = @()
@@ -125,9 +125,10 @@ if ($Since) {
         throw "-Since counts an earlier commit's pass for the commit the working tree holds, and the working tree holds changes. Commit them, or run the gate on a snapshot of the commit."
     }
 
-    $base = @(& git -C $root rev-parse --verify --quiet "$Since^{commit}" 2>$null) -join ''
+    $commit = Invoke-GitCommand -Path $root -Arguments 'rev-parse', '--verify', '--quiet', "$Since^{commit}"
+    $base = $commit.Output -join ''
 
-    if ($LASTEXITCODE -ne 0 -or -not $base) {
+    if ($commit.Code -ne 0 -or -not $base) {
         throw "-Since names $Since, which isn't a commit."
     }
 

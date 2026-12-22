@@ -4,6 +4,7 @@
 Set-StrictMode -Version Latest
 
 Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
+Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 
 $months = 'January|February|March|April|May|June|July|August|September|October|November|December'
 
@@ -11,13 +12,13 @@ $months = 'January|February|March|April|May|June|July|August|September|October|N
 function Get-ReleaseVersion {
     param([Parameter(Mandatory)] [string] $Repository)
 
-    $refs = gh api "repos/$Repository/git/matching-refs/tags" --paginate --jq '.[].ref' 2>&1
+    $listed = Invoke-NativeCommand -Command gh -Arguments 'api', "repos/$Repository/git/matching-refs/tags", '--paginate', '--jq', '.[].ref'
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Listing $Repository's tags failed: $($refs -join "`n")"
+    if ($listed.Code -ne 0) {
+        throw "Listing $Repository's tags failed with exit code $($listed.Code): $($listed.Text)"
     }
 
-    foreach ($ref in $refs) {
+    foreach ($ref in $listed.Output) {
         $version = "$ref" -replace '^refs/tags/v?', ''
 
         if (ConvertTo-SemanticVersion -Version $version) {

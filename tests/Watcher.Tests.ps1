@@ -612,7 +612,7 @@ $cases = [ordered]@{
         $named = @($result.Log | Where-Object { $_ -match 'Hidden|First' -and -not $_.StartsWith('::add-mask::') })
 
         if ($result.Code -ne 1) { "the watcher's run ended with $($result.Code)" }
-        if (-not ($result.Log -ccontains 'Repository 2 of the installation couldn''t be read: GitHub refused the watcher''s GET repos/<repository>/actions/runs, with 500.')) { "the refusal didn't name the repository's number and the call: $($result.Log -join ' | ')" }
+        if (-not ($result.Log -ccontains 'Repository 2 of the installation couldn''t be read: GitHub refused the watcher''s GET repos/<repository>/actions/runs, with 500, and gh exited with 1.')) { "the refusal didn't name the repository's number and the call: $($result.Log -join ' | ')" }
         if ($named.Count -gt 0) { "the log named a repository: $($named -join ' | ')" }
     }
 

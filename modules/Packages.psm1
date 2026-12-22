@@ -1540,10 +1540,10 @@ function Read-ReleaseManifest {
     # .NET reads a relative path from the process's directory, so the folder is resolved from PowerShell's location.
     $Directory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Directory)
     $null = New-Item -ItemType Directory -Force -Path $Directory
-    $output = gh release download $tag --repo $Repository --pattern release-manifest.json --pattern SHA256SUMS --dir $Directory --clobber 2>&1
+    $downloaded = Invoke-NativeCommand -Command gh -Arguments 'release', 'download', $tag, '--repo', $Repository, '--pattern', 'release-manifest.json', '--pattern', 'SHA256SUMS', '--dir', $Directory, '--clobber'
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Downloading the release manifest of $tag failed: $(($output | ForEach-Object { "$_" }) -join "`n")"
+    if ($downloaded.Code -ne 0) {
+        throw "Downloading the release manifest of $tag failed with exit code $($downloaded.Code): $($downloaded.Text)"
     }
 
     $path = Join-Path $Directory 'release-manifest.json'
@@ -1746,11 +1746,10 @@ function New-CandidateFeed {
             $download = {
                 param([string] $Pattern, [string] $Into)
 
-                $output = gh release download $tag --repo $Repository --pattern $Pattern --dir $Into 2>&1
+                $downloaded = Invoke-NativeCommand -Command gh -Arguments 'release', 'download', $tag, '--repo', $Repository, '--pattern', $Pattern, '--dir', $Into
 
-                if ($LASTEXITCODE -ne 0) {
-                    $text = ($output | ForEach-Object { "$_" }) -join "`n"
-                    throw "Downloading $Pattern from the GitHub release $tag of $Repository failed: $text"
+                if ($downloaded.Code -ne 0) {
+                    throw "Downloading $Pattern from the GitHub release $tag of $Repository failed with exit code $($downloaded.Code): $($downloaded.Text)"
                 }
             }
             # A file an upload left unfinished holds nothing to read.

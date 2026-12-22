@@ -332,9 +332,10 @@ if ($Register) {
 try {
     $maintainer = "$((Invoke-GitHubApi -Path 'user').login)"
 
-    $origin = (& git -C $root remote get-url origin 2>&1) -join ''
+    $originRead = Invoke-GitCommand -Path $root -Arguments 'remote', 'get-url', 'origin'
+    $origin = $originRead.Text
 
-    if ($LASTEXITCODE -ne 0 -or $origin -notmatch 'github\.com[:/]([\w.-]+/[\w.-]+?)(\.git)?/?$') {
+    if ($originRead.Code -ne 0 -or $origin -notmatch 'github\.com[:/]([\w.-]+/[\w.-]+?)(\.git)?/?$') {
         throw "The checkout at $root has no origin on GitHub: $origin"
     }
 
@@ -382,10 +383,11 @@ try {
     }
 
     if (-not $pin) {
-        $pin = (& git -C $root rev-parse HEAD 2>&1) -join ''
+        $pinRead = Invoke-GitCommand -Path $root -Arguments 'rev-parse', 'HEAD'
+        $pin = $pinRead.Text
         $pinnedBy = 'this checkout''s commit'
 
-        if ($LASTEXITCODE -ne 0 -or $pin -notmatch '^[0-9a-f]{40}$') {
+        if ($pinRead.Code -ne 0 -or $pin -notmatch '^[0-9a-f]{40}$') {
             throw "The checkout at $root has no commit git can read: $pin"
         }
     }
@@ -587,10 +589,10 @@ try {
         }
 
         Invoke-Change -Target $target -Action "Set the secret APP_PRIVATE_KEY to the App's key, and delete $PrivateKeyPath" -Change {
-            $output = $key | gh secret set APP_PRIVATE_KEY --repo $Repository 2>&1
+            $set = Invoke-NativeCommand -Command gh -Arguments 'secret', 'set', 'APP_PRIVATE_KEY', '--repo', $Repository -StandardInput $key
 
-            if ($LASTEXITCODE -ne 0) {
-                throw "gh couldn't set the secret APP_PRIVATE_KEY in ${Repository}: $(($output | ForEach-Object { "$_" }) -join ' ')"
+            if ($set.Code -ne 0) {
+                throw "gh couldn't set the secret APP_PRIVATE_KEY in ${Repository}, exiting with $($set.Code): $($set.Text -replace '\s+', ' ')"
             }
 
             Remove-Item -LiteralPath $PrivateKeyPath

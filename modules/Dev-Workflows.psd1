@@ -23,7 +23,7 @@
         'ReleasePass.psm1'
     )
     FunctionsToExport = @(
-        'Test-VersionRule', 'Compare-Version', 'Invoke-GitHubApi', 'Get-ReleaseVersion', 'Get-HighestVersion',
+        'Test-VersionRule', 'Compare-Version', 'Invoke-NativeCommand', 'Invoke-GitHubApi', 'Get-ReleaseVersion', 'Get-HighestVersion',
         'Get-ChangelogEntry', 'Get-ChangelogVersion', 'Find-GateRun', 'Get-RunArtifact', 'Save-RunArtifact',
         'Read-GateRecord', 'Get-ReleaseAttachment', 'Test-ReleaseEnvironment', 'Invoke-ProjectCommand',
         'Get-PackageInventory', 'Get-PublicationOrder', 'Test-DuplicatePush', 'Test-FeedVersion', 'Compare-DestinationPackage',

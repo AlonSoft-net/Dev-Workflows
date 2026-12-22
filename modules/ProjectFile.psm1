@@ -433,16 +433,16 @@ function Read-CheckoutProjectFile {
     )
 
     # Runs git in the workspace: Succeeded, whether it exited with success, Answer, the lines it wrote to stdout, and
-    # Said, everything it wrote, for a failure's message.
+    # Said, its exit code and everything it wrote, for a failure's message.
     $git = {
         param([string[]] $Arguments)
 
-        $written = @(& git -C $Workspace @Arguments 2>&1)
+        $called = Invoke-GitCommand -Path $Workspace -Arguments $Arguments
 
         [pscustomobject]@{
-            Succeeded = $LASTEXITCODE -eq 0
-            Answer    = @($written | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
-            Said      = @($written | ForEach-Object { "$_" }) -join "`n"
+            Succeeded = $called.Code -eq 0
+            Answer    = $called.Output
+            Said      = "exit code $($called.Code): $($called.Text)"
         }
     }
 

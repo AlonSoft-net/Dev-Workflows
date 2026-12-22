@@ -1388,7 +1388,7 @@ $cases = [ordered]@{
             $global:BaselineState.Tags = @('1.0.0-preview.31', '1.0.0-preview.32')
             $global:BaselineState.Releases = @{ 'v1.0.0-preview.32' = (& $release '1.0.0-preview.32') }
             $global:BaselineState.Fails = $true
-            $expectations['a download that fails'] = @((& $read '1.0.0-preview.33'), "Refused: Downloading the release manifest of v1.0.0-preview.32 failed: HTTP 502: Bad Gateway")
+            $expectations['a download that fails'] = @((& $read '1.0.0-preview.33'), "Refused: Downloading the release manifest of v1.0.0-preview.32 failed with exit code 1: HTTP 502: Bad Gateway")
 
             foreach ($name in $expectations.Keys) {
                 $found, $expected = $expectations[$name]
@@ -1549,7 +1549,7 @@ $cases = [ordered]@{
             & $manifestIn $shared '@sample/web-kit 1.2.0', '@sample-web/kit 1.2.0'
             $expectations['two packages of one file name'] = @((& $feedOf $shared), 'Two packages share the file name sample-web-kit-1.2.0.tgz, which a feed''s folder can''t hold.')
             $global:FeedReleases.Remove('v1.0.0')
-            $expectations['a release missing'] = @((& $feedOf), "Downloading SHA256SUMS from the GitHub release v1.0.0 of sample-org/sample failed: release not found")
+            $expectations['a release missing'] = @((& $feedOf), "Downloading SHA256SUMS from the GitHub release v1.0.0 of sample-org/sample failed with exit code 1: release not found")
             $missing = Join-Path $directory 'missing'
             $null = New-Item -ItemType Directory -Force -Path $missing
             $global:FeedReleases['v1.0.0'] = & $releaseOf $missing
@@ -1558,7 +1558,7 @@ $cases = [ordered]@{
             $null = New-Item -ItemType Directory -Force -Path $unattached
             Copy-Item -LiteralPath (Join-Path $oldest 'SHA256SUMS') -Destination $unattached
             $global:FeedReleases['v1.0.0'] = $unattached
-            $expectations['a release whose digests name a file it doesn''t hold'] = @((& $feedOf), 'Downloading sample.localization-1.0.0.tgz from the GitHub release v1.0.0 of sample-org/sample failed: no assets match the file pattern')
+            $expectations['a release whose digests name a file it doesn''t hold'] = @((& $feedOf), 'Downloading sample.localization-1.0.0.tgz from the GitHub release v1.0.0 of sample-org/sample failed with exit code 1: no assets match the file pattern')
             $global:FeedReleases['v1.0.0'] = $oldest
             # A file an upload left unfinished holds nothing to read, so neither digests nor a package left so is read.
             $global:FeedOpen = @('SHA256SUMS')
@@ -2846,7 +2846,7 @@ $cases = [ordered]@{
                 "an environment that can't be read gave: $actual"
             }
             catch {
-                if ($_.Exception.Message -cne 'gh api GET repos/sample-org/sample/environments/release failed: gh: Resource not accessible by integration (HTTP 403)') { "an environment that can't be read failed as: $($_.Exception.Message)" }
+                if ($_.Exception.Message -cne 'gh api GET repos/sample-org/sample/environments/release failed with exit code 1: gh: Resource not accessible by integration (HTTP 403)') { "an environment that can't be read failed as: $($_.Exception.Message)" }
             }
         }
         finally {
@@ -3498,6 +3498,157 @@ jobs:
                 "the entry for $($refused.Version) was dated where it should be refused"
             }
             catch { }
+        }
+    }
+
+    'git and gh run through the shared runner read alike whatever the caller''s preferences, the console''s code page and the session''s output encoding' = {
+        # Spanish and Hebrew text, written by code point so the file stays ASCII.
+        $hebrew = { param([int[]] $Points) -join [char[]] $Points }
+        $shalom = & $hebrew 0x05E9, 0x05DC, 0x05D5, 0x05DD
+        $branchWord = & $hebrew 0x05E2, 0x05E0, 0x05E3
+        $message = & $hebrew 0x05DE, 0x05E1, 0x05E8
+        $refusal = & $hebrew 0x05E0, 0x05D3, 0x05D7, 0x05D4
+        $ene = [char] 0xF1
+        $directory = Join-Path $scratch "native-a${ene}o-$shalom"
+        $repository = Join-Path $directory 'repository'
+        # cmd reads a batch file in the console's code page, so the stand-in's folder is named in ASCII.
+        $standIns = Join-Path $scratch 'native-stand-ins'
+        $written = Join-Path $standIns 'written.bin'
+        $null = New-Item -ItemType Directory -Path $repository, $standIns
+        $null = Invoke-TestGit -Path $repository -Arguments 'init', '--quiet', '--initial-branch=dev'
+        $null = New-TestCommit -Path $repository -Name 'first'
+
+        # A gh that runs where gh is, past the PATH: it writes UTF-8 bytes whatever its console, answers a repository's
+        # read, refuses two others as GitHub does, and keeps the bytes it's given on its input.
+        $standIn = Join-Path $standIns 'stand-in.ps1'
+        $quoted = { param([string] $Text) "'" + ($Text -replace "'", "''") + "'" }
+        $readAnswer = & $quoted ('{"name":"rama-' + $ene + '-' + $branchWord + '"}')
+        $refusalText = & $quoted "gh: $refusal, rechazado (HTTP 403)"
+        [System.IO.File]::WriteAllText($standIn, (@(
+                    '$utf8 = [System.Text.UTF8Encoding]::new($false)'
+                    '$write = { param($Stream, [string] $Text) $bytes = $utf8.GetBytes("$Text`n"); $Stream.Write($bytes, 0, $bytes.Length); $Stream.Flush() }'
+                    'switch ($args[1]) {'
+                    "    'repos/sample-org/read' { & `$write ([Console]::OpenStandardOutput()) $readAnswer; exit 0 }"
+                    "    'repos/sample-org/missing' { & `$write ([Console]::OpenStandardError()) 'gh: Not Found (HTTP 404)'; exit 1 }"
+                    "    'repos/sample-org/refused' { & `$write ([Console]::OpenStandardError()) $refusalText; exit 1 }"
+                    "    'repos/sample-org/written' { `$kept = [System.IO.MemoryStream]::new(); [Console]::OpenStandardInput().CopyTo(`$kept); [System.IO.File]::WriteAllBytes($(& $quoted $written), `$kept.ToArray()); & `$write ([Console]::OpenStandardOutput()) '{}'; exit 0 }"
+                    '}'
+                    'exit 2'
+                ) -join "`n"))
+
+        if ($IsWindows) {
+            [System.IO.File]::WriteAllText((Join-Path $standIns 'gh.cmd'), "@`"$pwsh`" -NoProfile -NonInteractive -File `"$standIn`" %*`r`n")
+        }
+        else {
+            [System.IO.File]::WriteAllText((Join-Path $standIns 'gh'), "#!/bin/sh`nexec '$pwsh' -NoProfile -NonInteractive -File '$standIn' `"`$@`"`n")
+            [System.IO.File]::SetUnixFileMode((Join-Path $standIns 'gh'), [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+        }
+
+        # A Latin-1 console reads git's and gh's UTF-8 wrongly, and an output encoding that writes a byte order mark first
+        # marks their input.
+        $environments = [ordered]@{
+            'the default preferences and a UTF-8 console'                        = @{ Stop = $false; Latin = $false }
+            'a stop at a native failure and a UTF-8 console'                     = @{ Stop = $true; Latin = $false }
+            'a stop at a native failure, a Latin-1 console and a marked encoding' = @{ Stop = $true; Latin = $true }
+        }
+        $saved = @{
+            Console     = [Console]::OutputEncoding
+            Output      = $global:OutputEncoding
+            ErrorAction = $global:ErrorActionPreference
+            Native      = $global:PSNativeCommandUseErrorActionPreference
+            Path        = $env:PATH
+        }
+        $number = 0
+
+        foreach ($name in $environments.Keys) {
+            $number++
+            $setting = $environments[$name]
+            $consoleEncoding = if ($setting.Latin) { [System.Text.Encoding]::Latin1 } else { [System.Text.UTF8Encoding]::new($false) }
+            $outputEncoding = if ($setting.Latin) { [System.Text.UTF8Encoding]::new($true) } else { [System.Text.UTF8Encoding]::new($false) }
+            # What the caller set, unchanged after a call that passed and one that failed.
+            $unchanged = {
+                param([string] $After)
+
+                if ([Console]::OutputEncoding.CodePage -ne $consoleEncoding.CodePage) { "under $name, the console's encoding was $([Console]::OutputEncoding.WebName) after $After" }
+                if (-not [object]::ReferenceEquals($global:OutputEncoding, $outputEncoding)) { "under $name, the session's output encoding changed after $After" }
+                if ($global:ErrorActionPreference -ne $(if ($setting.Stop) { 'Stop' } else { $saved.ErrorAction })) { "under $name, the error preference was $($global:ErrorActionPreference) after $After" }
+                if ($global:PSNativeCommandUseErrorActionPreference -ne $setting.Stop) { "under $name, the native command preference was $($global:PSNativeCommandUseErrorActionPreference) after $After" }
+            }
+            $worktree = Join-Path $directory "worktree-ni${ene}o-$shalom-$number"
+            $branch = "rama-$ene-$branchWord-$number"
+            $subject = "mensaje $ene $message $number"
+            $file = "a${ene}o-$shalom.md"
+
+            try {
+                $env:PATH = "$standIns$([System.IO.Path]::PathSeparator)$($saved.Path)"
+                [Console]::OutputEncoding = $consoleEncoding
+                $global:OutputEncoding = $outputEncoding
+
+                if ($setting.Stop) {
+                    $global:ErrorActionPreference = 'Stop'
+                    $global:PSNativeCommandUseErrorActionPreference = $true
+                }
+                else {
+                    $global:PSNativeCommandUseErrorActionPreference = $false
+                }
+
+                # A worktree, a branch and a commit message outside ASCII, and a message given on git's input.
+                $added = Invoke-GitCommand -Path $repository -Arguments 'worktree', 'add', '--quiet', '-b', $branch, $worktree, 'dev'
+                if ($added.Code -ne 0) { "under $name, the worktree wasn't added: $($added.Text)" }
+                & $unchanged 'a call that passed'
+                [System.IO.File]::WriteAllText((Join-Path $worktree $file), 'sample')
+                $status = Invoke-GitCommand -Path $worktree -Arguments 'status', '--porcelain'
+                if ($status.Output -cnotcontains "?? $file") { "under $name, the status read: $($status.Text)" }
+                $null = Invoke-GitCommand -Path $worktree -Arguments 'add', '--', $file
+                $committed = Invoke-GitCommand -Path $worktree -Arguments 'commit', '--quiet', '-F', '-' -StandardInput $subject
+                if ($committed.Code -ne 0) { "under $name, the commit failed: $($committed.Text)" }
+                $read = Invoke-GitCommand -Path $worktree -Arguments 'log', '-1', '--format=%B'
+                if (($read.Output -join "`n").Trim() -cne $subject) { "under $name, the commit message given on git's input read back as '$($read.Text)'" }
+                $listed = Invoke-GitCommand -Path $repository -Arguments 'worktree', 'list', '--porcelain'
+                if ($listed.Output -cnotcontains "worktree $($worktree -replace '\\', '/')" -or $listed.Output -cnotcontains "branch refs/heads/$branch") { "under $name, the worktrees read: $($listed.Text)" }
+                $top = Invoke-GitCommand -Path $worktree -Arguments 'rev-parse', '--show-toplevel'
+                if (($top.Output -join '') -cne ($worktree -replace '\\', '/')) { "under $name, the worktree's top read as $($top.Text)" }
+                $changed = @(Get-ChangedFile -Path $worktree -Base 'dev' -Commit 'HEAD')
+                if (($changed -join ', ') -cne $file) { "under $name, the files changed read as $($changed -join ', ')" }
+
+                # An exit code that answers a question, and failures that keep git's own words and code.
+                $absent = Invoke-GitCommand -Path $repository -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/absent'
+                if ($absent.Code -ne 1 -or $absent.Text) { "under $name, a branch that doesn't exist read as $($absent.Code): $($absent.Text)" }
+                $missingBranch = "rama-falta-$branchWord"
+                $refused = Invoke-GitCommand -Path $worktree -Arguments 'checkout', '--quiet', $missingBranch
+                if ($refused.Code -ne 1 -or ($refused.ErrorOutput -join ' ') -cnotlike "*'$missingBranch'*") { "under $name, a checkout of a branch that doesn't exist read as $($refused.Code): $($refused.ErrorOutput -join ' ')" }
+                & $unchanged 'a call that failed'
+                $stopped = try { $null = Get-ChangedFile -Path $worktree -Base $missingBranch -Commit 'HEAD'; '' } catch { $_.Exception.Message }
+                if ($stopped -cnotlike "Listing the files changed since $missingBranch failed with exit code 128: *'$missingBranch'*") { "under $name, a failed diff stopped with: $stopped" }
+
+                # A command that isn't there fails, naming it, whatever exit code an earlier command left.
+                $global:LASTEXITCODE = 7
+                $missing = try { $null = Invoke-NativeCommand -Command 'dev-workflows-absent-command' -Arguments 'version'; '' } catch { $_.Exception.Message }
+                if ($missing -cne "dev-workflows-absent-command couldn't run, since it isn't installed or isn't on the PATH.") { "under $name, a command that isn't there gave: $missing" }
+                & $unchanged 'a command that wasn''t there'
+
+                # gh's answer, a resource it doesn't hold, a refusal in its own words and a body on its input.
+                $answer = Invoke-GitHubApi -Path 'repos/sample-org/read'
+                if ("$($answer.name)" -cne "rama-$ene-$branchWord") { "under $name, gh's answer read as $($answer.name)" }
+                if ($null -ne (Invoke-GitHubApi -Path 'repos/sample-org/missing' -AllowNotFound)) { "under $name, a resource GitHub doesn't hold gave an answer" }
+                $denied = try { $null = Invoke-GitHubApi -Path 'repos/sample-org/refused'; '' } catch { $_.Exception.Message }
+                if ($denied -cne "gh api GET repos/sample-org/refused failed with exit code 1: gh: $refusal, rechazado (HTTP 403)") { "under $name, gh's refusal stopped with: $denied" }
+                & $unchanged 'a gh call that failed'
+                $null = Invoke-GitHubApi -Path 'repos/sample-org/written' -Method POST -Body @{ mensaje = "$ene $message" }
+                $bytes = [System.IO.File]::ReadAllBytes($written)
+                if (($bytes.Count -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) -or [System.Text.Encoding]::UTF8.GetString($bytes).Trim() -cne ('{"mensaje":"' + "$ene $message" + '"}')) { "under $name, gh was given $([System.BitConverter]::ToString($bytes))" }
+                & $unchanged 'a gh call that passed'
+            }
+            catch {
+                "under $name, a call threw: $($_.Exception.Message)"
+            }
+            finally {
+                $global:ErrorActionPreference = $saved.ErrorAction
+                $global:PSNativeCommandUseErrorActionPreference = $saved.Native
+                [Console]::OutputEncoding = $saved.Console
+                $global:OutputEncoding = $saved.Output
+                $env:PATH = $saved.Path
+            }
         }
     }
 
@@ -6364,7 +6515,7 @@ jobs:
         [System.IO.File]::WriteAllText((Join-Path $directory '.git' 'config'), "[core`nbroken")
         $refused = try { $null = Test-DocumentLink -Root $directory; 'nothing' } catch { $_.Exception.Message }
 
-        if ($refused -notlike "git couldn't tell whether $directory is in a working tree: *bad config*") { "a working tree git couldn't read gave: $refused" }
+        if ($refused -notlike "git couldn't tell whether $directory is in a working tree, exiting with 128: *bad config*") { "a working tree git couldn't read gave: $refused" }
     }
 
     'a root its repository ignores is read as a folder of its own, and a root holding no document fails the check' = {
@@ -6757,7 +6908,7 @@ jobs:
             & $set 'v22.13.0' 0
             $message = & $failure (Join-Path $scratch 'diagram-failures-tools-4')
 
-            if ($message -cne "The parser of the documents' Mermaid diagrams failed: the parser broke") { "with the parser failing, the check gave: $message" }
+            if ($message -cne "The parser of the documents' Mermaid diagrams failed with exit code 3: the parser broke") { "with the parser failing, the check gave: $message" }
         }
         finally {
             $env:PATH = $path

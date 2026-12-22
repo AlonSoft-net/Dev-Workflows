@@ -195,23 +195,13 @@ function Save-CandidateFile {
     $target = Join-Path $tree 'files' $RelativePath
     $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) -WhatIf:$false
 
-    # git writes the file as it holds it, UTF-8, which the console's own code page would misread.
-    $encoding = [Console]::OutputEncoding
-    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $read = Invoke-GitCommand -Path $Path -Arguments 'show', "$($Commit):$($RelativePath -replace '\\', '/')"
 
-    try {
-        $text = & git -C $Path show "$($Commit):$($RelativePath -replace '\\', '/')" 2>$null
-        $code = $LASTEXITCODE
-    }
-    finally {
-        [Console]::OutputEncoding = $encoding
-    }
-
-    if ($code -ne 0) {
+    if ($read.Code -ne 0) {
         return $null
     }
 
-    [System.IO.File]::WriteAllText($target, (($text | ForEach-Object { "$_" }) -join "`n") + "`n")
+    [System.IO.File]::WriteAllText($target, ($read.Output -join "`n") + "`n")
     $target
 }
 

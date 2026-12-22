@@ -3,6 +3,8 @@
 
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+
 # An inline code span, as CommonMark reads one: a run of backticks no backslash escapes, and the text up to a run of
 # the same length.
 $script:CodeSpanPattern = '(?<![`\\])(?<run>`+)(?!`).+?(?<!`)\k<run>(?!`)'
@@ -166,52 +168,38 @@ function Get-RepositoryDocument {
     $env:LC_ALL = 'C'
 
     try {
-        $answer = @(& git -C $RootPath rev-parse --is-inside-work-tree 2>&1 | ForEach-Object { "$_" })
-        $answerCode = $LASTEXITCODE
+        $answer = Invoke-GitCommand -Path $RootPath -Arguments 'rev-parse', '--is-inside-work-tree'
     }
     finally {
         $env:LC_ALL = $language
     }
 
-    if ($answerCode -ne 0 -and ($answer -join ' ') -notmatch 'not a git repository') {
-        throw "git couldn't tell whether $RootPath is in a working tree: $($answer -join ' ')"
+    if ($answer.Code -ne 0 -and $answer.Text -notmatch 'not a git repository') {
+        throw "git couldn't tell whether $RootPath is in a working tree, exiting with $($answer.Code): $($answer.Text -replace '\s+', ' ')"
     }
 
-    $inWorkTree = $answerCode -eq 0 -and ($answer -join '') -ceq 'true'
+    $inWorkTree = $answer.Code -eq 0 -and ($answer.Output -join '') -ceq 'true'
 
     # A root its repository ignores, such as a copy under an ignored folder, is read as a folder of its own.
     if ($inWorkTree) {
-        $ignoredAnswer = @(& git -C $RootPath check-ignore -q -- . 2>&1 | ForEach-Object { "$_" })
+        $ignoredAnswer = Invoke-GitCommand -Path $RootPath -Arguments 'check-ignore', '-q', '--', '.'
 
-        switch ($LASTEXITCODE) {
+        switch ($ignoredAnswer.Code) {
             0 { $inWorkTree = $false }
             1 { }
-            default { throw "git couldn't tell whether its repository ignores ${RootPath}: $($ignoredAnswer -join ' ')" }
+            default { throw "git couldn't tell whether its repository ignores ${RootPath}, exiting with $($ignoredAnswer.Code): $($ignoredAnswer.Text -replace '\s+', ' ')" }
         }
     }
 
     $found = if ($inWorkTree) {
-        # git writes the paths as UTF-8, which the console's own code page would misread.
-        $encoding = [Console]::OutputEncoding
-        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        $listed = Invoke-GitCommand -Path $RootPath -Arguments 'ls-files', '-z', '--cached', '--others', '--exclude-standard'
 
-        try {
-            $output = @(& git -C $RootPath ls-files -z --cached --others --exclude-standard 2>&1)
-            $code = $LASTEXITCODE
-        }
-        finally {
-            [Console]::OutputEncoding = $encoding
-        }
-
-        $written = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
-        $listed = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
-
-        if ($code -ne 0) {
-            throw "git couldn't list the files under ${RootPath}: $($written -join ' ')"
+        if ($listed.Code -ne 0) {
+            throw "git couldn't list the files under ${RootPath}, exiting with $($listed.Code): $($listed.ErrorOutput -join ' ')"
         }
 
         # A tracked document deleted from the working tree is listed too, and left out.
-        foreach ($relative in ($listed -join "`n").Split([char] 0, [System.StringSplitOptions]::RemoveEmptyEntries)) {
+        foreach ($relative in ($listed.Output -join "`n").Split([char] 0, [System.StringSplitOptions]::RemoveEmptyEntries)) {
             $folderNames = @($relative.Split('/') | Select-Object -SkipLast 1)
             $path = Join-Path $RootPath $relative
 
@@ -392,8 +380,8 @@ function Test-HistoryLink {
 
     if (-not $CommitCache.ContainsKey($Ref)) {
         # A ref that starts with a dash would be read as an option, and names no commit.
-        $commit = if (-not $Ref.StartsWith('-')) { & git -C $Root rev-parse --verify --quiet "$Ref^{commit}" 2>$null }
-        $CommitCache[$Ref] = if ($LASTEXITCODE -eq 0 -and $commit) { "$commit".Trim() } else { '' }
+        $commit = if (-not $Ref.StartsWith('-')) { Invoke-GitCommand -Path $Root -Arguments 'rev-parse', '--verify', '--quiet', "$Ref^{commit}" }
+        $CommitCache[$Ref] = if ($commit -and $commit.Code -eq 0 -and $commit.Output) { ($commit.Output -join '').Trim() } else { '' }
     }
 
     if (-not $CommitCache[$Ref]) {
@@ -401,24 +389,21 @@ function Test-HistoryLink {
     }
 
     $object = "$($CommitCache[$Ref]):$([uri]::UnescapeDataString($Path).TrimEnd('/'))"
-    $type = & git -C $Root cat-file -t $object 2>$null
+    $type = Invoke-GitCommand -Path $Root -Arguments 'cat-file', '-t', $object
 
-    if ($LASTEXITCODE -ne 0) {
+    if ($type.Code -ne 0) {
         return "$Path doesn't exist at $Ref"
     }
 
-    if ($Fragment -and $type -ceq 'blob' -and $Path.EndsWith('.md')) {
+    if ($Fragment -and ($type.Output -join '') -ceq 'blob' -and $Path.EndsWith('.md')) {
         if (-not $AnchorCache.ContainsKey($object)) {
-            # Read as UTF-8, as every document is written, whatever the console's encoding.
-            $encoding = [Console]::OutputEncoding
-            [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+            $blob = Invoke-GitCommand -Path $Root -Arguments 'cat-file', 'blob', $object
 
-            try {
-                $AnchorCache[$object] = Get-MarkdownAnchor -Line @(& git -C $Root cat-file blob $object)
+            if ($blob.Code -ne 0) {
+                throw "git couldn't read $Path at $Ref, exiting with $($blob.Code): $($blob.ErrorOutput -join ' ')"
             }
-            finally {
-                [Console]::OutputEncoding = $encoding
-            }
+
+            $AnchorCache[$object] = Get-MarkdownAnchor -Line $blob.Output
         }
 
         if (-not $AnchorCache[$object].Contains($Fragment)) {
@@ -455,10 +440,11 @@ function Install-MermaidParser {
         throw "Node.js isn't installed, and it runs the parser of the documents' Mermaid diagrams: install Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later"
     }
 
-    $written = "$(& $node.Source --version)".Trim()
+    $version = Invoke-NativeCommand -Command $node.Source -Arguments '--version'
+    $written = ($version.Output -join '').Trim()
 
-    if ($LASTEXITCODE -ne 0 -or $written -notmatch '^v(\d+)\.(\d+)\.') {
-        throw "Node.js at $($node.Source) didn't give its version: $written"
+    if ($version.Code -ne 0 -or $written -notmatch '^v(\d+)\.(\d+)\.') {
+        throw "Node.js at $($node.Source) didn't give its version, exiting with $($version.Code): $($version.Text)"
     }
 
     # The parser's packages need Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later.
@@ -512,10 +498,10 @@ function Install-MermaidParser {
                     Copy-Item -LiteralPath (Join-Path $package $file) -Destination $folder -ErrorAction Stop
                 }
 
-                $output = @(& $npm.Source ci --prefix $folder --ignore-scripts --no-audit --no-fund --loglevel=error 2>&1 | ForEach-Object { "$_" })
+                $installing = Invoke-NativeCommand -Command $npm.Source -Arguments 'ci', '--prefix', $folder, '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'
 
-                if ($LASTEXITCODE -ne 0) {
-                    throw "npm couldn't install the parser of the documents' Mermaid diagrams into ${folder}: $($output -join ' ')"
+                if ($installing.Code -ne 0) {
+                    throw "npm couldn't install the parser of the documents' Mermaid diagrams into ${folder}, exiting with $($installing.Code): $($installing.Text -replace '\s+', ' ')"
                 }
 
                 # The mark is written last, so a folder that holds it holds a complete install.
@@ -571,27 +557,13 @@ function Get-MermaidVerdict {
 
     $sources = ConvertTo-Json -InputObject @($Diagram | ForEach-Object { [ordered]@{ source = $_.Source; firstLine = $_.Line } }) -Compress
 
-    # The sources and the verdicts pass as UTF-8, which the console's own code page would misread.
-    $consoleEncoding = [Console]::OutputEncoding
-    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $parsed = Invoke-NativeCommand -Command $Parser.Node -Arguments $Parser.Script -StandardInput $sources
 
-    try {
-        $output = @($sources | & $Parser.Node $Parser.Script 2>&1)
-        $code = $LASTEXITCODE
-    }
-    finally {
-        [Console]::OutputEncoding = $consoleEncoding
+    if ($parsed.Code -ne 0) {
+        throw "The parser of the documents' Mermaid diagrams failed with exit code $($parsed.Code): $($parsed.ErrorOutput -join ' ')"
     }
 
-    $written = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
-    $listed = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
-
-    if ($code -ne 0) {
-        throw "The parser of the documents' Mermaid diagrams failed: $($written -join ' ')"
-    }
-
-    $verdicts = @(($listed -join "`n") | ConvertFrom-Json)
+    $verdicts = @(($parsed.Output -join "`n") | ConvertFrom-Json)
 
     if ($verdicts.Count -ne $Diagram.Count) {
         throw "The parser of the documents' Mermaid diagrams gave $($verdicts.Count) verdicts for $($Diagram.Count) diagrams"

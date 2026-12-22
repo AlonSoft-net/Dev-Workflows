@@ -253,7 +253,7 @@ function Format-WatchSummary {
 
 # A GitHub API call with the token in GH_TOKEN, answering the response read from JSON, or nothing for a resource GitHub
 # doesn't hold where AllowNotFound allows it. A refused call throws the method, the path with its repository left out,
-# and GitHub's HTTP status, never GitHub's words, which can name the repository.
+# GitHub's HTTP status and gh's exit code, never GitHub's words, which can name the repository.
 function Invoke-WatchApi {
     param(
         [Parameter(Mandatory)] [string] $Path,
@@ -269,24 +269,24 @@ function Invoke-WatchApi {
         $arguments += '-f', "$key=$($Query[$key])"
     }
 
-    $output = if ($null -ne $Body) {
-        $Body | ConvertTo-Json -Depth 8 -Compress | gh @arguments --input - 2>&1
+    $called = if ($null -ne $Body) {
+        Invoke-NativeCommand -Command gh -Arguments ($arguments + @('--input', '-')) -StandardInput ($Body | ConvertTo-Json -Depth 8 -Compress)
     }
     else {
-        gh @arguments 2>&1
+        Invoke-NativeCommand -Command gh -Arguments $arguments
     }
 
-    if ($LASTEXITCODE -ne 0) {
-        $status = if ((($output | ForEach-Object { "$_" }) -join "`n") -match 'HTTP (\d{3})') { $Matches[1] } else { 'no HTTP status' }
+    if ($called.Code -ne 0) {
+        $status = if ($called.Text -match 'HTTP (\d{3})') { $Matches[1] } else { 'no HTTP status' }
 
         if ($AllowNotFound -and $status -eq '404') {
             return $null
         }
 
-        throw "GitHub refused the watcher's $Method $($Path -replace '^repos/[^/]+/[^/]+', 'repos/<repository>'), with $status."
+        throw "GitHub refused the watcher's $Method $($Path -replace '^repos/[^/]+/[^/]+', 'repos/<repository>'), with $status, and gh exited with $($called.Code)."
     }
 
-    $text = ($output | Where-Object { $_ -is [string] }) -join "`n"
+    $text = $called.Output -join "`n"
 
     if ($text) {
         $text | ConvertFrom-Json

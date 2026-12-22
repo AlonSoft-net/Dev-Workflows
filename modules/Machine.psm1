@@ -3,6 +3,7 @@
 
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Checks.psm1')
 
 $manifestFile = Join-Path $PSScriptRoot 'Dev-Workflows.psd1'
@@ -46,10 +47,10 @@ function Get-ProjectName {
     $mainWorkingTree = $null
 
     if (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue) {
-        $worktrees = @(& git -C $Directory worktree list --porcelain 2>$null)
+        $listed = Invoke-GitCommand -Path $Directory -Arguments 'worktree', 'list', '--porcelain'
 
-        if ($LASTEXITCODE -eq 0) {
-            $mainWorkingTree = @($worktrees | Where-Object { $_ -like 'worktree *' } | Select-Object -First 1) -replace '^worktree ', ''
+        if ($listed.Code -eq 0) {
+            $mainWorkingTree = @($listed.Output | Where-Object { $_ -like 'worktree *' } | Select-Object -First 1) -replace '^worktree ', ''
         }
     }
 

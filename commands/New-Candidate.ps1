@@ -79,20 +79,10 @@ function Invoke-Git {
 function Read-DevFile {
     param([Parameter(Mandatory)] [string] $RelativePath)
 
-    # git writes the file as it holds it, UTF-8, which the console's own code page would misread.
-    $encoding = [Console]::OutputEncoding
-    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $read = Invoke-GitCommand -Path $Path -Arguments 'show', "refs/heads/dev:$($RelativePath -replace '\\', '/')"
 
-    try {
-        $text = & git -C $Path show "refs/heads/dev:$($RelativePath -replace '\\', '/')" 2>$null
-        $code = $LASTEXITCODE
-    }
-    finally {
-        [Console]::OutputEncoding = $encoding
-    }
-
-    if ($code -eq 0) {
-        (($text | ForEach-Object { "$_" }) -join "`n") + "`n"
+    if ($read.Code -eq 0) {
+        ($read.Output -join "`n") + "`n"
     }
 }
 

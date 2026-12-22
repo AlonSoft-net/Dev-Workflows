@@ -460,9 +460,9 @@ function global:Invoke-RestMethod {
 
         $unread = "Failed: sample-org/Unread.App's dev-workflows.json gives watcher period, where it takes schedules and minutesBudget."
         $stale = "Failed: sample-org/Stale.App follows Dev-Workflows 0.0.1, whose checkout $(Join-Path $devWorkflowsHome 'v0.0.1') isn't on this machine, so its default branch and rulesets were left as they are. Install that release there, as the README's Dev-Workflows home section says."
-        $unlisted = "Failed: The App's installation on third-org couldn't be kept in step: gh api GET orgs/third-org/repos?type=all&per_page=100&page=1 failed: gh: the stand-in refused GET orgs/third-org/repos?type=all&per_page=100&page=1 (HTTP 403)"
+        $unlisted = "Failed: The App's installation on third-org couldn't be kept in step: gh api GET orgs/third-org/repos?type=all&per_page=100&page=1 failed with exit code 1: gh: the stand-in refused GET orgs/third-org/repos?type=all&per_page=100&page=1 (HTTP 403)"
         $missing = "Failed: sample-org/New.App takes a job of the App, which its installation on sample-org doesn't reach. GitHub lets no script add a repository to an installation on selected repositories, so choose All repositories, or add sample-org/New.App, at https://web.example/organizations/sample-org/settings/installations/11."
-        $broken = "Failed: sample-org/Broken.App's default branch and rulesets couldn't be held: gh api GET repos/sample-org/Broken.App failed: gh: the stand-in refused GET repos/sample-org/Broken.App (HTTP 403)"
+        $broken = "Failed: sample-org/Broken.App's default branch and rulesets couldn't be held: gh api GET repos/sample-org/Broken.App failed with exit code 1: gh: the stand-in refused GET repos/sample-org/Broken.App (HTTP 403)"
         $failedLines = { param($Run) @($Run.Text -split "`n" | Where-Object { $_ -like 'Failed: *' }) -join ' | ' }
         $gateOf = { param($State, $Name) $made = @($State.rulesets[$Name]) | Where-Object { $_ -and $_.body.name -ceq 'Gate' } | Select-Object -First 1; if ($made) { @($made.body.conditions.ref_name.include | Sort-Object) -join ', ' } }
 
@@ -540,7 +540,7 @@ function global:Invoke-RestMethod {
         if ($stayed.Writes.Count -gt 0) { "the run after a fix past the newest release wrote: $($stayed.Writes -join ', ')" }
 
         # A refused template's write is named, and the next template and the variable are still kept.
-        $refusedTemplate = "Failed: the automation repository sample-org/automation couldn't keep .github/workflows/take-sdk.yml: gh api $takeSdkWrite failed: gh: the stand-in refused $takeSdkWrite (HTTP 403)"
+        $refusedTemplate = "Failed: the automation repository sample-org/automation couldn't keep .github/workflows/take-sdk.yml: gh api $takeSdkWrite failed with exit code 1: gh: the stand-in refused $takeSdkWrite (HTTP 403)"
         if (-not $halfWritten.Text.Contains($refusedTemplate)) { "the run whose template write GitHub refused didn't name it: $(& $failedLines $halfWritten)" }
         if ((& $pinned $afterHalfWritten 'take-sdk.yml') -cne (& $pinned $afterStayed 'take-sdk.yml')) { 'the template whose write GitHub refused changed' }
         if ((& $pinned $afterHalfWritten 'watch-ci.yml') -cne [System.IO.File]::ReadAllText((Join-Path $root 'automation' 'workflows' 'watch-ci.yml')).Replace('PINNED_DEV_WORKFLOWS_COMMIT', $third)) { 'the template after the refused one wasn''t written' }
@@ -550,8 +550,8 @@ function global:Invoke-RestMethod {
         # checked after them.
         if (-not $templatesListing) { "the applied run didn't list the templates: $($applied.Calls -join ', ')" }
         if (-not $tagsListing) { "the run after the fix didn't read the releases: $($stayed.Calls -join ', ')" }
-        elseif (-not $unlistedTemplates.Text.Contains("Failed: The newest Dev-Workflows release couldn't be read, so the automation's workflows keep their pin, $($hotfix.Substring(0, 7)): gh api GET $($tagsListing -replace '^GET ', '') failed: gh: the stand-in refused $tagsListing (HTTP 403)")) { "the run whose releases GitHub refused didn't name it: $(& $failedLines $unlistedTemplates)" }
-        foreach ($line in "Failed: the automation repository sample-org/automation's workflows couldn't be kept: gh api $($templatesListing)?ref=", "Failed: the automation repository sample-org/automation couldn't keep its variable APP_CLIENT_ID: gh api $variableRead failed: gh: the stand-in refused $variableRead (HTTP 403)", 'Failed: sample-org/automation has no secret APP_PRIVATE_KEY') {
+        elseif (-not $unlistedTemplates.Text.Contains("Failed: The newest Dev-Workflows release couldn't be read, so the automation's workflows keep their pin, $($hotfix.Substring(0, 7)): gh api GET $($tagsListing -replace '^GET ', '') failed with exit code 1: gh: the stand-in refused $tagsListing (HTTP 403)")) { "the run whose releases GitHub refused didn't name it: $(& $failedLines $unlistedTemplates)" }
+        foreach ($line in "Failed: the automation repository sample-org/automation's workflows couldn't be kept: gh api $($templatesListing)?ref=", "Failed: the automation repository sample-org/automation couldn't keep its variable APP_CLIENT_ID: gh api $variableRead failed with exit code 1: gh: the stand-in refused $variableRead (HTTP 403)", 'Failed: sample-org/automation has no secret APP_PRIVATE_KEY') {
             if (-not $unlistedTemplates.Text.Contains($line)) { "the run whose templates' listing and variable GitHub refused didn't say '$line': $(& $failedLines $unlistedTemplates)" }
         }
 

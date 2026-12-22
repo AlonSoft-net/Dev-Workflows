@@ -2,6 +2,8 @@
 
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+
 # The parts of a workflow a change can reach, read from one part a line as name: pattern pattern, each pattern a path
 # as -clike takes it, where * crosses folders. A blank line, or one starting #, is skipped.
 function Read-ReachPart {
@@ -68,9 +70,7 @@ function Find-ReachBase {
             continue
         }
 
-        $null = & git -C $Path merge-base --is-ancestor $checked $Commit 2>&1
-
-        if ($LASTEXITCODE -eq 0) {
+        if ((Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $checked, $Commit).Code -eq 0) {
             return $checked
         }
     }
@@ -135,13 +135,13 @@ function Test-InfrastructureFailure {
 function Get-ChangedFile {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Base, [Parameter(Mandatory)] [string] $Commit)
 
-    $output = & git -C $Path diff --name-only --no-renames $Base $Commit 2>&1
+    $listed = Invoke-GitCommand -Path $Path -Arguments 'diff', '--name-only', '--no-renames', $Base, $Commit
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Listing the files changed since $Base failed: $($output -join "`n")"
+    if ($listed.Code -ne 0) {
+        throw "Listing the files changed since $Base failed with exit code $($listed.Code): $($listed.Text)"
     }
 
-    $output | ForEach-Object { "$_" } | Where-Object { $_ }
+    $listed.Output | Where-Object { $_ }
 }
 
 # Whether a change reaches each part: whether a file it changed matches one of the part's patterns. With

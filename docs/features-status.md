@@ -13,7 +13,6 @@ None
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| The shared git and gh runners reading exit codes whatever the caller's preferences, and git's and gh's text as UTF-8, as [the decision](../DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out | Implementing | Landing through the integration run | `1.0.0-rc.4` |
 | [Request 23](../REQUESTS.md#23-a-consumers-test-of-a-net-tool-candidate-runs-that-candidate): a .NET tool candidate installed into a tool path of its own | Implementing | Landing through the integration run | `1.0.0-rc.4` |
 | [Request 25](../REQUESTS.md#25-a-pre-tests-package-folder-keeps-its-paths-within-windows-limit-in-a-snapshot-worktree): a pre-test's package folder within Windows' path limit | Implementing | Landing through the integration run | `1.0.0-rc.4` |
 | Dev-Workflows' first removal through `Remove-Leftover`, approved as [the decision](../DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out | Implementing · Blocked | `1.0.0-rc.4`'s release, then a `-WhatIf` from its released checkout that names nothing beyond the approved list and kinds, and no fault | After `1.0.0-rc.4`'s release |
@@ -28,8 +27,6 @@ None
 | Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins | A record of which projects pin which release |
 | A tooling folder in a worktree's `.sandbox`, replaced under its own name by another old folder between the worktree's verdict and its move, escapes the check after the move | The verdict recording the identity of each entry at the `.sandbox`'s top, as the work registry's records do | The work registry's design |
 | A `.sandbox` item that holds a repository with a commit stays until someone removes it, a reference clone included | The work registry's design for a disposable reference clone, which shows that the clone holds no work of its own, as [the decision](../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out | The work registry's design |
-| The tooling's git calls outside the cleanup read git's output in the console's code page, so a name or path with a letter outside ASCII reads wrongly where the console isn't set to UTF-8 | Reading git's output as UTF-8 in the tooling's shared git runner and in its direct calls to git | None |
-| The tooling's shared git and gh runners stop at a call whose exit code their caller reads, where the session sets `$ErrorActionPreference` to `Stop` and `$PSNativeCommandUseErrorActionPreference` to `$true`. A failed gh call the cleanup makes is then named by PowerShell's error rather than gh's | The shared runners reading the exit code whatever the caller's preference for native commands | None |
 | On Linux, an item's time is its newest write time alone | The work registry's first step, for an item as it arrives. An extraction into an item already registered, while nothing holds it, stays a stated limit | The work registry's first step |
 
 The gate's parts run side by side, at most six shares of their cases at once. Three full runs took 209 to 217 seconds

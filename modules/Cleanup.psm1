@@ -37,11 +37,7 @@ $minimumGitVersion = [version]'2.41.0'
 
 # Reads the version git reports, as in "git version 2.51.0.windows.2". A test replaces it in the module's scope, to give
 # a version no git installed here has.
-$readGitVersion = {
-    $PSNativeCommandUseErrorActionPreference = $false
-    $output = & git --version 2>&1
-    [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n").Trim() }
-}
+$readGitVersion = { Invoke-NativeCommand -Command git -Arguments '--version' }
 
 # Reads this process's clock. A test replaces it in the module's scope, to give a clock ahead of the file system's.
 $readClock = { [datetime]::UtcNow }
@@ -127,11 +123,10 @@ function Hide-UrlUserInfo {
     $Text -replace '(?<=//)[^/@\s''"]+@', ''
 }
 
-# Runs git without the optional locks, so a read never writes the index, and without the file system monitor, so git
-# starts no command a repository configures for it. Any lines given reach git on its input, written without a byte order
-# mark whatever the session's output encoding. Returns its exit code, whatever the caller's preference for native
-# commands, all it wrote, and what it wrote to its error stream on one line, each read as the UTF-8 git writes whatever
-# the console's code page, with the user's part of each URL left out.
+# Runs git through Invoke-GitCommand, without the optional locks, so a read never writes the index, and without the file
+# system monitor, so git starts no command a repository configures for it. Any lines given reach git on its input.
+# Returns its exit code, all it wrote, and what it wrote to its error stream on one line, with the user's part of each
+# URL left out.
 function Invoke-LeftoverGit {
     param(
         [Parameter(Mandatory)] [string] $Path,
@@ -139,25 +134,17 @@ function Invoke-LeftoverGit {
         [AllowEmptyCollection()] [string[]] $StandardInput
     )
 
-    $PSNativeCommandUseErrorActionPreference = $false
-    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    $consoleEncoding = [Console]::OutputEncoding
-    if ($consoleEncoding.CodePage -ne 65001) { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) }
+    $call = @{ Path = $Path; Arguments = @('--no-optional-locks', '-c', 'core.fsmonitor=false') + $Arguments }
 
-    try {
-        $gitArguments = @('-C', $Path, '--no-optional-locks', '-c', 'core.fsmonitor=false') + $Arguments
-        $output = @(if ($PSBoundParameters.ContainsKey('StandardInput')) { $StandardInput | & git @gitArguments 2>&1 } else { & git @gitArguments 2>&1 })
-        $code = $LASTEXITCODE
-    }
-    finally {
-        if ($consoleEncoding.CodePage -ne 65001) { [Console]::OutputEncoding = $consoleEncoding }
+    if ($PSBoundParameters.ContainsKey('StandardInput')) {
+        $call.StandardInput = $StandardInput
     }
 
-    $join = { param([object[]] $Lines, [string] $Separator) Hide-UrlUserInfo -Text ((@($Lines | ForEach-Object { "$_" }) -join $Separator).Trim()) }
+    $called = Invoke-GitCommand @call
     [pscustomobject]@{
-        Code = $code
-        Text = & $join $output "`n"
-        Error = & $join @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }) ' '
+        Code = $called.Code
+        Text = Hide-UrlUserInfo -Text $called.Text
+        Error = Hide-UrlUserInfo -Text ($called.ErrorOutput -join ' ').Trim()
     }
 }
 

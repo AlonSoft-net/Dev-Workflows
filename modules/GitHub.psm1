@@ -1,7 +1,55 @@
-# GitHub's API and git, the gate runs and their artifacts read through them, and a project's commands run as a workflow's
-# step runs them.
+# The native commands the tooling runs, git and gh among them; GitHub's API and git, the gate runs and their artifacts
+# read through them; and a project's commands run as a workflow's step runs them.
 
 Set-StrictMode -Version Latest
+
+# Runs a native command, such as git or gh, by its name or its path, the same way whatever the caller's preferences and
+# console. Its exit code is the caller's to read: $PSNativeCommandUseErrorActionPreference never turns it into an error
+# of PowerShell's. Any lines given reach it on its input, written as UTF-8 without a byte order mark, and what it writes
+# is read as UTF-8, whatever the session's output encoding and the console's code page, which are as they were
+# afterwards. Returns its exit code as Code, the lines it wrote to its output as Output and to its error stream as
+# ErrorOutput, and every line in the order written, joined and trimmed, as Text. Throws where the command isn't found,
+# naming it. A function of the command's name, as a test defines, runs in its place.
+function Invoke-NativeCommand {
+    param(
+        [Parameter(Mandatory)] [string] $Command,
+        [AllowEmptyCollection()] [string[]] $Arguments = @(),
+        [AllowEmptyCollection()] [string[]] $StandardInput
+    )
+
+    $PSNativeCommandUseErrorActionPreference = $false
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $consoleEncoding = [Console]::OutputEncoding
+    $switched = $consoleEncoding.CodePage -ne 65001
+
+    if ($switched) {
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    }
+
+    try {
+        $written = @(if ($PSBoundParameters.ContainsKey('StandardInput')) { $StandardInput | & $Command @Arguments 2>&1 } else { & $Command @Arguments 2>&1 })
+        $code = $LASTEXITCODE
+    }
+    catch [System.Management.Automation.CommandNotFoundException] {
+        if ($_.Exception.CommandName -cne $Command) {
+            throw
+        }
+
+        throw "$Command couldn't run, since it isn't installed or isn't on the PATH."
+    }
+    finally {
+        if ($switched) {
+            [Console]::OutputEncoding = $consoleEncoding
+        }
+    }
+
+    [pscustomobject]@{
+        Code        = $code
+        Output      = [string[]] @($written | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+        ErrorOutput = [string[]] @($written | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+        Text        = (@($written | ForEach-Object { "$_" }) -join "`n").Trim()
+    }
+}
 
 # A GitHub API response, or nothing for a resource GitHub doesn't hold where that's allowed. A body is sent as JSON.
 function Invoke-GitHubApi {
@@ -18,24 +66,22 @@ function Invoke-GitHubApi {
         $arguments += '-X', $Method
     }
 
-    $output = if ($null -ne $Body) {
-        $Body | ConvertTo-Json -Depth 20 -Compress | gh @arguments --input - 2>&1
+    $called = if ($null -ne $Body) {
+        Invoke-NativeCommand -Command gh -Arguments ($arguments + @('--input', '-')) -StandardInput ($Body | ConvertTo-Json -Depth 20 -Compress)
     }
     else {
-        gh @arguments 2>&1
+        Invoke-NativeCommand -Command gh -Arguments $arguments
     }
 
-    $text = ($output | ForEach-Object { "$_" }) -join "`n"
-
-    if ($LASTEXITCODE -ne 0) {
-        if ($AllowNotFound -and $text -match 'HTTP 404') {
+    if ($called.Code -ne 0) {
+        if ($AllowNotFound -and $called.Text -match 'HTTP 404') {
             return $null
         }
 
-        throw "gh api $Method $Path failed: $text"
+        throw "gh api $Method $Path failed with exit code $($called.Code): $($called.Text)"
     }
 
-    ($output | Where-Object { $_ -is [string] }) -join "`n" | ConvertFrom-Json
+    $called.Output -join "`n" | ConvertFrom-Json
 }
 
 # The latest run of the full-gate workflow that passed on a push to candidate for a commit, or nothing.
@@ -74,10 +120,10 @@ function Save-RunArtifact {
         [Parameter(Mandatory)] [string] $Directory
     )
 
-    $output = gh run download $RunId --repo $Repository --name $Name --dir $Directory 2>&1
+    $downloaded = Invoke-NativeCommand -Command gh -Arguments 'run', 'download', $RunId, '--repo', $Repository, '--name', $Name, '--dir', $Directory
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Downloading the artifact $Name of run $RunId failed: $($output -join "`n")"
+    if ($downloaded.Code -ne 0) {
+        throw "Downloading the artifact $Name of run $RunId failed with exit code $($downloaded.Code): $($downloaded.Text)"
     }
 }
 
@@ -176,12 +222,22 @@ function Test-ReleaseEnvironment {
     ''
 }
 
-# Runs git in a repository: what it wrote, and its exit code.
+# Runs git in a repository through Invoke-NativeCommand, with any lines given on its input, and returns what that does.
+# git writes each path as it is, rather than quoting one with a letter outside ASCII.
 function Invoke-GitCommand {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [string[]] $Arguments,
+        [AllowEmptyCollection()] [string[]] $StandardInput
+    )
 
-    $output = & git -C $Path @Arguments 2>&1
-    [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n").Trim() }
+    $call = @{ Command = 'git'; Arguments = @('-C', $Path, '-c', 'core.quotePath=false') + $Arguments }
+
+    if ($PSBoundParameters.ContainsKey('StandardInput')) {
+        $call.StandardInput = $StandardInput
+    }
+
+    Invoke-NativeCommand @call
 }
 
 # Fetches a remote's dev, and returns the commit it's at.
@@ -263,5 +319,5 @@ function Invoke-ProjectCommand {
     }
 }
 
-Export-ModuleMember -Function Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact, Read-GateRecord,
-    Get-ReleaseAttachment, Test-ReleaseEnvironment, Invoke-GitCommand, Get-RemoteDev, Invoke-ProjectCommand
+Export-ModuleMember -Function Invoke-NativeCommand, Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact,
+    Read-GateRecord, Get-ReleaseAttachment, Test-ReleaseEnvironment, Invoke-GitCommand, Get-RemoteDev, Invoke-ProjectCommand
