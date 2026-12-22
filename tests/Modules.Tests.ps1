@@ -4785,9 +4785,8 @@ jobs:
         }
 
         Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $tree
-        # git reads a file URL with a user's part as no repository, so the fetch fails at once, and its error names the
-        # address as it was given.
-        $address = "file://cases:secret-token@localhost/$(($repository.Remote -replace '\\', '/').TrimStart('/'))"
+        # The address names no repository, so the fetch fails at once, and its error names the repository.
+        $address = "file://cases:secret-token@localhost/$((Join-Path $repository.Directory 'none.git') -replace '\\', '/' -replace '^/', '')"
         $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'set-url', 'origin', $address
         $savedPrompt = $env:GIT_TERMINAL_PROMPT
         $env:GIT_TERMINAL_PROMPT = '0'
@@ -4808,7 +4807,7 @@ jobs:
 
         $printed = (@($results | ForEach-Object { $_.Reason }) + @($warnings | ForEach-Object { "$_" })) -join "`n"
         if ($printed -match 'secret-token|cases:') { "the remote's user and token were printed: $printed" }
-        if ($printed -notmatch 'localhost/.*remote\.git') { "the failed fetch wasn't named with its address: $printed" }
+        if ($printed -notmatch 'none\.git') { "the failed fetch wasn't named with its address: $printed" }
         if (-not (Test-Path -LiteralPath $tree)) { 'the worktree was removed though the fetch failed' }
     }
 
