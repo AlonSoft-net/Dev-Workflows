@@ -969,8 +969,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   [`DECISIONS.md`](DECISIONS.md).
 - **Its features status,** each feature under way with the work that remains, the work outstanding beside the
   features, and the decisions open, is [`docs/features-status.md`](docs/features-status.md).
-- **Its designs** are in `docs/`, each as `<area>-design.md`, with its `<area>-implementation-plan.md` beside it
-  while it's built.
+- **Its designs** are in `docs/accepted/` once approved and in `docs/proposals/` until then, each as
+  `<area>-design.md`, with its `<area>-implementation-plan.md` while it's built, as
+  [Where each document lives](docs/records.md#where-each-document-lives) sets out.
 - **Its layout:**
   - `modules/` holds the module;
   - `actions/` each action with its script;
