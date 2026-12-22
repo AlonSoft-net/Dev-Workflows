@@ -4954,6 +4954,46 @@ jobs:
         }
     }
 
+    'Remove-Leftover reads git whatever the console''s code page and the session''s output encoding' = {
+        $repository = New-LeftoverRepository -Name 'leftover-encoding'
+        $clone = $repository.Clone
+        $trees = Join-Path $clone '.sandbox' 'worktrees'
+        $branch = "caf$([char]0xe9)"
+        Set-LeftoverGitAge
+
+        try {
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', "dev:refs/heads/$branch"
+            $null = Invoke-TestGit -Path $clone -Arguments 'fetch', '--quiet', 'origin'
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $trees 'done'), 'dev'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees
+        $consoleEncoding = [Console]::OutputEncoding
+        $outputEncoding = $global:OutputEncoding
+
+        try {
+            . $useLeftoverGh
+            $global:LeftoverOpenHeads = @()
+            $global:LeftoverOpenBases = @()
+            $global:LeftoverPullsFail = $false
+            $global:LeftoverPullReads = 0
+            # A console that reads git's UTF-8 as another code page, and an encoding that writes a byte order mark first.
+            [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
+            $global:OutputEncoding = [System.Text.UTF8Encoding]::new($true)
+            $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
+        }
+        finally {
+            [Console]::OutputEncoding = $consoleEncoding
+            $global:OutputEncoding = $outputEncoding
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+        }
+
+        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected "RemoteBranch origin/${branch}: leftover", 'Worktree .sandbox/worktrees/done: leftover'
+    }
+
     'Remove-Leftover refuses a git older than 2.41 before it reads or changes anything' = {
         $repository = New-LeftoverRepository -Name 'leftover-old-git'
         $sandbox = Join-Path $repository.Clone '.sandbox'

@@ -127,12 +127,21 @@ function Hide-UrlUserInfo {
 }
 
 # Runs git without the optional locks, so a read never writes the index, and without the file system monitor, so git
-# starts no command a repository configures for it. Returns what it wrote, with the user's part of each URL left out,
-# and its exit code.
+# starts no command a repository configures for it. Returns what it wrote, read as the UTF-8 git writes whatever the
+# console's code page, with the user's part of each URL left out, and its exit code.
 function Invoke-LeftoverGit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
 
-    $result = Invoke-GitCommand -Path $Path -Arguments (@('--no-optional-locks', '-c', 'core.fsmonitor=false') + $Arguments)
+    $consoleEncoding = [Console]::OutputEncoding
+    if ($consoleEncoding.CodePage -ne 65001) { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) }
+
+    try {
+        $result = Invoke-GitCommand -Path $Path -Arguments (@('--no-optional-locks', '-c', 'core.fsmonitor=false') + $Arguments)
+    }
+    finally {
+        if ($consoleEncoding.CodePage -ne 65001) { [Console]::OutputEncoding = $consoleEncoding }
+    }
+
     $result.Text = Hide-UrlUserInfo -Text $result.Text
     $result
 }
@@ -548,7 +557,8 @@ function Get-HeldWork {
 }
 
 # Whether every commit a tip reaches is on the references given, or else on the remote's dev as an equivalent patch,
-# which a rebase landing leaves. The references reach git on its input, so their number has no limit.
+# which a rebase landing leaves. The references reach git on its input, so their number has no limit, written without a
+# byte order mark whatever the session's output encoding.
 function Test-CommitSaved {
     param(
         [Parameter(Mandatory)] [string] $Path,
@@ -556,6 +566,8 @@ function Test-CommitSaved {
         [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $On,
         [AllowEmptyString()] [string] $Dev
     )
+
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
     # The commits the tip reaches that no reference given reaches, read with the arguments given.
     $readMissing = {
