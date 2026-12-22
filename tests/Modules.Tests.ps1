@@ -5085,7 +5085,7 @@ jobs:
         }
     }
 
-    'Remove-Leftover reads git whatever the console''s code page and the session''s output encoding' = {
+    'Remove-Leftover reads git whatever the console''s code page, the session''s output encoding and its preferences for native commands' = {
         $repository = New-LeftoverRepository -Name 'leftover-encoding'
         $clone = $repository.Clone
         $trees = Join-Path $clone '.sandbox' 'worktrees'
@@ -5104,6 +5104,8 @@ jobs:
         Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees
         $consoleEncoding = [Console]::OutputEncoding
         $outputEncoding = $global:OutputEncoding
+        $errorAction = $global:ErrorActionPreference
+        $nativeErrorAction = $global:PSNativeCommandUseErrorActionPreference
 
         try {
             . $useLeftoverGh
@@ -5114,9 +5116,15 @@ jobs:
             # A console that reads git's UTF-8 as another code page, and an encoding that writes a byte order mark first.
             [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
             $global:OutputEncoding = [System.Text.UTF8Encoding]::new($true)
+            # Preferences that stop the session at a native command's failure, where git's exit codes are the cleanup's
+            # to read.
+            $global:ErrorActionPreference = 'Stop'
+            $global:PSNativeCommandUseErrorActionPreference = $true
             $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
         }
         finally {
+            $global:ErrorActionPreference = $errorAction
+            $global:PSNativeCommandUseErrorActionPreference = $nativeErrorAction
             [Console]::OutputEncoding = $consoleEncoding
             $global:OutputEncoding = $outputEncoding
             Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue

@@ -127,12 +127,13 @@ function Hide-UrlUserInfo {
 }
 
 # Runs git without the optional locks, so a read never writes the index, and without the file system monitor, so git
-# starts no command a repository configures for it. Returns its exit code, all it wrote, and what it wrote to its error
-# stream on one line, each read as the UTF-8 git writes whatever the console's code page, with the user's part of each
-# URL left out.
+# starts no command a repository configures for it. Returns its exit code, whatever the caller's preference for native
+# commands, all it wrote, and what it wrote to its error stream on one line, each read as the UTF-8 git writes whatever
+# the console's code page, with the user's part of each URL left out.
 function Invoke-LeftoverGit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
 
+    $PSNativeCommandUseErrorActionPreference = $false
     $consoleEncoding = [Console]::OutputEncoding
     if ($consoleEncoding.CodePage -ne 65001) { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) }
 
