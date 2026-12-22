@@ -172,7 +172,9 @@ time.
 - **A tracking reference git can't read keeps every branch and worktree,** such as one whose object is missing. The
   run reads the tracking references before it fetches, and fetches nothing where one can't be read, since a removal's
   prune would drop the reference that the listing's fetch fails on, and the two would judge differently. A read of
-  them that fails after the fetch keeps every branch and worktree too.
+  them that fails after the fetch keeps every branch and worktree too. The removal still reports each tracking
+  reference its prune removed, read from their names, which git lists beside a missing object, where its fetch or a
+  later read fails, since git prunes before it fetches.
 - **A reason names what git reported,** its error and warning lines, where a git command fails, rather than what it
   wrote as its output.
 - **It fetches into the remote's tracking references alone,** by every configured refspec that fetches into them,

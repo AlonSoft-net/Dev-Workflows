@@ -838,9 +838,10 @@ function Remove-Leftover {
     it names a branch. The remote's dev is the one tracking reference fetched from its dev, whatever its name, and every
     branch stays where none is, or more than one. Where a tracking reference can't be read, as where its object is
     missing, it fetches nothing, and every branch and worktree stays, as they do where a read of them fails after the
-    fetch. A worktree's commits are saved only where a tracking reference holds them that a configured refspec fetches
-    into from no source a negative refspec leaves out, that isn't symbolic, and that the prune doesn't remove, since
-    git's prune passes over a symbolic reference and one with any source left out. With -WhatIf, the fetch prunes
+    fetch. The removal still reports each tracking reference its prune removed, read by name, where its fetch or a later
+    read fails. A worktree's commits are saved only where a tracking reference holds them that a configured refspec
+    fetches into from no source a negative refspec leaves out, that isn't symbolic, and that the prune doesn't remove,
+    since git's prune passes over a symbolic reference and one with any source left out. With -WhatIf, the fetch prunes
     nothing, and the same fetch, run dry, names the tracking references the removal would prune, which the listing
     leaves out too.
 
@@ -1263,8 +1264,20 @@ function Remove-Leftover {
         # Why what's on the remote can't be read, where a read of its tracking references failed or left a line unread.
         # Nothing where none did.
         $unreadProblem = { if ($unreadTracking.Count) { "git can't read every one of $Remote's tracking references, so what's on it can't be read: $($unreadTracking[0])" } }
-        $trackingBefore = @(& $readTracking | ForEach-Object Name)
+        # The names of the remote's tracking references, less HEAD and the symbolic ones, read without their objects, so
+        # one whose object is missing is named too. A failed read, or a line that names none, goes to the unread list.
+        $readTrackingNames = {
+            $read = Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(if)%(symref)%(then)%(else)%(refname)%(end)', $trackingPrefix
+            if ($read.Code -ne 0) { $unreadTracking.Add((Get-GitErrorText $read.Text)) }
+            @(foreach ($name in @($read.Text -split "`n" | Where-Object { $_ -and $read.Code -eq 0 })) {
+                    if (-not $name.StartsWith($trackingPrefix, [System.StringComparison]::Ordinal)) { $unreadTracking.Add($name) }
+                    elseif ($name -cne "${trackingPrefix}HEAD") { $name }
+                })
+        }
+        $trackingBefore = @(& $readTrackingNames)
+        $null = & $readTracking
         $remoteProblem = if ($refspecProblem) { $refspecProblem } else { "$(& $unreadProblem)" }
+        $fetched = $null
 
         if (-not $remoteProblem) {
             $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments (@('fetch', '--quiet', $(if ($isListing) { '--no-prune' } else { '--prune' })) + $fetchArguments)
@@ -1272,6 +1285,19 @@ function Remove-Leftover {
         }
 
         $stale = @()
+
+        # What the removal's prune removed: the names gone once its fetch ran, whether or not the fetch failed after it.
+        if ($fetched -and -not $isListing) {
+            $unreadBefore = $unreadTracking.Count
+            $trackingAfter = @(& $readTrackingNames)
+
+            if ($unreadTracking.Count -gt $unreadBefore) {
+                Write-Warning "What the fetch from $Remote pruned can't be read: $($unreadTracking[$unreadBefore])"
+            }
+            else {
+                $stale = @($trackingBefore | Where-Object { $trackingAfter -cnotcontains $_ })
+            }
+        }
 
         if ($remoteProblem) {
             Write-Warning "Every branch and worktree stays: $remoteProblem"
@@ -1287,12 +1313,6 @@ function Remove-Leftover {
             else {
                 $stale = @(foreach ($line in $pruned.Text -split "`n") { if ($line -match '^- \S+ \S+ (?<reference>\S+)$') { $Matches['reference'] } })
             }
-        }
-        else {
-            $trackingAfter = @(& $readTracking | ForEach-Object Name)
-            $remoteProblem = "$(& $unreadProblem)"
-            if ($remoteProblem) { Write-Warning "Every branch and worktree stays: $remoteProblem" }
-            else { $stale = @($trackingBefore | Where-Object { $trackingAfter -cnotcontains $_ }) }
         }
 
         foreach ($reference in $stale) {
