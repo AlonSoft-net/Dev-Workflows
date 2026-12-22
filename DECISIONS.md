@@ -6,6 +6,54 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## `1.0.0-rc.4` waits for two git fixes, and the work registry is approved for after it
+
+*December 22, 2026, by the maintainer, on a review of `1.0.0-rc.4` at 79217bc*
+
+- **Supersedes:** in part, [`1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh
+  list](#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list): its hold and its first removal's
+  steps. What it decided otherwise stands.
+- **Decided:**
+  - `1.0.0-rc.4` stays held until:
+    - the cleanup reads the remote's `dev` from the reference fetched from its `refs/heads/dev`, never from a tracking
+      reference's name, and keeps every branch whose verdict reads `dev` where it can't establish it;
+    - only the remote references the run read show that work is saved, the same in the listing and the removal, for
+      worktrees, missing worktree records and every other place a cached tracking reference stands as that evidence;
+    - each fix has regression cases that fail before it and pass after it;
+    - the fixes pass an independent review, the affected checks and the full CI gate;
+    - a fresh `-WhatIf` list is taken from the final code.
+  - Its earlier work stands: the four cleanup fixes, the gap between a branch's last read and its removal, the
+    compatibility rule with its three breaking rules, and the other rules as compatible additions. The public contract
+    tells a requirement on a project's configuration, files or worktrees from an instruction for how sessions work, and
+    the documentation standard stays an optional adoption.
+  - The first removal waits for these fixes. A fresh `-WhatIf` from the final code is compared with the 128-item list,
+    every difference, newly eligible item and fault is explained, and the list goes to the maintainer. Once
+    `1.0.0-rc.4` is released, `-WhatIf` runs again from its released checkout before the approved removal, and nothing
+    new is accepted without the maintainer.
+  - Every known consumer verifies the candidate against its pinned release, since the release changes the machine
+    rules, and uses the new capabilities as consumer verification asks. Forma verifies request 22 and the release's
+    departure from it.
+  - The [work registry](docs/proposals/work-registry-design.md) is approved as option C, built in two steps after
+    `1.0.0-rc.4`: the registration records first, then the holds and the commands. `.keep` stays, and an item's state
+    is derived, never stored. Before it's built, its design:
+    - tells an identity it confirmed from one it can't, and keeps an item, with a fresh window, where a file system
+      changed, a mount was replaced or an identity can't be compared;
+    - treats a hold as Uncertain where the run can't tell it observes the hold's PID namespace, rather than ending it;
+    - has `Enter-WorkItem` check the record's GUID and the item's identity as it takes a hold, with concurrent cases;
+    - says what a second completion records, after completed work is held again;
+    - states the extraction into a registered item's subfolder as a limit everywhere it's named.
+  - The cleanup resolves each path to the spelling the file system gives and compares exactly, built with the
+    registry's first step, with cases on each kind of volume, links and junctions included.
+  - The worktree `mermaid-install-race` and its branch are removed once its tree is clean, its branch holds nothing
+    unmerged, it holds nothing untracked or ignored worth keeping, and no session uses it. The worktree `linux` is
+    removed only where its whole diff, tests, documents and untracked files included, is on `dev`.
+- **Why:** under a custom refspec a tracking reference named for `dev` can hold another branch, so a branch could be
+  judged against itself and its only copy removed. A stale tracking reference can stand for a commit the remote no
+  longer has, and the listing and the removal judged by different sets. The registry exists to protect work that
+  writes nothing, which ending a live hold defeats.
+- **Turned down:** starting the release with the two findings open; ending another PID namespace's hold as a stated
+  limit, which the session proposed; a first removal on a list taken before the final code; Forma's pre-test alone.
+
 ## The cleanup's independent review settles three choices and keeps three points
 
 *December 22, 2026, by Dev-Workflows' session, on the independent review of `1.0.0-rc.4`'s fixes and its
@@ -87,6 +135,9 @@ verification*
 ## `1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh list
 
 *December 22, 2026, by the maintainer, on a review of the cleanup*
+
+*Its hold and its first removal's steps superseded in part on December 22, 2026, by [`1.0.0-rc.4` waits for two git
+fixes, and the work registry is approved for after it](#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it).*
 
 - **Decided:**
   - `1.0.0-rc.4` is held until:
