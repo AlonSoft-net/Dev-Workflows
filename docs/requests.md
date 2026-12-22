@@ -93,6 +93,13 @@ pinned.
   Dev-Workflows' [`New-CandidateFeed`](../README.md#individual-package-versions), which adds each package the
   candidate carries forward from the release that published it. The consumer runs `Update-ProductRelease` against that
   feed in place of overriding its pinned version.
+- **A .NET tool** is installed from the candidate's feed with Dev-Workflows'
+  [`Install-CandidateTool`](../README.md#individual-package-versions), into a folder of its own for each build of the
+  candidate, and run by the path the command returns. The consumer removes the folder once the round ends.
+
+  A local tool restored through the tool manifest would run whatever build of that version .NET's tool resolver cache
+  last recorded, so a candidate cut again under the same version, or the published package afterwards, would run an
+  earlier build.
 - **A tip build** stands in for a packed candidate where the producer publishes [tip builds](versions.md#tip).
   The producer's nightly run builds the candidate's commit, and the consumer takes that build from the producer's
   GitHub feed.

@@ -78,6 +78,9 @@ Before the producer releases a candidate, each known consumer that uses what it 
        `--packages .sandbox/packages/1.0.0-preview.28`, since the candidate carries the version its release will
        publish, and a cached copy would stand in for the published one afterwards.
      - The consumer runs its fast gate and walks the screens the change touches.
+   - **A .NET tool,** installed from the feed through Dev-Workflows' `Install-CandidateTool` into a folder of its own
+     for each build, and run by the path it returns, never through the tool manifest, whose tool resolver cache can
+     run an earlier build of the same version. The consumer removes the folder once the round ends.
    - **A tip build** stands in for a packed candidate where the producer publishes
      [tip builds](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/versions.md#tip): its
      nightly run builds the candidate's commit, and the consumer takes that build from the producer's GitHub feed.

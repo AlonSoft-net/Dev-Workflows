@@ -36,8 +36,9 @@ working tree's `.sandbox` and each linked worktree's.
   gate's record of passes, and the upgrade's work folder and the packages it restores. The module names them in one
   place, beside the functions that write them.
 - **A pre-test's package folder in the main working tree's `.sandbox/packages` is an item of its own,** known by the
-  `.consumer` file at its top, whose first line names the consumer that reads it. `Update-ProductRelease` makes one
-  for each consumer and each build of a candidate, in the main working tree whatever worktree the pre-test runs in. It's kept while the folder its file names is there, in the main working tree or a
+  `.consumer` file at its top, whose first line names the consumer that reads it. `Update-ProductRelease` and
+  `Install-CandidateTool` make one for each consumer and each build of a candidate, in the main working tree whatever
+  worktree the pre-test runs in. It's kept while the folder its file names is there, in the main working tree or a
   worktree git lists. Once that folder is gone, it's a leftover under the window and every guard, as any item is.
   Every other entry of the main working tree's `packages`, and a linked worktree's own `.sandbox/packages`, is kept
   whole.

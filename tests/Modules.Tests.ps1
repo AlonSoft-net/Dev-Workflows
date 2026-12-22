@@ -1974,6 +1974,137 @@ $cases = [ordered]@{
         }
     }
 
+    'a pre-test of a .NET tool installs and runs the exact build of the candidate it''s given, each build at one version apart, and the published package installs and runs as before once the round ends' = {
+        # The tool's store nests its files deep, so the case's folders and the tool take short names, to keep its paths
+        # within Windows' limit.
+        $directory = Join-Path $scratch 'tool'
+        $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
+        $put = { param([string] $Folder, [string] $Name, [string[]] $Line) $path = Join-Path $Folder $Name; $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path); [System.IO.File]::WriteAllText($path, ($Line -join "`n") + "`n") }
+        $refused = { param([scriptblock] $Run) try { $null = & $Run; 'nothing' } catch { $_.Exception.Message } }
+        # What the machine shares, its package and HTTP caches and the .NET CLI's home with its tools and its tool
+        # resolver cache, is the case's own. The CLI's first run in that home leaves the machine's PATH and
+        # certificates as they are.
+        $saved = @{}
+        $isolated = @{
+            NUGET_PACKAGES = Join-Path $directory 'nuget'; NUGET_HTTP_CACHE_PATH = Join-Path $directory 'http-cache'; NUGET_PLUGINS_CACHE_PATH = Join-Path $directory 'plugins-cache'
+            DOTNET_CLI_HOME = Join-Path $directory 'cli-home'; DOTNET_CLI_TELEMETRY_OPTOUT = '1'; DOTNET_NOLOGO = 'true'; DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'; DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
+        }
+        foreach ($name in $isolated.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); Set-Item -Path "Env:\$name" -Value $isolated[$name] }
+
+        try {
+            # One tool, Tool 1.2.0, that prints the build it is, in three builds: A and B of the candidate, and P,
+            # the published package.
+            $project = Join-Path $directory 'project'
+            & $put $project 'nuget.config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', '  </packageSources>', '</configuration>'
+            & $put $project 'Tool.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', '    <OutputType>Exe</OutputType>', "    <TargetFramework>$framework</TargetFramework>", '    <PackAsTool>true</PackAsTool>', '    <ToolCommandName>sample-tool</ToolCommandName>', '    <Version>1.2.0</Version>', '    <Authors>sample</Authors>', '    <Description>sample</Description>', '  </PropertyGroup>', '  <ItemGroup>', '    <None Include="build.txt" CopyToOutputDirectory="PreserveNewest" />', '  </ItemGroup>', '</Project>'
+            & $put $project 'Program.cs' 'System.Console.WriteLine(System.IO.File.ReadAllText(System.IO.Path.Combine(System.AppContext.BaseDirectory, "build.txt")).Trim());'
+            & $put $project 'build.txt' 'unbuilt'
+            $output = dotnet pack $project -o (Join-Path $directory 'packed') -nodeReuse:false 2>&1
+            if ($LASTEXITCODE -ne 0) { return "the tool didn't pack: $($output -join "`n")" }
+            $packed = Join-Path $directory 'packed' 'Tool.1.2.0.nupkg'
+            # Writes a build of the tool into a folder, naming itself, and a feed's release manifest and digests where
+            # it's a candidate's.
+            $buildOf = {
+                param([string] $Folder, [string] $Build, [switch] $Feed)
+                $null = New-Item -ItemType Directory -Force -Path $Folder
+                $path = Join-Path $Folder 'Tool.1.2.0.nupkg'
+                Copy-Item -LiteralPath $packed -Destination $path
+                $archive = [System.IO.Compression.ZipFile]::Open($path, 'Update')
+                try {
+                    @($archive.Entries | Where-Object Name -ceq 'build.txt') | ForEach-Object { $_.Delete() }
+                    $writer = [System.IO.StreamWriter]::new($archive.CreateEntry("tools/$framework/any/build.txt").Open())
+                    $writer.Write($Build)
+                    $writer.Dispose()
+                }
+                finally {
+                    $archive.Dispose()
+                }
+                if ($Feed) {
+                    & $put $Folder 'release-manifest.json' ([ordered]@{ manifest = 1; repository = 'sample-org/product'; version = '1.2.0'; baseline = $null; packages = [ordered]@{ 'Tool' = '1.2.0' }; fingerprints = [ordered]@{ algorithm = 1; packages = [ordered]@{ 'Tool' = "sha256:$('a' * 64)" } } } | ConvertTo-Json -Depth 5)
+                    New-DigestFile -Directory $Folder -Path (Join-Path $Folder 'SHA256SUMS')
+                }
+            }
+            $feedA = Join-Path $directory 'feed-a'
+            $feedB = Join-Path $directory 'feed-b'
+            $published = Join-Path $directory 'published'
+            & $buildOf $feedA 'build A' -Feed
+            & $buildOf $feedB 'build B' -Feed
+            & $buildOf $published 'build P'
+
+            # The consumer takes the tool through its tool manifest, from the source the published package is on.
+            $consumer = Join-Path $directory 'c'
+            $tools = '{', '  "version": 1,', '  "isRoot": true,', '  "tools": {', '    "tool": {', '      "version": "1.2.0",', '      "commands": [ "sample-tool" ]', '    }', '  }', '}'
+            & $put $consumer '.config/dotnet-tools.json' $tools
+            & $put $consumer 'nuget.config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', "    <add key=`"published`" value=`"$published`" />", '  </packageSources>', '</configuration>'
+            $folderOf = {
+                param([string] $Feed)
+                $sums = (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash
+                Join-Path $consumer '.sandbox' 'packages' ([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes("$consumer`n$sums`ntool"))).Substring(0, 16).ToLowerInvariant())
+            }
+            $ran = { param([string] $Executable) "$(& $Executable 2>&1)".Trim() }
+
+            # 1. Candidate A installs and runs. The published source holds the same id and version, and the feed serves it.
+            $a = Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $feedA -Id tool -Path $consumer
+            if ("$($a.Id) $($a.Version)" -cne 'Tool 1.2.0') { "candidate A installed as $($a.Id) $($a.Version)" }
+            if ($a.Folder -cne (& $folderOf $feedA)) { "candidate A installed into $($a.Folder)" }
+            if ($a.Executable -cne (Join-Path $a.Folder "sample-tool$(if ($IsWindows) { '.exe' })")) { "candidate A runs by $($a.Executable)" }
+            if (@([System.IO.File]::ReadAllLines((Join-Path $a.Folder '.consumer')))[0] -cne $consumer) { "candidate A's folder names another consumer" }
+            $build = & $ran $a.Executable
+            if ($build -cne 'build A') { "candidate A ran $build" }
+            # Installed again, the same build takes its folder afresh.
+            $again = Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $feedA -Id Tool -Path $consumer
+            if ($again.Folder -cne $a.Folder -or (& $ran $again.Executable) -cne 'build A') { "candidate A installed again ran $(& $ran $again.Executable) from $($again.Folder)" }
+
+            # 2. and 3. Candidate B, at the same version, installs into a folder of its own, and the pre-test runs B.
+            $b = Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $feedB -Id Tool -Path $consumer
+            if ($b.Folder -ceq $a.Folder) { 'candidate B installed into candidate A''s folder' }
+            $build = & $ran $b.Executable
+            if ($build -cne 'build B') { "candidate B ran $build" }
+
+            # What the machine shares holds neither candidate, and the consumer's tool manifest is as it was.
+            $resolverCache = Join-Path $env:DOTNET_CLI_HOME '.dotnet' 'toolResolverCache'
+            if (Test-Path -LiteralPath $resolverCache) { "the candidates' installs wrote the tool resolver cache: $(@(Get-ChildItem -LiteralPath $resolverCache -Recurse -File | ForEach-Object Name) -join ', ')" }
+            if (Test-Path -LiteralPath (Join-Path $env:NUGET_PACKAGES 'tool')) { 'the candidates'' installs wrote the global packages folder' }
+            if (Test-Path -LiteralPath (Join-Path $env:DOTNET_CLI_HOME '.dotnet' 'tools')) { 'the candidates'' installs wrote the global tools folder' }
+            if ((Get-Content -LiteralPath (Join-Path $consumer '.config' 'dotnet-tools.json') -Raw) -cne (($tools -join "`n") + "`n")) { 'the candidates'' installs changed the tool manifest' }
+            $configs = @(Get-ChildItem -LiteralPath (Join-Path $consumer '.sandbox') -Recurse -File -Filter '*.config' | Where-Object { $_.FullName -notlike "$($consumer)*packages*" })
+            if ($configs.Count -gt 0) { "the NuGet configuration an install read, with its sources' credentials, outlived it: $($configs.FullName -join ', ')" }
+
+            # 4. The round removes the temporary installations.
+            Remove-Item -LiteralPath $a.Folder, $b.Folder -Recurse -Force
+
+            # 5. and 6. The consumer takes the published release its ordinary way, and runs the published package.
+            Push-Location -LiteralPath $consumer
+            try {
+                $output = dotnet tool restore 2>&1
+                $restored = $LASTEXITCODE
+                $build = "$(dotnet tool run sample-tool 2>&1)".Trim()
+            }
+            finally {
+                Pop-Location
+            }
+            if ($restored -ne 0) { "the published tool didn't restore: $($output -join "`n")" }
+            if ($build -cne 'build P') { "after the round, the consumer ran $build" }
+            $kept = Join-Path $env:NUGET_PACKAGES 'tool' '1.2.0' 'tool.1.2.0.nupkg'
+            if (-not (Test-Path -LiteralPath $kept) -or (Get-FileHash -LiteralPath $kept).Hash -cne (Get-FileHash -LiteralPath (Join-Path $published 'Tool.1.2.0.nupkg')).Hash) { 'after the round, the global packages folder holds another package than the published one' }
+            $resolved = "$(Get-ChildItem -LiteralPath $resolverCache -Recurse -File | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw })"
+            if (-not $resolved.Contains(($env:NUGET_PACKAGES -replace '\\', '\\'))) { "after the round, the tool resolver cache resolves the tool as: $resolved" }
+
+            # A feed whose release manifest lacks the tool is refused before anything installs, though the consumer's
+            # source holds it.
+            $other = Join-Path $directory 'feed-other'
+            New-TestNuGetPackage -Directory $other -Id 'Sample.Other' -Version '1.2.0' | Out-Null
+            & $put $other 'release-manifest.json' ([ordered]@{ manifest = 1; repository = 'sample-org/product'; version = '1.2.0'; baseline = $null; packages = [ordered]@{ 'Sample.Other' = '1.2.0' }; fingerprints = [ordered]@{ algorithm = 1; packages = [ordered]@{ 'Sample.Other' = "sha256:$('a' * 64)" } } } | ConvertTo-Json -Depth 5)
+            New-DigestFile -Directory $other -Path (Join-Path $other 'SHA256SUMS')
+            $failed = & $refused { Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $other -Id Tool -Path $consumer }
+            if ($failed -cne "The release manifest in the feed $other doesn't list Tool, so the candidate holds no such tool to install.") { "a feed without the tool was refused as: $failed" }
+            if (@(Get-ChildItem -LiteralPath (Join-Path $consumer '.sandbox' 'packages') -Force).Count -gt 0) { 'a feed without the tool left a folder behind' }
+        }
+        finally {
+            foreach ($name in $saved.Keys) { if ($null -eq $saved[$name]) { Remove-Item -Path "Env:\$name" -ErrorAction SilentlyContinue } else { Set-Item -Path "Env:\$name" -Value $saved[$name] } }
+        }
+    }
+
     'the upgrade command restores every project and npm folder that resolves the product, refuses one of its packages taken as an MSBuild SDK, and gives a pre-test the configuration of the sources it reads, its owner''s alone' = {
         $directory = Join-Path $scratch 'upgrade-reach'
         $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"

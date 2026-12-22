@@ -14,12 +14,12 @@ $toolingFolders = [ordered]@{
     tools    = 'Test-DocumentDiagram installs the Mermaid parser in it'
     gate     = 'the gate records its passes in it'
     upgrade  = 'Update-ProductRelease works in it'
-    packages = 'Update-ProductRelease restores a candidate''s packages in it'
+    packages = 'Update-ProductRelease restores a candidate''s packages in it, and Install-CandidateTool installs a candidate''s tool'
 }
 
 # The tooling folder of the main working tree's .sandbox whose entries holding a consumer file are each an item of their
-# own: a pre-test's package folder, which Update-ProductRelease makes, and whose consumer file's first line names the
-# consumer that reads it.
+# own: a pre-test's package folder, which Update-ProductRelease and Install-CandidateTool make, and whose consumer file's
+# first line names the consumer that reads it.
 $preTestFolder = 'packages'
 $consumerFile = '.consumer'
 

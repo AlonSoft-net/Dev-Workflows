@@ -1052,14 +1052,18 @@ function New-PreTestNuGetConfig {
     }
 }
 
-# Runs a native command, and throws with what it wrote where it fails.
+# Runs a native command, and throws with what it wrote where it fails. With -Output, returns the lines it wrote.
 function Invoke-UpgradeStep {
-    param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [string] $Command, [string[]] $Argument = @())
+    param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [string] $Command, [string[]] $Argument = @(), [switch] $Output)
 
-    $output = @(& $Command @Argument 2>&1 | ForEach-Object { "$_" })
+    $written = @(& $Command @Argument 2>&1 | ForEach-Object { "$_" })
 
     if ($LASTEXITCODE -ne 0) {
-        throw "$Name failed: $($output -join "`n")"
+        throw "$Name failed: $($written -join "`n")"
+    }
+
+    if ($Output) {
+        $written
     }
 }
 
@@ -1093,14 +1097,14 @@ function Get-PreTestHome {
 }
 
 # A consumer's package folder for a pre-test of a candidate's feed: <home>/.sandbox/packages/<key>, in the working tree
-# Get-PreTestHome gives. The key is the first 16 hexadecimal digits of a SHA-256 over the consumer's full path and the
-# SHA-256 of the feed's SHA256SUMS, so each consumer, each worktree of one and each build of a candidate at one version
-# takes a folder of its own.
+# Get-PreTestHome gives. The key is the first 16 hexadecimal digits of a SHA-256 over the consumer's full path, the
+# SHA-256 of the feed's SHA256SUMS and, for a tool, its id, so each consumer, each worktree of one and each build of a
+# candidate at one version takes a folder of its own.
 function Get-PreTestPackageFolder {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Feed)
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Feed, [string] $Id = '')
 
     $sums = (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash
-    $identity = "$Path`n$sums"
+    $identity = (@($Path, $sums) + @(if ($Id) { $Id.ToLowerInvariant() })) -join "`n"
     $key = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($identity))).Substring(0, 16).ToLowerInvariant()
     Join-Path (Get-PreTestHome -Path $Path) '.sandbox' 'packages' $key
 }
@@ -1114,11 +1118,11 @@ function Initialize-PreTestPackageFolder {
 }
 
 # Each file under a pre-test's package folder whose path passes the limit Windows' build tools apply, on Windows alone and
-# whatever the machine's long-path policy: the package it's of, as the id and version the folders it's in name, as
-# NuGet lays a package folder out, its path, its length and the limit. MSBuild reads a package's assemblies from it,
-# and fails one past the limit with MSB3106.
+# whatever the machine's long-path policy: the package it's of, its path, its length and the limit. The package is the
+# one given, or else the id and version the folders it's in name, as NuGet lays a package folder out. MSBuild reads a
+# package's assemblies from it, and fails one past the limit with MSB3106.
 function Find-LongPreTestPath {
-    param([Parameter(Mandatory)] [string] $Folder)
+    param([Parameter(Mandatory)] [string] $Folder, [string] $Package = '')
 
     if (-not $IsWindows -or -not [System.IO.Directory]::Exists($Folder)) {
         return
@@ -1134,8 +1138,10 @@ function Find-LongPreTestPath {
             continue
         }
 
-        $parts = [System.IO.Path]::GetRelativePath($Folder, $file).Split([System.IO.Path]::DirectorySeparatorChar)
-        $named = if ($parts.Count -ge 3) { "$($parts[0]) $($parts[1])" } else { 'the package folder' }
+        $named = if ($Package) { $Package } else {
+            $parts = [System.IO.Path]::GetRelativePath($Folder, $file).Split([System.IO.Path]::DirectorySeparatorChar)
+            if ($parts.Count -ge 3) { "$($parts[0]) $($parts[1])" } else { 'the package folder' }
+        }
 
         "$named holds $file, of $($file.Length) characters, where Windows' limit is $($script:WindowsPathLimit)"
     }
@@ -2072,5 +2078,176 @@ function Update-ProductRelease {
     }
 }
 
-Export-ModuleMember -Function Update-ProductRelease, Test-PackageResolution, Find-ConsumerFile, Read-ConsumerFile,
-    Write-ConsumerFile, Find-JsonMember, Set-JsonMember
+function Install-CandidateTool {
+    <#
+    .SYNOPSIS
+    Installs a candidate's .NET tool from its feed into a folder of its own, for a consumer's pre-test, and returns the
+    path to run it by.
+
+    .DESCRIPTION
+    Reads the candidate's release manifest from its feed, checked against the digests beside it, against the release
+    it's read for and against the packages the feed holds, as Update-ProductRelease reads it. Installs the tool's
+    package, at the exact version the release manifest lists, through dotnet tool install --tool-path, from the folder
+    .sandbox/packages/<key> of the main working tree of the consumer's repository, or of the consumer where it's in
+    none. The key is the first 16 hexadecimal digits of a SHA-256 over the consumer's full path, the feed's digests and
+    the tool's id, so each build of a candidate at one version installs into a folder of its own. A folder left by an
+    earlier install of the same build is installed afresh. A .consumer file at the folder's top names the consumer, and
+    the cleanup keeps the folder while the consumer's working tree is there.
+
+    The install reads a NuGet configuration made as a pre-test's restore reads it: the configuration files that apply
+    in the consumer's folder, as dotnet nuget config paths lists them, merged as NuGet merges them, without their API
+    keys, and the feed, to which each package the feed holds is mapped by its exact id, and to no other source. Every
+    other package stays on the sources the consumer's configuration gives. The configuration holds the sources'
+    credentials, so it's created its owner's alone, and removed once the install ends.
+
+    It changes no tool manifest, and leaves the machine's tool resolver cache, its global tools folder and its global
+    packages folder as they were, so the published package installs and runs as before once the round ends.
+
+    It fails where the feed's release manifest doesn't list the tool, or lists it as an npm package, before it installs
+    anything. It fails where the folder doesn't hold the feed's own package once the install ends, by its content's
+    SHA-256, where the package names no command, and on Windows, whatever the machine's long-path policy, where a file in
+    the folder has a path past 259 characters, the limit Windows' build tools take with MAX_PATH of 260 and its
+    terminating null, naming the package, the path and its length. A folder whose install fails is removed.
+
+    .PARAMETER Repository
+    The product's repository, as owner/name.
+
+    .PARAMETER Version
+    The candidate's release.
+
+    .PARAMETER Feed
+    The candidate's feed: the folder holding its packages, its release manifest and their digests.
+
+    .PARAMETER Id
+    The tool's package id.
+
+    .PARAMETER Path
+    The consumer's root, by default the current folder. The install runs in it, so its global.json chooses the SDK.
+
+    .OUTPUTS
+    The tool's Id and Version, the Folder it's installed in, and the full path of the Executable that runs it. Remove
+    the folder once the round ends.
+
+    .EXAMPLE
+    $tool = Install-CandidateTool -Repository sample-org/product -Version 1.2.0-rc.1 -Feed ../product/.sandbox/feed/1.2.0-rc.1 -Id Product.Tool
+    & $tool.Executable --version
+    Remove-Item -LiteralPath $tool.Folder -Recurse
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Version,
+        [Parameter(Mandatory)] [string] $Feed,
+        [Parameter(Mandatory)] [string] $Id,
+        [string] $Path = '.'
+    )
+
+    # .NET reads a relative path from the process's directory, so each is resolved from PowerShell's location.
+    $resolve = { param([string] $Item) $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Item).TrimEnd('\', '/') }
+    $Path = & $resolve $Path
+    $Feed = & $resolve $Feed
+    $release = Read-FeedManifest -Feed $Feed -Repository $Repository -Version $Version
+    $listed = $release.packages.PSObject.Properties[$Id]
+
+    if (-not $listed) {
+        throw "The release manifest in the feed $Feed doesn't list $Id, so the candidate holds no such tool to install."
+    }
+
+    $feedPackages = @(Get-PackageInventory -Directory $Feed)
+    $package = @($feedPackages | Where-Object { $_.Ecosystem -ceq 'NuGet' -and $_.Id -eq $Id })
+
+    if ($package.Count -eq 0) {
+        throw "The feed $Feed holds $($listed.Name) as an npm package, and a .NET tool is a NuGet package."
+    }
+
+    $package = $package[0]
+    $toolVersion = "$($listed.Value)"
+
+    # The command the tool's package names, read from the feed's file.
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($package.Path)
+
+    try {
+        $settings = @($archive.Entries | Where-Object { $_.FullName -match '^tools/[^/]+/[^/]+/DotnetToolSettings\.xml$' } | Sort-Object -Property FullName)
+        $commands = @(foreach ($entry in $settings) {
+                $reader = [System.IO.StreamReader]::new($entry.Open())
+                try { ([xml]$reader.ReadToEnd()).SelectNodes('/DotNetCliTool/Commands/Command') | ForEach-Object { $_.GetAttribute('Name') } } finally { $reader.Dispose() }
+            })
+    }
+    finally {
+        $archive.Dispose()
+    }
+
+    $command = @($commands | Where-Object { $_ } | Select-Object -Unique)
+
+    if ($command.Count -eq 0) {
+        throw "$($package.Id) $toolVersion in the feed $Feed names no command in a DotnetToolSettings.xml, so it isn't a .NET tool."
+    }
+
+    $folder = Get-PreTestPackageFolder -Path $Path -Feed $Feed -Id $package.Id
+
+    if ([System.IO.Directory]::Exists($folder)) {
+        Remove-Item -LiteralPath $folder -Recurse -Force
+    }
+
+    Initialize-PreTestPackageFolder -Folder $folder -Path $Path
+    $config = Join-Path $Path '.sandbox' 'upgrade' "$(Split-Path -Leaf $folder).nuget.config"
+
+    try {
+        try {
+            $files = @(Invoke-UpgradeStep -Name "Listing the NuGet configuration files of $Path" -Command 'dotnet' -Argument 'nuget', 'config', 'paths', '--working-directory', $Path -Output |
+                    Where-Object { [System.IO.Path]::IsPathRooted($_) -and (Test-Path -LiteralPath $_ -PathType Leaf) })
+            $nugetIds = @($feedPackages | Where-Object Ecosystem -ceq 'NuGet' | ForEach-Object Id)
+            New-PreTestNuGetConfig -ConfigFile $files -Source @() -Feed $Feed -Id $nugetIds -Target $config
+            Push-Location -LiteralPath $Path
+
+            try {
+                Invoke-UpgradeStep -Name "Installing $($package.Id) $toolVersion from the feed $Feed" -Command 'dotnet' -Argument 'tool', 'install', $package.Id, '--version', "[$toolVersion]", '--tool-path', $folder, '--configfile', $config
+            }
+            finally {
+                Pop-Location
+            }
+        }
+        finally {
+            if (Test-Path -LiteralPath $config) {
+                Remove-Item -LiteralPath $config -Force
+            }
+        }
+
+        # The installed package is the feed's file, which the tool's store keeps as NuGet's package folder does.
+        $idFolder = $package.Id.ToLowerInvariant()
+        $versionFolder = $toolVersion.ToLowerInvariant()
+        $installed = Join-Path $folder '.store' $idFolder $versionFolder $idFolder $versionFolder "$idFolder.$versionFolder.nupkg"
+
+        if (-not (Test-Path -LiteralPath $installed -PathType Leaf) -or (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $package.Path -Algorithm SHA256).Hash) {
+            throw "After installing, $folder holds $($package.Id) $toolVersion, which isn't the feed's package."
+        }
+
+        $long = @(Find-LongPreTestPath -Folder $folder -Package "$($package.Id) $toolVersion")
+
+        if ($long.Count -gt 0) {
+            throw "After installing, $($long -join '; ')."
+        }
+
+        $executable = Join-Path $folder "$($command[0])$(if ($IsWindows) { '.exe' })"
+
+        if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+            throw "After installing, $folder holds no $(Split-Path -Leaf $executable), the command $($package.Id) $toolVersion names."
+        }
+    }
+    catch {
+        try {
+            Remove-Item -LiteralPath $folder -Recurse -Force
+        }
+        catch {
+            Write-Warning "The install into $folder failed, and removing the folder failed too: $($_.Exception.Message)"
+        }
+
+        throw
+    }
+
+    [pscustomobject]@{ Id = $package.Id; Version = $toolVersion; Folder = $folder; Executable = $executable }
+}
+
+Export-ModuleMember -Function Update-ProductRelease, Test-PackageResolution, Install-CandidateTool, Find-ConsumerFile,
+    Read-ConsumerFile, Write-ConsumerFile, Find-JsonMember, Set-JsonMember
