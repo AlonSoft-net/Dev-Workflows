@@ -68,7 +68,7 @@ $partReach = Read-ReachPart -Text @'
 Documents: docs/*.md .github/*.yml README.md CHANGELOG.md DECISIONS.md REQUESTS.md CLAUDE.md
 Modules: tests/Modules.Tests.ps1
 Actions: tests/Actions.Tests.ps1
-Commands: tests/Commands.Tests.ps1 .claude/skills/*.md instructions/*.md
+Commands: tests/Commands.Tests.ps1 .claude/skills/*.md .claude/agents/*.md instructions/*.md
 Watcher: tests/Watcher.Tests.ps1
 Taker: tests/Taker.Tests.ps1
 Build: tests/Build.Tests.ps1 tests/Modules.Tests.ps1 tests/Actions.Tests.ps1
@@ -329,7 +329,7 @@ try {
         $documentClock = [System.Diagnostics.Stopwatch]::StartNew()
         # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone. A
         # template's links are placeholders, which name nothing to check.
-        $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills' -Exclude '.git', '.sandbox', 'node_modules', 'templates'
+        $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills', '.claude/agents' -Exclude '.git', '.sandbox', 'node_modules', 'templates'
 
         $diagramCheck = Test-DocumentDiagram -Root $root
 

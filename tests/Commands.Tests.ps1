@@ -25,10 +25,14 @@ $null = New-Item -ItemType Directory -Force -Path $scratch
 $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 $installer = Join-Path $root 'commands' 'Install-Instructions.ps1'
 $release = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
-# The files a project install writes in the project's .claude folder: the project rules, then each skill's files.
+# The files a project install writes in the project's .claude folder: the project rules, then each skill's files, then
+# each agent definition.
 $skillSource = Join-Path $root '.claude' 'skills'
+$agentSource = Join-Path $root '.claude' 'agents'
 $projectFiles = @('dev-workflows/rules.md') + @(Get-ChildItem -LiteralPath $skillSource -File -Recurse | Sort-Object -Property FullName |
-        ForEach-Object { 'skills/' + [System.IO.Path]::GetRelativePath($skillSource, $_.FullName).Replace('\', '/') })
+        ForEach-Object { 'skills/' + [System.IO.Path]::GetRelativePath($skillSource, $_.FullName).Replace('\', '/') }) +
+    @(Get-ChildItem -LiteralPath $agentSource -File -Recurse | Sort-Object -Property FullName |
+        ForEach-Object { 'agents/' + [System.IO.Path]::GetRelativePath($agentSource, $_.FullName).Replace('\', '/') })
 # Runs git in a repository the cases made, and fails the case where git fails.
 function Invoke-TestGit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
@@ -641,7 +645,7 @@ function global:Invoke-RestMethod {
         if ($completed['release'] -cne $release) { "-Force recorded $($completed['release'])" }
     }
 
-    'a project install writes the release''s rules with their tooling, its skills and a record, and names what CLAUDE.md lacks' = {
+    'a project install writes the release''s rules with their tooling, its skills, its agent definitions and a record, and names what CLAUDE.md lacks' = {
         $project = Join-Path $scratch 'instructions-project'
         $null = New-Item -ItemType Directory -Path $project
         [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v0.1.0/README.md).`n")
@@ -661,12 +665,15 @@ function global:Invoke-RestMethod {
         if (-not $rules.Contains("Import-Module ~/.dev-workflows/v$release/modules/Dev-Workflows.psd1")) { 'the project rules don''t import the release''s tooling' }
         if ($rules.Contains('DevWorkflows.psm1')) { 'the project rules name the module of a release from before the modules' }
 
-        foreach ($file in $projectFiles | Where-Object { $_ -like 'skills/*' }) {
+        if (@($projectFiles | Where-Object { $_ -like 'agents/*.md' }).Count -eq 0) { 'the release ships no agent definition to install' }
+
+        foreach ($file in $projectFiles | Where-Object { $_ -like 'skills/*' -or $_ -like 'agents/*' }) {
             $installedFile = Join-Path $target $file
-            $sourceFile = Join-Path $skillSource $file.Substring('skills/'.Length)
+            $sourceFile = if ($file -like 'skills/*') { Join-Path $skillSource $file.Substring('skills/'.Length) } else { Join-Path $agentSource $file.Substring('agents/'.Length) }
 
             if (-not (Test-Path -LiteralPath $installedFile)) { "$file wasn't installed" }
             elseif ((Get-FileHash -LiteralPath $installedFile).Hash -cne (Get-FileHash -LiteralPath $sourceFile).Hash) { "$file was installed with other content" }
+            elseif ($marker['files'][$file] -cne (Get-FileHash -LiteralPath $installedFile -Algorithm SHA256).Hash.ToLowerInvariant()) { "$file's digest wasn't recorded" }
         }
 
         if (-not ($warnings -match "doesn't import the rules")) { "a CLAUDE.md without the import went unnamed: $($warnings -join ' | ')" }

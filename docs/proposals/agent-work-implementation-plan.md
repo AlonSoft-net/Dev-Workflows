@@ -11,7 +11,7 @@ step has landed.
    capacity:** Agents in full, and the machine rules, the project rules, Verification, Permissions, Reporting, the
    development cycle and the two skills in short. Done.
 2. **The two agent definitions ship,** in `.claude/agents/`, installed into a project with its skills, with the
-   build's map and link check reading them.
+   build's map and link check reading them. Done.
 3. **The run slots take a fourth slot** under its three conditions, and `Get-RunSlot` lists it, with cases that pin
    the machine's readings.
 4. **The README states the slots and the definitions a project installs.**

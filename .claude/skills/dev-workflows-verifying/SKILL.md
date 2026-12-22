@@ -58,7 +58,8 @@ sets out who reads a change before it lands. This is how.
   - Does it carry the documents, the changelog line and the status it makes false?
 - **Start the independent reviewer for a risky change** once its checks pass, before it lands, through the
   `dev-workflows-independent-reviewer` definition, fresh and never as a fork. Only the primary session starts it. It
-  runs on the definition's model; name Fable for it only once the maintainer approved it for the task. Brief it with:
+  runs on the definition's model and effort, and at extra high effort where the review's risk calls for it. Name
+  Fable for it only once the maintainer approved it for the task. Brief it with:
   - the diff, as a range of commits or a patch file in `.sandbox`;
   - the task as the maintainer approved it, and the intended behavior;
   - the project's rules, the requirements and contracts the change keeps, and the documents the change touches, by

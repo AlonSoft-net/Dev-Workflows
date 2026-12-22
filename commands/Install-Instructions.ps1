@@ -3,8 +3,8 @@
 
 <#
 .SYNOPSIS
-Installs Dev-Workflows' instructions: the machine rules at the user level, or a release's project rules and skills
-in a project.
+Installs Dev-Workflows' instructions: the machine rules at the user level, or a release's project rules, skills and
+agent definitions in a project.
 
 .DESCRIPTION
 Without -Project, it installs the machine rules of the Dev-Workflows checkout it runs from at the user level:
@@ -13,15 +13,16 @@ any project on the machine follows, and the command refuses an older one unless 
 earlier release installed at the user level is removed, since Claude Code runs a user-level skill over a project's
 skill of the same name; one the user changed is kept beside its place, as its copy.
 
-With -Project, it installs a release's project rules and skills in the project's .claude folder: the rules as
-dev-workflows/rules.md, which the project's CLAUDE.md imports with the line @.claude/dev-workflows/rules.md, and each
-skill in skills. The release is this checkout's, or the one -Release names, read from its checkout in the Dev-Workflows
-home. A release from before 1.0.0-preview.18 ships its working rules as instructions/CLAUDE.md and its skills in
-instructions/skills, and they're installed the same way. The rules' tooling section is written for the release
-installed, so the project's sessions import that release's module: modules/Dev-Workflows.psd1, or
-actions/DevWorkflows.psm1 in a release whose checkout has no modules/Dev-Workflows.psd1, one from before
-1.0.0-preview.19. The command warns where the project's CLAUDE.md lacks the import or names another release, and leaves
-CLAUDE.md as it is.
+With -Project, it installs a release's project rules, skills and agent definitions in the project's .claude folder:
+the rules as dev-workflows/rules.md, which the project's CLAUDE.md imports with the line
+@.claude/dev-workflows/rules.md, each skill in skills, and each agent definition in agents. The agent definitions are
+installed in the project alone, never at the user level. The release is this checkout's, or the one -Release names,
+read from its checkout in the Dev-Workflows home. A release from before 1.0.0-preview.18 ships its working rules as
+instructions/CLAUDE.md and its skills in instructions/skills, and they're installed the same way. The rules' tooling
+section is written for the release installed, so the project's sessions import that release's module:
+modules/Dev-Workflows.psd1, or actions/DevWorkflows.psm1 in a release whose checkout has no
+modules/Dev-Workflows.psd1, one from before 1.0.0-preview.19. The command warns where the project's CLAUDE.md lacks
+the import or names another release, and leaves CLAUDE.md as it is.
 
 With -Project, it also writes the project's .github/workflows/release.yml: the release's release workflow template,
 rendered from the release values of the project's dev-workflows.json, its actions called at the release's tag. It
@@ -201,9 +202,12 @@ else {
     $text = Set-ToolingSection -Text ([System.IO.File]::ReadAllText($layout.Rules)) -Tag $tag -Module $module
     $planned['dev-workflows/rules.md'] = $utf8.GetBytes($text)
 
-    if (Test-Path -LiteralPath $layout.Skills) {
-        foreach ($file in Get-ChildItem -LiteralPath $layout.Skills -File -Recurse | Sort-Object -Property FullName) {
-            $planned['skills/' + [System.IO.Path]::GetRelativePath($layout.Skills, $file.FullName).Replace('\', '/')] = [System.IO.File]::ReadAllBytes($file.FullName)
+    # The skills, then the agent definitions.
+    foreach ($folder in @{ Source = $layout.Skills; Target = 'skills' }, @{ Source = (Join-Path $source '.claude' 'agents'); Target = 'agents' }) {
+        if (Test-Path -LiteralPath $folder.Source) {
+            foreach ($file in Get-ChildItem -LiteralPath $folder.Source -File -Recurse | Sort-Object -Property FullName) {
+                $planned[$folder.Target + '/' + [System.IO.Path]::GetRelativePath($folder.Source, $file.FullName).Replace('\', '/')] = [System.IO.File]::ReadAllBytes($file.FullName)
+            }
         }
     }
 }
@@ -350,7 +354,7 @@ foreach ($file in @($installed.files.Keys | Where-Object { -not $planned.Contain
     if ($PSCmdlet.ShouldProcess($to, "Remove $file, which $version doesn't ship there")) {
         Remove-Item -LiteralPath $to
 
-        # A skill's folder goes with its last file.
+        # A skill's folder, or the agent definitions' folder, goes with its last file.
         $folder = Split-Path -Parent $to
 
         while ($folder.Length -gt $target.Length -and -not (Get-ChildItem -LiteralPath $folder -Force)) {
@@ -406,5 +410,5 @@ if ($inProject) {
 
 $previous = if ($installed.release -and $installed.release -cne $version) { ", in place of $($installed.release)" } else { '' }
 $state = if ($WhatIfPreference) { 'would be' } else { 'are' }
-$what = if ($inProject) { 'project rules and skills' } else { 'machine rules' }
+$what = if ($inProject) { 'project rules, skills and agent definitions' } else { 'machine rules' }
 Write-Host "Dev-Workflows' $what $version $state installed in $target$previous."
