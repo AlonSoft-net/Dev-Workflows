@@ -61,6 +61,8 @@ task.
     [its restrictions](#the-independent-reviewer) allow.
 
   Each definition's body states its role's rules in short, for the agent that runs it, and links here.
+- **A review whose risk calls for extra high effort names that effort for that one reviewer,** as it starts it, and
+  the definition's model and restrictions still hold.
 
 ## The independent reviewer
 
