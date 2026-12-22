@@ -193,6 +193,22 @@ An item removed and made again at the same path is a new item, and never inherit
 - **Uncovered:** a tool that extracts into an item already registered, while nothing holds it, inside a subfolder
   whose times it sets back. Only a status-change time for every entry would see that, at the cost above.
 
+## The cleanup's open findings
+
+Adding the registry resolves none of the cleanup's findings on its own. Each point the cleanup keeps as it is, or
+leaves open, against this design:
+
+| Finding | With the registry |
+| --- | --- |
+| The one-run lock in the main working tree's `.sandbox/.removing` | Stays. It also orders the cleanup's own registry deletions |
+| A read-only file on a volume without the delete that passes over the read-only attribute stays, with a warning | Stays. The registry decides what's eligible, never how a thing is deleted |
+| On Windows, an item's time reads the creation time an archiver restored | Closed for every registered item, whose window counts from its registration |
+| A worktree moved by hand is matched to its record by the name its git folder ends in | Stays. A worktree keeps git's record, and the registry names no git folder |
+| On Linux, an item's time is its newest write time alone | Closed by registration, with the status-change time of each item's top. An extraction into a registered item's subfolder while nothing holds it stays uncovered, as [What changes in the cleanup](#what-changes-in-the-cleanup-and-what-stays) says |
+| A tooling folder replaced under the same name by another old folder, between a worktree's verdict and its move | Closed where the verdict records the identity of each entry at the `.sandbox`'s top, as a record does |
+| A path spelled in another case, on a volume whose case rule the comparison doesn't follow, as macOS's default volume or a case-sensitive Windows folder | Open, for the maintainer's decision. The registry inherits it, since a record's key comes from its path, so a key is made from the path as the file system lists it |
+| The fixes `1.0.0-rc.4` carries: the prune, the removal at a branch's judged tip, the git floor and the worktree's reread | Unchanged. Each reads git or the file system, which the registry doesn't replace |
+
 ## Measuring it
 
 Each step is measured in [paired runs](../verification.md#measuring-a-change-made-for-speed-or-memory) against the
