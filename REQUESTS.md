@@ -3,6 +3,22 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 25. A pre-test's package folder keeps its paths within Windows' limit in a snapshot worktree
+
+*Open: when it's answered is the maintainer's to decide*
+
+- **Needed:** `Update-ProductRelease` restores a candidate into a package folder whose files' paths stay within
+  Windows' 260-character limit where the consumer runs it in a snapshot worktree under its `.sandbox/worktrees`, as
+  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) has it do. Where a path would
+  pass the limit, the command fails and names the path, rather than leaving the failure to the build that follows.
+  The command restores into `<Path>/.sandbox/packages/<version>/<digest>`, which in a snapshot worktree nests a second
+  `.sandbox` inside the first.
+  - The case: a consumer's pre-test of a product's `1.0.0-rc.3`, in a snapshot worktree, restored a package whose
+    assembly's path reached 274 characters. The restore passed, and the build failed with MSB3106 from
+    `ResolveAssemblyReference`. The same folder in the consumer's main checkout gives 245 characters, and its gate
+    passed against a folder of its own whose path is 228.
+- **Why:** a pre-test the rules call for fails on a path the consumer's own files don't set.
+
 ## 24. A release candidate before a project's first stable release breaks wherever a better design calls for it
 
 *Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate) sets out*
