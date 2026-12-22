@@ -3,6 +3,31 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 24. A release candidate before a project's first stable release breaks wherever a better design calls for it
+
+*Open: the maintainer's to decide, beside [request 22](#22-a-release-candidate-takes-compatible-additions)*
+
+- **Needed:**
+  - A project's maintainer decides once, in the project's decision record, that until its first stable release a
+    release candidate takes every break that makes a better design and keeps
+    [Breaking changes](docs/versions.md#breaking-changes). That standing decision is the maintainer's explicit
+    decision each such break needs. [Stages](docs/versions.md#stages) has a release candidate take a break as the
+    exception, on the maintainer's explicit decision.
+  - Package validation checks each package against the release before it from the project's first release candidate
+    on. A deliberate break passes it through the package project's `CompatibilitySuppressions.xml`, committed with the
+    change and its changelog line. [The NuGet rules](docs/packages.md#nuget) check against the release before it from
+    the first stable release on.
+  - The case: a probe on the .NET SDK 11.0.101 showed:
+    - a removed member fails the pack, as CP0002;
+    - `-p:ApiCompatGenerateSuppressionFile=true` writes the file, and the pack then passes;
+    - an accidental break beside the suppressed one still fails;
+    - the next release, packed against the release that carried the break, fails with "Unnecessary suppressions
+      found", so the file goes in the first change after that release;
+    - the validator didn't flag an interface member that lost its default implementation, so the changelog and the
+      review stay the record of a break.
+- **Why:** before the first stable release, a better design costs each consumer one migration, while a worse one
+  costs every consumer until the next major version.
+
 ## 23. A consumer's test of a .NET tool candidate runs that candidate
 
 *Open: when it's answered is the maintainer's to decide*
