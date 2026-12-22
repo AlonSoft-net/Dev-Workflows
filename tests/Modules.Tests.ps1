@@ -5085,7 +5085,7 @@ jobs:
         }
     }
 
-    'Remove-Leftover reads git whatever the console''s code page, the session''s output encoding and its preferences for native commands' = {
+    'Remove-Leftover reads git, and names what it reports, whatever the console''s code page, the session''s output encoding and its preferences for native commands' = {
         $repository = New-LeftoverRepository -Name 'leftover-encoding'
         $clone = $repository.Clone
         $trees = Join-Path $clone '.sandbox' 'worktrees'
@@ -5096,6 +5096,13 @@ jobs:
             $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', "dev:refs/heads/$branch"
             $null = Invoke-TestGit -Path $clone -Arguments 'fetch', '--quiet', 'origin'
             $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $trees 'done'), 'dev'
+            # A worktree whose commits are its own, which a second run reads past its HEAD's parent once that commit's object
+            # is gone.
+            $broken = Join-Path $trees 'broken'
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', $broken, 'dev'
+            $gone = New-TestCommit -Path $broken -Name 'gone'
+            $null = New-TestCommit -Path $broken -Name 'parent'
+            $null = New-TestCommit -Path $broken -Name 'head'
         }
         finally {
             Clear-LeftoverGitAge
@@ -5121,6 +5128,10 @@ jobs:
             $global:ErrorActionPreference = 'Stop'
             $global:PSNativeCommandUseErrorActionPreference = $true
             $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
+            $object = Join-Path $clone '.git' 'objects' $gone.Substring(0, 2) $gone.Substring(2)
+            [System.IO.File]::SetAttributes($object, [System.IO.FileAttributes]::Normal)
+            [System.IO.File]::Delete($object)
+            $stopped = try { $null = Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf; '' } catch { $_.Exception.Message }
         }
         finally {
             $global:ErrorActionPreference = $errorAction
@@ -5130,7 +5141,8 @@ jobs:
             Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
         }
 
-        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected "RemoteBranch origin/${branch}: leftover", 'Worktree .sandbox/worktrees/done: leftover'
+        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected "RemoteBranch origin/${branch}: leftover", 'Worktree .sandbox/worktrees/done: leftover', 'Worktree .sandbox/worktrees/broken: kept'
+        if ($stopped -cnotlike "git couldn't read the commits * reaches in *: *Could not read $gone*") { "the run that couldn't read a worktree's commits stopped with: $stopped" }
     }
 
     'Remove-Leftover refuses a git older than 2.41 before it reads or changes anything' = {

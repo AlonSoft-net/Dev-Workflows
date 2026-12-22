@@ -38,6 +38,7 @@ $minimumGitVersion = [version]'2.41.0'
 # Reads the version git reports, as in "git version 2.51.0.windows.2". A test replaces it in the module's scope, to give
 # a version no git installed here has.
 $readGitVersion = {
+    $PSNativeCommandUseErrorActionPreference = $false
     $output = & git --version 2>&1
     [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n").Trim() }
 }
@@ -127,18 +128,25 @@ function Hide-UrlUserInfo {
 }
 
 # Runs git without the optional locks, so a read never writes the index, and without the file system monitor, so git
-# starts no command a repository configures for it. Returns its exit code, whatever the caller's preference for native
+# starts no command a repository configures for it. Any lines given reach git on its input, written without a byte order
+# mark whatever the session's output encoding. Returns its exit code, whatever the caller's preference for native
 # commands, all it wrote, and what it wrote to its error stream on one line, each read as the UTF-8 git writes whatever
 # the console's code page, with the user's part of each URL left out.
 function Invoke-LeftoverGit {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [string[]] $Arguments,
+        [AllowEmptyCollection()] [string[]] $StandardInput
+    )
 
     $PSNativeCommandUseErrorActionPreference = $false
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     $consoleEncoding = [Console]::OutputEncoding
     if ($consoleEncoding.CodePage -ne 65001) { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) }
 
     try {
-        $output = @(& git -C $Path --no-optional-locks -c core.fsmonitor=false @Arguments 2>&1)
+        $gitArguments = @('-C', $Path, '--no-optional-locks', '-c', 'core.fsmonitor=false') + $Arguments
+        $output = @(if ($PSBoundParameters.ContainsKey('StandardInput')) { $StandardInput | & git @gitArguments 2>&1 } else { & git @gitArguments 2>&1 })
         $code = $LASTEXITCODE
     }
     finally {
@@ -571,8 +579,7 @@ function Get-HeldWork {
 }
 
 # Whether every commit a tip reaches is reachable from the commits given, or else on the remote's dev as an equivalent
-# patch, which a rebase landing leaves. The commits reach git on its input, so their number has no limit, written
-# without a byte order mark whatever the session's output encoding.
+# patch, which a rebase landing leaves. The commits reach git on its input, so their number has no limit.
 function Test-CommitSaved {
     param(
         [Parameter(Mandatory)] [string] $Path,
@@ -581,13 +588,10 @@ function Test-CommitSaved {
         [AllowEmptyString()] [string] $Dev
     )
 
-    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-
     # The commits the tip reaches that none given reaches, read with the arguments given.
     $readMissing = {
         param([string[]] $Arguments)
-        $output = @($On | ForEach-Object { "^$_" }) | & git -C $Path --no-optional-locks -c core.fsmonitor=false rev-list --stdin @Arguments $Tip 2>&1
-        [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n").Trim() }
+        Invoke-LeftoverGit -Path $Path -Arguments (@('rev-list', '--stdin') + $Arguments + @($Tip)) -StandardInput @($On | ForEach-Object { "^$_" })
     }
 
     $missing = & $readMissing @()

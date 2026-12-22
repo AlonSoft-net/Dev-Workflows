@@ -17,7 +17,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - The cleanup judges by the commits the tracking references held when the run read them, the remote's `dev`
     included, rather than by their names.
   - The cleanup reads git's output as UTF-8 whatever the console's code page, and writes git's input without a byte
-    order mark whatever the session's output encoding.
+    order mark whatever the session's output encoding. It reads git's exit code itself whatever the session's
+    preference for native commands.
   - Where the remote's `dev` is fetched into more than one tracking reference, every branch stays, as where none is.
   - A tracking reference git can't read before the fetch, such as one whose object is missing, keeps every branch and
     worktree, and the run fetches nothing, in the listing and the removal alike. A read of them that fails after the
@@ -32,7 +33,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - A name is read again when it's used, so the commit it names can differ from the one the run read. Reading each
     name costs git a lookup, about half a millisecond for each on every call, which object IDs avoid.
   - Under a console that reads another code page, a name with a letter outside ASCII read wrongly, and git refused
-    it. Under an encoding that writes a byte order mark, git refused the first reference on its input.
+    it. Under an encoding that writes a byte order mark, git refused the first reference on its input. Under
+    preferences that stop at a native command's failure, the run stopped at its first read that expects git to exit
+    with an error, such as a read of the stashes where there are none.
   - Two references fetched from `dev` are one more configuration to judge, and keeping every branch is the safe
     reading.
   - The listing's fetch failed on a reference whose object was missing, so the listing kept everything. The removal's
