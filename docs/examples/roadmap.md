@@ -1,6 +1,6 @@
 # Roadmap
 
-[Feature status](features-status.md) · [Changelog](../CHANGELOG.md) · [Decisions](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/DECISIONS.md) · [Requests](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/REQUESTS.md)
+[Feature status](features-status.md) · [Changelog](CHANGELOG.md) · [Decisions](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/DECISIONS.md) · [Requests](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/REQUESTS.md)
 
 ## Next
 
@@ -20,4 +20,4 @@ No deferred proposal in this example.
 
 ## Rejected proposals
 
-No standalone rejection in this example. See [how to record a rejection](../decisions-and-deferrals.md#a-standalone-rejection).
+No standalone rejection in this example. See [how to record a rejection](decisions-and-deferrals.md#a-standalone-rejection).

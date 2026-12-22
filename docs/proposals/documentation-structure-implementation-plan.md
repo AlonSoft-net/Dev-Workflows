@@ -11,7 +11,7 @@ step has landed.
    approval, with every link to it, in documents, instructions, skills, scripts and checks. A design no decision
    approves waits for the maintainer.
 2. **The Documents check holds the structure** behind the documents action's `standard` input: placement, filenames
-   and the records result, with a case for each.
+   and the records result, with a case for each. Done.
 3. **Records and the `dev-workflows-documenting` skill state the structure,** its lifecycle and its filenames, and
    the README says where designs live.
 4. **The release notes give the procedure** every repository follows to move its documents.

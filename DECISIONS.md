@@ -104,7 +104,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Decided:** `1.0.0-rc.4` is the next release, and its theme is three pieces of work:
   - the documentation structure, from [its design](docs/proposals/documentation-structure-design.md);
   - both parts of
-    [the standards for documentation and agent work](docs/proposals/documentation-and-agent-work/README.md): the
+    [the standards for documentation and agent work](docs/accepted/documentation-and-agent-work-proposal.md): the
     records every repository keeps, and which model does each job, with the context, reviews and capacity that go
     with it;
   - cleanup of what's no longer needed, branches and worktrees included.
@@ -807,7 +807,7 @@ maintainer on December 19, 2026.*
 
 - **Decided:** the maintainer's proposal of standards for documentation and agent work is taken up for `1.1.0`, not
   `1.0.0-rc.3`. It's kept as the maintainer wrote it, with its templates and examples, in
-  [its folder](docs/proposals/documentation-and-agent-work/README.md). Its first part proposes the same records,
+  [its folder](docs/accepted/documentation-and-agent-work-proposal.md). Its first part proposes the same records,
   headings and update rules in every repository. Its second proposes which model does each job, the context each
   receives, how an independent review runs, and the capacity a session may take beyond the default limits. Each part
   is designed and approved once `1.1.0` opens, before any of it is built.

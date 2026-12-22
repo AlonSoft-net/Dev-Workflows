@@ -1,7 +1,7 @@
 # Agent work design
 
 How Dev-Workflows builds the agent-work half of
-[the standards for documentation and agent work](documentation-and-agent-work/Dev-Workflows-Documentation.md#part-ii-model-selection-context-and-resource-management):
+[the standards for documentation and agent work](../accepted/documentation-and-agent-work-proposal.md#part-ii-model-selection-context-and-resource-management):
 which model does each job, the context each receives, how an independent review runs, and the capacity a session may
 take beyond the default limits. It's written for the maintainer, who approves it, and for the sessions that build it
 in `1.0.0-rc.4`, as

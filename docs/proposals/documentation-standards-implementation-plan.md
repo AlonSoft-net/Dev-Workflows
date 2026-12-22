@@ -8,7 +8,7 @@ step has landed.
 ## Steps
 
 1. **The templates and examples become the shared set,** in `docs/templates/` and `docs/examples/`, and the
-   proposal's text moves to `docs/accepted/`.
+   proposal's text moves to `docs/accepted/`. Done.
 2. **`Test-DocumentStandard` holds the records' shape:** the README's links, the features status, the roadmap, the
    changelog's categories and placeholders. `actions/documents` gains `standard`, and `build.ps1` turns it on, with a
    case for each check.

@@ -7,7 +7,7 @@ beside the features, and the decisions open. The [README](../README.md) states e
 ## Features under way
 
 - **Standards for documentation and agent work,** the maintainer's
-  [proposal](proposals/documentation-and-agent-work/README.md), planned for `1.0.0-rc.4`, as
+  [proposal](accepted/documentation-and-agent-work-proposal.md), planned for `1.0.0-rc.4`, as
   [the decision](../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup) sets
   out. Its two designs, [the records'](proposals/documentation-standards-design.md) and
   [agent work's](proposals/agent-work-design.md), are approved, as [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations)

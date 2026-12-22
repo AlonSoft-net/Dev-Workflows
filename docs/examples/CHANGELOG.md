@@ -1,6 +1,6 @@
 # Changelog
 
-[Feature status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Earlier releases](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/CHANGELOG.md#100-rc2)
+[Feature status](features-status.md) · [Roadmap](roadmap.md) · [Earlier releases](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/CHANGELOG.md#100-rc2)
 
 ## `1.0.0-rc.3`
 

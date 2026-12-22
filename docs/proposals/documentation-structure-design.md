@@ -93,7 +93,7 @@ links, and never reads a directory as approval.
 - **A template shows a type's structure,** the information it requires and the writing conventions. An example shows a
   finished document of that type, with realistic content.
 
-The templates and examples of [the standards for documentation](documentation-and-agent-work/README.md) become these,
+The templates and examples of [the standards for documentation](../accepted/documentation-and-agent-work-proposal.md) become these,
 as [the standards design](documentation-standards-design.md#the-templates-and-the-examples) sets out.
 
 ## Adoption and migration
