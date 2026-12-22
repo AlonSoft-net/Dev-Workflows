@@ -688,7 +688,8 @@ function Remove-Leftover {
     names the remedy.
 
     It fetches the remote once, and reads the open pull requests in one call where a remote branch could be a
-    leftover. With -WhatIf, it reads which remote-tracking references are stale from the remote too.
+    leftover. With -WhatIf, the fetch prunes nothing, whatever the configuration says, and it reads which
+    remote-tracking references are stale from the remote too.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1010,14 +1011,14 @@ function Remove-Leftover {
         $toolingResults
 
         # The remote is fetched once. Where the fetch fails, every branch and worktree stays, since what's on the remote
-        # can't be read.
+        # can't be read. With -WhatIf the fetch prunes nothing, whatever the configuration says.
         $trackingPrefix = "refs/remotes/$Remote/"
         $readTracking = {
             @((Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(refname)', $trackingPrefix).Text -split "`n" |
                     Where-Object { $_ -and $_ -cne "${trackingPrefix}HEAD" })
         }
         $trackingBefore = & $readTracking
-        $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments $(if ($isListing) { @('fetch', '--quiet', $Remote) } else { @('fetch', '--quiet', '--prune', $Remote) })
+        $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments $(if ($isListing) { @('fetch', '--quiet', '--no-prune', $Remote) } else { @('fetch', '--quiet', '--prune', $Remote) })
         $remoteProblem = if ($fetched.Code -ne 0) { "fetching $Remote failed, so what's on it can't be read: $($fetched.Text)" } else { '' }
         $stale = @()
 

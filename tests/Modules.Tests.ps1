@@ -4693,6 +4693,27 @@ jobs:
         if ($reads -ne 1) { "the open pull requests were read $reads times" }
     }
 
+    'Remove-Leftover prunes nothing with -WhatIf, whatever the configuration says' = {
+        $repository = New-LeftoverRepository -Name 'leftover-prune-settings'
+        $clone = $repository.Clone
+        $stale = 'refs/remotes/origin/gone'
+
+        foreach ($setting in 'fetch.prune', 'remote.origin.prune') {
+            $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', $stale, 'dev'
+            $null = Invoke-TestGit -Path $clone -Arguments 'config', $setting, 'true'
+
+            try {
+                $listed = @(Remove-Leftover -Path $clone -WhatIf)
+            }
+            finally {
+                $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset', $setting
+            }
+
+            Test-LeftoverResult -Result $listed -Run "-WhatIf under $setting" -Expected 'TrackingReference origin/gone: leftover'
+            if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', $stale).Code -ne 0) { "-WhatIf under $setting pruned the stale tracking reference" }
+        }
+    }
+
     'Remove-Leftover leaves a worktree in .sandbox to the worktree rule, under a linked worktrees folder too, and keeps another repository''s' = {
         $repository = New-LeftoverRepository -Name 'leftover-sandbox-trees'
         $clone = $repository.Clone
