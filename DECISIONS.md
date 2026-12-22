@@ -22,6 +22,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - A tracking reference git can't read before the fetch, such as one whose object is missing, keeps every branch and
     worktree, and the run fetches nothing, in the listing and the removal alike. A read of them that fails after the
     fetch keeps every branch and worktree too, and the run reports no tracking reference as gone.
+  - A failed git command is named by its error and warning lines, where it wrote any.
 - **Why:**
   - git's prune passes over a symbolic reference and over one with any source left out, so either can hold what the
     remote no longer has. For an exact refspec this is stricter than git, which keeps more.
@@ -33,6 +34,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     reading.
   - The listing's fetch failed on a reference whose object was missing, so the listing kept everything. The removal's
     prune dropped that reference first and went on, so the removal removed what the listing had kept.
+  - A fetch run dry that fails has already written the references it would prune, which the reason carried.
 - **Turned down:** counting a reference any of whose sources a refspec doesn't leave out, as the first fix did;
   taking either of two references fetched from `dev` as the remote's `dev`.
 

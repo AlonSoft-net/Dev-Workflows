@@ -173,6 +173,8 @@ time.
   run reads the tracking references before it fetches, and fetches nothing where one can't be read, since a removal's
   prune would drop the reference that the listing's fetch fails on, and the two would judge differently. A read of
   them that fails after the fetch keeps every branch and worktree too.
+- **A reason names what git reported,** its error and warning lines, where a git command fails, rather than what it
+  wrote as its output.
 - **It fetches into the remote's tracking references alone,** by every configured refspec that fetches into them,
   whatever its source, with the negative ones, or by the standard one for its branches where none does, and never a
   submodule. A prune then

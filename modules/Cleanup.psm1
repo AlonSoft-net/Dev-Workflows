@@ -146,6 +146,15 @@ function Invoke-LeftoverGit {
     $result
 }
 
+# What git reported as it failed or warned: its lines that start with fatal:, error: or warning:, on one line, or the
+# whole of what it wrote where none does.
+function Get-GitErrorText {
+    param([AllowEmptyString()] [string] $Text)
+
+    $errors = @($Text -split "`n" | Where-Object { $_ -match '^(fatal|error|warning):' })
+    if ($errors) { $errors -join ' ' } else { $Text }
+}
+
 # Whether a folder is a bare repository: it holds HEAD, objects and refs and no .git. It counts as one whether or not
 # git agrees, so a folder git refuses to read, as under safe.bareRepository=explicit, is guarded rather than removed.
 function Test-BareRepository {
@@ -179,7 +188,7 @@ function Get-ConfiguredFilter {
     }
 
     if ($read.Code -ne 0) {
-        throw "git couldn't read the configuration of ${Repository}: $($read.Text)"
+        throw "git couldn't read the configuration of ${Repository}: $(Get-GitErrorText $read.Text)"
     }
 
     foreach ($line in $read.Text -split "`n") {
@@ -221,7 +230,7 @@ function Get-CommitTime {
     $read = Invoke-LeftoverGit -Path $Path -Arguments 'log', '-1', '--format=%ct', $Commit, '--'
 
     if ($read.Code -ne 0) {
-        throw "git couldn't read the commit $Commit in ${Path}: $($read.Text)"
+        throw "git couldn't read the commit $Commit in ${Path}: $(Get-GitErrorText $read.Text)"
     }
 
     [DateTimeOffset]::FromUnixTimeSeconds([long] $read.Text).UtcDateTime
@@ -290,7 +299,7 @@ function Read-ItemContent {
                         $directories = @($read.Text -split "`n")
 
                         if ($read.Code -ne 0 -or $directories.Count -ne 2) {
-                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; Common = ''; Problem = "git can't read its .git file: $($read.Text)" })
+                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; Common = ''; Problem = "git can't read its .git file: $(Get-GitErrorText $read.Text)" })
                         }
                         elseif ([string]::Equals((Resolve-LinkPath $directories[0]), (Resolve-LinkPath $directories[1]), $pathComparison)) {
                             $repositories.Add($folder.FullName)
@@ -494,7 +503,7 @@ function Get-UnsavedWork {
         $status = Invoke-LeftoverGit -Path $Repository -Arguments $statusArguments
 
         if ($status.Code -ne 0) {
-            return "git can't read it: $($status.Text)"
+            return "git can't read it: $(Get-GitErrorText $status.Text)"
         }
 
         if ($status.Text) {
@@ -509,7 +518,7 @@ function Get-UnsavedWork {
     $held = Invoke-LeftoverGit -Path $Repository -Arguments ($at + @('rev-list', '--max-count=1', '--all', '--reflog'))
 
     if ($held.Code -ne 0) {
-        return "git can't read its commits: $($held.Text)"
+        return "git can't read its commits: $(Get-GitErrorText $held.Text)"
     }
 
     if ($held.Text) {
@@ -574,7 +583,7 @@ function Test-CommitSaved {
     $missing = & $readMissing @()
 
     if ($missing.Code -ne 0) {
-        throw "git couldn't read the commits $Tip reaches in ${Path}: $($missing.Text)"
+        throw "git couldn't read the commits $Tip reaches in ${Path}: $(Get-GitErrorText $missing.Text)"
     }
 
     $commits = @($missing.Text -split "`n" | Where-Object { $_ })
@@ -595,7 +604,7 @@ function Test-CommitSaved {
     $unmatched = Invoke-LeftoverGit -Path $Path -Arguments 'rev-list', '--cherry-pick', '--right-only', '--no-merges', "$Dev...$Tip"
 
     if ($unmatched.Code -ne 0) {
-        throw "git couldn't compare $Tip with $Dev in ${Path}: $($unmatched.Text)"
+        throw "git couldn't compare $Tip with $Dev in ${Path}: $(Get-GitErrorText $unmatched.Text)"
     }
 
     $unmatchedCommits = @($unmatched.Text -split "`n" | Where-Object { $_ })
@@ -888,7 +897,7 @@ function Remove-Leftover {
     $listed = Invoke-LeftoverGit -Path $Path -Arguments 'worktree', 'list', '--porcelain'
 
     if ($listed.Code -ne 0) {
-        throw "$Path isn't in a git repository: $($listed.Text)"
+        throw "$Path isn't in a git repository: $(Get-GitErrorText $listed.Text)"
     }
 
     $worktrees = [System.Collections.Generic.List[object]]::new()
@@ -943,7 +952,7 @@ function Remove-Leftover {
     $commonDirectory = Invoke-LeftoverGit -Path $main.Path -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir'
 
     if ($commonDirectory.Code -ne 0) {
-        throw "git couldn't read the git folder of the repository at $($main.Path): $($commonDirectory.Text)"
+        throw "git couldn't read the git folder of the repository at $($main.Path): $(Get-GitErrorText $commonDirectory.Text)"
     }
 
     $commonDirectory = Resolve-LinkPath $commonDirectory.Text
@@ -1201,7 +1210,7 @@ function Remove-Leftover {
         # submodule's refspecs.
         $trackingPrefix = "refs/remotes/$Remote/"
         $configuredFetch = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--get-all', "remote.$Remote.fetch"
-        $refspecProblem = if ($configuredFetch.Code -notin 0, 1) { "git couldn't read $Remote's refspecs, so what's on it can't be read: $($configuredFetch.Text)" } else { '' }
+        $refspecProblem = if ($configuredFetch.Code -notin 0, 1) { "git couldn't read $Remote's refspecs, so what's on it can't be read: $(Get-GitErrorText $configuredFetch.Text)" } else { '' }
         $refspecs = @(if ($configuredFetch.Code -eq 0) { $configuredFetch.Text -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ } })
         $negativeRefspecs = @($refspecs | Where-Object { $_.StartsWith('^', [System.StringComparison]::Ordinal) })
         $trackingRefspecs = @(foreach ($refspec in @($refspecs | Where-Object { -not $_.StartsWith('^', [System.StringComparison]::Ordinal) })) {
@@ -1244,10 +1253,7 @@ function Remove-Leftover {
         $unreadTracking = [System.Collections.Generic.List[string]]::new()
         $readTracking = {
             $read = Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(if)%(symref)%(then)%(else)%(objectname) %(objecttype) %(refname)%(end)', $trackingPrefix
-            if ($read.Code -ne 0) {
-                $errors = @($read.Text -split "`n" | Where-Object { $_ -match '^(fatal|error|warning):' })
-                $unreadTracking.Add($(if ($errors) { $errors -join ' ' } else { $read.Text }))
-            }
+            if ($read.Code -ne 0) { $unreadTracking.Add((Get-GitErrorText $read.Text)) }
             @(foreach ($line in @($read.Text -split "`n" | Where-Object { $_ -and $read.Code -eq 0 })) {
                     $object, $type, $name = $line -split ' ', 3
                     if ($object -notmatch '^[0-9a-f]+$' -or -not $type -or -not "$name".StartsWith($trackingPrefix, [System.StringComparison]::Ordinal)) { $unreadTracking.Add($line) }
@@ -1262,7 +1268,7 @@ function Remove-Leftover {
 
         if (-not $remoteProblem) {
             $fetched = Invoke-LeftoverGit -Path $main.Path -Arguments (@('fetch', '--quiet', $(if ($isListing) { '--no-prune' } else { '--prune' })) + $fetchArguments)
-            if ($fetched.Code -ne 0) { $remoteProblem = "fetching $Remote failed, so what's on it can't be read: $($fetched.Text)" }
+            if ($fetched.Code -ne 0) { $remoteProblem = "fetching $Remote failed, so what's on it can't be read: $(Get-GitErrorText $fetched.Text)" }
         }
 
         $stale = @()
@@ -1275,7 +1281,7 @@ function Remove-Leftover {
             $pruned = Invoke-LeftoverGit -Path $main.Path -Arguments (@('fetch', '--porcelain', '--dry-run', '--prune') + $fetchArguments)
 
             if ($pruned.Code -ne 0) {
-                $remoteProblem = "reading which of $Remote's branches are gone failed, so what's on it can't be read: $($pruned.Text)"
+                $remoteProblem = "reading which of $Remote's branches are gone failed, so what's on it can't be read: $(Get-GitErrorText $pruned.Text)"
                 Write-Warning "Every branch and worktree stays: $remoteProblem"
             }
             else {
@@ -1340,7 +1346,7 @@ function Remove-Leftover {
         $removeRecord = {
             param([string] $Path)
             $removedRecord = Invoke-LeftoverGit -Path $main.Path -Arguments 'worktree', 'remove', $Path
-            if ($removedRecord.Code -ne 0) { "git refused to remove its record: $($removedRecord.Text)" }
+            if ($removedRecord.Code -ne 0) { "git refused to remove its record: $(Get-GitErrorText $removedRecord.Text)" }
         }
 
         # Why a linked worktree stays, read before anything is removed: nothing where it's a leftover. Its content is read
@@ -1394,7 +1400,7 @@ function Remove-Leftover {
             $unsaved = Invoke-LeftoverGit -Path $worktree.Path -Arguments $statusArguments
 
             if ($gitDirectory.Code -ne 0 -or $unsaved.Code -ne 0) {
-                return "git can't read it: $(@($gitDirectory, $unsaved | Where-Object { $_.Code } | ForEach-Object { $_.Text })[0])"
+                return "git can't read it: $(@($gitDirectory, $unsaved | Where-Object { $_.Code } | ForEach-Object { Get-GitErrorText $_.Text })[0])"
             }
 
             $Verdict.GitDirectory = $gitDirectory.Text
@@ -1577,7 +1583,7 @@ function Remove-Leftover {
 
             if ($Fresh) {
                 $listed = Invoke-LeftoverGit -Path $main.Path -Arguments 'worktree', 'list', '--porcelain'
-                if ($listed.Code -ne 0) { return "git couldn't list the working trees: $($listed.Text)" }
+                if ($listed.Code -ne 0) { return "git couldn't list the working trees: $(Get-GitErrorText $listed.Text)" }
                 if (@($listed.Text -split "`n") -ccontains "branch $reference") { return 'a working tree has it checked out' }
             }
 
@@ -1643,18 +1649,18 @@ function Remove-Leftover {
                     $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'update-ref', '--no-deref', '-d', $reference, $tip
 
                     if ($deleted.Code -ne 0) {
-                        $reason = "it stays, since it isn't at the commit it was judged at, $tip, or git refused to remove it: $($deleted.Text)"
+                        $reason = "it stays, since it isn't at the commit it was judged at, $tip, or git refused to remove it: $(Get-GitErrorText $deleted.Text)"
                     }
                     else {
                         $removed = $true
                         $names = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--local', '--name-only', '--list'
 
                         if ($names.Code -ne 0) {
-                            Write-Warning "The branch $branch was removed, and its configuration couldn't be read: $($names.Text)"
+                            Write-Warning "The branch $branch was removed, and its configuration couldn't be read: $(Get-GitErrorText $names.Text)"
                         }
                         elseif (@($names.Text -split "`n" | Where-Object { $_.StartsWith("branch.$branch.", [System.StringComparison]::Ordinal) })) {
                             $section = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--local', '--remove-section', "branch.$branch"
-                            if ($section.Code -ne 0) { Write-Warning "The branch $branch was removed, and its configuration stays: $($section.Text)" }
+                            if ($section.Code -ne 0) { Write-Warning "The branch $branch was removed, and its configuration stays: $(Get-GitErrorText $section.Text)" }
                         }
                     }
                 }
@@ -1744,7 +1750,7 @@ function Remove-Leftover {
 
             if (-not $reason -and $PSCmdlet.ShouldProcess($name, 'Remove the leftover remote branch')) {
                 $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'push', '--quiet', "--force-with-lease=refs/heads/$($candidate.Branch):$($candidate.Tip)", $Remote, ":refs/heads/$($candidate.Branch)"
-                if ($deleted.Code -eq 0) { $removed = $true } else { $reason = "it stays, since git refused to remove it: $($deleted.Text)" }
+                if ($deleted.Code -eq 0) { $removed = $true } else { $reason = "it stays, since git refused to remove it: $(Get-GitErrorText $deleted.Text)" }
             }
 
             $leftover = -not $reason
