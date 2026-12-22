@@ -367,6 +367,8 @@ each working tree's `.sandbox`, the local and remote branches, and the worktrees
 
 The rules share one measure, the window: seven days in which nothing wrote to the thing. Work in progress writes to
 what it uses, so a thing untouched for the window belongs to finished work.
+A file's time is the later of when it was last written and when it was made, since an extraction or a copy can give
+it a write time in the past.
 
 - **An item** is an entry at the top of a working tree's `.sandbox`: a folder, a file or a clone. In `tmp` and `logs`,
   which runs write to once each, each entry is an item of its own. An item is a leftover once the window has passed

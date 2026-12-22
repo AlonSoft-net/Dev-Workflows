@@ -223,12 +223,13 @@ function Clear-LeftoverGitAge {
     Remove-Item -Path env:GIT_COMMITTER_DATE, env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
 }
 
-# Sets the time everything at each path, and under it, was last written to one past the cleanup's window.
+# Sets the times everything at each path, and under it, was made and last written to one past the cleanup's window.
 function Set-LeftoverAge {
     param([Parameter(Mandatory)] [string[]] $Path)
 
     foreach ($each in $Path) {
         foreach ($entry in @(Get-Item -LiteralPath $each -Force) + @(Get-ChildItem -LiteralPath $each -Recurse -Force)) {
+            $entry.CreationTimeUtc = $leftoverAge
             $entry.LastWriteTimeUtc = $leftoverAge
         }
     }
@@ -4362,7 +4363,17 @@ jobs:
         [System.IO.File]::WriteAllText((Join-Path $sandbox 'kept' '.keep'), "the script every gate runs`n")
         Set-LeftoverAge -Path (Join-Path $sandbox 'probe'), (Join-Path $sandbox 'note.txt'), (Join-Path $sandbox 'kept'), (Join-Path $sandbox 'tools'), (Join-Path $sandbox 'tmp' 'old-run'), (Join-Path $sandbox 'logs' 'old.log')
         $leftovers = 'probe', 'note.txt', 'tmp/old-run', 'logs/old.log'
-        $kept = 'kept', 'fresh', 'tools', 'tmp/new-run', 'logs/new.log'
+        $kept = @('kept', 'fresh', 'tools', 'tmp/new-run', 'logs/new.log')
+
+        # An item extracted now with the write times its archive gave it. Linux reads no creation time apart from the
+        # last write, so there the item can't be made.
+        if (-not $IsLinux) {
+            $extracted = Join-Path $sandbox 'extracted'
+            $null = New-Item -ItemType Directory -Path $extracted
+            [System.IO.File]::WriteAllText((Join-Path $extracted 'archived.txt'), 'x')
+            foreach ($entry in [System.IO.DirectoryInfo]::new($extracted), [System.IO.FileInfo]::new((Join-Path $extracted 'archived.txt'))) { $entry.LastWriteTimeUtc = $leftoverAge }
+            $kept += 'extracted'
+        }
 
         $listed = @(Remove-Leftover -Path $repository.Clone -WhatIf)
         Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@($leftovers | ForEach-Object { "Item .sandbox/${_}: leftover" }) + @($kept | ForEach-Object { "Item .sandbox/${_}: kept" }))

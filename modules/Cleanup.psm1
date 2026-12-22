@@ -165,7 +165,7 @@ function Get-CommitTime {
     [DateTimeOffset]::FromUnixTimeSeconds([long] $read.Text).UtcDateTime
 }
 
-# What an item holds, read without following a link: when anything in it was last written, the folders in it that are
+# What an item holds, read without following a link: when anything in it was last written or made, the folders in it that are
 # repositories, bare ones included, and the files and the browsers' profile folders in it that hold a secret by their
 # kind. A file a repository in it tracks isn't counted as a secret.
 function Read-ItemContent {
@@ -179,7 +179,8 @@ function Read-ItemContent {
     $profiles = [System.Collections.Generic.List[string]]::new()
     $top = if ([System.IO.Directory]::Exists($Path)) { [System.IO.DirectoryInfo]::new($Path) } else { [System.IO.FileInfo]::new($Path) }
     $isFolder = $top -is [System.IO.DirectoryInfo] -and ($top.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0
-    $newest = $top.LastWriteTimeUtc
+    # An extraction or a copy can give a file a write time in the past, and its creation time then says when it came.
+    $newest = if ($top.CreationTimeUtc -gt $top.LastWriteTimeUtc) { $top.CreationTimeUtc } else { $top.LastWriteTimeUtc }
     $isSensitiveName = { param([string] $Name) @($sensitiveFilePatterns | Where-Object { $Name -like $_ }).Count -gt 0 }
 
     if (-not $isFolder) {
@@ -201,6 +202,8 @@ function Read-ItemContent {
 
             foreach ($entry in $folder.EnumerateFileSystemInfos('*', $options)) {
                 $time = $entry.LastWriteTimeUtc
+                if ($time -gt $newest) { $newest = $time }
+                $time = $entry.CreationTimeUtc
                 if ($time -gt $newest) { $newest = $time }
 
                 $isLink = ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
@@ -431,7 +434,7 @@ function Remove-Leftover {
     .DESCRIPTION
     Acts on one project: the repository the path is in, its worktrees, the .sandbox of each working tree, and the
     remote dev tracks. A thing is a leftover only where its rule finds it so and every guard holds, as the cleanup
-    rules in Agents set out. The window is seven days in which nothing wrote to the thing.
+    rules in Agents set out. The window is seven days in which nothing wrote to the thing or made anything in it.
 
     - An item is an entry at the top of a .sandbox, or an entry of its tmp, logs or worktrees folder. It's a leftover
       once the window has passed since anything in it was written, unless a .keep file sits at its top, whose first

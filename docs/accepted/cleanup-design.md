@@ -17,6 +17,8 @@ for its kind finds it so and every [guard](#the-guards) holds.
 
 The rules share one measure, the window: seven days in which nothing wrote to the thing. Work in progress writes to
 what it uses, so a thing untouched for the window belongs to finished work.
+A file's time is the later of when it was last written and when it was made, since an extraction or a copy can give
+it a write time in the past.
 
 ### In `.sandbox`
 
