@@ -38,6 +38,23 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   held costs every later change. Given its migration, a project that takes a release can adapt to it.
 - **Turned down:** a release candidate that never breaks, which the entry this one supersedes decided.
 
+## `1.0.0-rc.4`'s worktree and cleanup rules are breaking changes, kept mandatory
+
+*December 22, 2026, by the maintainer*
+
+- **Decided:** three project rules stay mandatory, each a deliberate break under [the rule for breaking
+  changes](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision):
+  - a linked worktree never checks out a permanent branch;
+  - a long-lived worktree slot is locked;
+  - a session runs `Remove-Leftover` as it starts, under the first removal's approval and the guards.
+
+  The changelog's Breaking changes gives each one's migration, as
+  [the cleanup design](docs/accepted/cleanup-design.md#compatibility) sets out.
+- **Why:** they give every project one way of working with worktrees, keep a worktree from holding a permanent branch,
+  and keep a long-lived slot from being removed. The contract counts a rule that leaves a project out of compliance
+  as a break, whether or not a check refuses it.
+- **Turned down:** counting them as compatible additions, which the session proposed; and an opt-in for them.
+
 ## A moved worktree is read again with its `.sandbox`, and the cleanup keeps four of its reviews' points
 
 *December 22, 2026, by the maintainer, on a review of the cleanup*

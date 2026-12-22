@@ -11,6 +11,26 @@ This release adds the documentation standard, the roles and the capacity agents 
 sessions leave behind. A release candidate now takes compatible additions, and a break only on the maintainer's
 decision. Three new project rules are breaking changes. Answers request 22.
 
+### Breaking changes
+
+Taking this release, a project follows three new project rules, and meets them once it migrates as each one says.
+They affect every project that takes this release. They give every project one way of working with worktrees, keep a
+worktree from holding a permanent branch, and keep a long-lived slot from being removed, as
+[the cleanup design](docs/accepted/cleanup-design.md#compatibility) sets out.
+
+- **A linked worktree never checks out a permanent branch,** `dev`, `candidate`, `main` or a `release/X.Y`, where a
+  linked worktree could check out any branch before. It works on a branch of its own, or detached at a commit.
+  **Migration:** in each linked worktree on a permanent branch, run `git switch -c <branch>` or `git switch --detach`.
+- **A long-lived worktree slot is locked,** through `git worktree lock`, with the reason it's kept. A slot needed no
+  lock before, and `Remove-Leftover` removes an unlocked worktree it finds a leftover.
+  **Migration:** run `git worktree lock --reason "<what keeps it>" <path>` for each slot.
+- **A session runs `Remove-Leftover` as it starts,** as [Leftovers](docs/agents.md#leftovers) sets out, where a
+  session ran no cleanup before. It runs with `-WhatIf` until the maintainer's word on that list is in the project's
+  decision record.
+  **Migration:** mark each `.sandbox` item the project keeps with a `.keep` file whose first line says what needs the
+  item, and migrate the worktree slots as the two changes above say. Then run `Remove-Leftover -WhatIf`, take its list
+  to the maintainer, and write the maintainer's word on it into the project's decision record.
+
 ### Added
 
 - **The documentation standard,** as [The documentation standard](docs/records.md#the-documentation-standard) sets
@@ -45,12 +65,10 @@ decision. Three new project rules are breaking changes. Answers request 22.
   local and remote branches and among the worktrees, and removes it under the guards
   [Leftovers](docs/agents.md#leftovers) sets out. Sensitive leftovers go first and are named. `-WhatIf` lists each
   thing with its reason and removes nothing.
-- **The cleanup rules:**
-  - the machine rules' standing permission to remove what `Remove-Leftover` finds, once the maintainer has approved a
-    project's first run, listed with `-WhatIf`;
-  - the machine rule that a session removes a secret it writes to disk once the step that needs it ends;
-  - the project rules that a session runs `Remove-Leftover` as it starts, that a linked worktree never checks out a
-    permanent branch, and that a long-lived worktree slot is locked.
+- **The cleanup's machine rules:**
+  - the standing permission to remove what `Remove-Leftover` finds, once the maintainer has approved a project's first
+    run, listed with `-WhatIf`;
+  - the rule that a session removes a secret it writes to disk once the step that needs it ends.
 
 ### Changed
 
@@ -66,10 +84,6 @@ decision. Three new project rules are breaking changes. Answers request 22.
   fourth slot.
 - **The machine rules allow a third agent and a fourth run slot.** A session on an earlier release keeps its lower
   limits.
-- **Taking this release:** a project marks the `.sandbox` items it keeps with a `.keep` file whose first line says
-  what needs the item, locks its worktree slots with `git worktree lock --reason`, and moves any slot off a permanent
-  branch. It runs `Remove-Leftover -WhatIf`, takes the list to the maintainer, and writes the maintainer's word on it
-  into the project's decision record. A session runs without `-WhatIf` only where that record holds it.
 
 ### Fixed
 

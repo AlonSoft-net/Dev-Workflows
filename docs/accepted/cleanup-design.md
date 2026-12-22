@@ -190,13 +190,15 @@ covers, since the commit carries what the change makes false.
 
 ## Compatibility
 
-Each piece arrives as a compatible addition, as [a release
-candidate](../../DECISIONS.md#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it)
-requires, so a project following an earlier release stays in compliance.
+Three of the cleanup's project rules are breaking changes, which `1.0.0-rc.4` makes on the maintainer's decision, as
+[the decision](../../DECISIONS.md#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory) sets out:
+a session runs `Remove-Leftover` as it starts, a linked worktree never checks out a permanent branch, and a long-lived
+worktree slot is locked. They give every project one way of working with worktrees, keep a worktree from holding a
+permanent branch, and keep a long-lived slot from being removed. A project following `1.0.0-rc.3` meets none of them
+until it migrates, as the changelog's entry says. Everything else arrives as a compatible addition.
 
-- **The command, the project rule to run it at a session's start, and the worktree rule** come with
-  `1.0.0-rc.4`'s tooling, project rules and skills. A project on an earlier release has none of them, and its
-  sessions go on as before.
+- **The command and the three rules** come with `1.0.0-rc.4`'s tooling, project rules and skills. A project on an
+  earlier release has none of them, and its sessions go on as before until it takes `1.0.0-rc.4`.
 - **The machine rules' new permission** names the command and holds only where the project's release has it. A
   session in a project on an earlier release reads it and finds nothing it applies to.
 - **The machine rules' new rule on secrets** asks a session to remove what it writes, which every release's tooling
