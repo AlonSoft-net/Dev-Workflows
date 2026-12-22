@@ -8,7 +8,8 @@ is cut, and reads *Unreleased* until then.
 *Unreleased*
 
 This release adds the documentation standard, the roles and the capacity agents work under, and the cleanup of what
-sessions leave behind. A release candidate now takes compatible additions. Answers request 22.
+sessions leave behind. A release candidate now takes compatible additions, and a break only on the maintainer's
+decision. Three new project rules are breaking changes. Answers request 22.
 
 ### Added
 
@@ -55,9 +56,11 @@ sessions leave behind. A release candidate now takes compatible additions. Answe
 
 - **A release candidate takes compatible additions** as well as compatible fixes, as
   [Stages](docs/versions.md#stages) sets out: a new component, a new compatible API or a new optional parameter, each
-  held to the same promise from the release candidate that adds it. Nothing breaks the contract before the next major
-  version, and the stable release adds nothing beyond its release candidates. Dev-Workflows' own releases follow the
-  same stages. Answers request 22.
+  held to the same promise from the release candidate that adds it. The stable release adds nothing beyond its release
+  candidates. Answers request 22.
+- **A break is deliberate,** as [Breaking changes](docs/versions.md#breaking-changes) sets out: it says what changes
+  and why, names the consumers it affects, gives its migration, and is verified against them. A release candidate
+  takes one only on the maintainer's decision. The project rules say so, and Dev-Workflows' own releases follow them.
 - **The project rules name roles** in place of matching effort to a task.
 - **`-Count` on `Invoke-HeavyRun` and `Enter-RunSlot` is an approved total,** under which a run takes no automatic
   fourth slot.

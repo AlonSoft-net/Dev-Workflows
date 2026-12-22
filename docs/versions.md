@@ -52,7 +52,7 @@ public contract.
 | Alpha | `X.0.0-alpha.N` | None: anything can change from one alpha to the next, and a change that breaks what the release before it allowed says nothing of how to migrate. An alpha is never published as a package, so its release is its tag alone |
 | Beta | `X.0.0-beta.N` | Meant to be steadier than an alpha, with the same promise: anything can change, and a breaking change says nothing of how to migrate. Unlike an alpha, a beta is published as a package where the project publishes |
 | Preview | `X.0.0-preview.N` | The contract can change from one preview to the next, and a change that breaks what the release before it allowed says how to migrate |
-| Release candidate | `X.0.0-rc.N` | The contract is protected: a release candidate changes by compatible fixes and compatible additions, and nothing breaks the contract before the next major version. An addition holds the same promise from the release candidate that adds it |
+| Release candidate | `X.0.0-rc.N` | The contract is protected: a release candidate changes by compatible fixes and compatible additions, and an addition holds the same promise from the release candidate that adds it. A break is the exception, made only on the maintainer's explicit decision and with its migration, as [Breaking changes](#breaking-changes) sets out |
 | Stable | `X.0.0` | Semantic Versioning's promise: a patch release fixes compatibly, a minor release adds compatibly, and only a major release breaks |
 
 - **The first release of a major version** is preceded by at least one preview and one release candidate. Alphas and
@@ -80,8 +80,8 @@ What each stage and kind of release takes:
 | A new component | Yes | Yes | No | Yes |
 | A new compatible API | Yes | Yes | No | Yes |
 | A new optional parameter | Yes | Yes | No | Yes |
-| A change that breaks existing behavior | Yes, with its migration | No | No | No |
-| The removal of an existing API | Yes, with its migration | No | No | No |
+| A change that breaks existing behavior | Yes, with its migration | On the maintainer's decision, with its migration | No | No |
+| The removal of an existing API | Yes, with its migration | On the maintainer's decision, with its migration | No | No |
 
 A major release, `X+1.0.0`, takes any change, through its own previews and release candidates.
 
@@ -147,6 +147,28 @@ A project states its public contract in its own documentation, and the stages' p
 - for a specification or a language, its syntax and its semantics;
 - for a file format, a protocol or a command line a consumer depends on, that format, protocol or command line.
 
+## Breaking changes
+
+Compatibility is a strong preference: a project keeps its breaking changes few, and makes each one deliberately. A
+break is the right choice where keeping compatibility would add complexity nothing else needs, keep a design the
+project no longer holds correct, or block a meaningful improvement to its correctness, consistency, simplicity or
+maintainability. A project never adds an option, a compatibility layer, a legacy implementation or a setting only to
+keep a decision it no longer holds.
+
+Each break:
+
+- says what changes and why;
+- names the consumers it affects;
+- gives its migration, beside it under the changelog's Breaking changes;
+- updates the documents and the decision record it makes false;
+- is verified against the consumers it affects, which pre-test the candidate that carries it, as
+  [Requests](requests.md#pre-testing-a-candidate) sets out.
+
+Which releases take a break follows the [stages](#stages). A preview takes one with its migration. A release candidate
+takes one only on the maintainer's explicit decision, recorded in the project's decision record. A stable release
+takes one only as a major version. A project that takes a release adapts to what the release requires, as its
+migration says.
+
 ## Advancing a version
 
 - **The declared product version is the version the next release carries.**
@@ -155,8 +177,8 @@ A project states its public contract in its own documentation, and the stages' p
 - **The declaration advances by the smallest step that change requires:**
   - from `X.Y.Z-alpha.N` to `X.Y.Z-alpha.N+1`, or from `X.Y.Z-beta.N` to `X.Y.Z-beta.N+1`, for any change;
   - from `X.Y.Z-preview.N` to `X.Y.Z-preview.N+1`, for any change the preview's promise allows;
-  - from `X.Y.Z-rc.N` to `X.Y.Z-rc.N+1`, for a compatible fix or a compatible addition, the changes a release
-    candidate takes;
+  - from `X.Y.Z-rc.N` to `X.Y.Z-rc.N+1`, for a compatible fix, a compatible addition, or a break the maintainer
+    decided on, the changes a release candidate takes;
   - from a stable `X.Y.Z` to `X.Y.Z+1` for a fix, to `X.Y+1.0` for an addition, or `X.Y+1.0-preview.1` where it's
     tried first, and to `X+1.0.0-preview.1` for a break. Where the maintainer chooses, a version tried first starts
     at its first alpha or beta instead, as `X+1.0.0-alpha.1`.

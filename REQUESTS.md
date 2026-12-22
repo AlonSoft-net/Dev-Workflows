@@ -6,7 +6,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 ## 22. A release candidate takes compatible additions
 
 *Open: planned for `1.0.0-rc.4`, as
-[the decision](DECISIONS.md#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it) sets out*
+[the decision](DECISIONS.md#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision) sets out*
 
 - **Needed:** a release candidate takes compatible additions as well as compatible fixes: new components, new
   compatible APIs and new optional parameters. Nothing breaks the contract before the next major version, and the

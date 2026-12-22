@@ -6,6 +6,38 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A break is deliberate, and a release candidate takes one only on the maintainer's decision
+
+*December 22, 2026, by the maintainer*
+
+- **Supersedes:** [A release candidate takes compatible additions, and Dev-Workflows' own releases follow
+  it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it).
+- **Decided:**
+  - Compatibility is a strong preference. A project keeps its breaking changes few. It breaks where keeping
+    compatibility would add complexity nothing else needs, keep a design it no longer holds correct, or block a
+    meaningful improvement. It adds no option, compatibility layer, legacy implementation or setting only to keep a
+    decision it no longer holds.
+  - Each break:
+    - says what changes and why;
+    - names the consumers it affects;
+    - gives its migration;
+    - updates the documents and the decision record;
+    - is verified against the consumers it affects.
+
+    A project that takes a release adapts to what it requires.
+  - Release candidates:
+    - compatible fixes and additions stay the default;
+    - a break is the exception, made on the maintainer's explicit decision with its migration;
+    - each capability holds the same promise from the release candidate that adds it;
+    - the first stable release adds nothing beyond what its release candidates exercised;
+    - stable releases follow Semantic Versioning.
+  - Dev-Workflows and every project that follows it apply this. [Stages](docs/versions.md#stages) and
+    [Breaking changes](docs/versions.md#breaking-changes) state it, and the project rules carry it. `1.0.0-rc.4`
+    carries it, answering [request 22](REQUESTS.md#22-a-release-candidate-takes-compatible-additions).
+- **Why:** compatibility serves consumers, while an option or a compatibility layer kept only for a decision no longer
+  held costs every later change. Given its migration, a project that takes a release can adapt to it.
+- **Turned down:** a release candidate that never breaks, which the entry this one supersedes decided.
+
 ## A moved worktree is read again with its `.sandbox`, and the cleanup keeps four of its reviews' points
 
 *December 22, 2026, by the maintainer, on a review of the cleanup*
@@ -91,6 +123,9 @@ of its reviews' points](#a-moved-worktree-is-read-again-with-its-sandbox-and-the
 ## A release candidate takes compatible additions, and Dev-Workflows' own releases follow it
 
 *December 22, 2026, by the maintainer*
+
+*Superseded on December 22, 2026, by [A break is deliberate, and a release candidate takes one only on the maintainer's
+decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision).*
 
 - **Supersedes:** [Dev-Workflows freezes its rules at `1.0.0-rc.1`](#dev-workflows-freezes-its-rules-at-100-rc1).
 - **Decided:** from a version's first release candidate on, its public contract is protected, as

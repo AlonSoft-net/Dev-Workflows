@@ -52,6 +52,13 @@ full.
   removes against the work it adds, and for whom. Prefer the simpler way to the same outcome, as
   [Reviewing a change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/verification.md#reviewing-a-change)
   sets out.
+- **Keep compatibility, and break it only deliberately:** where keeping it would add complexity nothing else needs,
+  keep a design no longer held correct, or block a meaningful improvement. Never add an option, a compatibility layer
+  or a legacy implementation only to keep a decision no longer held. A break says what changes and why, names the
+  consumers it affects, gives its migration, updates the records it makes false, and is verified against those
+  consumers. A release candidate takes one only on the maintainer's word, as
+  [Breaking changes](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/versions.md#breaking-changes)
+  sets out.
 - **Don't retrofit a new convention** onto existing code unless asked; it applies to what's written from then on.
 - **Build an area that needs a design only from a design the maintainer approved.** A new area, which is a part of the
   project with concepts of its own, needs a design, and so does a change to how an area is built. Propose the design.
