@@ -7,7 +7,9 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 ## Needs a decision
 
-None
+| Question | Recommendation | What it affects |
+| --- | --- | --- |
+| When [request 26](../REQUESTS.md#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once) is answered: one feature built in stages, its independent stages side by side | The release after `1.0.0-rc.4`, whose scope is closed. Its design weighs two points against the rules: records written last, where a commit carries what it makes false, and one review for the combined change | [Agents](agents.md#resource-efficiency) and the orchestrating skill |
 
 ## In progress
 

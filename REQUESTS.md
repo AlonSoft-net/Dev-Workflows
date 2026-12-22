@@ -3,6 +3,29 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 26. One feature built in stages runs its independent stages side by side and verifies them once
+
+*Open: when it's answered is the maintainer's to decide*
+
+- **Needed:** the orchestrating skill and [Agents](docs/agents.md) say how to plan one feature built in stages that
+  depend on each other:
+  - the session finds which stages build on another stage's code, and starts an agent at once on each stage that
+    doesn't, each on a branch of its own;
+  - each agent writes its stage's code and tests first, then runs them once and fixes them until they pass;
+  - the stages are integrated and run together, and fixed until the combined run passes;
+  - one independent review covers the combined change, with focused tests on its sensitive paths;
+  - the records are written last;
+  - an estimate follows the pace the project's history measures, never a padded guess for each item.
+
+  [Agents](docs/agents.md) starts agents on a large independent feature and on a list of fixes, and lets related
+  changes share a verification cycle. Its defaults, working directly, at most two agents, and a review before a risky
+  change lands, lead a session to build one stage after another, each with its own run, review and fixes.
+  - The case: a security feature of ten stages, in dependency order. Built one at a time, each of its first two stages
+    took about three and a half hours, an hour or more of it the stage's review and the fixes it found. Five of the
+    remaining stages read nothing of each other's code.
+- **Why:** stages that read nothing of each other's code wait on each other's runs and reviews. The project that
+  asked works this way meanwhile, on its maintainer's word and with more agents approved.
+
 ## 25. A pre-test's package folder keeps its paths within Windows' limit in a snapshot worktree
 
 *Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out*
