@@ -6,6 +6,27 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Request 27 goes into `1.0.0-rc.4`, as a correctness defect
+
+*December 23, 2026, by a session*
+
+- **Decided:**
+  - [Request 27](REQUESTS.md#27-a-release-whose-packages-a-registry-accepted-passes-however-long-the-registry-takes-to-list-them) is answered in `1.0.0-rc.4`, under the
+    exception [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) makes for a correctness defect:
+    `actions/publish-packages` fails a release whose packages the registry accepted, so a correct release reads as
+    failed.
+  - A registry lookup that expects a version the registry doesn't list yet waits for its listing for up to an hour,
+    its waits growing to five minutes at most. Every other lookup keeps its ten minutes.
+- **Why:** nuget.org listed a release's accepted packages 51 minutes after their pushes. The lookup's ten minutes, set
+  to cover as long as nuget.org takes to list a package, failed the release at ten. A release someone has to run again
+  by hand is work the tooling exists to spare, and the fix changes one bound before the candidate is cut.
+- **Turned down:**
+  - answering it in a later release, which leaves each product's releases to nuget.org's timing, and a rerun by hand,
+    until then;
+  - ending the publication once its pushes are accepted, and checking the listing in a later job, which changes every
+    project's release workflow for a bound the lookup can hold itself;
+  - a lookup with no deadline, which leaves a version nuget.org never lists to the job's timeout.
+
 ## The tooling runs its native commands through one runner, `Invoke-NativeCommand`
 
 *December 23, 2026, by a session*

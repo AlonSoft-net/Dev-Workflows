@@ -3,6 +3,20 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 27. A release whose packages a registry accepted passes, however long the registry takes to list them
+
+*Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#request-27-goes-into-100-rc4-as-a-correctness-defect) sets out*
+
+- **Needed:** `actions/publish-packages` passes a release whose packages nuget.org accepted, where nuget.org takes up
+  to an hour to list them. It still fails where nuget.org refuses a package, or doesn't list one within that hour.
+  - The case: a product's release pushed its 18 packages to nuget.org, and nuget.org accepted each. The action then
+    asked nuget.org for the first package's listing, over its waits of 5 to 320 seconds, and failed as the lookup's
+    ten minutes ended, naming the packages nuget.org didn't list yet. nuget.org listed all 18 packages 51 minutes
+    after the pushes, and the publication, run again for the same tag, passed.
+- **Why:** a release whose packages are accepted and correct fails, and someone has to notice, wait for nuget.org and
+  run it again. The lookup's waits were set to cover as long as nuget.org takes to list a package it accepted, and
+  nuget.org's validation and indexing can take most of an hour.
+
 ## 26. One feature built in stages runs its independent stages side by side and verifies them once
 
 *Open: when it's answered is the maintainer's to decide*
