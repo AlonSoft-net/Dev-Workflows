@@ -4718,12 +4718,15 @@ jobs:
             $null = Invoke-TestGit -Path $other -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'pretest' 'other-wt'), 'dev'
             $null = Invoke-TestGit -Path $other -Arguments 'worktree', 'lock', (Join-Path $sandbox 'pretest' 'other-wt')
             Copy-Item -LiteralPath (Join-Path $sandbox 'direct') -Destination (Join-Path $sandbox 'copy') -Recurse
+            # A worktree in the linked folder, renamed by hand, whose HEAD is on the remote.
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'worktrees' 'renamed'), 'dev'
         }
         finally {
             Clear-LeftoverGitAge
         }
 
-        Set-LeftoverAge -Path (Join-Path $sandbox 'direct'), (Join-Path $elsewhere 'linked'), (Join-Path $sandbox 'foreign'), (Join-Path $sandbox 'pretest'), (Join-Path $sandbox 'copy'), (Join-Path $clone '.git' 'worktrees')
+        Rename-Item -LiteralPath (Join-Path $elsewhere 'renamed') -NewName 'renamed-by-hand'
+        Set-LeftoverAge -Path (Join-Path $sandbox 'direct'), (Join-Path $elsewhere 'linked'), (Join-Path $elsewhere 'renamed-by-hand'), (Join-Path $sandbox 'foreign'), (Join-Path $sandbox 'pretest'), (Join-Path $sandbox 'copy'), (Join-Path $clone '.git' 'worktrees')
         $linked = Resolve-Path -LiteralPath (Join-Path $elsewhere 'linked')
         $results = @(Remove-Leftover -Path $clone)
         Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/direct: kept', "Worktree $(([string] $linked).TrimEnd([System.IO.Path]::DirectorySeparatorChar)): kept", 'Item .sandbox/foreign: kept', 'Item .sandbox/pretest: kept', 'Item .sandbox/copy: kept'
@@ -4736,6 +4739,10 @@ jobs:
         if ("$pretest" -notlike "it holds .sandbox/pretest/other-wt, a worktree git doesn't list for this project*") { "the item holding another repository's worktree stayed for: $pretest" }
         $copy = @($results | Where-Object { $_.Name -ceq '.sandbox/copy' } | ForEach-Object { $_.Reason })
         if ("$copy" -notlike "it holds .sandbox/copy, a worktree git doesn't list for this project*") { "the copy of a worktree stayed for: $copy" }
+        $renamed = @($results | Where-Object { $_.Kind -ceq 'WorktreeRecord' })
+        if ($renamed.Count -ne 1 -or $renamed[0].Leftover -or -not $renamed[0].Fault -or $renamed[0].Reason -notlike '*git worktree repair*renamed-by-hand') { "the record of the worktree renamed in the linked folder wasn't kept as a fault: $($renamed | ConvertTo-Json -Compress)" }
+        $renamedStatus = & git -C (Join-Path $sandbox 'worktrees' 'renamed-by-hand') status --porcelain 2>&1
+        if ($LASTEXITCODE -ne 0) { "git can't read the worktree renamed in the linked folder: $renamedStatus" }
 
         foreach ($tree in 'direct', (Join-Path 'worktrees' 'linked'), 'foreign', (Join-Path 'pretest' 'other-wt'), 'copy') {
             if (-not (Test-Path -LiteralPath (Join-Path $sandbox $tree))) { "the worktree $tree was removed" }

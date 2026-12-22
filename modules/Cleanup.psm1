@@ -325,9 +325,9 @@ function Read-ItemContent {
 }
 
 # The linked worktrees in folders, found by their .git files: each one's folder, and the git folder its .git file names,
-# read as git reads it, a relative path from the folder that holds the file. The search follows no link, enters no .git
-# folder, and searches a folder inside one already searched once. A folder that goes during the search held nothing, and
-# one that can't be listed for any other reason stops it.
+# read as git reads it, a relative path from the folder that holds the file. Each folder given is read through its links,
+# and one inside another, so resolved, is searched once. Below them the search follows no link and enters no .git
+# folder. A folder that goes during the search held nothing, and one that can't be listed for any other reason stops it.
 function Find-WorktreeGitFile {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Path)
 
@@ -336,11 +336,9 @@ function Find-WorktreeGitFile {
     $options.IgnoreInaccessible = $false
     $searched = [System.Collections.Generic.List[string]]::new()
 
-    foreach ($top in @($Path | ForEach-Object { ConvertTo-FullPath $_ } | Sort-Object -Property Length)) {
+    foreach ($top in @($Path | ForEach-Object { Resolve-LinkPath $_ } | Sort-Object -Property Length)) {
         if (@($searched | Where-Object { Test-PathWithin -Path $top -Folder $_ }).Count -gt 0) { continue }
         $searched.Add($top)
-        $topInfo = [System.IO.DirectoryInfo]::new($top)
-        if ($topInfo.Exists -and ($topInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { continue }
         $pending = [System.Collections.Generic.Stack[string]]::new()
         $pending.Push($top)
 
@@ -1188,15 +1186,24 @@ function Remove-Leftover {
         }
 
         # The worktrees in each .sandbox, by the record folder their .git file names, read once a record's folder is gone:
-        # a worktree moved there by hand still uses its record. A relative path in a .git file misses once its worktree
-        # moves to another depth, and git worktree repair then finds the record by the name the path ends in. Where a
-        # .sandbox can't be searched whole, the records stay.
+        # a worktree moved there by hand still uses its record. The folders the item rule lists are searched, each through
+        # its link where it's one. A relative path in a .git file misses once its worktree moves to another depth, and git
+        # worktree repair then finds the record by the name the path ends in. Where a .sandbox can't be searched whole, the
+        # records stay.
         $movedWorktrees = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::FromComparison($pathComparison))
         $unreadSandbox = ''
 
         if ($records) {
             try {
-                foreach ($found in Find-WorktreeGitFile -Path @($sandboxes | ForEach-Object { $_.Path })) {
+                $searchFolders = @(foreach ($sandbox in $sandboxes) {
+                        $sandbox.Path
+                        foreach ($entryFolder in $entryFolders) {
+                            $inner = Join-Path $sandbox.Path $entryFolder
+                            if ([System.IO.Directory]::Exists($inner)) { $inner }
+                        }
+                    })
+
+                foreach ($found in Find-WorktreeGitFile -Path $searchFolders) {
                     $movedWorktrees[$found.GitDirectory] = $found.Path
                     $byName = Join-Path $commonDirectory 'worktrees' (Split-Path -Leaf $found.GitDirectory)
                     if (-not [System.IO.Directory]::Exists($found.GitDirectory) -and [System.IO.Directory]::Exists($byName)) { $movedWorktrees[(Resolve-LinkPath $byName)] = $found.Path }
