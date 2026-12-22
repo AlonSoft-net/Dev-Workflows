@@ -802,7 +802,7 @@ function Remove-Leftover {
 
     It reads the remote once, in one fetch, and with -WhatIf once more, in that fetch's dry run. It reads the open pull
     requests in one call where a remote branch could be a leftover. It fetches by the configured refspecs that fetch
-    into the remote's tracking references from anything but its tags, with the negative ones, or by the standard one for
+    into the remote's tracking references, whatever they fetch from, with the negative ones, or by the standard one for
     its branches where none does, and never a submodule. So a prune removes a tracking reference alone, and no tag,
     whatever the configuration says. A tracking reference is a remote branch only where every refspec that fetches into
     it names a branch. With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names the tracking
@@ -1147,9 +1147,9 @@ function Remove-Leftover {
         # The remote is fetched once, and with -WhatIf read once more in the dry run below. Where the fetch fails, every
         # branch and worktree stays, since what's on the remote can't be read. With -WhatIf the fetch prunes nothing,
         # whatever the configuration says. It fetches by the configured refspecs that fetch into the remote's tracking
-        # references from anything but its tags, with the negative ones, or by the standard one for its branches where
-        # none does. Tags and tag pruning take no part, so a prune removes a tracking reference alone. It never fetches
-        # a submodule, whose own fetch would prune by the submodule's refspecs.
+        # references, whatever they fetch from, with the negative ones, or by the standard one for its branches where
+        # none does. Tag following and tag pruning take no part, so a prune removes a tracking reference alone. It never
+        # fetches a submodule, whose own fetch would prune by the submodule's refspecs.
         $trackingPrefix = "refs/remotes/$Remote/"
         $configuredFetch = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--get-all', "remote.$Remote.fetch"
         $refspecProblem = if ($configuredFetch.Code -notin 0, 1) { "git couldn't read $Remote's refspecs, so what's on it can't be read: $($configuredFetch.Text)" } else { '' }
@@ -1157,7 +1157,7 @@ function Remove-Leftover {
         $negativeRefspecs = @($refspecs | Where-Object { $_.StartsWith('^', [System.StringComparison]::Ordinal) })
         $trackingRefspecs = @(foreach ($refspec in @($refspecs | Where-Object { -not $_.StartsWith('^', [System.StringComparison]::Ordinal) })) {
                 $source, $destination = $refspec.TrimStart('+') -split ':', 2
-                if ($destination -and $destination.StartsWith($trackingPrefix, [System.StringComparison]::Ordinal) -and -not $source.StartsWith('refs/tags/', [System.StringComparison]::Ordinal)) {
+                if ($destination -and $destination.StartsWith($trackingPrefix, [System.StringComparison]::Ordinal)) {
                     [pscustomobject]@{ Refspec = $refspec; Source = $source; Destination = $destination }
                 }
             })

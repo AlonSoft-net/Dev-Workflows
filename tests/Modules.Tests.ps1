@@ -4871,41 +4871,52 @@ jobs:
             if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', $stale).Code -eq 0) { "the removal under $setting kept the stale tracking reference" }
         }
 
-        # A configured refspec for the pull requests' heads, whose tracking references are neither stale nor branches.
-        $pull = 'refs/remotes/origin/pr/1'
+        # A configured refspec for the pull requests' heads, and one for the tags into the tracking references, whose
+        # tracking references are neither stale nor branches.
         $null = Invoke-TestGit -Path $repository.Remote -Arguments 'update-ref', 'refs/pull/1/head', 'dev'
-        $null = Invoke-TestGit -Path $clone -Arguments 'config', '--add', 'remote.origin.fetch', '+refs/pull/*/head:refs/remotes/origin/pr/*'
-        Set-LeftoverGitAge
+        $null = Invoke-TestGit -Path $repository.Remote -Arguments 'update-ref', 'refs/tags/v1', 'dev'
+        $tracked = @(
+            [pscustomobject]@{ Refspec = '+refs/pull/*/head:refs/remotes/origin/pr/*'; Unset = '^\+refs/pull/'; Reference = 'refs/remotes/origin/pr/1'; Shown = 'a pull requests'' refspec' }
+            [pscustomobject]@{ Refspec = '+refs/tags/*:refs/remotes/origin/tags/*'; Unset = '^\+refs/tags/'; Reference = 'refs/remotes/origin/tags/v1'; Shown = 'a refspec for the tags into the tracking references' }
+        )
 
-        try {
-            $null = Invoke-TestGit -Path $clone -Arguments 'fetch', '--quiet', 'origin'
-        }
-        finally {
-            Clear-LeftoverGitAge
-        }
+        foreach ($configured in $tracked) {
+            $null = Invoke-TestGit -Path $clone -Arguments 'config', '--add', 'remote.origin.fetch', $configured.Refspec
+            Set-LeftoverGitAge
 
-        $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', $stale, 'dev'
+            try {
+                $null = Invoke-TestGit -Path $clone -Arguments 'fetch', '--quiet', 'origin'
+            }
+            finally {
+                Clear-LeftoverGitAge
+            }
 
-        try {
-            . $useLeftoverGh
-            $global:LeftoverOpenHeads = @()
-            $global:LeftoverOpenBases = @()
-            $global:LeftoverPullsFail = $false
-            $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
-            $removed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample')
-        }
-        finally {
-            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
-            $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset', 'remote.origin.fetch', '^\+refs/pull/'
-        }
+            $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', $stale, 'dev'
 
-        $listedStale = @($listed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { $_.Name })
-        if (($listedStale -join ', ') -cne 'origin/gone') { "-WhatIf with a pull requests' refspec named as stale: $($listedStale -join ', ')" }
-        $removedStale = @($removed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { "$($_.Name): $(if ($_.Removed) { 'removed' } else { 'kept' })" })
-        if (($removedStale -join ', ') -cne 'origin/gone: removed') { "the removal with a pull requests' refspec pruned: $($removedStale -join ', ')" }
-        $asBranch = @(@($listed) + @($removed) | Where-Object { $_.Kind -ceq 'RemoteBranch' -and $_.Name -ceq 'origin/pr/1' } | ForEach-Object { "$($_.Leftover)" })
-        if ($asBranch) { "a pull request's tracking reference was judged as a remote branch: $($asBranch -join ', ')" }
-        if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', $pull).Code -ne 0) { "the removal removed the pull request's tracking reference" }
+            try {
+                . $useLeftoverGh
+                $global:LeftoverOpenHeads = @()
+                $global:LeftoverOpenBases = @()
+                $global:LeftoverPullsFail = $false
+                $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
+                $removed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample')
+            }
+            finally {
+                Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+                $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset', 'remote.origin.fetch', $configured.Unset
+            }
+
+            $shown = $configured.Reference.Substring('refs/remotes/'.Length)
+            $listedStale = @($listed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { $_.Name })
+            if (($listedStale -join ', ') -cne 'origin/gone') { "-WhatIf with $($configured.Shown) named as stale: $($listedStale -join ', ')" }
+            $removedStale = @($removed | Where-Object { $_.Kind -ceq 'TrackingReference' } | ForEach-Object { "$($_.Name): $(if ($_.Removed) { 'removed' } else { 'kept' })" })
+            if (($removedStale -join ', ') -cne 'origin/gone: removed') { "the removal with $($configured.Shown) pruned: $($removedStale -join ', ')" }
+            $asBranch = @(@($listed) + @($removed) | Where-Object { $_.Kind -ceq 'RemoteBranch' -and $_.Name -ceq $shown } | ForEach-Object { "$($_.Leftover)" })
+            if ($asBranch) { "$shown, with $($configured.Shown), was judged as a remote branch: $($asBranch -join ', ')" }
+            if ((Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', $configured.Reference).Code -ne 0) { "the removal with $($configured.Shown) removed $shown" }
+            # The next refspec's runs would prune it, as no refspec fetches into it then.
+            $null = Invoke-GitCommand -Path $clone -Arguments 'update-ref', '-d', $configured.Reference
+        }
 
         # A submodule fetched with its project, whose own refspec maps tags, keeps a tag that alone holds a commit.
         $inner = New-TestRepository -Name 'leftover-prune-inner'
