@@ -4917,14 +4917,21 @@ jobs:
             & $add 'holding' @() 'candidate'
             [System.IO.File]::WriteAllText((Join-Path $trees 'holding' 'new.txt'), 'new')
             & $add 'vanished' @('--detach') 'dev'
+            # A worktree whose folder was moved by hand, holding a commit on no remote, which its record alone reaches.
+            & $add 'moved' @('--detach') 'dev'
+            $null = New-TestCommit -Path (Join-Path $trees 'moved') -Name 'moved'
         }
         finally {
             Clear-LeftoverGitAge
         }
 
         Remove-Item -LiteralPath (Join-Path $trees 'vanished') -Recurse -Force
+        Move-Item -LiteralPath (Join-Path $trees 'moved') -Destination (Join-Path $repository.Directory 'moved-by-hand')
         Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees
         & $add 'recent' @('--detach') 'dev'
+        # A worktree whose folder went within the window.
+        & $add 'just-gone' @('--detach') 'dev'
+        Remove-Item -LiteralPath (Join-Path $trees 'just-gone') -Recurse -Force
         $kept = 'locked', 'changed', 'unpushed', 'with-kept', 'holding', 'recent' | ForEach-Object { "Worktree .sandbox/worktrees/${_}: kept" }
 
         $listed = @(Remove-Leftover -Path $clone -WhatIf)
@@ -4932,7 +4939,14 @@ jobs:
         if (-not (Test-Path -LiteralPath (Join-Path $trees 'finished'))) { '-WhatIf removed the finished worktree' }
 
         $removed = @(Remove-Leftover -Path $clone)
-        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected (@('Worktree .sandbox/worktrees/finished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/vanished: leftover, removed', 'Branch feature/done: leftover, removed', 'Branch candidate: kept') + $kept)
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected (@('Worktree .sandbox/worktrees/finished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/vanished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/moved: kept', 'WorktreeRecord .sandbox/worktrees/just-gone: kept', 'Branch feature/done: leftover, removed', 'Branch candidate: kept') + $kept)
+        $recordReasons = @{ moved = "its HEAD reaches commits that aren't on origin"; 'just-gone' = 'something was committed, checked out or staged in it within the last 7 days, on *' }
+
+        foreach ($name in $recordReasons.Keys) {
+            $reason = @($removed | Where-Object { $_.Kind -ceq 'WorktreeRecord' -and $_.Name -ceq ".sandbox/worktrees/$name" } | ForEach-Object { $_.Reason })
+            if ("$reason" -cnotlike $recordReasons[$name]) { "the record of $name stayed for: $reason" }
+        }
+
 
         $reasons = @{ locked = "it's locked: the gate slot"; changed = "it holds changes or files git doesn't ignore"; unpushed = "its HEAD reaches commits that aren't on origin"; recent = 'something was committed, checked out or staged in it within the last 7 days, on *'; 'with-kept' = 'its .sandbox holds .sandbox/worktrees/with-kept/.sandbox/release-clone, which stays' }
 
@@ -4947,6 +4961,7 @@ jobs:
 
         $records = Invoke-TestGit -Path $clone -Arguments 'worktree', 'list', '--porcelain'
         if ($records -match 'finished|vanished') { "the worktrees' records stayed: $records" }
+        if ($records -notmatch 'moved' -or $records -notmatch 'just-gone') { "the records a guard keeps were removed: $records" }
         if (Test-Path -LiteralPath (Join-Path $trees 'finished')) { "the finished worktree's folder stayed" }
     }
 

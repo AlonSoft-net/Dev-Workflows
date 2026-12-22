@@ -386,8 +386,10 @@ it a write time in the past.
   commit its `HEAD` reaches is on the remote, or on its `dev` as an equivalent patch, nothing was committed, checked
   out or staged in it within the window, nothing in it was written within the window, no repository nested in it
   holds unsaved work, and its `.sandbox` holds nothing that stays. Its secrets are named as an item's are. One whose
-  `HEAD` names no commit stays. The main working tree is never removed, and a worktree's record whose folder is gone
-  is pruned.
+  `HEAD` names no commit stays. The main working tree is never removed.
+- **A worktree's record whose folder is gone** is removed on its own where every commit its `HEAD` reaches is on the
+  remote and its record shows nothing committed, checked out or staged within the window, since the folder may have
+  been moved by hand.
 
 ### What's kept
 

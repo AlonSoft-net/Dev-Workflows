@@ -630,7 +630,8 @@ function Remove-Leftover {
       commit its HEAD reaches is on the remote, nothing was committed, checked out, staged or written in it within the
       window, no repository nested in it holds unsaved work, and its .sandbox holds nothing kept. Its content is read
       as an item's is, and its secrets named. One whose HEAD names no commit stays. A worktree record whose folder is
-      gone is pruned.
+      gone is removed on its own where every commit its HEAD reaches is on the remote and its record shows nothing
+      done in it within the window.
 
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash or a
     commit that a branch, a tag or HEAD holds and no remote branch does, or a filter command its own configuration
@@ -995,7 +996,27 @@ function Remove-Leftover {
         $remaining.Add($main)
         New-LeftoverResult -Kind 'Worktree' -Name $main.Path -Leftover $false -Reason 'it''s the main working tree'
         $records = @($worktrees | Select-Object -Skip 1 | Where-Object { $_.Prunable -and $null -eq $_.Locked })
-        $removedWorktree = $false
+
+        # The folder in the repository's git folder that holds a worktree's record, read from the path its gitdir file
+        # names, or nothing where none names the worktree.
+        $recordFolder = {
+            param([string] $Path)
+            $resolved = Resolve-LinkPath $Path
+            foreach ($folder in @(if ([System.IO.Directory]::Exists((Join-Path $commonDirectory 'worktrees'))) { Get-ChildItem -LiteralPath (Join-Path $commonDirectory 'worktrees') -Directory -Force })) {
+                $gitdir = Join-Path $folder.FullName 'gitdir'
+                if (-not [System.IO.File]::Exists($gitdir)) { continue }
+                $named = "$(@([System.IO.File]::ReadAllLines($gitdir))[0])".Trim()
+                if ($named -and [string]::Equals((Resolve-LinkPath (Split-Path -Parent $named)), $resolved, $pathComparison)) { return $folder.FullName }
+            }
+        }
+
+        # Removes a worktree's record, its folder gone, through git, which removes that record alone. Returns why it
+        # stays where git refuses, and nothing otherwise.
+        $removeRecord = {
+            param([string] $Path)
+            $removedRecord = Invoke-LeftoverGit -Path $main.Path -Arguments 'worktree', 'remove', $Path
+            if ($removedRecord.Code -ne 0) { "git refused to remove its record: $($removedRecord.Text)" }
+        }
 
         # Why a linked worktree stays, read before anything is removed: nothing where it's a leftover. Its content is read
         # as an item's is, past its own .git file and its .sandbox, whose items have their own rule.
@@ -1087,7 +1108,16 @@ function Remove-Leftover {
                         if ((Read-ItemContent -Path $Aside -Exclude '.sandbox' -InsideOnly).Newest -gt $runStart) { return 'something in it was written as the run removed it' }
                     }
                     $refused = & $remove $worktree.Path (Join-Path $main.Path '.sandbox' $removingFolder) $checkWorktree
-                    if ($refused) { $reason = "it stays, since $($refused.Reason)"; $fault = $refused.Fault } else { $removed = $true; $removedWorktree = $true }
+                    if ($refused) {
+                        $reason = "it stays, since $($refused.Reason)"
+                        $fault = $refused.Fault
+                    }
+                    else {
+                        $removed = $true
+                        # Its record goes with its folder.
+                        $refusedRecord = & $removeRecord $worktree.Path
+                        if ($refusedRecord) { Write-Warning "The worktree $name was removed, and its record stays, since $refusedRecord" }
+                    }
                 }
 
                 if (-not $reason) {
@@ -1106,16 +1136,45 @@ function Remove-Leftover {
             }
         }
 
-        # A worktree's record goes with its folder, as does a record whose folder is gone.
-        $prunedRecords = $false
-
-        if (($records.Count -gt 0 -or $removedWorktree) -and $PSCmdlet.ShouldProcess($main.Path, 'Prune the records of the worktrees whose folders are gone')) {
-            $pruned = Invoke-LeftoverGit -Path $main.Path -Arguments 'worktree', 'prune'
-            if ($pruned.Code -eq 0) { $prunedRecords = $true } else { Write-Warning "Pruning the worktrees' records failed: $($pruned.Text)" }
-        }
-
+        # A record whose folder is gone is judged as its worktree would be, by its HEAD and by what its record folder says
+        # was committed, checked out or staged in it, since the folder may have been moved rather than removed.
         foreach ($record in $records) {
-            New-LeftoverResult -Kind 'WorktreeRecord' -Name (& $shownName $record.Path) -Leftover $true -Removed $prunedRecords -Reason 'its folder is gone'
+            $name = & $shownName $record.Path
+            $folder = & $recordFolder $record.Path
+            $reason = if ($remoteProblem) {
+                $remoteProblem
+            }
+            elseif (-not $folder) {
+                "its record can't be found in $(Join-Path $commonDirectory 'worktrees')"
+            }
+            elseif (-not $record.Head -or $record.Head -match '^0+$') {
+                "git can't read its commit, since its HEAD names none"
+            }
+            else {
+                $latest = Get-LatestTime @(foreach ($file in 'HEAD', 'index', (Join-Path 'logs' 'HEAD')) {
+                        $state = Join-Path $folder $file
+                        if ([System.IO.File]::Exists($state)) { [System.IO.File]::GetLastWriteTimeUtc($state) }
+                    })
+
+                if ($latest -gt $since) {
+                    "something was committed, checked out or staged in it within $windowText, on $(& $formatDate $latest)"
+                }
+                else {
+                    $saved = try { Test-CommitSaved -Path $main.Path -Tip $record.Head -On "--remotes=$Remote" -Dev $dev } catch { $_.Exception.Message }
+                    if ($saved -is [string]) { "git can't read its commits: $saved" }
+                    elseif (-not $saved) { "its HEAD reaches commits that aren't on $Remote" }
+                }
+            }
+
+            $removed = $false
+
+            if (-not $reason -and $PSCmdlet.ShouldProcess($name, 'Remove the record of the worktree whose folder is gone')) {
+                $refused = & $removeRecord $record.Path
+                if ($refused) { $reason = "it stays, since $refused" } else { $removed = $true }
+            }
+
+            $leftover = -not $reason
+            New-LeftoverResult -Kind 'WorktreeRecord' -Name $name -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "its folder is gone, every commit its HEAD reaches is on $Remote, and nothing was done in it within $windowText" } else { $reason })
         }
 
         # The local branches.

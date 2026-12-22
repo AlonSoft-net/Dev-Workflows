@@ -79,7 +79,12 @@ A linked worktree is a leftover when every one of these holds:
 
 Its content is read as an item's is, past its `.sandbox`, whose items have their own rule. Its secrets are named, and a
 sensitive leftover worktree is removed first. A worktree whose `HEAD` names no commit, as on a branch with none yet,
-stays. The main working tree is never removed. A worktree record whose folder is gone is pruned.
+stays. The main working tree is never removed.
+
+A worktree's record whose folder is gone is removed by the same rule, since the folder may have been moved by hand:
+every commit its `HEAD` reaches is on the remote, and its record shows nothing committed, checked out or staged within
+the window. Each record is removed on its own, as is a removed worktree's, so a record that becomes prunable during
+the run stays.
 
 ## Sensitive data
 
