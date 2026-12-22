@@ -2041,6 +2041,31 @@ $cases = [ordered]@{
         if ($after -cne [System.Text.Encoding]::Latin1.WebName) { "running the step left the console's encoding as $after" }
     }
 
+    'a pre-test''s package folder outside any repository is in the consumer''s own folder, whatever language the caller''s git writes' = {
+        $consumer = Join-Path $scratch 'outside-repository'
+        $null = New-Item -ItemType Directory -Force -Path $consumer
+        $upgrade = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Upgrade'
+        $language = $env:LC_ALL
+        $env:LC_ALL = 'de_DE.UTF-8'
+        # A git that answers in the language LC_ALL names, as a git with its translations installed does.
+        function global:git {
+            $global:LASTEXITCODE = 128
+            if ($env:LC_ALL -ceq 'C') { 'fatal: not a git repository (or any of the parent directories): .git' } else { 'fatal: Kein Git-Repository (oder irgendeines der Elternverzeichnisse): .git' }
+        }
+
+        try {
+            $preTestHome = try { & $upgrade { param([string] $Path) Get-PreTestHome -Path $Path } $consumer } catch { "threw: $($_.Exception.Message)" }
+            $after = $env:LC_ALL
+        }
+        finally {
+            Remove-Item -LiteralPath 'function:global:git'
+            $env:LC_ALL = $language
+        }
+
+        if ($preTestHome -cne $consumer) { "the pre-test's home outside a repository read as: $preTestHome" }
+        if ($after -cne 'de_DE.UTF-8') { "reading the pre-test's home left LC_ALL as $after" }
+    }
+
     'a pre-test of a .NET tool reads the NuGet configuration of a consumer in a folder of Hebrew and Spanish characters under its own SDK, whatever the console''s code page, the caller''s preferences and the caller''s folder' = {
         $consumer = Join-Path $scratch "config-$([char]0x05e7)$([char]0x05d5)$([char]0x05e0)$([char]0x05e4)-a$([char]0x00f1)o"
         $config = Join-Path $consumer 'nuget.config'

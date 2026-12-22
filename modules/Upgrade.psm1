@@ -1103,7 +1103,16 @@ function Get-NuGetConfigFile {
 function Get-PreTestHome {
     param([Parameter(Mandatory)] [string] $Path)
 
-    $listed = Invoke-GitCommand -Path $Path -Arguments 'worktree', 'list', '--porcelain'
+    # git names a folder outside any working tree in its own words, which it writes in English where LC_ALL is C.
+    $language = $env:LC_ALL
+    $env:LC_ALL = 'C'
+
+    try {
+        $listed = Invoke-GitCommand -Path $Path -Arguments 'worktree', 'list', '--porcelain'
+    }
+    finally {
+        $env:LC_ALL = $language
+    }
 
     if ($listed.Code -ne 0) {
         if ($listed.Text -match '(?m)^fatal: not a git repository') {
