@@ -64,7 +64,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **`Remove-Leftover`,** which finds what a project's sessions left behind and no longer need, in `.sandbox`, among the
   local and remote branches and among the worktrees, and removes it under the guards
   [Leftovers](docs/agents.md#leftovers) sets out. Sensitive leftovers go first and are named. `-WhatIf` lists each
-  thing with its reason and removes nothing.
+  thing with its reason and removes nothing. It needs git 2.41 or later.
 - **The cleanup's machine rules:**
   - the standing permission to remove what `Remove-Leftover` finds, once the maintainer has approved a project's first
     run, listed with `-WhatIf`;

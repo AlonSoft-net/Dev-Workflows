@@ -77,7 +77,8 @@ A linked worktree is a leftover when every one of these holds:
 - nothing in it, ignored files included, was written within the window, and no repository nested in it holds unsaved
   work.
 
-Its content is read as an item's is, past its `.sandbox`, whose items have their own rule. Its secrets are named, and a
+Its content is read as an item's is, past its `.sandbox`, whose items have their own rule. The tooling's folders in its
+`.sandbox`, which no item rule reads, count in its window. Its secrets are named, and a
 sensitive leftover worktree is removed first. A worktree whose `HEAD` names no commit, as on a branch with none yet,
 stays. The main working tree is never removed.
 
@@ -127,8 +128,11 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   file is now at its top, or a worktree is now locked, it's moved back and stays.
   A worktree is read again with its `.sandbox`, past the changes the run made there itself: the times of the folders
   it removed items from, and its `.removing` folder. A file made or written in that `.sandbox` after the run started
-  keeps the worktree, and so does a new `.keep` file, repository or worktree there. Where the read can't tell the
-  run's own changes from another process's, the worktree stays, and the command says why.
+  keeps the worktree, and so does a new `.keep` file, repository or worktree there. So does an entry at its top that
+  wasn't there at the worktree's verdict, whatever its name, since a folder moved in keeps its times. Where the read
+  can't tell the run's own changes from another process's, the worktree stays, and the command says why.
+  A write counts as made during the run from a minute before the run started, since a system's clock can step back,
+  as WSL's does by about a second.
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
   for the maintainer.
 - **A branch is removed at the tip it was judged at,** in one step, so a commit that lands after its verdict keeps
@@ -152,9 +156,16 @@ time.
 - **`-WhatIf` lists what it would remove and what it keeps,** each with its reason, and removes nothing.
 - **It acts on one project:** the repository its working directory is in, its worktrees and their `.sandbox`, and
   its remote. It never touches another project's files, the Dev-Workflows home, or another remote.
-- **It fetches the project's remote once,** pruning what the remote no longer has, and reads its open pull requests
-  in one call, within [the shared API limits](../agents.md#shared-api-limits). With `-WhatIf` it fetches without
-  pruning and reads what a prune would remove, since a fetch that prunes removes the references it lists.
+- **It reads the project's remote once,** in one fetch that prunes what the remote no longer has, and with `-WhatIf`
+  once more. It reads the open pull requests in one call where a remote branch could be a leftover, within
+  [the shared API limits](../agents.md#shared-api-limits). With `-WhatIf` it fetches without pruning, and reads what a
+  prune would remove from the same fetch run dry, since a fetch that prunes removes the references it lists.
+- **It fetches into the remote's tracking references alone,** by the configured refspecs that fetch into them from
+  anything but tags, or by the standard one for its branches where none does, and never a submodule. A prune then
+  removes a tracking reference and no tag, whatever the configuration says. A tracking reference is a remote branch
+  only where every refspec that fetches into it names a branch, so a pull request's is neither stale nor a branch.
+- **It needs git 2.41 or later,** whose `fetch --porcelain` the listing reads, and refuses an older one before it
+  reads or changes anything.
 - **The session's report names only what needs the maintainer:** each sensitive leftover it removed, and each fault
   it found, such as a worktree on a permanent branch. What it removed otherwise is trivia.
 - **A project's first run is with `-WhatIf`,** once it takes `1.0.0-rc.4`. The session first marks what the project

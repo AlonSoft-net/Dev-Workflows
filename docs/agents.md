@@ -359,8 +359,9 @@ each working tree's `.sandbox`, the local and remote branches, and the worktrees
   Every later run needs no ask, as [Permissions](permissions.md#on-its-own) sets out.
 - **`-WhatIf` lists what it would remove and what it keeps,** each with its reason, and removes nothing.
 - **It acts on one project:** the repository its working directory is in, its worktrees and their `.sandbox`, and the
-  remote `dev` tracks. It never touches another project's files, the Dev-Workflows home or another remote. It fetches
-  the remote once, and reads the open pull requests in one call, within [the shared API limits](#shared-api-limits).
+  remote `dev` tracks. It never touches another project's files, the Dev-Workflows home or another remote. It reads
+  the remote once, in one fetch, and with `-WhatIf` once more, in that fetch's dry run. It reads the open pull
+  requests in one call, within [the shared API limits](#shared-api-limits). It needs git 2.41 or later.
 - **The session's report names only what needs the maintainer:** each sensitive leftover it removed, and each fault it
   found, such as a worktree on a permanent branch. What it removed otherwise is trivia.
 
@@ -384,7 +385,8 @@ it a write time in the past.
   repository. The remote-tracking references to branches the remote no longer has are pruned.
 - **A linked worktree** is a leftover when it isn't locked, it holds no change and no file git doesn't ignore, every
   commit its `HEAD` reaches is on the remote, or on its `dev` as an equivalent patch, nothing was committed, checked
-  out or staged in it within the window, nothing in it was written within the window, no repository nested in it
+  out or staged in it within the window, nothing in it was written within the window, the tooling's folders in its
+  `.sandbox` included, no repository nested in it
   holds unsaved work, and its `.sandbox` holds nothing that stays. Its secrets are named as an item's are. One whose
   `HEAD` names no commit stays. The main working tree is never removed.
 - **A worktree's record whose folder is gone** is removed on its own where every commit its `HEAD` reaches is on the

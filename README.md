@@ -243,7 +243,8 @@ below, and the commands are [the candidate command](#the-candidate-command), [th
 [the install command](#installing-them).
 
 They run on PowerShell 7.6 or later, the version Dev-Workflows' CI runs its checks on. The module's manifest and each
-script state it, so an earlier PowerShell refuses them before running anything.
+script state it, so an earlier PowerShell refuses them before running anything. `Remove-Leftover` needs git 2.41 or
+later too, and refuses an older one before it reads or changes anything.
 
 The module, [`modules/Dev-Workflows.psd1`](modules/Dev-Workflows.psd1), holds the functions the checks share and the
 commands a session runs while it works, in a component module beside it for each area. A project's scripts and its
