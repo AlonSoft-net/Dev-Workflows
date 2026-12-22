@@ -8,7 +8,6 @@ in `1.0.0-rc.4`, as
 [the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. [The documentation standards design](documentation-standards-design.md) builds the proposal's other half.
 Nothing in this design is built before it's approved.
-Its [implementation plan](../proposals/agent-work-implementation-plan.md) carries it out.
 
 The design is Part II of the proposal, as the maintainer wrote it, apart from the departures
 [listed below](#departures-from-the-proposal).

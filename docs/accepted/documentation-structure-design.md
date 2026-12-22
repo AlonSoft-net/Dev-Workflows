@@ -6,7 +6,6 @@ the maintainer, who approves it, and for each repository's sessions, which follo
 with [the documentation standards](documentation-standards-design.md) and aligned with them, as
 [the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. Nothing in it is built before it's approved.
-Its [implementation plan](../proposals/documentation-structure-implementation-plan.md) carries it out.
 
 ## The directories
 

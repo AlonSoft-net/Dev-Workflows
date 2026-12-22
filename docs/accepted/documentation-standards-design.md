@@ -8,7 +8,6 @@ maintainer, who approves it, and for the sessions that build it in `1.0.0-rc.4`,
 sets out. [The documentation structure](documentation-structure-design.md) places each document, and this design sets
 what the records hold. [The agent work design](agent-work-design.md) builds the proposal's other half. Nothing in it is
 built before it's approved.
-Its [implementation plan](../proposals/documentation-standards-implementation-plan.md) carries it out.
 
 ## The standard
 
