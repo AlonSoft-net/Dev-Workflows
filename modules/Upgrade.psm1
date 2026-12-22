@@ -1052,18 +1052,34 @@ function New-PreTestNuGetConfig {
     }
 }
 
-# Runs a native command, and throws with what it wrote where it fails. With -Output, returns the lines it wrote.
+# Runs a native command, and throws with what it wrote where it fails.
 function Invoke-UpgradeStep {
-    param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [string] $Command, [string[]] $Argument = @(), [switch] $Output)
+    param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [string] $Command, [string[]] $Argument = @())
 
-    $written = @(& $Command @Argument 2>&1 | ForEach-Object { "$_" })
+    $output = @(& $Command @Argument 2>&1 | ForEach-Object { "$_" })
 
     if ($LASTEXITCODE -ne 0) {
-        throw "$Name failed: $($written -join "`n")"
+        throw "$Name failed: $($output -join "`n")"
+    }
+}
+
+# The NuGet configuration files that apply in a folder, closest first, as dotnet nuget config paths lists them, read as
+# UTF-8 whatever the console's code page. Its other lines, such as the .NET CLI's first-run notice, are passed over.
+function Get-NuGetConfigFile {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $listed = Invoke-NativeCommand -Command 'dotnet' -Arguments 'nuget', 'config', 'paths', '--working-directory', $Path
+
+    if ($listed.Code -ne 0) {
+        throw "Listing the NuGet configuration files of $Path failed with exit code $($listed.Code): $($listed.Text)"
     }
 
-    if ($Output) {
-        $written
+    foreach ($line in $listed.Output | ForEach-Object { $_.Trim() } | Where-Object { $_ -and [System.IO.Path]::IsPathFullyQualified($_) }) {
+        if (-not (Test-Path -LiteralPath $line -PathType Leaf)) {
+            throw "dotnet nuget config paths names $line as a NuGet configuration file of $Path, and it isn't a file."
+        }
+
+        $line
     }
 }
 
@@ -2195,8 +2211,7 @@ function Install-CandidateTool {
 
     try {
         try {
-            $files = @(Invoke-UpgradeStep -Name "Listing the NuGet configuration files of $Path" -Command 'dotnet' -Argument 'nuget', 'config', 'paths', '--working-directory', $Path -Output |
-                    Where-Object { [System.IO.Path]::IsPathRooted($_) -and (Test-Path -LiteralPath $_ -PathType Leaf) })
+            $files = @(Get-NuGetConfigFile -Path $Path)
             $nugetIds = @($feedPackages | Where-Object Ecosystem -ceq 'NuGet' | ForEach-Object Id)
             New-PreTestNuGetConfig -ConfigFile $files -Source @() -Feed $Feed -Id $nugetIds -Target $config
             Push-Location -LiteralPath $Path

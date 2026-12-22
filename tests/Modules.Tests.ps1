@@ -1974,6 +1974,36 @@ $cases = [ordered]@{
         }
     }
 
+    'a pre-test of a .NET tool reads the NuGet configuration of a consumer in a folder of Hebrew and Spanish characters, whatever the console''s code page and the caller''s preferences' = {
+        $consumer = Join-Path $scratch "config-$([char]0x05e7)$([char]0x05d5)$([char]0x05e0)$([char]0x05e4)-a$([char]0x00f1)o"
+        $config = Join-Path $consumer 'nuget.config'
+        $null = New-Item -ItemType Directory -Force -Path $consumer
+        [System.IO.File]::WriteAllText($config, "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<configuration />`n")
+        $upgrade = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Upgrade'
+        $consoleEncoding = [Console]::OutputEncoding
+        $errorAction = $global:ErrorActionPreference
+        $nativeErrorAction = $global:PSNativeCommandUseErrorActionPreference
+
+        try {
+            # A console that reads the .NET CLI's UTF-8 as another code page, and preferences that stop the session at a
+            # native command's failure.
+            [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
+            $global:ErrorActionPreference = 'Stop'
+            $global:PSNativeCommandUseErrorActionPreference = $true
+            $files = @(& $upgrade { param([string] $Path) Get-NuGetConfigFile -Path $Path } $consumer)
+            $after = [Console]::OutputEncoding.WebName
+        }
+        finally {
+            $global:ErrorActionPreference = $errorAction
+            $global:PSNativeCommandUseErrorActionPreference = $nativeErrorAction
+            [Console]::OutputEncoding = $consoleEncoding
+        }
+
+        $named = @($files | Where-Object { [System.IO.Path]::GetDirectoryName($_) -ceq $consumer })
+        if ($named.Count -ne 1) { "the consumer's own configuration file wasn't read; the files read are: $($files -join '; ')" }
+        if ($after -cne [System.Text.Encoding]::Latin1.WebName) { "reading the configuration left the console's encoding as $after" }
+    }
+
     'a pre-test of a .NET tool installs and runs the exact build of the candidate it''s given, each build at one version apart, and the published package installs and runs as before once the round ends' = {
         # The tool's store nests its files deep, so the case's folders and the tool take short names, to keep its paths
         # within Windows' limit.
