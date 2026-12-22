@@ -4991,7 +4991,7 @@ jobs:
         $repository = New-LeftoverRepository -Name 'leftover-worktree-sandbox'
         $clone = $repository.Clone
         $trees = Join-Path $clone '.sandbox' 'worktrees'
-        $names = 'cleaned', 'written', 'moved-in', 'tooled', 'held-back', 'stepped', 'renamed-in', 'modified', 'marked', 'tool-fresh'
+        $names = 'cleaned', 'written', 'moved-in', 'tooled', 'held-back', 'stepped', 'renamed-in', 'modified', 'marked', 'tool-fresh', 'tool-clone'
         Set-LeftoverGitAge
 
         try {
@@ -5012,6 +5012,10 @@ jobs:
             $outsideFolder = Join-Path $repository.Directory 'outside-folder'
             $null = New-Item -ItemType Directory -Path $outsideFolder
             [System.IO.File]::WriteAllText((Join-Path $outsideFolder 'old.txt'), 'old')
+            # A clone in a tooling folder of a worktree's .sandbox, with a commit no remote has.
+            $toolClone = Join-Path $trees 'tool-clone' '.sandbox' 'upgrade' 'clone'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, $toolClone
+            $null = Invoke-TestGit -Path $toolClone -Arguments 'commit', '--quiet', '--allow-empty', '-m', 'unpushed'
         }
         finally {
             Clear-LeftoverGitAge
@@ -5053,7 +5057,7 @@ jobs:
             & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
         }
 
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/cleaned: leftover, removed', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/moved-in: kept', 'Worktree .sandbox/worktrees/tooled: kept', 'Worktree .sandbox/worktrees/held-back: kept', 'Worktree .sandbox/worktrees/stepped: kept', 'Worktree .sandbox/worktrees/renamed-in: kept', 'Worktree .sandbox/worktrees/modified: kept', 'Worktree .sandbox/worktrees/marked: kept', 'Worktree .sandbox/worktrees/tool-fresh: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/cleaned: leftover, removed', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/moved-in: kept', 'Worktree .sandbox/worktrees/tooled: kept', 'Worktree .sandbox/worktrees/held-back: kept', 'Worktree .sandbox/worktrees/stepped: kept', 'Worktree .sandbox/worktrees/renamed-in: kept', 'Worktree .sandbox/worktrees/modified: kept', 'Worktree .sandbox/worktrees/marked: kept', 'Worktree .sandbox/worktrees/tool-fresh: kept', 'Worktree .sandbox/worktrees/tool-clone: kept'
         $reasons = @{
             written    = 'it stays, since its .sandbox holds .sandbox/worktrees/written/.sandbox/tmp/late.txt, which the run didn''t remove'
             'moved-in' = 'it stays, since its .sandbox holds .sandbox/worktrees/moved-in/.sandbox/tmp/repository, which the run didn''t remove'
@@ -5063,6 +5067,7 @@ jobs:
             modified   = 'it stays, since .sandbox/worktrees/modified/.sandbox/tools/old.txt was written as the run removed it'
             marked     = 'it stays, since its .sandbox holds .sandbox/worktrees/marked/.sandbox/.keep, which the run didn''t remove'
             'tool-fresh' = 'something in .sandbox/worktrees/tool-fresh/.sandbox/tools was written within the last 7 days, on *'
+            'tool-clone' = 'the repository .sandbox/worktrees/tool-clone/.sandbox/upgrade/clone holds work saved nowhere else: it holds commits on no remote branch'
             'held-back' = 'its .sandbox holds .sandbox/worktrees/held-back/.sandbox/.removing/earlier.kept, which waits for the maintainer'
         }
 
@@ -5074,6 +5079,8 @@ jobs:
         foreach ($file in (Join-Path 'written' '.sandbox' 'tmp' 'late.txt'), (Join-Path 'moved-in' '.sandbox' 'tmp' 'repository' '.git'), (Join-Path 'tooled' '.sandbox' 'tools' 'new.txt')) {
             if (-not (Test-Path -LiteralPath (Join-Path $trees $file))) { "$file, which another session wrote, was removed" }
         }
+
+        if (-not (Test-Path -LiteralPath (Join-Path $toolClone '.git'))) { 'the clone in a tooling folder, with a commit no remote has, was removed' }
 
         if (Test-Path -LiteralPath (Join-Path $trees 'cleaned')) { 'the worktree whose .sandbox the run alone changed stayed' }
     }
