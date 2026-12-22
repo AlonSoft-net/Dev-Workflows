@@ -96,8 +96,8 @@ It never:
 
 Claude Code checks a subagent against the tools its definition lists, so the first two hold whatever the brief says.
 A shell can write files, and Claude Code's permission rules match a command's text, which its documentation says isn't
-a security boundary. The shell's restriction is therefore a rule, as every permission is. Whether the reviewer gets a
-shell at all is [an open question](#open-questions).
+a security boundary. The shell's restriction is therefore a rule, as every permission is. The reviewer has a shell,
+since independent verification means running the probe itself.
 
 ### Who starts the reviewer
 
@@ -132,8 +132,9 @@ loop runs to its end before the change lands:
 2. The primary session briefs the independent reviewer, which reports its findings.
 3. The primary session weighs each finding on its evidence, and accepts it, accepts part of it or dismisses it. A
    dismissal gives its technical reason and evidence. A partial acceptance says which part holds.
-4. A delegated agent implements and tests each accepted fix. Where a finding needs an architectural decision, the
-   primary session takes it, within the maintainer's approval rules.
+4. The primary session fixes an accepted finding in work it built directly, unless delegating brings a material
+   benefit, and a delegated agent fixes the rest. Either tests the fix. Where a finding needs an architectural
+   decision, the primary session takes it, within the maintainer's approval rules.
 5. The independent reviewer verifies each fix. The reviewer that made the finding is continued for it where it's still
    available, since it already holds the finding, and a fresh one gets the finding otherwise.
 6. A disagreement that code, documents, reproduction or a check can't settle goes to the maintainer, who decides it.
@@ -298,6 +299,8 @@ Each rule is stated in full once, and every other place states it in a sentence 
   leaves it open, and the reviewer's cases need it.
 - **The fourth slot's room is a stated threshold,** under three-quarters busy and a quarter of memory free, read on
   Windows and Linux. The proposal leaves "sufficient" open, and the tooling needs a number to read against.
+- **The primary session fixes a finding in work it built directly,** unless delegating brings a material benefit,
+  since working directly stays the default. The proposal gives every accepted fix to a delegated agent.
 - **A fix's verification continues the reviewer that made the finding** where it's still available, which keeps the
   one-reviewer limit and spares a second reading of the same code.
 - **The machine rules carry only the shared limits.** The roles, the reviews and the requests are project rules, so a
@@ -318,20 +321,3 @@ Each rule is stated in full once, and every other place states it in a sentence 
   copy doesn't.
 - **A check that the documents' role table and the definitions agree:** they change together in one commit, which
   review reads.
-
-## Open questions
-
-These are for the maintainer, each with its recommendation.
-
-1. **Does the independent reviewer get a shell?** With one, it runs probes and the checks that verify a fix, and the
-   rule holds it to reading. Without one, Claude Code holds it read-only, and every reproduction and verification run
-   is a delegated agent's. *Recommended: the shell,* since independent verification means running the probe itself,
-   and the rule already holds every session's permissions.
-2. **Who fixes an accepted finding in work the primary session built directly?** The proposal gives every accepted fix
-   to a delegated agent. *Recommended: the primary session fixes it directly where delegating brings no material
-   benefit,* as working directly stays the default, and the reviewer still verifies the fix. The design changes in one
-   step of the loop if this is approved.
-3. **Is the fourth run slot built?** It adds a reading of the processors and memory on two systems, and tests that pin
-   it, to the slot code every project uses. It gains a heavy run's start where the three running ones leave the
-   machine idle, such as a browser suite waiting on its pages. *Recommended: build it, as above,* since a reading that
-   fails falls back to the three slots, and its cost stays in one function.

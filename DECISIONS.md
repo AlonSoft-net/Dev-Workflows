@@ -6,6 +6,36 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## `1.0.0-rc.4`'s four designs are approved, with the session's recommendations
+
+*December 22, 2026, by the maintainer*
+
+- **Decided:** the four designs `1.0.0-rc.4` builds are approved:
+  [the documentation structure](docs/proposals/documentation-structure-design.md),
+  [the documentation standards](docs/proposals/documentation-standards-design.md),
+  [agent work](docs/proposals/agent-work-design.md) and [cleanup](docs/proposals/cleanup-design.md). With them come
+  the session's recommendations on their open points:
+  - the record keeps the name features status;
+  - the independent reviewer has a shell, which the rules hold to reading, checks and probes;
+  - the primary session fixes a finding in work it built directly, unless delegating brings a material benefit, and
+    the reviewer verifies the fix;
+  - the fourth run slot is built, taken when the processors averaged under three-quarters busy over a 60-second wait
+    and a quarter of the memory is free;
+  - cleanup runs as each session starts, rather than in the build or the gate;
+  - a standing permission lets a session remove what `Remove-Leftover` finds, merged remote branches included, once a
+    project's first run, listed with `-WhatIf`, has the maintainer's word;
+  - a new machine rule has a session remove a secret it wrote to disk once the step that needs it ends;
+  - the window is seven days, and the maintainer's own notes in `.sandbox` move into a kept folder;
+  - the release checkouts in the machine's Dev-Workflows home stay outside `1.0.0-rc.4`.
+
+  [The reviewer's model](#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word) is decided
+  apart. The session writes each design's implementation plan beside it before building it.
+- **Why:** the designs give each recommendation's reason. A release checkout can be judged unneeded only against a
+  record of which projects pin which release, which the machine doesn't keep.
+- **Turned down:** what each design turns down, and on the open points: a reviewer without a shell, every fix
+  delegated, the fourth slot left unbuilt, cleanup in the build or before each gate, an ask for each item removed, and
+  a different window.
+
 ## The independent reviewer runs on Opus, and Fable only on the maintainer's word
 
 *December 22, 2026, by the maintainer, on the agent work design*

@@ -10,18 +10,19 @@ beside the features, and the decisions open. The [README](../README.md) states e
   [proposal](proposals/documentation-and-agent-work/README.md), planned for `1.0.0-rc.4`, as
   [the decision](../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup) sets
   out. Its two designs, [the records'](proposals/documentation-standards-design.md) and
-  [agent work's](proposals/agent-work-design.md), are proposed and wait for the maintainer's approval.
+  [agent work's](proposals/agent-work-design.md), are approved, as [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations)
+  sets out, and being built.
 - **One documentation structure in every repository Dev-Workflows manages,** planned for `1.0.0-rc.4` with the
   standards for documentation, as
   [the decision](../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
-  sets out. Its [design](proposals/documentation-structure-design.md) is proposed and waits for the maintainer's
-  approval.
+  sets out. Its [design](proposals/documentation-structure-design.md) is approved, as
+  [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out, and being built.
 - **Cleanup of what's no longer needed,** planned for `1.0.0-rc.4`, as
   [the decision](../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup) sets
   out: the build removes from `.sandbox` what can be deleted, sensitive information first, and the probes, tests,
   designs and documents no longer needed. It also removes the branches and worktrees no longer needed, and no worktree
-  takes a branch the main checkout uses. Its [design](proposals/cleanup-design.md) is proposed and waits for the
-  maintainer's approval.
+  takes a branch the main checkout uses. Its [design](proposals/cleanup-design.md) is approved, as
+  [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out, and being built.
 - **The affected set's rule and tooling,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-affected-sets-design-is-approved-for-110) sets out. Its
   [design](affected-set-design.md) is approved, and building it starts once `1.1.0` opens.
@@ -52,6 +53,10 @@ beside the features, and the decisions open. The [README](../README.md) states e
   two-minute aim stays the goal the gate's speed is improved toward, as
   [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is)
   sets out.
+
+- **Release checkouts in the machine's Dev-Workflows home,** one for each release installed, which cleanup leaves, as
+  [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets
+  out. Removing one waits for a record of which projects pin which release.
 
 ## Decisions open
 

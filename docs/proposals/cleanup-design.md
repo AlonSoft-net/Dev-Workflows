@@ -184,7 +184,8 @@ requires, so a project following an earlier release stays in compliance.
 | The records | `CHANGELOG.md`, with the first run's step for a project taking the release; `docs/features-status.md`; `DECISIONS.md` |
 
 Dev-Workflows takes it as every project does: its sessions mark what its `.sandbox` keeps, lock its slots, give the
-script its gates use a folder of its own, and run the command once with `-WhatIf` for the maintainer.
+script its gates use a folder of its own, move the maintainer's own notes into a kept folder, and run the command once
+with `-WhatIf` for the maintainer.
 
 ## Turned down
 
@@ -203,3 +204,5 @@ script its gates use a folder of its own, and run the command once with `-WhatIf
 - **A git hook that stops a worktree from taking a permanent branch:** a hook lives in each clone, unversioned, and
   Dev-Workflows installs none.
 - **Removing an unmerged branch by its age:** its commits may exist nowhere else.
+- **Removing release checkouts from the machine's Dev-Workflows home:** the machine keeps no record of which projects
+  pin which release, so none can be judged unneeded.
