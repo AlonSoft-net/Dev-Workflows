@@ -6,9 +6,34 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A moved worktree is read again with its `.sandbox`, and the cleanup keeps four of its reviews' points
+
+*December 22, 2026, by the maintainer, on a review of the cleanup*
+
+- **Supersedes:** [The cleanup keeps five of its reviews' points as they
+  are](#the-cleanup-keeps-five-of-its-reviews-points-as-they-are).
+- **Decided:**
+  - A worktree's check after it's moved aside reads its `.sandbox`, past the changes the run made there itself, as
+    [the guards](docs/accepted/cleanup-design.md#the-guards) set out. A file made or written there after the run
+    started keeps the worktree, and so does a new `.keep` file, repository or worktree. Where the read can't tell the
+    run's own changes from another process's, the worktree stays.
+  - Four points stay as the cleanup has them:
+    - the one-run lock in the main working tree's `.sandbox/.removing`;
+    - a read-only file on a volume without the delete that passes over the read-only attribute stays, with a warning;
+    - on Windows, an item's time reads the creation time the system records, even where an archiver restored it;
+    - a worktree moved by hand is matched to this repository's record by the name its git folder ends in.
+- **Why:** another session can write in a worktree's `.sandbox` between the run's judgement and its move. A check
+  that left out the whole `.sandbox` then removed the worktree with that write. The run's own removals change the times
+  of the folders it removed items from, so those alone are passed over. The four points keep the reasons the entry
+  this one supersedes gives.
+- **Turned down:** leaving out the whole `.sandbox` after the move, which loses a file written there during the run.
+
 ## The cleanup keeps five of its reviews' points as they are
 
 *December 22, 2026, by Dev-Workflows' session, on the independent reviews of the cleanup's fixes*
+
+*Superseded on December 22, 2026, by [A moved worktree is read again with its `.sandbox`, and the cleanup keeps four
+of its reviews' points](#a-moved-worktree-is-read-again-with-its-sandbox-and-the-cleanup-keeps-four-of-its-reviews-points).*
 
 - **Decided:** five points the reviews raised stay as the cleanup has them:
   - a worktree's check after it's moved aside leaves out its `.sandbox`;
