@@ -10,6 +10,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 22, 2026, by the maintainer, on the session's assessment of three consumers' records*
 
+- **Supersedes:** in part, from the release after `1.0.0-rc.4`, [A decision record kept before its form keeps its
+  entries](#a-decision-record-kept-before-its-form-keeps-its-entries): a record kept before the standard may be
+  restructured. What it decided otherwise stands.
 - **Decided:**
   - **The release:** the release after `1.0.0-rc.4` carries the work, and rc.4's scope stays closed. Each change is
     classified by what it requires. A mandatory improvement that meaningfully benefits the projects' long-term quality
@@ -2446,6 +2449,10 @@ follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own
 ## A decision record kept before its form keeps its entries
 
 *December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test*
+
+*Superseded in part, from the release after `1.0.0-rc.4`, by [Records stay readable at size, in the release after
+`1.0.0-rc.4`](#records-stay-readable-at-size-in-the-release-after-100-rc4): a record kept before the standard may be restructured, keeping
+everything it decided.*
 
 - **Decided:** a decision record a project kept before `1.0.0-preview.25` keeps its entries as they are, in their
   form and their order, and the entries written from then on follow the form, as
