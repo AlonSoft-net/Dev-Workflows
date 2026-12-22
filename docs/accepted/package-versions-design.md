@@ -565,9 +565,12 @@ package the manifest lists, at its version, in one file, and no other package.
   command pins each of the feed's packages that a folder using the product doesn't depend on directly before it
   installs, since npm finds a package reached through another in the feed alone.
 - **Each test restores into a package folder of its own,** since the candidate carries the version its release will
-  publish. The folder is named for the feed's digests, so a candidate cut again under the same version is restored
-  afresh, and npm installs from copies of the feed's files in a folder named the same way, since npm keeps what it
-  installed from a path while the path stays the same. After restoring, the command fails where a package of the feed
+  publish. The folder is in the `.sandbox/packages` of the consumer's main working tree, whatever worktree the test
+  runs in, and is named for the consumer's path and the feed's digests. Each consumer and each of its worktrees takes
+  its own, and a candidate cut again under the same version is restored afresh. npm installs from copies of the feed's
+  files in a folder named for the digests, since npm keeps what it installed from a path while the path stays the
+  same. A `.consumer` file in the package folder names the consumer, and the cleanup releases the folder once the
+  consumer is gone or a later test of it replaced the folder. After restoring, the command fails where a package of the feed
   that a project resolves isn't the feed's file.
 
 **A tool built against a product release** reads the release manifest through Dev-Workflows' command that downloads

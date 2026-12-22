@@ -169,7 +169,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - touches a file that target adds to validation's inputs, so validation runs again on every pack.
 - **Why:** the default is the strict case, so only a pack that is the comparison pack or says it has no previous
   version escapes a baseline, and a missing or incomplete baselines file fails the pack. A probe on the .NET SDK
-  11.0.101, kept in `.sandbox/scratch/pv`, showed each part catching what it's for:
+  11.0.101 showed each part catching what it's for:
   - with the snippet, a pack with neither a baseline nor the declaration failed, with or without a suppression file.
     The comparison pack and a declared package passed with baseline suppressions in the file, and a baseline given
     stayed strict, failing an obsolete suppression;
