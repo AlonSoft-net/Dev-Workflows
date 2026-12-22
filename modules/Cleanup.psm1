@@ -1154,7 +1154,9 @@ function Remove-Leftover {
         }
 
         # The worktrees in each .sandbox, by the record folder their .git file names, read once a record's folder is gone:
-        # a worktree moved there by hand still uses its record. Where a .sandbox can't be read whole, the records stay.
+        # a worktree moved there by hand still uses its record. A relative path in a .git file misses once its worktree
+        # moves to another depth, and git worktree repair then finds the record by the name the path ends in. Where a
+        # .sandbox can't be read whole, the records stay.
         $movedWorktrees = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::FromComparison($pathComparison))
         $unreadSandbox = ''
 
@@ -1162,7 +1164,10 @@ function Remove-Leftover {
             foreach ($sandbox in $sandboxes) {
                 try {
                     foreach ($found in (Read-ItemContent -Path $sandbox.Path).Worktrees) {
-                        if ($found.GitDirectory) { $movedWorktrees[$found.GitDirectory] = $found.Path }
+                        if (-not $found.GitDirectory) { continue }
+                        $movedWorktrees[$found.GitDirectory] = $found.Path
+                        $byName = Join-Path $commonDirectory 'worktrees' (Split-Path -Leaf $found.GitDirectory)
+                        if (-not [System.IO.Directory]::Exists($found.GitDirectory) -and [System.IO.Directory]::Exists($byName)) { $movedWorktrees[(Resolve-LinkPath $byName)] = $found.Path }
                     }
                 }
                 catch {

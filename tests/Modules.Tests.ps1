@@ -4942,7 +4942,12 @@ jobs:
             & $add 'moving' @('--detach') 'dev'
             $trackedFile = @((Invoke-TestGit -Path (Join-Path $trees 'moving') -Arguments 'ls-files') -split "`n")[0]
             [System.IO.File]::AppendAllText((Join-Path $trees 'moving' $trackedFile), 'edited')
-            if ($relative) { & $add 'relative' @('--detach', '--relative-paths') 'dev' }
+            if ($relative) {
+                & $add 'relative' @('--detach', '--relative-paths') 'dev'
+                # A worktree whose .git file names its record relatively, moved by hand to another depth, which breaks
+                # that path until git worktree repair finds the record by its name.
+                & $add 'shifted' @('--detach', '--relative-paths') 'dev'
+            }
         }
         finally {
             Clear-LeftoverGitAge
@@ -4953,7 +4958,11 @@ jobs:
         $movedFolder = Join-Path $clone '.sandbox' 'moved'
         $null = New-Item -ItemType Directory -Path $movedFolder
         Move-Item -LiteralPath (Join-Path $trees 'moving') -Destination (Join-Path $movedFolder 'wt')
-        if ($relative) { Remove-Item -LiteralPath (Join-Path $trees 'relative') -Recurse -Force }
+        if ($relative) {
+            Remove-Item -LiteralPath (Join-Path $trees 'relative') -Recurse -Force
+            $null = New-Item -ItemType Directory -Path (Join-Path $movedFolder 'deeper')
+            Move-Item -LiteralPath (Join-Path $trees 'shifted') -Destination (Join-Path $movedFolder 'deeper' 'shifted')
+        }
         Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees, $movedFolder
         & $add 'recent' @('--detach') 'dev'
         # A worktree whose folder went within the window.
@@ -4963,13 +4972,14 @@ jobs:
 
         $kept += 'Item .sandbox/moved: kept'
         $relativeRecord = @(if ($relative) { 'WorktreeRecord .sandbox/worktrees/relative: leftover' })
+        $shiftedRecord = @(if ($relative) { 'WorktreeRecord .sandbox/worktrees/shifted: kept' })
 
         $listed = @(Remove-Leftover -Path $clone -WhatIf)
         Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@('Worktree .sandbox/worktrees/finished: leftover', 'WorktreeRecord .sandbox/worktrees/vanished: leftover', 'Branch feature/done: leftover') + $relativeRecord + $kept)
         if (-not (Test-Path -LiteralPath (Join-Path $trees 'finished'))) { '-WhatIf removed the finished worktree' }
 
         $removed = @(Remove-Leftover -Path $clone)
-        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected (@('Worktree .sandbox/worktrees/finished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/vanished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/moved: kept', 'WorktreeRecord .sandbox/worktrees/just-gone: kept', 'WorktreeRecord .sandbox/worktrees/moving: kept', 'Branch feature/done: leftover, removed', 'Branch candidate: kept') + @($relativeRecord | ForEach-Object { "$_, removed" }) + $kept)
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected (@('Worktree .sandbox/worktrees/finished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/vanished: leftover, removed', 'WorktreeRecord .sandbox/worktrees/moved: kept', 'WorktreeRecord .sandbox/worktrees/just-gone: kept', 'WorktreeRecord .sandbox/worktrees/moving: kept', 'Branch feature/done: leftover, removed', 'Branch candidate: kept') + @($relativeRecord | ForEach-Object { "$_, removed" }) + $shiftedRecord + $kept)
         $recordReasons = @{ moved = "its HEAD reaches commits that aren't on origin"; 'just-gone' = 'something was committed, checked out or staged in it within the last 7 days, on *' }
 
         foreach ($name in $recordReasons.Keys) {
@@ -4989,13 +4999,18 @@ jobs:
         if (-not $holding -or -not $holding[0].Fault -or $holding[0].Reason -notlike '*permanent branch candidate*git switch --detach*') { "the worktree on candidate wasn't named a fault with its remedy: $($holding | ConvertTo-Json -Compress)" }
         $moving = @($removed | Where-Object { $_.Kind -ceq 'WorktreeRecord' -and $_.Name -ceq '.sandbox/worktrees/moving' })
         if (-not $moving -or -not $moving[0].Fault -or $moving[0].Reason -cnotlike "its worktree was moved to .sandbox/moved/wt, which still uses this record, so the session that moved it runs git worktree repair $(Join-Path $movedFolder 'wt')") { "the record of the worktree moved into .sandbox wasn't named a fault with its remedy: $($moving | ConvertTo-Json -Compress)" }
-        if (@($removed | Where-Object { $_.Fault }).Count -ne 2) { "more than the two faults were named: $(@($removed | Where-Object { $_.Fault } | ForEach-Object { $_.Name }) -join ', ')" }
+        if ($relative) {
+            $shifted = @($removed | Where-Object { $_.Kind -ceq 'WorktreeRecord' -and $_.Name -ceq '.sandbox/worktrees/shifted' })
+            if (-not $shifted -or -not $shifted[0].Fault -or $shifted[0].Reason -cnotlike "its worktree was moved to .sandbox/moved/deeper/shifted, which still uses this record, so the session that moved it runs git worktree repair $(Join-Path $movedFolder 'deeper' 'shifted')") { "the record of the relative worktree moved to another depth wasn't named a fault with its remedy: $($shifted | ConvertTo-Json -Compress)" }
+        }
+        $faults = 2 + [int] $relative
+        if (@($removed | Where-Object { $_.Fault }).Count -ne $faults) { "more than the $faults faults were named: $(@($removed | Where-Object { $_.Fault } | ForEach-Object { $_.Name }) -join ', ')" }
         $movedStatus = Invoke-TestGit -Path (Join-Path $movedFolder 'wt') -Arguments 'status', '--porcelain'
         if ("$movedStatus" -notlike "*$trackedFile*") { "git can't read the worktree moved into .sandbox: $movedStatus" }
 
         $records = Invoke-TestGit -Path $clone -Arguments 'worktree', 'list', '--porcelain'
         if ($records -match 'finished|vanished|relative') { "the worktrees' records stayed: $records" }
-        if ($records -notmatch 'moved-by-hand|worktrees/moved' -or $records -notmatch 'just-gone' -or $records -notmatch 'moving') { "the records a guard keeps were removed: $records" }
+        if ($records -notmatch 'moved-by-hand|worktrees/moved' -or $records -notmatch 'just-gone' -or $records -notmatch 'moving' -or ($relative -and $records -notmatch 'shifted')) { "the records a guard keeps were removed: $records" }
         if (Test-Path -LiteralPath (Join-Path $trees 'finished')) { "the finished worktree's folder stayed" }
     }
 
