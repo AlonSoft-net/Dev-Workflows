@@ -42,6 +42,9 @@ $readGitVersion = {
     [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n").Trim() }
 }
 
+# Reads this process's clock. A test replaces it in the module's scope, to give a clock ahead of the file system's.
+$readClock = { [datetime]::UtcNow }
+
 # The file at the top of an item that keeps it, its first line saying what needs it.
 $keepFile = '.keep'
 
@@ -785,14 +788,15 @@ function Remove-Leftover {
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash or a
     commit that a branch, a tag or HEAD holds and no remote branch does, or a filter command its own configuration
     names, which git status would run. A bare repository counts, read through its git folder, so a scratch bare remote
-    stays, as does one git refuses to read. A thing a run slot is held from inside, or that holds the session's location,
-    stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so on Windows
-    a thing a process holds a file in, or works in, stays. A removal that stops partway leaves its remnant there, and
-    the next run removes it. A thing moved aside is read again, and moved back where something in it was written
-    after the run started, a .keep file is now at its top or a worktree is now locked. A worktree is read again with
-    its .sandbox, past the run's own changes there, and stays where another process put or wrote anything in it. One
-    whose path was made again meanwhile waits there as a .kept folder for the maintainer. One run at a time works on
-    a project, and a second one started meanwhile stops.
+    stays, as does one git refuses to read. A thing a run slot is held from inside, or that holds the session's
+    location, stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so
+    on Windows a thing a process holds a file in, or works in, stays. A removal that stops partway leaves its remnant
+    there, and the next run removes it. A thing moved aside is read again, and moved back where something in it was
+    written after the run started, a .keep file is now at its top or a worktree is now locked. The run's start is the
+    earlier of its own clock's and the file system's, less a minute. A worktree is read again with its .sandbox, past
+    the run's own changes there, and stays where another process put or wrote anything in it. One whose path was made
+    again meanwhile waits there as a .kept folder for the maintainer. One run at a time works on a project, and a second
+    one started meanwhile stops.
 
     A leftover that holds a secret by its kind, a certificate or key file, a package registry's credential file, an
     environment file or a browser's profile, is removed first and names each one. A thing kept once it was read whole
@@ -851,8 +855,9 @@ function Remove-Leftover {
     $isListing = [bool] $WhatIfPreference
     # The time after which a write counts as made while the run works: its start, less a minute, so a clock that steps
     # back meanwhile, as a virtual machine's does when it's synced, can't hide a write. Everything the run removes is
-    # older than the window, so the minute keeps nothing that would go.
-    $changedSince = [datetime]::UtcNow.AddMinutes(-1)
+    # older than the window, so the minute keeps nothing that would go. A removal takes the earlier of this process's
+    # start and the file system's, which it reads from its lock as it writes it.
+    $changedSince = (& $readClock).AddMinutes(-1)
     $since = [datetime]::UtcNow - $leftoverWindow
     $windowText = "the last $($leftoverWindow.TotalDays) days"
     $formatDate = { param([datetime] $Time) $Time.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) }
@@ -1009,6 +1014,23 @@ function Remove-Leftover {
     }
 
     try {
+        # The file system's clock can differ from this process's, as a host's does from its virtual machine's once the
+        # host has slept, and the file times a write leaves come from it.
+        if ($lock) {
+            try {
+                $stamp = [System.Text.Encoding]::UTF8.GetBytes("$PID`n")
+                $lock.SetLength(0)
+                $lock.Write($stamp, 0, $stamp.Length)
+                $lock.Flush($true)
+                $started = [System.IO.File]::GetLastWriteTimeUtc($lock.SafeFileHandle).AddMinutes(-1)
+            }
+            catch {
+                throw "The project's lock, $lockPath, can't be written, whose time says when the run started: $($_.Exception.Message)"
+            }
+
+            if ($started -lt $changedSince) { $changedSince = $started }
+        }
+
         # What a removal that stopped partway left goes first. What a run couldn't move back stays for the maintainer.
         foreach ($sandbox in $sandboxes) {
             $removing = Join-Path $sandbox.Path $removingFolder

@@ -5195,6 +5195,33 @@ jobs:
         if (@(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Filter '*.kept').Count -ne 1) { 'the item whose path was made again wasn''t kept aside' }
     }
 
+    'Remove-Leftover sees a write made as it removes, by the file system''s clock where this process''s runs ahead' = {
+        $repository = New-LeftoverRepository -Name 'leftover-clock'
+        $clone = $repository.Clone
+        $item = Join-Path $clone '.sandbox' 'probe'
+        $null = New-Item -ItemType Directory -Path $item
+        [System.IO.File]::WriteAllText((Join-Path $item 'old.txt'), 'old')
+        Set-LeftoverAge -Path $item
+        $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
+        $saved = & $cleanup { $removalSteps.Clone() }
+        $savedClock = & $cleanup { Get-Variable -Name readClock -Scope Script -ValueOnly -ErrorAction SilentlyContinue }
+        $late = { param([string] $Path) if ((Split-Path -Leaf $Path) -ceq 'probe') { [System.IO.File]::WriteAllText((Join-Path $Path 'late.txt'), 'late') } }
+
+        try {
+            # This process's clock two hours ahead of the file system's, as a virtual machine's can be of its host's.
+            & $cleanup { param($Step) $removalSteps.BeforeMove = $Step; $script:readClock = { [datetime]::UtcNow.AddHours(2) } } $late
+            $results = @(Remove-Leftover -Path $clone)
+        }
+        finally {
+            & $cleanup { param($Steps, $Clock) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] }; $script:readClock = $Clock } $saved $savedClock
+        }
+
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/probe: kept'
+        $reason = @($results | Where-Object { $_.Kind -ceq 'Item' -and $_.Name -ceq '.sandbox/probe' } | ForEach-Object { $_.Reason })
+        if ("$reason" -cne 'it stays, since something in it was written as the run removed it') { "the item a write reached as the run removed it stayed for: $reason" }
+        if (-not (Test-Path -LiteralPath (Join-Path $item 'late.txt'))) { 'the write made as the run removed the item was removed' }
+    }
+
     'Remove-Leftover keeps every branch and worktree where the fetch fails, and names the remote without its user''s part' = {
         $repository = New-LeftoverRepository -Name 'leftover-unfetched'
         $clone = $repository.Clone
