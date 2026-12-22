@@ -63,8 +63,8 @@ sources. The packages it packs are verified on their own:
   packages. The consumer builds where the ecosystem builds, and runs a representative use of every package.
 - **Each package's declared dependencies resolve** from that feed and the public registries, with nothing the source
   checkout supplies.
-- **From the first stable release on, each package's public API stays compatible** with the release before it, where
-  the ecosystem's tools check it. A NuGet package can be checked from the first release candidate on, as
+- **From the first stable release on, each package's public API stays compatible** with its own previous version,
+  where the ecosystem's tools check it. A NuGet package can be checked from the first release candidate on, as
   [Validating from the first release candidate](#validating-from-the-first-release-candidate) sets out.
 
 The full gate runs the verification on the packages it builds, and those are the packages the release
@@ -117,30 +117,33 @@ from its first stable release. Dev-Workflows recommends it for a project that pu
 of none. A break then shows in the release candidate that makes it: an accidental one fails, and an intentional one
 is suppressed where its review sees it. A project that adopts it:
 
-1. **Sets `EnablePackageValidation`** on every package, so each is checked across its targets.
-2. **Compares each package with its own previous version** where that version is a release candidate or a stable
-   release, through `PackageValidationBaselineVersion`. The first release candidate is the first baseline, and needn't
-   keep its preview's contract.
-3. **Reads that version from the baseline's release manifest** where the project
-   [versions its packages individually](versions.md#individual-package-versions), through `Read-BaselineManifest`. A
-   package carried forward is listed there at the version that last published it, the version it's compared with.
-   The product's previous release can't stand in, since it holds no version of a package it carried forward.
-4. **Validates a package with no such version across its targets alone:** a new package, and every package of the
-   first release candidate.
-5. **Gives the [comparison pass](accepted/package-versions-design.md#fingerprints) no baseline.** It packs at
-   `0.0.0-fingerprint`, below every baseline's version, which validation fails as CP0003. The pack that publishes
-   takes the baseline.
-6. **Permits unnecessary suppressions in a pack without a baseline, and only there,** after the baseline is set, as
-   in `Directory.Build.targets`:
+- **Sets `EnablePackageValidation`** on every package, so each is checked across its targets.
+- **Compares each package with its own previous version,** a release candidate or a stable release, through
+  `PackageValidationBaselineVersion`. The first release candidate is the first baseline, and needn't keep its
+  preview's contract. From the first stable release on, the rule above holds.
+- **Reads that version from the baseline's release manifest** where the project
+  [versions its packages individually](versions.md#individual-package-versions): the package's entry under
+  `packages` in the `release-manifest.json` its baseline's GitHub release holds. A package carried forward is listed
+  there at the version that last published it, the version it's compared with. The product's previous version can't
+  stand in, since the package wasn't published at it.
+- **Validates a package with no such version across its targets alone:** a new package, and every package of the
+  first release candidate.
+- **Gives the [comparison pass](accepted/package-versions-design.md#fingerprints) no baseline.** That pass decides
+  which packages changed, and the pack that publishes checks their compatibility. At `0.0.0-fingerprint`, a package's
+  assemblies carry version 0.0.0.0 unless the project sets `AssemblyVersion` itself, which validation against a
+  baseline fails as CP0003.
+- **Permits unnecessary suppressions in a pack without a baseline, and only there,** after the baseline is set, as in
+  `Directory.Build.targets`:
 
-   ```xml
-   <PropertyGroup Condition="'$(PackageValidationBaselineVersion)' == ''">
-     <ApiCompatPermitUnnecessarySuppressions>true</ApiCompatPermitUnnecessarySuppressions>
-   </PropertyGroup>
-   ```
+  ```xml
+  <PropertyGroup Condition="'$(PackageValidationBaselineVersion)' == '' and '$(PackageValidationBaselinePath)' == ''">
+    <ApiCompatPermitUnnecessarySuppressions>true</ApiCompatPermitUnnecessarySuppressions>
+  </PropertyGroup>
+  ```
 
-   Without a baseline, every baseline suppression is unnecessary, so such a pack, the comparison pass included, fails
-   with "Unnecessary suppressions found". A pack with a baseline still fails on an unnecessary suppression.
+  Without a baseline, every baseline suppression is unnecessary, so such a pack, the comparison pass included, fails
+  with "Unnecessary suppressions found". A pack with a baseline, given by its version or by its path, still fails on
+  an unnecessary suppression.
 
 #### An intentional break
 
@@ -164,7 +167,7 @@ permitting unnecessary suppressions in a pack with a baseline.
 
 #### Proving it
 
-A project proves its validation by planting each failure it catches. The proof shows that:
+A project proves its validation with a case for each of these:
 
 - an accidental break fails;
 - an intentional break, suppressed alone, passes;
@@ -182,3 +185,5 @@ A project proves its validation by planting each failure it catches. The proof s
 - **Validation runs again only where a package's inputs or its suppression files changed.** A pack that changes only
   the baseline reuses the earlier result, and validates nothing. A pack that validates against a baseline starts from a
   clean build, as a CI job's fresh checkout does.
+- **The permit covers every suppression.** In a pack without a baseline, an obsolete suppression between a package's
+  targets passes too, and fails only at the package's first pack with a baseline.

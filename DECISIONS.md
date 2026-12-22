@@ -34,7 +34,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     [Validating from the first release candidate](docs/packages.md#validating-from-the-first-release-candidate) states
     it, with the validator's limits.
   - `1.0.0-rc.4` carries both, and its consumers' pre-tests cover them. No consumer migrates. The project that asked
-    keeps its validation as it is, and may record its standing decision.
+    keeps its validation as it is, and may record its standing decision. The decision approves their content alone,
+    and starts no release.
 - **Why:** before the first stable release, correcting a poor design costs consumers one migration, while keeping it
   costs every later consumer and maintainer. A release candidate is still meant to be fit for release, so each break
   it takes is deliberate, justified, documented and verified. Validating from the first release candidate shows a
@@ -56,8 +57,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Why:** the maintainer's decision has a pack without a baseline, the comparison pass included, keep working where
   the suppression file holds baseline suppressions. A probe on the .NET SDK 11.0.101 showed:
   - such a pack fails with "Unnecessary suppressions found", and passes where it permits them. A pack with a baseline
-    still fails an obsolete suppression;
-  - the comparison pass, given a baseline, fails as CP0003, since its version is below the baseline's;
+    still fails an obsolete suppression, given by its version or by its path, where the permit's condition tests
+    both. Tested on the version alone, the permit let an obsolete suppression pass against a baseline given by path;
+  - the comparison pass, given a baseline, fails as CP0003, since its assemblies carry version 0.0.0.0 where the
+    project doesn't set it;
   - validation runs again only where the package's inputs or its suppression files changed. So a pack that added a
     baseline after a passing pack of the same inputs passed a break, and failed it from a clean build.
 - **Turned down:** a second suppression file for the baseline suppressions, read only with a baseline, which splits

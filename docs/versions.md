@@ -174,7 +174,7 @@ version. A project that takes a release adapts to what the release requires, as 
 
 A project's maintainer may record, once, a standing decision that the project's release candidates before its first
 stable release take deliberate breaks. That decision is the explicit decision each break within its scope needs. A
-session then asks for no approval of such a break, and records no entry of its own for it.
+break within its scope then needs no approval or decision entry of its own.
 
 - **Compatibility stays a strong preference.** A break under the decision still meaningfully improves the project's
   correctness, consistency, simplicity, maintainability or public API.
@@ -185,24 +185,26 @@ session then asks for no approval of such a break, and records no entry of its o
 - **A significant architectural decision is still recorded** as any decision is, whether or not it breaks anything.
 - **The decision ends when the project publishes its first stable release.** From then on, the stable rules hold, and
   a decision made before that release grants no exception to them.
-- **A project without one** takes each break in a release candidate on an explicit decision of its own.
+- **A project without one** takes each break in a release candidate on an explicit decision for that break.
 
 Before the first stable release, correcting a poor design costs the project's consumers one migration, while keeping
 it costs every later consumer and maintainer. A release candidate is still meant to be fit for release, so each break
 it takes is deliberate, justified, documented and verified.
 
-The decision is an entry in the project's decision record, such as:
+The decision is an entry in the project's decision record, here in the form of
+[the shared template](templates/DECISIONS.md):
 
 ```markdown
 ## Release candidates break where a better design calls for it, until the first stable release
 
-*May 4, 2026, by the maintainer*
+*May 4, 2026 · Decided by the maintainer · Accepted*
 
-- **Decided:** until the project publishes its first stable release, each release candidate takes a deliberate break
-  wherever it meaningfully improves the project, under the rule for breaking changes. The decision ends when that
-  release is published.
-- **Why:** a better contract costs consumers one migration now, where a worse one costs every later consumer.
-- **Turned down:** a decision for each break.
+- **Decision** — until the project publishes its first stable release, each release candidate takes a deliberate
+  break wherever it meaningfully improves the project, under the rule for breaking changes. The decision ends when
+  that release is published.
+- **Why** — a better contract costs consumers one migration now, where a worse one costs every later consumer.
+- **Alternatives** — a decision for each break, which adds an approval and an entry to every break this decision
+  already justifies.
 ```
 
 ## Advancing a version

@@ -52,8 +52,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   sets out. A probe on the .NET SDK 11.0.101 confirmed the request's case, and found three more steps an adopting
   project takes:
   - a pack without a baseline permits unnecessary suppressions, and only that pack, since without a baseline every
-    baseline suppression fails as unnecessary, the comparison pass's among them;
-  - the comparison pass takes no baseline, since its version fails validation against one as CP0003;
+    baseline suppression fails as unnecessary, the comparison pass's included;
+  - the comparison pass takes no baseline, since its assemblies' version, 0.0.0.0 where the project doesn't set it,
+    fails validation against one as CP0003;
   - a pack that validates against a baseline starts from a clean build, since validation runs again only where the
     package's inputs or its suppression files changed, and reuses its result where only the baseline did.
 
