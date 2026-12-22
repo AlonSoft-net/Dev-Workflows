@@ -4566,7 +4566,7 @@ jobs:
             if (-not (Test-Path -LiteralPath (Join-Path $sandbox $name))) { "the item $name was moved" }
         }
 
-        if (@(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Force).Count -ne 0) { 'what a stopped removal left stayed' }
+        if (@(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Force | Where-Object { $_.Name -cne '.lock' }).Count -ne 0) { 'what a stopped removal left stayed' }
     }
 
     'Remove-Leftover removes a local branch whose commits are on dev and that hasn''t moved, and keeps the rest' = {
@@ -4697,6 +4697,77 @@ jobs:
         foreach ($tree in 'direct', (Join-Path 'worktrees' 'linked'), 'foreign') {
             if (-not (Test-Path -LiteralPath (Join-Path $sandbox $tree))) { "the worktree $tree was removed" }
         }
+    }
+
+    'Remove-Leftover moves back what changed as it was removed, and runs one at a time in a project' = {
+        $repository = New-LeftoverRepository -Name 'leftover-race'
+        $clone = $repository.Clone
+        $sandbox = Join-Path $clone '.sandbox'
+        $trees = Join-Path $sandbox 'worktrees'
+
+        foreach ($file in 'written/old.txt', 'marked/old.txt', 'plain/old.txt') {
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $sandbox $file))
+            [System.IO.File]::WriteAllText((Join-Path $sandbox $file), 'x')
+        }
+
+        Set-LeftoverGitAge
+
+        try {
+            foreach ($name in 'locking', 'staging') { $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $trees $name), 'dev' }
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Set-LeftoverAge -Path (Join-Path $sandbox 'written'), (Join-Path $sandbox 'marked'), (Join-Path $sandbox 'plain'), $trees, (Join-Path $clone '.git' 'worktrees')
+        # Each change lands between the thing's verdict and its move aside.
+        $plant = {
+            param([string] $Path)
+            switch ((Split-Path -Leaf $Path)) {
+                'written' { [System.IO.File]::WriteAllText((Join-Path $Path 'new.txt'), 'new') }
+                'marked' { [System.IO.File]::WriteAllText((Join-Path $Path '.keep'), 'a session marked it') }
+                'locking' { $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'lock', '--reason', 'a slot', $Path }
+                'staging' { [System.IO.File]::WriteAllText((Join-Path $Path 'first.txt'), 'staged'); $null = Invoke-TestGit -Path $Path -Arguments 'add', '--', 'first.txt' }
+            }
+        }
+        $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
+        $saved = & $cleanup { $removalSteps.BeforeMove }
+        $lockPath = Join-Path $sandbox '.removing' '.lock'
+
+        try {
+            & $cleanup { param($Step) $removalSteps.BeforeMove = $Step } $plant
+            $results = @(Remove-Leftover -Path $clone)
+
+            # A second run while one holds the project's lock stops before it reads anything.
+            $held = [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+
+            try {
+                $second = try { $null = Remove-Leftover -Path $clone; '' } catch { $_.Exception.Message }
+            }
+            finally {
+                $held.Dispose()
+            }
+        }
+        finally {
+            & $cleanup { param($Step) $removalSteps.BeforeMove = $Step } $saved
+        }
+
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/plain: leftover, removed', 'Item .sandbox/written: kept', 'Item .sandbox/marked: kept', 'Worktree .sandbox/worktrees/locking: kept', 'Worktree .sandbox/worktrees/staging: kept'
+        $reasons = @{
+            '.sandbox/written'           = 'it stays, since something in it was written as the run removed it'
+            '.sandbox/marked'            = 'it stays, since a .keep file was put at its top as the run removed it'
+            '.sandbox/worktrees/locking' = 'it stays, since it was locked as the run removed it'
+            '.sandbox/worktrees/staging' = 'it stays, since something was staged or checked out in it as the run removed it'
+        }
+
+        foreach ($name in $reasons.Keys) {
+            $reason = @($results | Where-Object { $_.Name -ceq $name } | ForEach-Object { $_.Reason })
+            if ("$reason" -cne $reasons[$name]) { "$name stayed for: $reason" }
+            if (-not (Test-Path -LiteralPath (Join-Path $clone $name))) { "$name wasn't moved back" }
+        }
+
+        if (-not (Test-Path -LiteralPath (Join-Path $sandbox 'written' 'new.txt'))) { 'the write planted in an item was lost' }
+        if ($second -notlike 'Another run of Remove-Leftover works on the project*') { "a second run went on while the first held the lock, or stopped for: $second" }
     }
 
     'Remove-Leftover keeps every branch and worktree where the fetch fails, and names the remote without its user''s part' = {

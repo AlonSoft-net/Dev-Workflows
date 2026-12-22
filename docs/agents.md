@@ -416,6 +416,10 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 - **A thing is moved aside before it's removed,** into its `.sandbox`'s `.removing` folder, in one rename. On
   Windows, the rename fails while any process holds a file in it or works in it, so that thing stays. A removal that
   stops partway leaves its remnant there, and the next run removes it.
+- **A thing is read again once it's moved aside.** Where something in it was written after the run started, a `.keep`
+  file is now at its top, or a worktree is now locked, it's moved back and stays.
+- **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
+  and a second run started meanwhile stops, naming it.
 - **On Linux and macOS a rename succeeds while a process holds the folder,** so the window and the run slots guard
   alone.
 - **Who made a thing doesn't decide whether it goes.** Its maker's session has usually ended by the time the thing is
