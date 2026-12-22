@@ -4396,7 +4396,13 @@ jobs:
             $null = Invoke-TestGit -Path $stashed -Arguments 'stash', 'push', '--quiet'
             $unpushed = & $clone 'unpushed'
             $null = New-TestCommit -Path $unpushed -Name 'unpushed'
-            $null = & $clone 'saved'
+            $saved = & $clone 'saved'
+            # A file system monitor the clone configures is a command git would start as it reads the clone's status.
+            $monitor = Join-Path $repository.Directory 'monitor.sh'
+            $ran = Join-Path $repository.Directory 'monitor-ran.txt'
+            [System.IO.File]::WriteAllText($monitor, "#!/bin/sh`necho ran > '$($ran -replace '\\', '/')'`nexit 1`n")
+            if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($monitor, [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute') }
+            $null = Invoke-TestGit -Path $saved -Arguments 'config', 'core.fsmonitor', ($monitor -replace '\\', '/')
         }
         finally {
             Clear-LeftoverGitAge
@@ -4404,6 +4410,7 @@ jobs:
 
         Set-LeftoverAge -Path (Get-ChildItem -LiteralPath $sandbox -Directory | ForEach-Object { $_.FullName })
         $results = @(Remove-Leftover -Path $repository.Clone)
+        if (Test-Path -LiteralPath $ran) { 'git ran the file system monitor a clone configures' }
         Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/saved: leftover, removed', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept'
 
         $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = 'commits on no remote branch' }

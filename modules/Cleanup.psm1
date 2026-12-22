@@ -59,11 +59,12 @@ function Test-PathWithin {
         $Path.StartsWith($Folder + [System.IO.Path]::DirectorySeparatorChar, $pathComparison))
 }
 
-# Runs git without the optional locks, so a read never writes the index, and returns what it wrote and its exit code.
+# Runs git without the optional locks, so a read never writes the index, and without the file system monitor, so git
+# starts no command a repository configures for it. Returns what it wrote and its exit code.
 function Invoke-LeftoverGit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
 
-    Invoke-GitCommand -Path $Path -Arguments (@('--no-optional-locks') + $Arguments)
+    Invoke-GitCommand -Path $Path -Arguments (@('--no-optional-locks', '-c', 'core.fsmonitor=false') + $Arguments)
 }
 
 # The latest of the times given, or the earliest time where none is given.
