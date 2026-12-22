@@ -6,17 +6,19 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
-## The cleanup keeps four of its review's points as they are
+## The cleanup keeps five of its reviews' points as they are
 
-*December 22, 2026, by Dev-Workflows' session, on the independent re-review of the cleanup's fixes*
+*December 22, 2026, by Dev-Workflows' session, on the independent reviews of the cleanup's fixes*
 
-- **Decided:** four points the re-review raised stay as the cleanup has them:
+- **Decided:** five points the reviews raised stay as the cleanup has them:
   - a worktree's check after it's moved aside leaves out its `.sandbox`;
   - the one-run lock stays in the main working tree's `.sandbox/.removing`;
   - a read-only file on a volume without the delete that passes over the read-only attribute, such as FAT, exFAT or
     some SMB shares, stays, with a warning that names it on each run;
   - on Windows, an item's time reads the creation time the system records, even where an archiver restored it, as
-    7-Zip does with `-mtc`.
+    7-Zip does with `-mtc`;
+  - a worktree moved by hand is matched to this repository's record by the name its git folder ends in, even where
+    another repository's dead worktree in a `.sandbox` bears that name.
 - **Why:**
   - The run's own removals in a worktree's `.sandbox` change its folders' times, so reading them would move back each
     worktree whose `.sandbox` items the run removed. A path written again after the move is caught as a change.
@@ -25,9 +27,11 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - Nothing is lost there, the warning reports the failure where it starts, and no volume here can prove a fallback
     that clears the attribute.
   - An archiver restores a creation time only when asked to, and the default extractions give the extraction time.
+  - The name match keeps the record of a worktree moved to another depth, or in a project folder renamed, as
+    `git worktree repair` matches it. A false match keeps a record and loses nothing.
 - **Turned down:** reading a worktree's `.sandbox` file by file after the move, the lock in the git common directory,
-  clearing the attribute of a file with one link where that delete isn't supported, and reading the status-change time
-  on Windows.
+  clearing the attribute of a file with one link where that delete isn't supported, reading the status-change time on
+  Windows, and matching only a worktree with relative paths by name, which loses a renamed project's records.
 
 ## Dev-Workflows runs its cleanup from a released checkout
 
