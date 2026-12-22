@@ -1015,7 +1015,7 @@ function Remove-Leftover {
         $records = @($worktrees | Select-Object -Skip 1 | Where-Object { $_.Prunable -and $null -eq $_.Locked })
 
         # The folder in the repository's git folder that holds a worktree's record, read from the path its gitdir file
-        # names, or nothing where none names the worktree.
+        # names, which a relative path names from that folder, or nothing where none names the worktree.
         $recordFolder = {
             param([string] $Path)
             $resolved = Resolve-LinkPath $Path
@@ -1023,7 +1023,7 @@ function Remove-Leftover {
                 $gitdir = Join-Path $folder.FullName 'gitdir'
                 if (-not [System.IO.File]::Exists($gitdir)) { continue }
                 $named = "$(@([System.IO.File]::ReadAllLines($gitdir))[0])".Trim()
-                if ($named -and [string]::Equals((Resolve-LinkPath (Split-Path -Parent $named)), $resolved, $pathComparison)) { return $folder.FullName }
+                if ($named -and [string]::Equals((Resolve-LinkPath (Split-Path -Parent ([System.IO.Path]::GetFullPath($named, $folder.FullName)))), $resolved, $pathComparison)) { return $folder.FullName }
             }
         }
 
