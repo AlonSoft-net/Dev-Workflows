@@ -12,6 +12,6 @@ step has landed.
    departs from the design in one way: with `-WhatIf` it reads the remote twice, a fetch and a dry run of the prune,
    since a fetch that prunes removes the stale remote-tracking references. A removal fetches once.
 2. **The rules state it:** the machine rules' permission and rule on secrets, the project rules' run at a session's
-   start, Agents' leftovers, guards and worktree rule, Permissions, the orchestrating skill and the README.
+   start, Agents' leftovers, guards and worktree rule, Permissions, the orchestrating skill and the README. Done.
 3. **Dev-Workflows takes it:** its kept items marked, its slots locked, its gate script and the maintainer's notes in
    kept folders, and its first run listed for the maintainer.

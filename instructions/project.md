@@ -62,6 +62,13 @@ full.
   settings. Don't invent a rule where a file already defines one.
 - **Solve a blocker** rather than list it: install the tool you lack in `.sandbox`, run the check on the platform it
   needs, or message the project that owns the problem. Stop only for a permission you lack, and ask for that alone.
+- **Clean up as you start,** beside the CI watcher's check: run the tooling's `Remove-Leftover` in the project,
+  unless another session started you. The project's first run is with `-WhatIf`, once you've marked what it keeps and
+  locked its worktree slots, and the maintainer's word on its list covers the first removal. Report each sensitive
+  leftover it removed and each fault it names. Write a `.keep` file at the top of a `.sandbox` item you make to outlive
+  its task, its first line saying what needs it.
+  [Leftovers](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#leftovers) sets this out
+  in full.
 - **Verify a claim before stating it:** read it from the code, the file or the run. Where a document disagrees with
   the source, the source wins and the document is corrected. State what you observed, as far as what you checked.
 - **Write each decision a later session must keep into the project's decision record** as it's taken, the
@@ -194,6 +201,9 @@ this out in full.
 - **Never wait idle on a check:** run it on a snapshot of the commit and go on with the next change.
 - **A failure outside your change** is recorded and investigated by another agent, in a worktree of its own. Such a
   failure holds your work only where it invalidates your change's checks.
+- **A linked worktree never checks out a permanent branch,** `dev`, `candidate`, `main` or a `release/X.Y`: it works
+  on a branch of its own, or detached at a commit. Lock a long-lived worktree slot through `git worktree lock`, with
+  the reason it's kept.
 - **Several agents** do the shared work once, each does only its part, and their work lands through an integration
   branch, as [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md) sets out and
   `dev-workflows-orchestrating` says how.

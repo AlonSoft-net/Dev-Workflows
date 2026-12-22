@@ -13,6 +13,9 @@ On your own, you:
 - commit an approved task's changes once their checks pass and you've reviewed them;
 - land approved work, following the project's rules for landing it;
 - keep temporary files in `.sandbox`;
+- remove what the tooling's `Remove-Leftover` finds no longer needed in the project you work in, remote branches
+  included, where the project's release has it, once the maintainer has approved the project's first run, listed with
+  `-WhatIf`;
 - fix what your own work broke;
 - read another project's files.
 
@@ -41,6 +44,8 @@ full.
 - **Keep everything temporary in the project's ignored `.sandbox`,** never in the system's temporary folder or
   elsewhere outside the project.
 - **Stop every process you start,** in the command that started it where you can.
+- **Remove a secret you write to disk once the step that needs it ends,** in the command that wrote it where you can.
+  Give a browser you start a profile of its own, and remove it the same way.
 - **Take every heavy run through one of the tooling's run slots,** such as through `Invoke-HeavyRun`, so no more than
   three share the machine across every project, and a fourth only where the tooling finds the machine has room. More
   waits for the maintainer's word. A heavy run is a gate, a whole test project, a browser suite, or anything that

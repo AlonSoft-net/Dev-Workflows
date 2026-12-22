@@ -13,6 +13,10 @@ A session, on its own:
   [affected set](verification.md#the-affected-set) has passed, or, where several agents' work is merged, the
   [integration run](verification.md#the-integration-run);
 - keeps everything temporary in the project's ignored `.sandbox`;
+- removes what the tooling's `Remove-Leftover` finds no longer needed in the project it works in, remote branches
+  included, where the project's release has the command, once the maintainer has approved the project's first run,
+  listed with `-WhatIf`, as [Leftovers](agents.md#leftovers) sets out. Anything else it didn't create, and
+  anything the command keeps, still waits for the maintainer;
 - fixes what its own work broke;
 - reads another project's files.
 

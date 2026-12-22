@@ -115,11 +115,16 @@ It's moved to each agent's branch rather than created afresh, so its build is in
 
 ```powershell
 git worktree add .sandbox/worktrees/agent-1 -b feature/item integration/work   # once
+git worktree lock --reason 'agent slot 1' .sandbox/worktrees/agent-1            # once
 git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      # each later piece of work
 ```
 
 - **One agent to a slot at a time,** and one slot, the gate slot, for snapshots. The gate slot is moved to each
   commit a gate checks: `git -C .sandbox/worktrees/gate checkout --detach <commit>`.
+- **Never check out a permanent branch in a slot,** `dev`, `candidate`, `main` or a `release/X.Y`: a slot works on a
+  branch of its own, or detached at a commit, so the main checkout can always switch to any of them.
+  `Remove-Leftover` names a slot in use on a permanent branch as a fault, and `git switch --detach` in it clears it.
+- **Lock each long-lived slot,** with the reason it's kept, so the cleanup keeps it.
 - **The orchestrator makes and removes the slots.** An agent never removes a worktree or a branch it didn't make.
 
 ## Landing several agents' work

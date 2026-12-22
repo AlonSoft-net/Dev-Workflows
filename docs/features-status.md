@@ -19,10 +19,11 @@ beside the features, and the decisions open. The [README](../README.md) states e
   [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out, and being built.
 - **Cleanup of what's no longer needed,** planned for `1.0.0-rc.4`, as
   [the decision](../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup) sets
-  out: the build removes from `.sandbox` what can be deleted, sensitive information first, and the probes, tests,
-  designs and documents no longer needed. It also removes the branches and worktrees no longer needed, and no worktree
-  takes a branch the main checkout uses. Its [design](proposals/cleanup-design.md) is approved, as
-  [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out, and being built.
+  out. Its [design](proposals/cleanup-design.md) is approved, as
+  [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out.
+  `Remove-Leftover` and the rules that run it as a session starts are built, as [Leftovers](agents.md#leftovers) sets
+  out. What remains is Dev-Workflows taking it: its kept items marked, its slots locked, and its first run listed for
+  the maintainer, as [the plan](proposals/cleanup-implementation-plan.md) sets out.
 - **The affected set's rule and tooling,** planned for `1.1.0`, as
   [the decision](../DECISIONS.md#the-affected-sets-design-is-approved-for-110) sets out. Its
   [design](affected-set-design.md) is approved, and building it starts once `1.1.0` opens.

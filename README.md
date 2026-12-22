@@ -268,6 +268,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.4/modules/Dev-Workflows.psd1
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, and removes the branch |
+| `Remove-Leftover` | Finds what a project's sessions left behind and no longer need, in `.sandbox`, among the branches and among the worktrees, and removes it under [the guards](docs/agents.md#the-guards), as a session starts; `-WhatIf` lists each thing with its reason |
 
 - **`Start-VisibleRun` writes the command's own exit code beside the log** when the window closes, at the log's path
   with `.exit` added. The code is the first of these that applies:
@@ -307,6 +308,17 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.4/modules/Dev-Workflows.psd1
   where the machine runs the automation sync command, that the command's last run passed within two days.
 - **`Complete-IntegrationBranch` lands the branch only once** the project's full workflow passed on its tip, as read
   from CI, and the branch holds `dev`.
+- **`Remove-Leftover` returns one result for each thing it finds:** its kind, its name, whether it's a leftover and
+  was removed, the reason, the secrets it holds by their kind, and whether it's a fault the maintainer needs to hear
+  of, such as a worktree in use on a permanent branch. Sensitive leftovers go first. It keeps an item with a `.keep`
+  file at its top, the tooling's own folders, a locked worktree and anything a guard protects, as
+  [Leftovers](docs/agents.md#leftovers) sets out:
+
+  ```powershell
+  Remove-Leftover -WhatIf
+  Remove-Leftover | Where-Object { $_.Sensitive -or $_.Fault }
+  ```
+
 - **The machine's run slots** are three lock files in `~/.dev-workflows/slots`, in the machine's
   [Dev-Workflows home](#the-dev-workflows-home), which every project on the machine shares, and a fourth beside them.
   A run holds its slot's file open, and the system frees it however the run ends.
