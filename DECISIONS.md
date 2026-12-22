@@ -17,7 +17,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - has the release pass declare a package with no previous version through `PackageHasNoBaseline`, where it would
     give the baseline's version;
   - permits unnecessary suppressions in those two alone, and fails every other pack without a baseline, through a
-    target added to the SDK's `RunPackageValidationDependsOn`, which runs before validation's own check of its inputs;
+    target added to the SDK's `RunPackageValidationDependsOn`, which runs before validation's own check of its inputs.
+    A pack outside a release, such as a CI check's, takes the latest release's baselines, as the release pass does;
   - touches a file that target adds to validation's inputs, so validation runs again on every pack.
 - **Why:** the default is the strict case, so only a pack that is the comparison pack or says it has no previous
   version escapes a baseline, and a missing or incomplete baselines file fails the pack. A probe on the .NET SDK
@@ -36,7 +37,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - removing the SDK's own record of a pass, which has a private name;
   - a clean build before each pass, which the maintainer's decision rules out as the only guard;
   - marking the release pass rather than the comparison pack, which would let any other pack, one run by hand
-    included, pass without a baseline.
+    included, pass without a baseline;
+  - letting a pack outside a release declare `PackageHasNoBaseline`, or count as the comparison pack, which is the
+    missing baseline the guard rejects for a package that has a previous version.
 
 ## `1.0.0-rc.4` closes its scope with the shared runners and requests 23 and 25, and starts once they've landed
 

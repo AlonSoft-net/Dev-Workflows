@@ -165,9 +165,11 @@ is suppressed where its review sees it. A project that adopts it:
   A pack is one of three cases:
   - **The comparison pack** takes no baseline. The comparison version it packs at marks it.
   - **A package with no previous version** takes none either, as its declaration says.
-  - **Every other pack needs a baseline,** a pack run by hand included. Where the file that sets it is missing or
-    leaves the package out, the target fails the pack, so a missing baseline never passes as a pack without one. A
-    baseline that can't be found fails the restore that fetches it, as NU1102.
+  - **Every other pack needs a baseline,** a pack outside a release included, such as a CI check's or one run by
+    hand. It takes the latest release's baselines, as the release pass does, which shows a break before the
+    candidate too. Where the file that sets them is missing or leaves the package out, the target fails the pack, so
+    a missing baseline never passes as a pack without one. A baseline that can't be found fails the restore that
+    fetches it, as NU1102.
 
   Without a baseline, every baseline suppression is unnecessary, so the first two permit them. A pack with a baseline,
   given by its version or by its path, still fails on an unnecessary suppression.
@@ -221,8 +223,9 @@ another SDK checks them again through its proving cases, since the steps above r
   loses its default implementation, and so does every change of behavior. Validation supplements the review, the
   changelog and the consumers' pre-tests, and its pass shows no more than that the shape it checks holds.
 - **Validation runs again only where a package's inputs or its suppression files changed,** and the baseline isn't
-  among them. Without the file the target touches, a pack that changes only its baseline reuses the earlier result,
-  and validates nothing.
+  among them. A pack at another version builds the package's assemblies again, so it validates again, as the release
+  pass does after the comparison pass. Without the file the target touches, a pack at the same version that changes
+  only its baseline reuses the earlier result, and validates nothing.
 - **Without a baseline, every baseline suppression is unnecessary,** so a pack without one fails where the suppression
   file holds any, unless it permits them.
 - **The permit covers every suppression.** In a pack without a baseline, an obsolete suppression between a package's
