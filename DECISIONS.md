@@ -24,7 +24,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     fetch keeps every branch and worktree too.
   - The removal reports each tracking reference its prune removed, read from their names alone, even where its fetch
     or a later read failed.
-  - A failed git command is named by its error and warning lines, where it wrote any.
+  - A failed git command is named by its error and warning lines, where it wrote any, and a warning git gives as it
+    reads a nested repository's commits keeps the item.
 - **Why:**
   - git's prune passes over a symbolic reference and over one with any source left out, so either can hold what the
     remote no longer has. For an exact refspec this is stricter than git, which keeps more.
@@ -38,7 +39,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     prune dropped that reference first and went on, so the removal removed what the listing had kept.
   - git prunes before it fetches, so a fetch or a read that failed after the prune left references removed that the
     run didn't report. A name is listed beside a missing object, where a read of the objects fails.
-  - A fetch run dry that fails has already written the references it would prune, which the reason carried.
+  - A fetch run dry that fails has already written the references it would prune, which the reason carried. A
+    warning read as a commit named the item for commits it may not hold.
 - **Turned down:** counting a reference any of whose sources a refspec doesn't leave out, as the first fix did;
   taking either of two references fetched from `dev` as the remote's `dev`.
 
@@ -48,8 +50,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 - **Decided:**
   - The cleanup keeps every `.sandbox` item that holds a repository with a commit that any of its references or
-    their reflogs reaches, `HEAD` and its own tracking references included, and says why. It counts none of that repository's own
-    tracking references as evidence that the commit is saved, as
+    their reflogs reaches, `HEAD` and its own tracking references included, and says why. It counts none of that
+    repository's own tracking references as evidence that the commit is saved, as
     [the guard for unsaved git work](docs/accepted/cleanup-design.md#the-guards) states.
   - The cleanup sends no request to a nested repository's remote.
   - The work registry's design investigates clones made as disposable reference copies. Such a clone stays eligible

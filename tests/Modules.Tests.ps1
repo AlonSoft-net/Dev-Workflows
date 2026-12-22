@@ -4537,6 +4537,12 @@ jobs:
             $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--no-checkout', $repository.Remote, $reflogged
             $null = Invoke-TestGit -Path $reflogged -Arguments 'symbolic-ref', 'HEAD', 'refs/heads/unborn'
             foreach ($reference in 'refs/remotes/origin/HEAD', 'refs/remotes/origin/dev', 'refs/heads/dev') { $null = Invoke-TestGit -Path $reflogged -Arguments 'update-ref', '--no-deref', '-d', $reference }
+            # A clone that holds no commit, whose HEAD's reflog names a commit git no longer has, which git warns of.
+            $warned = Join-Path $sandbox 'pruned' 'repository'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--no-checkout', $repository.Remote, $warned
+            foreach ($reference in 'refs/remotes/origin/HEAD', 'refs/remotes/origin/dev', 'refs/heads/dev') { $null = Invoke-TestGit -Path $warned -Arguments 'update-ref', '--no-deref', '-d', $reference }
+            $null = Invoke-TestGit -Path $warned -Arguments 'reflog', 'expire', '--expire=now', '--all'
+            [System.IO.File]::WriteAllText((Join-Path $warned '.git' 'logs' 'HEAD'), "$('0' * 40) $('2' * 40) Cases <cases@example.com> 1700000000 +0000`tplanted`n")
             # A clone whose HEAD names a branch yet to be made, with no branch, whose commits only its own tracking
             # references hold.
             $unborn = Join-Path $sandbox 'unborn' 'repository'
@@ -4593,10 +4599,10 @@ jobs:
         if (Test-Path -LiteralPath $filtered) { 'git ran a filter command a repository in an item configures' }
         $changed = @($packs | Where-Object { -not (& $readOnly $_) })
         if ($changed) { "removing a clone made the source's pack files writable: $($changed -join ', ')" }
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/emptied: leftover, removed', 'Item .sandbox/dropped: kept', 'Item .sandbox/unborn: kept', 'Item .sandbox/reflogged: kept', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept', 'Item .sandbox/included: kept', 'Item .sandbox/submodule: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/emptied: leftover, removed', 'Item .sandbox/dropped: kept', 'Item .sandbox/unborn: kept', 'Item .sandbox/reflogged: kept', 'Item .sandbox/pruned: kept', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept', 'Item .sandbox/included: kept', 'Item .sandbox/submodule: kept'
 
         $commits = 'holds commits, which the cleanup can''t show are on a remote, since it reads none but the project''s'
-        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = $commits; dropped = $commits; unborn = $commits; reflogged = $commits; hidden = 'holds changes'; tagged = $commits; bare = $commits; included = 'configures a filter command, filter.cases.dotted.clean'; submodule = 'inner configures a filter command, filter.cases.dotted.clean' }
+        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = $commits; dropped = $commits; unborn = $commits; reflogged = $commits; pruned = 'git warns as it reads its commits: warning: reflog of ''HEAD'' references pruned commits'; hidden = 'holds changes'; tagged = $commits; bare = $commits; included = 'configures a filter command, filter.cases.dotted.clean'; submodule = 'inner configures a filter command, filter.cases.dotted.clean' }
 
         foreach ($name in $reasons.Keys) {
             $reason = @($results | Where-Object { $_.Name -ceq ".sandbox/$name" } | ForEach-Object { $_.Reason })
