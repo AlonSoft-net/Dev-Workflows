@@ -1001,7 +1001,10 @@ function Remove-Leftover {
             # holds the file.
             $isHeld = $cause -is [System.IO.IOException] -and $(if ($IsWindows) { ($cause.HResult -band 0xFFFF) -in 32, 33 } else { $cause.HResult -in 11, 35 })
             if ($isHeld) { throw "Another run of Remove-Leftover holds the project's lock, $lockPath; run it again once that one ends: $($cause.Message)" }
-            throw "The project's lock, $lockPath, can't be opened: $($cause.Message)"
+            # Elsewhere than Windows, a lock that another system's run holds through a shared drive, as Windows holds
+            # one WSL opens through its drive mount, gives a denied access, as a lock without the permission does.
+            $mayBeHeld = if (-not $IsWindows -and $cause -is [System.UnauthorizedAccessException]) { " Its access is denied, as it is where a run on another system holds it, such as Windows beside WSL; run it again once any such run ends, or else check the lock's permissions." }
+            throw "The project's lock, $lockPath, can't be opened: $($cause.Message)$mayBeHeld"
         }
     }
 

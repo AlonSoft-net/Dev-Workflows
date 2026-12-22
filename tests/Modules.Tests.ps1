@@ -5186,6 +5186,10 @@ jobs:
         if (-not (Test-Path -LiteralPath (Join-Path $sandbox 'written' 'new.txt'))) { 'the write planted in an item was lost' }
         if ($second -notlike "Another run of Remove-Leftover holds the project's lock, *; run it again once that one ends: ?*") { "a second run went on while the first held the lock, or stopped for: $second" }
         if ($unopened -notlike "The project's lock, *, can't be opened: ?*") { "a run whose lock couldn't be opened went on, or stopped for: $unopened" }
+        # Elsewhere than Windows, a lock whose access is denied may be one a run on another system holds, as Windows
+        # holds one WSL opens through its drive mount.
+        $otherSystem = "* Its access is denied, as it is where a run on another system holds it, such as Windows beside WSL; run it again once any such run ends, or else check the lock's permissions."
+        if ($IsWindows -eq ($unopened -like $otherSystem)) { "a run whose lock's access was denied stopped for: $unopened" }
         $recreated = @($results | Where-Object { $_.Name -ceq '.sandbox/recreated' })
         if (-not $recreated -or -not $recreated[0].Fault -or $recreated[0].Reason -notlike 'it stays, since its path was made again as the run removed it, and moving it back failed, so it waits in .sandbox/.removing/*.kept for the maintainer*') { "the item whose path was made again went, or stayed as: $($recreated | ConvertTo-Json -Compress)" }
         if (@(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Filter '*.kept').Count -ne 1) { 'the item whose path was made again wasn''t kept aside' }
