@@ -6,6 +6,18 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The development cycle's and package versions' designs are accepted
+
+*December 22, 2026, by the maintainer*
+
+- **Decided:** [the development cycle design](docs/development-cycle-design.md) and
+  [the package versions design](docs/package-versions-design.md) are accepted. Each goes to `docs/accepted/` with the
+  other accepted designs once Dev-Workflows moves its documents to
+  [the documentation structure](docs/proposals/documentation-structure-design.md).
+- **Why:** the structure's migration places a design by its recorded approval, and no decision recorded either's,
+  while both describe behavior that's built, released and in use.
+- **Turned down:** leaving them at the root of `docs/` until later.
+
 ## `1.0.0-rc.4`'s four designs are approved, with the session's recommendations
 
 *December 22, 2026, by the maintainer*
