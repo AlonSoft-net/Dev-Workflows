@@ -70,7 +70,8 @@ sessions leave behind. A release candidate now takes compatible additions. Answe
 ### Fixed
 
 - **The documents' link check reads a link whose label wraps across lines, and a reference link,** as
-  [`Test-DocumentLink`](modules/Documents.psm1) sets out, so a broken one of either fails the check.
+  [`Test-DocumentLink`](modules/Documents.psm1) sets out, so a broken one of either fails the check. A link in a code
+  span of several backticks is text, as in a span of one.
 
 ## `1.0.0-rc.3`
 

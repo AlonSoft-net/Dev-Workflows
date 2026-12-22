@@ -69,11 +69,15 @@ filename and links. The records' checks read actual Markdown elements, so a fenc
   with *Blocked* after it where it applies.
 - **The roadmap** holds its five sections in order, and each deferral gives its reason and its trigger.
 - **The changelog's unreleased entry, and every entry that uses a category,** holds only the eight categories, in
-  order, each once and none empty, with no change outside them. Each breaking change gives its migration. An entry
-  written before the repository adopted the standard uses no category, so the check never asks a published entry to
-  change.
+  order, each once and none empty. Each breaking change gives its migration. An entry written before the repository
+  adopted the standard uses no category, so the check never asks a published entry to change.
+- **The changelog holds an entry headed by its version,** as ``## `1.0.0` ``, which the release tooling reads.
+- **The decision record, `DECISIONS.md`, exists,** since each decided document's approval is recorded there.
 - **No template placeholder,** text in double braces, is left outside `docs/templates/` and code. A workflow's
   expression, `${{ }}`, is none.
+
+The check reads a link as `Test-DocumentLink` does, through one reader of inline and reference links whose label can
+wrap across lines, and it reads a decision's link by the repository's address too.
 
 The module exports these checks as `Test-DocumentStandard`, which the action and a repository's own build call, as
 they call `Test-DocumentLink`. A pass says the records have their shape. Whether a migration is right, a

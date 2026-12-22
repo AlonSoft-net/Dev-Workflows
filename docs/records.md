@@ -292,8 +292,10 @@ counts:
 - the README's five links;
 - the features status's and the roadmap's sections, in order, the columns of each section's first table, the stages
   and each deferral's reason and trigger;
-- the changelog's unreleased entry, the one that reads *Unreleased*, and each entry that uses a category: the
-  categories, their order, none empty, no change outside them, and each breaking change's migration;
+- the changelog: an entry headed by its version, its unreleased entry, the one that reads *Unreleased*, in
+  categories, and in each entry that uses a category, the categories, their order, none empty, and each breaking
+  change's migration;
+- the decision record, `DECISIONS.md`, which holds each decided document's decision;
 - no template placeholder, text in double braces, left outside `docs/templates/`. A workflow's expression, `${{ }}`,
   is none.
 

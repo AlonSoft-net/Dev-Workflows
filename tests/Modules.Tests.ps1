@@ -5203,7 +5203,7 @@ jobs:
         [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
                     'A [wrapped'
                     'label](missing-wrapped.md), a [reference][ref], a [collapsed][], a [Shortcut], an ![image][picture],'
-                    'an [undefined] bracket, an [aside][none](guide.md), a footnote[^1], and an [unclosed'
+                    'an [undefined] bracket, an [aside][none](guide.md), ``[code](missing-code.md)``, a footnote[^1], and an [unclosed'
                     ''
                     'paragraph](not-a-link.md).'
                     ''
@@ -5392,7 +5392,7 @@ jobs:
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
         }
 
-        & $write 'README.md' '# Sample', '', '[Features', 'status](docs/features-status.md) · [Roadmap][roadmap] · [Changelog][] · [Decisions] · <!-- the requests --> [Requests](REQUESTS.md)', '',
+        & $write 'README.md' '# Sample', '', '[Features', 'status](docs/features-status.md) · [Roadmap][roadmap] · [Changelog][] · [Decisions] · <!-- the requests --> counted from a[0,', '[Requests](REQUESTS.md)', '',
         'A workflow reads ${{ github.sha }}.', '', '[roadmap]: docs/roadmap.md', '[changelog]: CHANGELOG.md', '[decisions]: DECISIONS.md'
         & $write 'DECISIONS.md' '# Decisions', '', '## The area is designed', '',
         '- **Decided:** [the', '  design](https://github.com/sample-org/sample/blob/0123abc/docs/accepted/area-design.md#area) and [the other][other].', '',
@@ -5401,10 +5401,11 @@ jobs:
         & $write 'docs/accepted/area-design.md' '# Area'
         & $write 'docs/accepted/other-design.md' '# Other'
         & $write 'docs/rejected/fenced-design.md' '# Fenced'
-        & $write 'docs/features-status.md' '# Features status', '', 'Read it first. <!-- a comment that opens', '## Not a section', 'and closes --> Then act.', 'Write `<!--` to open a comment.', '',
-        '## Needs a decision', '', '| Question | Recommendation | What it affects |', '| --- | --- | --- |', '| Q | R | A |', '', 'Q is explained here.', '',
-        '| Term | Means |', '| --- | --- |', '| A | B |', '', '## In progress <!-- moving -->', '', 'Work | Stage | Next step or blocker | Target', '--- | --- | --- | ---',
-        'A | Verifying | B | 1.0', '', '## Outstanding work', '', 'None.', '', 'Nothing is known.', '', '## Awaiting release', '', 'None.', '', '## Available', '', 'None.'
+        & $write 'docs/features-status.md' '# Features status', '', '<!-- a comment that opens a line', '', '## Not a section', 'and closes -->', '',
+        'Write ``<!--`` or `<!--` to open a comment. An unclosed <!-- is text.', '', $fence, '## Not a section either', $fence, '',
+        '## Needs a decision', '', '| Question | Recommendation | What it affects |', '| --- | --- | --- |', '| Q | R | A |', '', '## In progress <!-- moving -->', '',
+        'Work | Stage | Next step or blocker | Target', '--- | --- | --- | ---', 'A | Verifying | B | 1.0', '', 'A is explained here.', '', '| Term | Means |', '| --- | --- |', '| A | B |', '',
+        '## Outstanding work', '', 'None.', '', 'Nothing is known.', '', '## Awaiting release', '', 'None.', '', '## Available', '', 'None.'
         & $write 'docs/roadmap.md' '# Roadmap', '', '## Next', '', 'None.', '', '## Later', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '', 'None.', '', '## Rejected proposals', '', 'None.'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '1. Older.'
 
@@ -5416,14 +5417,13 @@ jobs:
 
         Remove-Item -LiteralPath (Join-Path $directory 'DECISIONS.md')
         & $write 'README.md' '# Sample', '', '![Features status](docs/features-status.png) [Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
-        & $write 'CHANGELOG.md' '# Changelog', '', '## `3.0.0`', '', '*Unreleased*', '', '- Stray.', '', '### Breaking changes', '', '1. **Numbered** changed.', '', '2. **Kept** changed.',
+        & $write 'CHANGELOG.md' '# Changelog', '', '## `3.0.0`', '', '*Unreleased*', '', 'It answers:', '', '- Request 12.', '', 'A line that wraps onto', '22. It adds a thing.', '', '### Breaking changes', '', '1. **Numbered** changed.', '', '2. **Kept** changed.',
         '   - **Migration:** do B.', '', '### Fixed', '', '- **C** works.', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.'
 
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
         $expected = @(
             'DECISIONS.md doesn''t exist'
             'README.md gives no link labeled Features status'
-            'CHANGELOG.md''s entry for 3.0.0 gives a change before its first category: Stray.'
             'CHANGELOG.md''s entry for 3.0.0 gives a breaking change without its migration: **Numbered** changed.'
         )
 
@@ -5434,6 +5434,11 @@ jobs:
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
 
         if (@($result.Problems) -cnotcontains 'CHANGELOG.md holds no entry headed by its version, as ## `1.0.0`') { "a changelog with no version's entry gave: $(@($result.Problems) -join ' | ')" }
+
+        & $write 'CHANGELOG.md' '# Changelog', '', '## `4.0.0`', '', '*Unreleased · language `1.0.0`*', '', '- Outside.'
+        $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
+
+        if (@($result.Problems) -cnotcontains 'CHANGELOG.md''s unreleased entry, 4.0.0, gives its changes outside the standard''s categories') { "an unreleased entry that names its language gave: $(@($result.Problems) -join ' | ')" }
     }
 
     'the documentation standard''s examples, laid out as a repository, keep the standard' = {
@@ -5441,15 +5446,20 @@ jobs:
         $examples = Join-Path $root 'docs' 'examples'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
 
-        Copy-Item -LiteralPath (Join-Path $examples 'CHANGELOG.md') -Destination $directory
-        Copy-Item -LiteralPath (Join-Path $examples 'features-status.md'), (Join-Path $examples 'roadmap.md'), (Join-Path $examples 'decisions-and-deferrals.md') -Destination (Join-Path $directory 'docs')
+        $given = @(Get-ChildItem -LiteralPath $examples -Filter '*.md' -File)
+
+        # A repository keeps its changelog at its root, and its other documents in docs.
+        foreach ($example in $given) {
+            Copy-Item -LiteralPath $example.FullName -Destination $(if ($example.Name -ceq 'CHANGELOG.md') { $directory } else { Join-Path $directory 'docs' })
+        }
+
         [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)')
         [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), '# Decisions')
         [System.IO.File]::WriteAllText((Join-Path $directory 'REQUESTS.md'), '# Requests')
 
         $result = Test-DocumentStandard -Root $directory
 
-        if ($result.Documents -ne 7) { "$($result.Documents) documents were checked, where seven are given" }
+        if ($result.Documents -ne $given.Count + 3) { "$($result.Documents) documents were checked, where the $($given.Count) examples and three records are given" }
         if (@($result.Problems).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "the examples gave: $(@($result.Problems) + @($result.Unrecorded) -join ' | ')" }
     }
 

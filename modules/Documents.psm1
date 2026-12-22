@@ -3,6 +3,9 @@
 
 Set-StrictMode -Version Latest
 
+# An inline code span, as CommonMark reads one: a run of backticks, and the text up to a run of the same length.
+$script:CodeSpanPattern = '(?<!`)(?<run>`+)(?!`).+?(?<!`)\k<run>(?!`)'
+
 # The code blocks of a Markdown document's lines, fenced and indented, at any depth of lists and quotes, as Markdig
 # reads them: the CommonMark parser PowerShell ships. Each with the indexes of its first and last lines, the first word
 # of a fenced block's info string, and each line it holds, with its index and its text past the markers of the lists
@@ -77,12 +80,12 @@ function Get-ProseLine {
 
 # The links a Markdown document's lines give, outside their inline code: each inline link and image, and each reference
 # link or image whose definition the lines hold, with its label, its whitespace made single spaces, and its target. A
-# label runs across the lines it wraps over, never past a blank line.
+# label holds no bracket, and runs across the lines it wraps over, never past a blank line.
 function Get-MarkdownLink {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
     # A link written inside inline code is text, as an example address is.
-    $text = @($Line | ForEach-Object { $_ -replace '`[^`]*`', '' }) -join "`n"
+    $text = @($Line | ForEach-Object { $_ -replace $script:CodeSpanPattern, '' }) -join "`n"
     $keyOf = { param($label) ($label -replace '\s+', ' ').Trim().ToUpperInvariant() }
     $definitions = @{}
 
@@ -96,7 +99,7 @@ function Get-MarkdownLink {
     }
 
     # A reference is read ahead of the match, so a bracket after a label no definition names can open a link itself.
-    $pattern = '(?<image>!?)\[(?<label>(?:[^\]\n]|\n(?!\s*\n))*)\](?:\((?<target>[^)\s]+)(?:\s+"[^"]*")?\)|(?=\[(?<reference>[^\]\n]*)\])|(?![(:]))'
+    $pattern = '(?<image>!?)\[(?<label>(?:[^\[\]\n]|\n(?!\s*\n))*)\](?:\((?<target>[^)\s]+)(?:\s+"[^"]*")?\)|(?=\[(?<reference>[^\]\n]*)\])|(?![(:]))'
     $readTo = 0
 
     foreach ($match in [regex]::Matches($text, $pattern)) {
@@ -659,43 +662,22 @@ function Test-DocumentDiagram {
     [pscustomobject]@{ Documents = $documents.Count; Diagrams = $diagrams.Count; Problems = @($problems) }
 }
 
-# The lines of a Markdown document outside its code blocks, with its HTML comments taken out: each comment runs from
-# a <!-- outside inline code to the --> that closes it, on its line or a later one. A line a comment leaves blank is
-# left out.
+# The lines of a Markdown document outside its code blocks and its HTML comments, as CommonMark reads them: a comment
+# that opens a line, past up to three spaces, runs to the line that closes it, and is left out with it, and one within
+# a line, outside inline code, is taken out up to its --> on that line. A <!-- that no --> on its line closes is text.
 function Get-UncommentedProseLine {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
     $inComment = $false
+    $spanPattern = "(?<code>$script:CodeSpanPattern)|<!--.*?-->"
 
     foreach ($prose in Get-ProseLine -Line $Line) {
-        $hadComment = $inComment
-        $kept = [System.Text.StringBuilder]::new()
-        $rest = $prose
-
-        while ($rest) {
-            if ($inComment) {
-                $close = $rest.IndexOf('-->')
-                $rest = if ($close -ge 0) { $rest.Substring($close + 3) } else { '' }
-                $inComment = $close -lt 0
-                continue
-            }
-
-            $open = @([regex]::Matches($rest, '`[^`]*`|<!--') | Where-Object Value -CEQ '<!--' | Select-Object -First 1)
-
-            if ($open.Count -eq 0) {
-                $null = $kept.Append($rest)
-                break
-            }
-
-            $null = $kept.Append($rest.Substring(0, $open[0].Index))
-            $rest = $rest.Substring($open[0].Index + 4)
-            $inComment = $true
-            $hadComment = $true
+        if ($inComment -or $prose -match '^ {0,3}<!--') {
+            $inComment = $prose -notmatch '-->'
+            continue
         }
 
-        if (-not $hadComment -or $kept.ToString().Trim()) {
-            $kept.ToString()
-        }
+        [regex]::Replace($prose, $spanPattern, { param($match) if ($match.Groups['code'].Success) { $match.Value } else { '' } })
     }
 }
 
@@ -790,7 +772,8 @@ function Test-DocumentStandard {
       it.
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
       each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
-      and none empty, with no change outside them, and a migration with each breaking change.
+      and none empty, and a migration with each breaking change.
+    - DECISIONS.md exists.
     - No document outside docs/templates leaves a template's placeholder, text in double braces that no $ opens.
 
     Each document in docs/accepted or docs/rejected is held apart to a decision in DECISIONS.md that links it, and one
@@ -1013,21 +996,11 @@ function Test-DocumentStandard {
             if ($entry.Categories.Count -eq 0) {
                 $first = @($entry.Section.Lines | Where-Object { $_.Trim() } | Select-Object -First 1)
 
-                if ($first.Count -eq 1 -and $first[0].Trim() -ceq '*Unreleased*' -and @($entry.Section.Lines | Where-Object { $_.TrimStart() -match $changePattern }).Count -gt 0) {
+                if ($first.Count -eq 1 -and $first[0].Trim() -cmatch '^\*Unreleased(\*| ·)' -and @($entry.Section.Lines | Where-Object { $_.TrimStart() -match $changePattern }).Count -gt 0) {
                     $problems.Add("CHANGELOG.md's unreleased entry, $($entry.Version), gives its changes outside the standard's categories")
                 }
 
                 continue
-            }
-
-            foreach ($text in $entry.Section.Lines) {
-                if ($text -match '^#{3,6}\s') {
-                    break
-                }
-
-                if ($text -match $changePattern) {
-                    $problems.Add("$label gives a change before its first category: $($Matches['change'].Substring(0, [Math]::Min(80, $Matches['change'].Length)))")
-                }
             }
 
             $last = -1
@@ -1079,7 +1052,7 @@ function Test-DocumentStandard {
     # A template's placeholder left in a document a repository wrote.
     foreach ($name in $names | Where-Object { $_ -cnotlike 'docs/templates/*' }) {
         foreach ($prose in & $linesOf $name) {
-            foreach ($match in [regex]::Matches(($prose -replace '`[^`]*`', ''), '(?<!\$)\{\{[^{}]*\}\}')) {
+            foreach ($match in [regex]::Matches(($prose -replace $script:CodeSpanPattern, ''), '(?<!\$)\{\{[^{}]*\}\}')) {
                 $problems.Add("$name leaves a template's placeholder, $($match.Value)")
             }
         }
