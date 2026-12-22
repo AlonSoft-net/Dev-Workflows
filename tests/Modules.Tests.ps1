@@ -3711,7 +3711,7 @@ jobs:
             $afterRun = [DateTimeOffset]::UtcNow
             $after = @(Get-RunSlot -Directory $slots)
 
-            if ($during.Count -ne 3) { "$($during.Count) slots were listed, where the machine has 3" }
+            if ($during.Count -ne 4) { "$($during.Count) slots were listed, where the machine has 3 and the fourth" }
             elseif (-not $during[0].Held -or $during[0].ProcessId -ne $PID -or $during[0].Directory -cne (Get-Location).Path) { "slot 1 read as $($during[0] | ConvertTo-Json -Compress) while the run held it" }
             elseif ($during[0].Started -isnot [DateTimeOffset] -or $during[0].Started -lt $beforeRun -or $during[0].Started -gt $afterRun -or $during[0].Started.Offset -ne [TimeZoneInfo]::Local.GetUtcOffset($during[0].Started.UtcDateTime)) { "slot 1's start read as '$($during[0].Started)', where it's when the run took it, in the machine's time" }
             elseif (@($during | Select-Object -Skip 1 | Where-Object Held).Count -gt 0) { 'another slot was held as well' }
@@ -3733,7 +3733,7 @@ jobs:
             $takers.Add($job)
             $job
         }
-        $isWaiting = { param($Job) @($Job.Information | Where-Object { "$_" -like 'Every run slot is held*' }).Count -gt 0 }
+        $isWaiting = { param($Job) @($Job.Information | Where-Object { "$_" -like 'Every regular run slot is held*' }).Count -gt 0 }
 
         try {
             $third = & $startTaker
@@ -3822,7 +3822,7 @@ jobs:
                 [System.IO.File]::WriteAllText((Join-Path $slots 'slot-1.json'), $text)
                 $listed = @(try { Get-RunSlot -Directory $slots } catch { "it threw: $($_.Exception.Message)" })
 
-                if ($listed.Count -ne 3 -or $listed[0] -is [string]) { "the holder file '$text' gave: $($listed -join ' | ')" }
+                if ($listed.Count -ne 4 -or $listed[0] -is [string]) { "the holder file '$text' gave: $($listed -join ' | ')" }
                 elseif (-not $listed[0].Held -or $null -ne $listed[0].ProcessId -or $null -ne $listed[0].Directory -or $null -ne $listed[0].Started) { "the holder file '$text' gave slot 1 as $($listed[0] | ConvertTo-Json -Compress)" }
             }
         }
@@ -3845,7 +3845,7 @@ jobs:
         }
 
         try {
-            $isWaiting = { @($job.Information | Where-Object { "$_" -like 'Every run slot is held*' }).Count -gt 0 }
+            $isWaiting = { @($job.Information | Where-Object { "$_" -like 'Every regular run slot is held*' }).Count -gt 0 }
             Wait-State -What 'The run saying it waits, or ending' -Condition { (& $isWaiting) -or $job.State -in 'Completed', 'Failed', 'Stopped' }
 
             if (@($job.Output).Count -gt 0 -or -not (& $isWaiting)) {
@@ -3862,6 +3862,128 @@ jobs:
         finally {
             $locks | ForEach-Object { $_.Dispose() }
             Remove-Job -Job $job -Force
+        }
+    }
+
+    'a run on the default count takes the fourth run slot only once the three are held, it has waited 60 seconds and the machine has room' = {
+        $machine = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine'
+        $saved = & $machine { $slotReadings.Clone() }
+        # The readings the slots take, pinned: the clock moves 20 seconds at each reading of it, the processors are
+        # busy the case's share of each 20 seconds, and the case's share of the memory is available. A pause frees slot
+        # 2 once the case's number of pauses has passed, so a run that waits for a regular slot ends.
+        $state = @{}
+        $readings = @{
+            Now   = { $state.Clock = $state.Clock.AddSeconds(20); $state.Clock }.GetNewClosure()
+            Load  = {
+                $state.Reads.Add($state.Clock)
+
+                if ($state.Fails) { throw 'the stand-in reading failed' }
+
+                if (-not $state.Still) {
+                    $state.Total += 20
+                    $state.Idle += 20 * (1 - $state.Busy)
+                }
+
+                [pscustomobject]@{ ProcessorIdle = $state.Idle; ProcessorTotal = $state.Total; MemoryAvailable = $state.Available * 1000; MemoryTotal = 1000 }
+            }.GetNewClosure()
+            Pause = {
+                $state.Pauses++
+                if ($state.Pauses -eq $state.FreeAfter) { $state.Locks[1].Dispose() }
+            }.GetNewClosure()
+        }
+        $cases = [ordered]@{
+            'with room'                                   = @{ Busy = 0.5; Available = 0.5; Slot = 4; Reads = 4 }
+            'at the edge of room'                         = @{ Busy = 0.74; Available = 0.25; Slot = 4; Reads = 4 }
+            'with the processors three-quarters busy'     = @{ Busy = 0.75; Available = 0.5; Slot = 2 }
+            'with less than a quarter of the memory free' = @{ Busy = 0.5; Available = 0.24; Slot = 2 }
+            'where the load can''t be read'               = @{ Busy = 0.5; Available = 0.5; Slot = 2; Fails = $true; Unread = $true }
+            'where the processors'' time doesn''t move'   = @{ Busy = 0.5; Available = 0.5; Slot = 2; Still = $true; Unread = $true }
+            'where the fourth slot is held'               = @{ Busy = 0.5; Available = 0.5; Slot = 2; Held = 4 }
+            'given an approved count'                     = @{ Busy = 0.5; Available = 0.5; Slot = 2; Count = 3; Reads = 0 }
+            'in a heavy run with room'                    = @{ Busy = 0.5; Available = 0.5; Slot = 4; Heavy = $true }
+            'in a heavy run given an approved count'      = @{ Busy = 0.5; Available = 0.5; Slot = 2; Heavy = $true; Count = 3 }
+        }
+
+        try {
+            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $slotReadings[$name] = $Readings[$name] } } $readings
+
+            foreach ($name in $cases.Keys) {
+                $case = $cases[$name]
+                $slots = Join-Path $scratch "automatic-slots-$($cases.Keys.IndexOf($name))"
+                $null = New-Item -ItemType Directory -Path $slots
+                $held = @(1, 2, 3) + @($case['Held'] | Where-Object { $_ })
+                $state.Clear()
+                $state.Clock = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
+                $state.Idle = 0.0
+                $state.Total = 0.0
+                $state.Busy = $case.Busy
+                $state.Available = $case.Available
+                $state.Fails = [bool] $case['Fails']
+                $state.Still = [bool] $case['Still']
+                $state.Reads = [System.Collections.Generic.List[datetime]]::new()
+                $state.Pauses = 0
+                $state.FreeAfter = 6
+                $state.Locks = @(foreach ($number in $held) {
+                        [System.IO.FileStream]::new((Join-Path $slots "slot-$number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+                    })
+                $counted = if ($case['Count']) { @{ Count = $case.Count } } else { @{} }
+                $info = @()
+
+                try {
+                    $number = if ($case['Heavy']) {
+                        Invoke-HeavyRun -Directory $slots @counted -InformationVariable info { @(Get-RunSlot -Directory $slots | Where-Object { $_.Held -and $_.ProcessId -eq $PID }).Slot } 6>$null
+                    }
+                    else {
+                        $slot = Enter-RunSlot -Directory $slots @counted -InformationVariable info 6>$null
+                        Exit-RunSlot $slot
+                        $slot.Number
+                    }
+                }
+                finally {
+                    $state.Locks | ForEach-Object { $_.Dispose() }
+                }
+
+                $lines = @($info | ForEach-Object { "$_" })
+                $unread = @($lines | Where-Object { $_ -like "The machine's load can't be read, so this run waits for a regular slot: *" })
+
+                if ($number -ne $case.Slot) { "$name, the run took slot $number, where it takes $($case.Slot)" }
+                if ($case.ContainsKey('Reads') -and $state.Reads.Count -ne $case.Reads) { "$name, the run read the machine's load $($state.Reads.Count) times, where it reads it $($case.Reads)" }
+                if ($case.Slot -eq 4 -and ($state.Reads[-1] - $state.Reads[0]).TotalSeconds -lt 60) { "$name, the run took the fourth slot after a wait of $(($state.Reads[-1] - $state.Reads[0]).TotalSeconds) seconds" }
+                if ($case.Slot -eq 4 -and -not ($lines -ceq 'Holding run slot 4, since the regular slots are held, this run has waited 60 seconds, and the machine has room.')) { "$name, the run didn't say why it holds slot 4: $($lines -join ' | ')" }
+                if ($case['Unread'] -and $unread.Count -ne 1) { "$name, the run said $($unread.Count) times that the load can't be read: $($lines -join ' | ')" }
+                if (-not $case['Unread'] -and $unread.Count -gt 0) { "$name, the run said the load can't be read: $($unread -join ' | ')" }
+
+                $waiting = @($lines | Where-Object { $_ -like 'Every*run slot is held, so this run waits for one:*' })
+                $automatic = 'It takes slot 4 once it has waited 60 seconds, where the machine has room.'
+
+                if ($waiting.Count -ne 1) { "$name, the run said it waits $($waiting.Count) times: $($lines -join ' | ')" }
+                elseif ($case['Count'] -and ($waiting[0].Contains($automatic) -or -not $waiting[0].StartsWith('Every run slot is held'))) { "$name, the waiting line read '$($waiting[0])'" }
+                elseif (-not $case['Count'] -and -not ($waiting[0].StartsWith('Every regular run slot is held') -and $waiting[0].EndsWith($automatic))) { "$name, the waiting line read '$($waiting[0])'" }
+            }
+        }
+        finally {
+            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $slotReadings[$name] = $Readings[$name] } } $saved
+        }
+    }
+
+    'the machine''s load reads on Windows and Linux, and fails naming why on any other system' = {
+        $machine = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine'
+
+        if ($IsWindows -or $IsLinux) {
+            $first = & $machine { Read-MachineLoad }
+            $second = & $machine { Read-MachineLoad }
+
+            foreach ($load in $first, $second) {
+                if (-not ($load.ProcessorTotal -gt 0 -and $load.ProcessorIdle -ge 0 -and $load.ProcessorIdle -le $load.ProcessorTotal)) { "the processors read as $($load.ProcessorIdle) idle of $($load.ProcessorTotal)" }
+                if (-not ($load.MemoryTotal -gt 0 -and $load.MemoryAvailable -gt 0 -and $load.MemoryAvailable -le $load.MemoryTotal)) { "the memory read as $($load.MemoryAvailable) available of $($load.MemoryTotal)" }
+            }
+
+            if ($second.ProcessorTotal -lt $first.ProcessorTotal -or $second.ProcessorIdle -lt $first.ProcessorIdle) { "the processors' time went back between two readings: $($first | ConvertTo-Json -Compress), then $($second | ConvertTo-Json -Compress)" }
+        }
+        else {
+            $failure = try { $null = & $machine { Read-MachineLoad }; '' } catch { $_.Exception.Message }
+
+            if (-not $failure.Contains('Windows and Linux alone')) { "the load on another system read as '$failure'" }
         }
     }
 
@@ -3966,7 +4088,7 @@ jobs:
         if ($seen.InAProcess -cne '2') { "a heavy run in a process the outer run started read '$($seen.InAProcess)' slots held, where it takes one of its own" }
         if ($seen.PastAnother -ne $true) { 'once a run in another folder ended inside the outer run, a nested run took a slot of its own' }
         if ($seen.Relative.Nested -ne $true) { 'a nested run naming the folder by a relative path took a slot of its own' }
-        if ($seen.Relative.Held -cne 'True,False,False') { "Get-RunSlot, given the folder by a relative path, read the slots held as '$($seen.Relative.Held)', where only the outer run's slot 1 is held" }
+        if ($seen.Relative.Held -cne 'True,False,False,False') { "Get-RunSlot, given the folder by a relative path, read the slots held as '$($seen.Relative.Held)', where only the outer run's slot 1 is held" }
         if ($seen.TrailingSeparator -ne $true) { 'a nested run naming the folder with a trailing separator took a slot of its own' }
         if ($seen.OtherCase -ne $true) { 'a nested run naming the folder in other letter case took a slot of its own, on Windows, whose folders ignore case' }
         if ($seen.BesideThread -ne 2) { "with a thread job holding a slot beside the outer run, a nested run read $($seen.BesideThread) slots held, where the thread job's and the outer run's are 2" }

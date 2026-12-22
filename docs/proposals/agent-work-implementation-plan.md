@@ -13,5 +13,5 @@ step has landed.
 2. **The two agent definitions ship,** in `.claude/agents/`, installed into a project with its skills, with the
    build's map and link check reading them. Done.
 3. **The run slots take a fourth slot** under its three conditions, and `Get-RunSlot` lists it, with cases that pin
-   the machine's readings.
+   the machine's readings. Done.
 4. **The README states the slots and the definitions a project installs.**
