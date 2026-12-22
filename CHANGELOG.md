@@ -65,7 +65,8 @@ sessions leave behind. A release candidate now takes compatible additions. Answe
   limits.
 - **Taking this release:** a project marks the `.sandbox` items it keeps with a `.keep` file whose first line says
   what needs the item, locks its worktree slots with `git worktree lock --reason`, and moves any slot off a permanent
-  branch. It runs `Remove-Leftover -WhatIf` and takes the list to the maintainer before the first removal.
+  branch. It runs `Remove-Leftover -WhatIf`, takes the list to the maintainer, and writes the maintainer's word on it
+  into the project's decision record. A session runs without `-WhatIf` only where that record holds it.
 
 ### Fixed
 

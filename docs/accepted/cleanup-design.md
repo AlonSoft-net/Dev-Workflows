@@ -135,8 +135,9 @@ time.
 - **The session's report names only what needs the maintainer:** each sensitive leftover it removed, and each fault
   it found, such as a worktree on a permanent branch. What it removed otherwise is trivia.
 - **A project's first run is with `-WhatIf`,** once it takes `1.0.0-rc.4`. The session first marks what the project
-  keeps and locks its slots, then shows the maintainer the one list. The maintainer's word on that list covers the
-  first removal. Every later run needs no ask.
+  keeps and locks its slots, then shows the maintainer the one list. The session writes the maintainer's word on that
+  list into the project's decision record, and runs without `-WhatIf` only where that record holds it. Every later run
+  needs no ask.
 
 ### The permission
 

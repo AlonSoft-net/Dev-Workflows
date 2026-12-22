@@ -64,9 +64,10 @@ full.
   needs, or message the project that owns the problem. Stop only for a permission you lack, and ask for that alone.
 - **Clean up as you start,** beside the CI watcher's check: run the tooling's `Remove-Leftover` in the project,
   unless another session started you. The project's first run is with `-WhatIf`, once you've marked what it keeps and
-  locked its worktree slots, and the maintainer's word on its list covers the first removal. Report each sensitive
-  leftover it removed and each fault it names. Write a `.keep` file at the top of a `.sandbox` item you make to outlive
-  its task, its first line saying what needs it.
+  locked its worktree slots. Write the maintainer's word on its list into the project's decision record, and run
+  without `-WhatIf` only where that record holds it. Report each sensitive leftover it removed and each fault it names.
+  Write a `.keep` file at the top of a `.sandbox` item you make to outlive its task, its first line saying what needs
+  it.
   [Leftovers](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#leftovers) sets this out
   in full.
 - **Verify a claim before stating it:** read it from the code, the file or the run. Where a document disagrees with

@@ -14,8 +14,8 @@ On your own, you:
 - land approved work, following the project's rules for landing it;
 - keep temporary files in `.sandbox`;
 - remove what the tooling's `Remove-Leftover` finds no longer needed in the project you work in, remote branches
-  included, where the project's release has it, once the maintainer has approved the project's first run, listed with
-  `-WhatIf`;
+  included, where the project's release has it, once the project's decision record holds the maintainer's word on its
+  first run, listed with `-WhatIf`;
 - fix what your own work broke;
 - read another project's files.
 

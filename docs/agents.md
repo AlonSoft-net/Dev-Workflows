@@ -354,8 +354,9 @@ each working tree's `.sandbox`, the local and remote branches, and the worktrees
   started doesn't run it, since its orchestrator's work is in progress around it. The maintainer may run it at any
   time.
 - **A project's first run is with `-WhatIf`,** once it takes `1.0.0-rc.4`. The session first marks what the project
-  keeps and locks its worktree slots, then shows the maintainer the one list. The maintainer's word on that list
-  covers the first removal. Every later run needs no ask, as [Permissions](permissions.md#on-its-own) sets out.
+  keeps and locks its worktree slots, then shows the maintainer the one list. The session writes the maintainer's
+  word on that list into the project's decision record, and runs without `-WhatIf` only where that record holds it.
+  Every later run needs no ask, as [Permissions](permissions.md#on-its-own) sets out.
 - **`-WhatIf` lists what it would remove and what it keeps,** each with its reason, and removes nothing.
 - **It acts on one project:** the repository its working directory is in, its worktrees and their `.sandbox`, and the
   remote `dev` tracks. It never touches another project's files, the Dev-Workflows home or another remote. It fetches
