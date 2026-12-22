@@ -140,8 +140,8 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   for the maintainer.
 - **A branch is removed at the tip it was judged at,** in one step, so a commit that lands after its verdict keeps
   it. Just before the removal, the working trees are read again, and a branch one checked out, started rebasing,
-  put in a rebase's updates or started bisecting from meanwhile stays. Its configuration goes with it, as `git branch -D` removes it. A branch
-  that's a symbolic reference is removed itself, never the branch it names.
+  put in a rebase's updates or started bisecting from meanwhile stays. Its configuration goes with it, as
+  `git branch -D` removes it. A branch that's a symbolic reference is removed itself, never the branch it names.
 - **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
   and a second run started meanwhile stops, naming it. Off Windows, a run denied access to the lock, as where a run
   on Windows holds it beside WSL, stops and says that a run on another system may hold it.

@@ -435,8 +435,8 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
   for the maintainer.
 - **A branch is removed at the tip it was judged at,** in one step. One that moved meanwhile stays, and so does one
-  a working tree checked out, started rebasing, put in a rebase's updates or started bisecting from meanwhile. Its configuration goes with it. A
-  branch that names another is removed itself, never the branch it names.
+  a working tree checked out, started rebasing, put in a rebase's updates or started bisecting from meanwhile. Its
+  configuration goes with it. A branch that names another is removed itself, never the branch it names.
 - **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
   and a second run started meanwhile stops, naming it. Off Windows, a run denied access to the lock, as where a run
   on Windows holds it beside WSL, stops and says that a run on another system may hold it.
