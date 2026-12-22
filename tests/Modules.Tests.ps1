@@ -4802,6 +4802,26 @@ jobs:
         if ($reads -ne 1) { "the open pull requests were read $reads times" }
     }
 
+    'Remove-Leftover refuses a git older than 2.41 before it reads or changes anything' = {
+        $repository = New-LeftoverRepository -Name 'leftover-old-git'
+        $sandbox = Join-Path $repository.Clone '.sandbox'
+        $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'probe')
+        Set-LeftoverAge -Path $sandbox
+        $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
+        $saved = & $cleanup { Get-Variable -Name readGitVersion -Scope Script -ValueOnly -ErrorAction SilentlyContinue }
+
+        try {
+            & $cleanup { param($Step) $script:readGitVersion = $Step } { [pscustomobject]@{ Code = 0; Text = 'git version 2.40.1.windows.1' } }
+            $refused = try { $null = Remove-Leftover -Path $repository.Clone; '' } catch { $_.Exception.Message }
+        }
+        finally {
+            & $cleanup { param($Step) $script:readGitVersion = $Step } $saved
+        }
+
+        if ($refused -cne 'Remove-Leftover needs git 2.41.0 or later, whose fetch --porcelain its listing reads, and found git 2.40.1.') { "a git older than 2.41 wasn't refused, or was refused with: $refused" }
+        if (-not (Test-Path -LiteralPath (Join-Path $sandbox 'probe'))) { 'the run with a git older than 2.41 removed a leftover' }
+    }
+
     'Remove-Leftover prunes nothing with -WhatIf, and only remote-tracking branches otherwise, whatever the configuration says' = {
         $repository = New-LeftoverRepository -Name 'leftover-prune-settings'
         $clone = $repository.Clone

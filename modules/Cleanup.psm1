@@ -31,6 +31,17 @@ $runLockFile = '.lock'
 # it for the maintainer.
 $heldBackSuffix = '.kept'
 
+# The oldest git the cleanup runs with: its listing reads what a prune would remove through fetch --porcelain, which
+# git 2.41 added.
+$minimumGitVersion = [version]'2.41.0'
+
+# Reads the version git reports, as in "git version 2.51.0.windows.2". A test replaces it in the module's scope, to give
+# a version no git installed here has.
+$readGitVersion = {
+    $output = & git --version 2>&1
+    [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n").Trim() }
+}
+
 # The file at the top of an item that keeps it, its first line saying what needs it.
 $keepFile = '.keep'
 
@@ -780,6 +791,8 @@ function Remove-Leftover {
     names its secrets too, and with -WhatIf so does an item a .keep file keeps. A linked worktree that has a permanent branch checked out and stays is a fault, whose reason
     names the remedy.
 
+    It needs git 2.41 or later, and refuses an older one before it reads or changes anything.
+
     It fetches the remote once, and reads the open pull requests in one call where a remote branch could be a
     leftover. It fetches by the configured refspecs that fetch into the remote's tracking references from anything but
     its tags, with the negative ones, or by the standard one for its branches where none does, and never a submodule.
@@ -818,6 +831,12 @@ function Remove-Leftover {
         [string] $Repository = '',
         [string] $RunSlotDirectory = (Join-Path $HOME '.dev-workflows' 'slots')
     )
+
+    # git's version is read before anything else, so a git too old for the listing's dry run reads and changes nothing.
+    $reported = & $readGitVersion
+    if ($reported.Code -ne 0 -or $reported.Text -notmatch '^git version (?<version>\d+\.\d+(\.\d+)?)') { throw "Remove-Leftover couldn't read git's version: $($reported.Text)" }
+    $gitVersion = [version]$Matches['version']
+    if ($gitVersion -lt $minimumGitVersion) { throw "Remove-Leftover needs git $minimumGitVersion or later, whose fetch --porcelain its listing reads, and found git $gitVersion." }
 
     $Path = ConvertTo-FullPath $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
     $isListing = [bool] $WhatIfPreference
