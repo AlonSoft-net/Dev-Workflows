@@ -79,7 +79,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     folders naming one consumer and tool, only the one whose `.consumer` file was written last is kept for its
     consumer. Every other folder is removed once the window passes, under every guard. A consumer reads only the
     folder its latest restore or install took, so a consumer kept for good, such as the main working tree or a locked
-    worktree slot, holds one folder of each kind rather than one for each candidate. An entry of `.sandbox/packages` with no such file, and a
+    worktree slot, holds one folder of each kind rather than one for each candidate. The `.consumer` file is written as
+    the folder is made, so a pre-test that fails after that replaces the earlier folder too, and the consumer's next
+    pre-test restores afresh. An entry of `.sandbox/packages` with no such file, and a
     linked worktree's own `.sandbox/packages`, are kept whole.
   - On Windows, every file a build or the tool can read in the folder is held to 259 characters once the restore or
     the install ends. On the .NET SDK 11.0.101 with long paths off, MSBuild accepts an assembly path of 259 characters
@@ -113,6 +115,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     pre-tested;
   - a step that removes the folder at the round's end, which a consumer can leave undone, and which can't tell when no
     build reads the folder any more;
+  - writing the `.consumer` file once the restore passes, which leaves a failed pre-test's folder without one, kept
+    whole for good;
   - shortening the tests' shared scratch folder name instead of the cases' own folders, which every test file's
     convention uses.
 
