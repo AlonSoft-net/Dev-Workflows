@@ -4742,6 +4742,88 @@ jobs:
         if ((@($result.Problems) -join ' | ') -cne $expected) { "a root holding no document gave: $(@($result.Problems) -join ' | ')" }
     }
 
+    'a repository that keeps the documentation standard passes it, each departure is named, and a decided document no decision links is unrecorded' = {
+        $directory = Join-Path $scratch 'standard'
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+
+        foreach ($folder in (Join-Path 'docs' 'accepted'), (Join-Path 'docs' 'proposals' 'big-idea'), (Join-Path 'docs' 'templates'), (Join-Path 'node_modules' 'package')) {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        & $write 'README.md' '# Sample', '', '[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)'
+        & $write 'DECISIONS.md' '# Decisions', '', '## The area is designed', '', '- **Decided:** [the design](docs/accepted/area-design.md).'
+        & $write 'REQUESTS.md' '# Requests'
+        & $write 'docs/accepted/area-design.md' '# Area'
+        & $write 'docs/proposals/area-implementation-plan.md' '# Area plan'
+        & $write 'docs/proposals/big-idea/Notes.md' '# Notes'
+        & $write 'docs/templates/roadmap.md' '# {{Project}} roadmap'
+        & $write 'node_modules/package/notes.md' '{{Elsewhere}}'
+        & $write 'docs/features-status.md' '# Features status', '', '<!--', '## Not a section -->', '', '## Needs a decision', '', 'None.', '', '## In progress', '',
+        '| Work | Stage | Next step or blocker | Target |', '| --- | --- | --- | --- |', '| A | Implementing · Blocked | B | 1.0 |', '', '## Outstanding work', '', '*None*', '',
+        '## Awaiting release', '', 'None.', '', '## Available', '', 'None.'
+        & $write 'docs/roadmap.md' '# Roadmap', '', '## Next', '', 'None.', '', '## Later', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '',
+        '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X | Because | Y happens |', '', '## Rejected proposals', '', 'None.'
+        & $write 'CHANGELOG.md' '# Changelog', '', '## `1.1.0`', '', '*Unreleased*', '', '### Breaking changes', '', '- **A** changed.', '  - **Migration** — do B.', '',
+        '### Fixed', '', '#### Forms', '', '- **C** works.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- An entry written before the standard.'
+
+        $result = Test-DocumentStandard -Root $directory -Exclude 'node_modules'
+
+        if ($result.Documents -ne 10) { "$($result.Documents) documents were checked, where ten are given outside node_modules" }
+        if (@($result.Problems).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems) + @($result.Unrecorded) -join ' | ')" }
+
+        foreach ($folder in (Join-Path 'docs' 'misc'), (Join-Path 'docs' 'accepted' 'deep')) {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        & $write 'README.md' '# Sample', '', '[Feature status](docs/features-status.md) {{Leftover}}', '', '<!-- [Roadmap](docs/roadmap.md) {{Commented}}', '-->'
+        & $write 'docs/old-design.md' '# Old'
+        & $write 'docs/accepted/Big_Idea.md' '# Odd name'
+        & $write 'docs/accepted/lone-implementation-plan.md' '# Lone'
+        & $write 'docs/misc/note.md' '# Note'
+        & $write 'docs/accepted/deep/x.md' '# X'
+        & $write 'docs/proposals/roadmap.md' '# Roadmap'
+        & $write 'docs/features-status.md' '# Features status', '', '## In progress', '', '| Work | Stage | Next step or blocker | Target |', '| --- | --- | --- | --- |',
+        '| A | Pending | B | 1.0 |', '', '## Needs a decision', '', 'Some text.'
+        & $write 'docs/roadmap.md' '# Roadmap', '', '## Next', '', '## Later', '', '## Proposed', '', '## Deferred', '', '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |',
+        '| X |  |  |', '', '## Rejected proposals'
+        & $write 'CHANGELOG.md' '# Changelog', '', '## `1.2.0`', '', '*Unreleased*', '', '- Outside.', '', '## `1.1.0`', '', '*December 2, 2026*', '', '### Fixed', '', '- **C** works.', '',
+        '### Breaking changes', '', '- **A** changed.', '', '### Misc', '', '- x', '', '### Added', ''
+
+        $result = Test-DocumentStandard -Root $directory -Exclude 'node_modules'
+        $expected = @(
+            'docs/accepted/Big_Idea.md isn''t named in lowercase words joined by hyphens'
+            'docs/accepted/deep/x.md nests a folder in docs/accepted, which holds its documents directly'
+            'docs/accepted/lone-implementation-plan.md has no design of its subject, lone-design.md'
+            'docs/misc isn''t one of the structure''s folders: proposals, accepted, rejected, templates and examples'
+            'docs/old-design.md is a design, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs'
+            'docs/proposals/roadmap.md is a general document, which sits at the root of docs'
+            'README.md gives no link labeled Features status'
+            'README.md gives no link labeled Roadmap'
+            'README.md gives no link labeled Changelog'
+            'README.md gives no link labeled Decisions'
+            'README.md gives no link labeled Requests'
+            'docs/features-status.md''s sections are In progress, Needs a decision, where the standard gives Needs a decision, In progress, Outstanding work, Awaiting release and Available, in that order'
+            'docs/features-status.md gives the stage ''Pending'' under In progress, where a stage is Designing, Awaiting approval, Implementing or Verifying, which '' · Blocked'' may follow'
+            'docs/features-status.md''s Needs a decision holds neither its table, with the columns Question, Recommendation, What it affects, nor None'
+            'docs/roadmap.md defers X without its reason'
+            'docs/roadmap.md defers X without the trigger that reopens it'
+            'CHANGELOG.md''s newest entry, 1.2.0, gives its changes outside the standard''s categories'
+            'CHANGELOG.md''s entry for 1.1.0 gives Breaking changes out of the standard''s order, or twice'
+            'CHANGELOG.md''s entry for 1.1.0 gives a breaking change without its migration: **A** changed.'
+            'CHANGELOG.md''s entry for 1.1.0 has the category Misc, which isn''t one of the standard''s eight'
+            'CHANGELOG.md''s entry for 1.1.0 gives Added out of the standard''s order, or twice'
+            'CHANGELOG.md''s entry for 1.1.0 has an empty Added'
+            'README.md leaves a template''s placeholder, {{Leftover}}'
+        )
+        $unrecorded = @(
+            'docs/accepted/Big_Idea.md is in docs/accepted, and no decision in DECISIONS.md links it'
+            'docs/accepted/lone-implementation-plan.md is in docs/accepted, and no decision in DECISIONS.md links it'
+        )
+
+        if ((@($result.Problems) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+        if ((@($result.Unrecorded) -join "`n") -cne ($unrecorded -join "`n")) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
+    }
+
     'every Mermaid diagram is parsed, each of several in a document, and one that doesn''t parse is named by its document, the line of its error and Mermaid''s message' = {
         $directory = Join-Path $scratch 'diagrams'
         $fence = '`' * 3

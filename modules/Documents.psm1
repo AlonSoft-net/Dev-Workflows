@@ -616,4 +616,369 @@ function Test-DocumentDiagram {
     [pscustomobject]@{ Documents = $documents.Count; Diagrams = $diagrams.Count; Problems = @($problems) }
 }
 
-Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram
+# The lines of a Markdown document outside its code blocks and its HTML comments, a comment being lines that open with
+# <!-- and run to the line that closes it.
+function Get-UncommentedProseLine {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $inComment = $false
+
+    foreach ($prose in Get-ProseLine -Line $Line) {
+        if ($inComment -or $prose -match '^\s*<!--') {
+            $inComment = $prose -notmatch '-->'
+            continue
+        }
+
+        $prose
+    }
+}
+
+# The sections of a Markdown document, from its lines outside code and HTML comments: each heading's level and title,
+# and the lines up to the next heading of its level or above, the headings of the sections it holds included.
+function Get-MarkdownSection {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $sections = [System.Collections.Generic.List[object]]::new()
+    $open = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($prose in Get-UncommentedProseLine -Line $Line) {
+        if ($prose -match '^(#{1,6})\s+(.+?)\s*#*\s*$') {
+            $level = $Matches[1].Length
+            $section = [pscustomobject]@{ Level = $level; Title = $Matches[2]; Lines = [System.Collections.Generic.List[string]]::new() }
+
+            # A heading closes every open section at its level or below it.
+            for ($index = $open.Count - 1; $index -ge 0; $index--) {
+                if ($open[$index].Level -ge $level) {
+                    $open.RemoveAt($index)
+                }
+            }
+
+            foreach ($outer in $open) {
+                $outer.Lines.Add($prose)
+            }
+
+            $open.Add($section)
+            $sections.Add($section)
+            continue
+        }
+
+        foreach ($outer in $open) {
+            $outer.Lines.Add($prose)
+        }
+    }
+
+    @($sections)
+}
+
+# A section's table, read as the standard's records give one: its header's cells and each row's, or None in its place.
+function Get-SectionTable {
+    param([Parameter(Mandatory)] [object] $Section)
+
+    $cellsOf = { param($row) , @($row.Trim().Trim('|') -split '(?<!\\)\|' | ForEach-Object { $_.Trim() }) }
+    $content = @($Section.Lines | Where-Object { $_.Trim() })
+    $rows = @($content | Where-Object { $_.TrimStart().StartsWith('|') })
+
+    [pscustomobject]@{
+        IsNone = $content.Count -eq 1 -and $content[0].Trim() -cmatch '^\*?None\.?\*?$'
+        Header = if ($rows.Count -gt 0) { & $cellsOf $rows[0] } else { @() }
+        Rows   = @($rows | Select-Object -Skip 2 | ForEach-Object { , (& $cellsOf $_) })
+    }
+}
+
+function Test-DocumentStandard {
+    <#
+    .SYNOPSIS
+    Checks a repository's documents against the documentation standard: the structure's places, filenames and records,
+    and the shape of the README's links, the features status, the roadmap and the changelog.
+
+    .DESCRIPTION
+    Reads the Markdown documents under the root, past the folders excluded, as Test-DocumentLink reads them, outside
+    their code blocks and HTML comments, and checks:
+
+    - The structure: docs holds no folder but proposals, accepted, rejected, templates and examples, and none of them
+      nests another but a proposal's own folder in proposals. A design or an implementation plan sits in proposals,
+      accepted or rejected, never at the root of docs, and the features status and the roadmap sit at the root. Each
+      document in those three is named in lowercase words joined by hyphens, and an implementation plan has a design of
+      its subject.
+    - The README gives a link labeled Features status, Roadmap, Changelog, Decisions and Requests.
+    - docs/features-status.md holds its five sections in order, each its table with its columns or None, and each stage
+      under In progress is Designing, Awaiting approval, Implementing or Verifying, which " · Blocked" may follow.
+    - docs/roadmap.md holds its five sections in order, and each deferral gives its reason and the trigger that reopens
+      it.
+    - The changelog's newest entry, and each entry that uses a category, gives its changes under the standard's eight
+      categories, in order, each once and none empty, and a migration with each breaking change.
+    - No document outside docs/templates leaves a template's placeholder, text in double braces.
+
+    Each document in docs/accepted or docs/rejected is held apart to a decision in DECISIONS.md that links it, and one
+    no decision links is named as unrecorded. A document's folder is never read as its approval.
+
+    .PARAMETER Root
+    The repository's root.
+
+    .PARAMETER Exclude
+    The folders whose documents aren't checked, at any depth.
+
+    .EXAMPLE
+    $standard = Test-DocumentStandard -Root .
+    @($standard.Problems) + @($standard.Unrecorded)
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $Root,
+        [string[]] $Exclude = @('.git', '.sandbox', 'node_modules')
+    )
+
+    $rootPath = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Root))
+    $problems = [System.Collections.Generic.List[string]]::new()
+    $unrecorded = [System.Collections.Generic.List[string]]::new()
+    $documents = @(Get-RepositoryDocument -RootPath $rootPath -Exclude $Exclude)
+    $names = @($documents | ForEach-Object { [System.IO.Path]::GetRelativePath($rootPath, $_.FullName).Replace('\', '/') })
+    $linesOf = { param($name) Get-UncommentedProseLine -Line ([System.IO.File]::ReadAllLines((Join-Path $rootPath $name))) }
+    $linksOf = { param($prose) [regex]::Matches(($prose -replace '`[^`]*`', ''), '\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)') }
+
+    # The structure. A link from a decision counts wherever it points in the document, its anchor aside.
+    $folders = 'proposals', 'accepted', 'rejected', 'templates', 'examples'
+    $lifecycle = 'proposals', 'accepted', 'rejected'
+    $strayFolders = [System.Collections.Generic.HashSet[string]]::new()
+    $decided = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+    if ($names -ccontains 'DECISIONS.md') {
+        foreach ($prose in & $linesOf 'DECISIONS.md') {
+            foreach ($match in & $linksOf $prose) {
+                $target = ($match.Groups[2].Value -split '#', 2)[0]
+
+                if ($target -and $target -notmatch '^[a-z][a-z0-9+.-]*:') {
+                    $null = $decided.Add([System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($target)))))
+                }
+            }
+        }
+    }
+
+    foreach ($name in $names | Where-Object { $_ -clike 'docs/*' }) {
+        $parts = @($name.Split('/') | Select-Object -Skip 1)
+        $file = $parts[-1]
+
+        if ($parts.Count -eq 1) {
+            if ($file -cmatch '-(?<type>design|implementation-plan)\.md$') {
+                $type = if ($Matches['type'] -ceq 'design') { 'a design' } else { 'an implementation plan' }
+                $problems.Add("$name is $type, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs")
+            }
+
+            continue
+        }
+
+        $folder = $parts[0]
+
+        if ($folders -cnotcontains $folder) {
+            if ($strayFolders.Add($folder)) {
+                $problems.Add("docs/$folder isn't one of the structure's folders: proposals, accepted, rejected, templates and examples")
+            }
+
+            continue
+        }
+
+        if ($parts.Count -gt 2) {
+            if ($folder -cne 'proposals' -or $parts.Count -gt 3) {
+                $problems.Add("$name nests a folder in docs/$folder, which holds its documents directly$(if ($folder -ceq 'proposals') { ', apart from a proposal''s own folder' })")
+            }
+
+            continue
+        }
+
+        if ($lifecycle -ccontains $folder) {
+            if ($file -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*\.md$') {
+                $problems.Add("$name isn't named in lowercase words joined by hyphens")
+            }
+            elseif ('features-status.md', 'roadmap.md' -ccontains $file) {
+                $problems.Add("$name is a general document, which sits at the root of docs")
+            }
+            elseif ($file -cmatch '^(?<subject>.+)-implementation-plan\.md$') {
+                $design = "$($Matches['subject'])-design.md"
+
+                if (-not @($lifecycle | Where-Object { $names -ccontains "docs/$_/$design" })) {
+                    $problems.Add("$name has no design of its subject, $design")
+                }
+            }
+
+            if ($folder -cne 'proposals' -and -not $decided.Contains([System.IO.Path]::GetFullPath((Join-Path $rootPath $name)))) {
+                $unrecorded.Add("$name is in docs/$folder, and no decision in DECISIONS.md links it")
+            }
+        }
+    }
+
+    # The README's links to the records.
+    if ($names -ccontains 'README.md') {
+        $labels = [System.Collections.Generic.HashSet[string]]::new()
+
+        foreach ($prose in & $linesOf 'README.md') {
+            foreach ($match in & $linksOf $prose) {
+                $null = $labels.Add($match.Groups[1].Value.Trim())
+            }
+        }
+
+        foreach ($label in 'Features status', 'Roadmap', 'Changelog', 'Decisions', 'Requests') {
+            if (-not $labels.Contains($label)) {
+                $problems.Add("README.md gives no link labeled $label")
+            }
+        }
+    }
+    else {
+        $problems.Add('README.md doesn''t exist')
+    }
+
+    # The features status and the roadmap: their sections, in order, and the tables the standard gives them.
+    $records = @(
+        [pscustomobject]@{
+            Name    = 'docs/features-status.md'
+            Columns = [ordered]@{
+                'Needs a decision' = @('Question', 'Recommendation', 'What it affects')
+                'In progress'      = @('Work', 'Stage', 'Next step or blocker', 'Target')
+                'Outstanding work' = @('Gap', 'What closes it', 'Dependency')
+                'Awaiting release' = @('Outcome', 'Target release', 'Evidence')
+                'Available'        = @('Released capability or area', 'Availability', 'Reference')
+            }
+        }
+        [pscustomobject]@{
+            Name    = 'docs/roadmap.md'
+            Columns = [ordered]@{ 'Next' = @(); 'Later' = @(); 'Proposed' = @(); 'Deferred' = @('Work', 'Why it waits', 'Reconsider when'); 'Rejected proposals' = @() }
+        }
+    )
+
+    foreach ($record in $records) {
+        if ($names -cnotcontains $record.Name) {
+            $problems.Add("$($record.Name) doesn't exist")
+            continue
+        }
+
+        $sections = @(Get-MarkdownSection -Line ([System.IO.File]::ReadAllLines((Join-Path $rootPath $record.Name))) | Where-Object Level -EQ 2)
+        $titles = @($sections | ForEach-Object Title)
+        $expected = @($record.Columns.Keys)
+
+        if (($titles -join "`n") -cne ($expected -join "`n")) {
+            $found = if ($titles.Count -gt 0) { $titles -join ', ' } else { 'none' }
+            $problems.Add("$($record.Name)'s sections are $found, where the standard gives $(@($expected | Select-Object -SkipLast 1) -join ', ') and $($expected[-1]), in that order")
+        }
+
+        foreach ($section in $sections | Where-Object { $expected -ccontains $_.Title }) {
+            $columns = @($record.Columns[$section.Title])
+            $table = Get-SectionTable -Section $section
+
+            if ($columns.Count -eq 0 -or $table.IsNone) {
+                continue
+            }
+
+            if (($table.Header -join "`n") -cne ($columns -join "`n")) {
+                $problems.Add("$($record.Name)'s $($section.Title) holds neither its table, with the columns $($columns -join ', '), nor None")
+                continue
+            }
+
+            foreach ($row in $table.Rows) {
+                if ($section.Title -ceq 'In progress' -and ($row.Count -lt 2 -or $row[1] -cnotmatch '^(Designing|Awaiting approval|Implementing|Verifying)( · Blocked)?$')) {
+                    $stage = if ($row.Count -ge 2) { $row[1] } else { '' }
+                    $problems.Add("docs/features-status.md gives the stage '$stage' under In progress, where a stage is Designing, Awaiting approval, Implementing or Verifying, which ' · Blocked' may follow")
+                }
+
+                if ($section.Title -ceq 'Deferred') {
+                    if ($row.Count -lt 2 -or -not $row[1]) {
+                        $problems.Add("docs/roadmap.md defers $($row[0]) without its reason")
+                    }
+
+                    if ($row.Count -lt 3 -or -not $row[2]) {
+                        $problems.Add("docs/roadmap.md defers $($row[0]) without the trigger that reopens it")
+                    }
+                }
+            }
+        }
+    }
+
+    # The changelog's entries: the newest, and each that uses a category.
+    $categories = @('Breaking changes', 'Security', 'Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Performance')
+
+    if ($names -ccontains 'CHANGELOG.md') {
+        $entries = [System.Collections.Generic.List[object]]::new()
+
+        foreach ($section in Get-MarkdownSection -Line ([System.IO.File]::ReadAllLines((Join-Path $rootPath 'CHANGELOG.md')))) {
+            if ($section.Level -eq 2 -and $section.Title -cmatch '^`(?<version>[^`]+)`$') {
+                $entries.Add([pscustomobject]@{ Version = $Matches['version']; Section = $section; Categories = [System.Collections.Generic.List[object]]::new() })
+            }
+            elseif ($section.Level -eq 2) {
+                $entries.Add($null)
+            }
+            elseif ($section.Level -eq 3 -and $entries.Count -gt 0 -and $entries[-1]) {
+                $entries[-1].Categories.Add($section)
+            }
+        }
+
+        $versioned = @($entries | Where-Object { $_ })
+
+        for ($index = 0; $index -lt $versioned.Count; $index++) {
+            $entry = $versioned[$index]
+            $label = "CHANGELOG.md's entry for $($entry.Version)"
+
+            if ($entry.Categories.Count -eq 0) {
+                if ($index -eq 0 -and @($entry.Section.Lines | Where-Object { $_ -match '^\s*[-*]\s' }).Count -gt 0) {
+                    $problems.Add("CHANGELOG.md's newest entry, $($entry.Version), gives its changes outside the standard's categories")
+                }
+
+                continue
+            }
+
+            $last = -1
+
+            foreach ($category in $entry.Categories) {
+                $position = [array]::IndexOf($categories, $category.Title)
+
+                if ($position -lt 0) {
+                    $problems.Add("$label has the category $($category.Title), which isn't one of the standard's eight")
+                    continue
+                }
+
+                if ($position -le $last) {
+                    $problems.Add("$label gives $($category.Title) out of the standard's order, or twice")
+                }
+
+                $last = [Math]::Max($last, $position)
+
+                if (@($category.Lines | Where-Object { $_.Trim() }).Count -eq 0) {
+                    $problems.Add("$label has an empty $($category.Title)")
+                }
+
+                if ($category.Title -ceq 'Breaking changes') {
+                    # Each change, a bullet at the category's own level, gives its migration before the next one.
+                    $change = $null
+                    $hasMigration = $true
+
+                    foreach ($text in @($category.Lines) + @('#')) {
+                        if ($text -match '^[-*]\s+(?<change>.*)$' -or $text -match '^#') {
+                            if ($null -ne $change -and -not $hasMigration) {
+                                $problems.Add("$label gives a breaking change without its migration: $($change.Substring(0, [Math]::Min(80, $change.Length)))")
+                            }
+
+                            $change = if ($text -match '^[-*]\s+(?<change>.*)$') { $Matches['change'] } else { $null }
+                            $hasMigration = $text -match '\*\*Migration\*\*'
+                        }
+                        elseif ($text -match '\*\*Migration\*\*') {
+                            $hasMigration = $true
+                        }
+                    }
+                }
+            }
+        }
+    }
+    else {
+        $problems.Add('CHANGELOG.md doesn''t exist')
+    }
+
+    # A template's placeholder left in a document a repository wrote.
+    foreach ($name in $names | Where-Object { $_ -cnotlike 'docs/templates/*' }) {
+        foreach ($prose in & $linesOf $name) {
+            foreach ($match in [regex]::Matches(($prose -replace '`[^`]*`', ''), '\{\{[^{}]*\}\}')) {
+                $problems.Add("$name leaves a template's placeholder, $($match.Value)")
+            }
+        }
+    }
+
+    [pscustomobject]@{ Documents = $documents.Count; Problems = @($problems); Unrecorded = @($unrecorded) }
+}
+
+Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram, Test-DocumentStandard

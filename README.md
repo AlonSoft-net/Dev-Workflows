@@ -252,6 +252,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.4/modules/Dev-Workflows.psd1
 | `Get-RunSlot` | Lists the machine's run slots, and the process, directory and start of what holds each |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
+| `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, and the shape of the README's links, the features status, the roadmap and the changelog, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true` |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
@@ -288,6 +289,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.4/modules/Dev-Workflows.psd1
   each diagram that doesn't parse by its document, the line of its error and Mermaid's message. The parser runs on
   Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later. npm installs it into the root's `.sandbox/tools`,
   only where a document holds a diagram.
+- **`Test-DocumentStandard` gives the problems and the unrecorded documents apart.** A document in `docs/accepted` or
+  `docs/rejected` that no decision in `DECISIONS.md` links is unrecorded, for the maintainer to decide, since the
+  check never reads a folder as an approval. Either fails `actions/documents`.
 - **`Test-CIWatcher` checks two runs:** that the watcher's latest successful run started within the last day, and,
   where the machine runs the automation sync command, that the command's last run passed within two days.
 - **`Complete-IntegrationBranch` lands the branch only once** the project's full workflow passed on its tip, as read
@@ -333,7 +337,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
 | [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, and `actions: read` | Works out which of the workflow's parts the change reaches, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it) |
-| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links, anchors and links into the repository resolve, and that each Mermaid diagram the documents hold parses |
+| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links, anchors and links into the repository resolve, and that each Mermaid diagram the documents hold parses. Where `standard` is `true`, it holds the documents to the documentation standard too |
 | [`actions/tip-build`](actions/tip-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, and publishes it to the owner's GitHub feed alone |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it |
 | [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, once the SDK is installed and before the locked restore | Restores out of locked mode, evaluating every package afresh, and fails the run where the restore moves a lock file the repository tracks |

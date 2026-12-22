@@ -930,6 +930,57 @@ function global:npm {
         if (($output -join ' | ') -cne ($expected -join ' | ')) { "the check wrote: $($output -join ' | ')" }
     }
 
+    'the documents'' action holds the documents to the standard only where standard is true, and names an unrecorded document apart' = {
+        $directory = Join-Path $scratch 'documents-standard'
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted')
+        $sections = { param([string[]] $titles) $titles | ForEach-Object { "## $_", '', 'None.', '' } }
+
+        & $write 'README.md' '[Features status](docs/features-status.md) [Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
+        & $write 'DECISIONS.md' '# Decisions'
+        & $write 'REQUESTS.md' '# Requests'
+        & $write 'CHANGELOG.md' '# Changelog', '', '## `1.0.0`', '', '*Unreleased*', '', '- A change outside the categories.'
+        & $write 'docs/accepted/area-design.md' '# Area'
+        & $write 'docs/features-status.md' (@('# Features status', '') + (& $sections 'Needs a decision', 'In progress', 'Outstanding work', 'Awaiting release', 'Available'))
+        & $write 'docs/roadmap.md' (@('# Roadmap', '') + (& $sections 'Next', 'Later', 'Proposed', 'Deferred', 'Rejected proposals'))
+        $step = Read-TestActionStep -Action 'documents' -Step 'Check the documents'
+
+        if (-not $step.Command -or $step.Environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $($step.Command)" }
+
+        # The step's run line, run as the runner runs it, with the inputs given and the defaults of the rest.
+        $runStep = {
+            param([hashtable] $Given)
+            $variables = @{ GITHUB_ACTION_PATH = Join-Path $root 'actions' 'documents'; GITHUB_WORKSPACE = $directory; GITHUB_REPOSITORY = 'sample-org/sample' }
+            foreach ($name in $step.Environment.Keys) { $variables[$name] = Expand-TestActionText -Text $step.Environment[$name] -Given $Given -Defaults $step.Defaults }
+            $saved = @{}
+            foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $variables[$name]) }
+
+            try {
+                $output = @(& $pwsh -NoProfile -NonInteractive -Command $step.Command 2>&1 | ForEach-Object { "$_" })
+                [pscustomobject]@{ Output = $output; Code = $LASTEXITCODE }
+            }
+            finally {
+                foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+            }
+        }
+
+        $run = & $runStep @{}
+        $summary = 'Checked 7 documents, the 5 links they give and the 0 Mermaid diagrams they hold.'
+
+        if ($run.Code -ne 0 -or ($run.Output -join ' | ') -cne $summary) { "the check without standard exited with $($run.Code) and wrote: $($run.Output -join ' | ')" }
+
+        $run = & $runStep @{ standard = 'true' }
+        $expected = @(
+            $summary
+            '  CHANGELOG.md''s newest entry, 1.0.0, gives its changes outside the standard''s categories'
+            '  Unrecorded: docs/accepted/area-design.md is in docs/accepted, and no decision in DECISIONS.md links it'
+            'The documents'' check failed: 1 problem and 1 unrecorded document.'
+        )
+
+        if ($run.Code -ne 1) { "the check with standard true exited with $($run.Code), where its problem and its unrecorded document fail it" }
+        if (($run.Output -join ' | ') -cne ($expected -join ' | ')) { "the check with standard true wrote: $($run.Output -join ' | ')" }
+    }
+
     'the release check holds a tag to the full gate''s record of its commit and version' = {
         $repository = New-TestRepository -Name 'release-record'
         $clone = $repository.Clone
