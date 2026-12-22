@@ -366,6 +366,69 @@ function Find-WorktreeGitFile {
     }
 }
 
+# Why a worktree stays once its .sandbox is read again, after the worktree was moved aside: another process changed it
+# after the run started. Every item of a leftover worktree's .sandbox is gone by then, so an entry where an item would
+# be is a change, and so is anything else made or written after the run started. The run's own changes are passed over:
+# the times of the folders it moved items out of, named by their paths in the .sandbox, the .sandbox's own as '', and
+# its .removing folder. Nothing where it shows no change.
+function Find-SandboxChange {
+    param(
+        [Parameter(Mandatory)] [string] $Sandbox,
+        [Parameter(Mandatory)] [datetime] $Since,
+        [AllowEmptyCollection()] [string[]] $Touched = @(),
+        [Parameter(Mandatory)] [string] $ShownSandbox
+    )
+
+    if (-not [System.IO.Directory]::Exists($Sandbox)) { return }
+
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.AttributesToSkip = [System.IO.FileAttributes]0
+    $options.IgnoreInaccessible = $false
+    $isFolder = { param([System.IO.FileSystemInfo] $Entry) $Entry -is [System.IO.DirectoryInfo] -and ($Entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 }
+    # A folder the run moved items out of has times the run set, and its entries are read instead.
+    $changedAt = { param([System.IO.FileSystemInfo] $Entry, [bool] $ByTheRun) -not $ByTheRun -and ($Entry.CreationTimeUtc -gt $Since -or $Entry.LastWriteTimeUtc -gt $Since) }
+    $top = [System.IO.DirectoryInfo]::new($Sandbox)
+    $pending = [System.Collections.Generic.Stack[object]]::new()
+    # A folder whose own times changed is named only where nothing in it shows what changed.
+    $changedFolder = if (& $changedAt $top ($Touched -ccontains '')) { "its .sandbox changed as the run removed it" } else { '' }
+
+    foreach ($entry in $top.GetFileSystemInfos('*', $options)) {
+        if ($entry.Name -ceq $removingFolder) { continue }
+        $shown = "$ShownSandbox/$($entry.Name)"
+
+        if ((& $isFolder $entry) -and $toolingFolders.Contains($entry.Name)) {
+            if (-not $changedFolder -and (& $changedAt $entry $false)) { $changedFolder = "$shown changed as the run removed it" }
+            $pending.Push(@($entry, $shown))
+        }
+        elseif ((& $isFolder $entry) -and $entryFolders -ccontains $entry.Name) {
+            foreach ($inner in $entry.GetFileSystemInfos('*', $options)) { return "its .sandbox holds $shown/$($inner.Name), which the run didn't remove" }
+            if (-not $changedFolder -and (& $changedAt $entry ($Touched -ccontains $entry.Name))) { $changedFolder = "$shown changed as the run removed it" }
+        }
+        else {
+            return "its .sandbox holds $shown, which the run didn't remove"
+        }
+    }
+
+    # The tooling's folders are read whole, past no link.
+    while ($pending.Count -gt 0) {
+        $folder, $shownFolder = $pending.Pop()
+
+        foreach ($entry in $folder.GetFileSystemInfos('*', $options)) {
+            $shown = "$shownFolder/$($entry.Name)"
+
+            if (& $isFolder $entry) {
+                if (-not $changedFolder -and (& $changedAt $entry $false)) { $changedFolder = "$shown changed as the run removed it" }
+                $pending.Push(@($entry, $shown))
+            }
+            elseif (& $changedAt $entry $false) {
+                return "$shown was written as the run removed it"
+            }
+        }
+    }
+
+    $changedFolder
+}
+
 # Why a repository holds work saved nowhere else: a change, a file git doesn't ignore, a stash, or a commit a branch, a
 # tag or HEAD holds and no remote branch does. A bare repository has no changes to hold. Nothing where it holds none.
 function Get-UnsavedWork {
@@ -684,9 +747,10 @@ function Remove-Leftover {
     stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so on Windows
     a thing a process holds a file in, or works in, stays. A removal that stops partway leaves its remnant there, and
     the next run removes it. A thing moved aside is read again, and moved back where something in it was written
-    after the run started, a .keep file is now at its top or a worktree is now locked. One whose path was made again
-    meanwhile waits there as a .kept folder for the maintainer. One run at a time works on a project, and a second one
-    started meanwhile stops.
+    after the run started, a .keep file is now at its top or a worktree is now locked. A worktree is read again with
+    its .sandbox, past the run's own changes there, and stays where another process put or wrote anything in it. One
+    whose path was made again meanwhile waits there as a .kept folder for the maintainer. One run at a time works on
+    a project, and a second one started meanwhile stops.
 
     A leftover that holds a secret by its kind, a certificate or key file, a package registry's credential file, an
     environment file or a browser's profile, is removed first and names each one. A thing kept once it was read whole
@@ -990,10 +1054,18 @@ function Remove-Leftover {
         # The sensitive leftovers are removed first, then the rest, and then the kept items are listed.
         $leftovers = @($items | Where-Object { $_.Leftover -and $_.Sensitive.Count -gt 0 }) + @($items | Where-Object { $_.Leftover -and $_.Sensitive.Count -eq 0 })
 
+        # The folders of each .sandbox a removal moved an item out of, by their paths in it, the .sandbox's own as '':
+        # the run's own changes, which a worktree's check passes over.
+        $touchedFolders = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.HashSet[string]]]::new([System.StringComparer]::FromComparison($pathComparison))
+
         foreach ($item in $leftovers) {
             $removed = $false
 
             if ($PSCmdlet.ShouldProcess($item.Name, 'Remove the leftover')) {
+                if (-not $touchedFolders.ContainsKey($item.Sandbox.Path)) { $touchedFolders[$item.Sandbox.Path] = [System.Collections.Generic.HashSet[string]]::new() }
+                $parent = Split-Path -Parent $item.Path
+                $null = $touchedFolders[$item.Sandbox.Path].Add('')
+                if (-not [string]::Equals($parent, $item.Sandbox.Path, $pathComparison)) { $null = $touchedFolders[$item.Sandbox.Path].Add((Split-Path -Leaf $parent)) }
                 $refused = & $remove $item.Path (Join-Path $item.Sandbox.Path $removingFolder) $checkItem
 
                 if ($refused) {
@@ -1100,6 +1172,9 @@ function Remove-Leftover {
             if ($held) { return $held }
             $keptItem = @($items | Where-Object { [string]::Equals($_.Sandbox.Worktree, $worktree.Path, $pathComparison) -and -not $_.Gone } | Select-Object -First 1)
             if ($keptItem) { return "its .sandbox holds $($keptItem[0].Name), which stays" }
+            $removing = Join-Path $worktree.Path '.sandbox' $removingFolder
+            $heldBack = @(if ([System.IO.Directory]::Exists($removing)) { Get-ChildItem -LiteralPath $removing -Force | Where-Object { $_.Name.EndsWith($heldBackSuffix, [System.StringComparison]::Ordinal) } })
+            if ($heldBack) { return "its .sandbox holds $(& $shownName $heldBack[0].FullName), which waits for the maintainer" }
 
             try {
                 $content = Read-ItemContent -Path $worktree.Path -Exclude '.sandbox'
@@ -1164,7 +1239,7 @@ function Remove-Leftover {
 
                 if ($PSCmdlet.ShouldProcess($name, 'Remove the leftover worktree')) {
                     # A worktree moved aside stays where it was locked, or something was staged, checked out or written in it
-                    # after the run started.
+                    # after the run started, its .sandbox included past the run's own changes there.
                     $gitDirectory = $verdict.GitDirectory
                     $checkWorktree = {
                         param([string] $Aside)
@@ -1174,6 +1249,9 @@ function Remove-Leftover {
                             if ([System.IO.File]::Exists($state) -and [System.IO.File]::GetLastWriteTimeUtc($state) -gt $runStart) { return 'something was staged or checked out in it as the run removed it' }
                         }
                         if ((Read-ItemContent -Path $Aside -Exclude '.sandbox' -InsideOnly).Newest -gt $runStart) { return 'something in it was written as the run removed it' }
+                        $sandbox = Join-Path $worktree.Path '.sandbox'
+                        $touched = if ($touchedFolders.ContainsKey($sandbox)) { @($touchedFolders[$sandbox]) } else { @() }
+                        Find-SandboxChange -Sandbox (Join-Path $Aside '.sandbox') -Since $runStart -Touched $touched -ShownSandbox (& $shownName $sandbox)
                     }
                     $refused = & $remove $worktree.Path (Join-Path $main.Path '.sandbox' $removingFolder) $checkWorktree
                     if ($refused) {

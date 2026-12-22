@@ -4830,6 +4830,73 @@ jobs:
         }
     }
 
+    'Remove-Leftover reads a worktree''s .sandbox again once it''s moved aside, past the run''s own changes there' = {
+        $repository = New-LeftoverRepository -Name 'leftover-worktree-sandbox'
+        $clone = $repository.Clone
+        $trees = Join-Path $clone '.sandbox' 'worktrees'
+        $names = 'cleaned', 'written', 'moved-in', 'tooled', 'held-back'
+        Set-LeftoverGitAge
+
+        try {
+            foreach ($name in $names) {
+                $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $trees $name), 'dev'
+                # A leftover item in its .sandbox's tmp, which the run removes first, and a tooling folder.
+                $null = New-Item -ItemType Directory -Path (Join-Path $trees $name '.sandbox' 'tmp' 'old-run'), (Join-Path $trees $name '.sandbox' 'tools')
+                [System.IO.File]::WriteAllText((Join-Path $trees $name '.sandbox' 'tmp' 'old-run' 'old.txt'), 'old')
+                [System.IO.File]::WriteAllText((Join-Path $trees $name '.sandbox' 'tools' 'old.txt'), 'old')
+            }
+
+            # A remnant a removal held back for the maintainer.
+            $null = New-Item -ItemType Directory -Path (Join-Path $trees 'held-back' '.sandbox' '.removing' 'earlier.kept')
+            # A repository made long ago, which another session moves into a worktree's .sandbox.
+            $outside = Join-Path $repository.Directory 'outside-repository'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'init', '--quiet', $outside
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees, $outside
+        # Another session's change to a worktree's .sandbox between the worktree's verdict and its move aside.
+        $change = {
+            param([string] $Path)
+            switch -CaseSensitive (Split-Path -Leaf $Path) {
+                'written' { [System.IO.File]::WriteAllText((Join-Path $Path '.sandbox' 'tmp' 'late.txt'), 'late') }
+                'moved-in' { Move-Item -LiteralPath $outside -Destination (Join-Path $Path '.sandbox' 'tmp' 'repository') }
+                'tooled' { [System.IO.File]::WriteAllText((Join-Path $Path '.sandbox' 'tools' 'new.txt'), 'new') }
+            }
+        }
+        $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
+        $saved = & $cleanup { $removalSteps.Clone() }
+
+        try {
+            & $cleanup { param($Step) $removalSteps.BeforeMove = $Step } $change
+            $results = @(Remove-Leftover -Path $clone)
+        }
+        finally {
+            & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
+        }
+
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/cleaned: leftover, removed', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/moved-in: kept', 'Worktree .sandbox/worktrees/tooled: kept', 'Worktree .sandbox/worktrees/held-back: kept'
+        $reasons = @{
+            written    = 'it stays, since its .sandbox holds .sandbox/worktrees/written/.sandbox/tmp/late.txt, which the run didn''t remove'
+            'moved-in' = 'it stays, since its .sandbox holds .sandbox/worktrees/moved-in/.sandbox/tmp/repository, which the run didn''t remove'
+            tooled     = 'it stays, since .sandbox/worktrees/tooled/.sandbox/tools/new.txt was written as the run removed it'
+            'held-back' = 'its .sandbox holds .sandbox/worktrees/held-back/.sandbox/.removing/earlier.kept, which waits for the maintainer'
+        }
+
+        foreach ($name in $reasons.Keys) {
+            $reason = @($results | Where-Object { $_.Kind -ceq 'Worktree' -and $_.Name -ceq ".sandbox/worktrees/$name" } | ForEach-Object { $_.Reason })
+            if ("$reason" -cne $reasons[$name]) { "the worktree $name stayed for: $reason" }
+        }
+
+        foreach ($file in (Join-Path 'written' '.sandbox' 'tmp' 'late.txt'), (Join-Path 'moved-in' '.sandbox' 'tmp' 'repository' '.git'), (Join-Path 'tooled' '.sandbox' 'tools' 'new.txt')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $trees $file))) { "$file, which another session wrote, was removed" }
+        }
+
+        if (Test-Path -LiteralPath (Join-Path $trees 'cleaned')) { 'the worktree whose .sandbox the run alone changed stayed' }
+    }
+
     'Remove-Leftover moves back what changed as it was removed, and runs one at a time in a project' = {
         $repository = New-LeftoverRepository -Name 'leftover-race'
         $clone = $repository.Clone
