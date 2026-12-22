@@ -118,12 +118,13 @@ of none. A break then shows in the release candidate that makes it: an accidenta
 is suppressed where its review sees it. A project that adopts it:
 
 - **Sets `EnablePackageValidation`** on every package, so each is checked across its targets.
-- **Compares each package with its own previous version,** a release candidate or a stable release, through
-  `PackageValidationBaselineVersion`. The first release candidate is the first baseline, and needn't keep its
-  preview's contract. From the first stable release on, the rule above holds.
+- **Compares each package with its own previous version where that version is a release candidate or a stable
+  release,** through `PackageValidationBaselineVersion`. The first release candidate is the first baseline, and
+  needn't keep its preview's contract. From the first stable release on, [the NuGet rule](#nuget) holds.
 - **Reads that version from the baseline's release manifest** where the project
   [versions its packages individually](versions.md#individual-package-versions): the package's entry under
-  `packages` in the `release-manifest.json` its baseline's GitHub release holds. A package carried forward is listed
+  `packages`, read through `Read-ReleaseManifest`, which checks the manifest against the digests attached to the
+  baseline's GitHub release. A package carried forward is listed
   there at the version that last published it, the version it's compared with. The product's previous version can't
   stand in, since the package wasn't published at it.
 - **Validates a package with no such version across its targets alone:** a new package, and every package of the
