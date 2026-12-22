@@ -7,6 +7,7 @@ worktree holds a branch the main checkout uses, and how each piece arrives witho
 compliance. It's proposed for `1.0.0-rc.4`, as
 [the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. Nothing in it is built before it's approved.
+Its [implementation plan](cleanup-implementation-plan.md) carries it out.
 
 ## Leftovers
 

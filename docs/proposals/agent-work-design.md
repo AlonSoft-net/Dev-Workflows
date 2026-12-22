@@ -8,6 +8,7 @@ in `1.0.0-rc.4`, as
 [the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. [The documentation standards design](documentation-standards-design.md) builds the proposal's other half.
 Nothing in this design is built before it's approved.
+Its [implementation plan](agent-work-implementation-plan.md) carries it out.
 
 The design is Part II of the proposal, as the maintainer wrote it, apart from the departures
 [listed below](#departures-from-the-proposal).
@@ -27,8 +28,9 @@ Every session and agent works in one of three roles. The role decides its model 
 - **The rules name the role, never the model.** The table above is the one statement of each role's model and effort,
   and it lives in [Agents](../agents.md). Every other rule, skill and brief names the role and links to it.
 - **The table names each model by its family's alias,** `opus`, which Claude Code resolves to the newest model of
-  that family, as it resolves `fable`. A newer generation of a family arrives with no change to Dev-Workflows. Only a role that moves
-  to another family, or another effort, changes the table and the two agent definitions below, in one commit.
+  that family, as it resolves `fable`. A newer generation of a family arrives with no change to Dev-Workflows. Only a
+  role that moves to another family, or another effort, changes the table and the two agent definitions below, in
+  one commit.
 - **Sensitive code is code whose mistakes are hard to undo or expose something:** credentials and permissions,
   releases and publishing, and data migrations. Every other defect's investigation is a delegated agent's.
 
@@ -293,8 +295,8 @@ Each rule is stated in full once, and every other place states it in a sentence 
   to get around the limit. Barring it outright lets the primary session count the limit alone, with nothing to track
   across the tree.
 - **The independent reviewer runs on Opus, and Fable only on the maintainer's word,** in the reviewer's cases, as
-  [the decision](../../DECISIONS.md#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word) sets out. The proposal gave every
-  independent review to Fable.
+  [the decision](../../DECISIONS.md#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word)
+  sets out. The proposal gave every independent review to Fable.
 - **Sensitive code is named:** credentials and permissions, releases and publishing, and data migrations. The proposal
   leaves it open, and the reviewer's cases need it.
 - **The fourth slot's room is a stated threshold,** under three-quarters busy and a quarter of memory free, read on
