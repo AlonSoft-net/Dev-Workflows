@@ -308,7 +308,10 @@ $env:GIT_CEILING_DIRECTORIES = $scratch
 $upgradeMoves = {
     param([Parameter(Mandatory)] [ValidateSet('Manifest', 'Feed')] [string] $Consumers)
 
-    $directory = Join-Path $scratch "upgrade-$($Consumers.ToLowerInvariant())"
+    # A pre-test's package folder sits in its consumer, so the case's folders take short names: a feed's paths stay
+    # within Windows' limit from a checkout of up to 90 characters.
+    if ($Consumers -ceq 'Feed' -and $IsWindows -and $root.Length -gt 90) { throw "The case's package folders stay within Windows' limit from a checkout of up to 90 characters, and $root has $($root.Length)." }
+    $directory = Join-Path $scratch $Consumers.ToLowerInvariant()
     $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
     # Writes a NuGet package holding its nuspec alone, depending on each package given as its id and its range.
     $pack = {
@@ -609,9 +612,9 @@ $upgradeMoves = {
             & $packNpm $feed '@product/web' '1.2.1'
             & $put $feed 'release-manifest.json' $release
             New-DigestFile -Directory $feed -Path (Join-Path $feed 'SHA256SUMS')
-            $above = Join-Path $directory 'pretest'
+            $above = Join-Path $directory 'p'
             & $put $above 'NuGet.Config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', "    <add key=`"old`" value=`"$old`" />", '    <add key="extras" value="nowhere" />', '  </packageSources>', '  <packageSourceMapping>', '    <clear />', '    <packageSource key="old">', '      <package pattern="Product.*" />', '      <package pattern="product.core" />', '    </packageSource>', '  </packageSourceMapping>', '</configuration>'
-            $pretest = Join-Path $above 'consumer'
+            $pretest = Join-Path $above 'c'
             $ownConfig = '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <add key="extras" value="../../extras" />', '  </packageSources>', '  <packageSourceMapping>', '    <packageSource key="extras">', '      <package pattern="Product.Extras" />', '    </packageSource>', '  </packageSourceMapping>', '  <packageSourceCredentials>', '    <extras>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </extras>', '  </packageSourceCredentials>', '  <apikeys>', '    <add key="https://example.org/" value="sample" />', '  </apikeys>', '</configuration>'
             & $put $pretest 'nuget.config' $ownConfig
             & $consumer $pretest -Props 'central', '    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>', '    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>', '    <SampleVersion>1.0.0</SampleVersion>', '  </PropertyGroup>', '  <ItemGroup>', '    <PackageVersion Include="Product.Core" Version="$(SampleVersion)" />', '    <PackageVersion Include="Product.Maps" Version="$(SampleVersion)" />', '    <PackageVersion Include="Product.Extras" Version="1.0.0" />', '  </ItemGroup>' -App '    <PackageReference Include="Product.Core" VersionOverride="$(SampleVersion)" />', '    <PackageReference Include="Product.Maps" />', '    <PackageReference Include="Product.Extras" />'
@@ -2198,7 +2201,10 @@ $cases = [ordered]@{
     }
 
     'the upgrade command restores every project and npm folder that resolves the product, refuses one of its packages taken as an MSBuild SDK, and gives a pre-test the configuration of the sources it reads, its owner''s alone' = {
-        $directory = Join-Path $scratch 'upgrade-reach'
+        # A pre-test's package folder sits in its consumer, so the case's folders take short names: its paths stay within
+        # Windows' limit from a checkout of up to 90 characters.
+        if ($IsWindows -and $root.Length -gt 90) { throw "The case's package folders stay within Windows' limit from a checkout of up to 90 characters, and $root has $($root.Length)." }
+        $directory = Join-Path $scratch 'reach'
         $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
         # Writes a NuGet package holding its nuspec alone, depending on each package given as its id and its range.
         $pack = {
@@ -2288,9 +2294,9 @@ $cases = [ordered]@{
             # MSBuild can't read; and two projects sharing a folder, one keeping its lock file at a path of its own and
             # its build elsewhere. An npm folder installs through npm-shrinkwrap.json, and another keeps a lock file
             # naming none of the product's packages.
-            $above = Join-Path $directory 'above'
+            $above = Join-Path $directory 'a'
             & $put $above 'NuGet.Config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', "    <add key=`"cleared`" value=`"$published`" />", '  </packageSources>', '  <packageSourceMapping>', '    <packageSource key="cleared">', '      <package pattern="Product.*" />', '    </packageSource>', '  </packageSourceMapping>', '  <packageSourceCredentials>', '    <cleared>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </cleared>', '  </packageSourceCredentials>', '</configuration>'
-            $consumer = Join-Path $above 'consumer'
+            $consumer = Join-Path $above 'c'
             $nowhere = Join-Path $directory 'nowhere'
             & $put $consumer 'nuget.config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', "    <add key=`"published`" value=`"$published`" />", "    <add key=`"sample tools`" value=`"$tools`" />", "    <add key=`"unmapped`" value=`"$old`" />", "    <add key=`"disabled`" value=`"$nowhere`" />", '  </packageSources>', '  <disabledPackageSources>', '    <clear />', '    <add key="disabled" value="false" />', '  </disabledPackageSources>', '  <packageSourceMapping>', '    <clear />', '    <packageSource key="published">', '      <package pattern="*" />', '    </packageSource>', '    <packageSource key="sample tools">', '      <package pattern="Sample.Tools" />', '    </packageSource>', '  </packageSourceMapping>', '  <packageSourceCredentials>', '    <sample_x0020_tools>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </sample_x0020_tools>', '    <unmapped>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </unmapped>', '    <disabled>', '      <add key="Username" value="sample" />', '      <add key="ClearTextPassword" value="sample" />', '    </disabled>', '  </packageSourceCredentials>', '  <clientCertificates>', '    <fileCert packageSource="published" path="certificates/published.pfx" clearTextPassword="sample" />', '    <fileCert packageSource="sample tools" path="certificates/tools.pfx" clearTextPassword="sample" />', '    <fileCert packageSource="unmapped" path="certificates/unmapped.pfx" clearTextPassword="sample" />', '    <fileCert packageSource="disabled" path="certificates/disabled.pfx" clearTextPassword="sample" />', '  </clientCertificates>', '  <fallbackPackageFolders>', '    <clear />', '    <add key="fallback" value="%UPGRADE_FALLBACK%" />', '  </fallbackPackageFolders>', '  <config>', '    <clear />', '    <add key="repositoryPath" value="repository" />', '  </config>', '</configuration>'
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $consumer 'fallback')
