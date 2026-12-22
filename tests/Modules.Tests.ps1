@@ -4912,7 +4912,7 @@ jobs:
         $repository = New-LeftoverRepository -Name 'leftover-worktree-sandbox'
         $clone = $repository.Clone
         $trees = Join-Path $clone '.sandbox' 'worktrees'
-        $names = 'cleaned', 'written', 'moved-in', 'tooled', 'held-back'
+        $names = 'cleaned', 'written', 'moved-in', 'tooled', 'held-back', 'stepped'
         Set-LeftoverGitAge
 
         try {
@@ -4942,6 +4942,13 @@ jobs:
                 'written' { [System.IO.File]::WriteAllText((Join-Path $Path '.sandbox' 'tmp' 'late.txt'), 'late') }
                 'moved-in' { Move-Item -LiteralPath $outside -Destination (Join-Path $Path '.sandbox' 'tmp' 'repository') }
                 'tooled' { [System.IO.File]::WriteAllText((Join-Path $Path '.sandbox' 'tools' 'new.txt'), 'new') }
+                # A write the clock gives a time before the run started, as a clock that steps back does.
+                'stepped' {
+                    $stepped = Join-Path $Path '.sandbox' 'tools' 'stepped.txt'
+                    [System.IO.File]::WriteAllText($stepped, 'stepped')
+                    $before = [datetime]::UtcNow.AddSeconds(-5)
+                    foreach ($entry in (Get-Item -LiteralPath $stepped), (Get-Item -LiteralPath (Split-Path -Parent $stepped))) { $entry.CreationTimeUtc = $before; $entry.LastWriteTimeUtc = $before }
+                }
             }
         }
         $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
@@ -4955,11 +4962,12 @@ jobs:
             & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
         }
 
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/cleaned: leftover, removed', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/moved-in: kept', 'Worktree .sandbox/worktrees/tooled: kept', 'Worktree .sandbox/worktrees/held-back: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/cleaned: leftover, removed', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/moved-in: kept', 'Worktree .sandbox/worktrees/tooled: kept', 'Worktree .sandbox/worktrees/held-back: kept', 'Worktree .sandbox/worktrees/stepped: kept'
         $reasons = @{
             written    = 'it stays, since its .sandbox holds .sandbox/worktrees/written/.sandbox/tmp/late.txt, which the run didn''t remove'
             'moved-in' = 'it stays, since its .sandbox holds .sandbox/worktrees/moved-in/.sandbox/tmp/repository, which the run didn''t remove'
             tooled     = 'it stays, since .sandbox/worktrees/tooled/.sandbox/tools/new.txt was written as the run removed it'
+            stepped    = 'it stays, since .sandbox/worktrees/stepped/.sandbox/tools/stepped.txt was written as the run removed it'
             'held-back' = 'its .sandbox holds .sandbox/worktrees/held-back/.sandbox/.removing/earlier.kept, which waits for the maintainer'
         }
 

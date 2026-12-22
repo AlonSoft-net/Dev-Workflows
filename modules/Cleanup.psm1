@@ -796,7 +796,10 @@ function Remove-Leftover {
 
     $Path = ConvertTo-FullPath $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
     $isListing = [bool] $WhatIfPreference
-    $runStart = [datetime]::UtcNow
+    # The time after which a write counts as made while the run works: its start, less a minute, so a clock that steps
+    # back meanwhile, as a virtual machine's does when it's synced, can't hide a write. Everything the run removes is
+    # older than the window, so the minute keeps nothing that would go.
+    $changedSince = [datetime]::UtcNow.AddMinutes(-1)
     $since = [datetime]::UtcNow - $leftoverWindow
     $windowText = "the last $($leftoverWindow.TotalDays) days"
     $formatDate = { param([datetime] $Time) $Time.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) }
@@ -1048,7 +1051,7 @@ function Remove-Leftover {
         $checkItem = {
             param([string] $Aside)
             if ([System.IO.File]::Exists((Join-Path $Aside $keepFile))) { return "a $keepFile file was put at its top as the run removed it" }
-            if ((Read-ItemContent -Path $Aside -InsideOnly).Newest -gt $runStart) { return 'something in it was written as the run removed it' }
+            if ((Read-ItemContent -Path $Aside -InsideOnly).Newest -gt $changedSince) { return 'something in it was written as the run removed it' }
         }
 
         # The sensitive leftovers are removed first, then the rest, and then the kept items are listed.
@@ -1247,12 +1250,12 @@ function Remove-Leftover {
                         if ([System.IO.File]::Exists((Join-Path $gitDirectory 'locked'))) { return 'it was locked as the run removed it' }
                         foreach ($file in 'index', 'HEAD') {
                             $state = Join-Path $gitDirectory $file
-                            if ([System.IO.File]::Exists($state) -and [System.IO.File]::GetLastWriteTimeUtc($state) -gt $runStart) { return 'something was staged or checked out in it as the run removed it' }
+                            if ([System.IO.File]::Exists($state) -and [System.IO.File]::GetLastWriteTimeUtc($state) -gt $changedSince) { return 'something was staged or checked out in it as the run removed it' }
                         }
-                        if ((Read-ItemContent -Path $Aside -Exclude '.sandbox' -InsideOnly).Newest -gt $runStart) { return 'something in it was written as the run removed it' }
+                        if ((Read-ItemContent -Path $Aside -Exclude '.sandbox' -InsideOnly).Newest -gt $changedSince) { return 'something in it was written as the run removed it' }
                         $sandbox = Join-Path $worktree.Path '.sandbox'
                         $touched = if ($touchedFolders.ContainsKey($sandbox)) { @($touchedFolders[$sandbox]) } else { @() }
-                        Find-SandboxChange -Sandbox (Join-Path $Aside '.sandbox') -Since $runStart -Touched $touched -ShownSandbox (& $shownName $sandbox)
+                        Find-SandboxChange -Sandbox (Join-Path $Aside '.sandbox') -Since $changedSince -Touched $touched -ShownSandbox (& $shownName $sandbox)
                     }
                     $refused = & $remove $worktree.Path (Join-Path $main.Path '.sandbox' $removingFolder) $checkWorktree
                     if ($refused) {
