@@ -165,10 +165,10 @@ function Get-CommitTime {
     [DateTimeOffset]::FromUnixTimeSeconds([long] $read.Text).UtcDateTime
 }
 
-# What an item holds, read without following a link: when anything in it was last written or made, the folders in it that are
-# repositories, bare ones included, and the files and the browsers' profile folders in it that hold a secret by their
-# kind. A file a repository in it tracks isn't counted as a secret. The entries at its top named to exclude are passed
-# over.
+# What an item holds, read without following a link: when anything in it was last written or made, the folders in it
+# that are repositories, bare ones included, and the files and the browsers' profile folders in it that hold a secret by
+# their kind. A file a repository in it tracks isn't counted as a secret. The entries at its top named to exclude are
+# passed over.
 function Read-ItemContent {
     param([Parameter(Mandatory)] [string] $Path, [string[]] $Exclude = @())
 
@@ -545,9 +545,9 @@ function Remove-Leftover {
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash or a
     commit that a branch, a tag or HEAD holds and no remote branch does. A bare repository counts, with no changes to
     hold, so a scratch bare remote stays. A thing a run slot is held from inside, or that holds the session's location,
-    stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so on Windows a
-    thing a process holds a file in, or works in, stays. A removal that stops partway leaves its remnant there, and the
-    next run removes it.
+    stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so on Windows
+    a thing a process holds a file in, or works in, stays. A removal that stops partway leaves its remnant there, and
+    the next run removes it.
 
     A leftover that holds a secret by its kind, a certificate or key file, a package registry's credential file, an
     environment file or a browser's profile, is removed first and names each one. With -WhatIf, the secrets in kept
@@ -879,8 +879,8 @@ function Remove-Leftover {
     $records = @($worktrees | Select-Object -Skip 1 | Where-Object { $_.Prunable -and $null -eq $_.Locked })
     $removedWorktree = $false
 
-    # Why a linked worktree stays, read before anything is removed: nothing where it's a leftover. Its content is read as
-    # an item's is, past its own .git file and its .sandbox, whose items have their own rule.
+    # Why a linked worktree stays, read before anything is removed: nothing where it's a leftover. Its content is read
+    # as an item's is, past its own .git file and its .sandbox, whose items have their own rule.
     $judgeWorktree = {
         param([object] $Verdict)
         $worktree = $Verdict.Worktree
