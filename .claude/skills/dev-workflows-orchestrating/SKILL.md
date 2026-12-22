@@ -161,7 +161,8 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    ```
 
 4. **Land it** once that run passes. The command reads from CI the passing run of the full workflow on the branch's
-   tip, fast-forwards the remote's `dev` to that commit, and removes the branch:
+   tip, fast-forwards the remote's `dev` to that commit, and the local `dev` with it where nothing local is lost, and
+   removes the branch:
 
    ```powershell
    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml

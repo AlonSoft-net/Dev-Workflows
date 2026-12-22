@@ -84,6 +84,9 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   fourth slot.
 - **The machine rules allow a third agent and a fourth run slot.** A session on an earlier release keeps its lower
   limits.
+- **`Complete-IntegrationBranch` fast-forwards the local `dev` too,** in the working tree that has it checked out,
+  so the rules a session loads there are `dev`'s. It leaves the local `dev` where its working tree holds changes or it
+  holds commits of its own, and says why.
 
 ### Fixed
 

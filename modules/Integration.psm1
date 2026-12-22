@@ -60,6 +60,60 @@ function Start-IntegrationBranch {
     [pscustomobject]@{ Branch = $branch; Commit = $dev }
 }
 
+# Fast-forwards the local dev to a commit: in the working tree that has it checked out, or as a branch where none has.
+# Returns why it stays, where a working tree that has it checked out holds a change to a tracked file, or it holds a
+# commit the given one doesn't. Returns nothing where it moved, was there already, or doesn't exist.
+function Update-LocalDev {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Commit)
+
+    $local = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/dev^{commit}'
+
+    if ($local.Code -ne 0 -or $local.Text -ceq $Commit) {
+        return
+    }
+
+    if ((Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $local.Text, $Commit).Code -ne 0) {
+        return "it holds commits $Commit doesn't"
+    }
+
+    $listed = Invoke-GitCommand -Path $Path -Arguments 'worktree', 'list', '--porcelain'
+
+    if ($listed.Code -ne 0) {
+        return "git can't list the working trees: $($listed.Text)"
+    }
+
+    $worktree = ''
+    $current = ''
+
+    foreach ($line in $listed.Text -split "`n") {
+        if ($line.StartsWith('worktree ')) { $current = $line.Substring('worktree '.Length) }
+        elseif ($line -ceq 'branch refs/heads/dev') { $worktree = $current }
+    }
+
+    if (-not $worktree) {
+        # Moved only from the commit read above, so a commit made on it meanwhile keeps it where it is.
+        $moved = Invoke-GitCommand -Path $Path -Arguments 'update-ref', 'refs/heads/dev', $Commit, $local.Text
+        if ($moved.Code -ne 0) { return "git refused to move it: $($moved.Text)" }
+        return
+    }
+
+    $changes = Invoke-GitCommand -Path $worktree -Arguments 'status', '--porcelain', '--untracked-files=no'
+
+    if ($changes.Code -ne 0) {
+        return "git can't read the changes in $worktree, which has it checked out: $($changes.Text)"
+    }
+
+    if ($changes.Text) {
+        return "$worktree, which has it checked out, holds changes"
+    }
+
+    $merged = Invoke-GitCommand -Path $worktree -Arguments 'merge', '--ff-only', '--quiet', $Commit
+
+    if ($merged.Code -ne 0) {
+        return "git refused to fast-forward it in ${worktree}: $($merged.Text)"
+    }
+}
+
 function Complete-IntegrationBranch {
     <#
     .SYNOPSIS
@@ -74,7 +128,10 @@ function Complete-IntegrationBranch {
     condition fails: a branch not pushed, or moved since it was, is pushed and run again, and a dev that moved since is
     rebased onto, and the run repeats.
 
-    The local dev isn't moved; a clone with it checked out fast-forwards it with git merge --ff-only.
+    The local dev follows it where nothing local is lost: it's fast-forwarded in the working tree that has it checked
+    out, where that working tree holds no change to a tracked file, and moved as a branch where none has it checked
+    out. Where it holds a commit the landed one doesn't, or its working tree holds changes, it stays, and a warning
+    says why.
 
     .PARAMETER Name
     What the integration merges, which names its branch.
@@ -144,7 +201,7 @@ function Complete-IntegrationBranch {
         throw "dev is at $dev, which $branch doesn't hold; rebase the branch onto dev, push it, and the integration run repeats."
     }
 
-    if ($PSCmdlet.ShouldProcess($Remote, "Fast-forward dev from $dev to $($tip.Text), which run $($run.id) of $Workflow passed on, and remove $branch")) {
+    if ($PSCmdlet.ShouldProcess($Remote, "Fast-forward dev from $dev to $($tip.Text), which run $($run.id) of $Workflow passed on, with the local dev, and remove $branch")) {
         $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "$($tip.Text):refs/heads/dev"
 
         if ($moved.Code -ne 0) {
@@ -157,6 +214,12 @@ function Complete-IntegrationBranch {
             if ($removed.Code -ne 0) {
                 Write-Warning "dev is at $($tip.Text), and $branch stays: $($removed.Text)"
             }
+        }
+
+        $stays = Update-LocalDev -Path $Path -Commit $tip.Text
+
+        if ($stays) {
+            Write-Warning "$Remote's dev is at $($tip.Text), and the local dev stays where it is, since $stays"
         }
     }
 

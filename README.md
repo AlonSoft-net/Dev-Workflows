@@ -267,7 +267,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.4/modules/Dev-Workflows.psd1
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
-| `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, and removes the branch |
+| `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, and the local `dev` with it where nothing local is lost, and removes the branch |
 | `Remove-Leftover` | Finds what a project's sessions left behind and no longer need, in `.sandbox`, among the branches and among the worktrees, and removes it under [the guards](docs/agents.md#the-guards), as a session starts; `-WhatIf` lists each thing with its reason |
 
 - **`Start-VisibleRun` writes the command's own exit code beside the log** when the window closes, at the log's path

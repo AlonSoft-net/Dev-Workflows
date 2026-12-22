@@ -6,6 +6,20 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Landing an integration branch moves the local `dev` too
+
+*December 22, 2026, by the maintainer, on the session's proposal*
+
+- **Decided:** `Complete-IntegrationBranch` fast-forwards the local `dev` once it has moved the remote's, in the
+  working tree that has it checked out, or as a branch where none has. Where that working tree holds a change to a
+  tracked file, or the local `dev` holds a commit the landed one doesn't, the local `dev` stays, and a warning says
+  why.
+- **Why:** a session loads its rules from the main checkout, so a checkout left behind gives the next session older
+  rules. Dev-Workflows' own main checkout stood 53 commits behind `dev` after rc.4's content landed, showing the
+  documents in their old structure and loading rc.3's project rules.
+- **Turned down:** leaving the local `dev` to each session, as the command's help said, which left that checkout
+  behind.
+
 ## `1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh list
 
 *December 22, 2026, by the maintainer, on a review of the cleanup*

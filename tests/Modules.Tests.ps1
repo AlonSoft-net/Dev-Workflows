@@ -4314,6 +4314,7 @@ jobs:
         }
 
         $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
+        $localDev = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'HEAD'
         $branches = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'integration/*'
         $remoteBranches = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--list', 'integration/*'
 
@@ -4321,6 +4322,57 @@ jobs:
         if ($unpassed -notmatch "full.yml hasn't passed") { "a tip the full workflow didn't pass on landed, or was refused as: $unpassed" }
         if ($dev -cne $item -or $landed.Commit -cne $item -or $landed.Previous -cne $repository.First -or $landed.Run -ne 7) { "dev is at $dev after landing $item, which was reported as $($landed | ConvertTo-Json -Compress)" }
         if ($branches -or $remoteBranches) { "the integration branch stayed: $branches $remoteBranches" }
+        if ($localDev -cne $item) { "the local dev, checked out and clean, is at $localDev after landing $item" }
+    }
+
+    'an integration branch''s landing moves the local dev only where nothing local is lost, and says why it stays' = {
+        $repository = New-TestRepository -Name 'integration-local'
+        $agent = Join-Path $repository.Directory 'agent'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', $agent, 'dev'
+        # Lands one commit through an integration branch of a name, and returns it, with the warnings the landing gave.
+        $land = {
+            param([string] $Name)
+            $null = Start-IntegrationBranch -Name $Name -Path $repository.Clone
+            $null = Invoke-TestGit -Path $agent -Arguments 'switch', '--quiet', '-C', "feature/$Name", "integration/$Name"
+            $commit = New-TestCommit -Path $agent -Name $Name
+            $null = Invoke-TestGit -Path $agent -Arguments 'push', '--quiet', '.', "HEAD:integration/$Name"
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', "integration/$Name"
+            $global:IntegrationPassed = @($commit)
+            $warnings = @(Complete-IntegrationBranch -Name $Name -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone 3>&1 |
+                    Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+            [pscustomobject]@{ Commit = $commit; Warnings = $warnings }
+        }
+        $localDev = { Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'refs/heads/dev' }
+
+        try {
+            . $useIntegrationGh
+
+            # A change to a tracked file in the working tree that has dev checked out.
+            [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'first.txt'), 'changed')
+            $changed = & $land 'changed'
+            $afterChanged = & $localDev
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'checkout', '--quiet', '--', 'first.txt'
+
+            # dev checked out nowhere.
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach'
+            $unchecked = & $land 'unchecked'
+            $afterUnchecked = & $localDev
+
+            # A commit of the local dev's own.
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'dev'
+            $own = New-TestCommit -Path $repository.Clone -Name 'own'
+            $diverged = & $land 'diverged'
+            $afterDiverged = & $localDev
+        }
+        finally {
+            $global:IntegrationPassed = @()
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+        }
+
+        if ($afterChanged -cne $repository.First -or "$($changed.Warnings)" -notmatch 'holds changes') { "the local dev under a change is at $afterChanged, with the warnings: $($changed.Warnings)" }
+        if ([System.IO.File]::ReadAllText((Join-Path $repository.Clone 'first.txt')) -cne 'first') { 'the change stayed after the case restored it' }
+        if ($afterUnchecked -cne $unchecked.Commit -or $unchecked.Warnings) { "the local dev checked out nowhere is at $afterUnchecked rather than $($unchecked.Commit), with the warnings: $($unchecked.Warnings)" }
+        if ($afterDiverged -cne $own -or "$($diverged.Warnings)" -notmatch "holds commits $($diverged.Commit) doesn't") { "the local dev with a commit of its own is at $afterDiverged rather than $own, with the warnings: $($diverged.Warnings)" }
     }
 
     'an integration branch doesn''t land where its pushed tip isn''t its own, or once dev has moved past where it started' = {
