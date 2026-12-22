@@ -28,32 +28,46 @@ A registry knows what a command tells it, and what the cleanup observes:
 It can't see use that no command declares. A session that reads a clone with ordinary tools tells the registry
 nothing. Active use therefore rests on a declaration, as in the proposal.
 
-A declaration can last a whole session without renewal. Every command a Claude Code session runs has the session's
-own process ID in `CLAUDE_PID` and its ID in `CLAUDE_CODE_SESSION_ID`, as this session's commands showed on Windows.
-A hold bound to that process lasts while the session runs, and ends when the process ends, however it ends. A run slot
-works the same way, through a lock its process holds open. Where neither variable is set, as for a person in a
-terminal or another agent, a hold ends at a time its maker gives.
+A declaration can last a whole session without renewal, bound to a process that lives as long as the session:
+
+- **In Claude Code,** every command has `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID`. `CLAUDE_PID` names the Claude Code
+  host process, the one the editor or the terminal started. That process can outlive a conversation, as after
+  `/clear`, and a resumed conversation can run in a new one. A hold bound to it lasts at least as long as the
+  conversation that took it.
+- **Elsewhere,** a hold binds to the PowerShell process that calls the command, which for a person is their
+  terminal's shell. A script run as one `pwsh -Command` ends with that command, so a hold that has to outlive it
+  gives an end time instead.
+
+A hold ends when its process ends, however it ends, as a run slot does. The cleanup tells a process from a later one
+with the same ID by its start time.
 
 ## Concepts
 
-- **A work item** is what the cleanup already judges: an entry at the top of a `.sandbox`, or in its `tmp`, `logs` or
-  `worktrees` folder. A folder of 50,000 extracted files is one item. The tooling's folders and the registry aren't
-  items. Branches and worktrees keep their own rules, read from git.
+- **A work item** is what the cleanup judges: an entry at the top of a `.sandbox`, or in one of its entry folders,
+  `tmp`, `logs`, `probes`, `clones` and `worktrees`, as `probes/authorization` or `clones/aspnetcore`. A folder of
+  50,000 extracted files is one item. The cleanup counts `probes` and `clones` as entry folders, beside `tmp` and
+  `logs`. A worktree in `worktrees` is an item too, and keeps its own rules, read from git. The tooling's folders
+  and the registry aren't items, and branches aren't either.
 - **A record** describes one item, in a file of its own: `.sandbox/.registry/items/<key>.json`, where the key is
-  derived from the item's path. It holds:
+  derived from the item's path. It's written once, as the item is registered, and holds:
   - the item's path in its `.sandbox`, and a GUID for this instance of it;
-  - its identity: on Windows the creation time of its top, and on Linux and macOS its device and inode;
+  - its identity: on Windows the volume and file ID of its top, and on Linux and macOS its device and inode;
   - when it was registered, and whether a command made it or the cleanup found it;
   - its purpose, where a command gave one;
-  - when its last hold ended, and when its work was completed, where either happened;
   - the session that made it, where one is known.
 - **A hold** says that someone is using an item, in a file of its own:
-  `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID and its process's ID and start time, or
-  the time the hold ends. Several sessions can hold one item at once, each through its own file.
+  `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID, and either its process's ID, start
+  time and system, or the time the hold ends. Several sessions can hold one item at once, each through its own file.
+- **A hold's end** is a file of its own, `.sandbox/.registry/ended/<key>/<hold-id>.json`, with the time the hold
+  ended. Its holder writes it, or the cleanup does once the hold's process has ended, before the hold's file is
+  deleted.
+- **A completion** is a file of its own, `.sandbox/.registry/completed/<key>.json`, with the time the work was
+  completed and the session that completed it.
 - **A `.keep` file** keeps an item for good, as now. Persistence stays in the item itself, so it survives a lost
   registry and moves with the item. `New-WorkItem -Persistent` writes it.
 
-Each `.sandbox` has a registry of its own, so a worktree's records go with the worktree. Records and holds contain no
+Each `.sandbox` has a registry of its own, so a worktree's records go with the worktree. No file in it is ever
+rewritten, so no two writers can lose each other's change. Records, holds, ends and completions contain no
 credential, token or file content.
 
 ## The lifecycle
@@ -92,8 +106,10 @@ never removes anything by itself.
 | `Get-WorkItem` | Lists each item with its state, purpose, holders, times, and the date it can become eligible |
 | `Remove-Leftover` | Registers new items, ends the holds whose process has ended, and judges and removes as now |
 
-`Get-WorkItem` reads the registry and the file system alone, so it answers in moments. `Remove-Leftover -WhatIf`
-adds git's state and the remote, and names the guard that keeps each thing. With `-WhatIf` the cleanup changes
+`Get-WorkItem` reads the registry and the file system: it walks each item it judges for its newest write, as the
+cleanup does, and reads no git state and no remote. Its time is that walk's, measured as
+[Measuring it](#measuring-it) sets out. `Remove-Leftover -WhatIf` adds git's state and the remote, and names the
+guard that keeps each thing. With `-WhatIf` the cleanup changes
 nothing: it reports what it would register, the holds it would end, and what it would remove.
 
 Under the project rules, a session would make an item that outlives one command through `New-WorkItem`, and hold an
@@ -106,14 +122,20 @@ commands.
 
 Every change to the registry is one atomic step, so nothing needs a registry-wide lock:
 
-- **A record is created exclusively,** by opening its file only where it doesn't exist. Where two writers register
-  one path at once, the first wins and the second reads its record.
-- **A record is changed by writing a temporary file and renaming it over the record.** A reader sees the old record
-  or the new one, never a part. Completion is the only change a session makes to a record, and two completions write
-  the same thing.
+- **A file is created whole:** written under a temporary name, then moved to its own name without replacing what's
+  there. A reader sees it whole or not at all. Where two writers register one path at once, the first move wins and
+  the second reads its record. A second completion finds the first, and leaves it.
 - **A hold is its holder's own file,** made and deleted by its holder, and deleted by the cleanup once its process
-  has ended or its time has passed.
+  has ended or its time has passed, each after writing the hold's end.
+- **The cleanup alone deletes a record, an end or a completion,** with its item, under the one-run lock. It keeps
+  only the newest end of each item, so the registry holds no history of removed items or ended holds.
+- **A reader opens a registry file letting others delete or rename it,** as `FileShare.Delete` does on Windows, so
+  a reader never holds up a writer. Where the system still refuses a delete or a move, as while a virus scanner holds
+  the file, the writer tries again for a few seconds, then names the file and stops.
 - **A temporary file an interrupted write leaves** is ignored, and the next cleanup run removes it.
+- **The registry is a tooling folder.** It's never an item, and it's kept whole. Where the cleanup reads a worktree's
+  `.sandbox` for what stays, or for writes after the worktree is moved aside, it passes over the registry's files the
+  run wrote itself. A hold written there keeps the worktree.
 
 ### A hold taken while the item is removed
 
@@ -133,10 +155,12 @@ An item removed and made again at the same path is a new item, and never inherit
 - **The cleanup deletes a record in the step that removes its item.** A record whose item has gone some other way is
   deleted at the next run, so the registry holds only live items.
 - **Each run compares the item's identity with its record's.** A difference makes it a new item, registered now.
-- **On Linux, a new item can reuse a freed inode.** It can then pass the identity check, but the status-change time of
-  its top is when it was made, so the window still counts from then. On Windows, the file system's tunneling can give a new
-  file the creation time of one removed from the same path less than 15 seconds before. Only an item removed by
-  something other than the cleanup can take an old record that way.
+- **On Windows, the identity is the file ID,** read through the system's `GetFileInformationByHandleEx`, as the
+  module already calls the system to delete a read-only file. A folder made again at a path gets a new file ID: NTFS
+  counts a reused file record's sequence number into it. The file system's tunneling restores a removed file's
+  creation time and short name, never its file ID.
+- **On Linux and macOS, a new item can reuse a freed inode.** It can then pass the identity check, but the
+  status-change time of its top is when it was made, so the window still counts from then.
 
 ## Failure cases
 
@@ -148,6 +172,10 @@ An item removed and made again at the same path is a new item, and never inherit
 | A hold's process ended without releasing it | The cleanup ends the hold, and the window counts from then |
 | A session forgets to release its hold | The hold ends with the session's process, or at its end time |
 | A process ID is reused | The hold records its process's start time, and a different start time ends it |
+| A hold's process is on another system, as a hold taken in WSL that a run on Windows reads | Its item stays, as Uncertain, and the run names the hold. A run on the hold's own system ends it once its process has ended |
+| A hold's process start time can't be read | Its item stays, as Uncertain, and the run names the hold |
+| The host process outlives the conversation, as after `/clear` | The hold lasts until the process ends, unless `Exit-WorkItem` ends it first |
+| A resumed conversation runs in a new process | Its old holds end with the old process, and the window counts from then. It holds its items again through `Enter-WorkItem` |
 | A write was interrupted | The old record stays; the temporary file goes at the next run |
 | The registry is removed by hand | As if it were missing |
 
@@ -165,6 +193,20 @@ An item removed and made again at the same path is a new item, and never inherit
 - **Uncovered:** a tool that extracts into an item already registered, while nothing holds it, inside a subfolder
   whose times it sets back. Only a status-change time for every entry would see that, at the cost above.
 
+## Measuring it
+
+Each step is measured in [paired runs](../verification.md#measuring-a-change-made-for-speed-or-memory) against the
+commit before it, on three file systems: NTFS on Windows, ext4 in WSL, and the Windows drive read from WSL. Each holds
+a representative `.sandbox`: 200 items, among them a clone, a folder of 50,000 extracted files and 1,000 logs, with a
+hold on a tenth of them.
+
+- **`Remove-Leftover -WhatIf` and `Get-WorkItem`,** each run whole.
+- **`New-WorkItem`, `Enter-WorkItem` and `Exit-WorkItem`,** each called a hundred times, as an ordinary command
+  calls them.
+
+Where a step costs a command more than a tenth of a second, or the cleanup's run more than a tenth of its time, the
+measurement goes to the maintainer before the step lands.
+
 ## Migration
 
 - **The commands are additions.** A project that doesn't use them keeps its items through the cleanup's
@@ -181,17 +223,18 @@ An item removed and made again at the same path is a new item, and never inherit
 | --- | --- | --- |
 | A. The window, with the status-change time of every entry on Linux and macOS | Extracted items read as new on every system | About 2.7 times the enumeration through the provider, or native interop to avoid it. Read-only use still needs `.keep` |
 | B. Registration records alone, written by `Remove-Leftover` | Extracted items are new on every system, with one writer and nothing for sessions to do | Read-only use still needs `.keep` |
-| C. This design: B, with holds bound to the session's process, and the commands | Read-only use protected while a session holds it, every item explained, the same lifecycle on every system | Five commands, a rule for sessions, and the registry's failure handling to test on three systems |
-| D. The proposal as sketched, with each state stored, locks for active use, and `.keep` folded into the registry | The same as C | Stored states to keep in step, and every project's `.keep` files to migrate. A lock outlives no command, so active use needs leases anyway |
-| E. A Claude Code hook that records each path a tool touches | Use recorded without declarations | Specific to Claude Code, guessing at paths from tool input, and Dev-Workflows installs no hooks |
+| C. This design: B, with holds bound to the session's process, and the commands | Read-only use protected while a session holds it, every item explained, the same lifecycle on every system | Five commands, a rule for sessions, and the registry's failure handling to test on three systems. Outside Claude Code, a hold binds to the calling shell or takes an end time |
+| D. The proposal as sketched: one record for each item that sessions update, with its last use, its completion and its retention, a lock file for each item and a lease for a session's short commands, and `.keep` folded into the registry once its files are migrated | The same as C, and one retention mechanism in the end | Every session that uses an item rewrites its record, so concurrent sessions need the item's lock to keep each other's changes. Retention held in the registry is lost with a lost registry, so `.keep` stays protected beside it until the migration ends |
+| E. A Claude Code hook that records each path a tool's input names | Use recorded without declarations | It sees a path only where a tool's input names it, never the clone a script reads. It runs a process on every tool call. Outside Claude Code it records nothing, and Dev-Workflows would install a hook for the first time |
 
 ## Recommendation
 
 Build C, in two steps, each its own release's work:
 
-1. **B, the registration records, in place of the paused status-change time,** with the status-change time of each
-   item's top on Linux and macOS. It closes the extraction gap on every system, and the Windows archiver's limit with
-   it, with no rule for sessions, and it's the base C builds on.
+1. **B, the registration records, in place of the paused status-change time,** with the file ID on Windows, the
+   status-change time of each item's top on Linux and macOS, and `probes` and `clones` as entry folders. It closes
+   the extraction gap on every system, and the Windows archiver's limit with it, with no rule for sessions, and it's
+   the base C builds on.
 2. **The holds and the commands,** with the rule for sessions, as a breaking change with its migration.
 
 Which release takes each step is the maintainer's decision. `1.0.0-rc.4` can carry the first step, or keep the Linux
