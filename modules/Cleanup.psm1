@@ -38,9 +38,14 @@ $keepFile = '.keep'
 # configuration hides.
 $statusArguments = 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'
 
-# What a removal does between a thing's verdict and its move aside, and between the move and the check that follows it:
-# nothing. A test replaces them in the module's scope, to change the thing in those moments.
-$removalSteps = @{ BeforeMove = { param([string] $Path) }; AfterMove = { param([string] $Path, [string] $Aside) } }
+# What a removal does between a thing's verdict and its move aside, between the move and the check that follows it, and
+# between a local branch's verdict and its removal: nothing. A test replaces them in the module's scope, to change the
+# thing in those moments.
+$removalSteps = @{
+    BeforeMove         = { param([string] $Path) }
+    AfterMove          = { param([string] $Path, [string] $Aside) }
+    BeforeBranchDelete = { param([string] $Branch) }
+}
 
 # The names of the files that hold a secret by their kind: certificates and keys, a package registry's credentials, and
 # an environment's variables.
@@ -659,8 +664,9 @@ function Remove-Leftover {
       line says what needs it. The folders the tooling writes and reads again, tools, gate, upgrade and packages, are
       kept whole. A folder with a .git file whose git folder isn't the common one is a linked worktree, at any depth:
       one git lists for this project is left to the worktree rule, and an item that holds any other is kept.
-    - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, every commit on
-      it is on the remote's dev, as an ancestor or as an equivalent patch, and it hasn't moved within the window.
+    - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, is rebasing it
+      or is bisecting from it, every commit on it is on the remote's dev, as an ancestor or as an equivalent patch, and
+      it hasn't moved within the window. It's removed only at the commit it was judged at, with its configuration.
     - A remote branch is a leftover by the same rule, where no open pull request has it as its head or its base. The
       remote-tracking references to branches the remote no longer has are pruned.
     - A linked worktree is a leftover where it isn't locked, holds no change and no file git doesn't ignore, every
@@ -1278,6 +1284,33 @@ function Remove-Leftover {
 
         # The local branches.
         $checkedOut = @($remaining | Where-Object { $_.Branch } | ForEach-Object { $_.Branch })
+
+        # Why a working tree holds a local branch, as git branch -D reads it: one has it checked out, read afresh with
+        # -Fresh, or is rebasing it or bisecting from it. Nothing where none does.
+        $holdBranch = {
+            param([string] $Branch, [switch] $Fresh)
+            $reference = "refs/heads/$Branch"
+
+            if ($Fresh) {
+                $listed = Invoke-LeftoverGit -Path $main.Path -Arguments 'worktree', 'list', '--porcelain'
+                if ($listed.Code -ne 0) { return "git couldn't list the working trees: $($listed.Text)" }
+                if (@($listed.Text -split "`n") -ccontains "branch $reference") { return 'a working tree has it checked out' }
+            }
+
+            $linkedFolders = Join-Path $commonDirectory 'worktrees'
+            $gitFolders = @($commonDirectory) + @(if ([System.IO.Directory]::Exists($linkedFolders)) { [System.IO.Directory]::GetDirectories($linkedFolders) })
+
+            foreach ($gitFolder in $gitFolders) {
+                foreach ($rebase in 'rebase-merge', 'rebase-apply') {
+                    $headName = Join-Path $gitFolder $rebase 'head-name'
+                    if ([System.IO.File]::Exists($headName) -and "$(@([System.IO.File]::ReadAllLines($headName))[0])".Trim() -ceq $reference) { return 'a working tree is rebasing it' }
+                }
+
+                # A bisect is in progress where its log is, and it started from the branch its start file names.
+                $bisectStart = Join-Path $gitFolder 'BISECT_START'
+                if ([System.IO.File]::Exists((Join-Path $gitFolder 'BISECT_LOG')) -and [System.IO.File]::Exists($bisectStart) -and "$(@([System.IO.File]::ReadAllLines($bisectStart))[0])".Trim() -ceq $Branch) { return 'a working tree is bisecting from it' }
+            }
+        }
         $heads = (Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(refname)%09%(objectname)', 'refs/heads/').Text
 
         foreach ($line in @($heads -split "`n" | Where-Object { $_ })) {
@@ -1288,6 +1321,9 @@ function Remove-Leftover {
             }
             elseif ($checkedOut -ccontains $branch) {
                 'a working tree has it checked out'
+            }
+            elseif ($held = & $holdBranch $branch) {
+                $held
             }
             elseif ($remoteProblem) {
                 $remoteProblem
@@ -1305,9 +1341,34 @@ function Remove-Leftover {
 
             $removed = $false
 
+            # It's removed only at the tip it was judged at, in one step, so a commit that lands after its verdict keeps it.
+            # Its configuration goes with it, as git branch -D removes it.
             if (-not $reason -and $PSCmdlet.ShouldProcess($branch, 'Remove the leftover branch')) {
-                $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'branch', '--delete', '--force', $branch
-                if ($deleted.Code -eq 0) { $removed = $true } else { $reason = "it stays, since git refused to remove it: $($deleted.Text)" }
+                & $removalSteps.BeforeBranchDelete $branch
+                $held = & $holdBranch $branch -Fresh
+
+                if ($held) {
+                    $reason = "it stays, since $held"
+                }
+                else {
+                    $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'update-ref', '-d', $reference, $tip
+
+                    if ($deleted.Code -ne 0) {
+                        $reason = "it stays, since it isn't at the commit it was judged at, $tip, or git refused to remove it: $($deleted.Text)"
+                    }
+                    else {
+                        $removed = $true
+                        $names = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--local', '--name-only', '--list'
+
+                        if ($names.Code -ne 0) {
+                            Write-Warning "The branch $branch was removed, and its configuration couldn't be read: $($names.Text)"
+                        }
+                        elseif (@($names.Text -split "`n" | Where-Object { $_.StartsWith("branch.$branch.", [System.StringComparison]::Ordinal) })) {
+                            $section = Invoke-LeftoverGit -Path $main.Path -Arguments 'config', '--local', '--remove-section', "branch.$branch"
+                            if ($section.Code -ne 0) { Write-Warning "The branch $branch was removed, and its configuration stays: $($section.Text)" }
+                        }
+                    }
+                }
             }
 
             $leftover = -not $reason

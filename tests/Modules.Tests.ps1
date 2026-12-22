@@ -4603,13 +4603,14 @@ jobs:
         if (@(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Force | Where-Object { $_.Name -cne '.lock' }).Count -ne 0) { 'what a stopped removal left stayed' }
     }
 
-    'Remove-Leftover removes a local branch whose commits are on dev and that hasn''t moved, and keeps the rest' = {
+    'Remove-Leftover removes a local branch whose commits are on dev and that hasn''t moved, at the commit it was judged at, and keeps the rest' = {
         $repository = New-LeftoverRepository -Name 'leftover-branches'
         $clone = $repository.Clone
         Set-LeftoverGitAge
 
         try {
-            foreach ($branch in 'merged', 'release/1.2', 'main') { $null = Invoke-TestGit -Path $clone -Arguments 'branch', $branch, 'dev' }
+            foreach ($branch in 'merged', 'release/1.2', 'main', 'landing', 'rebasing', 'bisected') { $null = Invoke-TestGit -Path $clone -Arguments 'branch', $branch, 'dev' }
+            $null = Invoke-TestGit -Path $clone -Arguments 'config', 'branch.merged.description', 'merged into dev'
             $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'rebased'
             $rebased = New-TestCommit -Path $clone -Name 'rebased'
             $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'unmerged', 'dev'
@@ -4621,19 +4622,49 @@ jobs:
             $null = Invoke-TestGit -Path $clone -Arguments 'cherry-pick', $rebased
             $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
             $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '-b', 'checked', (Join-Path $clone '.sandbox' 'worktrees' 'checked'), 'dev'
+            # A working tree that is rebasing one branch and bisecting from another, as git records them.
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $clone '.sandbox' 'worktrees' 'busy'), 'dev'
+            $busy = Join-Path $clone '.git' 'worktrees' 'busy'
+            $null = New-Item -ItemType Directory -Path (Join-Path $busy 'rebase-merge')
+            [System.IO.File]::WriteAllText((Join-Path $busy 'rebase-merge' 'head-name'), "refs/heads/rebasing`n")
+            [System.IO.File]::WriteAllText((Join-Path $busy 'BISECT_START'), "bisected`n")
+            [System.IO.File]::WriteAllText((Join-Path $busy 'BISECT_LOG'), "git bisect start`n")
+            # The commit that lands on a branch after its verdict.
+            $landed = Invoke-TestGit -Path $clone -Arguments 'commit-tree', 'dev^{tree}', '-p', 'dev', '-m', 'landed'
         }
         finally {
             Clear-LeftoverGitAge
         }
 
         $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'fresh', 'dev'
-        $kept = 'unmerged', 'fresh', 'checked', 'release/1.2', 'main', 'dev' | ForEach-Object { "Branch ${_}: kept" }
+        $kept = 'unmerged', 'fresh', 'checked', 'release/1.2', 'main', 'dev', 'rebasing', 'bisected' | ForEach-Object { "Branch ${_}: kept" }
         $listed = @(Remove-Leftover -Path $clone -WhatIf)
-        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@('Branch merged: leftover', 'Branch rebased: leftover') + $kept)
-        $results = @(Remove-Leftover -Path $clone)
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected (@('Branch merged: leftover, removed', 'Branch rebased: leftover, removed') + $kept)
+        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@('Branch merged: leftover', 'Branch rebased: leftover', 'Branch landing: leftover') + $kept)
+
+        $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
+        $saved = & $cleanup { $removalSteps.Clone() }
+        $land = { param([string] $Branch) if ($Branch -ceq 'landing') { $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', 'refs/heads/landing', $landed } }
+
+        try {
+            & $cleanup { param($Step) $removalSteps.BeforeBranchDelete = $Step } $land
+            $results = @(Remove-Leftover -Path $clone)
+        }
+        finally {
+            & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
+        }
+
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected (@('Branch merged: leftover, removed', 'Branch rebased: leftover, removed', 'Branch landing: kept') + $kept)
         $branches = @((Invoke-TestGit -Path $clone -Arguments 'for-each-ref', '--format=%(refname:short)', 'refs/heads/') -split "`n" | Sort-Object)
-        if (($branches -join ', ') -cne 'checked, dev, fresh, main, release/1.2, unmerged') { "the branches left are $($branches -join ', ')" }
+        if (($branches -join ', ') -cne 'bisected, checked, dev, fresh, landing, main, rebasing, release/1.2, unmerged') { "the branches left are $($branches -join ', ')" }
+        if ((Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'refs/heads/landing') -cne $landed) { 'the branch a commit landed on after its verdict lost the commit' }
+        $reasons = @{ landing = "it stays, since it isn't at the commit it was judged at, *"; rebasing = 'a working tree is rebasing it'; bisected = 'a working tree is bisecting from it' }
+
+        foreach ($name in $reasons.Keys) {
+            $reason = @($results | Where-Object { $_.Kind -ceq 'Branch' -and $_.Name -ceq $name } | ForEach-Object { $_.Reason })
+            if ("$reason" -cnotlike $reasons[$name]) { "the branch $name stayed for: $reason" }
+        }
+
+        if ((Invoke-GitCommand -Path $clone -Arguments 'config', '--local', '--get', 'branch.merged.description').Code -eq 0) { "the removed branch's configuration stayed" }
     }
 
     'Remove-Leftover removes a remote branch on dev that no open pull request heads, and prunes a stale tracking reference' = {
