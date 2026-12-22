@@ -200,12 +200,11 @@ function Get-CommitTime {
 }
 
 # What an item holds, read without following a link: when anything in it was last written or made, the folders in it
-# that are repositories, the bare ones apart, the folders that are linked worktrees, each with the git folder its .git
-# file names and its repository's common one, and the files and the browsers' profile folders in it that hold a secret
-# by their kind. A .git file makes its folder a linked worktree where its git folder isn't its repository's common one,
-# and a repository otherwise, as a submodule's is. A file a repository in it tracks isn't counted as a secret. The
-# entries at its top named to exclude are passed over, and with -InsideOnly a folder's own times are, which a move into
-# another folder can change.
+# that are repositories, the bare ones apart, the folders that are linked worktrees, each with its repository's git
+# folder, and the files and the browsers' profile folders in it that hold a secret by their kind. A .git file makes its
+# folder a linked worktree where its git folder isn't its repository's common one, and a repository otherwise, as a
+# submodule's is. A file a repository in it tracks isn't counted as a secret. The entries at its top named to exclude are
+# passed over, and with -InsideOnly a folder's own times are, which a move into another folder can change.
 function Read-ItemContent {
     param([Parameter(Mandatory)] [string] $Path, [string[]] $Exclude = @(), [switch] $InsideOnly)
 
@@ -259,21 +258,17 @@ function Read-ItemContent {
                         $repositories.Add($folder.FullName)
                     }
                     else {
-                        # The git folder the file names, read as git reads it, so it's known where git can't read the
-                        # folder: a relative path is against the folder that holds the file.
-                        $named = @([System.IO.File]::ReadAllLines($entry.FullName) | Where-Object { $_ -clike 'gitdir: *' } | Select-Object -First 1)
-                        $gitDirectory = if ($named) { Resolve-LinkPath ([System.IO.Path]::GetFullPath($named[0].Substring('gitdir: '.Length).Trim(), $folder.FullName)) } else { '' }
                         $read = Invoke-LeftoverGit -Path $folder.FullName -Arguments 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'
                         $directories = @($read.Text -split "`n")
 
                         if ($read.Code -ne 0 -or $directories.Count -ne 2) {
-                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; GitDirectory = $gitDirectory; Common = ''; Problem = "git can't read its .git file: $($read.Text)" })
+                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; Common = ''; Problem = "git can't read its .git file: $($read.Text)" })
                         }
                         elseif ([string]::Equals((Resolve-LinkPath $directories[0]), (Resolve-LinkPath $directories[1]), $pathComparison)) {
                             $repositories.Add($folder.FullName)
                         }
                         else {
-                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; GitDirectory = $gitDirectory; Common = (Resolve-LinkPath $directories[1]); Problem = '' })
+                            $linked.Add([pscustomobject]@{ Path = $folder.FullName; Common = (Resolve-LinkPath $directories[1]); Problem = '' })
                         }
                     }
                 }
@@ -326,6 +321,45 @@ function Read-ItemContent {
         Bare         = @($bare)
         Worktrees    = @($linked)
         Sensitive    = @(@($outermost) + @($files) | Sort-Object)
+    }
+}
+
+# The linked worktrees in folders, found by their .git files: each one's folder, and the git folder its .git file names,
+# read as git reads it, a relative path from the folder that holds the file. The search follows no link, enters no .git
+# folder, and searches a folder inside one already searched once. A folder that goes during the search held nothing, and
+# one that can't be listed for any other reason stops it.
+function Find-WorktreeGitFile {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Path)
+
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.AttributesToSkip = [System.IO.FileAttributes]::ReparsePoint
+    $options.IgnoreInaccessible = $false
+    $searched = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($top in @($Path | ForEach-Object { ConvertTo-FullPath $_ } | Sort-Object -Property Length)) {
+        if (@($searched | Where-Object { Test-PathWithin -Path $top -Folder $_ }).Count -gt 0) { continue }
+        $searched.Add($top)
+        $topInfo = [System.IO.DirectoryInfo]::new($top)
+        if ($topInfo.Exists -and ($topInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { continue }
+        $pending = [System.Collections.Generic.Stack[string]]::new()
+        $pending.Push($top)
+
+        while ($pending.Count -gt 0) {
+            $folder = $pending.Pop()
+            $gitFile = [System.IO.Path]::Join($folder, '.git')
+
+            if ([System.IO.File]::Exists($gitFile)) {
+                $lines = try { [System.IO.File]::ReadAllLines($gitFile) } catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] { @() }
+                $named = @($lines | Where-Object { $_ -clike 'gitdir: *' } | Select-Object -First 1)
+                if ($named) { [pscustomobject]@{ Path = $folder; GitDirectory = (Resolve-LinkPath ([System.IO.Path]::GetFullPath($named[0].Substring('gitdir: '.Length).Trim(), $folder))) } }
+            }
+
+            $children = try { [System.IO.Directory]::GetDirectories($folder, '*', $options) } catch [System.IO.DirectoryNotFoundException] { @() }
+
+            foreach ($child in $children) {
+                if ([System.IO.Path]::GetFileName($child) -cne '.git') { $pending.Push($child) }
+            }
+        }
     }
 }
 
@@ -1156,23 +1190,21 @@ function Remove-Leftover {
         # The worktrees in each .sandbox, by the record folder their .git file names, read once a record's folder is gone:
         # a worktree moved there by hand still uses its record. A relative path in a .git file misses once its worktree
         # moves to another depth, and git worktree repair then finds the record by the name the path ends in. Where a
-        # .sandbox can't be read whole, the records stay.
+        # .sandbox can't be searched whole, the records stay.
         $movedWorktrees = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::FromComparison($pathComparison))
         $unreadSandbox = ''
 
         if ($records) {
-            foreach ($sandbox in $sandboxes) {
-                try {
-                    foreach ($found in (Read-ItemContent -Path $sandbox.Path).Worktrees) {
-                        if (-not $found.GitDirectory) { continue }
-                        $movedWorktrees[$found.GitDirectory] = $found.Path
-                        $byName = Join-Path $commonDirectory 'worktrees' (Split-Path -Leaf $found.GitDirectory)
-                        if (-not [System.IO.Directory]::Exists($found.GitDirectory) -and [System.IO.Directory]::Exists($byName)) { $movedWorktrees[(Resolve-LinkPath $byName)] = $found.Path }
-                    }
+            try {
+                foreach ($found in Find-WorktreeGitFile -Path @($sandboxes | ForEach-Object { $_.Path })) {
+                    $movedWorktrees[$found.GitDirectory] = $found.Path
+                    $byName = Join-Path $commonDirectory 'worktrees' (Split-Path -Leaf $found.GitDirectory)
+                    if (-not [System.IO.Directory]::Exists($found.GitDirectory) -and [System.IO.Directory]::Exists($byName)) { $movedWorktrees[(Resolve-LinkPath $byName)] = $found.Path }
                 }
-                catch {
-                    $unreadSandbox = "$(& $shownName $sandbox.Path) can't be read whole, so its worktree may be in it: $($_.Exception.Message)"
-                }
+            }
+            catch {
+                $cause = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
+                $unreadSandbox = "a .sandbox can't be searched whole for a worktree moved into it, which could still use the record: $cause"
             }
         }
 

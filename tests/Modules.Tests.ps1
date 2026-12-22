@@ -5007,6 +5007,11 @@ jobs:
         if (@($removed | Where-Object { $_.Fault }).Count -ne $faults) { "more than the $faults faults were named: $(@($removed | Where-Object { $_.Fault } | ForEach-Object { $_.Name }) -join ', ')" }
         $movedStatus = Invoke-TestGit -Path (Join-Path $movedFolder 'wt') -Arguments 'status', '--porcelain'
         if ("$movedStatus" -notlike "*$trackedFile*") { "git can't read the worktree moved into .sandbox: $movedStatus" }
+        # A folder gone by the time the search reaches it holds nothing, and a folder inside one searched is searched once.
+        $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
+        $searched = try { @(& $cleanup { param($Paths) Find-WorktreeGitFile -Path $Paths } @((Join-Path $clone '.sandbox' 'gone'), $movedFolder, (Join-Path $movedFolder 'wt'))) } catch { "it threw: $($_.Exception.Message)" }
+        if ($searched -is [string]) { "the search for worktrees stopped at a folder that's gone: $searched" }
+        elseif (@($searched | Where-Object { $_.Path -ceq (Join-Path $movedFolder 'wt') }).Count -ne 1) { "the search for worktrees didn't find the moved one once: $($searched | ConvertTo-Json -Compress)" }
 
         $records = Invoke-TestGit -Path $clone -Arguments 'worktree', 'list', '--porcelain'
         if ($records -match 'finished|vanished|relative') { "the worktrees' records stayed: $records" }
