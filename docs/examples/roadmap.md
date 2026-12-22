@@ -8,7 +8,7 @@
 
 ## Later
 
-No additional items in this example.
+None.
 
 ## Proposed
 
@@ -16,8 +16,8 @@ No additional items in this example.
 
 ## Deferred
 
-No deferred proposal in this example.
+None.
 
 ## Rejected proposals
 
-No standalone rejection in this example. See [how to record a rejection](decisions-and-deferrals.md#a-standalone-rejection).
+None. See [how to record a rejection](decisions-and-deferrals.md#a-standalone-rejection).

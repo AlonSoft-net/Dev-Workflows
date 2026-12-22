@@ -67,6 +67,11 @@ sessions leave behind. A release candidate now takes compatible additions. Answe
   what needs the item, locks its worktree slots with `git worktree lock --reason`, and moves any slot off a permanent
   branch. It runs `Remove-Leftover -WhatIf` and takes the list to the maintainer before the first removal.
 
+### Fixed
+
+- **The documents' link check reads a link whose label wraps across lines, and a reference link,** as
+  [`Test-DocumentLink`](modules/Documents.psm1) sets out, so a broken one of either fails the check.
+
 ## `1.0.0-rc.3`
 
 *December 20, 2026*

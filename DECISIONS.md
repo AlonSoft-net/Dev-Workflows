@@ -6,6 +6,21 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The standard's check reads the unreleased changelog entry, and every link as the link check reads it
+
+*December 22, 2026, by Dev-Workflows' session, on an independent review's finding*
+
+- **Decided:** [the documentation standard's check](docs/records.md#the-check) holds the changelog's unreleased
+  entry, the one that reads *Unreleased*, to the categories, with each entry that uses one, rather than the newest
+  entry. It reads a link as `Test-DocumentLink` does, through one reader of inline and reference links whose label
+  can wrap across lines, and it reads a decision's link by the repository's address too. A workflow's `${{ }}` is no
+  template placeholder. [The standards design](docs/accepted/documentation-standards-design.md#the-check) states it.
+- **Why:** a project whose newest entry was published before it adopted the standard would fail until its next
+  release, where the design says a published entry never has to change. A link read one way by one check and another
+  way by the other left a wrapped or a reference link unchecked by both.
+- **Turned down:** the newest entry, which fails a published one; and a second link reader for the standard, which
+  would drift from the link check's.
+
 ## A release candidate takes compatible additions, and Dev-Workflows' own releases follow it
 
 *December 22, 2026, by the maintainer*

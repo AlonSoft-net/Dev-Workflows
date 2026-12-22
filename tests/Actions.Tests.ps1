@@ -937,10 +937,11 @@ function global:npm {
         $sections = { param([string[]] $titles) $titles | ForEach-Object { "## $_", '', 'None.', '' } }
 
         & $write 'README.md' '[Features status](docs/features-status.md) [Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
-        & $write 'DECISIONS.md' '# Decisions'
+        & $write 'DECISIONS.md' '# Decisions', '', '- **Decided:** [the design](https://github.com/sample-org/sample/blob/main/docs/accepted/linked-design.md).'
         & $write 'REQUESTS.md' '# Requests'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.0.0`', '', '*Unreleased*', '', '- A change outside the categories.'
         & $write 'docs/accepted/area-design.md' '# Area'
+        & $write 'docs/accepted/linked-design.md' '# Linked'
         & $write 'docs/features-status.md' (@('# Features status', '') + (& $sections 'Needs a decision', 'In progress', 'Outstanding work', 'Awaiting release', 'Available'))
         & $write 'docs/roadmap.md' (@('# Roadmap', '') + (& $sections 'Next', 'Later', 'Proposed', 'Deferred', 'Rejected proposals'))
         $step = Read-TestActionStep -Action 'documents' -Step 'Check the documents'
@@ -965,14 +966,14 @@ function global:npm {
         }
 
         $run = & $runStep @{}
-        $summary = 'Checked 7 documents, the 5 links they give and the 0 Mermaid diagrams they hold.'
+        $summary = 'Checked 8 documents, the 6 links they give and the 0 Mermaid diagrams they hold.'
 
         if ($run.Code -ne 0 -or ($run.Output -join ' | ') -cne $summary) { "the check without standard exited with $($run.Code) and wrote: $($run.Output -join ' | ')" }
 
         $run = & $runStep @{ standard = 'true' }
         $expected = @(
             $summary
-            '  CHANGELOG.md''s newest entry, 1.0.0, gives its changes outside the standard''s categories'
+            '  CHANGELOG.md''s unreleased entry, 1.0.0, gives its changes outside the standard''s categories'
             '  Unrecorded: docs/accepted/area-design.md is in docs/accepted, and no decision in DECISIONS.md links it'
             'The documents'' check failed: 1 problem and 1 unrecorded document.'
         )

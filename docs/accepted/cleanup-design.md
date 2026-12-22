@@ -155,7 +155,8 @@ covers, since the commit carries what the change makes false.
 
 ## Compatibility
 
-Each piece arrives as an addition, as [the freeze](../../DECISIONS.md#dev-workflows-freezes-its-rules-at-100-rc1)
+Each piece arrives as a compatible addition, as [a release
+candidate](../../DECISIONS.md#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it)
 requires, so a project following an earlier release stays in compliance.
 
 - **The command, the project rule to run it at a session's start, and the worktree rule** come with

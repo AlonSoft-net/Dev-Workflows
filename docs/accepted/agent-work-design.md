@@ -307,7 +307,9 @@ Each rule is stated in full once, and every other place states it in a sentence 
 - **A fix's verification continues the reviewer that made the finding** where it's still available, which keeps the
   one-reviewer limit and spares a second reading of the same code.
 - **The machine rules carry only the shared limits.** The roles, the reviews and the requests are project rules, so a
-  project takes them up with its release, as the freeze and the decision require.
+  project takes them up with its release, as the decision and [a release candidate's
+  additions](../../DECISIONS.md#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it)
+  require.
 
 ## Turned down
 

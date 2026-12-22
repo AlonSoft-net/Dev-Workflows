@@ -75,6 +75,54 @@ function Get-ProseLine {
     }
 }
 
+# The links a Markdown document's lines give, outside their inline code: each inline link and image, and each reference
+# link or image whose definition the lines hold, with its label, its whitespace made single spaces, and its target. A
+# label runs across the lines it wraps over, never past a blank line.
+function Get-MarkdownLink {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    # A link written inside inline code is text, as an example address is.
+    $text = @($Line | ForEach-Object { $_ -replace '`[^`]*`', '' }) -join "`n"
+    $keyOf = { param($label) ($label -replace '\s+', ' ').Trim().ToUpperInvariant() }
+    $definitions = @{}
+
+    # A definition names its label once; the first wins, as CommonMark reads it. A footnote's label opens with ^.
+    foreach ($match in [regex]::Matches($text, '(?m)^ {0,3}\[(?<label>[^\]\^\n][^\]\n]*)\]:[ \t]*<?(?<target>[^\s>]+)>?')) {
+        $key = & $keyOf $match.Groups['label'].Value
+
+        if (-not $definitions.ContainsKey($key)) {
+            $definitions[$key] = $match.Groups['target'].Value
+        }
+    }
+
+    # A reference is read ahead of the match, so a bracket after a label no definition names can open a link itself.
+    $pattern = '(?<image>!?)\[(?<label>(?:[^\]\n]|\n(?!\s*\n))*)\](?:\((?<target>[^)\s]+)(?:\s+"[^"]*")?\)|(?=\[(?<reference>[^\]\n]*)\])|(?![(:]))'
+    $readTo = 0
+
+    foreach ($match in [regex]::Matches($text, $pattern)) {
+        if ($match.Index -lt $readTo) {
+            continue
+        }
+
+        $label = ($match.Groups['label'].Value -replace '\s+', ' ').Trim()
+        $reference = $match.Groups['reference']
+        $target = if ($match.Groups['target'].Success) {
+            $match.Groups['target'].Value
+        }
+        else {
+            $definitions[(& $keyOf $(if ($reference.Success -and $reference.Value.Trim()) { $reference.Value } else { $label }))]
+        }
+
+        if ($target -and $reference.Success) {
+            $readTo = $match.Index + $match.Length + $reference.Length + 2
+        }
+
+        if ($target) {
+            [pscustomobject]@{ Image = $match.Groups['image'].Value -ceq '!'; Label = $label; Target = $target }
+        }
+    }
+}
+
 # The anchors GitHub gives a Markdown document, from its lines: each heading's slug, numbered from the second time it
 # repeats, and each explicit id.
 function Get-MarkdownAnchor {
@@ -201,7 +249,7 @@ function Test-DocumentLink {
     .DESCRIPTION
     Reads each Markdown document under the root, past the folders excluded, in folders whose names start with a dot
     too, outside its code blocks and its inline code, as Markdig, the CommonMark parser PowerShell ships, reads its
-    code blocks, and checks each link it gives:
+    code blocks, and checks each link it gives, inline or by reference, its label wrapped across lines too:
 
     - A relative link names a file or a folder that exists, and an anchor in it names a heading or an id its
       document holds, as GitHub gives them.
@@ -267,61 +315,56 @@ function Test-DocumentLink {
         $name = [System.IO.Path]::GetRelativePath($rootPath, $document.FullName).Replace('\', '/')
         $isPinned = @($pinned | Where-Object { $name.StartsWith($_) }).Count -gt 0
 
-        foreach ($line in Get-ProseLine -Line ([System.IO.File]::ReadAllLines($document.FullName))) {
-            # A link written inside inline code is text, as an example address is.
-            $prose = $line -replace '`[^`]*`', ''
+        foreach ($link in Get-MarkdownLink -Line @(Get-ProseLine -Line ([System.IO.File]::ReadAllLines($document.FullName)))) {
+            $target = $link.Target
+            $linkCount++
+            $own = if ($ownPattern) { [regex]::Match($target, $ownPattern, 'IgnoreCase') }
 
-            foreach ($match in [regex]::Matches($prose, '\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')) {
-                $target = $match.Groups[1].Value
-                $linkCount++
-                $own = if ($ownPattern) { [regex]::Match($target, $ownPattern, 'IgnoreCase') }
+            if ($own -and $own.Success) {
+                $ref = $own.Groups['ref'].Value
+                $path = $own.Groups['path'].Value
+                $fragment = $own.Groups['fragment'].Value
 
-                if ($own -and $own.Success) {
-                    $ref = $own.Groups['ref'].Value
-                    $path = $own.Groups['path'].Value
-                    $fragment = $own.Groups['fragment'].Value
-
-                    if ($isPinned -and (-not $Release -or $ref -cne $Release)) {
-                        $problems.Add("$name links to $target, and a pinned document links into $Repository at its release, $Release, alone")
-                        continue
-                    }
-
-                    if (-not ($Release -and $ref -ceq $Release) -and $Branch -cnotcontains $ref) {
-                        $problem = Test-HistoryLink -Root $rootPath -Ref $ref -Path $path -Fragment $fragment -CommitCache $commitCache -AnchorCache $anchorCache
-
-                        if ($problem) {
-                            $problems.Add("$name links to $target, and $problem")
-                        }
-
-                        continue
-                    }
-
-                    $resolved = [System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($path))))
-                }
-                elseif ($target -match '^[a-z][a-z0-9+.-]*:') {
+                if ($isPinned -and (-not $Release -or $ref -cne $Release)) {
+                    $problems.Add("$name links to $target, and a pinned document links into $Repository at its release, $Release, alone")
                     continue
                 }
+
+                if (-not ($Release -and $ref -ceq $Release) -and $Branch -cnotcontains $ref) {
+                    $problem = Test-HistoryLink -Root $rootPath -Ref $ref -Path $path -Fragment $fragment -CommitCache $commitCache -AnchorCache $anchorCache
+
+                    if ($problem) {
+                        $problems.Add("$name links to $target, and $problem")
+                    }
+
+                    continue
+                }
+
+                $resolved = [System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($path))))
+            }
+            elseif ($target -match '^[a-z][a-z0-9+.-]*:') {
+                continue
+            }
+            else {
+                $path, $fragment = $target -split '#', 2
+                $resolved = if ($path) {
+                    [System.IO.Path]::GetFullPath((Join-Path $document.DirectoryName ([uri]::UnescapeDataString($path))))
+                }
                 else {
-                    $path, $fragment = $target -split '#', 2
-                    $resolved = if ($path) {
-                        [System.IO.Path]::GetFullPath((Join-Path $document.DirectoryName ([uri]::UnescapeDataString($path))))
-                    }
-                    else {
-                        $document.FullName
-                    }
+                    $document.FullName
+                }
+            }
+
+            if (-not (Test-Path -LiteralPath $resolved)) {
+                $problems.Add("$name links to $target, and $path doesn't exist")
+            }
+            elseif ($fragment -and $resolved.EndsWith('.md')) {
+                if (-not $anchorCache.ContainsKey($resolved)) {
+                    $anchorCache[$resolved] = Get-MarkdownAnchor -Line ([System.IO.File]::ReadAllLines($resolved))
                 }
 
-                if (-not (Test-Path -LiteralPath $resolved)) {
-                    $problems.Add("$name links to $target, and $path doesn't exist")
-                }
-                elseif ($fragment -and $resolved.EndsWith('.md')) {
-                    if (-not $anchorCache.ContainsKey($resolved)) {
-                        $anchorCache[$resolved] = Get-MarkdownAnchor -Line ([System.IO.File]::ReadAllLines($resolved))
-                    }
-
-                    if (-not $anchorCache[$resolved].Contains($fragment)) {
-                        $problems.Add("$name links to $target, and its document doesn't have a heading or id #$fragment")
-                    }
+                if (-not $anchorCache[$resolved].Contains($fragment)) {
+                    $problems.Add("$name links to $target, and its document doesn't have a heading or id #$fragment")
                 }
             }
         }
@@ -616,20 +659,43 @@ function Test-DocumentDiagram {
     [pscustomobject]@{ Documents = $documents.Count; Diagrams = $diagrams.Count; Problems = @($problems) }
 }
 
-# The lines of a Markdown document outside its code blocks and its HTML comments, a comment being lines that open with
-# <!-- and run to the line that closes it.
+# The lines of a Markdown document outside its code blocks, with its HTML comments taken out: each comment runs from
+# a <!-- outside inline code to the --> that closes it, on its line or a later one. A line a comment leaves blank is
+# left out.
 function Get-UncommentedProseLine {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
     $inComment = $false
 
     foreach ($prose in Get-ProseLine -Line $Line) {
-        if ($inComment -or $prose -match '^\s*<!--') {
-            $inComment = $prose -notmatch '-->'
-            continue
+        $hadComment = $inComment
+        $kept = [System.Text.StringBuilder]::new()
+        $rest = $prose
+
+        while ($rest) {
+            if ($inComment) {
+                $close = $rest.IndexOf('-->')
+                $rest = if ($close -ge 0) { $rest.Substring($close + 3) } else { '' }
+                $inComment = $close -lt 0
+                continue
+            }
+
+            $open = @([regex]::Matches($rest, '`[^`]*`|<!--') | Where-Object Value -CEQ '<!--' | Select-Object -First 1)
+
+            if ($open.Count -eq 0) {
+                $null = $kept.Append($rest)
+                break
+            }
+
+            $null = $kept.Append($rest.Substring(0, $open[0].Index))
+            $rest = $rest.Substring($open[0].Index + 4)
+            $inComment = $true
+            $hadComment = $true
         }
 
-        $prose
+        if (-not $hadComment -or $kept.ToString().Trim()) {
+            $kept.ToString()
+        }
     }
 }
 
@@ -670,18 +736,35 @@ function Get-MarkdownSection {
     @($sections)
 }
 
-# A section's table, read as the standard's records give one: its header's cells and each row's, or None in its place.
+# A section's table, read as the standard's records give one: the header's cells and each row's of the first table in
+# it, a header row, its delimiter row and the rows that follow without a break, or None where it holds no table and
+# opens with None.
 function Get-SectionTable {
     param([Parameter(Mandatory)] [object] $Section)
 
     $cellsOf = { param($row) , @($row.Trim().Trim('|') -split '(?<!\\)\|' | ForEach-Object { $_.Trim() }) }
-    $content = @($Section.Lines | Where-Object { $_.Trim() })
-    $rows = @($content | Where-Object { $_.TrimStart().StartsWith('|') })
+    $lines = @($Section.Lines)
+    $header = @()
+    $rows = [System.Collections.Generic.List[object]]::new()
+
+    for ($index = 0; $index + 1 -lt $lines.Count; $index++) {
+        if ($lines[$index].Contains('|') -and $lines[$index + 1].Contains('|') -and $lines[$index + 1] -match '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$') {
+            $header = & $cellsOf $lines[$index]
+
+            for ($row = $index + 2; $row -lt $lines.Count -and $lines[$row].Contains('|') -and $lines[$row].Trim(); $row++) {
+                $rows.Add((& $cellsOf $lines[$row]))
+            }
+
+            break
+        }
+    }
+
+    $first = @($lines | Where-Object { $_.Trim() } | Select-Object -First 1)
 
     [pscustomobject]@{
-        IsNone = $content.Count -eq 1 -and $content[0].Trim() -cmatch '^\*?None\.?\*?$'
-        Header = if ($rows.Count -gt 0) { & $cellsOf $rows[0] } else { @() }
-        Rows   = @($rows | Select-Object -Skip 2 | ForEach-Object { , (& $cellsOf $_) })
+        IsNone = $header.Count -eq 0 -and $first.Count -eq 1 -and $first[0].Trim() -cmatch '^\*?None\.?\*?$'
+        Header = $header
+        Rows   = @($rows)
     }
 }
 
@@ -700,20 +783,26 @@ function Test-DocumentStandard {
       accepted or rejected, never at the root of docs, and the features status and the roadmap sit at the root. Each
       document in those three is named in lowercase words joined by hyphens, and an implementation plan has a design of
       its subject.
-    - The README gives a link labeled Features status, Roadmap, Changelog, Decisions and Requests.
+    - The README gives a link labeled Features status, Roadmap, Changelog, Decisions and Requests, an image aside.
     - docs/features-status.md holds its five sections in order, each its table with its columns or None, and each stage
       under In progress is Designing, Awaiting approval, Implementing or Verifying, which " · Blocked" may follow.
     - docs/roadmap.md holds its five sections in order, and each deferral gives its reason and the trigger that reopens
       it.
-    - The changelog's newest entry, and each entry that uses a category, gives its changes under the standard's eight
-      categories, in order, each once and none empty, and a migration with each breaking change.
-    - No document outside docs/templates leaves a template's placeholder, text in double braces.
+    - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
+      each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
+      and none empty, with no change outside them, and a migration with each breaking change.
+    - No document outside docs/templates leaves a template's placeholder, text in double braces that no $ opens.
 
     Each document in docs/accepted or docs/rejected is held apart to a decision in DECISIONS.md that links it, and one
     no decision links is named as unrecorded. A document's folder is never read as its approval.
 
+    A link is read as Test-DocumentLink reads it: an inline or a reference link, its label wrapped across lines too.
+
     .PARAMETER Root
     The repository's root.
+
+    .PARAMETER Repository
+    The repository, as owner/name, whose address a decision's link into the repository gives, at any ref.
 
     .PARAMETER Exclude
     The folders whose documents aren't checked, at any depth.
@@ -725,6 +814,7 @@ function Test-DocumentStandard {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [string] $Root,
+        [string] $Repository = '',
         [string[]] $Exclude = @('.git', '.sandbox', 'node_modules')
     )
 
@@ -734,7 +824,8 @@ function Test-DocumentStandard {
     $documents = @(Get-RepositoryDocument -RootPath $rootPath -Exclude $Exclude)
     $names = @($documents | ForEach-Object { [System.IO.Path]::GetRelativePath($rootPath, $_.FullName).Replace('\', '/') })
     $linesOf = { param($name) Get-UncommentedProseLine -Line ([System.IO.File]::ReadAllLines((Join-Path $rootPath $name))) }
-    $linksOf = { param($prose) [regex]::Matches(($prose -replace '`[^`]*`', ''), '\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)') }
+    $linksOf = { param($name) Get-MarkdownLink -Line @(& $linesOf $name) }
+    $ownPattern = if ($Repository) { '^https://github\.com/' + [regex]::Escape($Repository) + '/(?:blob|tree)/[^/#]+/(?<path>[^#]*)' }
 
     # The structure. A link from a decision counts wherever it points in the document, its anchor aside.
     $folders = 'proposals', 'accepted', 'rejected', 'templates', 'examples'
@@ -743,15 +834,17 @@ function Test-DocumentStandard {
     $decided = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
     if ($names -ccontains 'DECISIONS.md') {
-        foreach ($prose in & $linesOf 'DECISIONS.md') {
-            foreach ($match in & $linksOf $prose) {
-                $target = ($match.Groups[2].Value -split '#', 2)[0]
+        foreach ($link in & $linksOf 'DECISIONS.md') {
+            $own = if ($ownPattern) { [regex]::Match($link.Target, $ownPattern, 'IgnoreCase') }
+            $target = if ($own -and $own.Success) { $own.Groups['path'].Value } else { ($link.Target -split '#', 2)[0] }
 
-                if ($target -and $target -notmatch '^[a-z][a-z0-9+.-]*:') {
-                    $null = $decided.Add([System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($target)))))
-                }
+            if ($target -and $target -notmatch '^[a-z][a-z0-9+.-]*:') {
+                $null = $decided.Add([System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($target)))))
             }
         }
+    }
+    else {
+        $problems.Add('DECISIONS.md doesn''t exist')
     }
 
     foreach ($name in $names | Where-Object { $_ -clike 'docs/*' }) {
@@ -810,10 +903,8 @@ function Test-DocumentStandard {
     if ($names -ccontains 'README.md') {
         $labels = [System.Collections.Generic.HashSet[string]]::new()
 
-        foreach ($prose in & $linesOf 'README.md') {
-            foreach ($match in & $linksOf $prose) {
-                $null = $labels.Add($match.Groups[1].Value.Trim())
-            }
+        foreach ($link in & $linksOf 'README.md' | Where-Object { -not $_.Image }) {
+            $null = $labels.Add($link.Label)
         }
 
         foreach ($label in 'Features status', 'Roadmap', 'Changelog', 'Decisions', 'Requests') {
@@ -891,7 +982,8 @@ function Test-DocumentStandard {
         }
     }
 
-    # The changelog's entries: the newest, and each that uses a category.
+    # The changelog's entries: the unreleased one, and each that uses a category. A change is an item of a list.
+    $changePattern = '^(?:[-*+]|\d+[.)])\s+(?<change>.*)$'
     $categories = @('Breaking changes', 'Security', 'Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Performance')
 
     if ($names -ccontains 'CHANGELOG.md') {
@@ -911,16 +1003,31 @@ function Test-DocumentStandard {
 
         $versioned = @($entries | Where-Object { $_ })
 
-        for ($index = 0; $index -lt $versioned.Count; $index++) {
-            $entry = $versioned[$index]
+        if ($versioned.Count -eq 0) {
+            $problems.Add('CHANGELOG.md holds no entry headed by its version, as ## `1.0.0`')
+        }
+
+        foreach ($entry in $versioned) {
             $label = "CHANGELOG.md's entry for $($entry.Version)"
 
             if ($entry.Categories.Count -eq 0) {
-                if ($index -eq 0 -and @($entry.Section.Lines | Where-Object { $_ -match '^\s*[-*]\s' }).Count -gt 0) {
-                    $problems.Add("CHANGELOG.md's newest entry, $($entry.Version), gives its changes outside the standard's categories")
+                $first = @($entry.Section.Lines | Where-Object { $_.Trim() } | Select-Object -First 1)
+
+                if ($first.Count -eq 1 -and $first[0].Trim() -ceq '*Unreleased*' -and @($entry.Section.Lines | Where-Object { $_.TrimStart() -match $changePattern }).Count -gt 0) {
+                    $problems.Add("CHANGELOG.md's unreleased entry, $($entry.Version), gives its changes outside the standard's categories")
                 }
 
                 continue
+            }
+
+            foreach ($text in $entry.Section.Lines) {
+                if ($text -match '^#{3,6}\s') {
+                    break
+                }
+
+                if ($text -match $changePattern) {
+                    $problems.Add("$label gives a change before its first category: $($Matches['change'].Substring(0, [Math]::Min(80, $Matches['change'].Length)))")
+                }
             }
 
             $last = -1
@@ -949,15 +1056,15 @@ function Test-DocumentStandard {
                     $hasMigration = $true
 
                     foreach ($text in @($category.Lines) + @('#')) {
-                        if ($text -match '^[-*]\s+(?<change>.*)$' -or $text -match '^#') {
+                        if ($text -match $changePattern -or $text -match '^#') {
                             if ($null -ne $change -and -not $hasMigration) {
                                 $problems.Add("$label gives a breaking change without its migration: $($change.Substring(0, [Math]::Min(80, $change.Length)))")
                             }
 
-                            $change = if ($text -match '^[-*]\s+(?<change>.*)$') { $Matches['change'] } else { $null }
-                            $hasMigration = $text -match '\*\*Migration\*\*'
+                            $change = if ($text -match $changePattern) { $Matches['change'] } else { $null }
+                            $hasMigration = $text -match '\*\*Migration\b'
                         }
-                        elseif ($text -match '\*\*Migration\*\*') {
+                        elseif ($text -match '\*\*Migration\b') {
                             $hasMigration = $true
                         }
                     }
@@ -972,7 +1079,7 @@ function Test-DocumentStandard {
     # A template's placeholder left in a document a repository wrote.
     foreach ($name in $names | Where-Object { $_ -cnotlike 'docs/templates/*' }) {
         foreach ($prose in & $linesOf $name) {
-            foreach ($match in [regex]::Matches(($prose -replace '`[^`]*`', ''), '\{\{[^{}]*\}\}')) {
+            foreach ($match in [regex]::Matches(($prose -replace '`[^`]*`', ''), '(?<!\$)\{\{[^{}]*\}\}')) {
                 $problems.Add("$name leaves a template's placeholder, $($match.Value)")
             }
         }

@@ -5195,6 +5195,38 @@ jobs:
         }
     }
 
+    'a link whose label wraps across lines, and a reference link or image, are checked, and a footnote or a bracket no definition names is none' = {
+        $directory = Join-Path $scratch 'wrapped-links'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), '# Guide')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
+                    'A [wrapped'
+                    'label](missing-wrapped.md), a [reference][ref], a [collapsed][], a [Shortcut], an ![image][picture],'
+                    'an [undefined] bracket, an [aside][none](guide.md), a footnote[^1], and an [unclosed'
+                    ''
+                    'paragraph](not-a-link.md).'
+                    ''
+                    '[ref]: missing-reference.md'
+                    '[collapsed]: guide.md'
+                    '[shortcut]: <missing-shortcut.md> "Its title"'
+                    '[picture]: missing.png'
+                    '[unused]: missing-unused.md'
+                    '[^1]: A footnote, never a link.'
+                ) -join "`n"))
+
+        $result = Test-DocumentLink -Root $directory
+        $expected = @(
+            'README.md links to missing-wrapped.md, and missing-wrapped.md doesn''t exist'
+            'README.md links to missing-reference.md, and missing-reference.md doesn''t exist'
+            'README.md links to missing-shortcut.md, and missing-shortcut.md doesn''t exist'
+            'README.md links to missing.png, and missing.png doesn''t exist'
+        )
+
+        if ($result.Links -ne 6) { "$($result.Links) links were counted, where six are given: one wrapped, three by reference, an image, and one after a bracket no definition names" }
+        if ((@($result.Problems) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
     'a document under a folder whose name starts with a dot is checked on every platform, and .git''s is left out' = {
         $directory = Join-Path $scratch 'dot-folders'
 
@@ -5334,7 +5366,7 @@ jobs:
             'docs/features-status.md''s Needs a decision holds neither its table, with the columns Question, Recommendation, What it affects, nor None'
             'docs/roadmap.md defers X without its reason'
             'docs/roadmap.md defers X without the trigger that reopens it'
-            'CHANGELOG.md''s newest entry, 1.2.0, gives its changes outside the standard''s categories'
+            'CHANGELOG.md''s unreleased entry, 1.2.0, gives its changes outside the standard''s categories'
             'CHANGELOG.md''s entry for 1.1.0 gives Breaking changes out of the standard''s order, or twice'
             'CHANGELOG.md''s entry for 1.1.0 gives a breaking change without its migration: **A** changed.'
             'CHANGELOG.md''s entry for 1.1.0 has the category Misc, which isn''t one of the standard''s eight'
@@ -5349,6 +5381,76 @@ jobs:
 
         if ((@($result.Problems) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
         if ((@($result.Unrecorded) -join "`n") -cne ($unrecorded -join "`n")) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
+    }
+
+    'the standard reads a wrapped, a reference or an absolute link, a comment within a line, a section''s first table, and a published entry as written' = {
+        $directory = Join-Path $scratch 'standard-readings'
+        $fence = '`' * 3
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+
+        foreach ($folder in (Join-Path 'docs' 'accepted'), (Join-Path 'docs' 'rejected')) {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
+        }
+
+        & $write 'README.md' '# Sample', '', '[Features', 'status](docs/features-status.md) · [Roadmap][roadmap] · [Changelog][] · [Decisions] · <!-- the requests --> [Requests](REQUESTS.md)', '',
+        'A workflow reads ${{ github.sha }}.', '', '[roadmap]: docs/roadmap.md', '[changelog]: CHANGELOG.md', '[decisions]: DECISIONS.md'
+        & $write 'DECISIONS.md' '# Decisions', '', '## The area is designed', '',
+        '- **Decided:** [the', '  design](https://github.com/sample-org/sample/blob/0123abc/docs/accepted/area-design.md#area) and [the other][other].', '',
+        $fence, '- **Decided:** [an example](docs/rejected/fenced-design.md) {{Example}}', '## Not a decision', $fence, '', '[other]: docs/accepted/other-design.md'
+        & $write 'REQUESTS.md' '# Requests'
+        & $write 'docs/accepted/area-design.md' '# Area'
+        & $write 'docs/accepted/other-design.md' '# Other'
+        & $write 'docs/rejected/fenced-design.md' '# Fenced'
+        & $write 'docs/features-status.md' '# Features status', '', 'Read it first. <!-- a comment that opens', '## Not a section', 'and closes --> Then act.', 'Write `<!--` to open a comment.', '',
+        '## Needs a decision', '', '| Question | Recommendation | What it affects |', '| --- | --- | --- |', '| Q | R | A |', '', 'Q is explained here.', '',
+        '| Term | Means |', '| --- | --- |', '| A | B |', '', '## In progress <!-- moving -->', '', 'Work | Stage | Next step or blocker | Target', '--- | --- | --- | ---',
+        'A | Verifying | B | 1.0', '', '## Outstanding work', '', 'None.', '', 'Nothing is known.', '', '## Awaiting release', '', 'None.', '', '## Available', '', 'None.'
+        & $write 'docs/roadmap.md' '# Roadmap', '', '## Next', '', 'None.', '', '## Later', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '', 'None.', '', '## Rejected proposals', '', 'None.'
+        & $write 'CHANGELOG.md' '# Changelog', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '1. Older.'
+
+        $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
+        $unrecorded = 'docs/rejected/fenced-design.md is in docs/rejected, and no decision in DECISIONS.md links it'
+
+        if (@($result.Problems).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems) -join ' | ')" }
+        if ((@($result.Unrecorded) -join "`n") -cne $unrecorded) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
+
+        Remove-Item -LiteralPath (Join-Path $directory 'DECISIONS.md')
+        & $write 'README.md' '# Sample', '', '![Features status](docs/features-status.png) [Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
+        & $write 'CHANGELOG.md' '# Changelog', '', '## `3.0.0`', '', '*Unreleased*', '', '- Stray.', '', '### Breaking changes', '', '1. **Numbered** changed.', '', '2. **Kept** changed.',
+        '   - **Migration:** do B.', '', '### Fixed', '', '- **C** works.', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.'
+
+        $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
+        $expected = @(
+            'DECISIONS.md doesn''t exist'
+            'README.md gives no link labeled Features status'
+            'CHANGELOG.md''s entry for 3.0.0 gives a change before its first category: Stray.'
+            'CHANGELOG.md''s entry for 3.0.0 gives a breaking change without its migration: **Numbered** changed.'
+        )
+
+        if ((@($result.Problems) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+        if (@($result.Unrecorded).Count -ne 3) { "$(@($result.Unrecorded).Count) documents were named unrecorded, where three are decided and DECISIONS.md is gone" }
+
+        & $write 'CHANGELOG.md' '# Changelog', '', 'Nothing is released yet.'
+        $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
+
+        if (@($result.Problems) -cnotcontains 'CHANGELOG.md holds no entry headed by its version, as ## `1.0.0`') { "a changelog with no version's entry gave: $(@($result.Problems) -join ' | ')" }
+    }
+
+    'the documentation standard''s examples, laid out as a repository, keep the standard' = {
+        $directory = Join-Path $scratch 'standard-examples'
+        $examples = Join-Path $root 'docs' 'examples'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+
+        Copy-Item -LiteralPath (Join-Path $examples 'CHANGELOG.md') -Destination $directory
+        Copy-Item -LiteralPath (Join-Path $examples 'features-status.md'), (Join-Path $examples 'roadmap.md'), (Join-Path $examples 'decisions-and-deferrals.md') -Destination (Join-Path $directory 'docs')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), '# Decisions')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'REQUESTS.md'), '# Requests')
+
+        $result = Test-DocumentStandard -Root $directory
+
+        if ($result.Documents -ne 7) { "$($result.Documents) documents were checked, where seven are given" }
+        if (@($result.Problems).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "the examples gave: $(@($result.Problems) + @($result.Unrecorded) -join ' | ')" }
     }
 
     'every Mermaid diagram is parsed, each of several in a document, and one that doesn''t parse is named by its document, the line of its error and Mermaid''s message' = {

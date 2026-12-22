@@ -69,10 +69,12 @@ filename and links. The records' checks read actual Markdown elements, so a fenc
   holds its table, with its fields as columns in order, or *None*. Each stage under In progress is one of the four,
   with *Blocked* after it where it applies.
 - **The roadmap** holds its five sections in order, and each deferral gives its reason and its trigger.
-- **The changelog's newest entry, and every entry that uses a category,** holds only the eight categories, in order,
-  each once and none empty. Each breaking change gives its migration. An entry written before the repository adopted
-  the standard uses no category, so the check never asks a published entry to change.
-- **No template placeholder,** text in double braces, is left outside `docs/templates/` and code.
+- **The changelog's unreleased entry, and every entry that uses a category,** holds only the eight categories, in
+  order, each once and none empty, with no change outside them. Each breaking change gives its migration. An entry
+  written before the repository adopted the standard uses no category, so the check never asks a published entry to
+  change.
+- **No template placeholder,** text in double braces, is left outside `docs/templates/` and code. A workflow's
+  expression, `${{ }}`, is none.
 
 The module exports these checks as `Test-DocumentStandard`, which the action and a repository's own build call, as
 they call `Test-DocumentLink`. A pass says the records have their shape. Whether a migration is right, a
@@ -113,8 +115,8 @@ and a large one before any consumer adopts them, as the proposal asks.
 - **A repository turns the check on,** rather than its being required, since a release candidate keeps each piece an
   addition.
   The proposal asks the same of enforcement.
-- **Published changelog entries keep their form.** The check reads only the newest entry and the entries that use a
-  category.
+- **Published changelog entries keep their form.** The check reads only the unreleased entry and the entries that use
+  a category.
 - **The templates sit flat in `docs/templates/`,** with the README's template renamed, so they follow the structure's
   rule that a document is a file directly in its directory.
 

@@ -290,11 +290,16 @@ counts:
 
 - each document's place and filename, and that a plan has a design of its subject;
 - the README's five links;
-- the features status's and the roadmap's sections, in order, each table's columns, the stages and each deferral's
-  reason and trigger;
-- the changelog's newest entry, and each entry that uses a category: the categories, their order, none empty, and
-  each breaking change's migration;
-- no template placeholder, text in double braces, left outside `docs/templates/`.
+- the features status's and the roadmap's sections, in order, the columns of each section's first table, the stages
+  and each deferral's reason and trigger;
+- the changelog's unreleased entry, the one that reads *Unreleased*, and each entry that uses a category: the
+  categories, their order, none empty, no change outside them, and each breaking change's migration;
+- no template placeholder, text in double braces, left outside `docs/templates/`. A workflow's expression, `${{ }}`,
+  is none.
+
+It reads a link as the link check does: inline or by reference, its label wrapped across lines too, and a decision's
+link by the repository's address too. It reads the Markdown documents alone, so it names a folder under `docs/` only
+where the folder holds one.
 
 A document in `docs/accepted/` or `docs/rejected/` that no decision links is named apart, as unrecorded, so the
 maintainer can decide it. Either fails the check. A pass says the records have their shape. Whether a migration is

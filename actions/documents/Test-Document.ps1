@@ -72,7 +72,7 @@ $problems = @($links.Problems) + @($diagrams.Problems)
 $unrecorded = @()
 
 if ($Standard) {
-    $standardResult = Test-DocumentStandard -Root $Root -Exclude $Exclude
+    $standardResult = Test-DocumentStandard -Root $Root -Repository $Repository -Exclude $Exclude
     $problems += @($standardResult.Problems)
     $unrecorded = @($standardResult.Unrecorded)
 }
