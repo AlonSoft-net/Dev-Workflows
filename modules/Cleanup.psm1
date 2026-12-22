@@ -472,8 +472,9 @@ function Get-RefspecMatch {
     $null
 }
 
-# Why a repository holds work saved nowhere else: a change, a file git doesn't ignore, a stash, or a commit a branch, a
-# tag or HEAD holds and no remote branch does. A bare repository has no changes to hold. Nothing where it holds none.
+# Why a repository may hold work saved nowhere else: a change, a file git doesn't ignore, a stash, or any commit a
+# branch, a tag or HEAD holds, since the cleanup reads no remote but the project's, so the repository's own tracking
+# references can't show a commit saved. A bare repository has no changes to hold. Nothing where it holds none.
 function Get-UnsavedWork {
     param([Parameter(Mandatory)] [string] $Repository, [switch] $Bare)
 
@@ -501,20 +502,20 @@ function Get-UnsavedWork {
         $tips += 'HEAD'
     }
 
-    $unpushed = Invoke-LeftoverGit -Path $Repository -Arguments ($at + @('rev-list', '--max-count=1') + $tips + @('--not', '--remotes'))
+    $held = Invoke-LeftoverGit -Path $Repository -Arguments ($at + @('rev-list', '--max-count=1') + $tips)
 
-    if ($unpushed.Code -ne 0) {
-        return "git can't read its commits: $($unpushed.Text)"
+    if ($held.Code -ne 0) {
+        return "git can't read its commits: $($held.Text)"
     }
 
-    if ($unpushed.Text) {
-        return 'it holds commits on no remote branch'
+    if ($held.Text) {
+        return "it holds commits, which the cleanup can't show are on a remote, since it reads none but the project's"
     }
 }
 
 # Why the repositories and linked worktrees a thing holds keep it, read from its content: a linked worktree other than
 # those given, which the worktree rule decides; a filter command a repository configures, which git status would run;
-# or work a repository holds saved nowhere else. Nothing where none of these holds. Names are shown through the
+# or work a repository may hold saved nowhere else. Nothing where none of these holds. Names are shown through the
 # scriptblock given.
 function Get-HeldWork {
     param([Parameter(Mandatory)] [object] $Content, [Parameter(Mandatory)] [scriptblock] $ShownName, [string[]] $Registered = @())
@@ -542,7 +543,7 @@ function Get-HeldWork {
 
     foreach ($repository in $all) {
         $why = Get-UnsavedWork -Repository $repository.Path -Bare:$repository.Bare
-        if ($why) { return "the repository $(& $ShownName $repository.Path) holds work saved nowhere else: $why" }
+        if ($why) { return "the repository $(& $ShownName $repository.Path) may hold work saved nowhere else: $why" }
     }
 }
 
@@ -792,18 +793,18 @@ function Remove-Leftover {
       within the window. One that a worktree in a .sandbox still uses, moved there by hand, stays as a fault naming git
       worktree repair.
 
-    The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash or a
-    commit that a branch, a tag or HEAD holds and no remote branch does, or a filter command its own configuration
-    names, which git status would run. A bare repository counts, read through its git folder, so a scratch bare remote
-    stays, as does one git refuses to read. A thing a run slot is held from inside, or that holds the session's
-    location, stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's removed, so
-    on Windows a thing a process holds a file in, or works in, stays. A removal that stops partway leaves its remnant
-    there, and the next run removes it. A thing moved aside is read again, and moved back where something in it was
-    written after the run started, a .keep file is now at its top or a worktree is now locked. The run's start is the
-    earlier of its own clock's and the file system's, less a minute. A worktree is read again with its .sandbox, past
-    the run's own changes there, and stays where another process put or wrote anything in it. One whose path was made
-    again meanwhile waits there as a .kept folder for the maintainer. One run at a time works on a project, and a second
-    one started meanwhile stops.
+    The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash, any
+    commit that a branch, a tag or HEAD holds, since the cleanup reads no remote but the project's and so can't show the
+    commit saved, or a filter command its own configuration names, which git status would run. A bare repository counts,
+    read through its git folder, so a scratch bare remote stays, as does one git refuses to read. A thing a run slot is
+    held from inside, or that holds the session's location, stays. A thing is moved aside into its .sandbox's .removing
+    folder in one rename before it's removed, so on Windows a thing a process holds a file in, or works in, stays. A
+    removal that stops partway leaves its remnant there, and the next run removes it. A thing moved aside is read again,
+    and moved back where something in it was written after the run started, a .keep file is now at its top or a worktree
+    is now locked. The run's start is the earlier of its own clock's and the file system's, less a minute. A worktree is
+    read again with its .sandbox, past the run's own changes there, and stays where another process put or wrote
+    anything in it. One whose path was made again meanwhile waits there as a .kept folder for the maintainer. One run at
+    a time works on a project, and a second one started meanwhile stops.
 
     A leftover that holds a secret by its kind, a certificate or key file, a package registry's credential file, an
     environment file or a browser's profile, is removed first and names each one. A thing kept once it was read whole

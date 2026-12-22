@@ -9,7 +9,6 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 | Question | Recommendation | What it affects |
 | --- | --- | --- |
-| Which tracking references show that a repository inside a `.sandbox` item, such as a clone, holds nothing unsaved? | Its own, only where its fetches alone wrote them, as their reflogs record, and none where a push wrote one or a reflog can't be read. A run can't check another repository's remote without fetching into it under that repository's configuration, and counting none of them keeps every item that holds a repository. A push is the one way the repository's own work reaches a tracking reference the remote may have dropped since | [The guard for unsaved git work](accepted/cleanup-design.md#the-guards), for the repositories in clones and probes |
 | Does Dev-Workflows' first removal through `Remove-Leftover` take the fresh list? | Yes. The fresh `-WhatIf` names the same 128 items as the list of December 22: 122 entries in `logs`, five other items at the `.sandbox`'s top and the gate slot's probe. It keeps the same five sensitive items and names no fault. It was taken before the review's last fixes to the cleanup, none of which changes this repository's list. Take `-WhatIf` again from a released checkout of `1.0.0-rc.4`, once that release is out, and remove from there where it names no item beyond these and no fault | [The first removal](../DECISIONS.md#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list) in this repository's `.sandbox` |
 
 ## In progress
@@ -26,6 +25,7 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 | Dev-Workflows' gate takes about 210 seconds under another project's run, past its two-minute aim | The gate passing within two minutes under that load | None |
 | Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins | A record of which projects pin which release |
 | A tooling folder in a worktree's `.sandbox`, replaced under its own name by another old folder between the worktree's verdict and its move, escapes the check after the move | The verdict recording the identity of each entry at the `.sandbox`'s top, as the work registry's records do | The work registry's design |
+| A `.sandbox` item that holds a repository with a commit stays until someone removes it, a reference clone included | The work registry's design for a disposable reference clone, which shows that the clone holds no work of its own, as [the decision](../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out | The work registry's design |
 | On Linux, an item's time is its newest write time alone | The work registry's first step, for an item as it arrives. An extraction into an item already registered, while nothing holds it, stays a stated limit | The work registry's first step |
 
 The gate's parts run side by side, at most six shares of their cases at once. Three full runs took 209 to 217 seconds

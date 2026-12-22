@@ -4482,7 +4482,7 @@ jobs:
         if ($reason -cne "it's kept: the script every gate runs") { "the kept item's reason read: $reason" }
     }
 
-    'Remove-Leftover keeps an item whose repository holds a change, a file git doesn''t ignore, a stash or a commit on no remote' = {
+    'Remove-Leftover keeps an item whose repository holds a change, a file git doesn''t ignore, a stash or any commit, and removes one holding none' = {
         $repository = New-LeftoverRepository -Name 'leftover-clones'
         $sandbox = Join-Path $repository.Clone '.sandbox'
         $clone = { param([string] $Name) $path = Join-Path $sandbox $Name 'repository'; $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, $path; $path }
@@ -4516,7 +4516,20 @@ jobs:
             $null = Invoke-TestGit -Path $tagged -Arguments 'switch', '--quiet', 'dev'
             # A bare clone, which has no remote branches, so each of its commits is on none.
             $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--bare', $repository.Remote, (Join-Path $sandbox 'bare')
-            $saved = & $clone 'saved'
+            # A clone whose one commit its remote held once and dropped, which only the clone's own tracking reference
+            # still holds.
+            $elsewhere = Join-Path $repository.Directory 'elsewhere.git'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--bare', $repository.Remote, $elsewhere
+            $dropped = Join-Path $sandbox 'dropped' 'repository'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $elsewhere, $dropped
+            $null = Invoke-TestGit -Path $dropped -Arguments 'switch', '--quiet', '-c', 'wip'
+            $null = New-TestCommit -Path $dropped -Name 'dropped'
+            $null = Invoke-TestGit -Path $dropped -Arguments 'push', '--quiet', 'origin', 'wip'
+            $null = Invoke-TestGit -Path $elsewhere -Arguments 'branch', '-D', 'wip'
+            # A clone that holds no commit, its references removed, and whose objects hard-link the source's pack.
+            $saved = Join-Path $sandbox 'emptied' 'repository'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--no-checkout', $repository.Remote, $saved
+            foreach ($reference in 'refs/remotes/origin/HEAD', 'refs/remotes/origin/dev', 'refs/heads/dev') { $null = Invoke-TestGit -Path $saved -Arguments 'update-ref', '--no-deref', '-d', $reference }
             # A file system monitor the clone configures is a command git would start as it reads the clone's status.
             $monitor = Join-Path $repository.Directory 'monitor.sh'
             $ran = Join-Path $repository.Directory 'monitor-ran.txt'
@@ -4567,9 +4580,10 @@ jobs:
         if (Test-Path -LiteralPath $filtered) { 'git ran a filter command a repository in an item configures' }
         $changed = @($packs | Where-Object { -not (& $readOnly $_) })
         if ($changed) { "removing a clone made the source's pack files writable: $($changed -join ', ')" }
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/saved: leftover, removed', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept', 'Item .sandbox/included: kept', 'Item .sandbox/submodule: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/emptied: leftover, removed', 'Item .sandbox/dropped: kept', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept', 'Item .sandbox/included: kept', 'Item .sandbox/submodule: kept'
 
-        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = 'commits on no remote branch'; hidden = 'holds changes'; tagged = 'commits on no remote branch'; bare = 'commits on no remote branch'; included = 'configures a filter command, filter.cases.dotted.clean'; submodule = 'inner configures a filter command, filter.cases.dotted.clean' }
+        $commits = 'holds commits, which the cleanup can''t show are on a remote, since it reads none but the project''s'
+        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = $commits; dropped = $commits; hidden = 'holds changes'; tagged = $commits; bare = $commits; included = 'configures a filter command, filter.cases.dotted.clean'; submodule = 'inner configures a filter command, filter.cases.dotted.clean' }
 
         foreach ($name in $reasons.Keys) {
             $reason = @($results | Where-Object { $_.Name -ceq ".sandbox/$name" } | ForEach-Object { $_.Reason })
@@ -4612,17 +4626,17 @@ jobs:
         $listed = @(Remove-Leftover -Path $repository.Clone -WhatIf)
         $kept = & $sensitive $listed '.sandbox/kept'
         if ($kept -cne '.sandbox/kept/signing.pfx') { "-WhatIf named the kept item's secrets as: $kept" }
+        $clone = & $sensitive $listed '.sandbox/clone'
+        if ($clone) { "a file the clone tracks was named a secret: $clone" }
 
         $removed = @(Remove-Leftover -Path $repository.Clone)
-        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'Item .sandbox/aaa-plain: leftover, removed', 'Item .sandbox/secrets: leftover, removed', 'Item .sandbox/browser: leftover, removed', 'Item .sandbox/clone: leftover, removed', 'Item .sandbox/link: leftover, removed', 'Item .sandbox/kept: kept'
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'Item .sandbox/aaa-plain: leftover, removed', 'Item .sandbox/secrets: leftover, removed', 'Item .sandbox/browser: leftover, removed', 'Item .sandbox/clone: kept', 'Item .sandbox/link: leftover, removed', 'Item .sandbox/kept: kept'
 
         $secrets = & $sensitive $removed '.sandbox/secrets'
         $browser = & $sensitive $removed '.sandbox/browser'
-        $clone = & $sensitive $removed '.sandbox/clone'
         $keptAfter = & $sensitive $removed '.sandbox/kept'
         if ($secrets -cne '.sandbox/secrets/.env, .sandbox/secrets/cert.pem, .sandbox/secrets/nested/deploy.key') { "the secrets were named as: $secrets" }
         if ($browser -cne '.sandbox/browser/profile') { "the browser's profile was named as: $browser" }
-        if ($clone) { "a file the clone tracks was named a secret: $clone" }
         if ($keptAfter) { "the kept item's secrets were named without -WhatIf: $keptAfter" }
         if (-not (Test-Path -LiteralPath $outsideFile)) { "the folder a leftover link pointed to lost its file" }
         elseif (([System.IO.File]::GetAttributes($outsideFile) -band [System.IO.FileAttributes]::ReadOnly) -eq 0) { "removing a link changed what it pointed to" }
@@ -5218,7 +5232,7 @@ jobs:
             modified   = 'it stays, since .sandbox/worktrees/modified/.sandbox/tools/old.txt was written as the run removed it'
             marked     = 'it stays, since its .sandbox holds .sandbox/worktrees/marked/.sandbox/.keep, which the run didn''t remove'
             'tool-fresh' = 'something in .sandbox/worktrees/tool-fresh/.sandbox/tools was written within the last 7 days, on *'
-            'tool-clone' = 'the repository .sandbox/worktrees/tool-clone/.sandbox/upgrade/clone holds work saved nowhere else: it holds commits on no remote branch'
+            'tool-clone' = 'the repository .sandbox/worktrees/tool-clone/.sandbox/upgrade/clone may hold work saved nowhere else: it holds commits, which the cleanup can''t show are on a remote, since it reads none but the project''s'
             'held-back' = 'its .sandbox holds .sandbox/worktrees/held-back/.sandbox/.removing/earlier.kept, which waits for the maintainer'
         }
 
@@ -5425,7 +5439,7 @@ jobs:
         $results = @(Remove-Leftover -Path $clone)
         Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/secret: leftover, removed', 'Worktree .sandbox/worktrees/plain: leftover, removed', 'Worktree .sandbox/worktrees/nested: kept', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/unborn: kept'
 
-        $reasons = @{ nested = 'the repository .sandbox/worktrees/nested/scratch/repo holds work saved nowhere else: *'; written = 'something in it was written within the last 7 days, on *'; unborn = "git can't read its commit*" }
+        $reasons = @{ nested = 'the repository .sandbox/worktrees/nested/scratch/repo may hold work saved nowhere else: *'; written = 'something in it was written within the last 7 days, on *'; unborn = "git can't read its commit*" }
 
         foreach ($name in $reasons.Keys) {
             $reason = @($results | Where-Object { $_.Name -ceq ".sandbox/worktrees/$name" } | ForEach-Object { $_.Reason })

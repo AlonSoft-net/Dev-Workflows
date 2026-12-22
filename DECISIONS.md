@@ -6,6 +6,29 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A repository inside a `.sandbox` item stays where it holds a commit
+
+*December 22, 2026, by the maintainer, on the session's question about the evidence that a clone's work is saved*
+
+- **Decided:**
+  - The cleanup keeps every `.sandbox` item that holds a repository with a commit that a branch, a tag or `HEAD`
+    reaches, and says why. It counts none of that repository's own tracking references as evidence that the commit
+    is saved, as [the guard for unsaved git work](docs/accepted/cleanup-design.md#the-guards) states.
+  - The cleanup sends no request to a nested repository's remote.
+  - The work registry's design investigates clones made as disposable reference copies. Such a clone stays eligible
+    for removal only where the tooling can establish that it holds no work of its own. A repository made for
+    development, or found without enough known about its purpose and history, stays protected. The design looks
+    for a way to tell fetched changes from work made in the repository that doesn't rest on the reflog alone.
+  - `1.0.0-rc.4`'s scope doesn't grow for this.
+- **Why:** a reflog of fetches alone doesn't show that the remote still holds what it advertised. A commit made in a
+  clone can reach its remote from another repository that fetched it from the clone. The clone's next fetch writes
+  its tracking reference, and the remote can delete the branch after that. The clone's reflogs then record fetches
+  alone, while the commit is saved nowhere else. A few clones kept until someone removes them cost less than a rule
+  that can discard work unseen.
+- **Turned down:** counting a clone's own tracking references where its reflogs record fetches alone, which the
+  session recommended; counting them all, as before, which leaves a commit that the remote dropped counted as saved;
+  fetching a nested repository's remote during the cleanup.
+
 ## `1.0.0-rc.4` waits for two git fixes, and the work registry is approved for after it
 
 *December 22, 2026, by the maintainer, on a review of `1.0.0-rc.4` at 79217bc*

@@ -286,6 +286,7 @@ leaves open, against this design:
 | A worktree moved by hand is matched to its record by the name its git folder ends in | Stays. A worktree keeps git's record, and the registry names no git folder |
 | On Linux, an item's time is its newest write time alone | Narrowed: registration closes it for an item's arrival, with the status-change time of each item's top. An extraction into a registered item's subfolder while nothing holds it stays uncovered, as [What changes in the cleanup](#what-changes-in-the-cleanup-and-what-stays) says |
 | A tooling folder replaced under the same name by another old folder, between a worktree's verdict and its move | Closed where the verdict records the identity of each entry at the `.sandbox`'s top, as a record does |
+| A `.sandbox` item that holds a repository with a commit stays, since the cleanup reads no remote but the project's | Open. The design is to say how a clone made as a disposable reference copy shows that it holds no work of its own, without resting on the reflog alone, so the cleanup can remove it. A repository made for development, or found without enough known about its purpose and history, stays, as [the decision](../../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out |
 | A path spelled in another case, on a volume whose case rule the comparison doesn't follow, as macOS's default volume or a case-sensitive Windows folder | Closed by the first step, which compares paths in the spelling the file system gives, as [Identity](#identity) sets out |
 | The fixes `1.0.0-rc.4` carries: the prune, the removal at a branch's judged tip, the git floor and the worktree's reread | Unchanged. Each reads git or the file system, which the registry doesn't replace |
 
@@ -343,6 +344,8 @@ C is built in two steps after `1.0.0-rc.4`, each a compatible addition:
 
 ## Related decisions
 
+- [A repository inside a `.sandbox` item stays where it holds a
+  commit](../../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit)
 - [`1.0.0-rc.4` waits for two git fixes, and the work registry is approved for after
   it](../../DECISIONS.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
 - [`1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh
