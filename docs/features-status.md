@@ -9,13 +9,13 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 | Question | Recommendation | What it affects |
 | --- | --- | --- |
-| Does Dev-Workflows' first removal through `Remove-Leftover` take the fresh list? | Yes. The fresh `-WhatIf` names the same 128 items as the list of December 22: 122 entries in `logs`, five other items at the `.sandbox`'s top and the gate slot's probe. It keeps the same five sensitive items and names no fault. It was taken before the review's last fixes to the cleanup, none of which changes this repository's list. Take `-WhatIf` again from a released checkout of `1.0.0-rc.4`, once that release is out, and remove from there where it names no item beyond these and no fault | [The first removal](../DECISIONS.md#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list) in this repository's `.sandbox` |
+| Does Dev-Workflows' first removal through `Remove-Leftover` take the fresh list? | Yes. The `-WhatIf` from the final code names 174 items: the 128 of the list of December 22, and 46 written on December 15 that have passed the window since. The 46 are 44 run logs and exit files in `logs`, and two test cases' folders in `tmp` that hold empty run-slot locks. It names no fault, and keeps the same five items that hold sensitive files. Take `-WhatIf` again from a released checkout of `1.0.0-rc.4`, and remove from there where it names no fault and nothing beyond these 174. Any other item goes to the maintainer first | [The first removal](../DECISIONS.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it) in this repository's `.sandbox` |
 
 ## In progress
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| [Cleanup](accepted/cleanup-design.md)'s defects from the maintainer's reviews, and its independent reviews' findings | Verifying | The independent review of the two git fixes, the integration run, a fresh `-WhatIf` from the final code, and every known consumer's pre-test on the candidate | `1.0.0-rc.4` |
+| [Cleanup](accepted/cleanup-design.md)'s defects from the maintainer's reviews, and its independent reviews' findings | Verifying | Every known consumer's pre-test on the candidate, once the maintainer's word starts the release | `1.0.0-rc.4` |
 | [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle, and the cleanup's paths compared in the spelling the file system gives | Designing | The design's answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit, before its first step is built | Two steps after `1.0.0-rc.4` |
 
 ## Outstanding work
