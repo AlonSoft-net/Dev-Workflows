@@ -22,8 +22,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - A tracking reference git can't read before the fetch, such as one whose object is missing, keeps every branch and
     worktree, and the run fetches nothing, in the listing and the removal alike. A read of them that fails after the
     fetch keeps every branch and worktree too.
-  - The removal reports each tracking reference its prune removed, read from their names alone, even where its fetch
-    or a later read failed.
+  - The removal reports each tracking reference its prune removed, read from their names alone, even where its fetch or
+    a later read failed, and warns where those names can't be read.
   - A failed git command is named by what it wrote to its error stream, where it wrote anything there, and a warning git
     gives as it reads a nested repository's commits keeps the item.
 - **Why:**

@@ -174,7 +174,8 @@ time.
   prune would drop the reference that the listing's fetch fails on, and the two would judge differently. A read of
   them that fails after the fetch keeps every branch and worktree too. The removal still reports each tracking
   reference its prune removed, read from their names, which git lists beside a missing object, where its fetch or a
-  later read fails, since git prunes before it fetches.
+  later read fails, since git prunes before it fetches. Where git can't list those names after the fetch, the run
+  warns that what the prune removed can't be read.
 - **A reason names what git reported,** what it wrote to its error stream, where a git command fails, rather than
   what it wrote as its output.
 - **It fetches into the remote's tracking references alone,** by every configured refspec that fetches into them,

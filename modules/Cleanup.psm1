@@ -820,9 +820,9 @@ function Remove-Leftover {
 
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash, any
     commit that any of its references or their reflogs holds, HEAD and its own tracking references included, since the
-    cleanup reads no remote but the project's and so can't show the commit saved, or a filter command its own
-    configuration names, which git status would run. A bare repository counts, read through its git folder, so a scratch
-    bare remote stays, as does one git refuses to read or warns of as it reads its commits. A thing a run slot is held
+    cleanup reads no remote but the project's and so can't show the commit saved, a warning git gives as it reads those
+    commits, or a filter command its own configuration names, which git status would run. A bare repository counts, read
+    through its git folder, so a scratch bare remote stays, as does one git refuses to read. A thing a run slot is held
     from inside, or that holds the session's location, stays. A thing is moved aside into its .sandbox's .removing
     folder in one rename before it's removed, so on Windows a thing a process holds a file in, or works in, stays. A
     removal that stops partway leaves its remnant there, and the next run removes it. A thing moved aside is read again,
@@ -848,11 +848,11 @@ function Remove-Leftover {
     branch stays where none is, or more than one. Where a tracking reference can't be read, as where its object is
     missing, it fetches nothing, and every branch and worktree stays, as they do where a read of them fails after the
     fetch. The removal still reports each tracking reference its prune removed, read by name, where its fetch or a later
-    read fails. A worktree's commits are saved only where a tracking reference holds them that a configured refspec
-    fetches into from no source a negative refspec leaves out, that isn't symbolic, and that the prune doesn't remove,
-    since git's prune passes over a symbolic reference and one with any source left out. With -WhatIf, the fetch prunes
-    nothing, and the same fetch, run dry, names the tracking references the removal would prune, which the listing
-    leaves out too.
+    read fails, and warns where those names can't be read. A worktree's commits are saved only where a tracking
+    reference holds them that a configured refspec fetches into from no source a negative refspec leaves out, that isn't
+    symbolic, and that the prune doesn't remove, since git's prune passes over a symbolic reference and one with any
+    source left out. With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names the tracking references
+    the removal would prune, which the listing leaves out too.
 
     .PARAMETER Path
     The repository, or any worktree of it.
