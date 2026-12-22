@@ -911,6 +911,8 @@ function global:npm {
         $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $tools -Target $shared
 
         try {
+            # A run beside this one may hold the shared parser's install and say so, so the parser is installed first.
+            $null = & $pwsh -NoProfile -NonInteractive -File (Join-Path $root 'actions' 'documents' 'Test-Document.ps1') -Root $directory 2>&1
             $output = @(& $pwsh -NoProfile -NonInteractive -File (Join-Path $root 'actions' 'documents' 'Test-Document.ps1') -Root $directory 2>&1 | ForEach-Object { "$_" })
             $code = $LASTEXITCODE
         }
