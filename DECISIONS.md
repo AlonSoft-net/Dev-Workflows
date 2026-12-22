@@ -6,6 +6,19 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The changelog's categories name what each holds
+
+*December 22, 2026, by the maintainer*
+
+- **Supersedes:** in part, [`1.0.0-rc.4`'s four designs are approved, with the session's recommendations](#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations):
+  the names of six of the changelog's categories in
+  [the documentation standards](docs/accepted/documentation-standards-design.md). What it decided otherwise stands.
+- **Decided:** a changelog entry's eight categories, in this order, are Breaking changes, Security, Added features,
+  Changed behavior, Deprecated features, Removed features, Fixed issues and Performance improvements. The template,
+  the example, the standard's check and `1.0.0-rc.4`'s own entry use them.
+- **Why:** the maintainer finds them better organized, each name saying what its changes are.
+- **Turned down:** the one-word names the design had: Added, Changed, Deprecated, Removed, Fixed and Performance.
+
 ## `1.0.0-rc.4`'s other new rules are compatible additions
 
 *December 22, 2026, by Dev-Workflows' session, on the independent review of the compatibility rule*
@@ -241,6 +254,9 @@ decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-m
 ## `1.0.0-rc.4`'s four designs are approved, with the session's recommendations
 
 *December 22, 2026, by the maintainer*
+
+*Its names for six of the changelog's categories superseded on December 22, 2026, by [The changelog's categories name
+what each holds](#the-changelogs-categories-name-what-each-holds).*
 
 - **Decided:** the four designs `1.0.0-rc.4` builds are approved:
   [the documentation structure](docs/accepted/documentation-structure-design.md),

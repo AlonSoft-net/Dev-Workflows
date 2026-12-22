@@ -6014,7 +6014,7 @@ jobs:
         & $write 'docs/roadmap.md' '# Roadmap', '', '## Next', '', 'None.', '', '## Later', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X | Because | Y happens |', '', '## Rejected proposals', '', 'None.'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.1.0`', '', '*Unreleased*', '', '### Breaking changes', '', '- **A** changed.', '  - **Migration** — do B.', '',
-        '### Fixed', '', '#### Forms', '', '- **C** works.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- An entry written before the standard.'
+        '### Fixed issues', '', '#### Forms', '', '- **C** works.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- An entry written before the standard.'
 
         $result = Test-DocumentStandard -Root $directory -Exclude 'node_modules'
 
@@ -6036,8 +6036,8 @@ jobs:
         '| A | Pending | B | 1.0 |', '', '## Needs a decision', '', 'Some text.'
         & $write 'docs/roadmap.md' '# Roadmap', '', '## Next', '', '## Later', '', '## Proposed', '', '## Deferred', '', '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |',
         '| X |  |  |', '', '## Rejected proposals'
-        & $write 'CHANGELOG.md' '# Changelog', '', '## `1.2.0`', '', '*Unreleased*', '', '- Outside.', '', '## `1.1.0`', '', '*December 2, 2026*', '', '### Fixed', '', '- **C** works.', '',
-        '### Breaking changes', '', '- **A** changed.', '', '### Misc', '', '- x', '', '### Added', ''
+        & $write 'CHANGELOG.md' '# Changelog', '', '## `1.2.0`', '', '*Unreleased*', '', '- Outside.', '', '## `1.1.0`', '', '*December 2, 2026*', '', '### Fixed issues', '', '- **C** works.', '',
+        '### Breaking changes', '', '- **A** changed.', '', '### Misc', '', '- x', '', '### Added features', ''
 
         $result = Test-DocumentStandard -Root $directory -Exclude 'node_modules'
         $expected = @(
@@ -6061,8 +6061,8 @@ jobs:
             'CHANGELOG.md''s entry for 1.1.0 gives Breaking changes out of the standard''s order, or twice'
             'CHANGELOG.md''s entry for 1.1.0 gives a breaking change without its migration: **A** changed.'
             'CHANGELOG.md''s entry for 1.1.0 has the category Misc, which isn''t one of the standard''s eight'
-            'CHANGELOG.md''s entry for 1.1.0 gives Added out of the standard''s order, or twice'
-            'CHANGELOG.md''s entry for 1.1.0 has an empty Added'
+            'CHANGELOG.md''s entry for 1.1.0 gives Added features out of the standard''s order, or twice'
+            'CHANGELOG.md''s entry for 1.1.0 has an empty Added features'
             'README.md leaves a template''s placeholder, {{Leftover}}'
         )
         $unrecorded = @(
@@ -6109,7 +6109,7 @@ jobs:
         Remove-Item -LiteralPath (Join-Path $directory 'DECISIONS.md')
         & $write 'README.md' '# Sample', '', '![Features status](docs/features-status.png) [Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `3.0.0`', '', '*Unreleased*', '', 'It answers:', '', '- Request 12.', '', 'A line that wraps onto', '22. It adds a thing.', '', '### Breaking changes', '', '1. **Numbered** changed.', '', '2. **Kept** changed.',
-        '   - **Migration:** do B.', '', '### Fixed', '', '- **C** works.', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.'
+        '   - **Migration:** do B.', '', '### Fixed issues', '', '- **C** works.', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.'
 
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
         $expected = @(

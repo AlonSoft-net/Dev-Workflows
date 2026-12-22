@@ -19,26 +19,26 @@
 
 - **{{Affected area}}** {{Impact, affected users and recommended action. Link an advisory if one is public.}}
 
-### Added
+### Added features
 
 - **{{Capability}}** {{What consumers can do and how to enable it.}}
 
-### Changed
+### Changed behavior
 
 - **{{Existing behavior}}** {{New behavior and who will notice.}}
 
-### Deprecated
+### Deprecated features
 
 - **{{Old API or behavior}}** {{Replacement and any agreed removal date or version.}}
 
-### Removed
+### Removed features
 
 - **{{Retired item}}** {{Impact and available alternative. Put breaking removals under Breaking changes.}}
 
-### Fixed
+### Fixed issues
 
 - **{{Affected operation}}** {{What now works and when it previously failed.}}
 
-### Performance
+### Performance improvements
 
 - **{{Operation}}** {{Observed improvement with the workload and comparison if measured.}}

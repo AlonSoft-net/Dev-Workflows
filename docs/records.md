@@ -225,12 +225,12 @@ gives. Within an entry, the changes come under these categories, in this order, 
 | --- | --- |
 | Breaking changes | Existing usage that must change: the old behavior, the new one, and the **Migration** beside it |
 | Security | A security change, and what affected consumers should do, under the project's disclosure policy |
-| Added | A new capability: its entry point and any setting that turns it on |
-| Changed | An existing behavior or default that changed compatibly |
-| Deprecated | Something still supported and to be replaced: its replacement and any agreed deadline |
-| Removed | A retired capability: its replacement or the way forward |
-| Fixed | A visible defect: the symptom or the operation it affected first, then what now works |
-| Performance | A meaningful change in speed, memory or resource use, with the workload of a measured claim |
+| Added features | A new capability: its entry point and any setting that turns it on |
+| Changed behavior | An existing behavior or default that changed compatibly |
+| Deprecated features | Something still supported and to be replaced: its replacement and any agreed deadline |
+| Removed features | A retired capability: its replacement or the way forward |
+| Fixed issues | A visible defect: the symptom or the operation it affected first, then what now works |
+| Performance improvements | A meaningful change in speed, memory or resource use, with the workload of a measured claim |
 
 Each change is classified once:
 
@@ -238,7 +238,7 @@ Each change is classified once:
    security change.
 2. Otherwise, a change whose security impact is the main reason to act is under Security.
 3. Every other change goes under the category that best describes its outcome for the reader. A retirement that needs
-   no migration is under Removed.
+   no migration is under Removed features.
 4. A long category groups its changes under fourth-level headings by product area. In a short one, each change opens
    with the component or the action it affects.
 

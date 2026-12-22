@@ -19,7 +19,7 @@ The standard is Part I of the proposal, as the maintainer wrote it, apart from t
 | The README | Five links together, under the labels Features status, Roadmap, Changelog, Decisions and Requests |
 | The features status, `docs/features-status.md` | Needs a decision, In progress, Outstanding work, Awaiting release, Available |
 | The roadmap, `docs/roadmap.md` | Next, Later, Proposed, Deferred, Rejected proposals |
-| The changelog | Eight categories within each entry, from Breaking changes to Performance |
+| The changelog | Eight categories within each entry, from Breaking changes to Performance improvements |
 | The decision record and the requests | The reading order the proposal gives each, within the form [Records](../records.md) already keeps |
 
 - **The features status's sections come in that order, and each is a table of its fields or *None*.** A stage under

@@ -102,18 +102,18 @@ Use this order within each release. **Omit empty categories.** A release with tw
 | --- | --- |
 | Breaking changes | Existing usage that must change. Give the old behavior, the new behavior and the migration. |
 | Security | Security changes and the action affected consumers should take. Follow the project’s disclosure policy. |
-| Added | A new capability consumers can use. Give its entry point and any opt-in setting. |
-| Changed | An existing behavior or default that has changed compatibly. |
-| Deprecated | Something still supported but scheduled for replacement. Name the replacement and any agreed deadline. |
-| Removed | A retired capability. Name the replacement or explain the available path forward. |
-| Fixed | A visible defect. Lead with the symptom or affected operation and say what now works. |
-| Performance | A meaningful change in speed, memory or resource use. Include the workload for a measured claim. |
+| Added features | A new capability consumers can use. Give its entry point and any opt-in setting. |
+| Changed behavior | An existing behavior or default that has changed compatibly. |
+| Deprecated features | Something still supported but scheduled for replacement. Name the replacement and any agreed deadline. |
+| Removed features | A retired capability. Name the replacement or explain the available path forward. |
+| Fixed issues | A visible defect. Lead with the symptom or affected operation and say what now works. |
+| Performance improvements | A meaningful change in speed, memory or resource use. Include the workload for a measured claim. |
 
 #### Classify each change once
 
 1. If existing usage must change, put the entry under **Breaking changes** and give the migration beside it. Mark a security-related change **Security** there too.
 2. Otherwise, use **Security** when the security impact is the main reason to act.
-3. For the remaining entries, choose the heading that best describes the outcome for the reader. A breaking removal belongs in **Breaking changes**. A retirement that requires no migration belongs in **Removed**.
+3. For the remaining entries, choose the heading that best describes the outcome for the reader. A breaking removal belongs in **Breaking changes**. A retirement that requires no migration belongs in **Removed features**.
 4. In a long category, group entries under fourth-level headings by product area. In a short category, begin each bullet with the affected component or action.
 
 Use one bullet per distinct outcome. Put the highest-impact fixes first. A data-loss fix should say which data could be lost and under what conditions. “Major fix” tells the reader less. Keep severity separate from package versioning.
@@ -125,7 +125,7 @@ A release may open with one sentence summarizing its main effect. Keep the expla
 A [Forma change](https://github.com/FormaUI/Forma/blob/0c53f3ae2b1f7c8359703725a97895cf254a9187/CHANGELOG.md) describes the identity of an options list, how the host rerenders it and what the component cached. A reader scanning the changelog needs the visible result first.
 
 ```markdown
-### Fixed
+### Fixed issues
 
 #### Forms
 

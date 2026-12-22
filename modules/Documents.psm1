@@ -968,7 +968,7 @@ function Test-DocumentStandard {
 
     # The changelog's entries: the unreleased one, and each that uses a category. A change is an item of a list.
     $changePattern = '^(?:[-*+]|\d+[.)])\s+(?<change>.*)$'
-    $categories = @('Breaking changes', 'Security', 'Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Performance')
+    $categories = @('Breaking changes', 'Security', 'Added features', 'Changed behavior', 'Deprecated features', 'Removed features', 'Fixed issues', 'Performance improvements')
 
     if ($names -ccontains 'CHANGELOG.md') {
         $entries = [System.Collections.Generic.List[object]]::new()

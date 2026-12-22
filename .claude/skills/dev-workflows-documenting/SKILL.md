@@ -223,8 +223,8 @@ sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev
   condition where it applies.
 - **The roadmap:** Next, Later, Proposed, Deferred and Rejected proposals. A deferral gives its reason and the trigger
   that reopens it.
-- **The changelog's entry in categories,** in this order, each once: Breaking changes, Security, Added, Changed,
-  Deprecated, Removed, Fixed and Performance. A breaking change gives its **Migration** beside it.
+- **The changelog's entry in categories,** in this order, each once: Breaking changes, Security, Added features,
+  Changed behavior, Deprecated features, Removed features, Fixed issues and Performance improvements. A breaking change gives its **Migration** beside it.
 - **The records change together:** an event changes every record it reaches in the same change, as the standard's
   table sets out.
 

@@ -21,7 +21,7 @@ Projects can opt into individual package versions. Check the command and publish
 
 - **Package verification.** `actions/publish-packages` and `actions/release-packages` check every file in the package directory against its recorded digest and exact name, including case. This covers hidden files and subdirectories. An unlisted package stops the run. Verified hidden packages are published too.
 
-### Added
+### Added features
 
 #### Individual package versions
 
@@ -30,12 +30,12 @@ Projects can opt into individual package versions. Check the command and publish
 - **Workflow integration.** `actions/release-check` verifies the release against its manifest. Pass its `versioning` output to the `versioning` input of `actions/release-packages`. Under individual versioning the release notes list the packages published.
 - **Consumer tools.** `Update-ProductRelease` updates references, `Test-PackageResolution` checks what the last restore actually resolved and `New-CandidateFeed` prepares a local feed for consumer testing. [Individual package versions](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/README.md#individual-package-versions)
 
-### Changed
+### Changed behavior
 
 - **Registry lookups.** The release command, `actions/release-check` and `actions/publish-packages` retry network failures, timeouts, server errors and rate limits. A response must start within 30 seconds. On PowerShell 7.4 or later the same limit applies to pauses during the response.
 - **Carried-forward packages.** If the registry has yet to list an expected version, `actions/release-check` retries for up to ten minutes. A failed lookup identifies the registry, package and version.
 
-### Fixed
+### Fixed issues
 
 #### Workflow commands and errors
 

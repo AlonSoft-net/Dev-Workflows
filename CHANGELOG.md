@@ -31,7 +31,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   item, and migrate the worktree slots as the two changes above say. Then run `Remove-Leftover -WhatIf`, take its list
   to the maintainer, and write the maintainer's word on it into the project's decision record.
 
-### Added
+### Added features
 
 - **The documentation standard,** as [The documentation standard](docs/records.md#the-documentation-standard) sets
   out: where each document lives by its recorded approval, the README's five links, the features status's and the
@@ -70,7 +70,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
     run, listed with `-WhatIf`;
   - the rule that a session removes a secret it writes to disk once the step that needs it ends.
 
-### Changed
+### Changed behavior
 
 - **A release candidate takes compatible additions** as well as compatible fixes, as
   [Stages](docs/versions.md#stages) sets out: a new component, a new compatible API or a new optional parameter, each
@@ -89,7 +89,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   ignored file the landing would overwrite, where a working tree is rebasing or bisecting it, or where it holds
   commits of its own, and says why.
 
-### Fixed
+### Fixed issues
 
 - **The documents' link check reads a link whose label wraps across lines, and a reference link,** as
   [`Test-DocumentLink`](modules/Documents.psm1) sets out, so a broken one of either fails the check. A link in a code
