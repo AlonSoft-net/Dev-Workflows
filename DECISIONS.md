@@ -6,6 +6,34 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## `1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh list
+
+*December 22, 2026, by the maintainer, on a review of the cleanup*
+
+- **Decided:**
+  - `1.0.0-rc.4` is held until:
+    - the compatibility rule is revised and its breaking changes are documented;
+    - the cleanup's four defects are fixed:
+      - `-WhatIf` prunes under `fetch.prune` or `remote.<name>.prune`;
+      - the real run's fetch prunes local tags;
+      - a local branch's removal doesn't check its tip atomically;
+      - a moved worktree's check leaves out its `.sandbox`;
+    - the features status's stale question on the trial's runners is corrected;
+    - an independent review is done;
+    - the affected checks and the full CI gate pass;
+    - the consumers the release affects verify its candidate, before it's published.
+  - The first `Remove-Leftover` removal waits for those fixes. A fresh `-WhatIf` list from the final code is compared
+    with the 128-item list of December 22. Each difference, newly eligible item and fault is explained, and only then
+    does the list go to the maintainer. The removal still runs from a released checkout.
+  - The status-change time on Linux and macOS, which the maintainer approved, waits for the design of a work registry,
+    which records each `.sandbox` item's lifecycle. The design is presented, with its alternatives, before anything of
+    it is built.
+- **Why:** the first approval gives standing permission for later runs, remote branches included, so the cleanup needs
+  more confidence than the first list's old logs and notes suggest. A registry could replace the timestamp handling
+  for managed work, so it's designed before more is built on timestamps.
+- **Turned down:** starting the release with the defects known, and approving the first list now, both of which the
+  session proposed.
+
 ## A break is deliberate, and a release candidate takes one only on the maintainer's decision
 
 *December 22, 2026, by the maintainer*
