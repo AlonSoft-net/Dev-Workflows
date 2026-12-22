@@ -367,21 +367,89 @@ function Move-Aside {
     $target
 }
 
+# Deletes a file, or a link as the link, that has the read-only attribute, leaving the attribute as it is, so a file
+# hard-linked from elsewhere keeps it there. Compiled only where a read-only file is met.
+$readOnlyDeletionSource = @'
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace DevWorkflows
+{
+    public static class ReadOnlyDeletion
+    {
+        private const uint DeleteAccess = 0x00010000;
+        private const uint ShareAll = 0x7;
+        private const uint OpenExisting = 3;
+        private const uint OpenReparsePoint = 0x00200000;
+        private const uint BackupSemantics = 0x02000000;
+        private const int FileDispositionInfoEx = 21;
+        // FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS and
+        // FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE.
+        private const uint DispositionFlags = 0x1 | 0x2 | 0x10;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, ref uint flags, uint size);
+
+        public static void Delete(string path)
+        {
+            string extended = path.StartsWith(@"\\?\") ? path : path.StartsWith(@"\\") ? @"\\?\UNC\" + path.Substring(2) : @"\\?\" + path;
+
+            using (SafeFileHandle handle = CreateFileW(extended, DeleteAccess, ShareAll, IntPtr.Zero, OpenExisting, OpenReparsePoint | BackupSemantics, IntPtr.Zero))
+            {
+                if (handle.IsInvalid)
+                {
+                    throw new IOException("Opening " + path + " to delete it failed: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+                }
+
+                uint flags = DispositionFlags;
+
+                if (!SetFileInformationByHandle(handle, FileDispositionInfoEx, ref flags, sizeof(uint)))
+                {
+                    throw new IOException("Deleting " + path + " failed: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+                }
+            }
+        }
+    }
+}
+'@
+
+# Deletes one file, or one link as the link, leaving its attributes as they are, since a file's attributes are shared by
+# each of its hard links. On Windows a read-only one is deleted through the system's own call, which ignores the
+# attribute; elsewhere a file's own mode doesn't stop its removal.
+function Remove-AsideEntry {
+    param([Parameter(Mandatory)] [System.IO.FileSystemInfo] $Entry)
+
+    if ($IsWindows -and ($Entry.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+        if (-not ('DevWorkflows.ReadOnlyDeletion' -as [type])) {
+            Add-Type -TypeDefinition $readOnlyDeletionSource
+        }
+
+        [DevWorkflows.ReadOnlyDeletion]::Delete($Entry.FullName)
+    }
+    elseif ($Entry -is [System.IO.DirectoryInfo]) {
+        [System.IO.Directory]::Delete($Entry.FullName, $false)
+    }
+    else {
+        [System.IO.File]::Delete($Entry.FullName)
+    }
+}
+
 # Removes a thing moved aside, its read-only files included, removing a link, in it or as it, rather than what it links
-# to.
+# to. It changes nothing outside the thing: it sets no attribute on a file or a link, and makes only the thing's own
+# folders writable, the read-only attribute cleared on Windows and the owner's write bit added elsewhere.
 function Remove-Aside {
     param([Parameter(Mandatory)] [string] $Path)
 
     $top = if ([System.IO.Directory]::Exists($Path)) { [System.IO.DirectoryInfo]::new($Path) } else { [System.IO.FileInfo]::new($Path) }
 
-    if ($top -is [System.IO.DirectoryInfo] -and ($top.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
-        [System.IO.Directory]::Delete($Path, $false)
-        return
-    }
-
-    if ($top -is [System.IO.FileInfo]) {
-        [System.IO.File]::SetAttributes($Path, [System.IO.FileAttributes]::Normal)
-        [System.IO.File]::Delete($Path)
+    if ($top -is [System.IO.FileInfo] -or ($top.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+        Remove-AsideEntry -Entry $top
         return
     }
 
@@ -389,18 +457,36 @@ function Remove-Aside {
     $options.AttributesToSkip = [System.IO.FileAttributes]0
     $options.IgnoreInaccessible = $false
     $pending = [System.Collections.Generic.Stack[System.IO.DirectoryInfo]]::new()
-    $pending.Push([System.IO.DirectoryInfo]::new($Path))
+    $pending.Push($top)
+    $readOnly = [System.Collections.Generic.List[System.IO.FileSystemInfo]]::new()
 
     while ($pending.Count -gt 0) {
-        foreach ($entry in $pending.Pop().EnumerateFileSystemInfos('*', $options)) {
-            if (($entry.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
-                $entry.Attributes = $entry.Attributes -band -bnot [System.IO.FileAttributes]::ReadOnly
-            }
+        $folder = $pending.Pop()
 
-            if ($entry -is [System.IO.DirectoryInfo] -and ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
-                $pending.Push($entry)
+        if ($IsWindows) {
+            if (($folder.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+                $folder.Attributes = $folder.Attributes -band -bnot [System.IO.FileAttributes]::ReadOnly
             }
         }
+        elseif (($folder.UnixFileMode -band [System.IO.UnixFileMode]::UserWrite) -eq 0) {
+            $folder.UnixFileMode = $folder.UnixFileMode -bor [System.IO.UnixFileMode]::UserWrite
+        }
+
+        foreach ($entry in $folder.EnumerateFileSystemInfos('*', $options)) {
+            $isLink = ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+
+            if ($entry -is [System.IO.DirectoryInfo] -and -not $isLink) {
+                $pending.Push($entry)
+            }
+            elseif ($IsWindows -and ($entry.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+                $readOnly.Add($entry)
+            }
+        }
+    }
+
+    # What the system's removal refuses goes first, and the system's removal takes the rest without following a link.
+    foreach ($entry in $readOnly) {
+        Remove-AsideEntry -Entry $entry
     }
 
     [System.IO.Directory]::Delete($Path, $true)

@@ -4395,6 +4395,12 @@ jobs:
         $repository = New-LeftoverRepository -Name 'leftover-clones'
         $sandbox = Join-Path $repository.Clone '.sandbox'
         $clone = { param([string] $Name) $path = Join-Path $sandbox $Name 'repository'; $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, $path; $path }
+        # A clone of a local path hard-links the source's objects, so the source's read-only pack shares its attributes
+        # with the clone's.
+        $null = Invoke-TestGit -Path $repository.Remote -Arguments 'repack', '-a', '-d', '-q'
+        $packs = @(Get-ChildItem -LiteralPath (Join-Path $repository.Remote 'objects' 'pack') -File | ForEach-Object { $_.FullName })
+        $readOnly = { param([string] $File) ([System.IO.File]::GetAttributes($File) -band [System.IO.FileAttributes]::ReadOnly) -ne 0 }
+        if (-not $packs -or @($packs | Where-Object { -not (& $readOnly $_) })) { "the source's pack files weren't read-only to start with: $($packs -join ', ')" }
         Set-LeftoverGitAge
 
         try {
@@ -4434,6 +4440,8 @@ jobs:
         Set-LeftoverAge -Path (Get-ChildItem -LiteralPath $sandbox -Directory | ForEach-Object { $_.FullName })
         $results = @(Remove-Leftover -Path $repository.Clone)
         if (Test-Path -LiteralPath $ran) { 'git ran the file system monitor a clone configures' }
+        $changed = @($packs | Where-Object { -not (& $readOnly $_) })
+        if ($changed) { "removing a clone made the source's pack files writable: $($changed -join ', ')" }
         Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/saved: leftover, removed', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept'
 
         $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = 'commits on no remote branch'; hidden = 'holds changes'; tagged = 'commits on no remote branch'; bare = 'commits on no remote branch' }
