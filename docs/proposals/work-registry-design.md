@@ -38,6 +38,9 @@ A declaration can last a whole session without renewal, bound to a process that 
   terminal's shell. A script run as one `pwsh -Command` ends with that command, so a hold that has to outlive it
   gives an end time instead.
 
+A hold in a place with no machine ID, as most containers are, gives an end time wherever it's taken, as
+[a hold](#concepts) sets out.
+
 A hold ends when its process ends, however it ends, as a run slot does. The cleanup tells a process from a later one
 with the same ID by its start time.
 
@@ -65,13 +68,14 @@ with the same ID by its start time.
     start is the process's creation time, and on macOS its start time. On Linux it's the start in clock ticks since
     boot, from `/proc/<pid>/stat`, with the kernel's boot ID.
   - **Its place** is the machine ID every process there reads, with the host name. The machine ID is the
-    `MachineGuid` Windows keeps under its cryptography key, `/etc/machine-id` on Linux, and the platform UUID on
-    macOS. Each WSL distribution has a machine ID of its own, so two distributions are two places, and so are a
-    distribution and its Windows host, though all share a host name. The host name tells apart two containers made
-    from one image.
+    `MachineGuid` Windows keeps under its cryptography key, read from the registry's 64-bit view, `/etc/machine-id`
+    on Linux, and the platform UUID on macOS. Each WSL distribution installed on its own has a machine ID of its
+    own, so two distributions are two places, and so are a distribution and its Windows host, though all share a
+    host name. The host name tells apart two containers made from one image.
 
-  A place with no machine ID, as most containers are, binds no hold to a process: each hold there takes an end time,
-  and the command that holds refuses one without it, naming why.
+  A place with no machine ID binds no hold to a process: each hold there takes an end time, and the command that
+  holds refuses one without it, naming why. An empty `/etc/machine-id`, or one that reads `uninitialized`, is no
+  machine ID. The command refuses a hold too where it can't read the process it binds to, and names why.
 - **A hold's end** is a file of its own, `.sandbox/.registry/ended/<key>/<hold-id>.json`, with the time the hold
   ended. Its holder writes it, or the cleanup does once the hold's process has ended, before the hold's file is
   deleted.
@@ -115,8 +119,8 @@ never removes anything by itself.
 
 | Command | What it does |
 | --- | --- |
-| `New-WorkItem` | Makes a folder in `.sandbox`, registers it with its purpose, and holds it for the calling session. `-Persistent` writes its `.keep` file instead |
-| `Enter-WorkItem` | Holds an existing item for the calling session, registering it first where it's new |
+| `New-WorkItem` | Makes a folder in `.sandbox`, registers it with its purpose, and holds it for the calling session. `-Until` gives the hold an end time in place of a process. `-Persistent` writes its `.keep` file instead |
+| `Enter-WorkItem` | Holds an existing item for the calling session, registering it first where it's new. `-Until` gives the hold an end time in place of a process |
 | `Exit-WorkItem` | Releases the calling session's hold |
 | `Complete-WorkItem` | Records the work as completed, and releases the calling session's hold |
 | `Get-WorkItem` | Lists each item with its state, purpose, holders, times, and the date it can become eligible |
@@ -207,6 +211,7 @@ An item removed and made again at the same path is a new item, and never inherit
 | A hold's process is in another place, as a hold taken in WSL that a run on Windows reads | Its item stays, as Uncertain, and the run names the hold. A run in the hold's own place ends it once its process has ended |
 | A hold's place started again, after a reboot or a WSL distribution's stop | A run in that place finds no process with the hold's ID and start, and ends the hold. On Linux the boot ID tells a start after a reboot from one before it |
 | A hold's place never comes back, as a container rebuilt or a WSL distribution removed | Its item stays, as Uncertain, and every run names the hold and its place, so a person can delete it |
+| Two PID namespaces share a place, as a WSL distribution cloned from another, a container given its host's machine ID and host name, or a sandbox with a namespace of its own | A run in one can't see the other's processes, so it ends the other's holds while they run. The window still keeps an item that's written to, and a hold there that gives an end time is judged by it alone |
 | A hold's process start time can't be read | Its item stays, as Uncertain, and the run names the hold |
 | The host process outlives the conversation, as after `/clear` | The hold lasts until the process ends, unless `Exit-WorkItem` ends it first |
 | A resumed conversation runs in a new process | Its old holds end with the old process, and the window counts from then. It holds its items again through `Enter-WorkItem` |
