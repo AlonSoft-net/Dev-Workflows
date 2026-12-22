@@ -71,9 +71,13 @@ A linked worktree is a leftover when every one of these holds:
 - it holds no change, staged or not, and no file git doesn't ignore;
 - every commit its `HEAD` reaches is on the remote: it's detached at such a commit, or on a branch whose commits all
   are;
-- nothing committed, checked out or staged in it within the window.
+- nothing committed, checked out or staged in it within the window;
+- nothing in it, ignored files included, was written within the window, and no repository nested in it holds unsaved
+  work.
 
-The main working tree is never removed. A worktree record whose folder is gone is pruned.
+Its content is read as an item's is, past its `.sandbox`, whose items have their own rule. Its secrets are named, and a
+sensitive leftover worktree is removed first. A worktree whose `HEAD` names no commit, as on a branch with none yet,
+stays. The main working tree is never removed. A worktree record whose folder is gone is pruned.
 
 ## Sensitive data
 

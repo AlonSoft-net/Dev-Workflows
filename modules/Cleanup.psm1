@@ -167,9 +167,10 @@ function Get-CommitTime {
 
 # What an item holds, read without following a link: when anything in it was last written or made, the folders in it that are
 # repositories, bare ones included, and the files and the browsers' profile folders in it that hold a secret by their
-# kind. A file a repository in it tracks isn't counted as a secret.
+# kind. A file a repository in it tracks isn't counted as a secret. The entries at its top named to exclude are passed
+# over.
 function Read-ItemContent {
-    param([Parameter(Mandatory)] [string] $Path)
+    param([Parameter(Mandatory)] [string] $Path, [string[]] $Exclude = @())
 
     $options = [System.IO.EnumerationOptions]::new()
     $options.AttributesToSkip = [System.IO.FileAttributes]0
@@ -201,6 +202,10 @@ function Read-ItemContent {
             }
 
             foreach ($entry in $folder.EnumerateFileSystemInfos('*', $options)) {
+                if ([object]::ReferenceEquals($folder, $top) -and $Exclude -ccontains $entry.Name) {
+                    continue
+                }
+
                 $time = $entry.LastWriteTimeUtc
                 if ($time -gt $newest) { $newest = $time }
                 $time = $entry.CreationTimeUtc
@@ -446,8 +451,10 @@ function Remove-Leftover {
     - A remote branch is a leftover by the same rule, where no open pull request has it as its head. The remote-tracking
       references to branches the remote no longer has are pruned.
     - A linked worktree is a leftover where it isn't locked, holds no change and no file git doesn't ignore, every
-      commit its HEAD reaches is on the remote, nothing was committed, checked out or staged in it within the window,
-      and its .sandbox holds nothing kept. A worktree record whose folder is gone is pruned.
+      commit its HEAD reaches is on the remote, nothing was committed, checked out, staged or written in it within the
+      window, no repository nested in it holds unsaved work, and its .sandbox holds nothing kept. Its content is read
+      as an item's is, and its secrets named. One whose HEAD names no commit stays. A worktree record whose folder is
+      gone is pruned.
 
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash or a
     commit that a branch, a tag or HEAD holds and no remote branch does. A bare repository counts, with no changes to
@@ -786,50 +793,79 @@ function Remove-Leftover {
     $records = @($worktrees | Select-Object -Skip 1 | Where-Object { $_.Prunable -and $null -eq $_.Locked })
     $removedWorktree = $false
 
-    foreach ($worktree in @($worktrees | Select-Object -Skip 1 | Where-Object { $records -notcontains $_ })) {
-        $name = & $shownName $worktree.Path
-        $keptItem = @($items | Where-Object { [string]::Equals($_.Sandbox.Worktree, $worktree.Path, $pathComparison) -and -not $_.Gone } | Select-Object -First 1)
+    # Why a linked worktree stays, read before anything is removed: nothing where it's a leftover. Its content is read as
+    # an item's is, past its own .git file and its .sandbox, whose items have their own rule.
+    $judgeWorktree = {
+        param([object] $Verdict)
+        $worktree = $Verdict.Worktree
+
+        if ($null -ne $worktree.Locked) {
+            return "it's locked: $(if ($worktree.Locked) { $worktree.Locked } else { 'no reason is given' })"
+        }
+
         $held = & $heldBy $worktree.Path
-        $reason = if ($null -ne $worktree.Locked) {
-            "it's locked: $(if ($worktree.Locked) { $worktree.Locked } else { 'no reason is given' })"
-        }
-        elseif ($held) {
-            $held
-        }
-        elseif ($keptItem) {
-            "its .sandbox holds $($keptItem[0].Name), which stays"
-        }
-        elseif ($remoteProblem) {
-            $remoteProblem
-        }
-        else {
-            $gitDirectory = Invoke-LeftoverGit -Path $worktree.Path -Arguments 'rev-parse', '--absolute-git-dir'
-            $unsaved = Invoke-LeftoverGit -Path $worktree.Path -Arguments $statusArguments
+        if ($held) { return $held }
+        $keptItem = @($items | Where-Object { [string]::Equals($_.Sandbox.Worktree, $worktree.Path, $pathComparison) -and -not $_.Gone } | Select-Object -First 1)
+        if ($keptItem) { return "its .sandbox holds $($keptItem[0].Name), which stays" }
 
-            if ($gitDirectory.Code -ne 0 -or $unsaved.Code -ne 0) {
-                "git can't read it: $(@($gitDirectory, $unsaved | Where-Object { $_.Code } | ForEach-Object { $_.Text })[0])"
-            }
-            else {
-                $latest = Get-LatestTime @(
-                    Get-ReferenceMoveTime -Path $worktree.Path -Reference 'HEAD'
-                    Get-CommitTime -Path $worktree.Path -Commit $worktree.Head
-                    foreach ($file in 'index', 'HEAD') {
-                        $state = Join-Path $gitDirectory.Text $file
-                        if ([System.IO.File]::Exists($state)) { [System.IO.File]::GetLastWriteTimeUtc($state) }
-                    }
-                )
-
-                if ($latest -gt $since) {
-                    "something was committed, checked out or staged in it within $windowText, on $(& $formatDate $latest)"
-                }
-                elseif ($unsaved.Text) {
-                    "it holds changes or files git doesn't ignore"
-                }
-                elseif (-not (Test-CommitSaved -Path $main.Path -Tip $worktree.Head -On "--remotes=$Remote" -Dev $dev)) {
-                    "its HEAD reaches commits that aren't on $Remote"
-                }
-            }
+        try {
+            $content = Read-ItemContent -Path $worktree.Path -Exclude '.sandbox'
         }
+        catch {
+            return "it can't be read whole: $($_.Exception.Message)"
+        }
+
+        $Verdict.Sensitive = @($content.Sensitive | ForEach-Object { & $shownName $_ })
+        if ($remoteProblem) { return $remoteProblem }
+        $gitDirectory = Invoke-LeftoverGit -Path $worktree.Path -Arguments 'rev-parse', '--absolute-git-dir'
+        $unsaved = Invoke-LeftoverGit -Path $worktree.Path -Arguments $statusArguments
+
+        if ($gitDirectory.Code -ne 0 -or $unsaved.Code -ne 0) {
+            return "git can't read it: $(@($gitDirectory, $unsaved | Where-Object { $_.Code } | ForEach-Object { $_.Text })[0])"
+        }
+
+        $Verdict.GitDirectory = $gitDirectory.Text
+
+        # A worktree on a branch that has no commit yet has a HEAD that names none.
+        if ((Invoke-LeftoverGit -Path $worktree.Path -Arguments 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}').Code -ne 0) {
+            return "git can't read its commit, since its HEAD names none"
+        }
+
+        $latest = Get-LatestTime @(
+            Get-ReferenceMoveTime -Path $worktree.Path -Reference 'HEAD'
+            Get-CommitTime -Path $worktree.Path -Commit $worktree.Head
+            foreach ($file in 'index', 'HEAD') {
+                $state = Join-Path $gitDirectory.Text $file
+                if ([System.IO.File]::Exists($state)) { [System.IO.File]::GetLastWriteTimeUtc($state) }
+            }
+        )
+
+        if ($latest -gt $since) { return "something was committed, checked out or staged in it within $windowText, on $(& $formatDate $latest)" }
+        if ($content.Newest -gt $since) { return "something in it was written within $windowText, on $(& $formatDate $content.Newest)" }
+        if ($unsaved.Text) { return "it holds changes or files git doesn't ignore" }
+        if (-not (Test-CommitSaved -Path $main.Path -Tip $worktree.Head -On "--remotes=$Remote" -Dev $dev)) { return "its HEAD reaches commits that aren't on $Remote" }
+
+        foreach ($repository in @($content.Repositories | Where-Object { -not [string]::Equals($_, $worktree.Path, $pathComparison) })) {
+            $why = Get-UnsavedWork -Repository $repository
+            if ($why) { return "the repository $(& $shownName $repository) holds work saved nowhere else: $why" }
+        }
+    }
+
+    $worktreeVerdicts = @(foreach ($worktree in @($worktrees | Select-Object -Skip 1 | Where-Object { $records -notcontains $_ })) {
+            $verdict = [pscustomobject]@{ Worktree = $worktree; Name = (& $shownName $worktree.Path); Reason = ''; Sensitive = @(); GitDirectory = '' }
+            $verdict.Reason = "$(& $judgeWorktree $verdict)"
+            $verdict
+        })
+
+    # The sensitive leftover worktrees are removed first, as the items are, then the rest, and then the kept ones are
+    # listed.
+    $ordered = @($worktreeVerdicts | Where-Object { -not $_.Reason -and $_.Sensitive.Count -gt 0 }) +
+    @($worktreeVerdicts | Where-Object { -not $_.Reason -and $_.Sensitive.Count -eq 0 }) + @($worktreeVerdicts | Where-Object { $_.Reason })
+
+    foreach ($verdict in $ordered) {
+        $worktree = $verdict.Worktree
+        $name = $verdict.Name
+        $reason = $verdict.Reason
 
         if (-not $reason) {
             $removed = $false
@@ -840,7 +876,7 @@ function Remove-Leftover {
             }
 
             if (-not $reason) {
-                New-LeftoverResult -Kind 'Worktree' -Name $name -Leftover $true -Removed $removed -Reason "it holds nothing unsaved, and nothing was done in it within $windowText"
+                New-LeftoverResult -Kind 'Worktree' -Name $name -Leftover $true -Removed $removed -Reason "it holds nothing unsaved, and nothing was done in it within $windowText" -Sensitive $verdict.Sensitive
                 continue
             }
         }
@@ -848,10 +884,10 @@ function Remove-Leftover {
         $remaining.Add($worktree)
 
         if ($worktree.Branch -match $permanentBranchPattern) {
-            New-LeftoverResult -Kind 'Worktree' -Name $name -Leftover $false -Fault $true -Reason "$reason; it has the permanent branch $($worktree.Branch) checked out, which keeps the main checkout from switching to it, so the session that works there runs git switch --detach in it"
+            New-LeftoverResult -Kind 'Worktree' -Name $name -Leftover $false -Fault $true -Reason "$reason; it has the permanent branch $($worktree.Branch) checked out, which keeps the main checkout from switching to it, so the session that works there runs git switch --detach in it" -Sensitive $verdict.Sensitive
         }
         else {
-            New-LeftoverResult -Kind 'Worktree' -Name $name -Leftover $false -Reason $reason
+            New-LeftoverResult -Kind 'Worktree' -Name $name -Leftover $false -Reason $reason -Sensitive $verdict.Sensitive
         }
     }
 

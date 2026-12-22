@@ -382,8 +382,10 @@ it a write time in the past.
   branches the remote no longer has are pruned.
 - **A linked worktree** is a leftover when it isn't locked, it holds no change and no file git doesn't ignore, every
   commit its `HEAD` reaches is on the remote, or on its `dev` as an equivalent patch, nothing was committed, checked
-  out or staged in it within the window, and its `.sandbox` holds nothing that stays. The main working tree is never
-  removed, and a worktree's record whose folder is gone is pruned.
+  out or staged in it within the window, nothing in it was written within the window, no repository nested in it
+  holds unsaved work, and its `.sandbox` holds nothing that stays. Its secrets are named as an item's are. One whose
+  `HEAD` names no commit stays. The main working tree is never removed, and a worktree's record whose folder is gone
+  is pruned.
 
 ### What's kept
 

@@ -4723,6 +4723,47 @@ jobs:
         if (-not (Test-Path -LiteralPath $tree)) { 'the worktree was removed though the fetch failed' }
     }
 
+    'Remove-Leftover reads a worktree as an item, naming its secrets first and guarding its repositories, and keeps one whose HEAD names no commit' = {
+        $repository = New-LeftoverRepository -Name 'leftover-worktree-content'
+        $clone = $repository.Clone
+        $trees = Join-Path $clone '.sandbox' 'worktrees'
+        $add = { param([string] $Name, [string[]] $Option) $null = Invoke-TestGit -Path $clone -Arguments (@('worktree', 'add', '--quiet') + $Option + @((Join-Path $trees $Name))) }
+        # The worktrees' environment files, build output and scratch clones are files git ignores.
+        [System.IO.File]::AppendAllText((Join-Path $clone '.git' 'info' 'exclude'), "`n.env`nbuild/`nscratch/`n")
+        Set-LeftoverGitAge
+
+        try {
+            foreach ($name in 'plain', 'secret', 'nested', 'written') { & $add $name @('--detach') ; $null = Invoke-TestGit -Path (Join-Path $trees $name) -Arguments 'switch', '--quiet', '--detach', 'dev' }
+            [System.IO.File]::WriteAllText((Join-Path $trees 'secret' '.env'), 'not a secret')
+            $nested = Join-Path $trees 'nested' 'scratch' 'repo'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, $nested
+            $null = New-TestCommit -Path $nested -Name 'unpushed'
+            & $add 'unborn' @('--orphan', '-b', 'lonely')
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees
+        $null = New-Item -ItemType Directory -Path (Join-Path $trees 'written' 'build')
+        [System.IO.File]::WriteAllText((Join-Path $trees 'written' 'build' 'out.txt'), 'new')
+
+        $results = @(Remove-Leftover -Path $clone)
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/secret: leftover, removed', 'Worktree .sandbox/worktrees/plain: leftover, removed', 'Worktree .sandbox/worktrees/nested: kept', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/unborn: kept'
+
+        $reasons = @{ nested = 'the repository .sandbox/worktrees/nested/scratch/repo holds work saved nowhere else: *'; written = 'something in it was written within the last 7 days, on *'; unborn = "git can't read its commit*" }
+
+        foreach ($name in $reasons.Keys) {
+            $reason = @($results | Where-Object { $_.Name -ceq ".sandbox/worktrees/$name" } | ForEach-Object { $_.Reason })
+            if ("$reason" -cnotlike $reasons[$name]) { "the worktree $name stayed for: $reason" }
+        }
+
+        $secret = @($results | Where-Object { $_.Name -ceq '.sandbox/worktrees/secret' } | ForEach-Object { $_.Sensitive }) -join ', '
+        if ($secret -cne '.sandbox/worktrees/secret/.env') { "the worktree's secrets were named as: $secret" }
+        $order = @($results | Where-Object { $_.Kind -ceq 'Worktree' -and $_.Removed } | ForEach-Object { $_.Name })
+        if ($order[0] -cne '.sandbox/worktrees/secret') { "the worktrees were removed in the order $($order -join ', ')" }
+    }
+
     'Remove-Leftover removes a finished worktree and its branch, prunes a gone one''s record, and keeps the rest, naming a fault' = {
         $repository = New-LeftoverRepository -Name 'leftover-worktrees'
         $clone = $repository.Clone
@@ -4751,7 +4792,7 @@ jobs:
         }
 
         Remove-Item -LiteralPath (Join-Path $trees 'vanished') -Recurse -Force
-        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), (Join-Path $trees 'with-kept' '.sandbox')
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees
         & $add 'recent' @('--detach') 'dev'
         $kept = 'locked', 'changed', 'unpushed', 'with-kept', 'holding', 'recent' | ForEach-Object { "Worktree .sandbox/worktrees/${_}: kept" }
 
