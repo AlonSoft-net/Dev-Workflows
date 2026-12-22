@@ -59,12 +59,23 @@ function Test-PathWithin {
         $Path.StartsWith($Folder + [System.IO.Path]::DirectorySeparatorChar, $pathComparison))
 }
 
+# Text with the user's part of each URL in it left out, such as the token in https://user:token@host/. git prints some
+# URLs without their scheme, so the part is found after the two slashes alone.
+function Hide-UrlUserInfo {
+    param([AllowEmptyString()] [string] $Text)
+
+    $Text -replace '(?<=//)[^/@\s''"]+@', ''
+}
+
 # Runs git without the optional locks, so a read never writes the index, and without the file system monitor, so git
-# starts no command a repository configures for it. Returns what it wrote and its exit code.
+# starts no command a repository configures for it. Returns what it wrote, with the user's part of each URL left out,
+# and its exit code.
 function Invoke-LeftoverGit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
 
-    Invoke-GitCommand -Path $Path -Arguments (@('--no-optional-locks', '-c', 'core.fsmonitor=false') + $Arguments)
+    $result = Invoke-GitCommand -Path $Path -Arguments (@('--no-optional-locks', '-c', 'core.fsmonitor=false') + $Arguments)
+    $result.Text = Hide-UrlUserInfo -Text $result.Text
+    $result
 }
 
 # The latest of the times given, or the earliest time where none is given.

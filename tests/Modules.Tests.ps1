@@ -4618,6 +4618,48 @@ jobs:
         if ($reads -ne 1) { "the open pull requests were read $reads times" }
     }
 
+    'Remove-Leftover keeps every branch and worktree where the fetch fails, and names the remote without its user''s part' = {
+        $repository = New-LeftoverRepository -Name 'leftover-unfetched'
+        $clone = $repository.Clone
+        $tree = Join-Path $clone '.sandbox' 'worktrees' 'finished'
+        Set-LeftoverGitAge
+
+        try {
+            $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'merged', 'dev'
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', $tree, 'dev'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $tree
+        # git reads a file URL with a user's part as no repository, so the fetch fails at once, and its error names the
+        # address as it was given.
+        $address = "file://cases:secret-token@localhost/$(($repository.Remote -replace '\\', '/').TrimStart('/'))"
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'set-url', 'origin', $address
+        $savedPrompt = $env:GIT_TERMINAL_PROMPT
+        $env:GIT_TERMINAL_PROMPT = '0'
+
+        try {
+            $results = @(Remove-Leftover -Path $clone -WarningVariable warnings -WarningAction SilentlyContinue)
+        }
+        finally {
+            $env:GIT_TERMINAL_PROMPT = $savedPrompt
+        }
+
+        Test-LeftoverResult -Result $results -Run 'The run whose fetch failed' -Expected 'Branch merged: kept', 'Worktree .sandbox/worktrees/finished: kept'
+
+        foreach ($name in 'merged', '.sandbox/worktrees/finished') {
+            $reason = @($results | Where-Object { $_.Name -ceq $name } | ForEach-Object { $_.Reason })
+            if ("$reason" -notlike 'fetching origin failed*') { "$name stayed for: $reason" }
+        }
+
+        $printed = (@($results | ForEach-Object { $_.Reason }) + @($warnings | ForEach-Object { "$_" })) -join "`n"
+        if ($printed -match 'secret-token|cases:') { "the remote's user and token were printed: $printed" }
+        if ($printed -notmatch 'localhost/.*remote\.git') { "the failed fetch wasn't named with its address: $printed" }
+        if (-not (Test-Path -LiteralPath $tree)) { 'the worktree was removed though the fetch failed' }
+    }
+
     'Remove-Leftover removes a finished worktree and its branch, prunes a gone one''s record, and keeps the rest, naming a fault' = {
         $repository = New-LeftoverRepository -Name 'leftover-worktrees'
         $clone = $repository.Clone
