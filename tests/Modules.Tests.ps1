@@ -1838,6 +1838,41 @@ $cases = [ordered]@{
         }
     }
 
+    'the upgrade command reads MSBuild''s properties and items as UTF-8, and its failures with dotnet''s words and exit code, whatever the caller''s preferences and console' = {
+        $named = "a$([char] 0xF1)o-$(-join [char[]] (0x05E9, 0x05DC, 0x05D5, 0x05DD))"
+        $directory = Join-Path $scratch "msbuild-$named"
+        $project = Join-Path $directory "$named.proj"
+        $missing = Join-Path $directory "falta-$named.proj"
+        $null = New-Item -ItemType Directory -Path $directory
+        [System.IO.File]::WriteAllText($project, "<Project><PropertyGroup><Sample>valor-$named</Sample><Other>otro</Other></PropertyGroup><ItemGroup><Sample Include=`"pieza-$named`" /></ItemGroup></Project>`n")
+        $upgrade = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Upgrade'
+        $saved = @{ Console = [Console]::OutputEncoding; ErrorAction = $global:ErrorActionPreference; Native = $global:PSNativeCommandUseErrorActionPreference }
+
+        try {
+            # A console whose code page reads dotnet's UTF-8 wrongly, and preferences that stop the session at a native
+            # command's failure, where dotnet's exit code is the command's to read.
+            [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
+            $global:ErrorActionPreference = 'Stop'
+            $global:PSNativeCommandUseErrorActionPreference = $true
+            $one = & $upgrade { param($Project) Get-MSBuildProperty -Project $Project -Name 'Sample' } $project
+            $several = & $upgrade { param($Project) Get-MSBuildProperty -Project $Project -Name 'Sample', 'Other' } $project
+            $evaluation = & $upgrade { param($Project) Get-MSBuildEvaluation -Project $Project -Property 'Sample' -Item 'Sample' } $project
+            $refused = try { $null = & $upgrade { param($Project) Get-MSBuildProperty -Project $Project -Name 'Sample' } $missing; '' } catch { $_.Exception.Message }
+            $refusedEvaluation = try { $null = & $upgrade { param($Project) Get-MSBuildEvaluation -Project $Project -Property 'Sample' -Item 'Sample' } $missing; '' } catch { $_.Exception.Message }
+        }
+        finally {
+            [Console]::OutputEncoding = $saved.Console
+            $global:ErrorActionPreference = $saved.ErrorAction
+            $global:PSNativeCommandUseErrorActionPreference = $saved.Native
+        }
+
+        if ("$($one['Sample'])" -cne "valor-$named") { "a property alone read as $($one['Sample'])" }
+        if ("$($several['Sample'])" -cne "valor-$named" -or "$($several['Other'])" -cne 'otro') { "two properties read as $($several['Sample']) and $($several['Other'])" }
+        if ("$($evaluation.Properties['Sample'])" -cne "valor-$named" -or (@($evaluation.Items['Sample']) -join ',') -cne "pieza-$named") { "the evaluation read $($evaluation.Properties['Sample']) and $(@($evaluation.Items['Sample']) -join ',')" }
+        if ($refused -cnotlike "Reading Sample of $missing through MSBuild failed with exit code 1: *MSB1009*$missing*") { "a project that doesn't exist was refused with: $refused" }
+        if ($refusedEvaluation -cnotlike "Reading Sample and Sample of $missing through MSBuild failed with exit code 1: *MSB1009*$missing*") { "a project that doesn't exist was refused in its evaluation with: $refusedEvaluation" }
+    }
+
     'the upgrade command moves a consumer''s references to the product''s packages to a release manifest''s versions, pins what it reaches through another, and restores to them' = { & $upgradeMoves -Consumers Manifest }
 
     'the upgrade command moves a consumer to a candidate''s feed through a configuration of the sources it reads, wherever its builds are, and refuses a feed that doesn''t hold its digests or its release manifest' = { & $upgradeMoves -Consumers Feed }

@@ -184,11 +184,13 @@ function Read-FeedManifest {
 function Get-MSBuildProperty {
     param([Parameter(Mandatory)] [string] $Project, [Parameter(Mandatory)] [string[]] $Name)
 
-    $output = @(& dotnet msbuild $Project -nodeReuse:false @($Name | ForEach-Object { "-getProperty:$_" }) 2>&1 | ForEach-Object { "$_" })
+    $read = Invoke-NativeCommand -Command dotnet -Arguments (@('msbuild', $Project, '-nodeReuse:false') + @($Name | ForEach-Object { "-getProperty:$_" }))
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Reading $($Name -join ' and ') of $Project through MSBuild failed: $($output -join "`n")"
+    if ($read.Code -ne 0) {
+        throw "Reading $($Name -join ' and ') of $Project through MSBuild failed with exit code $($read.Code): $($read.Text)"
     }
+
+    $output = $read.Output
 
     # MSBuild prints one property's value alone, and several as JSON.
     if ($Name.Count -eq 1) {
@@ -205,11 +207,13 @@ function Get-MSBuildEvaluation {
     param([Parameter(Mandatory)] [string] $Project, [Parameter(Mandatory)] [string[]] $Property, [Parameter(Mandatory)] [string[]] $Item)
 
     $arguments = @($Property | ForEach-Object { "-getProperty:$_" }) + @($Item | ForEach-Object { "-getItem:$_" })
-    $output = @(& dotnet msbuild $Project -nodeReuse:false @arguments 2>&1 | ForEach-Object { "$_" })
+    $read = Invoke-NativeCommand -Command dotnet -Arguments (@('msbuild', $Project, '-nodeReuse:false') + $arguments)
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Reading $(($Property + $Item) -join ' and ') of $Project through MSBuild failed: $($output -join "`n")"
+    if ($read.Code -ne 0) {
+        throw "Reading $(($Property + $Item) -join ' and ') of $Project through MSBuild failed with exit code $($read.Code): $($read.Text)"
     }
+
+    $output = $read.Output
 
     # MSBuild prints properties and items together as JSON.
     $text = $output -join "`n"
