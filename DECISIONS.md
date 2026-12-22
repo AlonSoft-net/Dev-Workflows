@@ -6,6 +6,57 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## `1.0.0-rc.4` closes its scope with the shared runners and requests 23 and 25, and starts once they've landed
+
+*December 22, 2026, by the maintainer*
+
+- **Supersedes:** in part, [A pack without a baseline permits unnecessary suppressions, and the comparison pass takes
+  none](#a-pack-without-a-baseline-permits-unnecessary-suppressions-and-the-comparison-pass-takes-none): which packs
+  the permit reaches, and the clean build that stood in for validation that can't be reused. What it decided otherwise
+  stands.
+- **Decided:**
+  - **Package validation:** the session's decision stands: one `CompatibilitySuppressions.xml`, validation on
+    throughout the comparison pass, and a strict release pass that still fails an obsolete suppression. Only a
+    comparison pack and a package with no applicable previous version take the permit. A package that has a previous
+    version fails its release validation where its baseline is missing or can't be established, so a missing
+    baseline never turns a release pack into one that permits unnecessary suppressions. A changed baseline never
+    reuses an earlier pass, also where the comparison pass and the release pass run in one job. The SDK's behaviors
+    the documents rely on are stated as limits of the SDK version tested.
+  - **The shared git and gh runners:** the tooling reads a native command's exit code, and keeps a genuine failure's
+    diagnostic, exit code and context, whatever the caller's `$ErrorActionPreference` and
+    `$PSNativeCommandUseErrorActionPreference`. A missing command is a failure. Git's and gh's input and output are
+    read and written as UTF-8 whatever the console's code page, and the caller's settings are restored after success
+    and failure. One implementation serves every module, and the cleanup's safety restrictions stay.
+  - **Request 23:** a consumer's pre-test of a .NET tool installs the candidate through `dotnet tool install
+    --tool-path` into a folder that tells apart builds at the same version. It installs the exact package and version
+    from the candidate's feed, keeps the sources its dependencies need, runs the executable by its resolved path, and
+    leaves the consumer's tool manifest, its tool installations and the machine's tool resolver cache as they were, so
+    the published package installs and runs as before.
+  - **Request 25:** a compatible fix. The restore takes a shorter folder, under the tooling's control and outside the
+    snapshot worktree's own `.sandbox`, which keeps consumers, concurrent pre-tests and candidates at one version apart.
+    It keeps the digests' check and the consumer's own package cache, holds the packages for the whole pre-test, and is
+    released after it, never while a consumer needs it. A path past Windows' limit fails the restore, naming the
+    package, the path, its length and the limit, without relying on the machine's long-path policy.
+  - **The first removal:** the 174 items of the list of December 22, subject to a final `-WhatIf` from the released
+    `1.0.0-rc.4` checkout. Beyond them, items that become eligible before the removal: the tooling's run logs, their
+    exit files, and completed test folders whose content is shown to be the tests' alone. Each was made before the
+    release, passes the window and every guard, and holds nothing sensitive and no unsaved work, with no fault. A
+    folder's place under `tmp` or its name alone shows nothing. Anything else, or a fault, stops the removal for the
+    maintainer. The approval reaches no repository, worktree, branch, other scratch folder or unknown file.
+  - **The scope:** these are `1.0.0-rc.4`'s last additions. Later enhancements, refactorings and unrelated requests go
+    to later releases, unless they show a correctness, safety or release-blocking defect. The work registry and the
+    file system's case stay after `1.0.0-rc.4`.
+  - **The release:** `1.0.0-rc.4` starts, with no further word, once this work has landed on `dev`, taken its
+    independent review and passed its checks and the full gate in CI. Every known consumer pre-tests the candidate. The
+    project that asked for requests 22 and 24 verifies them, a .NET tool consumer verifies request 23 with two builds at
+    one version, the consumer that reported request 25 verifies it in its own snapshot worktree on Windows, and the
+    shared runners are run under the preferences and code pages they're for. Only the candidate those checks verified
+    is published.
+- **Why:** a missing baseline that passes silently would release a break unseen. A preference or a code page the
+  caller set shouldn't change what the tooling reads. A pre-test that runs an earlier build, or a folder the consumer's
+  own layout can't hold, gives no evidence about the candidate. Closing the scope lets the release finish.
+- **Turned down:** further additions to `1.0.0-rc.4`.
+
 ## A standing decision can approve the breaks before a first stable release, and packages can be validated from the first release candidate
 
 *December 22, 2026, by the maintainer, on [request 24](REQUESTS.md#24-a-release-candidate-before-a-projects-first-stable-release-breaks-wherever-a-better-design-calls-for-it)*
@@ -46,6 +97,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 ## A pack without a baseline permits unnecessary suppressions, and the comparison pass takes none
 
 *December 22, 2026, by Dev-Workflows' session, on its probe of request 24*
+
+*Superseded in part on December 22, 2026, by [`1.0.0-rc.4` closes its scope with the shared runners and requests 23
+and 25, and starts once they've landed](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed).*
 
 - **Decided:** a project that validates from its first release candidate:
   - permits unnecessary suppressions in a pack without a baseline, and only there;

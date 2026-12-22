@@ -7,17 +7,18 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 ## Needs a decision
 
-| Question | Recommendation | What it affects |
-| --- | --- | --- |
-| Does Dev-Workflows' first removal through `Remove-Leftover` take the fresh list? | Yes. The `-WhatIf` from the final code names 174 items: the 128 of the list of December 22, and 46 written on December 15 that have passed the window since. The 46 are 44 run logs and exit files in `logs`, and two test cases' folders in `tmp` that hold empty run-slot locks. It names no fault, and keeps the same five items that hold sensitive files. Take `-WhatIf` again from a released checkout of `1.0.0-rc.4`, and remove from there where it names no fault and nothing beyond these 174. Any other item goes to the maintainer first | [The first removal](../DECISIONS.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it) in this repository's `.sandbox` |
-| When is [request 25](../REQUESTS.md#25-a-pre-tests-package-folder-keeps-its-paths-within-windows-limit-in-a-snapshot-worktree), a pre-test's package folder within Windows' path limit in a snapshot worktree, answered? | In `1.0.0-rc.4`, as a compatible fix: a shorter folder for `Update-ProductRelease`'s restore, outside the snapshot worktree's own `.sandbox`, and a failure at the restore that names a path past Windows' limit | Each consumer that pre-tests a product's candidate through `Update-ProductRelease` in a snapshot worktree on Windows |
-| When is [request 23](../REQUESTS.md#23-a-consumers-test-of-a-net-tool-candidate-runs-that-candidate), a consumer's test of a .NET tool candidate running that candidate, answered? | In `1.0.0-rc.4`: a consumer tests a tool candidate installed into a tool path of its own, through `dotnet tool install --tool-path`, which the request's case showed runs the candidate | Each consumer that pre-tests a candidate that is a .NET tool |
+None
 
 ## In progress
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| [Cleanup](accepted/cleanup-design.md)'s defects from the maintainer's reviews, and its independent reviews' findings | Verifying | Every known consumer's pre-test on the candidate, once the maintainer's word starts the release | `1.0.0-rc.4` |
+| The shared git and gh runners reading exit codes whatever the caller's preferences, and git's and gh's text as UTF-8, as [the decision](../DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out | Implementing | Landing through the integration run | `1.0.0-rc.4` |
+| [Request 23](../REQUESTS.md#23-a-consumers-test-of-a-net-tool-candidate-runs-that-candidate): a .NET tool candidate installed into a tool path of its own | Implementing | Landing through the integration run | `1.0.0-rc.4` |
+| [Request 25](../REQUESTS.md#25-a-pre-tests-package-folder-keeps-its-paths-within-windows-limit-in-a-snapshot-worktree): a pre-test's package folder within Windows' path limit | Implementing | Landing through the integration run | `1.0.0-rc.4` |
+| [Request 24](../REQUESTS.md#24-a-release-candidate-before-a-projects-first-stable-release-breaks-wherever-a-better-design-calls-for-it)'s safeguard: a release pack whose baseline is missing fails, and a changed baseline is validated afresh | Implementing | Landing through the integration run | `1.0.0-rc.4` |
+| Dev-Workflows' first removal through `Remove-Leftover`, approved as [the decision](../DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out | Implementing · Blocked | `1.0.0-rc.4`'s release, then a `-WhatIf` from its released checkout that names nothing beyond the approved list and kinds, and no fault | After `1.0.0-rc.4`'s release |
+| [Cleanup](accepted/cleanup-design.md)'s defects from the maintainer's reviews, and its independent reviews' findings | Verifying | Every known consumer's pre-test on the candidate, once the release starts | `1.0.0-rc.4` |
 | [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle, and the cleanup's paths compared in the spelling the file system gives | Designing | The design's answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit, before its first step is built | Two steps after `1.0.0-rc.4` |
 
 ## Outstanding work

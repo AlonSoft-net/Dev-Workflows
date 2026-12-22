@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 25. A pre-test's package folder keeps its paths within Windows' limit in a snapshot worktree
 
-*Open: when it's answered is the maintainer's to decide*
+*Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out*
 
 - **Needed:** `Update-ProductRelease` restores a candidate into a package folder whose files' paths stay within
   Windows' 260-character limit where the consumer runs it in a snapshot worktree under its `.sandbox/worktrees`, as
@@ -60,7 +60,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 23. A consumer's test of a .NET tool candidate runs that candidate
 
-*Open: when it's answered is the maintainer's to decide*
+*Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out*
 
 - **Needed:** a consumer's test of a candidate that is a .NET tool runs the candidate it was given, and the
   consumer's take after the round runs the published package.
