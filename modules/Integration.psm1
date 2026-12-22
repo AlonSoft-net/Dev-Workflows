@@ -61,8 +61,9 @@ function Start-IntegrationBranch {
 }
 
 # Fast-forwards the local dev to a commit: in the working tree that has it checked out, or as a branch where none has.
-# Returns why it stays, where a working tree that has it checked out holds a change to a tracked file, or it holds a
-# commit the given one doesn't. Returns nothing where it moved, was there already, or doesn't exist.
+# Returns why it stays: the working tree that has it checked out holds a change to a tracked file or an ignored file
+# the commit would overwrite, or it holds a commit the given one doesn't. Returns nothing where it moved, was there
+# already, or doesn't exist.
 function Update-LocalDev {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Commit)
 
@@ -107,7 +108,7 @@ function Update-LocalDev {
         return "$worktree, which has it checked out, holds changes"
     }
 
-    $merged = Invoke-GitCommand -Path $worktree -Arguments 'merge', '--ff-only', '--quiet', $Commit
+    $merged = Invoke-GitCommand -Path $worktree -Arguments 'merge', '--ff-only', '--no-overwrite-ignore', '--quiet', $Commit
 
     if ($merged.Code -ne 0) {
         return "git refused to fast-forward it in ${worktree}: $($merged.Text)"
@@ -130,8 +131,8 @@ function Complete-IntegrationBranch {
 
     The local dev follows it where nothing local is lost: it's fast-forwarded in the working tree that has it checked
     out, where that working tree holds no change to a tracked file, and moved as a branch where none has it checked
-    out. Where it holds a commit the landed one doesn't, or its working tree holds changes, it stays, and a warning
-    says why.
+    out. It stays where it holds a commit the landed one doesn't, or where its working tree holds changes or an
+    ignored file the landing would overwrite, and a warning says why.
 
     .PARAMETER Name
     What the integration merges, which names its branch.

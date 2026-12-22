@@ -4358,8 +4358,16 @@ jobs:
             $unchecked = & $land 'unchecked'
             $afterUnchecked = & $localDev
 
-            # A commit of the local dev's own.
+            # An ignored file in the working tree that has dev checked out, which the landed commit adds.
             $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'dev'
+            [System.IO.File]::WriteAllText((Join-Path $repository.Clone '.gitignore'), "ignored.txt`n")
+            [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'ignored.txt'), 'local')
+            $ignored = & $land 'ignored'
+            $afterIgnored = & $localDev
+            $ignoredText = [System.IO.File]::ReadAllText((Join-Path $repository.Clone 'ignored.txt'))
+            Remove-Item -Force -LiteralPath (Join-Path $repository.Clone '.gitignore'), (Join-Path $repository.Clone 'ignored.txt')
+
+            # A commit of the local dev's own.
             $own = New-TestCommit -Path $repository.Clone -Name 'own'
             $diverged = & $land 'diverged'
             $afterDiverged = & $localDev
@@ -4372,6 +4380,7 @@ jobs:
         if ($afterChanged -cne $repository.First -or "$($changed.Warnings)" -notmatch 'holds changes') { "the local dev under a change is at $afterChanged, with the warnings: $($changed.Warnings)" }
         if ([System.IO.File]::ReadAllText((Join-Path $repository.Clone 'first.txt')) -cne 'first') { 'the change stayed after the case restored it' }
         if ($afterUnchecked -cne $unchecked.Commit -or $unchecked.Warnings) { "the local dev checked out nowhere is at $afterUnchecked rather than $($unchecked.Commit), with the warnings: $($unchecked.Warnings)" }
+        if ($afterIgnored -cne $unchecked.Commit -or $ignoredText -cne 'local' -or "$($ignored.Warnings)" -notmatch 'refused to fast-forward') { "the local dev under an ignored file the landing adds is at $afterIgnored, the file reads $ignoredText, with the warnings: $($ignored.Warnings)" }
         if ($afterDiverged -cne $own -or "$($diverged.Warnings)" -notmatch "holds commits $($diverged.Commit) doesn't") { "the local dev with a commit of its own is at $afterDiverged rather than $own, with the warnings: $($diverged.Warnings)" }
     }
 
