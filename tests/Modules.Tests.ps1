@@ -1881,7 +1881,7 @@ $cases = [ordered]@{
     'the upgrade command moves a consumer to a candidate''s feed through a configuration of the sources it reads, wherever its builds are, and refuses a feed that doesn''t hold its digests or its release manifest' = { & $upgradeMoves -Consumers Feed }
 
     'a pre-test restores into a folder of the main working tree''s .sandbox for each consumer, worktree and build of a candidate, and on Windows fails on a path past its limit, naming it' = {
-        $directory = Join-Path $scratch 'upgrade-folder'
+        $directory = Join-Path $scratch 'folder'
         $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
         $put = { param([string] $Folder, [string] $Name, [string[]] $Line) $path = Join-Path $Folder $Name; $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path); [System.IO.File]::WriteAllText($path, ($Line -join "`n") + "`n") }
         $refused = { param([scriptblock] $Run) try { $null = & $Run; 'nothing' } catch { $_.Exception.Message } }
@@ -1894,10 +1894,11 @@ $cases = [ordered]@{
         }
         $main = Join-Path $directory 'main'
         # A package's file whose path, in the main working tree's package folder, is 250 characters: within Windows'
-        # limit of 259, while a snapshot worktree's own .sandbox would take it past.
+        # limit of 259, while a snapshot worktree's own .sandbox would take it past. The case's folders take short names,
+        # to leave the file a name from a checkout of up to 90 characters.
         $inPackage = Join-Path 'product.core' '1.2.0' 'lib' 'netstandard2.0'
         $nameLength = 250 - (Join-Path $main '.sandbox' 'packages' ('0' * 16) $inPackage 'x').Length + 1
-        if ($nameLength -lt 10) { return "the case's folder, $main, is too long to leave a package's file within Windows' limit" }
+        if ($nameLength -lt 'Product.Core.x.dll'.Length) { return "the case's folder, $main, of $($main.Length) characters, is too long to leave a package's file within Windows' limit; it holds from a checkout of up to 90 characters" }
         $assembly = "Product.Core.$('x' * ($nameLength - 'Product.Core..dll'.Length)).dll"
         $saved = @{ NUGET_PACKAGES = $env:NUGET_PACKAGES; DOTNET_CLI_TELEMETRY_OPTOUT = $env:DOTNET_CLI_TELEMETRY_OPTOUT }
         $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
@@ -1999,8 +2000,9 @@ $cases = [ordered]@{
             if ((& $folderOf $main $main $again) -ceq (& $folderOf $main $main $feed)) { 'a candidate cut again took the folder of its first build' }
 
             # A main working tree so deep that even its own folder passes the limit fails on Windows, naming the package,
-            # the path, its length and the limit.
-            $deep = Join-Path $directory ('d' * 19) 'main'
+            # the path, its length and the limit. Ten characters deeper, the assembly's path is 260 characters, and the
+            # package's other files, whose names are shorter, stay within the limit.
+            $deep = Join-Path $directory ('d' * 9) 'main'
             & $repositoryOf $deep
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $deep }
             $path = Join-Path (& $folderOf $deep $deep $feed) $inPackage $assembly
