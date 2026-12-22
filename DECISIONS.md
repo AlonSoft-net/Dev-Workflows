@@ -52,9 +52,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     folder while that path lies in the main working tree or a listed worktree, naming the innermost, and otherwise
     removes it once the window passes, under every guard. An entry of `.sandbox/packages` with no such file, and a
     linked worktree's own `.sandbox/packages`, are kept whole.
-  - On Windows, every file in the folder is held to 259 characters once the restore or the install ends, since any
-    file can reach MSBuild or the tool store. On the .NET SDK 11.0.101 with long paths off, MSBuild accepts an
-    assembly path of 259 characters and fails at 260 with MSB3106.
+  - On Windows, every file a build or the tool can read in the folder is held to 259 characters once the restore or
+    the install ends. On the .NET SDK 11.0.101 with long paths off, MSBuild accepts an assembly path of 259 characters
+    and fails at 260 with MSB3106. The tool store's lock files, in `.store/.locks`, are passed over, since the .NET SDK
+    writes and reads them with long-path support and no build reads them.
   - `Install-CandidateTool` takes the release's repository and version, and reads the feed's manifest for that
     release through `Read-FeedManifest`. It maps every NuGet id in the feed to the feed, and keeps the consumer's own
     configuration files, which `dotnet nuget config paths` lists, for the dependencies' sources and credentials. Its
@@ -62,6 +63,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     a failed install removes its folder.
   - The tool's test gives `NUGET_*`, `DOTNET_CLI_HOME` and the CLI's first-run settings values of its own, so no test
     writes the machine's caches, `PATH` or certificates.
+  - Each test that restores or installs into such a folder states the deepest checkout it holds from, 90 characters,
+    and fails at once from a deeper one, naming the bound. That covers the gate's and the agents' worktrees and CI's
+    checkout.
 - **Why:** the folder's place no longer depends on how deep the snapshot worktree sits, and its key keeps consumers,
   concurrent pre-tests and builds at one version apart, as [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) requires. A tool installed by
   its path never reaches the tool resolver cache, which maps a version to the build restored first.
@@ -73,7 +77,11 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - checking the assemblies' paths alone;
   - keeping a folder only where its consumer is a working tree's root, which misses a consumer in a subfolder;
   - reusing a tool folder that already exists, which could hold another build;
-  - reading only the closest `nuget.config`.
+  - reading only the closest `nuget.config`;
+  - counting the tool store's lock files, which refuses a working install wherever the consumer's main working tree is
+    deeper than about 140 characters;
+  - shortening the tests' shared scratch folder name instead of the cases' own folders, which every test file's
+    convention uses.
 
 ## Records stay readable at size, in the release after `1.0.0-rc.4`
 
