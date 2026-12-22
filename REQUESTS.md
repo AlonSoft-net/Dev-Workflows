@@ -14,6 +14,12 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   [Stages](docs/versions.md#stages) has a release candidate change only by compatible fixes.
   - The case: a component a host asked for waits, under that rule, for the minor release after the stable one, where
     its project's next release candidate could carry it.
+- **Answer:** a release candidate takes compatible additions, each held to the same promise from the release
+  candidate that adds it, and the stable release adds nothing beyond its release candidates, as
+  [Stages](docs/versions.md#stages) sets out. It departs from the request in one point: a release candidate takes a
+  break too, on the maintainer's decision and with its migration, as
+  [Breaking changes](docs/versions.md#breaking-changes) sets out, where the request had nothing break the contract
+  before the next major version. `1.0.0-rc.4` carries three.
 
 ## 21. A candidate's gate runs what its change reaches
 

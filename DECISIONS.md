@@ -6,6 +6,24 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## `1.0.0-rc.4`'s other new rules are compatible additions
+
+*December 22, 2026, by Dev-Workflows' session, on the independent review of the compatibility rule*
+
+- **Decided:** each new rule `1.0.0-rc.4` carries beside [its three breaking ones](#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory) is a
+  compatible addition:
+  - the roles, each started through its agent definition, the independent reviewer's restrictions, the briefs and the
+    review loop;
+  - Fable only on the maintainer's word, and the capacity;
+  - keeping compatibility, and breaking it only deliberately;
+  - the machine rules' standing permission to remove leftovers, and the removal of a secret written to disk;
+  - the documentation standard, which a project adopts when it chooses, with the documents action's `standard` input
+    off by default.
+- **Why:** each asks a session to work a certain way from then on, and nothing of a project's files, settings or
+  worktrees, so a project that met the rules before still meets them. The agent definitions arrive with the install
+  a project runs to take a release, as its skills do.
+- **Turned down:** counting them as breaking changes, which would give each a migration with no step.
+
 ## Landing an integration branch moves the local `dev` too
 
 *December 22, 2026, by the maintainer, on the session's proposal*
@@ -85,6 +103,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 *December 22, 2026, by the maintainer*
 
+- **Supersedes:** in part, [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup):
+  its point that each piece arrives as an addition, for these three rules. What it decided otherwise stands.
 - **Decided:** three project rules stay mandatory, each a deliberate break under [the rule for breaking
   changes](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision):
   - a linked worktree never checks out a permanent branch;
@@ -271,6 +291,10 @@ decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-m
 ## `1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup
 
 *December 22, 2026, by the maintainer*
+
+*Its point that each piece arrives as an addition superseded on December 22, 2026, by [`1.0.0-rc.4`'s worktree and
+cleanup rules are breaking changes, kept mandatory](#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory): three of the cleanup's project
+rules are breaking changes.*
 
 - **Supersedes:** the release named by
   [The documentation structure is proposed now and built in `1.1.0` with the documentation standards](#the-documentation-structure-is-proposed-now-and-built-in-110-with-the-documentation-standards),
