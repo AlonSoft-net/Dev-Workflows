@@ -21,11 +21,7 @@ no included minutes; and a public trial repository, whose runs are free, which r
 
 ## In progress
 
-| Work | Stage | Next step or blocker | Target |
-| --- | --- | --- | --- |
-| [Cleanup](accepted/cleanup-design.md) of what's no longer needed, branches and worktrees included | Implementing | Dev-Workflows takes it: its kept items marked, its worktree slots locked, and its first run listed for the maintainer, as [the plan](proposals/cleanup-implementation-plan.md) sets out | `1.0.0-rc.4` |
-
-`Remove-Leftover` and the rules that run it as a session starts are built, as [Leftovers](agents.md#leftovers) sets out.
+None.
 
 ## Outstanding work
 
@@ -52,6 +48,7 @@ out. Release checkouts stay as
 | --- | --- | --- |
 | [The documentation standard and structure](records.md#the-documentation-standard), with its check | `1.0.0-rc.4` | [The changelog's entry](../CHANGELOG.md#100-rc4) |
 | [Agent work](accepted/agent-work-design.md): the roles, the independent reviewer, Fable on the maintainer's word, context and capacity | `1.0.0-rc.4` | [The changelog's entry](../CHANGELOG.md#100-rc4) |
+| [Cleanup](accepted/cleanup-design.md) of what's no longer needed, branches and worktrees included, with `Remove-Leftover` | `1.0.0-rc.4` | [The changelog's entry](../CHANGELOG.md#100-rc4) |
 | [A release candidate takes compatible additions](versions.md#stages) | `1.0.0-rc.4` | [Request 22](../REQUESTS.md#22-a-release-candidate-takes-compatible-additions) |
 
 ## Available

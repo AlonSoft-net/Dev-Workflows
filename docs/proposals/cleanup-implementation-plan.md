@@ -14,4 +14,5 @@ step has landed.
 2. **The rules state it:** the machine rules' permission and rule on secrets, the project rules' run at a session's
    start, Agents' leftovers, guards and worktree rule, Permissions, the orchestrating skill and the README. Done.
 3. **Dev-Workflows takes it:** its kept items marked, its slots locked, its gate script and the maintainer's notes in
-   kept folders, and its first run listed for the maintainer.
+   kept folders, and its first run listed for the maintainer. Done. The first removal waits for the maintainer's word on
+   that list.
