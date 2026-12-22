@@ -461,7 +461,7 @@ its packages to every destination the [publishing configuration](docs/accepted/p
     "name": "Sample",
     "environment": "release",
     "nugetUser": "sample-owner",
-    "timeoutMinutes": 60
+    "timeoutMinutes": 120
   }
 }
 ```
@@ -477,6 +477,12 @@ its packages to every destination the [publishing configuration](docs/accepted/p
 | `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, where the project publishes there |
 | `timeoutMinutes` | The minutes each job runs before GitHub cancels it, a whole number from 1 to 2147483647, left out for GitHub's own limit |
 
+- **`timeoutMinutes` bounds the wait for a registry's listing.** Once a registry accepts a package,
+  `publish-packages` waits up to an hour for the registry to list it, as
+  [Publication](docs/accepted/package-versions-design.md#publication) sets out. A timeout shorter than the job's
+  publication and that hour can cancel a release whose packages were accepted, which the publication, run again for
+  the same tag, then finishes. Without `timeoutMinutes`, a job on a GitHub-hosted runner runs for up to six hours,
+  which leaves room for both.
 - **The install command writes the file,** with `-Project`, as [Installing them](#installing-them) sets out. It
   renders the publishing job with only the permissions and credentials the project's destinations use, and the fill
   with every one a destination can take, since the fill's destination comes from the candidate's configuration.

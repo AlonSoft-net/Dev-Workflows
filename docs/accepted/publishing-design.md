@@ -365,7 +365,7 @@ What a project changes to take the release that brings this design:
 - **Checking the job's environment through its OIDC token:** the template already fixes the declaration, the
   environment's rules enforce what it admits, and a project without trusted publishing would need a token for it.
 - **GitHub's default concurrency:** it cancels a waiting publication when a third arrives.
-- **One job timeout the template fixes:** a lookup can wait ten minutes for a package's listing, so no one limit fits
+- **One job timeout the template fixes:** a lookup can wait an hour for a package's listing, so no one limit fits
   every project's releases.
 - **Stating the environment's deployment rules without checking them:** GitHub creates a missing environment with no
   rules on the first run that names it, and a rule that admits another branch hands its credentials to that branch.

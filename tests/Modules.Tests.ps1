@@ -3378,9 +3378,11 @@ $cases = [ordered]@{
 
     'an npm destination''s dist-tags are read from its listing and asked again until they''re the ones a run leaves, a set is read once where it isn''t expected, and an index without symbols names none' = {
         # The registry answers each read with the next of TagAnswers, a status or a document, and records the address
-        # and the credential it was asked with. A wait between tries is recorded rather than slept.
+        # and the credential it was asked with. A wait between tries is recorded rather than slept, on a clock that moves
+        # by the waits alone.
         $global:TagAnswers = [System.Collections.Generic.Queue[object]]::new()
         $global:TagReads = [System.Collections.Generic.List[string]]::new()
+        $global:TagNow = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
 
         function global:Invoke-RestMethod {
             param([string] $Uri, [hashtable] $Headers)
@@ -3390,7 +3392,8 @@ $cases = [ordered]@{
             $answer
         }
 
-        function global:Start-Sleep { param([int] $Seconds) $global:TagReads.Add("wait $Seconds s") }
+        function global:Start-Sleep { param([int] $Seconds) $global:TagReads.Add("wait $Seconds s"); $global:TagNow = $global:TagNow.AddSeconds($Seconds) }
+        function global:Get-Date { $global:TagNow }
 
         try {
             $server = ConvertTo-PublishingDestination -Ecosystem npm -Address 'https://packages.example.org/npm/'
@@ -3409,7 +3412,7 @@ $cases = [ordered]@{
             $tags = & $listing ([ordered]@{ latest = '1.1.0'; rc = '1.2.0-rc.1' })
             $before = & $listing ([ordered]@{ latest = '1.1.0' })
             $asked = 'https://packages.example.org/npm/@sample%2Fweb Bearer token-a'
-            $waits = @(5, 10, 20, 40, 80, 160, 320 | ForEach-Object { "$asked; wait $_ s" }) -join '; '
+            $waits = @(5, 10, 20, 40, 80, 160, 255 | ForEach-Object { "$asked; wait $_ s" }) -join '; '
             $expected = [ordered]@{
                 'a package the server holds'     = @((& $read $server $null @($tags)), "latest 1.1.0, rc 1.2.0-rc.1 | True | $asked")
                 'a package it holds no version of' = @((& $read $server $null @(404)), " | False | $asked")
@@ -3440,8 +3443,8 @@ $cases = [ordered]@{
             if ($refused -cne "https://packages.example.org/v3/index.json's service index lists no PackagePublish/2.0.0 resource.") { "an index without a publish resource gave: $refused" }
         }
         finally {
-            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep
-            Remove-Variable -Scope Global -Name TagAnswers, TagReads
+            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep, Function:\Get-Date
+            Remove-Variable -Scope Global -Name TagAnswers, TagReads, TagNow
         }
 
         # npm removes a dist-tag through trusted publishing from 11.21.0, or from 12.2.0 on npm 12.
@@ -3505,23 +3508,25 @@ $cases = [ordered]@{
 
         try {
             $lookup = {
-                param([object[]] $Answers, [switch] $Expected, [int] $Oversleep, [object] $Destination)
+                param([object[]] $Answers, [switch] $Expected, [switch] $Accepted, [int] $Oversleep, [object] $Destination)
                 $global:RegistryOversleep = $Oversleep
                 $global:RegistryAnswers.Clear()
                 $global:RegistryWaits.Clear()
                 $global:RegistryTimeouts.Clear()
                 $global:RegistryNow = $global:RegistryStart
                 foreach ($answer in $Answers) { $global:RegistryAnswers.Enqueue($answer) }
-                $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 -Expected:$Expected -Destination $Destination 6>$null)" } catch { "refused: $($_.Exception.Message)" }
+                $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 -Expected:$Expected -Accepted:$Accepted -Destination $Destination 6>$null)" } catch { "refused: $($_.Exception.Message)" }
                 "$result after $(@($global:RegistryWaits) -join ', ' | ForEach-Object { if ($_) { $_ } else { 'no wait' } }), $($global:RegistryAnswers.Count) answers left"
             }
             # A lookup's result, the timeout each try waited, and when the lookup ended.
             $timed = {
-                param([object[]] $Answers, [switch] $Expected, [object] $Destination)
-                $found = & $lookup $Answers -Expected:$Expected -Destination $Destination
+                param([object[]] $Answers, [switch] $Expected, [switch] $Accepted, [object] $Destination)
+                $found = & $lookup $Answers -Expected:$Expected -Accepted:$Accepted -Destination $Destination
                 "$found; each try waited $(@($global:RegistryTimeouts) -join ', ') s; the lookup ended $([int]($global:RegistryNow - $global:RegistryStart).TotalSeconds) s in"
             }
-            $limit = { param([int] $Seconds, [int] $Left) "The registry asks to be asked again in $Seconds s, and the lookup has $Left s left of the 600 s it takes." }
+            $limit = { param([int] $Seconds, [int] $Left, [int] $Deadline = 600) "The registry asks to be asked again in $Seconds s, and the lookup has $Left s left of the $Deadline s it takes." }
+            # An accepted version's waits past the first six, each the last listing delay.
+            $hourly = { param([int] $Count) @(1..$Count | ForEach-Object { 300 }) -join ', ' }
             $stalled = 'The request was canceled due to the configured HttpClient.Timeout of'
             $server = ConvertTo-PublishingDestination -Ecosystem NuGet -Address 'https://packages.example.org/v3/index.json'
             $atServer = 'Asking https://packages.example.org/v3/index.json for Sample.Core 1.1.0'
@@ -3542,19 +3547,24 @@ $cases = [ordered]@{
                 'a rate limit that leaves no time for a try' = @((& $lookup @(@{ Status = 429; RetryAfter = 600 }, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 429. $(& $limit 600 600) after no wait, 1 answers left")
                 'a Retry-After past what''s left'           = @((& $lookup @(@{ Status = 429; RetryAfter = 300 }, @{ Status = 429; RetryAfter = 301 }, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 429. $(& $limit 301 300) after 300, 1 answers left")
                 'a Retry-After that leaves a try a second'  = @((& $timed @(@{ Status = 429; RetryAfter = 300 }, @{ Status = 429; RetryAfter = 299 }, @('1.1.0'))), 'True after 300, 299, 0 answers left; each try waited 30, 30, 1 s; the lookup ended 599 s in')
-                'a wait that overruns the deadline'         = @((& $lookup @(@{ Status = 429; RetryAfter = 599 }, @('1.1.0')) -Oversleep 1), "refused: $asked failed after 1 try in the 600 s a lookup takes: Response status code does not indicate success: 429. after 599, 1 answers left")
-                'fast failures near the deadline'           = @((& $timed @(@{ Status = 503; RetryAfter = 545 }, 503, 503, 503, 503, @('1.1.0'))), "refused: $asked failed after 4 tries in the 600 s a lookup takes: Response status code does not indicate success: 503. after 545, 10, 15, 2 answers left; each try waited 30, 30, 30, 30 s; the lookup ended 570 s in")
-                'no time left for a wait'                   = @((& $timed @(@{ Status = 503; RetryAfter = 500; Took = 20 }, 'stalled', 'stalled', 'stalled', @('1.1.0'))), "refused: $asked failed after 3 tries in the 600 s a lookup takes: $stalled 30 seconds elapsing. after 500, 10, 2 answers left; each try waited 30, 30, 30 s; the lookup ended 590 s in")
-                'answers that never start, to the deadline' = @((& $timed @('stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled') -Expected), "refused: $asked failed after 8 tries: $stalled 30 seconds elapsing. after 5, 10, 20, 40, 80, 160, 45, 1 answers left; each try waited 30, 30, 30, 30, 30, 30, 30, 30 s; the lookup ended 600 s in")
-                'a server''s index and version, by one deadline' = @((& $timed @(@{ Status = 503; RetryAfter = 500 }, 'index', 'stalled', 'stalled', 'stalled', 'stalled', @('1.1.0')) -Destination $server), "refused: $atServer failed after 3 tries in the 600 s a lookup takes: $stalled 30 seconds elapsing. after 500, 5, 5, 2 answers left; each try waited 30, 30, 30, 30, 30 s; the lookup ended 600 s in")
-                'a redirect that leaves no time to ask there' = @((& $timed @(@{ Status = 429; RetryAfter = 570 }, @{ Status = 302; Took = 30; Location = '/v3-flatcontainer/sample.core/moved.json?signature=secret-1' }, @('1.1.0'))), "refused: $asked failed: https://api.nuget.org/v3-flatcontainer/sample.core/index.json redirected it to https://api.nuget.org/v3-flatcontainer/sample.core/moved.json, and the 600 s a lookup takes ended before it was asked there. after 570, 1 answers left; each try waited 30, 30 s; the lookup ended 600 s in")
-                'a server''s index that leaves no time'     = @((& $timed @(@{ Status = 503; RetryAfter = 570 }, @{ Took = 30; Document = [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = 'https://packages.example.org/v3/package/'; '@type' = 'PackageBaseAddress/3.0.0' }) } }, @('1.1.0')) -Destination $server), "refused: $atServer failed: the 600 s a lookup takes ended before the registry was asked. after 570, 1 answers left; each try waited 30, 30 s; the lookup ended 600 s in")
+                'a wait that overruns the deadline'         = @((& $lookup @(@{ Status = 429; RetryAfter = 599 }, @('1.1.0')) -Oversleep 1), "refused: $asked failed after 1 try in the 600 s the lookup takes: Response status code does not indicate success: 429. after 599, 1 answers left")
+                'fast failures near the deadline'           = @((& $timed @(@{ Status = 503; RetryAfter = 545 }, 503, 503, 503, 503, @('1.1.0'))), "refused: $asked failed after 4 tries in the 600 s the lookup takes: Response status code does not indicate success: 503. after 545, 10, 15, 2 answers left; each try waited 30, 30, 30, 30 s; the lookup ended 570 s in")
+                'no time left for a wait'                   = @((& $timed @(@{ Status = 503; RetryAfter = 500; Took = 20 }, 'stalled', 'stalled', 'stalled', @('1.1.0'))), "refused: $asked failed after 3 tries in the 600 s the lookup takes: $stalled 30 seconds elapsing. after 500, 10, 2 answers left; each try waited 30, 30, 30 s; the lookup ended 590 s in")
+                'answers that never start, to the deadline' = @((& $timed @('stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled', 'stalled') -Expected), "refused: $asked failed after 8 tries in the 600 s the lookup takes: $stalled 30 seconds elapsing. after 5, 10, 20, 40, 80, 160, 45, 1 answers left; each try waited 30, 30, 30, 30, 30, 30, 30, 30 s; the lookup ended 600 s in")
+                'a server''s index and version, by one deadline' = @((& $timed @(@{ Status = 503; RetryAfter = 500 }, 'index', 'stalled', 'stalled', 'stalled', 'stalled', @('1.1.0')) -Destination $server), "refused: $atServer failed after 3 tries in the 600 s the lookup takes: $stalled 30 seconds elapsing. after 500, 5, 5, 2 answers left; each try waited 30, 30, 30, 30, 30 s; the lookup ended 600 s in")
+                'a redirect that leaves no time to ask there' = @((& $timed @(@{ Status = 429; RetryAfter = 570 }, @{ Status = 302; Took = 30; Location = '/v3-flatcontainer/sample.core/moved.json?signature=secret-1' }, @('1.1.0'))), "refused: $asked failed: https://api.nuget.org/v3-flatcontainer/sample.core/index.json redirected it to https://api.nuget.org/v3-flatcontainer/sample.core/moved.json, and the 600 s the lookup takes ended before it was asked there. after 570, 1 answers left; each try waited 30, 30 s; the lookup ended 600 s in")
+                'a server''s index that leaves no time'     = @((& $timed @(@{ Status = 503; RetryAfter = 570 }, @{ Took = 30; Document = [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = 'https://packages.example.org/v3/package/'; '@type' = 'PackageBaseAddress/3.0.0' }) } }, @('1.1.0')) -Destination $server), "refused: $atServer failed: the 600 s the lookup takes ended before the registry was asked. after 570, 1 answers left; each try waited 30, 30 s; the lookup ended 600 s in")
                 'an authentication error'                   = @((& $lookup @(401, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 401. after no wait, 1 answers left")
                 'a certificate refused'                     = @((& $lookup @('untrusted', @('1.1.0'))), "refused: $asked failed: The SSL connection could not be established, see inner exception. The remote certificate is invalid. after no wait, 1 answers left")
                 'an answer that can''t be read'             = @((& $lookup @('unreadable', @('1.1.0'))), "refused: $asked failed: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json lists no versions. after no wait, 1 answers left")
                 'an answer without versions'                = @((& $lookup @('empty', @('1.1.0'))), "refused: $asked failed: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json lists no versions. after no wait, 1 answers left")
                 'an expected version listed in time'        = @((& $lookup @(404, @('1.0.0'), @('1.1.0')) -Expected), 'True after 5, 10, 0 answers left')
                 'an expected version never listed'          = @((& $timed @(404, 404, 404, @('1.0.0'), 404, 404, 404, 404, @('1.1.0')) -Expected), 'False after 5, 10, 20, 40, 80, 160, 255, 1 answers left; each try waited 30, 30, 30, 30, 30, 30, 30, 30 s; the lookup ended 570 s in')
+                'an accepted version listed past ten minutes' = @((& $timed (@(1..11 | ForEach-Object { 404 }) + , @('1.1.0')) -Accepted), "True after 5, 10, 20, 40, 80, 160, $(& $hourly 5), 0 answers left; each try waited $(@(1..12 | ForEach-Object { 30 }) -join ', ') s; the lookup ended 1815 s in")
+                'an accepted version never listed'          = @((& $timed (@(1..18 | ForEach-Object { 404 }) + , @('1.1.0')) -Accepted), "False after 5, 10, 20, 40, 80, 160, $(& $hourly 10), 255, 1 answers left; each try waited $(@(1..18 | ForEach-Object { 30 }) -join ', ') s; the lookup ended 3570 s in")
+                'an accepted version''s answers that never start, to the hour' = @((& $timed (@(1..17 | ForEach-Object { 'stalled' }) + , @('1.1.0')) -Accepted), "refused: $asked failed after 17 tries in the 3600 s the lookup takes: $stalled 30 seconds elapsing. after 5, 10, 20, 40, 80, 160, $(& $hourly 9), 75, 1 answers left; each try waited $(@(1..17 | ForEach-Object { 30 }) -join ', ') s; the lookup ended 3600 s in")
+                'an accepted version''s rate limit past the hour' = @((& $lookup @(@{ Status = 429; RetryAfter = 3601 }, @('1.1.0')) -Accepted), "refused: $asked failed: Response status code does not indicate success: 429. $(& $limit 3601 3600 3600) after no wait, 1 answers left")
+                'a version not expected, by the ten minutes' = @((& $lookup @(@{ Status = 429; RetryAfter = 1800 }, @('1.1.0'))), "refused: $asked failed: Response status code does not indicate success: 429. $(& $limit 1800 600) after no wait, 1 answers left")
             }
 
             foreach ($name in $expectations.Keys) {
@@ -3642,17 +3652,18 @@ $cases = [ordered]@{
         try {
             & $packages { param($Timers) $script:RegistryTimers = $Timers } $global:RegistryTimerClock
             $lookup = {
-                param([object[]] $Answers)
+                param([object[]] $Answers, [switch] $Accepted)
                 $global:RegistryTimerClock.Timers.Clear()
                 $global:RegistryAnswers.Clear()
                 $global:RegistryNow = $global:RegistryStart
                 foreach ($answer in $Answers) { $global:RegistryAnswers.Enqueue($answer) }
-                $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 6>$null)" } catch { "refused: $($_.Exception.Message)" }
+                $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 -Accepted:$Accepted 6>$null)" } catch { "refused: $($_.Exception.Message)" }
                 "$result; each try's stop was armed for $(@($global:RegistryTimerClock.Timers | ForEach-Object { $_.Armed.TotalSeconds }) -join ', ') s"
             }
             $expectations = [ordered]@{
                 'tries that end before the deadline' = @((& $lookup @(@{ Status = 503; Took = 20 }, @{ Status = 503; Took = 20 }, @('1.1.0'))), "True; each try's stop was armed for 600, 575, 545 s")
-                'a try the deadline stops'           = @((& $lookup @(@{ Status = 503; Took = 20 }, 'arriving')), "refused: Asking NuGet's registry for Sample.Core 1.1.0 failed after 2 tries in the 600 s a lookup takes: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json was still arriving when they ended.; each try's stop was armed for 600, 575 s")
+                'an accepted version''s tries, by the hour' = @((& $lookup @(@{ Status = 503; Took = 20 }, @('1.1.0')) -Accepted), "True; each try's stop was armed for 3600, 3575 s")
+                'a try the deadline stops'           = @((& $lookup @(@{ Status = 503; Took = 20 }, 'arriving')), "refused: Asking NuGet's registry for Sample.Core 1.1.0 failed after 2 tries in the 600 s the lookup takes: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json was still arriving when they ended.; each try's stop was armed for 600, 575 s")
             }
 
             foreach ($name in $expectations.Keys) {
@@ -3719,7 +3730,7 @@ $cases = [ordered]@{
             $clock = [System.Diagnostics.Stopwatch]::StartNew()
             $result = try { "$(Test-FeedVersion -Ecosystem NuGet -Id Sample.Core -Version 1.1.0 6>$null)" } catch { "refused: $($_.Exception.Message)" }
             $took = $clock.Elapsed.TotalSeconds
-            $expected = "refused: Asking NuGet's registry for Sample.Core 1.1.0 failed after 1 try in the 4 s a lookup takes: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json was still arriving when they ended."
+            $expected = "refused: Asking NuGet's registry for Sample.Core 1.1.0 failed after 1 try in the 4 s the lookup takes: the answer from https://api.nuget.org/v3-flatcontainer/sample.core/index.json was still arriving when they ended."
 
             if ($answered.IsSet) { "the lookup ended only once the server had finished its answer, and gave: $result" }
             elseif ($result -cne $expected) { "the lookup gave: $result" }

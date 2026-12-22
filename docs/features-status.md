@@ -15,7 +15,7 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| [Request 27](../REQUESTS.md#27-a-release-whose-packages-a-registry-accepted-passes-however-long-the-registry-takes-to-list-them): a release's listing at nuget.org waited for up to an hour | Implementing | The lookup's longer deadline, its tests and its independent review | `1.0.0-rc.4` |
+| [Request 27](../REQUESTS.md#27-a-release-whose-packages-a-registry-accepted-passes-however-long-the-registry-takes-to-list-them): a release's listing at nuget.org waited for up to an hour | Verifying | Its independent review | `1.0.0-rc.4` |
 | Dev-Workflows' first removal through `Remove-Leftover`, approved as [the decision](../DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out | Implementing · Blocked | `1.0.0-rc.4`'s release, then a `-WhatIf` from its released checkout that names nothing beyond the approved list and kinds, and no fault | After `1.0.0-rc.4`'s release |
 | [Cleanup](accepted/cleanup-design.md)'s defects from the maintainer's reviews, and its independent reviews' findings | Verifying | Every known consumer's pre-test on the candidate, once the release starts | `1.0.0-rc.4` |
 | [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle, and the cleanup's paths compared in the spelling the file system gives | Designing | The design's answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit, before its first step is built | Two steps after `1.0.0-rc.4` |

@@ -400,6 +400,9 @@ holds the version.
   timeout to configure. It retries a missing version only where the version is expected, as for a carried-forward
   package, and fails at once on a permanent configuration or authentication error. A version still missing fails, naming
   the registry, the package and the version.
+- **A lookup's deadline is ten minutes,** and an hour for a version the registry accepted, which nuget.org can take
+  most of an hour to list: after a push, or a push answered as a duplicate. Its waits for that listing grow to five
+  minutes, and repeat until the hour ends.
 
 ## Kinds of release and their edges
 

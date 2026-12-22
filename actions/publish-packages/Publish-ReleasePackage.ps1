@@ -315,11 +315,11 @@ function Format-OtherCopy {
 }
 
 # Refuses a push or a publish a destination answered as a duplicate, unless the destination lists the version within
-# the lookup's deadline, with the release's content.
+# the lookup's deadline for a version it accepted, with the release's content.
 function Assert-HeldPackage {
     param([object] $Package, [object] $Target, [string] $Action)
 
-    $compared = Compare-DestinationPackage -Package $Package -Destination $Target -Credential $credentials -GitHubToken $GitHubToken -Scratch (Join-Path $staging 'compared') -Expected
+    $compared = Compare-DestinationPackage -Package $Package -Destination $Target -Credential $credentials -GitHubToken $GitHubToken -Scratch (Join-Path $staging 'compared') -Accepted
     $label = "$($Package.Id) $($Package.Version)"
 
     if (@($compared.Differences).Count -gt 0) {
@@ -639,8 +639,9 @@ try {
         return
     }
 
-    # The publication check: every package of the complete set at every destination the run published to, by content.
-    foreach ($result in @(Compare-DestinationSet -Package $set -Destination $reached -Credential $credentials -GitHubToken $GitHubToken -Scratch (Join-Path $staging 'compared'))) {
+    # The publication check: every package of the complete set at every destination the run published to, by content,
+    # each version asked again within the lookup's deadline for a version the destination accepted.
+    foreach ($result in @(Compare-DestinationSet -Package $set -Destination $reached -Credential $credentials -GitHubToken $GitHubToken -Scratch (Join-Path $staging 'compared') -Accepted)) {
         $name = Get-TargetName $result.Destination
         foreach ($copy in $result.Differing) { $found.Add((Format-OtherCopy -Label $copy.Label -Target $result.Destination -Differences $copy.Differences)) }
         if ($result.Lacks.Count -gt 0) { $found.Add("$name lacks $($result.Lacks -join ', ')") }

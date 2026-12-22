@@ -156,28 +156,39 @@ function Test-DuplicatePush {
 }
 
 # The waits, in seconds, before a registry lookup asks again: after a failure that may pass on its own, and, where the
-# lookup expects the version, for as long as nuget.org can take to list a package it accepted. The seconds a lookup
-# takes at most, its tries and waits together, how long each request of a try waits for an answer, the clock whose
-# timer stops a try at the deadline, and how many redirects a try follows.
+# lookup expects the version, the listing delays, whose last is waited again until the lookup's deadline. The seconds a
+# lookup takes at most, its tries and waits together, and the longer deadline of a lookup for a version the registry
+# accepted, which nuget.org can take most of an hour to list. How long each request of a try waits for an answer, the
+# clock whose timer stops a try at the deadline, and how many redirects a try follows.
 $script:RegistryRetryDelays = 5, 10, 20, 40, 80
-$script:RegistryListingDelays = 5, 10, 20, 40, 80, 160, 320
+$script:RegistryListingDelays = 5, 10, 20, 40, 80, 160, 300
 $script:RegistryDeadline = 600
+$script:RegistryAcceptedDeadline = 3600
 $script:RegistryTimeout = 30
 $script:RegistryTimers = [System.TimeProvider]::System
 $script:RegistryRedirects = 5
+
+# A registry lookup's deadline: the Seconds it takes, and the time it EndsAt, that many seconds from now.
+function New-RegistryDeadline {
+    param([Parameter(Mandatory)] [int] $Seconds)
+
+    [pscustomobject]@{ Seconds = $Seconds; EndsAt = [datetimeoffset](Get-Date) + [timespan]::FromSeconds($Seconds) }
+}
 
 # One registry lookup's tries: whether what's asked for is there, by the answer's Holds, which throws where the answer
 # isn't one, and the document that answered. A lookup that may pass on its own, after a network failure, a timeout, a
 # server error or a rate limit, is asked again after each of the registry's retry delays, or after the longer wait its
 # Retry-After gives. With -Expected, an answer that doesn't hold it, or not found, is asked again alike, over the longer
-# listing delays, and Missing says what each such answer lacked. A lookup ends by its deadline, the one Deadline gives
-# where several lookups share it, and one that has no time left to ask fails: a try's timeout is no longer than what's
-# left of it, a try still running at the deadline is stopped there, however its answer is arriving,
-# a wait leaves the next try its whole timeout where it can, and a Retry-After that leaves no time for a try fails the
-# lookup at once. Where the deadline leaves no time to wait before another try, the lookup ends rather than asking
-# again at once. Any other failure, such as one of authentication, fails at once. A failure begins with Asked. Each
-# address a try asks, the redirects it follows included, goes with the credential it resolves to for Destination, and
-# without a destination, with none. With OutFile, the answer's body is written to that file, and Holds is given nothing.
+# listing delays, the last of them again until the deadline, and Missing says what each such answer lacked. A lookup
+# ends by its deadline, New-RegistryDeadline's, the one Deadline gives where several lookups share it and otherwise the
+# registry's deadline from the lookup's start, and one that has no time left to ask fails, naming the deadline's
+# seconds: a try's timeout is no longer than what's left of it, a try still running at the deadline is stopped there,
+# however its answer is arriving, a wait leaves the next try its whole timeout where it can, and a Retry-After that
+# leaves no time for a try fails the lookup at once. Where the deadline leaves no time to wait before another try, the
+# lookup ends rather than asking again at once. Any other failure, such as one of authentication, fails at once. A
+# failure begins with Asked. Each address a try asks, the redirects it follows included, goes with the credential it
+# resolves to for Destination, and without a destination, with none. With OutFile, the answer's body is written to that
+# file, and Holds is given nothing.
 function Invoke-RegistryLookup {
     param(
         [Parameter(Mandatory)] [string] $Uri,
@@ -188,12 +199,14 @@ function Invoke-RegistryLookup {
         [Parameter(Mandatory)] [scriptblock] $Holds,
         [string] $Missing = '',
         [switch] $Expected,
-        [Nullable[datetimeoffset]] $Deadline = $null,
+        [object] $Deadline = $null,
         [string] $OutFile = ''
     )
 
     $delays = @(if ($Expected) { $script:RegistryListingDelays } else { $script:RegistryRetryDelays })
-    $endsAt = if ($null -ne $Deadline) { [datetimeoffset] $Deadline } else { [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline) }
+    if ($null -eq $Deadline) { $Deadline = New-RegistryDeadline -Seconds $script:RegistryDeadline }
+    $endsAt = $Deadline.EndsAt
+    $takes = "the $($Deadline.Seconds) s the lookup takes"
     $tries = { param([int] $Count) if ($Count -eq 1) { '1 try' } else { "$Count tries" } }
     $failure = $null
 
@@ -203,11 +216,11 @@ function Invoke-RegistryLookup {
         # A wait that overran leaves no time for another try.
         if ($timeout -lt 1) {
             if ($failure) {
-                throw "$Asked failed after $(& $tries $attempt) in the $($script:RegistryDeadline) s a lookup takes: $($failure.Exception.Message)"
+                throw "$Asked failed after $(& $tries $attempt) in ${takes}: $($failure.Exception.Message)"
             }
 
             if ($attempt -eq 0) {
-                throw "$Asked failed: the $($script:RegistryDeadline) s a lookup takes ended before the registry was asked."
+                throw "$Asked failed: $takes ended before the registry was asked."
             }
 
             return [pscustomobject]@{ Holds = $false; Document = $null }
@@ -217,10 +230,10 @@ function Invoke-RegistryLookup {
         $retryAfter = $null
 
         try {
-            $answer = Read-RegistryTry -Uri $Uri -Asked $Asked -Destination $Destination -Credential $Credential -GitHubToken $GitHubToken -Timeout $timeout -Deadline $endsAt -OutFile $OutFile
+            $answer = Read-RegistryTry -Uri $Uri -Asked $Asked -Destination $Destination -Credential $Credential -GitHubToken $GitHubToken -Timeout $timeout -Deadline $endsAt -Takes $takes -OutFile $OutFile
 
             if (-not $answer.Ended) {
-                throw "$Asked failed after $(& $tries ($attempt + 1)) in the $($script:RegistryDeadline) s a lookup takes: the answer from $(Format-RegistryAddress -Uri $Uri) was still arriving when they ended."
+                throw "$Asked failed after $(& $tries ($attempt + 1)) in ${takes}: the answer from $(Format-RegistryAddress -Uri $Uri) was still arriving when they ended."
             }
 
             $document = $answer.Document
@@ -265,15 +278,19 @@ function Invoke-RegistryLookup {
         $left = [int][math]::Floor(($endsAt - [datetimeoffset](Get-Date)).TotalSeconds)
         $wait = 0
 
+        # An expected lookup waits its last delay again until the deadline, and any other ends once its delays have.
+        $waits = $Expected -or $attempt -lt $delays.Count
+
         # The wait leaves the next try its whole timeout before the deadline, unless the registry asks to wait longer.
-        if ($attempt -lt $delays.Count) {
-            $wait = [math]::Max([math]::Min($delays[$attempt], [math]::Max(0, $left - $script:RegistryTimeout)), [int] $retryAfter)
+        if ($waits) {
+            $delay = $delays[[math]::Min($attempt, $delays.Count - 1)]
+            $wait = [math]::Max([math]::Min($delay, [math]::Max(0, $left - $script:RegistryTimeout)), [int] $retryAfter)
         }
 
         # A wait the deadline shortens to nothing would ask again at once.
-        if ($attempt -ge $delays.Count -or $left -le 0 -or $wait -le 0) {
+        if (-not $waits -or $left -le 0 -or $wait -le 0) {
             if ($failure) {
-                $spent = if ($attempt -lt $delays.Count) { " in the $($script:RegistryDeadline) s a lookup takes" } else { '' }
+                $spent = if ($waits) { " in $takes" } else { '' }
                 throw "$Asked failed after $(& $tries ($attempt + 1))${spent}: $($failure.Exception.Message)"
             }
 
@@ -281,7 +298,7 @@ function Invoke-RegistryLookup {
         }
 
         if ($null -ne $retryAfter -and $retryAfter -ge $left) {
-            throw "$Asked failed: $($failure.Exception.Message) The registry asks to be asked again in $retryAfter s, and the lookup has $left s left of the $($script:RegistryDeadline) s it takes."
+            throw "$Asked failed: $($failure.Exception.Message) The registry asks to be asked again in $retryAfter s, and the lookup has $left s left of the $($Deadline.Seconds) s it takes."
         }
 
         $reason = if ($failure) { $failure.Exception.Message } else { $Missing }
@@ -313,7 +330,7 @@ function Get-NuGetServiceResource {
         [Parameter(Mandatory)] [string[]] $Type,
         [System.Collections.Generic.IDictionary[string, string]] $Credential,
         [string] $GitHubToken = '',
-        [Nullable[datetimeoffset]] $Deadline = $null,
+        [object] $Deadline = $null,
         [switch] $Optional
     )
 
@@ -378,15 +395,18 @@ function Get-NuGetPublishResource {
 
 # Whether a registry holds a version of a package: the ecosystem's public registry, or a destination, read with its
 # credential. A lookup retries as Invoke-RegistryLookup sets out, and with -Expected a version the registry lacks is
-# asked again alike. A NuGet destination other than nuget.org is asked at the package base address its service index
-# names, and the index's read and the version's share the lookup's one deadline. A failure names the registry, the
-# package and the version.
+# asked again alike. With -Accepted, the version is one the registry accepted, which nuget.org can take most of an hour
+# to list: it's expected, and its lookup takes the registry's longer deadline for an accepted version, where any other
+# takes the registry's deadline. A NuGet destination other than nuget.org is asked at the package base address its
+# service index names, and the index's read and the version's share the lookup's one deadline. A failure names the
+# registry, the package and the version.
 function Test-FeedVersion {
     param(
         [Parameter(Mandatory)] [ValidateSet('NuGet', 'npm')] [string] $Ecosystem,
         [Parameter(Mandatory)] [string] $Id,
         [Parameter(Mandatory)] [string] $Version,
         [switch] $Expected,
+        [switch] $Accepted,
         [object] $Destination,
         [System.Collections.Generic.IDictionary[string, string]] $Credential,
         [string] $GitHubToken = ''
@@ -395,16 +415,16 @@ function Test-FeedVersion {
     (Read-FeedVersion @PSBoundParameters).Holds
 }
 
-# How a destination's copy of a release's package compares with the release's file of it: Held, whether the
-# destination lists the package's version, and Differences, each way the copy's content differs from the file's, none
-# where they're the same. A NuGet copy is downloaded, and its entries are compared with the file's by path and SHA-256,
-# leaving out .signature.p7s, which nuget.org adds when it signs a package. An npm copy is compared by the SHA-512 its
+# How a destination's copy of a release's package compares with the release's file of it: Held, whether the destination
+# lists the package's version, and Differences, each way the copy's content differs from the file's, none where they're
+# the same. A NuGet copy is downloaded, and its entries are compared with the file's by path and SHA-256, leaving out
+# .signature.p7s, which nuget.org adds when it signs a package. An npm copy is compared by the SHA-512 its
 # dist.integrity gives, or where it gives none, by its tarball, downloaded from the https address its listing names and
 # hashed. Without a destination, the copy is the ecosystem's public registry's. The listing and the download are read as
-# Test-FeedVersion reads a version, within one lookup's deadline, and with -Expected a version the destination doesn't
-# list yet is asked again. A listed version whose copy isn't served yet is asked again alike. A download is written
-# into Scratch and removed once compared, with the folders of Scratch's path the call made for it. A relative Scratch or
-# package path is resolved from PowerShell's location.
+# Test-FeedVersion reads a version, within one lookup's deadline, and with -Expected or -Accepted, as Test-FeedVersion
+# takes them, a version the destination doesn't list yet is asked again. A listed version whose copy isn't served yet is
+# asked again alike. A download is written into Scratch and removed once compared, with the folders of Scratch's path
+# the call made for it. A relative Scratch or package path is resolved from PowerShell's location.
 function Compare-DestinationPackage {
     param(
         [Parameter(Mandatory)] [object] $Package,
@@ -412,12 +432,13 @@ function Compare-DestinationPackage {
         [System.Collections.Generic.IDictionary[string, string]] $Credential,
         [string] $GitHubToken = '',
         [switch] $Expected,
+        [switch] $Accepted,
         [Parameter(Mandatory)] [string] $Scratch
     )
 
     $Scratch = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Scratch)
     $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Package.Path)
-    $asking = @{ Ecosystem = $Package.Ecosystem; Id = $Package.Id; Version = $Package.Version; Expected = $Expected }
+    $asking = @{ Ecosystem = $Package.Ecosystem; Id = $Package.Id; Version = $Package.Version; Expected = $Expected; Accepted = $Accepted }
 
     if ($Destination) {
         $asking.Destination = $Destination
@@ -524,7 +545,9 @@ function Compare-DestinationPackage {
 # the package's, with its Label and Differences, and Failed, the failure that stopped it being read, naming the
 # packages it left unread, the one whose read failed first, or nothing. A version a destination doesn't list yet is
 # asked again within the lookup's deadline until one of the destination's packages is missing; its other packages are
-# then read once each, and with -Once, every package is read once. A label is the package's id and version.
+# then read once each, and with -Once, every package is read once. With -Accepted, the destinations accepted the
+# packages, and each package asked again is asked as Compare-DestinationPackage's -Accepted sets out. A label is the
+# package's id and version.
 function Compare-DestinationSet {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Package,
@@ -532,7 +555,8 @@ function Compare-DestinationSet {
         [System.Collections.Generic.IDictionary[string, string]] $Credential,
         [string] $GitHubToken = '',
         [Parameter(Mandatory)] [string] $Scratch,
-        [switch] $Once
+        [switch] $Once,
+        [switch] $Accepted
     )
 
     foreach ($target in $Destination) {
@@ -549,8 +573,10 @@ function Compare-DestinationSet {
                 continue
             }
 
+            $expecting = -not $Once -and $lacks.Count -eq 0
+
             try {
-                $compared = Compare-DestinationPackage -Package $item -Destination $target -Credential $Credential -GitHubToken $GitHubToken -Expected:(-not $Once -and $lacks.Count -eq 0) -Scratch $Scratch
+                $compared = Compare-DestinationPackage -Package $item -Destination $target -Credential $Credential -GitHubToken $GitHubToken -Expected:$expecting -Accepted:($Accepted -and $expecting) -Scratch $Scratch
             }
             catch {
                 $failed = $_.Exception.Message
@@ -659,6 +685,7 @@ function Read-FeedVersion {
         [Parameter(Mandatory)] [string] $Id,
         [Parameter(Mandatory)] [string] $Version,
         [switch] $Expected,
+        [switch] $Accepted,
         [object] $Destination,
         [System.Collections.Generic.IDictionary[string, string]] $Credential,
         [string] $GitHubToken = ''
@@ -669,7 +696,7 @@ function Read-FeedVersion {
     }
 
     $public = -not $Destination -or $Destination.Kind -cin 'NuGetOrg', 'NpmRegistry'
-    $deadline = [datetimeoffset](Get-Date) + [timespan]::FromSeconds($script:RegistryDeadline)
+    $deadline = New-RegistryDeadline -Seconds $(if ($Accepted) { $script:RegistryAcceptedDeadline } else { $script:RegistryDeadline })
     $base = $null
 
     $uri = if ($public -and $Ecosystem -eq 'NuGet') {
@@ -704,7 +731,7 @@ function Read-FeedVersion {
     }.GetNewClosure()
 
     $read = if ($public) { @{} } else { @{ Destination = $Destination; Credential = $Credential; GitHubToken = $GitHubToken } }
-    $lookup = Invoke-RegistryLookup -Uri $uri @read -Asked $asked -Holds $holds -Missing "it lists no $Version yet" -Expected:$Expected -Deadline $deadline
+    $lookup = Invoke-RegistryLookup -Uri $uri @read -Asked $asked -Holds $holds -Missing "it lists no $Version yet" -Expected:($Expected -or $Accepted) -Deadline $deadline
     [pscustomobject]@{ Holds = $lookup.Holds; Document = $lookup.Document; Base = $base; Read = $read; Deadline = $deadline }
 }
 
@@ -766,7 +793,7 @@ function Format-RegistryAddress {
 # resolves to for Destination on its own: whether the try ended before the deadline, and the document that answered.
 # Each request waits as long as the lookup's timeout allows, within the deadline. A redirect to an address that isn't
 # https, past the registry's redirect limit, or once the deadline leaves no time to ask there, fails the try, which
-# begins with Asked, and any other failure is thrown as the request threw it.
+# begins with Asked and names the deadline as Takes does, and any other failure is thrown as the request threw it.
 function Read-RegistryTry {
     param(
         [Parameter(Mandatory)] [string] $Uri,
@@ -776,6 +803,7 @@ function Read-RegistryTry {
         [string] $GitHubToken = '',
         [Parameter(Mandatory)] [int] $Timeout,
         [Parameter(Mandatory)] [datetimeoffset] $Deadline,
+        [Parameter(Mandatory)] [string] $Takes,
         [string] $OutFile = ''
     )
 
@@ -809,7 +837,7 @@ function Read-RegistryTry {
             $wait = [int][math]::Min($script:RegistryTimeout, [math]::Floor(($Deadline - [datetimeoffset](Get-Date)).TotalSeconds))
 
             if ($wait -lt 1) {
-                throw "$Asked failed: $(Format-RegistryAddress -Uri $address) redirected it to $(Format-RegistryAddress -Uri $next), and the $($script:RegistryDeadline) s a lookup takes ended before it was asked there."
+                throw "$Asked failed: $(Format-RegistryAddress -Uri $address) redirected it to $(Format-RegistryAddress -Uri $next), and $Takes ended before it was asked there."
             }
 
             $address = $next

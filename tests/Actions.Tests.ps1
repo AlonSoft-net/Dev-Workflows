@@ -1539,12 +1539,12 @@ function global:gh {
             if ($otherAtNpm -cne "Refused: The copy of @sample/web 1.2.0-preview.3 at the npm registry isn't the release's: its dist.integrity gives the SHA-512 $(& $sha512 $otherNpm), where the release's tarball's is $(& $sha512 $npm).") { "another copy at the npm registry gave: $otherAtNpm" }
 
             # A push nuget.org answers as a duplicate is compared once nuget.org lists the version, asked again over the
-            # listing's delays, and refused where it never does.
+            # listing's delays for the hour an accepted version takes, and refused where it never does.
             Clear-TestRegistry
             $global:TestRegistry.Conflicts = @($nugetOrg)
             $unlisted = & $publish
             $global:TestRegistry.Conflicts = @()
-            if ($unlisted -cne "Refused: $nugetOrg answered a push of Sample.Core 1.2.0-preview.3 as a duplicate, and doesn't list that version within the lookup's deadline." -or ($global:TestRegistry.Waits -join ', ') -cne '5, 10, 20, 40, 80, 160, 255') { "a duplicate nuget.org doesn't list gave: $unlisted, after the waits $($global:TestRegistry.Waits -join ', ')" }
+            if ($unlisted -cne "Refused: $nugetOrg answered a push of Sample.Core 1.2.0-preview.3 as a duplicate, and doesn't list that version within the lookup's deadline." -or ($global:TestRegistry.Waits -join ', ') -cne "5, 10, 20, 40, 80, 160, $(@(1..10 | ForEach-Object { 300 }) -join ', '), 255") { "a duplicate nuget.org doesn't list gave: $unlisted, after the waits $($global:TestRegistry.Waits -join ', ')" }
 
             # A package that differs from its digest stops the run before any registry is called.
             $global:TestRegistry.Reads.Clear()
@@ -1618,6 +1618,7 @@ function global:gh {
         Remove-Item -LiteralPath $modes
         $resource = { param($Id, $Type) [pscustomobject]@{ '@id' = $Id; '@type' = $Type } }
         $global:PublishDestinations = @{
+            Now      = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
             Reads    = @{
                 'https://nuget.pkg.github.com/sample-org/index.json'                      = [pscustomobject]@{ resources = @((& $resource 'https://nuget.pkg.github.com/sample-org/download/' 'PackageBaseAddress/3.0.0'), (& $resource 'https://nuget.pkg.github.com/sample-org/' 'PackagePublish/2.0.0')) }
                 'https://nuget.pkg.github.com/sample-org/download/sample.core/index.json' = [pscustomobject]@{ versions = @('1.2.0') }
@@ -1653,7 +1654,9 @@ function global:gh {
             $answer
         }
 
-        function global:Start-Sleep { param([int] $Seconds) $global:PublishDestinations.Calls.Add("wait $Seconds s") }
+        # A clock that moves by the waits alone.
+        function global:Start-Sleep { param([int] $Seconds) $global:PublishDestinations.Calls.Add("wait $Seconds s"); $global:PublishDestinations.Now = $global:PublishDestinations.Now.AddSeconds($Seconds) }
+        function global:Get-Date { $global:PublishDestinations.Now }
 
         function global:Invoke-WebRequest {
             param([string] $Method, [string] $Uri, [hashtable] $Headers, [hashtable] $Form, [int] $MaximumRedirection = -1, [int] $TimeoutSec)
@@ -1769,7 +1772,9 @@ function global:gh {
             $serverReads = { param($Id) "read $server with none; read https://packages.example.org/v3/package/$Id/index.json with none" }
             $serverHeld = { param($Id) "$(& $serverReads $Id); download https://packages.example.org/v3/package/$Id/1.2.0/$Id.1.2.0.nupkg with none" }
             $listing = { param($Id, $File) @{ "https://packages.example.org/v3/package/$Id/index.json" = [pscustomobject]@{ versions = @('1.2.0') }; "https://packages.example.org/v3/package/$Id/1.2.0/$Id.1.2.0.nupkg" = @{ File = $File } } }
-            $unlisted = "$(@(5, 10, 20, 40, 80, 160, 320 | ForEach-Object { "read https://packages.example.org/v3/package/sample.core/index.json with none; wait $_ s" }) -join '; '); read https://packages.example.org/v3/package/sample.core/index.json with none"
+            # The waits for a version an accepted push's destination doesn't list, until the hour it takes ends.
+            $listingWaits = @(5, 10, 20, 40, 80, 160) + @(1..10 | ForEach-Object { 300 }) + 255
+            $unlisted = "$(@($listingWaits | ForEach-Object { "read https://packages.example.org/v3/package/sample.core/index.json with none; wait $_ s" }) -join '; '); read https://packages.example.org/v3/package/sample.core/index.json with none"
             $npmListing = { param($Value) @{ "$($npmA)@sample%2Fweb" = [pscustomobject]@{ versions = [pscustomobject]@{ '1.2.0-rc.1' = [pscustomobject]@{ dist = [pscustomobject]@{ integrity = $Value } } } } } }
             $notListed = { param($Address, $Listed) "Refused: publish-packages' destination input names $Address, which the publishing configuration doesn't list: it lists $Listed.; called " }
             $npmA = 'https://packages.example.org/npm/a/'
@@ -1786,7 +1791,7 @@ function global:gh {
             $npmHolds = "$npmA holds the release's npm package with the release's content"
             $githubNpmRead = 'read https://npm.pkg.github.com/@sample%2Fweb with Authorization Bearer gh-token'
             $publicRead = 'read https://registry.npmjs.org/@sample%2Fweb with none'
-            $npmUnlisted = "$(@(5, 10, 20, 40, 80, 160, 320 | ForEach-Object { "read $($npmA)@sample%2Fweb with Authorization Bearer token-a; wait $_ s" }) -join '; '); read $($npmA)@sample%2Fweb with Authorization Bearer token-a"
+            $npmUnlisted = "$(@($listingWaits | ForEach-Object { "read $($npmA)@sample%2Fweb with Authorization Bearer token-a; wait $_ s" }) -join '; '); read $($npmA)@sample%2Fweb with Authorization Bearer token-a"
             $expected = [ordered]@{
                 'GitHub''s NuGet registry, which takes no symbols' = @((& $publish @{ Destination = $github; GitHubToken = 'gh-token'; Workspace = $workspace }), "$github already holds Sample.Core 1.2.0 | Pushed Sample.Data 1.2.0 to $github | $github holds each of the release's 2 NuGet packages with the release's content; called $githubRead; $githubRead; $(& $githubHeld 'sample.core'); $githubRead; read https://nuget.pkg.github.com/sample-org/download/sample.data/index.json with $basic; PUT https://nuget.pkg.github.com/sample-org/ Sample.Data.1.2.0.nupkg with X-NuGet-ApiKey gh-token; $(& $githubHeld 'sample.core'); $(& $githubHeld 'sample.data')")
                 'a NuGet server, with symbols'             = @((& $publish @{ Destination = $server; RegistryCredentials = "$server key-a"; Workspace = $workspace } -Pushes @{ 'Sample.Data.1.2.0.nupkg' = @{ Status = 409; Lists = (& $listing 'sample.data' $data) } }), "Pushed Sample.Core 1.2.0 to $server | Pushed Sample.Core 1.2.0's symbols to $server | $server already holds Sample.Data 1.2.0 | $holdsBoth; called read $server with none; read $server with none; $(& $serverReads 'sample.core'); $(& $serverReads 'sample.data'); PUT https://packages.example.org/api/v2/package Sample.Core.1.2.0.nupkg with $key; PUT https://packages.example.org/api/v2/symbolpackage Sample.Core.1.2.0.snupkg with $key; PUT https://packages.example.org/api/v2/package Sample.Data.1.2.0.nupkg with $key; $(& $serverHeld 'sample.data'); $serverChecked")
@@ -1949,7 +1954,7 @@ function global:gh {
         finally {
             $env:RUNNER_TEMP = $savedRunner
             foreach ($name in $oidcNames) { [Environment]::SetEnvironmentVariable($name, $savedOidc[$name]) }
-            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Invoke-WebRequest, Function:\npm, Function:\dotnet, Function:\Start-Sleep
+            Remove-Item -Path Function:\Invoke-RestMethod, Function:\Invoke-WebRequest, Function:\npm, Function:\dotnet, Function:\Start-Sleep, Function:\Get-Date
             Remove-Variable -Scope Global -Name PublishDestinations
         }
     }
@@ -2085,7 +2090,8 @@ $held = @('NUGET_API_KEY', 'REGISTRY_CREDENTIALS', 'PUBLISH_GITHUB_TOKEN' | Wher
             $holds = "holds each of the release's 2 NuGet packages with the release's content"
             $already = { param($Name) "$Name already holds Sample.Core 1.2.0 | $Name already holds Sample.Data 1.2.0" }
             $allHeld = "$(& $already $nugetOrg) | $(& $already $server) | The npm registry already holds @sample/web 1.2.0 | $nugetOrg $holds | $server $holds | the npm registry holds the release's npm package with the release's content"
-            $retried = '5, 10, 20, 40, 80, 160, 255'
+            # The waits for a version the destination accepted, until the hour it takes ends.
+            $retried = "5, 10, 20, 40, 80, 160, $(@(1..10 | ForEach-Object { 300 }) -join ', '), 255"
             $expected = [ordered]@{}
 
             & $holdAll
@@ -2945,10 +2951,10 @@ function global:Get-Date { $global:CheckNow }
             if ((& $waited) -cne $retried) { 'the release check didn''t ask again for a carried-forward package its registry lacked' }
             $env:CHECK_REGISTRY = 'unavailable'
             # Each registry that fails is named, and asked again on its own.
-            $refusals['a registry that answers an error'] = @((& $check), "FAILS  Release manifest Asking NuGet's registry for Sample.Core 1.1.0 failed after 8 tries: Response status code does not indicate success: 503 (Service Unavailable), so Sample.Core 1.1.0 wasn't read there; Asking npm's registry for @sample/web 1.1.0 failed after 8 tries: Response status code does not indicate success: 503 (Service Unavailable), so @sample/web 1.1.0 wasn't read there")
+            $refusals['a registry that answers an error'] = @((& $check), "FAILS  Release manifest Asking NuGet's registry for Sample.Core 1.1.0 failed after 8 tries in the 600 s the lookup takes: Response status code does not indicate success: 503 (Service Unavailable), so Sample.Core 1.1.0 wasn't read there; Asking npm's registry for @sample/web 1.1.0 failed after 8 tries in the 600 s the lookup takes: Response status code does not indicate success: 503 (Service Unavailable), so @sample/web 1.1.0 wasn't read there")
             if ((& $waited) -cne "$retried, $retried") { 'the release check didn''t ask again each registry that answered an error' }
             $env:CHECK_REGISTRY = 'unreachable'
-            $refusals['a registry that can''t be reached'] = @((& $check), "FAILS  Release manifest Asking NuGet's registry for Sample.Core 1.1.0 failed after 8 tries: No such host is known. (api.nuget.org:443), so Sample.Core 1.1.0 wasn't read there; Asking npm's registry for @sample/web 1.1.0 failed after 8 tries: No such host is known. (registry.npmjs.org:443), so @sample/web 1.1.0 wasn't read there")
+            $refusals['a registry that can''t be reached'] = @((& $check), "FAILS  Release manifest Asking NuGet's registry for Sample.Core 1.1.0 failed after 8 tries in the 600 s the lookup takes: No such host is known. (api.nuget.org:443), so Sample.Core 1.1.0 wasn't read there; Asking npm's registry for @sample/web 1.1.0 failed after 8 tries in the 600 s the lookup takes: No such host is known. (registry.npmjs.org:443), so @sample/web 1.1.0 wasn't read there")
             if ((& $waited) -cne "$retried, $retried") { 'the release check didn''t ask again each registry it couldn''t reach' }
             $env:CHECK_REGISTRY = 'Sample.Core 1.1.0,@sample/web 1.1.0'
 
