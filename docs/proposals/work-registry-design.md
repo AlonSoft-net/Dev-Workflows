@@ -59,16 +59,19 @@ with the same ID by its start time.
   - its purpose, where a command gave one;
   - the session that made it, where one is known.
 - **A hold** says that someone is using an item, in a file of its own:
-  `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID, and either its process's ID, start
-  time and system, or the time the hold ends. Several sessions can hold one item at once, each through its own file.
-  A hold's system has two parts:
-  - **its place:** the Windows machine, the WSL distribution by `WSL_DISTRO_NAME`, or the container by its host name;
-  - **its instance:** the boot and the process table its process runs in. On Linux that's the kernel's boot ID with
-    the PID namespace, read from `/proc/self/ns/pid`. On macOS it's the boot session's ID, and on Windows the boot
-    time as the system records it, never the time now less the uptime, which moves with the clock.
+  `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID, and either its process and the place
+  it runs in, or the time the hold ends. Several sessions can hold one item at once, each through its own file.
+  - **Its process** is the process's ID and start, read so that setting the clock can't move them. On Windows the
+    start is the process's creation time, and on macOS its start time. On Linux it's the start in clock ticks since
+    boot, from `/proc/<pid>/stat`, with the kernel's boot ID.
+  - **Its place** is the machine ID every process there reads, with the host name. The machine ID is the
+    `MachineGuid` Windows keeps under its cryptography key, `/etc/machine-id` on Linux, and the platform UUID on
+    macOS. Each WSL distribution has a machine ID of its own, so two distributions are two places, and so are a
+    distribution and its Windows host, though all share a host name. The host name tells apart two containers made
+    from one image.
 
-  A WSL distribution and its Windows host are two places, though they share a host name. Two distributions or two
-  containers are two places too, though they share a kernel's boot ID.
+  A place with no machine ID, as most containers are, binds no hold to a process: each hold there takes an end time,
+  and the command that holds refuses one without it, naming why.
 - **A hold's end** is a file of its own, `.sandbox/.registry/ended/<key>/<hold-id>.json`, with the time the hold
   ended. Its holder writes it, or the cleanup does once the hold's process has ended, before the hold's file is
   deleted.
@@ -202,7 +205,8 @@ An item removed and made again at the same path is a new item, and never inherit
 | A session forgets to release its hold | The hold ends with the session's process, or at its end time |
 | A process ID is reused | The hold records its process's start time, and a different start time ends it |
 | A hold's process is in another place, as a hold taken in WSL that a run on Windows reads | Its item stays, as Uncertain, and the run names the hold. A run in the hold's own place ends it once its process has ended |
-| A hold's place started again, after a reboot or a WSL distribution's stop | A run in that place finds another instance, and ends the hold, since no process outlives its instance |
+| A hold's place started again, after a reboot or a WSL distribution's stop | A run in that place finds no process with the hold's ID and start, and ends the hold. On Linux the boot ID tells a start after a reboot from one before it |
+| A hold's place never comes back, as a container rebuilt or a WSL distribution removed | Its item stays, as Uncertain, and every run names the hold and its place, so a person can delete it |
 | A hold's process start time can't be read | Its item stays, as Uncertain, and the run names the hold |
 | The host process outlives the conversation, as after `/clear` | The hold lasts until the process ends, unless `Exit-WorkItem` ends it first |
 | A resumed conversation runs in a new process | Its old holds end with the old process, and the window counts from then. It holds its items again through `Enter-WorkItem` |
