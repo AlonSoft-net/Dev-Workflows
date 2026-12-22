@@ -4514,7 +4514,7 @@ jobs:
             $null = New-TestCommit -Path $tagged -Name 'tagged'
             $null = Invoke-TestGit -Path $tagged -Arguments 'tag', 'only-here'
             $null = Invoke-TestGit -Path $tagged -Arguments 'switch', '--quiet', 'dev'
-            # A bare clone, which has no remote branches, so each of its commits is on none.
+            # A bare clone, whose commits keep it as any repository's do.
             $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--bare', $repository.Remote, (Join-Path $sandbox 'bare')
             # A clone whose one commit its remote held once and dropped, which only the clone's own tracking reference
             # still holds.
@@ -4530,6 +4530,12 @@ jobs:
             $saved = Join-Path $sandbox 'emptied' 'repository'
             $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--no-checkout', $repository.Remote, $saved
             foreach ($reference in 'refs/remotes/origin/HEAD', 'refs/remotes/origin/dev', 'refs/heads/dev') { $null = Invoke-TestGit -Path $saved -Arguments 'update-ref', '--no-deref', '-d', $reference }
+            # A clone whose HEAD names a branch yet to be made, with no branch, whose commits only its own tracking
+            # references hold.
+            $unborn = Join-Path $sandbox 'unborn' 'repository'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--no-checkout', $repository.Remote, $unborn
+            $null = Invoke-TestGit -Path $unborn -Arguments 'symbolic-ref', 'HEAD', 'refs/heads/unborn'
+            $null = Invoke-TestGit -Path $unborn -Arguments 'update-ref', '-d', 'refs/heads/dev'
             # A file system monitor the clone configures is a command git would start as it reads the clone's status.
             $monitor = Join-Path $repository.Directory 'monitor.sh'
             $ran = Join-Path $repository.Directory 'monitor-ran.txt'
@@ -4580,10 +4586,10 @@ jobs:
         if (Test-Path -LiteralPath $filtered) { 'git ran a filter command a repository in an item configures' }
         $changed = @($packs | Where-Object { -not (& $readOnly $_) })
         if ($changed) { "removing a clone made the source's pack files writable: $($changed -join ', ')" }
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/emptied: leftover, removed', 'Item .sandbox/dropped: kept', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept', 'Item .sandbox/included: kept', 'Item .sandbox/submodule: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/emptied: leftover, removed', 'Item .sandbox/dropped: kept', 'Item .sandbox/unborn: kept', 'Item .sandbox/changed: kept', 'Item .sandbox/untracked: kept', 'Item .sandbox/stashed: kept', 'Item .sandbox/unpushed: kept', 'Item .sandbox/hidden: kept', 'Item .sandbox/tagged: kept', 'Item .sandbox/bare: kept', 'Item .sandbox/included: kept', 'Item .sandbox/submodule: kept'
 
         $commits = 'holds commits, which the cleanup can''t show are on a remote, since it reads none but the project''s'
-        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = $commits; dropped = $commits; hidden = 'holds changes'; tagged = $commits; bare = $commits; included = 'configures a filter command, filter.cases.dotted.clean'; submodule = 'inner configures a filter command, filter.cases.dotted.clean' }
+        $reasons = @{ changed = 'holds changes'; untracked = 'holds changes'; stashed = 'holds stashes'; unpushed = $commits; dropped = $commits; unborn = $commits; hidden = 'holds changes'; tagged = $commits; bare = $commits; included = 'configures a filter command, filter.cases.dotted.clean'; submodule = 'inner configures a filter command, filter.cases.dotted.clean' }
 
         foreach ($name in $reasons.Keys) {
             $reason = @($results | Where-Object { $_.Name -ceq ".sandbox/$name" } | ForEach-Object { $_.Reason })

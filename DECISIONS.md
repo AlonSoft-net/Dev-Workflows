@@ -36,9 +36,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 22, 2026, by the maintainer, on the session's question about the evidence that a clone's work is saved*
 
 - **Decided:**
-  - The cleanup keeps every `.sandbox` item that holds a repository with a commit that a branch, a tag or `HEAD`
-    reaches, and says why. It counts none of that repository's own tracking references as evidence that the commit
-    is saved, as [the guard for unsaved git work](docs/accepted/cleanup-design.md#the-guards) states.
+  - The cleanup keeps every `.sandbox` item that holds a repository with a commit that any of its references
+    reaches, `HEAD` and its own tracking references included, and says why. It counts none of that repository's own
+    tracking references as evidence that the commit is saved, as
+    [the guard for unsaved git work](docs/accepted/cleanup-design.md#the-guards) states.
   - The cleanup sends no request to a nested repository's remote.
   - The work registry's design investigates clones made as disposable reference copies. Such a clone stays eligible
     for removal only where the tooling can establish that it holds no work of its own. A repository made for
