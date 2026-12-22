@@ -4630,6 +4630,46 @@ jobs:
         if ($reads -ne 1) { "the open pull requests were read $reads times" }
     }
 
+    'Remove-Leftover leaves a worktree in .sandbox to the worktree rule, under a linked worktrees folder too, and keeps another repository''s' = {
+        $repository = New-LeftoverRepository -Name 'leftover-sandbox-trees'
+        $clone = $repository.Clone
+        $sandbox = Join-Path $clone '.sandbox'
+        $elsewhere = Join-Path $repository.Directory 'elsewhere'
+        $other = Join-Path $repository.Directory 'other'
+        $null = New-Item -ItemType Directory -Path $sandbox, $elsewhere
+        # git records the worktree under the linked folder by the path the link resolves to.
+        $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path (Join-Path $sandbox 'worktrees') -Target $elsewhere
+        Set-LeftoverGitAge
+
+        try {
+            foreach ($tree in 'direct', (Join-Path 'worktrees' 'linked')) {
+                $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox $tree), 'dev'
+                $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'lock', '--reason', 'a slot', (Join-Path $sandbox $tree)
+            }
+
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'init', '--quiet', '--initial-branch=dev', $other
+            $null = New-TestCommit -Path $other -Name 'other'
+            $null = Invoke-TestGit -Path $other -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'foreign'), 'dev'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Set-LeftoverAge -Path (Join-Path $sandbox 'direct'), (Join-Path $elsewhere 'linked'), (Join-Path $sandbox 'foreign'), (Join-Path $clone '.git' 'worktrees')
+        $linked = Resolve-Path -LiteralPath (Join-Path $elsewhere 'linked')
+        $results = @(Remove-Leftover -Path $clone)
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/direct: kept', "Worktree $(([string] $linked).TrimEnd([System.IO.Path]::DirectorySeparatorChar)): kept", 'Item .sandbox/foreign: kept'
+
+        $asItems = @($results | Where-Object { $_.Kind -ceq 'Item' -and $_.Name -in '.sandbox/direct', '.sandbox/worktrees/linked' } | ForEach-Object { $_.Name })
+        if ($asItems) { "the worktrees $($asItems -join ', ') were judged as items" }
+        $foreign = @($results | Where-Object { $_.Name -ceq '.sandbox/foreign' } | ForEach-Object { $_.Reason })
+        if ("$foreign" -notlike "it's a worktree of another repository*") { "another repository's worktree stayed for: $foreign" }
+
+        foreach ($tree in 'direct', (Join-Path 'worktrees' 'linked'), 'foreign') {
+            if (-not (Test-Path -LiteralPath (Join-Path $sandbox $tree))) { "the worktree $tree was removed" }
+        }
+    }
+
     'Remove-Leftover keeps every branch and worktree where the fetch fails, and names the remote without its user''s part' = {
         $repository = New-LeftoverRepository -Name 'leftover-unfetched'
         $clone = $repository.Clone

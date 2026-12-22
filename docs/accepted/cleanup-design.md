@@ -36,7 +36,9 @@ working tree's `.sandbox` and each linked worktree's.
   place, beside the functions that write them.
 - **In the folders runs write to once each, `tmp` and `logs`, each entry is an item of its own,** so an interrupted
   run's temporary folder and an old log go once the window passes.
-- **`worktrees` holds worktrees,** which [their own rule](#worktrees) decides.
+- **A folder with a `.git` file at its top is a linked worktree,** in `worktrees` or anywhere an item can be. One of
+  this repository's is decided by [the worktree rule](#worktrees), and another repository's stays. Paths are compared
+  with their links resolved, so a linked `worktrees` folder can't hide a match.
 
 ### Local branches
 

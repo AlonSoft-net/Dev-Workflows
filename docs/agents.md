@@ -370,7 +370,8 @@ what it uses, so a thing untouched for the window belongs to finished work.
 
 - **An item** is an entry at the top of a working tree's `.sandbox`: a folder, a file or a clone. In `tmp` and `logs`,
   which runs write to once each, each entry is an item of its own. An item is a leftover once the window has passed
-  since anything in it was written, unless it's kept.
+  since anything in it was written, unless it's kept. A folder with a `.git` file at its top is a linked worktree: one
+  of this repository's is decided by the worktree rule, even under a linked folder, and another repository's stays.
 - **A local branch** is a leftover when it's none of the [permanent branches](branches.md), no working tree has it
   checked out, every commit on it is on the remote's `dev`, as an ancestor or as an equivalent patch, and it hasn't
   moved within the window.

@@ -17,8 +17,8 @@ $toolingFolders = [ordered]@{
     packages = 'Update-ProductRelease restores a candidate''s packages in it'
 }
 
-# The folders at the top of a .sandbox whose entries are each an item of their own. An entry of worktrees that's a
-# worktree is decided by the worktree rule.
+# The folders at the top of a .sandbox whose entries are each an item of their own. An entry, in them or at the top,
+# that's a worktree of this repository is decided by the worktree rule.
 $entryFolders = 'tmp', 'logs', 'worktrees'
 
 # The folder at the top of a .sandbox a removal moves a thing into before removing it.
@@ -436,7 +436,8 @@ function Remove-Leftover {
     - An item is an entry at the top of a .sandbox, or an entry of its tmp, logs or worktrees folder. It's a leftover
       once the window has passed since anything in it was written, unless a .keep file sits at its top, whose first
       line says what needs it. The folders the tooling writes and reads again, tools, gate, upgrade and packages, are
-      kept whole.
+      kept whole. A folder with a .git file at its top is a linked worktree: one of this repository's is left to the
+      worktree rule, and another repository's is kept.
     - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, every commit on
       it is on the remote's dev, as an ancestor or as an equivalent patch, and it hasn't moved within the window.
     - A remote branch is a leftover by the same rule, where no open pull request has it as its head. The remote-tracking
@@ -549,20 +550,44 @@ function Remove-Leftover {
         param([string] $Full)
         if (Test-PathWithin -Path $Full -Folder $main.Path) { [System.IO.Path]::GetRelativePath($main.Path, $Full) -replace '\\', '/' } else { $Full }
     }
-    $location = ConvertTo-FullPath (Get-Location).ProviderPath
+    # The paths a thing is compared with are read with their links resolved, so a linked folder can't hide a match.
+    $location = Resolve-LinkPath (Get-Location).ProviderPath
     $slotHolders = @(Get-RunSlot -Count 64 -Directory $RunSlotDirectory | Where-Object { $_.Held -and $_.Directory } |
-            ForEach-Object { [pscustomobject]@{ Slot = $_.Slot; Directory = ConvertTo-FullPath $_.Directory } })
-    $registered = @($worktrees | ForEach-Object { $_.Path })
+            ForEach-Object { [pscustomobject]@{ Slot = $_.Slot; Directory = Resolve-LinkPath $_.Directory } })
+    $registered = @($worktrees | ForEach-Object { [pscustomobject]@{ Path = $_.Path; Resolved = Resolve-LinkPath $_.Path } })
+    $commonDirectory = Invoke-LeftoverGit -Path $main.Path -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir'
+
+    if ($commonDirectory.Code -ne 0) {
+        throw "git couldn't read the git folder of the repository at $($main.Path): $($commonDirectory.Text)"
+    }
+
+    $commonDirectory = Resolve-LinkPath $commonDirectory.Text
 
     # Why a thing stays whatever its rule finds: it holds another worktree, the session's location, or where a run slot
     # is held from. Nothing where none of these holds.
     $heldBy = {
         param([string] $Full)
-        $worktree = @($registered | Where-Object { $_ -ne $Full -and (Test-PathWithin -Path $_ -Folder $Full) } | Select-Object -First 1)
-        if ($worktree) { return "it holds the worktree $(& $shownName $worktree[0]), which its own rule decides" }
-        if (Test-PathWithin -Path $location -Folder $Full) { return 'this session works in it' }
-        $slot = @($slotHolders | Where-Object { Test-PathWithin -Path $_.Directory -Folder $Full } | Select-Object -First 1)
+        $resolved = Resolve-LinkPath $Full
+        $worktree = @($registered | Where-Object { -not [string]::Equals($_.Resolved, $resolved, $pathComparison) -and (Test-PathWithin -Path $_.Resolved -Folder $resolved) } | Select-Object -First 1)
+        if ($worktree) { return "it holds the worktree $(& $shownName $worktree[0].Path), which its own rule decides" }
+        if (Test-PathWithin -Path $location -Folder $resolved) { return 'this session works in it' }
+        $slot = @($slotHolders | Where-Object { Test-PathWithin -Path $_.Directory -Folder $resolved } | Select-Object -First 1)
         if ($slot) { return "run slot $($slot[0].Slot) is held from inside it" }
+    }
+
+    # Whose worktree a folder is, by a .git file at its top: nothing where it holds none, This where it's a worktree of
+    # this repository, which the worktree rule decides, and otherwise why it stays.
+    $worktreeOwner = {
+        param([System.IO.FileSystemInfo] $Entry)
+        $resolved = Resolve-LinkPath $Entry.FullName
+        if (@($registered | Where-Object { [string]::Equals($_.Resolved, $resolved, $pathComparison) }).Count -gt 0) { return 'This' }
+        $isLink = ($Entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+        if (-not $Entry.PSIsContainer -or $isLink -or -not [System.IO.File]::Exists((Join-Path $Entry.FullName '.git'))) { return }
+        $owner = Invoke-LeftoverGit -Path $Entry.FullName -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir'
+        if ($owner.Code -ne 0) { return "it's a worktree whose repository git can't read: $($owner.Text)" }
+        $ownerDirectory = Resolve-LinkPath $owner.Text
+        if ([string]::Equals($ownerDirectory, $commonDirectory, $pathComparison)) { return 'This' }
+        "it's a worktree of another repository, whose git folder is $ownerDirectory"
     }
 
     # Moves a thing aside and removes it. Returns why it stays where the move is refused, and nothing otherwise.
@@ -622,9 +647,7 @@ function Remove-Leftover {
                 $toolingResults.Add((New-LeftoverResult -Kind 'Item' -Name (& $shownName $entry.FullName) -Leftover $false -Reason "the tooling writes it and reads it again: $($toolingFolders[$entry.Name])"))
             }
             elseif ($entry.PSIsContainer -and $entryFolders -ccontains $entry.Name) {
-                foreach ($inner in Get-ChildItem -LiteralPath $entry.FullName -Force) {
-                    if ($registered -notcontains (ConvertTo-FullPath $inner.FullName)) { $entries.Add($inner) }
-                }
+                foreach ($inner in Get-ChildItem -LiteralPath $entry.FullName -Force) { $entries.Add($inner) }
             }
             else {
                 $entries.Add($entry)
@@ -633,9 +656,20 @@ function Remove-Leftover {
 
         foreach ($entry in $entries) {
             $full = ConvertTo-FullPath $entry.FullName
+            $owner = & $worktreeOwner $entry
+
+            if ($owner -ceq 'This') {
+                continue
+            }
+
             $verdict = [pscustomobject]@{ Sandbox = $sandbox; Path = $full; Name = (& $shownName $full); Leftover = $false; Gone = $false; Reported = $false; Reason = ''; Sensitive = @() }
             $items.Add($verdict)
             $keep = Join-Path $full $keepFile
+
+            if ($owner) {
+                $verdict.Reason = $owner
+                continue
+            }
 
             if ($entry.PSIsContainer -and [System.IO.File]::Exists($keep)) {
                 $need = "$(@([System.IO.File]::ReadAllLines($keep))[0])".Trim()
