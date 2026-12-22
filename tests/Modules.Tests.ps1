@@ -4837,15 +4837,19 @@ jobs:
 
     'Remove-Leftover reads dev from the tracking reference fetched from the remote''s dev alone, and keeps what dev decides where none is' = {
         # Each configuration in a repository of its own, whose topic/dev holds a commit dev lacks, fetched past the window.
+        # DevGone says whether the remote's dev is deleted before that fetch or after it, and Remote gives the remote
+        # branches the listing judges.
         $scenarios = @(
-            [pscustomobject]@{ Name = 'the standard refspec'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*'); Stale = $false; Read = $true }
-            [pscustomobject]@{ Name = 'dev fetched under another name'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/line', '+refs/heads/done:refs/remotes/origin/done', '+refs/heads/topic/*:refs/remotes/origin/topic/*'); Stale = $false; Read = $true }
-            [pscustomobject]@{ Name = 'another branch fetched into origin/dev'; Refspecs = @('+refs/heads/topic/*:refs/remotes/origin/*'); Stale = $false; Read = $false }
-            [pscustomobject]@{ Name = 'refspecs that fetch no dev, beside a stale origin/dev'; Refspecs = @('+refs/heads/done:refs/remotes/origin/done', '+refs/heads/topic/*:refs/remotes/origin/topic/*'); Stale = $true; Read = $false }
-            [pscustomobject]@{ Name = 'dev fetched into two tracking references'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/dev', '+refs/heads/dev:refs/remotes/origin/line', '+refs/heads/done:refs/remotes/origin/done', '+refs/heads/topic/*:refs/remotes/origin/topic/*'); Stale = $false; Read = $false }
-            [pscustomobject]@{ Name = 'two branches fetched into origin/dev'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/dev', '+refs/heads/topic/dev:refs/remotes/origin/dev'); Stale = $false; Read = $false }
+            [pscustomobject]@{ Name = 'the standard refspec'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*'); Stale = $false; DevGone = ''; Read = $true; Remote = @('topic/dev: kept', 'done: leftover') }
+            [pscustomobject]@{ Name = 'dev fetched under another name'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/line', '+refs/heads/done:refs/remotes/origin/done', '+refs/heads/topic/*:refs/remotes/origin/topic/*'); Stale = $false; DevGone = ''; Read = $true; Remote = @('topic/dev: kept', 'done: leftover') }
+            [pscustomobject]@{ Name = 'another branch fetched into origin/dev'; Refspecs = @('+refs/heads/topic/*:refs/remotes/origin/*'); Stale = $false; DevGone = ''; Read = $false; Remote = @('topic/dev: kept') }
+            [pscustomobject]@{ Name = 'refspecs that fetch no dev, beside a stale origin/dev'; Refspecs = @('+refs/heads/done:refs/remotes/origin/done', '+refs/heads/topic/*:refs/remotes/origin/topic/*'); Stale = $true; DevGone = ''; Read = $false; Remote = @('topic/dev: kept', 'done: kept') }
+            [pscustomobject]@{ Name = 'dev fetched into two tracking references'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/dev', '+refs/heads/dev:refs/remotes/origin/line', '+refs/heads/done:refs/remotes/origin/done', '+refs/heads/topic/*:refs/remotes/origin/topic/*'); Stale = $false; DevGone = ''; Read = $false; Remote = @('topic/dev: kept', 'done: kept') }
+            [pscustomobject]@{ Name = 'two branches fetched into origin/dev'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/dev', '+refs/heads/topic/dev:refs/remotes/origin/dev'); Stale = $false; DevGone = ''; Read = $false; Remote = @() }
+            [pscustomobject]@{ Name = 'the standard refspec, with the remote''s dev deleted since the last fetch'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*'); Stale = $false; DevGone = 'after'; Read = $false; Remote = @('topic/dev: kept', 'done: kept') }
+            [pscustomobject]@{ Name = 'two patterns fetched into origin/dev, while the remote holds no dev'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*', '+refs/heads/topic/*:refs/remotes/origin/*'); Stale = $false; DevGone = 'before'; Read = $false; Remote = @() }
         )
-        $noDev = "no one tracking reference is fetched from origin's dev, so what's on it can't be read"
+        $noDev = "no tracking reference, or more than one, is fetched from origin's dev, so what's on it can't be read"
 
         try {
             . $useLeftoverGh
@@ -4872,17 +4876,18 @@ jobs:
                     foreach ($reference in @((Invoke-TestGit -Path $clone -Arguments 'for-each-ref', '--format=%(refname)', 'refs/remotes/') -split "`n" | Where-Object { $_ })) {
                         $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', '-d', $reference
                     }
+                    if ($scenario.DevGone -ceq 'before') { $null = Invoke-TestGit -Path $repository.Remote -Arguments 'update-ref', '-d', 'refs/heads/dev' }
                     # git refuses to fetch two branches into one reference, so that configuration's own fetch fails too.
                     $null = Invoke-GitCommand -Path $clone -Arguments 'fetch', '--quiet', '--no-tags', 'origin'
                     if ($scenario.Stale) { $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', 'refs/remotes/origin/dev', $unique }
+                    if ($scenario.DevGone -ceq 'after') { $null = Invoke-TestGit -Path $repository.Remote -Arguments 'update-ref', '-d', 'refs/heads/dev' }
                 }
                 finally {
                     Clear-LeftoverGitAge
                 }
 
                 $expected = if ($scenario.Read) { 'leftover' } else { 'kept' }
-                $remoteResults = @(if ($scenario.Name -cne 'two branches fetched into origin/dev') { "RemoteBranch origin/topic/dev: kept" })
-                $remoteResults += @(if ($scenario.Refspecs -match 'heads/(\*|done):') { "RemoteBranch origin/done: $expected" })
+                $remoteResults = @($scenario.Remote | ForEach-Object { "RemoteBranch origin/$_" })
                 $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf -WarningAction SilentlyContinue)
                 Test-LeftoverResult -Result $listed -Run "-WhatIf under $($scenario.Name)" -Expected (@("Branch feature/done: $expected") + $remoteResults)
 
@@ -4895,7 +4900,7 @@ jobs:
 
                 $null = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WarningAction SilentlyContinue)
                 $remoteBranches = @((Invoke-TestGit -Path $repository.Remote -Arguments 'for-each-ref', '--format=%(refname:short)', 'refs/heads/') -split "`n" | Sort-Object) -join ', '
-                $wanted = if ($scenario.Read) { 'dev, topic/dev' } else { 'dev, done, topic/dev' }
+                $wanted = @(@(if (-not $scenario.DevGone) { 'dev' }) + @(if (-not $scenario.Read) { 'done' }) + 'topic/dev') -join ', '
                 if ($remoteBranches -cne $wanted) { "under $($scenario.Name), the remote's branches left are $remoteBranches" }
                 $local = (Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/feature/done').Code -eq 0
                 if ($local -eq $scenario.Read) { "under $($scenario.Name), feature/done $(if ($local) { 'stayed' } else { 'was removed' })" }
@@ -4909,10 +4914,14 @@ jobs:
 
     'Remove-Leftover counts a worktree''s commits saved only where what this run read from the remote holds them, in the listing and the removal alike' = {
         # A worktree, and a record whose folder is gone, at a commit only a stale tracking reference holds: one outside
-        # refspecs that fetch dev alone, and one the standard refspec's prune removes.
+        # refspecs that fetch dev alone, one the standard refspec's prune removes, two that git's prune passes over since
+        # a negative refspec leaves out a source of theirs, and one a symbolic tracking reference names.
         $scenarios = @(
-            [pscustomobject]@{ Name = 'refspecs that fetch dev alone'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/dev'); Pruned = $false }
-            [pscustomobject]@{ Name = 'the standard refspec'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*'); Pruned = $true }
+            [pscustomobject]@{ Name = 'refspecs that fetch dev alone'; Refspecs = @('+refs/heads/dev:refs/remotes/origin/dev'); Pruned = $false; Symbolic = $false }
+            [pscustomobject]@{ Name = 'the standard refspec'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*'); Pruned = $true; Symbolic = $false }
+            [pscustomobject]@{ Name = 'a negative refspec for the branch'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*', '^refs/heads/side'); Pruned = $false; Symbolic = $false }
+            [pscustomobject]@{ Name = 'a negative refspec for one of two sources'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*', '+refs/heads/mirror/*:refs/remotes/origin/*', '^refs/heads/mirror/side'); Pruned = $false; Symbolic = $false }
+            [pscustomobject]@{ Name = 'a symbolic tracking reference'; Refspecs = @('+refs/heads/*:refs/remotes/origin/*'); Pruned = $true; Symbolic = $true }
         )
 
         for ($index = 0; $index -lt $scenarios.Count; $index++) {
@@ -4932,6 +4941,11 @@ jobs:
                 $null = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--delete', '--force', 'side'
                 $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset-all', 'remote.origin.fetch'
                 foreach ($refspec in $scenario.Refspecs) { $null = Invoke-TestGit -Path $clone -Arguments 'config', '--add', 'remote.origin.fetch', $refspec }
+
+                if ($scenario.Symbolic) {
+                    $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'keep', $side
+                    $null = Invoke-TestGit -Path $clone -Arguments 'symbolic-ref', 'refs/remotes/origin/alias', 'refs/heads/keep'
+                }
             }
             finally {
                 Clear-LeftoverGitAge

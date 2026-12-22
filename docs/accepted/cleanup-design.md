@@ -59,8 +59,8 @@ The remote is the project's own: the one `dev` tracks. A branch on another remot
 
 The remote's `dev` is the one tracking reference the run's fetch writes from the remote's `refs/heads/dev`, whatever
 its name. A tracking reference named for `dev` that holds another branch, or that no refspec fetches into, is never
-taken for it. Where no one reference is fetched from `dev`, every local and remote branch stays, since what's on `dev`
-can't be read.
+taken for it. Where no reference is fetched from `dev`, or more than one, every local and remote branch stays, since
+what's on `dev` can't be read.
 
 ### Remote branches
 
@@ -174,10 +174,11 @@ time.
   submodule. A prune then
   removes a tracking reference and no tag, whatever the configuration says. A tracking reference is a remote branch
   only where every refspec that fetches into it names a branch, so a pull request's is neither stale nor a branch.
-- **Only what the run read from the remote shows that a worktree's commits are saved:** the tracking references its
-  fetch wrote, less those its prune removes. A tracking reference no configured refspec fetches into, or one whose
-  source the remote no longer has, shows nothing. With `-WhatIf` the listing leaves out what the prune would remove, so
-  it judges as the removal does.
+- **Only what the run read from the remote shows that a worktree's commits are saved:** the commits of the tracking
+  references that a configured refspec fetches into from no source a negative refspec leaves out, less the symbolic ones
+  and those its prune removes. git's prune passes over a symbolic reference and over one with any source left out, so
+  either can hold what the remote no longer has. A tracking reference no configured refspec fetches into shows nothing
+  either. With `-WhatIf` the listing leaves out what the prune would remove, so it judges as the removal does.
 - **It needs git 2.41 or later,** whose `fetch --porcelain` the listing reads, and refuses an older one before it
   reads or changes anything.
 - **The session's report names only what needs the maintainer:** each sensitive leftover it removed, and each fault

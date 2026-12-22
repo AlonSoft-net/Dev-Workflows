@@ -556,9 +556,9 @@ function Get-HeldWork {
     }
 }
 
-# Whether every commit a tip reaches is on the references given, or else on the remote's dev as an equivalent patch,
-# which a rebase landing leaves. The references reach git on its input, so their number has no limit, written without a
-# byte order mark whatever the session's output encoding.
+# Whether every commit a tip reaches is reachable from the commits given, or else on the remote's dev as an equivalent
+# patch, which a rebase landing leaves. The commits reach git on its input, so their number has no limit, written
+# without a byte order mark whatever the session's output encoding.
 function Test-CommitSaved {
     param(
         [Parameter(Mandatory)] [string] $Path,
@@ -569,7 +569,7 @@ function Test-CommitSaved {
 
     $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
-    # The commits the tip reaches that no reference given reaches, read with the arguments given.
+    # The commits the tip reaches that none given reaches, read with the arguments given.
     $readMissing = {
         param([string[]] $Arguments)
         $output = @($On | ForEach-Object { "^$_" }) | & git -C $Path --no-optional-locks -c core.fsmonitor=false rev-list --stdin @Arguments $Tip 2>&1
@@ -830,10 +830,12 @@ function Remove-Leftover {
     into the remote's tracking references, whatever they fetch from, with the negative ones, or by the standard one for
     its branches where none does, and never a submodule. So a prune removes a tracking reference alone, and no tag,
     whatever the configuration says. A tracking reference is a remote branch only where every refspec that fetches into
-    it names a branch. The remote's dev is the one tracking reference fetched from its dev, whatever its name, and
-    every branch stays where no one is. A worktree's commits are saved only where the tracking references the fetch
-    wrote hold them, less those its prune removes. With -WhatIf, the fetch prunes nothing, and the same fetch, run
-    dry, names the tracking references the removal would prune, which the listing leaves out too.
+    it names a branch. The remote's dev is the one tracking reference fetched from its dev, whatever its name, and every
+    branch stays where none is, or more than one. A worktree's commits are saved only where a tracking reference holds
+    them that a configured refspec fetches into from no source a negative refspec leaves out, that isn't symbolic, and
+    that the prune doesn't remove, since git's prune passes over a symbolic reference and one with any source left out.
+    With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names the tracking references the removal would
+    prune, which the listing leaves out too.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1212,24 +1214,37 @@ function Remove-Leftover {
         if (-not $trackingRefspecs) { $trackingRefspecs = @([pscustomobject]@{ Refspec = "+refs/heads/*:$trackingPrefix*"; Source = 'refs/heads/*'; Destination = "$trackingPrefix*" }) }
         $fetchArguments = @('--no-tags', '--no-prune-tags', '--no-recurse-submodules', '--refmap=', $Remote) + @($trackingRefspecs | ForEach-Object { $_.Refspec }) + $negativeRefspecs
 
+        # The sources that the refspecs fetching into a tracking reference name for it, and whether a negative refspec
+        # leaves a source out.
+        $sourcesOf = {
+            param([string] $Reference)
+            @(foreach ($refspec in $trackingRefspecs) {
+                    $part = Get-RefspecMatch -Pattern $refspec.Destination -Reference $Reference
+                    if ($null -ne $part) { $refspec.Source.Replace('*', $part) }
+                })
+        }
+        $isLeftOut = {
+            param([string] $Source)
+            @($negativeRefspecs | Where-Object { $null -ne (Get-RefspecMatch -Pattern $_.Substring(1) -Reference $Source) }).Count -gt 0
+        }
         # The remote's branch a tracking reference holds: the one every refspec that fetches into it names under
         # refs/heads/, and that no negative refspec leaves out. Nothing where it holds anything else, such as a pull
         # request's head.
         $remoteBranchOf = {
             param([string] $Reference)
-            $sources = @(@(foreach ($refspec in $trackingRefspecs) {
-                        $part = Get-RefspecMatch -Pattern $refspec.Destination -Reference $Reference
-                        if ($null -ne $part) { $refspec.Source.Replace('*', $part) }
-                    }) | Sort-Object -CaseSensitive -Unique)
-            if ($sources.Count -ne 1 -or -not $sources[0].StartsWith('refs/heads/', [System.StringComparison]::Ordinal)) { return '' }
-            foreach ($negative in $negativeRefspecs) { if ($null -ne (Get-RefspecMatch -Pattern $negative.Substring(1) -Reference $sources[0])) { return '' } }
+            $sources = @(& $sourcesOf $Reference | Sort-Object -CaseSensitive -Unique)
+            if ($sources.Count -ne 1 -or -not $sources[0].StartsWith('refs/heads/', [System.StringComparison]::Ordinal) -or (& $isLeftOut $sources[0])) { return '' }
             $sources[0].Substring('refs/heads/'.Length)
         }
+        # The remote's tracking references, each with the commit it holds, less HEAD and the symbolic ones, which no prune
+        # removes.
         $readTracking = {
-            @((Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(refname)', $trackingPrefix).Text -split "`n" |
-                    Where-Object { $_ -and $_ -cne "${trackingPrefix}HEAD" })
+            @(foreach ($line in (Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(if)%(symref)%(then)%(else)%(objectname) %(refname)%(end)', $trackingPrefix).Text -split "`n") {
+                    $object, $name = $line -split ' ', 2
+                    if ($name -and $name -cne "${trackingPrefix}HEAD") { [pscustomobject]@{ Name = $name; Object = $object } }
+                })
         }
-        $trackingBefore = & $readTracking
+        $trackingBefore = @(& $readTracking | ForEach-Object Name)
         $remoteProblem = $refspecProblem
 
         if (-not $remoteProblem) {
@@ -1255,7 +1270,7 @@ function Remove-Leftover {
             }
         }
         else {
-            $trackingAfter = & $readTracking
+            $trackingAfter = @(& $readTracking | ForEach-Object Name)
             $stale = @($trackingBefore | Where-Object { $trackingAfter -cnotcontains $_ })
         }
 
@@ -1263,24 +1278,21 @@ function Remove-Leftover {
             New-LeftoverResult -Kind 'TrackingReference' -Name $reference.Substring('refs/remotes/'.Length) -Leftover $true -Removed (-not $isListing) -Reason "$Remote no longer has what it tracks"
         }
 
-        # What the remote holds, as this run read it: the tracking references its fetch wrote, which a configured refspec
-        # fetches into from a source no negative refspec leaves out, less those its prune removed or, with -WhatIf, would
-        # remove. Only these show that a worktree's commits are saved, so the listing and the removal judge alike. The
-        # remote's dev is the one of them fetched from its dev, whatever its name, and none where no one is.
+        # What the remote holds, as this run read it: each tracking reference that a configured refspec fetches into, from
+        # no source a negative refspec leaves out, since git's prune passes over a reference with any such source, less
+        # the symbolic ones and those the prune removed or, with -WhatIf, would remove. Only the commits these hold show
+        # that a worktree's commits are saved, so the listing and the removal judge alike. The remote's dev is the commit
+        # of the one of them fetched from its dev, whatever its name, and none where none is, or more than one.
         $fetchedInto = {
             param([string] $Reference)
-            foreach ($refspec in $trackingRefspecs) {
-                $part = Get-RefspecMatch -Pattern $refspec.Destination -Reference $Reference
-                if ($null -eq $part) { continue }
-                $source = $refspec.Source.Replace('*', $part)
-                if (-not @($negativeRefspecs | Where-Object { $null -ne (Get-RefspecMatch -Pattern $_.Substring(1) -Reference $source) })) { return $true }
-            }
-            $false
+            $sources = @(& $sourcesOf $Reference)
+            $sources.Count -gt 0 -and @($sources | Where-Object { & $isLeftOut $_ }).Count -eq 0
         }
-        $onRemote = @(if (-not $remoteProblem) { & $readTracking | Where-Object { $stale -cnotcontains $_ -and (& $fetchedInto $_) } })
-        $devs = @($onRemote | Where-Object { (& $remoteBranchOf $_) -ceq 'dev' })
-        $dev = if ($devs.Count -eq 1) { $devs[0] } else { '' }
-        $noDev = "no one tracking reference is fetched from $Remote's dev, so what's on it can't be read"
+        $onRemote = @(if (-not $remoteProblem) { & $readTracking | Where-Object { $stale -cnotcontains $_.Name -and (& $fetchedInto $_.Name) } })
+        $onRemoteCommits = @($onRemote | ForEach-Object Object | Sort-Object -Unique)
+        $devs = @($onRemote | Where-Object { (& $remoteBranchOf $_.Name) -ceq 'dev' })
+        $dev = if ($devs.Count -eq 1) { $devs[0].Object } else { '' }
+        $noDev = "no tracking reference, or more than one, is fetched from $Remote's dev, so what's on it can't be read"
 
         # The worktrees go before the branches, so a branch a removed worktree had checked out is judged by the branch rule.
         $remaining = [System.Collections.Generic.List[object]]::new()
@@ -1386,7 +1398,7 @@ function Remove-Leftover {
                 if ($tooling.Newest -gt $since) { return "something in $(& $shownName $tooling.Path) was written within $windowText, on $(& $formatDate $tooling.Newest)" }
             }
             if ($unsaved.Text) { return "it holds changes or files git doesn't ignore" }
-            if (-not (Test-CommitSaved -Path $main.Path -Tip $worktree.Head -On $onRemote -Dev $dev)) { return "its HEAD reaches commits that aren't on $Remote" }
+            if (-not (Test-CommitSaved -Path $main.Path -Tip $worktree.Head -On $onRemoteCommits -Dev $dev)) { return "its HEAD reaches commits that aren't on $Remote" }
         }
 
         $worktreeVerdicts = @(foreach ($worktree in @($worktrees | Select-Object -Skip 1 | Where-Object { $records -notcontains $_ })) {
@@ -1515,7 +1527,7 @@ function Remove-Leftover {
                     "something was committed, checked out or staged in it within $windowText, on $(& $formatDate $latest)"
                 }
                 else {
-                    $saved = try { Test-CommitSaved -Path $main.Path -Tip $record.Head -On $onRemote -Dev $dev } catch { $_.Exception.Message }
+                    $saved = try { Test-CommitSaved -Path $main.Path -Tip $record.Head -On $onRemoteCommits -Dev $dev } catch { $_.Exception.Message }
                     if ($saved -is [string]) { "git can't read its commits: $saved" }
                     elseif (-not $saved) { "its HEAD reaches commits that aren't on $Remote" }
                 }
@@ -1637,10 +1649,11 @@ function Remove-Leftover {
         # The remote's branches. Their open pull requests are read only where one could be a leftover.
         $candidates = [System.Collections.Generic.List[object]]::new()
 
-        foreach ($reference in @(& $readTracking | Where-Object { $stale -cnotcontains $_ })) {
-            $branch = & $remoteBranchOf $reference
+        foreach ($tracked in $onRemote) {
+            $branch = & $remoteBranchOf $tracked.Name
             if (-not $branch) { continue }
-            $tip = (Invoke-LeftoverGit -Path $main.Path -Arguments 'rev-parse', $reference).Text
+            $reference = $tracked.Name
+            $tip = $tracked.Object
             $reason = if ($branch -match $permanentBranchPattern) {
                 "it's a permanent branch"
             }

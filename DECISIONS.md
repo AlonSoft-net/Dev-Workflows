@@ -6,6 +6,31 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The review of the cleanup's git fixes settles what the run's read of the remote holds
+
+*December 22, 2026, by Dev-Workflows' session, on the independent review of the two git fixes `1.0.0-rc.4` waits for*
+
+- **Decided:**
+  - A tracking reference shows nothing where it's symbolic, or where any source a refspec names for it is one a
+    negative refspec leaves out, as
+    [the cleanup's design](docs/accepted/cleanup-design.md#who-removes-leftovers-and-when) states.
+  - The cleanup judges by the commits the tracking references held when the run read them, the remote's `dev`
+    included, rather than by their names.
+  - The cleanup reads git's output as UTF-8 whatever the console's code page, and writes git's input without a byte
+    order mark whatever the session's output encoding.
+  - Where the remote's `dev` is fetched into more than one tracking reference, every branch stays, as where none is.
+- **Why:**
+  - git's prune passes over a symbolic reference and over one with any source left out, so either can hold what the
+    remote no longer has. For an exact refspec this is stricter than git, which keeps more.
+  - A name is read again when it's used, so the commit it names can differ from the one the run read. Reading each
+    name costs git a lookup, about half a millisecond for each on every call, which object IDs avoid.
+  - Under a console that reads another code page, a name with a letter outside ASCII read wrongly, and git refused
+    it. Under an encoding that writes a byte order mark, git refused the first reference on its input.
+  - Two references fetched from `dev` are one more configuration to judge, and keeping every branch is the safe
+    reading.
+- **Turned down:** counting a reference any of whose sources a refspec doesn't leave out, as the first fix did;
+  taking either of two references fetched from `dev` as the remote's `dev`.
+
 ## A repository inside a `.sandbox` item stays where it holds a commit
 
 *December 22, 2026, by the maintainer, on the session's question about the evidence that a clone's work is saved*
