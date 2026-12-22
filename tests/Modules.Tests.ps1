@@ -4708,13 +4708,22 @@ jobs:
             [System.IO.File]::WriteAllText((Join-Path $busy 'BISECT_LOG'), "git bisect start`n")
             # The commit that lands on a branch after its verdict.
             $landed = Invoke-TestGit -Path $clone -Arguments 'commit-tree', 'dev^{tree}', '-p', 'dev', '-m', 'landed'
+            # A working tree stopped in a rebase that updates a merged branch over the range it rebases, as git rebase
+            # --update-refs records it. The range stops below dev's tip, which the alias of dev names too.
+            $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'stack1', 'dev~1'
+            $stacking = Join-Path $clone '.sandbox' 'worktrees' 'stacking'
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '-b', 'stack-top', $stacking, 'dev~1'
+            $null = New-TestCommit -Path $stacking -Name 'stacked'
+            $null = Invoke-GitCommand -Path $stacking -Arguments 'rebase', '--quiet', '--update-refs', '--force-rebase', '--exec', 'false', 'dev~2'
         }
         finally {
             Clear-LeftoverGitAge
         }
 
+        $updateRefs = Join-Path $clone '.git' 'worktrees' 'stacking' 'rebase-merge' 'update-refs'
+        if (-not ([System.IO.File]::Exists($updateRefs) -and [System.IO.File]::ReadAllLines($updateRefs) -ccontains 'refs/heads/stack1')) { 'the stopped rebase lists no stack1 to update' }
         $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'fresh', 'dev'
-        $kept = 'unmerged', 'fresh', 'checked', 'release/1.2', 'main', 'dev', 'rebasing', 'bisected' | ForEach-Object { "Branch ${_}: kept" }
+        $kept = 'unmerged', 'fresh', 'checked', 'release/1.2', 'main', 'dev', 'rebasing', 'bisected', 'stack1' | ForEach-Object { "Branch ${_}: kept" }
         $listed = @(Remove-Leftover -Path $clone -WhatIf)
         Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@('Branch merged: leftover', 'Branch rebased: leftover', 'Branch landing: leftover') + $kept)
 
@@ -4733,9 +4742,9 @@ jobs:
         Test-LeftoverResult -Result $results -Run 'The removal' -Expected (@('Branch merged: leftover, removed', 'Branch rebased: leftover, removed', 'Branch landing: kept', 'Branch trunk: leftover, removed') + $kept)
         if ((Invoke-GitCommand -Path $clone -Arguments 'symbolic-ref', '--short', 'HEAD').Text -cne 'dev' -or (Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/dev').Code -ne 0) { 'removing the alias of dev removed dev' }
         $branches = @((Invoke-TestGit -Path $clone -Arguments 'for-each-ref', '--format=%(refname:short)', 'refs/heads/') -split "`n" | Sort-Object)
-        if (($branches -join ', ') -cne 'bisected, checked, dev, fresh, landing, main, rebasing, release/1.2, unmerged') { "the branches left are $($branches -join ', ')" }
+        if (($branches -join ', ') -cne 'bisected, checked, dev, fresh, landing, main, rebasing, release/1.2, stack-top, stack1, unmerged') { "the branches left are $($branches -join ', ')" }
         if ((Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'refs/heads/landing') -cne $landed) { 'the branch a commit landed on after its verdict lost the commit' }
-        $reasons = @{ landing = "it stays, since it isn't at the commit it was judged at, *"; rebasing = 'a working tree is rebasing it'; bisected = 'a working tree is bisecting from it' }
+        $reasons = @{ landing = "it stays, since it isn't at the commit it was judged at, *"; rebasing = 'a working tree is rebasing it'; bisected = 'a working tree is bisecting from it'; stack1 = 'a working tree''s rebase updates it' }
 
         foreach ($name in $reasons.Keys) {
             $reason = @($results | Where-Object { $_.Kind -ceq 'Branch' -and $_.Name -ceq $name } | ForEach-Object { $_.Reason })

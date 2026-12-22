@@ -767,9 +767,10 @@ function Remove-Leftover {
       line says what needs it. The folders the tooling writes and reads again, tools, gate, upgrade and packages, are
       kept whole. A folder with a .git file whose git folder isn't the common one is a linked worktree, at any depth:
       one git lists for this project is left to the worktree rule, and an item that holds any other is kept.
-    - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, is rebasing it
-      or is bisecting from it, every commit on it is on the remote's dev, as an ancestor or as an equivalent patch, and
-      it hasn't moved within the window. It's removed only at the commit it was judged at, with its configuration.
+    - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, is rebasing it,
+      has a rebase that updates it or is bisecting from it, every commit on it is on the remote's dev, as an ancestor or
+      as an equivalent patch, and it hasn't moved within the window. It's removed only at the commit it was judged at,
+      with its configuration.
     - A remote branch is a leftover by the same rule, where no open pull request has it as its head or its base. The
       remote-tracking references to branches the remote no longer has are pruned.
     - A linked worktree is a leftover where it isn't locked, holds no change and no file git doesn't ignore, every
@@ -1472,7 +1473,7 @@ function Remove-Leftover {
         $checkedOut = @($remaining | Where-Object { $_.Branch } | ForEach-Object { $_.Branch })
 
         # Why a working tree holds a local branch, as git branch -D reads it: one has it checked out, read afresh with
-        # -Fresh, or is rebasing it or bisecting from it. Nothing where none does.
+        # -Fresh, is rebasing it, has a rebase that updates it, or is bisecting from it. Nothing where none does.
         $holdBranch = {
             param([string] $Branch, [switch] $Fresh)
             $reference = "refs/heads/$Branch"
@@ -1491,6 +1492,10 @@ function Remove-Leftover {
                     $headName = Join-Path $gitFolder $rebase 'head-name'
                     if ([System.IO.File]::Exists($headName) -and "$(@([System.IO.File]::ReadAllLines($headName))[0])".Trim() -ceq $reference) { return 'a working tree is rebasing it' }
                 }
+
+                # A rebase with --update-refs lists each branch it updates by its reference, each followed by two commits.
+                $updateRefs = Join-Path $gitFolder 'rebase-merge' 'update-refs'
+                if ([System.IO.File]::Exists($updateRefs) -and @([System.IO.File]::ReadAllLines($updateRefs) | ForEach-Object { $_.Trim() }) -ccontains $reference) { return 'a working tree''s rebase updates it' }
 
                 # A bisect is in progress where its log is, and it started from the branch its start file names.
                 $bisectStart = Join-Path $gitFolder 'BISECT_START'
