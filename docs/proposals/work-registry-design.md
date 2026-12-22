@@ -54,24 +54,28 @@ with the same ID by its start time.
   derived from the item's path. It's written once, as the item is registered, and holds:
   - the item's path in its `.sandbox`, and a GUID for this instance of it;
   - its identity, with the kind of system that read it: on Windows the volume and file ID of its top, and on Linux
-    and macOS its device and inode;
+    and macOS its inode;
   - when it was registered, and whether a command made it or the cleanup found it;
   - its purpose, where a command gave one;
   - the session that made it, where one is known.
 - **A hold** says that someone is using an item, in a file of its own:
   `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID, and either its process's ID, start
   time and system, or the time the hold ends. Several sessions can hold one item at once, each through its own file.
-  A system is the platform with the boot and the process table it runs in: on Linux the kernel's boot ID with the
-  PID namespace, read from `/proc/self/ns/pid`, on macOS the boot session's ID, and on Windows its boot time. A WSL
-  distribution and its Windows host are two systems, though they share the host name, and so are two distributions
-  or two containers, though they share a kernel's boot ID.
+  A hold's system has two parts:
+  - **its place:** the Windows machine, the WSL distribution by `WSL_DISTRO_NAME`, or the container by its host name;
+  - **its instance:** the boot and the process table its process runs in. On Linux that's the kernel's boot ID with
+    the PID namespace, read from `/proc/self/ns/pid`. On macOS it's the boot session's ID, and on Windows the boot
+    time as the system records it, never the time now less the uptime, which moves with the clock.
+
+  A WSL distribution and its Windows host are two places, though they share a host name. Two distributions or two
+  containers are two places too, though they share a kernel's boot ID.
 - **A hold's end** is a file of its own, `.sandbox/.registry/ended/<key>/<hold-id>.json`, with the time the hold
   ended. Its holder writes it, or the cleanup does once the hold's process has ended, before the hold's file is
   deleted.
 - **A completion** is a file of its own, `.sandbox/.registry/completed/<key>.json`, with the time the work was
   completed and the session that completed it.
-- **A hold, an end and a completion each name the GUID of the record they belong to.** One whose GUID isn't its
-  record's belongs to an earlier item at the path: it's passed over, and the next run removes it.
+- **A hold, an end, a completion and an added identity each name the GUID of the record they belong to.** One whose
+  GUID isn't its record's belongs to an earlier item at the path: it's passed over, and the next run removes it.
 - **A `.keep` file** keeps an item for good, as now. Persistence stays in the item itself, so it survives a lost
   registry and moves with the item. `New-WorkItem -Persistent` writes it.
 
@@ -170,6 +174,8 @@ An item removed and made again at the same path is a new item, and never inherit
   module already calls the system to delete a read-only file. A folder made again at a path gets a new file ID: NTFS
   counts a reused file record's sequence number into it. The file system's tunneling restores a removed file's
   creation time and short name, never its file ID.
+- **On Linux and macOS, the identity is the inode alone.** A mount's device number differs between distributions and
+  can change when WSL starts again, and the record's key already fixes the path.
 - **On Linux and macOS, a new item can reuse a freed inode.** It can then pass the identity check, but the
   status-change time of its top is no earlier than when it was made, so the window still counts from then.
 - **An identity is compared only with one a system of the same kind read.** A `.sandbox` on a Windows drive is read
@@ -179,7 +185,8 @@ An item removed and made again at the same path is a new item, and never inherit
     time on Windows, and its status-change time on Linux and macOS.
   - Where the top's time is earlier, it's the same item, and the run adds its identity.
   - Where it's later, the run can't tell an item made again from a change at the top, so the record, its GUID and
-    its holds stay as they are. The window counts from the top's time anyway, as its latest time.
+    its holds stay as they are, and it adds no identity. The window counts from the top's time anyway, as its latest
+    time, and the next run of that kind compares the times again.
   - A run of a kind whose identity the record holds finds an item made again by its identity.
   - On Windows, an archiver that restores a folder's creation time can hide an item made again from a run that reads a
     Linux record, as it hides an item's age today.
@@ -194,7 +201,8 @@ An item removed and made again at the same path is a new item, and never inherit
 | A hold's process ended without releasing it | The cleanup ends the hold, and the window counts from then |
 | A session forgets to release its hold | The hold ends with the session's process, or at its end time |
 | A process ID is reused | The hold records its process's start time, and a different start time ends it |
-| A hold's process is on another system, as a hold taken in WSL that a run on Windows reads | Its item stays, as Uncertain, and the run names the hold. A run on the hold's own system ends it once its process has ended |
+| A hold's process is in another place, as a hold taken in WSL that a run on Windows reads | Its item stays, as Uncertain, and the run names the hold. A run in the hold's own place ends it once its process has ended |
+| A hold's place started again, after a reboot or a WSL distribution's stop | A run in that place finds another instance, and ends the hold, since no process outlives its instance |
 | A hold's process start time can't be read | Its item stays, as Uncertain, and the run names the hold |
 | The host process outlives the conversation, as after `/clear` | The hold lasts until the process ends, unless `Exit-WorkItem` ends it first |
 | A resumed conversation runs in a new process | Its old holds end with the old process, and the window counts from then. It holds its items again through `Enter-WorkItem` |
