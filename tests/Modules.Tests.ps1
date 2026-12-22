@@ -4325,7 +4325,7 @@ jobs:
         if ($localDev -cne $item) { "the local dev, checked out and clean, is at $localDev after landing $item" }
     }
 
-    'an integration branch''s landing moves the local dev only where nothing local is lost, and says why it stays' = {
+    'an integration branch''s landing moves the local dev only where nothing local is lost or in use, and says why it stays' = {
         $repository = New-TestRepository -Name 'integration-local'
         $agent = Join-Path $repository.Directory 'agent'
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', $agent, 'dev'
@@ -4367,6 +4367,18 @@ jobs:
             $ignoredText = [System.IO.File]::ReadAllText((Join-Path $repository.Clone 'ignored.txt'))
             Remove-Item -Force -LiteralPath (Join-Path $repository.Clone '.gitignore'), (Join-Path $repository.Clone 'ignored.txt')
 
+            # A rebase of dev, stopped at a command that fails, which leaves it detached.
+            $null = & git -C $repository.Clone rebase --quiet --exec false 'HEAD~1' 2>&1
+            $rebasing = & $land 'rebasing'
+            $afterRebasing = & $localDev
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'rebase', '--abort'
+
+            # A bisect from dev, at a commit it checked out detached.
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'bisect', 'start', 'dev', $repository.First
+            $bisected = & $land 'bisected'
+            $afterBisected = & $localDev
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'bisect', 'reset'
+
             # A commit of the local dev's own.
             $own = New-TestCommit -Path $repository.Clone -Name 'own'
             $diverged = & $land 'diverged'
@@ -4381,6 +4393,8 @@ jobs:
         if ([System.IO.File]::ReadAllText((Join-Path $repository.Clone 'first.txt')) -cne 'first') { 'the change stayed after the case restored it' }
         if ($afterUnchecked -cne $unchecked.Commit -or $unchecked.Warnings) { "the local dev checked out nowhere is at $afterUnchecked rather than $($unchecked.Commit), with the warnings: $($unchecked.Warnings)" }
         if ($afterIgnored -cne $unchecked.Commit -or $ignoredText -cne 'local' -or "$($ignored.Warnings)" -notmatch 'refused to fast-forward') { "the local dev under an ignored file the landing adds is at $afterIgnored, the file reads $ignoredText, with the warnings: $($ignored.Warnings)" }
+        if ($afterRebasing -cne $unchecked.Commit -or "$($rebasing.Warnings)" -notmatch 'is rebasing it') { "the local dev under a rebase is at $afterRebasing, with the warnings: $($rebasing.Warnings)" }
+        if ($afterBisected -cne $unchecked.Commit -or "$($bisected.Warnings)" -notmatch 'is bisecting from it') { "the local dev under a bisect is at $afterBisected, with the warnings: $($bisected.Warnings)" }
         if ($afterDiverged -cne $own -or "$($diverged.Warnings)" -notmatch "holds commits $($diverged.Commit) doesn't") { "the local dev with a commit of its own is at $afterDiverged rather than $own, with the warnings: $($diverged.Warnings)" }
     }
 

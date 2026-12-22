@@ -62,8 +62,8 @@ function Start-IntegrationBranch {
 
 # Fast-forwards the local dev to a commit: in the working tree that has it checked out, or as a branch where none has.
 # Returns why it stays: the working tree that has it checked out holds a change to a tracked file or an ignored file
-# the commit would overwrite, or it holds a commit the given one doesn't. Returns nothing where it moved, was there
-# already, or doesn't exist.
+# the commit would overwrite, a working tree is rebasing it or bisecting from it, or it holds a commit the given one
+# doesn't. Returns nothing where it moved, was there already, or doesn't exist.
 function Update-LocalDev {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Commit)
 
@@ -89,6 +89,25 @@ function Update-LocalDev {
     foreach ($line in $listed.Text -split "`n") {
         if ($line.StartsWith('worktree ')) { $current = $line.Substring('worktree '.Length) }
         elseif ($line -ceq 'branch refs/heads/dev') { $worktree = $current }
+    }
+
+    # A working tree rebasing dev or bisecting from it holds it too, detached, as git branch -D reads it.
+    $common = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir'
+
+    if ($common.Code -ne 0) {
+        return "git can't read the repository's folder: $($common.Text)"
+    }
+
+    $linkedFolders = Join-Path $common.Text 'worktrees'
+
+    foreach ($gitFolder in @($common.Text) + @(if ([System.IO.Directory]::Exists($linkedFolders)) { [System.IO.Directory]::GetDirectories($linkedFolders) })) {
+        foreach ($rebase in 'rebase-merge', 'rebase-apply') {
+            $headName = Join-Path $gitFolder $rebase 'head-name'
+            if ([System.IO.File]::Exists($headName) -and "$(@([System.IO.File]::ReadAllLines($headName))[0])".Trim() -ceq 'refs/heads/dev') { return 'a working tree is rebasing it' }
+        }
+
+        $bisectStart = Join-Path $gitFolder 'BISECT_START'
+        if ([System.IO.File]::Exists((Join-Path $gitFolder 'BISECT_LOG')) -and [System.IO.File]::Exists($bisectStart) -and "$(@([System.IO.File]::ReadAllLines($bisectStart))[0])".Trim() -ceq 'dev') { return 'a working tree is bisecting from it' }
     }
 
     if (-not $worktree) {
@@ -131,8 +150,9 @@ function Complete-IntegrationBranch {
 
     The local dev follows it where nothing local is lost: it's fast-forwarded in the working tree that has it checked
     out, where that working tree holds no change to a tracked file, and moved as a branch where none has it checked
-    out. It stays where it holds a commit the landed one doesn't, or where its working tree holds changes or an
-    ignored file the landing would overwrite, and a warning says why.
+    out. It stays where it holds a commit the landed one doesn't, where its working tree holds changes or an ignored
+    file the landing would overwrite, or where a working tree is rebasing it or bisecting from it, and a warning says
+    why.
 
     .PARAMETER Name
     What the integration merges, which names its branch.

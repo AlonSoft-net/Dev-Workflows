@@ -12,8 +12,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 - **Decided:** `Complete-IntegrationBranch` fast-forwards the local `dev` once it has moved the remote's, in the
   working tree that has it checked out, or as a branch where none has. The local `dev` stays, and a warning says
-  why, where that working tree holds a change to a tracked file or an ignored file the landing would overwrite, or
-  where the local `dev` holds a commit the landed one doesn't.
+  why, where that working tree holds a change to a tracked file or an ignored file the landing would overwrite, where
+  a working tree is rebasing `dev` or bisecting from it, or where the local `dev` holds a commit the landed one
+  doesn't.
 - **Why:** a session loads its rules from the main checkout, so a checkout left behind gives the next session older
   rules. Dev-Workflows' own main checkout stood 53 commits behind `dev` after rc.4's content landed, showing the
   documents in their old structure and loading rc.3's project rules.
