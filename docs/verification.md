@@ -165,12 +165,15 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
 - **A risky change also gets an independent reviewer before it lands.** A risky change is one that adds a feature,
   changes a public contract, touches security, migrates data, or changes how an area is built.
 - **The independent reviewer is an agent that never gets the session's reasoning or the conclusion it expects,** so
-  its reading isn't anchored on the session's. It gets:
+  its reading isn't anchored on the session's. It works in the reviewer's role, under the restrictions
+  [The independent reviewer](agents.md#the-independent-reviewer) sets out, and only the primary session starts it. It
+  gets:
   - the change's diff;
-  - its task, as the maintainer approved it;
-  - the project's rules;
+  - its task, as the maintainer approved it, and the intended behavior;
+  - the project's rules, and the requirements and contracts the change keeps;
   - the documents the change touches;
-  - the decisions recorded for the area.
+  - the decisions recorded for the area;
+  - the review's boundaries, and for a security review the security boundaries and the behavior expected at them.
 - **Each reader weighs what the change costs to keep against what it saves.** Complexity must justify its ongoing
   cost, wherever that cost is incurred, with correctness, quality and reliability kept. For a change to Dev-Workflows
   itself, [the guiding principle](../README.md#the-guiding-principle) names whose work it weighs. The reader weighs:
@@ -178,11 +181,9 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   - the work it adds, and for whom;
   - how that work grows as the project does;
   - whether less complexity reaches the same outcome.
-- **The session fixes what holds up of the reviewer's findings,** and checks each fix as any change. A finding it
-  disputes goes to the maintainer with its reasoning, and the maintainer decides it. An answer a later session must
-  keep goes into the decision record, as [Records](records.md#what-outlives-a-session) sets out.
+- **The review runs as a loop, to its end, before the change lands,** as [The review loop](#the-review-loop) sets out.
 - **Several agents' work is reviewed before it reaches the integration branch.** Each agent reviews its own diff
-  before each commit. The orchestrator starts the independent reviewer for a risky item, as
+  before each commit. The primary session starts the independent reviewer for a risky item, as
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
 - **A change no session makes gets a check of its own where it lands:**
   - An outside contributor's pull request gets the independent review a risky change gets, and lands only on the
@@ -194,6 +195,31 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   finding, as [When a task ends](reporting.md#when-a-task-ends) sets out.
 - **The maintainer reviews any change's code whenever they choose.** Before a release's candidate is cut, the
   maintainer reads what the release carries: its changelog entry and the changes behind it.
+
+### The review loop
+
+1. The primary session, or the delegated agent that made the change, reviews its own diff before each commit.
+2. The primary session briefs the independent reviewer, which reports its findings.
+3. The primary session weighs each finding on its evidence, and accepts it, accepts part of it or dismisses it. A
+   dismissal gives its technical reason and evidence. A partial acceptance says which part holds.
+4. The primary session fixes an accepted finding in work it built directly, unless delegating brings a material
+   benefit, and a delegated agent fixes the rest. Either tests the fix. Where a finding needs an architectural
+   decision, the primary session takes it, within the maintainer's approval rules.
+5. The independent reviewer verifies each fix. The reviewer that made the finding is continued for it where it's still
+   available, since it already holds the finding, and a fresh one gets the finding otherwise.
+6. A disagreement that code, documents, reproduction or a check can't settle goes to the maintainer, who decides it.
+   An answer a later session must keep goes into the decision record, as
+   [Records](records.md#what-outlives-a-session) sets out.
+
+- **Either side may be wrong.** The reviewer may challenge a fix or a dismissal, and neither side holds to a
+  conclusion because it reached it first.
+- **A finding counts as fixed only once verified.** The work is complete once every accepted finding is fixed and
+  verified, and every disagreement settled.
+- **Each finding gives what a fix needs,** without repeating the investigation: the issue, its severity and impact,
+  the files and locations, the conditions it occurs under, the evidence and reproduction steps, the expected behavior,
+  what a correct solution must guarantee, and the verification it needs.
+- **A fix's verification gets** the original finding, its reproduction steps, the expected behavior and the change.
+- **Evidence a public record mustn't hold,** such as a vulnerability's, is kept as the project's security policy says.
 
 ## A check made by hand becomes a tool
 
@@ -414,8 +440,8 @@ A run's resources are budgeted, since CI's runner is smaller than a developer's 
   that budget, so a run that outgrows CI's runner fails on the developer's machine first.
 - **A test releases what it takes as it ends,** not when its suite does, so what a run holds at once is what its
   running tests need.
-- **The machine's heavy runs are capped,** three at once across every project, as
-  [Agents](agents.md#the-machines-budget) sets out.
+- **The machine's heavy runs are capped,** three at once across every project, and a fourth where the machine has
+  room, as [Agents](agents.md#the-machines-budget) sets out.
 
 ## The machine, before a gate
 

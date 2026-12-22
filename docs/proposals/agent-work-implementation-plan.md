@@ -9,7 +9,7 @@ step has landed.
 
 1. **The rules state the roles, the reviewer's restrictions, Fable on the maintainer's word, context, reviews and
    capacity:** Agents in full, and the machine rules, the project rules, Verification, Permissions, Reporting, the
-   development cycle and the two skills in short.
+   development cycle and the two skills in short. Done.
 2. **The two agent definitions ship,** in `.claude/agents/`, installed into a project with its skills, with the
    build's map and link check reading them.
 3. **The run slots take a fourth slot** under its three conditions, and `Get-RunSlot` lists it, with cases that pin

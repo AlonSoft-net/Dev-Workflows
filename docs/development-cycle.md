@@ -254,7 +254,8 @@ How to read the diagrams:
 - **The rulesets hold the branches,** as [Landing work](branches.md#landing-work) sets out, and
   [the rulesets command](../README.md#the-rulesets-command) checks and applies them. `dev`, `candidate` and `main` only
   fast-forward, signed and linear. `main` moves only through the release command, at the maintainer's word.
-- **Heavy runs share the machine's three run slots,** across every project on it, as
+- **Heavy runs share the machine's three run slots,** and a fourth where the machine has room, across every project
+  on it, as
   [The machine's budget](agents.md#the-machines-budget) sets out.
 - **The automation sync command keeps each project's settings in step** with its `dev-workflows.json`, daily, as
   [Set up automation](../README.md#set-up-automation) sets out.

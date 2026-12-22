@@ -31,7 +31,10 @@ A session asks the maintainer first, and acts only on their word, to:
   needs no ask, as [Environments](environments.md#the-ladder) sets out;
 - restart a server it didn't stop, stop another project's processes, or change another project's files;
 - remove a resource it didn't create: a container, a volume, a file, a branch or a worktree;
-- publish or send anything outside: an artifact, a post, or a message to an external service.
+- publish or send anything outside: an artifact, a post, or a message to an external service;
+- run more agents or heavy runs than the defaults and their automatic exceptions allow, or use Fable, as
+  [Capacity](agents.md#capacity) and [Fable, on the maintainer's word](agents.md#fable-on-the-maintainers-word) set
+  out. More capacity grants no permission beside it.
 
 ## Who grants a permission
 

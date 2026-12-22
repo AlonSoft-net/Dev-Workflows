@@ -42,11 +42,14 @@ full.
   elsewhere outside the project.
 - **Stop every process you start,** in the command that started it where you can.
 - **Take every heavy run through one of the tooling's run slots,** such as through `Invoke-HeavyRun`, so no more than
-  three share the machine across every project. A heavy run is a gate, a whole test project, a browser suite, or
-  anything that starts database servers, browsers or an emulator. A session on a release whose rules or skills name
-  two run slots takes only the first two, as its tooling counts two.
-- **Run at most two agents of your own at once,** unless the maintainer approves more. Every session's agents share
-  the machine's three run slots.
+  three share the machine across every project, and a fourth only where the tooling finds the machine has room. More
+  waits for the maintainer's word. A heavy run is a gate, a whole test project, a browser suite, or anything that
+  starts database servers, browsers or an emulator.
+- **Run at most two agents of your own at once,** and a third where its benefit justifies it, as
+  [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#capacity) sets out. More
+  waits for the maintainer's word. Every session's agents share the machine's run slots.
+- **A session on an earlier release keeps its lower limits:** one whose rules or skills name two run slots takes only
+  the first two, as its tooling counts two, and one whose rules name no third agent runs at most two.
 - **Share the API limits:** every session and agent on the machine calls outside services under the same accounts, as
   [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#shared-api-limits) sets
   out.

@@ -56,16 +56,30 @@ sets out who reads a change before it lands. This is how.
   - Do its tests wait on signals, force their races, pin what they read and leave nothing behind?
   - Does each name say what its thing is, and does each concept keep one name?
   - Does it carry the documents, the changelog line and the status it makes false?
-- **Start an independent reviewer for a risky change** once its checks pass, before it lands, and brief it with:
+- **Start the independent reviewer for a risky change** once its checks pass, before it lands, through the
+  `dev-workflows-independent-reviewer` definition, fresh and never as a fork. Only the primary session starts it. It
+  runs on the definition's model; name Fable for it only once the maintainer approved it for the task. Brief it with:
   - the diff, as a range of commits or a patch file in `.sandbox`;
-  - the task as the maintainer approved it;
-  - the project's rules and the documents the change touches, by path;
+  - the task as the maintainer approved it, and the intended behavior;
+  - the project's rules, the requirements and contracts the change keeps, and the documents the change touches, by
+    path;
   - the decisions recorded for the area;
-  - the report it hands back: each finding with its file and line, what's wrong, and the case that shows it.
+  - the review's boundaries, and for a security review the security boundaries and the behavior expected at them;
+  - the report it hands back: each finding with the issue, its severity and impact, its files and lines, the
+    conditions it occurs under, the evidence and reproduction steps, the expected behavior, what a correct solution
+    must guarantee, and the verification it needs.
 
   Never give it your reasoning, the fix you expect, or which findings you'd accept.
-- **Weigh each finding against the code,** and fix what holds up. Check each fix as any change. Take a finding you
-  dispute to the maintainer with your reasoning.
+- **Weigh each finding on its evidence:** accept it, accept part of it and say which part holds, or dismiss it with
+  its technical reason and evidence. Either side may be wrong, so hold to no conclusion because you reached it first.
+- **Fix an accepted finding in work you built directly,** unless delegating brings a material benefit, and test the
+  fix as any change. A finding that needs an architectural decision is the primary session's to take.
+- **Have the reviewer verify each fix.** Continue the reviewer that made the finding where it's still available, and
+  otherwise brief a fresh one with the finding, its reproduction steps, the expected behavior and the change. A
+  finding counts as fixed only once verified. Take a disagreement that code, documents, reproduction or a check can't
+  settle to the maintainer, as
+  [The review loop](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/verification.md#the-review-loop)
+  sets out.
 - **Name the review in the task's report:** who reviewed, what they found, and what was done about each finding.
 
 ## A fix in minutes
@@ -110,9 +124,9 @@ sets out.
   $failed = Write-CheckResult -Title 'The machine' -Result (Test-Machine -Process 'MyApp.Host' -Container 'myapp-test-*')
   ```
 
-- **Take every heavy run through a run slot,** so no more than three load the machine across every project: a gate, a
-  whole test project, a browser suite, anything that starts database servers, browsers or an emulator. A few
-  filtered checks against warm hosts take none. A host kept running to serve holds its slot only while it starts:
+- **Take every heavy run through a run slot,** so no more than three load the machine across every project, and a
+  fourth only where the tooling finds the machine has room: a gate, a whole test project, a browser suite, anything
+  that starts database servers, browsers or an emulator. A few filtered checks against warm hosts take none. A host kept running to serve holds its slot only while it starts:
   `Enter-RunSlot` before its build and its database servers, `Exit-RunSlot` before it serves.
 - **Run a long command in a window of its own** that shows its progress. Wait for its exit file with one background
   command, so you're told once, at its end:

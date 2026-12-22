@@ -44,7 +44,7 @@ Every other rule is a project rule. These are all machine rules:
 - keeping temporary files in `.sandbox`;
 - stopping the processes a session starts;
 - the run slots;
-- the limit of two agents to a session;
+- the limits of agents to a session;
 - the shared API limits;
 - leaving out attribution trailers;
 - the standing permissions;

@@ -40,6 +40,10 @@ A session reads its project's CI runs, and checks the CI watcher as it starts, a
   A recommendation is beyond that where it adds scope, changes an approved design, reverses a recorded decision, or
   needs a permission the session lacks. It's asked with the work's other open questions, as a decision the maintainer
   takes.
+- **A request for more capacity, or for Fable, is asked the same way,** and says what
+  [Capacity beyond the exceptions](agents.md#capacity-beyond-the-exceptions) or
+  [Fable, on the maintainer's word](agents.md#fable-on-the-maintainers-word) lists. The session goes on with what it
+  has while it waits.
 
 ## Blockers
 

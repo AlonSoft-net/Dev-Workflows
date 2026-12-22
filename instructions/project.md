@@ -112,6 +112,11 @@ in full.
   [risky change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/verification.md#reviewing-a-change).
   A risky change adds a feature, changes a public contract, touches security, migrates data or changes how an area is
   built.
+- **Run the review's loop to its end** before the change lands: weigh each finding on its evidence, fix what you
+  accept, give a dismissal its reason and evidence, and have the reviewer verify each fix, as
+  [The review loop](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/verification.md#the-review-loop)
+  sets out. Fix a finding in work you built directly unless delegating brings a material benefit. Take a
+  disagreement nothing can settle to the maintainer.
 - **Check the machine before a gate,** through the tooling's `Test-Machine`.
 - **Prove a fix by the failure it removes,** and isolate a failure in a small probe rather than rerunning a suite on a
   loaded machine.
@@ -153,8 +158,26 @@ sets this out in full, and `dev-workflows-documenting` says how.
 
 - **Work directly by default,** and start an agent only for a clear, material benefit, such as a large independent
   feature or a review that must not be anchored on your own reading.
-- **Match the effort to the task's complexity and risk:** low for a typo, a name or a style, medium for a small bug
-  fix, medium or high for a feature, high for architecture and security.
+- **Work in your role, and start each other role through its agent definition:** the primary session, the session the
+  maintainer started, owns the result; a delegated agent, `dev-workflows-delegated-agent`, does what the primary
+  session delegates; the independent reviewer, `dev-workflows-independent-reviewer`, reviews and investigates. The
+  role fixes the model and the effort, as
+  [The roles](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#the-roles) sets out. The
+  task's complexity and risk decide who does the work and how it's verified.
+- **Use Fable only on the maintainer's word,** for the task it names, as the independent reviewer, one at a time. Ask
+  with the case, why Opus isn't enough, and the task.
+- **Only the primary session starts the independent reviewer.** The reviewer investigates and reports. It never
+  changes a file, applies a patch, commits, starts an agent or decides for the primary session, and its shell runs
+  reads, checks and probes alone, as
+  [The independent reviewer](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#the-independent-reviewer)
+  sets out.
+- **Brief each role with the context its assignment needs,** and the reviewer with a fresh context and a brief that
+  never suggests its conclusion.
+- **Plan around the default capacity:** two agents to a session, a third where its benefit justifies it, and the
+  machine's three run slots, with a fourth the tooling takes where the machine has room. Ask for more with the work's
+  other questions, saying what, how much, why and for how long. An approved total is the whole capacity, ends with
+  its task, session or time, and grants no permission, as
+  [Capacity](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#capacity) sets out.
 - **Read what the task needs:** the documents and code it touches and every mandatory rule, never a whole document set
   to be safe.
 - **Verify related changes in one cycle** where the rules allow it, and never repeat a build, a test run or an

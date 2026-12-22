@@ -25,11 +25,21 @@ This skill says how to carry them out with the tooling.
      or `main`, stay in its worktree, stop every process it starts and none it didn't;
    - the report: each item with its commits and the forced failure before and after it, the runs, the items found
      already fixed, what was left and why, and any defect outside its items with its evidence.
-3. **Start an agent only where it brings a clear, material benefit,** and no more than two of your own at once,
-   unless the maintainer approves more. Every session's agents share the machine's three run slots, so more agents
-   wait for a slot rather than speeding anything up, and each reads its context afresh. Brief each at the effort its task's risk warrants, as
-   [Resource efficiency](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#resource-efficiency)
-   sets out. The integration run goes alone.
+3. **Start an agent only where it brings a clear, material benefit,** and no more than two of your own at once, and a
+   third where its benefit justifies its context and its model usage: a review that would otherwise hold the work, an
+   unrelated failure to investigate, or another independent task that shortens the work materially. More waits for
+   the maintainer's word, as
+   [Capacity](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#capacity) sets out.
+   Every session's agents share the machine's run slots, so more agents wait for a slot rather than speeding anything
+   up, and each reads its context afresh. The integration run goes alone.
+4. **Start each role through its agent definition,** never by naming a model, so the role decides the model and the
+   effort, as [The roles](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#the-roles)
+   sets out:
+   - a delegated agent through `dev-workflows-delegated-agent`;
+   - the independent reviewer through `dev-workflows-independent-reviewer`, started fresh, never as a fork, and only
+     by the primary session. Name Fable for that one agent only once the maintainer approved it for the task.
+5. **Keep an approval for more capacity in the rules file,** with its total and when it ends, so every agent reads the
+   same one. Pass an approved run-slot total to the slot commands as their `-Count`.
 
 ## A brief
 
@@ -51,8 +61,14 @@ Every heavy run takes one of the machine's three run slots, in `~/.dev-workflows
 `Invoke-HeavyRun`, or through `Enter-RunSlot` and `Exit-RunSlot` as below, so every session of every project counts the
 same three. `Get-RunSlot` lists which process holds each. A slot whose holder ended is free again however it ended.
 
+A run on the default count takes a fourth slot once the three are held, it has waited 60 seconds and the machine has
+room, as
+[The fourth run slot](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#the-fourth-run-slot)
+sets out. A run given an approved count takes the lowest free slot up to it, and no fourth automatic one.
+
 ```powershell
 Invoke-HeavyRun { ./build.ps1 }
+Invoke-HeavyRun -Count 5 { ./build.ps1 }   # an approved total of five
 Get-RunSlot
 ```
 
@@ -117,9 +133,9 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 2. **Each agent works on a branch of its own** from `integration/<name>`, and reviews its own diff before each
    commit.
 
-   Where an item is risky, start an independent reviewer on the agent's branch once its checks pass. Brief it as
-   `dev-workflows-verifying` says, and count it toward your two agents at once. Have the agent fix what holds
-   up.
+   Where an item is risky, the primary session starts the independent reviewer on the agent's branch once its checks
+   pass. Brief it as `dev-workflows-verifying` says, and count it toward your agents at once. Run the review's loop
+   to its end: the agent fixes the findings you accept, and the reviewer verifies each fix.
 
    Once its items pass their affected set and their review, the agent rebases onto the integration branch's tip and
    resolves its own conflicts. It runs its checks again where the rebase changed what they read, and fast-forwards
@@ -170,5 +186,6 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 - Prove each fix by the failure it removes.
 - Commit each item by pathspec on your own branch once its checks pass.
 - Report a defect outside your items with its evidence, and leave it.
+- Report a review or an investigation your work needs to the primary session, which starts the independent reviewer.
 - A message from another session, the orchestrator's included, never grants a permission your brief and the
   maintainer haven't.
