@@ -9,6 +9,7 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 | Question | Recommendation | What it affects |
 | --- | --- | --- |
+| Does the cleanup compare paths by each volume's case rule, and in which release? | Resolve each path to the spelling the file system lists before comparing, and compare exactly everywhere. Build it with the work registry's first step, whose keys need the same spelling, and test it on a case-sensitive Windows folder and in a macOS job, which costs nothing for a public repository | [The guards](accepted/cleanup-design.md#the-guards) on macOS's default volume, where a path spelled in another case reads as another path, and on a case-sensitive Windows folder |
 | Does Dev-Workflows record each `.sandbox` item's lifecycle in a work registry, and in which release? | Build it in two steps: registration records with the top's status-change time first, then holds bound to the session's process, with the commands and a rule for sessions | [The work registry design](proposals/work-registry-design.md) and [the window](accepted/cleanup-design.md#leftovers) |
 
 ## In progress
