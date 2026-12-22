@@ -4991,7 +4991,7 @@ jobs:
         $repository = New-LeftoverRepository -Name 'leftover-worktree-sandbox'
         $clone = $repository.Clone
         $trees = Join-Path $clone '.sandbox' 'worktrees'
-        $names = 'cleaned', 'written', 'moved-in', 'tooled', 'held-back', 'stepped'
+        $names = 'cleaned', 'written', 'moved-in', 'tooled', 'held-back', 'stepped', 'renamed-in', 'modified', 'marked'
         Set-LeftoverGitAge
 
         try {
@@ -5008,12 +5008,16 @@ jobs:
             # A repository made long ago, which another session moves into a worktree's .sandbox.
             $outside = Join-Path $repository.Directory 'outside-repository'
             $null = Invoke-TestGit -Path $repository.Directory -Arguments 'init', '--quiet', $outside
+            # A folder made long ago, which another session moves in under a tooling folder's name.
+            $outsideFolder = Join-Path $repository.Directory 'outside-folder'
+            $null = New-Item -ItemType Directory -Path $outsideFolder
+            [System.IO.File]::WriteAllText((Join-Path $outsideFolder 'old.txt'), 'old')
         }
         finally {
             Clear-LeftoverGitAge
         }
 
-        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees, $outside
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees, $outside, $outsideFolder
         # Another session's change to a worktree's .sandbox between the worktree's verdict and its move aside.
         $change = {
             param([string] $Path)
@@ -5021,6 +5025,9 @@ jobs:
                 'written' { [System.IO.File]::WriteAllText((Join-Path $Path '.sandbox' 'tmp' 'late.txt'), 'late') }
                 'moved-in' { Move-Item -LiteralPath $outside -Destination (Join-Path $Path '.sandbox' 'tmp' 'repository') }
                 'tooled' { [System.IO.File]::WriteAllText((Join-Path $Path '.sandbox' 'tools' 'new.txt'), 'new') }
+                'renamed-in' { Move-Item -LiteralPath $outsideFolder -Destination (Join-Path $Path '.sandbox' 'upgrade') }
+                'modified' { [System.IO.File]::AppendAllText((Join-Path $Path '.sandbox' 'tools' 'old.txt'), ' and more') }
+                'marked' { [System.IO.File]::WriteAllText((Join-Path $Path '.sandbox' '.keep'), 'the next session') }
                 # A write the clock gives a time before the run started, as a clock that steps back does.
                 'stepped' {
                     $stepped = Join-Path $Path '.sandbox' 'tools' 'stepped.txt'
@@ -5041,12 +5048,15 @@ jobs:
             & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
         }
 
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/cleaned: leftover, removed', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/moved-in: kept', 'Worktree .sandbox/worktrees/tooled: kept', 'Worktree .sandbox/worktrees/held-back: kept', 'Worktree .sandbox/worktrees/stepped: kept'
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/cleaned: leftover, removed', 'Worktree .sandbox/worktrees/written: kept', 'Worktree .sandbox/worktrees/moved-in: kept', 'Worktree .sandbox/worktrees/tooled: kept', 'Worktree .sandbox/worktrees/held-back: kept', 'Worktree .sandbox/worktrees/stepped: kept', 'Worktree .sandbox/worktrees/renamed-in: kept', 'Worktree .sandbox/worktrees/modified: kept', 'Worktree .sandbox/worktrees/marked: kept'
         $reasons = @{
             written    = 'it stays, since its .sandbox holds .sandbox/worktrees/written/.sandbox/tmp/late.txt, which the run didn''t remove'
             'moved-in' = 'it stays, since its .sandbox holds .sandbox/worktrees/moved-in/.sandbox/tmp/repository, which the run didn''t remove'
             tooled     = 'it stays, since .sandbox/worktrees/tooled/.sandbox/tools/new.txt was written as the run removed it'
             stepped    = 'it stays, since .sandbox/worktrees/stepped/.sandbox/tools/stepped.txt was written as the run removed it'
+            'renamed-in' = 'it stays, since its .sandbox holds .sandbox/worktrees/renamed-in/.sandbox/upgrade, which the run didn''t remove'
+            modified   = 'it stays, since .sandbox/worktrees/modified/.sandbox/tools/old.txt was written as the run removed it'
+            marked     = 'it stays, since its .sandbox holds .sandbox/worktrees/marked/.sandbox/.keep, which the run didn''t remove'
             'held-back' = 'its .sandbox holds .sandbox/worktrees/held-back/.sandbox/.removing/earlier.kept, which waits for the maintainer'
         }
 

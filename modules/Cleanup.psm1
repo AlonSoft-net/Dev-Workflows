@@ -379,7 +379,8 @@ function Find-WorktreeGitFile {
 
 # Why a worktree stays once its .sandbox is read again, after the worktree was moved aside: another process changed it
 # after the run started. Every item of a leftover worktree's .sandbox is gone by then, so an entry where an item would
-# be is a change, and so is anything else made or written after the run started. The run's own changes are passed over:
+# be is a change, as is an entry at its top that wasn't there at the worktree's verdict, named in -Entries, and so is
+# anything else made or written after the run started. The run's own changes are passed over:
 # the times of the folders it moved items out of, named by their paths in the .sandbox, the .sandbox's own as '', and
 # its .removing folder. Nothing where it shows no change.
 function Find-SandboxChange {
@@ -387,6 +388,7 @@ function Find-SandboxChange {
         [Parameter(Mandatory)] [string] $Sandbox,
         [Parameter(Mandatory)] [datetime] $Since,
         [AllowEmptyCollection()] [string[]] $Touched = @(),
+        [AllowEmptyCollection()] [string[]] $Entries = @(),
         [Parameter(Mandatory)] [string] $ShownSandbox
     )
 
@@ -407,7 +409,11 @@ function Find-SandboxChange {
         if ($entry.Name -ceq $removingFolder) { continue }
         $shown = "$ShownSandbox/$($entry.Name)"
 
-        if ((& $isFolder $entry) -and $toolingFolders.Contains($entry.Name)) {
+        # A folder moved in keeps its times, so it's known by its name, whatever it's named.
+        if ($Entries -cnotcontains $entry.Name) {
+            return "its .sandbox holds $shown, which the run didn't remove"
+        }
+        elseif ((& $isFolder $entry) -and $toolingFolders.Contains($entry.Name)) {
             if (-not $changedFolder -and (& $changedAt $entry $false)) { $changedFolder = "$shown changed as the run removed it" }
             $pending.Push(@($entry, $shown))
         }
@@ -1254,6 +1260,9 @@ function Remove-Leftover {
             $removing = Join-Path $worktree.Path '.sandbox' $removingFolder
             $heldBack = @(if ([System.IO.Directory]::Exists($removing)) { Get-ChildItem -LiteralPath $removing -Force | Where-Object { $_.Name.EndsWith($heldBackSuffix, [System.StringComparison]::Ordinal) } })
             if ($heldBack) { return "its .sandbox holds $(& $shownName $heldBack[0].FullName), which waits for the maintainer" }
+            # The entries at its .sandbox's top, whose items are gone by now, which its check after the move reads again.
+            $sandboxFolder = Join-Path $worktree.Path '.sandbox'
+            $Verdict.SandboxEntries = @(if ([System.IO.Directory]::Exists($sandboxFolder)) { [System.IO.Directory]::GetFileSystemEntries($sandboxFolder) | ForEach-Object { [System.IO.Path]::GetFileName($_) } })
 
             try {
                 $content = Read-ItemContent -Path $worktree.Path -Exclude '.sandbox'
@@ -1297,7 +1306,7 @@ function Remove-Leftover {
         }
 
         $worktreeVerdicts = @(foreach ($worktree in @($worktrees | Select-Object -Skip 1 | Where-Object { $records -notcontains $_ })) {
-                $verdict = [pscustomobject]@{ Worktree = $worktree; Name = (& $shownName $worktree.Path); Reason = ''; Sensitive = @(); GitDirectory = '' }
+                $verdict = [pscustomobject]@{ Worktree = $worktree; Name = (& $shownName $worktree.Path); Reason = ''; Sensitive = @(); GitDirectory = ''; SandboxEntries = @() }
                 $verdict.Reason = "$(& $judgeWorktree $verdict)"
                 $verdict
             })
@@ -1330,7 +1339,7 @@ function Remove-Leftover {
                         if ((Read-ItemContent -Path $Aside -Exclude '.sandbox' -InsideOnly).Newest -gt $changedSince) { return 'something in it was written as the run removed it' }
                         $sandbox = Join-Path $worktree.Path '.sandbox'
                         $touched = if ($touchedFolders.ContainsKey($sandbox)) { @($touchedFolders[$sandbox]) } else { @() }
-                        Find-SandboxChange -Sandbox (Join-Path $Aside '.sandbox') -Since $changedSince -Touched $touched -ShownSandbox (& $shownName $sandbox)
+                        Find-SandboxChange -Sandbox (Join-Path $Aside '.sandbox') -Since $changedSince -Touched $touched -Entries $verdict.SandboxEntries -ShownSandbox (& $shownName $sandbox)
                     }
                     $refused = & $remove $worktree.Path (Join-Path $main.Path '.sandbox' $removingFolder) $checkWorktree
                     if ($refused) {
