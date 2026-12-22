@@ -13,8 +13,6 @@ None
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| [Request 23](../REQUESTS.md#23-a-consumers-test-of-a-net-tool-candidate-runs-that-candidate): a .NET tool candidate installed into a tool path of its own | Implementing | Landing through the integration run | `1.0.0-rc.4` |
-| [Request 25](../REQUESTS.md#25-a-pre-tests-package-folder-keeps-its-paths-within-windows-limit-in-a-snapshot-worktree): a pre-test's package folder within Windows' path limit | Implementing | Landing through the integration run | `1.0.0-rc.4` |
 | Dev-Workflows' first removal through `Remove-Leftover`, approved as [the decision](../DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out | Implementing · Blocked | `1.0.0-rc.4`'s release, then a `-WhatIf` from its released checkout that names nothing beyond the approved list and kinds, and no fault | After `1.0.0-rc.4`'s release |
 | [Cleanup](accepted/cleanup-design.md)'s defects from the maintainer's reviews, and its independent reviews' findings | Verifying | Every known consumer's pre-test on the candidate, once the release starts | `1.0.0-rc.4` |
 | [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle, and the cleanup's paths compared in the spelling the file system gives | Designing | The design's answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit, before its first step is built | Two steps after `1.0.0-rc.4` |
@@ -26,6 +24,8 @@ None
 | Dev-Workflows' gate takes about 210 seconds under another project's run, past its two-minute aim | The gate passing within two minutes under that load | None |
 | Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins | A record of which projects pin which release |
 | A tooling folder in a worktree's `.sandbox`, replaced under its own name by another old folder between the worktree's verdict and its move, escapes the check after the move | The verdict recording the identity of each entry at the `.sandbox`'s top, as the work registry's records do | The work registry's design |
+| The requesting skill's manual restore, `--packages .sandbox/packages/<version>`, nests in a snapshot worktree as request 25's restore did | The skill's restore folder outside the snapshot worktree, keeping consumers and builds apart and released after the round | None |
+| The tooling tells a folder outside a repository by git's English message, so a git that writes another language fails there | Git's answer read whatever its language | None |
 | A `.sandbox` item that holds a repository with a commit stays until someone removes it, a reference clone included | The work registry's design for a disposable reference clone, which shows that the clone holds no work of its own, as [the decision](../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out | The work registry's design |
 | On Linux, an item's time is its newest write time alone | The work registry's first step, for an item as it arrives. An extraction into an item already registered, while nothing holds it, stays a stated limit | The work registry's first step |
 
@@ -56,6 +56,8 @@ waits for the work registry's design, as
 | [Cleanup](accepted/cleanup-design.md) of what's no longer needed, branches and worktrees included, with `Remove-Leftover` | `1.0.0-rc.4` | [The changelog's entry](../CHANGELOG.md#100-rc4) |
 | [A release candidate takes compatible additions, and a break only on the maintainer's decision](versions.md#breaking-changes) | `1.0.0-rc.4` | [Request 22](../REQUESTS.md#22-a-release-candidate-takes-compatible-additions) |
 | [A standing decision for the breaks before a first stable release](versions.md#a-standing-decision-before-the-first-stable-release), and [package validation from the first release candidate](packages.md#validating-from-the-first-release-candidate) | `1.0.0-rc.4` | [Request 24](../REQUESTS.md#24-a-release-candidate-before-a-projects-first-stable-release-breaks-wherever-a-better-design-calls-for-it) |
+| [A .NET tool candidate installed and run as itself](requests.md#how-a-consumer-tests-a-candidate), through `Install-CandidateTool` | `1.0.0-rc.4` | [Request 23](../REQUESTS.md#23-a-consumers-test-of-a-net-tool-candidate-runs-that-candidate) |
+| [A pre-test's package folder within Windows' path limit](requests.md#how-a-consumer-tests-a-candidate) in a snapshot worktree | `1.0.0-rc.4` | [Request 25](../REQUESTS.md#25-a-pre-tests-package-folder-keeps-its-paths-within-windows-limit-in-a-snapshot-worktree) |
 
 ## Available
 

@@ -18,6 +18,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     `ResolveAssemblyReference`. The same folder in the consumer's main checkout gives 245 characters, and its gate
     passed against a folder of its own whose path is 228.
 - **Why:** a pre-test the rules call for fails on a path the consumer's own files don't set.
+- **Answer:** `Update-ProductRelease` restores a pre-test into a folder of the `.sandbox/packages` of the consumer's
+  main working tree, one for each consumer and build of the candidate, so a snapshot worktree's depth stays out of its
+  paths, as [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out. On
+  Windows, a restore that leaves a path past 259 characters fails, naming the package, the path, its length and the
+  limit. `Remove-Leftover` keeps the folder while its consumer's worktree is there. A test restores the request's
+  case, 274 characters in the earlier layout, from a deeply nested snapshot worktree, from two worktrees at once and
+  for a candidate cut again at one version. On the .NET SDK 11.0.101 with long paths off, MSBuild accepts a path of
+  259 characters and fails at 260 with MSB3106.
 
 ## 24. A release candidate before a project's first stable release breaks wherever a better design calls for it
 
@@ -74,6 +82,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     build. After the release, a restore and a reinstall still found the first round's removed folder, until that
     version's element was removed from the tool's entry in the resolver cache. A candidate installed into a tool path
     of its own, through `dotnet tool install --tool-path`, ran the replacement.
+- **Answer:** a consumer installs a candidate's tool with `Install-CandidateTool`, as
+  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out. It installs the
+  exact package and version from the candidate's feed through `dotnet tool install --tool-path`, into a folder of
+  its own for each consumer, feed and tool, checks the installed package against the feed's file, and returns the
+  executable to run. A tool installed by its path reaches neither the tool manifest nor the tool resolver cache, so a
+  build cut again at the same version runs as itself, and so does the published package after the round. A test runs
+  the request's sequence with three builds at one version, the published one, a candidate and its replacement, each
+  printing which it is.
 
 ## 22. A release candidate takes compatible additions
 

@@ -6,6 +6,43 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a folder for each consumer and build
+
+*December 22, 2026, by a session*
+
+- **Decided:**
+  - `Update-ProductRelease` restores a pre-test into `<main working tree>/.sandbox/packages/<key>`, and
+    `Install-CandidateTool` installs a candidate's tool into a folder there too. The key is the first 16 hexadecimal
+    characters of a SHA-256 over the consumer's full path and the hash of the feed's `SHA256SUMS`, and a tool's key
+    adds its id. The main working tree is the first entry `git worktree list --porcelain` gives. Outside a
+    repository, or in a bare one, the folder is in the consumer's own `.sandbox`.
+  - A `.consumer` file at the folder's top names the consumer's path on its first line. `Remove-Leftover` keeps the
+    folder while that path lies in the main working tree or a listed worktree, naming the innermost, and otherwise
+    removes it once the window passes, under every guard. An entry of `.sandbox/packages` with no such file, and a
+    linked worktree's own `.sandbox/packages`, are kept whole.
+  - On Windows, every file in the folder is held to 259 characters once the restore or the install ends, since any
+    file can reach MSBuild or the tool store. On the .NET SDK 11.0.101 with long paths off, MSBuild accepts an
+    assembly path of 259 characters and fails at 260 with MSB3106.
+  - `Install-CandidateTool` takes the release's repository and version, and reads the feed's manifest for that
+    release through `Read-FeedManifest`. It maps every NuGet id in the feed to the feed, and keeps the consumer's own
+    configuration files, which `dotnet nuget config paths` lists, for the dependencies' sources and credentials. Its
+    configuration is written in `.sandbox/upgrade` and removed after the install. A rerun installs from scratch, and
+    a failed install removes its folder.
+  - The tool's test gives `NUGET_*`, `DOTNET_CLI_HOME` and the CLI's first-run settings values of its own, so no test
+    writes the machine's caches, `PATH` or certificates.
+- **Why:** the folder's place no longer depends on how deep the snapshot worktree sits, and its key keeps consumers,
+  concurrent pre-tests and builds at one version apart, as [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) requires. A tool installed by
+  its path never reaches the tool resolver cache, which maps a version to the build restored first.
+- **Turned down:**
+  - the feed and the id alone on `Install-CandidateTool`, which would trust whatever manifest the feed holds;
+  - mapping only the tool's id, which misses a tool's runtime-specific packages;
+  - the parent of `--git-common-dir` as the main working tree, which is wrong for a repository whose git folder sits
+    elsewhere;
+  - checking the assemblies' paths alone;
+  - keeping a folder only where its consumer is a working tree's root, which misses a consumer in a subfolder;
+  - reusing a tool folder that already exists, which could hold another build;
+  - reading only the closest `nuget.config`.
+
 ## Records stay readable at size, in the release after `1.0.0-rc.4`
 
 *December 22, 2026, by the maintainer, on the session's assessment of three consumers' records*

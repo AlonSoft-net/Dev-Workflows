@@ -10,7 +10,7 @@ is cut, and reads *Unreleased* until then.
 This release adds the documentation standard, the roles and the capacity agents work under, and the cleanup of what
 sessions leave behind. A release candidate now takes compatible additions, and a break only on the maintainer's
 decision, which before a project's first stable release can be a standing one. Three new project rules are breaking
-changes. Answers requests 22 and 24.
+changes. Answers requests 22 to 25.
 
 ### Breaking changes
 
@@ -72,6 +72,11 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   intentional break suppressed alone in the package project's `CompatibilitySuppressions.xml`. A pack whose baseline
   is missing fails, and validation runs again on every pack. Dev-Workflows recommends it for a project that publishes
   NuGet packages. Answers request 24.
+- **`Install-CandidateTool`,** which installs a candidate's .NET tool from its feed into a folder of its own for each
+  build, through `dotnet tool install --tool-path`, checks the installed package against the feed's, and returns the
+  executable to run, as [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets
+  out. A pre-test runs the build it was given, even where an earlier build has the same version, and the published
+  package runs after the round. Answers request 23.
 - **The cleanup's machine rules:**
   - the standing permission to remove what `Remove-Leftover` finds, once the maintainer has approved a project's first
     run, listed with `-WhatIf`;
@@ -104,6 +109,11 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **The documents' link check reads a link whose label wraps across lines, and a reference link,** as
   [`Test-DocumentLink`](modules/Documents.psm1) sets out, so a broken one of either fails the check. A link in a code
   span of several backticks is text, as in a span of one.
+- **`Update-ProductRelease` restores a pre-test into the `.sandbox/packages` of the consumer's main working tree,** in
+  a folder for each consumer and build of the candidate, where it restored into the consumer's own
+  `.sandbox/packages/<version>`. A snapshot worktree's restore stays within Windows' path limit, and on Windows a
+  restore that leaves a path past 259 characters fails, naming the package, the path, its length and the limit.
+  Answers request 25.
 
 ## `1.0.0-rc.3`
 
