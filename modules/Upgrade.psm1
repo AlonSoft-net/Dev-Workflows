@@ -1056,14 +1056,15 @@ function New-PreTestNuGetConfig {
     }
 }
 
-# Runs a native command, and throws with what it wrote where it fails.
+# Runs a native command through the shared runner, whatever the caller's preferences and console, and throws where it
+# fails with the step's name, its exit code and what it wrote.
 function Invoke-UpgradeStep {
     param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [string] $Command, [string[]] $Argument = @())
 
-    $output = @(& $Command @Argument 2>&1 | ForEach-Object { "$_" })
+    $run = Invoke-NativeCommand -Command $Command -Arguments $Argument
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "$Name failed: $($output -join "`n")"
+    if ($run.Code -ne 0) {
+        throw "$Name failed with exit code $($run.Code): $($run.Text)"
     }
 }
 

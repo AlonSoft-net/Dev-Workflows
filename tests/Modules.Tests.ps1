@@ -507,7 +507,7 @@ $upgradeMoves = {
             # which NuGet resolves in its place.
             & $put $directory 'unreleased.json' '{ "packages": { "Product.Core": "9.9.9" } }'
             $failed = & $refused { Update-ProductRelease -Manifest (Join-Path $directory 'unreleased.json') -Path $central }
-            if (-not $failed.StartsWith('Restoring Consumer.slnx failed: ')) { "a version no source holds was refused as: $failed" }
+            if (-not ($failed -clike 'Restoring Consumer.slnx failed with exit code [1-9]*: *')) { "a version no source holds was refused as: $failed" }
             $between = Join-Path $directory 'between.json'
             & $put $directory 'between.json' '{ "packages": { "Product.Core": "1.1.0" } }'
             $failed = & $refused { Update-ProductRelease -Manifest $between -Path $central }
@@ -725,7 +725,7 @@ $upgradeMoves = {
             $pretestPropsText = [System.IO.File]::ReadAllText($pretestProps)
             [System.IO.File]::WriteAllText($pretestProps, $pretestPropsText.Replace('<PackageVersion Include="Product.Extras" Version="1.0.0" />', '<PackageVersion Include="Product.Extras" Version="0.9.0" />'))
             $failed = & $refused { Update-ProductRelease -Repository sample-org/product -Version 1.2.1 -Feed $feed -Path $pretest }
-            if (-not ($failed.StartsWith('Restoring Consumer.slnx failed: ') -and $failed.Contains('NU1603'))) { "against a candidate's feed, a warning the consumer takes as an error was refused as: $failed" }
+            if (-not (($failed -clike 'Restoring Consumer.slnx failed with exit code [1-9]*: *') -and $failed.Contains('NU1603'))) { "against a candidate's feed, a warning the consumer takes as an error was refused as: $failed" }
             [System.IO.File]::WriteAllText($pretestProps, $pretestPropsText)
 
             # A folder that takes Icons only as a peer, which npm installs at the version its lock file gives, and which
@@ -2009,6 +2009,33 @@ $cases = [ordered]@{
         }
     }
 
+    'a step of the upgrade command that fails names the step, its exit code and what the command wrote, whatever the console''s code page and the caller''s preferences' = {
+        $project = Join-Path $scratch "step-$([char]0x05e4)$([char]0x05e8)$([char]0x05d5)-a$([char]0x00f1)o" 'App.csproj'
+        $upgrade = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Upgrade'
+        $consoleEncoding = [Console]::OutputEncoding
+        $errorAction = $global:ErrorActionPreference
+        $nativeErrorAction = $global:PSNativeCommandUseErrorActionPreference
+
+        try {
+            # A console that reads the .NET CLI's UTF-8 as another code page, and preferences that stop the session at a
+            # native command's failure.
+            [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
+            $global:ErrorActionPreference = 'Stop'
+            $global:PSNativeCommandUseErrorActionPreference = $true
+            # dotnet names the project it can't find.
+            $failed = try { & $upgrade { param([string] $Project) Invoke-UpgradeStep -Name 'Restoring App.csproj' -Command 'dotnet' -Argument 'restore', $Project } $project; 'nothing' } catch { $_.Exception.Message }
+            $after = [Console]::OutputEncoding.WebName
+        }
+        finally {
+            $global:ErrorActionPreference = $errorAction
+            $global:PSNativeCommandUseErrorActionPreference = $nativeErrorAction
+            [Console]::OutputEncoding = $consoleEncoding
+        }
+
+        if ($failed -cnotlike "Restoring App.csproj failed with exit code [1-9]*: *$([WildcardPattern]::Escape($project))*") { "a failing step was refused as: $failed" }
+        if ($after -cne [System.Text.Encoding]::Latin1.WebName) { "running the step left the console's encoding as $after" }
+    }
+
     'a pre-test of a .NET tool reads the NuGet configuration of a consumer in a folder of Hebrew and Spanish characters, whatever the console''s code page and the caller''s preferences' = {
         $consumer = Join-Path $scratch "config-$([char]0x05e7)$([char]0x05d5)$([char]0x05e0)$([char]0x05e4)-a$([char]0x00f1)o"
         $config = Join-Path $consumer 'nuget.config'
@@ -2450,7 +2477,7 @@ $cases = [ordered]@{
                 & $put (Split-Path -Parent $named[$way][0]) (Split-Path -Leaf $named[$way][0]) $named[$way][1]
                 $failed = & $refused { Update-ProductRelease -Manifest $manifest -Path $consumer }
                 $cause = if ($causes.ContainsKey($way)) { $causes[$way] } else { '' }
-                if (-not $failed.StartsWith("Reading the restore graph of $broken failed: ") -or -not $failed.EndsWith($cause)) { "a project MSBuild can't read that names one of the product's packages in its $way was refused as: $failed" }
+                if ($failed -cnotlike "Reading the restore graph of $([WildcardPattern]::Escape($broken)) failed with exit code [1-9]*: *" -or -not $failed.EndsWith($cause)) { "a project MSBuild can't read that names one of the product's packages in its $way was refused as: $failed" }
                 if ($way -ceq 'text') { [System.IO.File]::WriteAllText($broken, $brokenText) } else { Remove-Item -LiteralPath $named[$way][0] }
             }
 
