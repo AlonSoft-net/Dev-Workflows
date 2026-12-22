@@ -9,17 +9,15 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 | Question | Recommendation | What it affects |
 | --- | --- | --- |
-| Does the cleanup compare paths by each volume's case rule, and in which release? | Resolve each path to the spelling the file system lists before comparing, and compare exactly everywhere. Build it with the work registry's first step, whose keys need the same spelling, and test it on a case-sensitive Windows folder and in a macOS job, which costs nothing for a public repository | [The guards](accepted/cleanup-design.md#the-guards) on macOS's default volume, where a path spelled in another case reads as another path, and on a case-sensitive Windows folder |
 | Which tracking references show that a repository inside a `.sandbox` item, such as a clone, holds nothing unsaved? | Its own, only where its fetches alone wrote them, as their reflogs record, and none where a push wrote one or a reflog can't be read. A run can't check another repository's remote without fetching into it under that repository's configuration, and counting none of them keeps every item that holds a repository. A push is the one way the repository's own work reaches a tracking reference the remote may have dropped since | [The guard for unsaved git work](accepted/cleanup-design.md#the-guards), for the repositories in clones and probes |
 | Does Dev-Workflows' first removal through `Remove-Leftover` take the fresh list? | Yes. The fresh `-WhatIf` names the same 128 items as the list of December 22: 122 entries in `logs`, five other items at the `.sandbox`'s top and the gate slot's probe. It keeps the same five sensitive items and names no fault. It was taken before the review's last fixes to the cleanup, none of which changes this repository's list. Take `-WhatIf` again from a released checkout of `1.0.0-rc.4`, once that release is out, and remove from there where it names no item beyond these and no fault | [The first removal](../DECISIONS.md#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list) in this repository's `.sandbox` |
-| Does Dev-Workflows record each `.sandbox` item's lifecycle in a work registry, and in which release? | Build it in two steps: registration records with the top's status-change time first, then holds bound to the session's process, with the commands and a rule for sessions | [The work registry design](proposals/work-registry-design.md) and [the window](accepted/cleanup-design.md#leftovers) |
 
 ## In progress
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| [Cleanup](accepted/cleanup-design.md)'s four defects from the maintainer's review, and its independent review's findings | Verifying | The consumers' pre-tests on the candidate | `1.0.0-rc.4` |
-| [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle | Awaiting approval | The maintainer's decision on the design and its releases | Unscheduled |
+| [Cleanup](accepted/cleanup-design.md)'s defects from the maintainer's reviews, and its independent reviews' findings | Verifying | The independent review of the two git fixes, the integration run, a fresh `-WhatIf` from the final code, and every known consumer's pre-test on the candidate | `1.0.0-rc.4` |
+| [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle, and the cleanup's paths compared in the spelling the file system gives | Designing | The design's answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit, before its first step is built | Two steps after `1.0.0-rc.4` |
 
 ## Outstanding work
 
