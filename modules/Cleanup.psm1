@@ -1148,7 +1148,7 @@ function Remove-Leftover {
                 $keep = Join-Path $full $keepFile
 
                 if ($entry.PSIsContainer -and [System.IO.File]::Exists($keep)) {
-                    $need = "$(@([System.IO.File]::ReadAllLines($keep))[0])".Trim()
+                    $need = "$([System.IO.File]::ReadAllLines($keep) | Select-Object -First 1)".Trim()
                     $verdict.Reason = "it's kept: $(if ($need) { $need } else { "its $keepFile file doesn't say what needs it" })"
                     if ($isListing) { $verdict.Sensitive = @((Read-ItemContent -Path $full).Sensitive | ForEach-Object { & $shownName $_ }) }
                     continue
@@ -1399,7 +1399,7 @@ function Remove-Leftover {
             foreach ($folder in @(if ([System.IO.Directory]::Exists((Join-Path $commonDirectory 'worktrees'))) { Get-ChildItem -LiteralPath (Join-Path $commonDirectory 'worktrees') -Directory -Force })) {
                 $gitdir = Join-Path $folder.FullName 'gitdir'
                 if (-not [System.IO.File]::Exists($gitdir)) { continue }
-                $named = "$(@([System.IO.File]::ReadAllLines($gitdir))[0])".Trim()
+                $named = "$([System.IO.File]::ReadAllLines($gitdir) | Select-Object -First 1)".Trim()
                 if ($named -and [string]::Equals((Resolve-LinkPath (Split-Path -Parent ([System.IO.Path]::GetFullPath($named, $folder.FullName)))), $resolved, $pathComparison)) { return $folder.FullName }
             }
         }
@@ -1656,7 +1656,7 @@ function Remove-Leftover {
             foreach ($gitFolder in $gitFolders) {
                 foreach ($rebase in 'rebase-merge', 'rebase-apply') {
                     $headName = Join-Path $gitFolder $rebase 'head-name'
-                    if ([System.IO.File]::Exists($headName) -and "$(@([System.IO.File]::ReadAllLines($headName))[0])".Trim() -ceq $reference) { return 'a working tree is rebasing it' }
+                    if ([System.IO.File]::Exists($headName) -and "$([System.IO.File]::ReadAllLines($headName) | Select-Object -First 1)".Trim() -ceq $reference) { return 'a working tree is rebasing it' }
                 }
 
                 # A rebase with --update-refs lists each branch it updates by its reference, each followed by two commits.
@@ -1665,7 +1665,7 @@ function Remove-Leftover {
 
                 # A bisect is in progress where its log is, and it started from the branch its start file names.
                 $bisectStart = Join-Path $gitFolder 'BISECT_START'
-                if ([System.IO.File]::Exists((Join-Path $gitFolder 'BISECT_LOG')) -and [System.IO.File]::Exists($bisectStart) -and "$(@([System.IO.File]::ReadAllLines($bisectStart))[0])".Trim() -ceq $Branch) { return 'a working tree is bisecting from it' }
+                if ([System.IO.File]::Exists((Join-Path $gitFolder 'BISECT_LOG')) -and [System.IO.File]::Exists($bisectStart) -and "$([System.IO.File]::ReadAllLines($bisectStart) | Select-Object -First 1)".Trim() -ceq $Branch) { return 'a working tree is bisecting from it' }
             }
         }
         $heads = (Invoke-LeftoverGit -Path $main.Path -Arguments 'for-each-ref', '--format=%(refname)%09%(objectname)', 'refs/heads/').Text

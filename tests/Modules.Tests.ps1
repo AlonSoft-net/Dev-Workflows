@@ -4893,15 +4893,17 @@ jobs:
         $repository = New-LeftoverRepository -Name 'leftover-items'
         $sandbox = Join-Path $repository.Clone '.sandbox'
 
-        foreach ($file in 'probe/probe.ps1', 'note.txt', 'kept/script.ps1', 'fresh/draft.md', 'tools/tool.js', 'tmp/old-run/out.txt', 'tmp/new-run/out.txt', 'logs/old.log', 'logs/new.log') {
+        foreach ($file in 'probe/probe.ps1', 'note.txt', 'kept/script.ps1', 'kept-unsaid/script.ps1', 'fresh/draft.md', 'tools/tool.js', 'tmp/old-run/out.txt', 'tmp/new-run/out.txt', 'logs/old.log', 'logs/new.log') {
             $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $sandbox $file))
             [System.IO.File]::WriteAllText((Join-Path $sandbox $file), 'x')
         }
 
         [System.IO.File]::WriteAllText((Join-Path $sandbox 'kept' '.keep'), "the script every gate runs`n")
-        Set-LeftoverAge -Path (Join-Path $sandbox 'probe'), (Join-Path $sandbox 'note.txt'), (Join-Path $sandbox 'kept'), (Join-Path $sandbox 'tools'), (Join-Path $sandbox 'tmp' 'old-run'), (Join-Path $sandbox 'logs' 'old.log')
+        # An empty .keep file keeps its item all the same.
+        [System.IO.File]::WriteAllText((Join-Path $sandbox 'kept-unsaid' '.keep'), '')
+        Set-LeftoverAge -Path (Join-Path $sandbox 'probe'), (Join-Path $sandbox 'note.txt'), (Join-Path $sandbox 'kept'), (Join-Path $sandbox 'kept-unsaid'), (Join-Path $sandbox 'tools'), (Join-Path $sandbox 'tmp' 'old-run'), (Join-Path $sandbox 'logs' 'old.log')
         $leftovers = 'probe', 'note.txt', 'tmp/old-run', 'logs/old.log'
-        $kept = @('kept', 'fresh', 'tools', 'tmp/new-run', 'logs/new.log')
+        $kept = @('kept', 'kept-unsaid', 'fresh', 'tools', 'tmp/new-run', 'logs/new.log')
 
         # An item extracted now with the write times its archive gave it. Linux reads no creation time apart from the
         # last write, so there the item can't be made.
@@ -4927,6 +4929,8 @@ jobs:
 
         $reason = @($removed | Where-Object { $_.Name -ceq '.sandbox/kept' } | ForEach-Object { $_.Reason })
         if ($reason -cne "it's kept: the script every gate runs") { "the kept item's reason read: $reason" }
+        $unsaid = @($removed | Where-Object { $_.Name -ceq '.sandbox/kept-unsaid' } | ForEach-Object { $_.Reason })
+        if ($unsaid -cne "it's kept: its .keep file doesn't say what needs it") { "the item with an empty .keep file read: $unsaid" }
     }
 
     'Remove-Leftover keeps an item whose repository holds a change, a file git doesn''t ignore, a stash or any commit, and removes one holding none' = {
