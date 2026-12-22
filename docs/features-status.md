@@ -16,7 +16,7 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| [Cleanup](accepted/cleanup-design.md)'s four defects from the maintainer's review, and its independent review's findings | Verifying | The reviewer's verification of each fix, the integration run, a fresh `-WhatIf` list, and the consumers' pre-tests on the candidate | `1.0.0-rc.4` |
+| [Cleanup](accepted/cleanup-design.md)'s four defects from the maintainer's review, and its independent review's findings | Verifying | The consumers' pre-tests on the candidate | `1.0.0-rc.4` |
 | [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle | Awaiting approval | The maintainer's decision on the design and its releases | Unscheduled |
 
 ## Outstanding work
