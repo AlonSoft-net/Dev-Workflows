@@ -83,7 +83,8 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **The cleanup's machine rules:**
   - the standing permission to remove what `Remove-Leftover` finds, once the maintainer has approved a project's first
     run, listed with `-WhatIf`;
-  - the rule that a session removes a secret it writes to disk once the step that needs it ends.
+  - the rule that a session removes a secret it writes to disk once the step that needs it ends, unless a kept item
+    holds it between tasks.
 
 ### Changed behavior
 
