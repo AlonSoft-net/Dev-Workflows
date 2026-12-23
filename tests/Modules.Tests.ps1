@@ -7501,6 +7501,33 @@ jobs:
         if ($clear.Count -gt 0) { "a record clear of every finding gave: $($clear -join ' | ')" }
     }
 
+    'Measure-WorkTime sums the intervals between commits, counts a break over an hour as a fresh start of 15 minutes, and reads a range or a list of commits' = {
+        $repository = New-TestRepository -Name 'work-time'
+        $start = [datetimeoffset]::new(2026, 12, 1, 9, 0, 0, [TimeSpan]::Zero)
+        $commits = [System.Collections.Generic.List[string]]::new()
+
+        try {
+            # 10 and 20 minutes, a break of three hours, 5 minutes, then exactly an hour, which counts as it is.
+            foreach ($minutes in 10, 30, 210, 215, 275) {
+                $env:GIT_COMMITTER_DATE = $env:GIT_AUTHOR_DATE = $start.AddMinutes($minutes).ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
+                $commits.Add((New-TestCommit -Path $repository.Clone -Name "work-$minutes"))
+            }
+        }
+        finally {
+            Remove-Item -Path env:GIT_COMMITTER_DATE, env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
+        }
+
+        $range = Measure-WorkTime -Range "$($repository.First)..HEAD" -Path $repository.Clone
+        $listed = Measure-WorkTime -Commit $commits[3], $commits[0], $commits[1], $commits[0] -Path $repository.Clone
+        $single = Measure-WorkTime -Commit $commits[2] -Path $repository.Clone
+        $refused = try { $null = Measure-WorkTime -Range 'nowhere..HEAD' -Path $repository.Clone; 'nothing' } catch { $_.Exception.Message }
+
+        if ($range.Commits -ne 5 -or $range.ActiveTime -ne [TimeSpan]::FromMinutes(100) -or $range.Hours -ne 1.7) { "the range measured $($range | ConvertTo-Json -Compress), where five commits take 20 + 15 + 5 + 60 minutes" }
+        if ($listed.Commits -ne 3 -or $listed.ActiveTime -ne [TimeSpan]::FromMinutes(35) -or $listed.Hours -ne 0.6) { "the listed commits measured $($listed | ConvertTo-Json -Compress), where three take 20 + 15 minutes in the order of their times" }
+        if ($single.Commits -ne 1 -or $single.ActiveTime -ne [TimeSpan]::Zero -or $single.Hours -ne 0) { "a single commit measured $($single | ConvertTo-Json -Compress)" }
+        if ($refused -notlike "git couldn't read the commits of nowhere..HEAD*") { "a range git can't read gave: $refused" }
+    }
+
     'every Mermaid diagram is parsed, each of several in a document, and one that doesn''t parse is named by its document, the line of its error and Mermaid''s message' = {
         $directory = Join-Path $scratch 'diagrams'
         $fence = '`' * 3

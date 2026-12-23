@@ -1542,4 +1542,74 @@ function Test-DocumentStandard {
     [pscustomobject]@{ Documents = $documents.Count; Problems = @($problems); Unrecorded = @($unrecorded); Findings = $findings }
 }
 
-Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram, Test-DocumentStandard
+function Measure-WorkTime {
+    <#
+    .SYNOPSIS
+    Measures the active time a piece of work took, from its commits' times: the commits counted, the active time, and
+    its hours to one decimal.
+
+    .DESCRIPTION
+    Reads the committer time of each commit of a revision range, or of each commit given, and sums the intervals
+    between consecutive commits, in the order of their times. An interval of more than an hour is a fresh start, and
+    counts as 15 minutes. The time before the first commit isn't counted, so a single commit measures nothing.
+
+    The history holds only the commits' times, so time spent before a piece of work's first commit, and agents working
+    side by side, both make the result a lower bound. It's the measure every row of the roadmap's progress table uses,
+    so rows compare with each other.
+
+    .PARAMETER Range
+    The revision range, as git log reads one, such as v1.0.0-rc.3..v1.0.0-rc.4.
+
+    .PARAMETER Commit
+    The commits the work made, each as git reads a revision. A commit given twice counts once.
+
+    .PARAMETER Path
+    The repository, or any worktree of it.
+
+    .EXAMPLE
+    Measure-WorkTime -Range v1.0.0-rc.3..v1.0.0-rc.4
+
+    .EXAMPLE
+    (Measure-WorkTime -Commit 4d36708e, 9b1f0c2a).Hours
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Range')]
+    param(
+        [Parameter(Mandatory, ParameterSetName = 'Range', Position = 0)] [string] $Range,
+        [Parameter(Mandatory, ParameterSetName = 'Commit')] [string[]] $Commit,
+        [string] $Path = (Get-Location).Path
+    )
+
+    $revisions = if ($PSCmdlet.ParameterSetName -ceq 'Range') { @($Range) } else { @($Commit) }
+
+    # A revision that starts with a dash would be read as an option.
+    foreach ($revision in $revisions | Where-Object { $_.StartsWith('-') }) {
+        throw "$revision isn't a revision, and git would read it as an option"
+    }
+
+    $walk = if ($PSCmdlet.ParameterSetName -ceq 'Range') { @() } else { @('--no-walk=unsorted') }
+    $read = Invoke-GitCommand -Path $Path -Arguments (@('log', '--format=%H %ct') + $walk + $revisions + @('--'))
+
+    if ($read.Code -ne 0) {
+        throw "git couldn't read the commits of $($revisions -join ', ') in ${Path}, exiting with $($read.Code): $($read.Text -replace '\s+', ' ')"
+    }
+
+    $times = @{}
+
+    foreach ($line in @($read.Output | Where-Object { $_ })) {
+        $id, $seconds = $line -split ' ', 2
+        $times[$id] = [long] $seconds
+    }
+
+    $ordered = @($times.Values | Sort-Object)
+    $active = [TimeSpan]::Zero
+    $freshStart = [TimeSpan]::FromMinutes(15)
+
+    for ($index = 1; $index -lt $ordered.Count; $index++) {
+        $interval = [TimeSpan]::FromSeconds($ordered[$index] - $ordered[$index - 1])
+        $active += if ($interval -gt [TimeSpan]::FromHours(1)) { $freshStart } else { $interval }
+    }
+
+    [pscustomobject]@{ Commits = $ordered.Count; ActiveTime = $active; Hours = [Math]::Round($active.TotalHours, 1, [MidpointRounding]::AwayFromZero) }
+}
+
+Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram, Test-DocumentStandard, Measure-WorkTime

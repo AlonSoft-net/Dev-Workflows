@@ -265,6 +265,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the features status, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true`, and gives the advisory findings apart |
+| `Measure-WorkTime` | Measures the active time a piece of work took, from the commit times of a revision range or a list of commits, as the [roadmap's progress table](docs/accepted/readable-records-design.md#measuring-model-time) records it |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
@@ -316,6 +317,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
   where the machine runs the automation sync command, that the command's last run passed within two days.
 - **`Complete-IntegrationBranch` lands the branch only once** the project's full workflow passed on its tip, as read
   from CI, and the branch holds `dev`.
+- **`Measure-WorkTime` sums the intervals between a piece of work's commits,** in the order of their times, and counts
+  an interval over an hour as a fresh start of 15 minutes. It gives the commits counted, the active time and its hours
+  to one decimal: a lower bound, since the history holds only the commits' times.
 - **`Remove-Leftover` returns one result for each thing it finds:** its kind, its name, whether it's a leftover and
   was removed, the reason, the secrets it holds by their kind, and whether it's a fault the maintainer needs to hear
   of, such as a worktree in use on a permanent branch. Sensitive leftovers go first. It names the secrets in each thing
