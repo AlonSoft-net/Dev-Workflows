@@ -131,6 +131,10 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   lookup keeps its ten minutes, and a lookup's failure names the seconds its deadline had. A project's
   `release.timeoutMinutes` gives the job at least an hour beyond its pushes, or is left out, as
   [The release workflow](README.md#the-release-workflow) sets out. Answers request 27.
+- **A command run through `pwsh -File` with `-WhatIf` reads and checks as its run does,** and describes only what it
+  would change, where the tooling's modules took its `-WhatIf` and only described their reads. A described
+  `Install-Instructions` named an unchanged release workflow as updated, and accepted a `dev-workflows.json` that
+  lists a publishing address twice.
 
 ## `1.0.0-rc.3`
 

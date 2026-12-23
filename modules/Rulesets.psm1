@@ -2,6 +2,9 @@
 
 Set-StrictMode -Version Latest
 
+# This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
+$WhatIfPreference = $false
+
 Import-Module (Join-Path $PSScriptRoot 'Reach.psm1')
 
 $rulesetDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'rulesets'

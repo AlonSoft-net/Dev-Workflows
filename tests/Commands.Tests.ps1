@@ -837,6 +837,14 @@ function global:Invoke-RestMethod {
         $expected['no release values'] = @((& $install), "no outcome; warned: $project's dev-workflows.json gives no release, the values its release workflow is rendered with, so .github/workflows/release.yml isn't written. Add them, and install again.")
         $expected['the workflow left'] = @(([System.IO.File]::ReadAllText($workflow) -ceq $rendered), $true)
 
+        # A project that publishes packages installs again unchanged where pwsh -File describes the install.
+        $publishing = '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample", "environment": "release" } }'
+        [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), $publishing)
+        $expected['a project that publishes'] = @((& $install), 'Updated')
+        $described = (& $pwsh -NoProfile -NonInteractive -File $installer -Project $project -Release "v$version" -DevWorkflowsHome $testHome -WhatIf 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        $expected['its install described through pwsh -File'] = @([regex]::Match($described, '(?m)^\.github/workflows/release\.yml +(\S+)').Groups[1].Value, 'Unchanged')
+        $expected['its workflow publishes to the default destinations'] = @(([System.IO.File]::ReadAllText($workflow).Contains("destinations: 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/'")), $true)
+
         foreach ($name in $expected.Keys) {
             $actual, $wanted = $expected[$name]
             if ($actual -cne $wanted) { "$name gave: $actual" }

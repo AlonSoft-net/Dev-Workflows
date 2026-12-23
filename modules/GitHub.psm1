@@ -3,6 +3,9 @@
 
 Set-StrictMode -Version Latest
 
+# This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
+$WhatIfPreference = $false
+
 # Runs a native command, such as git or gh, by its name or its path, the same way whatever the caller's preferences and
 # console. Its exit code is the caller's to read: $PSNativeCommandUseErrorActionPreference never turns it into an error
 # of PowerShell's. Any lines given reach it on its input, written as UTF-8 without a byte order mark, and what it writes

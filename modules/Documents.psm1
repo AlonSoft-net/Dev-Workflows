@@ -3,6 +3,9 @@
 
 Set-StrictMode -Version Latest
 
+# This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
+$WhatIfPreference = $false
+
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 
 # An inline code span, as CommonMark reads one: a run of backticks no backslash escapes, and the text up to a run of

@@ -3,6 +3,9 @@
 
 Set-StrictMode -Version Latest
 
+# This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
+$WhatIfPreference = $false
+
 Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Packages.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Upgrade.psm1')

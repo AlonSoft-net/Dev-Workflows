@@ -6,6 +6,35 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## The modules whose functions take no `-WhatIf` keep a command's `-WhatIf` out
+
+*December 23, 2026, by a session*
+
+- **Decided:**
+  - Each of the tooling's modules whose functions take no `-WhatIf` sets its own `$WhatIfPreference` to `$false`. A
+    command run through `pwsh -File` with `-WhatIf`, whose preference is then global, reads and checks in those
+    modules as its run does, and describes only the changes the command itself makes.
+  - The modules that export a function taking `-WhatIf`, `Cleanup`, `Integration` and `Machine`, keep taking it from
+    their caller, so a caller's `-WhatIf` or a session's global preference describes their changes. A script or a
+    module that takes `-WhatIf` reads a member through a script block, never through `ForEach-Object`'s member form,
+    which `-WhatIf` only describes.
+  - Two cases keep this: one runs a script through `pwsh -File` with `-WhatIf` and reads each module's preference, and
+    one parses every script that takes `-WhatIf` for the member form.
+  - It's fixed in `1.0.0-rc.4` as a correctness defect, under the exception
+    [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
+    makes.
+- **Why:** `pwsh -File` runs a script in the global scope, so its `-WhatIf` reached every module. A described run read
+  nothing through the member form, and a module's own `New-Item` only described itself: a described
+  `Install-Instructions` named an unchanged release workflow as updated, and accepted a publishing address listed
+  twice. Within its own module, `Remove-Leftover`'s `-WhatIf` read the remote's branches other than dev as none, so
+  its listing could differ from its removal.
+- **Turned down:**
+  - rewriting the member form in every module, which leaves the modules' other cmdlets described, and makes a missing
+    property throw under strict mode where the member form skipped it;
+  - the same preference in every module, which would make a session's global `-WhatIf` remove what `Remove-Leftover`
+    only lists today;
+  - documenting `pwsh -Command` for a described run, which leaves the fault in the documented way to run a command.
+
 ## Request 27 goes into `1.0.0-rc.4`, as a correctness defect
 
 *December 23, 2026, by a session*

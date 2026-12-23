@@ -2,6 +2,9 @@
 
 Set-StrictMode -Version Latest
 
+# This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
+$WhatIfPreference = $false
+
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 
 # The parts of a workflow a change can reach, read from one part a line as name: pattern pattern, each pattern a path

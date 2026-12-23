@@ -807,7 +807,7 @@ $cases = [ordered]@{
     }
 
     'no script that takes -WhatIf reads a member through ForEach-Object''s member form, which -WhatIf only describes' = {
-        # A caller's -WhatIf reaches the module or script that takes it and the scripts that one runs, never another module.
+        # -WhatIf reaches the script or module that takes it and the scripts that one runs; the other modules keep it out.
         $files = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -notin '.sandbox', '.git', 'node_modules', 'tests' } | ForEach-Object {
                 if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Include '*.ps1', '*.psm1' } elseif ($_.Extension -in '.ps1', '.psm1') { $_ }
             } | Where-Object { $_.FullName.Substring($root.Length) -notmatch '[\\/]node_modules[\\/]' })
@@ -815,14 +815,40 @@ $cases = [ordered]@{
 
         foreach ($file in $taking) {
             $relative = [System.IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
-            $lines = [System.IO.File]::ReadAllLines($file.FullName)
+            $tokens = $null
+            $parseErrors = $null
+            $tree = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref] $tokens, [ref] $parseErrors)
+            $forEach = $tree.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -in 'ForEach-Object', '%', 'foreach' }, $true)
 
-            for ($index = 0; $index -lt $lines.Count; $index++) {
-                if ($lines[$index] -match '(?<![\w-])(ForEach-Object|%)\s+(-MemberName\s+)?[''"]?[A-Za-z_]\w*[''"]?\s*($|[|)}\];])') { "$relative, line $($index + 1), reads a member through ForEach-Object's member form: $($lines[$index].Trim())" }
+            foreach ($command in $forEach) {
+                if ([System.Management.Automation.Language.StaticParameterBinder]::BindCommand($command, $true).BoundParameters.ContainsKey('MemberName')) {
+                    "$relative, line $($command.Extent.StartLineNumber), reads a member through ForEach-Object's member form: $($command.Extent.Text)"
+                }
             }
         }
 
         if (-not ($taking | Where-Object { $_.Name -ceq 'Cleanup.psm1' })) { "the scripts under $root that take -WhatIf weren't found" }
+    }
+
+    'a module whose functions take no -WhatIf reads alike under a command''s -WhatIf, which pwsh -File makes global' = {
+        $probe = Join-Path $scratch 'whatif-file' 'Test-Described.ps1'
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $probe)
+        [System.IO.File]::WriteAllText($probe, @'
+[CmdletBinding(SupportsShouldProcess)]
+param([Parameter(Mandatory)] [string] $Manifest)
+Set-StrictMode -Version Latest
+Import-Module $Manifest
+$modules = @((Get-Module Dev-Workflows).NestedModules)
+if ($modules.Count -eq 0) { 'the manifest loaded no module' }
+foreach ($module in $modules) {
+    if ([System.IO.File]::ReadAllText($module.Path) -notmatch 'SupportsShouldProcess' -and (& $module { $WhatIfPreference })) { "$($module.Name) takes the command's -WhatIf" }
+}
+$refused = try { $null = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json", "https://api.nuget.org/v3/index.json"] } }'; '' } catch { "$($_.Exception.Message)" }
+if ($refused -notlike '*more than once*') { "a publishing address listed twice wasn't refused: $refused" }
+'@)
+        $said = @(& $pwsh -NoProfile -NonInteractive -File $probe -Manifest (Join-Path $root 'modules' 'Dev-Workflows.psd1') -WhatIf 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ })
+        if ($LASTEXITCODE -ne 0) { "the described run ended with exit code $LASTEXITCODE" }
+        $said
     }
 
     'a version the version rules allow passes, and any other fails' = {
