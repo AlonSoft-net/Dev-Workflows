@@ -835,18 +835,21 @@ $cases = [ordered]@{
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $probe)
         [System.IO.File]::WriteAllText($probe, @'
 [CmdletBinding(SupportsShouldProcess)]
-param([Parameter(Mandatory)] [string] $Manifest)
+param([Parameter(Mandatory)] [string] $Root)
 Set-StrictMode -Version Latest
-Import-Module $Manifest
-$modules = @((Get-Module Dev-Workflows).NestedModules)
-if ($modules.Count -eq 0) { 'the manifest loaded no module' }
-foreach ($module in $modules) {
-    if ([System.IO.File]::ReadAllText($module.Path) -notmatch 'SupportsShouldProcess' -and (& $module { $WhatIfPreference })) { "$($module.Name) takes the command's -WhatIf" }
+$paths = @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { $_.Name -notin '.sandbox', '.git', 'node_modules', 'tests' } | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Filter '*.psm1' } | Where-Object { $_.FullName -notmatch '[\\/]node_modules[\\/]' })
+foreach ($name in 'Versions.psm1', 'Taker.psm1', 'Watcher.psm1') {
+    if (-not ($paths | Where-Object { $_.Name -ceq $name })) { "$name wasn't found under $Root" }
+}
+foreach ($path in $paths) {
+    if ([System.IO.File]::ReadAllText($path.FullName) -match 'SupportsShouldProcess') { continue }
+    $module = Import-Module -Name $path.FullName -PassThru -Force
+    if (& $module { $WhatIfPreference }) { "$($path.Name) takes the command's -WhatIf" }
 }
 $refused = try { $null = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json", "https://api.nuget.org/v3/index.json"] } }'; '' } catch { "$($_.Exception.Message)" }
 if ($refused -notlike '*more than once*') { "a publishing address listed twice wasn't refused: $refused" }
 '@)
-        $said = @(& $pwsh -NoProfile -NonInteractive -File $probe -Manifest (Join-Path $root 'modules' 'Dev-Workflows.psd1') -WhatIf 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ })
+        $said = @(& $pwsh -NoProfile -NonInteractive -File $probe -Root $root -WhatIf 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ })
         if ($LASTEXITCODE -ne 0) { "the described run ended with exit code $LASTEXITCODE" }
         $said
     }

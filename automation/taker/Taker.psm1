@@ -1,6 +1,10 @@
 #Requires -Version 7.6
 
 Set-StrictMode -Version Latest
+
+# This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
+$WhatIfPreference = $false
+
 Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1')
 
 # The SDK version a global.json's text pins, or nothing where it pins none. A pin that isn't an SDK version is refused.
