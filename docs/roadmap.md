@@ -53,8 +53,8 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~2–5 h | ☐ Next |
 | 36 | Request 21 | `1.0.0-rc.5` | ~2–4 h | ◐ Awaiting approval |
 | 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~3–6 h | ◐ Awaiting approval |
-| 38 | A work registry | `1.0.0-rc.5` | ~4–8 h | ◐ Designing |
-| 39 | The remaining gaps closed | `1.0.0-rc.5` | ~3–6 h | ☐ Next |
+| 38 | A work registry | `1.0.0-rc.5` | ~4–8 h | ◐ Implementing |
+| 39 | The remaining gaps closed | `1.0.0-rc.5` | ~3–6 h | ◐ Implementing |
 | **`1.0.0-rc.5`** | | | **~26–49 h** | |
 | 40 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 41 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
@@ -119,9 +119,9 @@ sets out. The producer's session runs the consumer's check map in a clone of the
 ### 38. A work registry
 
 A registry records each `.sandbox` item's lifecycle, and the cleanup compares paths in the spelling the file system
-gives, closing three gaps under [Outstanding work](#outstanding-work). [The design](proposals/work-registry-design.md)
-needs its answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit before its
-first step is built, and lands in two steps.
+gives, closing three gaps under [Outstanding work](#outstanding-work). It's being built in two steps, registration and
+then the holds and their commands, from [its approved design](proposals/work-registry-design.md), which moves to the
+accepted designs as it lands.
 
 ### 39. The remaining gaps closed
 
