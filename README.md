@@ -484,7 +484,8 @@ its packages to every destination the [publishing configuration](docs/accepted/p
   waited for once. The waits add up only where it lists them one after another, each late. A job cancelled while the
   publication waits leaves the accepted packages published, and the publication, run again for the same tag, then
   finishes. Give the job at least an hour beyond its pushes, or leave `timeoutMinutes` out: a job on a GitHub-hosted
-  runner then runs for up to six hours.
+  runner then runs for up to six hours. In a publication run again, a push answered as a duplicate waits for its
+  listing too, so a run that resumes a slow listing can take an hour before its new pushes and an hour after them.
 - **The install command writes the file,** with `-Project`, as [Installing them](#installing-them) sets out. It
   renders the publishing job with only the permissions and credentials the project's destinations use, and the fill
   with every one a destination can take, since the fill's destination comes from the candidate's configuration.

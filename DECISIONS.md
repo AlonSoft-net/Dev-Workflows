@@ -27,7 +27,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - Each package's lookup has its own hour, and a destination's packages are read in turn. Once the first package of
     a destination's set is missing at its hour's end, the rest are read once, as before. The waits add up only where a
     registry lists a release's packages one after another, each late, so a project's `release.timeoutMinutes` gives
-    the job at least an hour beyond its pushes, or is left out for GitHub's own limit.
+    the job at least an hour beyond its pushes, or is left out for GitHub's own limit. A push answered as a duplicate
+    waits for its listing among the pushes.
   - An accepted lookup retries a server error or a network failure on the same schedule until its hour ends, so a
     registry that stays down holds the check for an hour at each destination before it fails.
 - **Why:** nuget.org listed a release's accepted packages 51 minutes after their pushes. The lookup's ten minutes, set
@@ -94,16 +95,16 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     characters of a SHA-256 over the consumer's full path and the hash of the feed's `SHA256SUMS`, and a tool's key
     adds its id. The main working tree is the first entry `git worktree list --porcelain` gives. Outside a
     repository, or in a bare one, the folder is in the consumer's own `.sandbox`.
-  - A `.consumer` file at the folder's top names the consumer's path on its first line, and a tool's id on its second
-    in a tool's folder. `Remove-Leftover` keeps the folder while that path lies in the main working tree or a listed
+  - A `.consumer` file at the folder's top names the consumer's path on its first line, and a tool's id on its second in
+    a tool's folder. `Remove-Leftover` keeps the folder while that path lies in the main working tree or a listed
     worktree, naming the innermost, and while no later pre-test of the same consumer and tool replaced it: among the
-    folders naming one consumer and tool, only the one whose `.consumer` file was written last is kept for its
-    consumer. Every other folder is removed once the window passes, under every guard. A consumer reads only the
-    folder its latest restore or install took, so a consumer kept for good, such as the main working tree or a locked
-    worktree slot, holds one folder of each kind rather than one for each candidate. The `.consumer` file is written as
-    the folder is made, so a pre-test that fails after that replaces the earlier folder too. Until the consumer's next
-    pre-test restores afresh, its last restore reads a folder the cleanup removes once the window passes. An entry of `.sandbox/packages` with no such file, and a
-    linked worktree's own `.sandbox/packages`, are kept whole.
+    folders naming one consumer and tool, only the one whose `.consumer` file was written last is kept for its consumer.
+    Every other folder is removed once the window passes, under every guard. A consumer reads only the folder its latest
+    restore or install took, so a consumer kept for good, such as the main working tree or a locked worktree slot, holds
+    one folder of each kind rather than one for each candidate. The `.consumer` file is written as the folder is made,
+    so a pre-test that fails after that replaces the earlier folder too. Until the consumer's next pre-test restores
+    afresh, its last restore reads a folder the cleanup removes once the window passes. An entry of `.sandbox/packages`
+    with no such file, and a linked worktree's own `.sandbox/packages`, are kept whole.
   - On Windows, every file a build or the tool can read in the folder is held to 259 characters once the restore or
     the install ends. On the .NET SDK 11.0.101 with long paths off, MSBuild accepts an assembly path of 259 characters
     and fails at 260 with MSB3106. The tool store's lock files, in `.store/.locks`, are passed over, since the .NET SDK
