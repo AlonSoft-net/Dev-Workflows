@@ -2955,6 +2955,10 @@ $cases = [ordered]@{
             "$base/sample.missing/index.json"                                               = [pscustomobject]@{ versions = @('1.1.0') }
             "$base/sample.unserved/index.json"                                              = $listed
             "$base/sample.slow/index.json"                                                  = $listed
+            "$base/sample.late/index.json"                                                  = $listed
+            "$base/sample.late/1.2.0/sample.late.1.2.0.nupkg"                               = 404
+            "$base/sample.failing/index.json"                                               = $listed
+            "$base/sample.failing/1.2.0/sample.failing.1.2.0.nupkg"                         = 503
             'https://nuget.pkg.github.com/sample-org/index.json'                            = [pscustomobject]@{ resources = @([pscustomobject]@{ '@id' = 'https://nuget.pkg.github.com/sample-org/download/'; '@type' = 'PackageBaseAddress/3.0.0' }) }
             'https://nuget.pkg.github.com/sample-org/download/sample.core/index.json'       = $listed
             'https://nuget.pkg.github.com/sample-org/download/sample.core/1.2.0/sample.core.1.2.0.nupkg' = @{ Status = 302; Location = 'https://pkg-containers.githubusercontent.com/nuget/sample.core.1.2.0.nupkg?sig=secret-1' }
@@ -2974,7 +2978,7 @@ $cases = [ordered]@{
             'https://storage.example.net/npm/loop-1.2.0.tgz?sig=secret-3'                   = @{ Status = 302; Location = 'https://storage.example.net/npm/loop-1.2.0.tgz?sig=secret-3' }
             'https://registry.npmjs.org/@sample-org%2Fweb'                                  = & $npmListing @{ integrity = $ours }
         }
-        $global:ComparedTook = @{ "$base/sample.slow/index.json" = 590 }
+        $global:ComparedTook = @{ "$base/sample.slow/index.json" = 590; "$base/sample.late/index.json" = 3300; "$base/sample.failing/index.json" = 3300 }
         $global:ComparedStart = [datetimeoffset]::new(2026, 1, 1, 0, 0, 0, [timespan]::Zero)
         $global:ComparedNow = $global:ComparedStart
 
@@ -3016,14 +3020,14 @@ $cases = [ordered]@{
             $credentials = ConvertFrom-RegistryCredentialInput -Destination (@($publishing.NuGet) + @($publishing.Npm)) -Text "https://packages.example.org/npm/a/ token-a"
             $basic = "Basic $([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes('dev-workflows:gh-token')))"
             $compare = {
-                param([string] $Ecosystem, [string] $Id, [string] $Address, [switch] $Expected, [string] $Scratch = $downloads, [string] $Path)
+                param([string] $Ecosystem, [string] $Id, [string] $Address, [switch] $Expected, [switch] $Accepted, [string] $Scratch = $downloads, [string] $Path)
                 $global:ComparedRequests.Clear()
                 $global:ComparedNow = $global:ComparedStart
                 if (-not $Path) { $Path = if ($Ecosystem -ceq 'NuGet') { $release } else { $tarball } }
                 $package = [pscustomobject]@{ Ecosystem = $Ecosystem; Id = $Id; Version = '1.2.0'; Path = $Path }
                 $read = if ($Address) { @{ Destination = (ConvertTo-PublishingDestination -Ecosystem $Ecosystem -Address $Address); Credential = $credentials; GitHubToken = 'gh-token' } } else { @{} }
                 $result = try {
-                    $compared = Compare-DestinationPackage -Package $package @read -Expected:$Expected -Scratch $Scratch 6>$null
+                    $compared = Compare-DestinationPackage -Package $package @read -Expected:$Expected -Accepted:$Accepted -Scratch $Scratch 6>$null
                     "Held $($compared.Held)$(@($compared.Differences | ForEach-Object { "; $_" }) -join '')"
                 }
                 catch { "refused: $($_.Exception.Message)" }
@@ -3094,6 +3098,20 @@ $cases = [ordered]@{
             $unserved = & $compare NuGet 'Sample.Unserved' $server
             $tries = @($global:ComparedRequests | Where-Object { $_ -ceq (& $download 'sample.unserved') }).Count
             if (-not $unserved.StartsWith("refused: Downloading Sample.Unserved 1.2.0 from $server failed: it lists 1.2.0, and $base/sample.unserved/1.2.0/sample.unserved.1.2.0.nupkg answers not found.; ", [System.StringComparison]::Ordinal) -or $tries -ne 8 -or ($global:ComparedWaits -join ', ') -cne '5, 10, 20, 40, 80, 160, 255') { "a version listed and not served gave: $unserved, after $tries tries and the waits $($global:ComparedWaits -join ', ')" }
+
+            # An accepted version listed 55 minutes in, and not served, is downloaded within the hour its listing
+            # started, with no deadline of its own: asked again until 3570 s in, and where the download fails, naming
+            # that hour.
+            $global:ComparedWaits.Clear()
+            $late = & $compare NuGet 'Sample.Late' $server -Accepted
+            $lateTook = [int]($global:ComparedNow - $global:ComparedStart).TotalSeconds
+            $lateTries = @($global:ComparedRequests | Where-Object { $_ -ceq (& $download 'sample.late') }).Count
+            $lateWaits = $global:ComparedWaits -join ', '
+            if (-not $late.StartsWith("refused: Downloading Sample.Late 1.2.0 from $server failed: it lists 1.2.0, and $base/sample.late/1.2.0/sample.late.1.2.0.nupkg answers not found.; ", [System.StringComparison]::Ordinal) -or $lateTook -ne 3570 -or $lateTries -ne 7 -or $lateWaits -cne '5, 10, 20, 40, 80, 115') { "an accepted version listed late and not served gave: $late, $lateTook s in, after $lateTries tries and the waits $lateWaits" }
+            $global:ComparedWaits.Clear()
+            $failing = & $compare NuGet 'Sample.Failing' $server -Accepted
+            $failingTook = [int]($global:ComparedNow - $global:ComparedStart).TotalSeconds
+            if (-not $failing.StartsWith("refused: Downloading Sample.Failing 1.2.0 from $server failed after 7 tries in the 3600 s the lookup takes: Response status code does not indicate success: 503.; ", [System.StringComparison]::Ordinal) -or $failingTook -ne 3570) { "an accepted version listed late whose download fails gave: $failing, $failingTook s in" }
         }
         finally {
             Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep, Function:\Get-Date
@@ -3105,9 +3123,11 @@ $cases = [ordered]@{
         # The registries answer not found, and the npm server 401 without its credential. Each wait is recorded, on a
         # clock that moves by the waits alone.
         $global:SetWaits = [System.Collections.Generic.List[int]]::new()
+        $global:SetReads = [System.Collections.Generic.List[string]]::new()
         $global:SetNow = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
         function global:Invoke-RestMethod {
             param([string] $Uri, [hashtable] $Headers, [string] $OutFile)
+            $global:SetReads.Add($Uri)
             $status = if ($Uri.StartsWith('https://npm.example.org/', [System.StringComparison]::Ordinal)) { 401 } else { 404 }
             throw [Microsoft.PowerShell.Commands.HttpResponseException]::new("Response status code does not indicate success: $status.", [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$status))
         }
@@ -3124,6 +3144,17 @@ $cases = [ordered]@{
             if ($described -cne $expected) { "the set compared as: $described" }
             $waits = $global:SetWaits -join ', '
             if ($waits -cne '5, 10, 20, 40, 80, 160, 255') { "the set's comparison waited $waits" }
+
+            # Under -Accepted, a first package never listed is asked again for the hour, and the others are read once,
+            # with no hour of their own.
+            $global:SetWaits.Clear()
+            $global:SetReads.Clear()
+            $started = $global:SetNow
+            $accepted = @(Compare-DestinationSet -Package @($set | Where-Object Ecosystem -ceq NuGet) -Destination @($publishing.NuGet) -Scratch (Join-Path $scratch 'compared-set') -Accepted 6>$null)
+            $took = [int]($global:SetNow - $started).TotalSeconds
+            $dataReads = @($global:SetReads | Where-Object { $_ -ceq 'https://api.nuget.org/v3-flatcontainer/sample.data/index.json' }).Count
+            $hourly = "5, 10, 20, 40, 80, 160, $(@(1..10 | ForEach-Object { 300 }) -join ', '), 255"
+            if (($accepted.Lacks -join ', ') -cne 'Sample.Core 1.2.0, Sample.Data 1.2.0' -or $took -ne 3570 -or $dataReads -ne 1 -or ($global:SetWaits -join ', ') -cne $hourly) { "an accepted set whose first package is never listed lacked $($accepted.Lacks -join ', ') after $took s, $dataReads reads of Sample.Data and the waits $($global:SetWaits -join ', ')" }
             $unplaced = @(Test-PackagePlacement -Package $set -Publishing ([pscustomobject]@{ NuGet = $publishing.NuGet; Npm = @() })) -join ' | '
             if ($unplaced -cne 'the publishing configuration lists no npm destination, and the release holds @sample/web 1.2.0, @sample/app 1.2.0') { "the set's placement was refused as: $unplaced" }
             $placed = @(Test-PackagePlacement -Package @($set | Where-Object Ecosystem -ceq NuGet) -Publishing ([pscustomobject]@{ NuGet = $publishing.NuGet; Npm = @() })).Count
@@ -3131,7 +3162,7 @@ $cases = [ordered]@{
         }
         finally {
             Remove-Item -Path Function:\Invoke-RestMethod, Function:\Start-Sleep, Function:\Get-Date
-            Remove-Variable -Scope Global -Name SetWaits, SetNow
+            Remove-Variable -Scope Global -Name SetWaits, SetReads, SetNow
         }
     }
 
