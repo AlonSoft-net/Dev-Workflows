@@ -24,8 +24,12 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     version it accepted and doesn't list yet. The release check's lookup of a carried-forward package, the release
     command's and the dist-tag reads keep ten minutes, since a version missing there is a fault an hour would only
     delay.
-  - Each package's lookup has its own hour. Once the first package of a destination's set is missing at its hour's
-    end, the rest are read once, as before.
+  - Each package's lookup has its own hour, and a destination's packages are read in turn. Once the first package of
+    a destination's set is missing at its hour's end, the rest are read once, as before. The waits add up only where a
+    registry lists a release's packages one after another, each late, so a project's `release.timeoutMinutes` gives
+    the job at least an hour beyond its pushes, or is left out for GitHub's own limit.
+  - An accepted lookup retries a server error or a network failure on the same schedule until its hour ends, so a
+    registry that stays down holds the check for an hour at each destination before it fails.
 - **Why:** nuget.org listed a release's accepted packages 51 minutes after their pushes. The lookup's ten minutes, set
   to cover as long as nuget.org takes to list a package, failed the release at ten. A release someone has to run again
   by hand is work the tooling exists to spare, and the fix changes one bound before the candidate is cut.
@@ -40,7 +44,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - the hour for nuget.org alone, which adds a branch by registry that nothing else needs;
   - a separate count of transient failures within the hour, since an accepted lookup retries a server error or a
     network failure on the same schedule until its deadline, and still fails at once on an authentication or a
-    configuration error.
+    configuration error;
+  - one hour shared by a destination's set and the publication's duplicates, which threads a deadline through the set
+    check and the pushes for a case the evidence doesn't show: nuget.org listed the request's 18 packages together.
 
 ## The tooling runs its native commands through one runner, `Invoke-NativeCommand`
 
@@ -95,8 +101,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     consumer. Every other folder is removed once the window passes, under every guard. A consumer reads only the
     folder its latest restore or install took, so a consumer kept for good, such as the main working tree or a locked
     worktree slot, holds one folder of each kind rather than one for each candidate. The `.consumer` file is written as
-    the folder is made, so a pre-test that fails after that replaces the earlier folder too, and the consumer's next
-    pre-test restores afresh. An entry of `.sandbox/packages` with no such file, and a
+    the folder is made, so a pre-test that fails after that replaces the earlier folder too. Until the consumer's next
+    pre-test restores afresh, its last restore reads a folder the cleanup removes once the window passes. An entry of `.sandbox/packages` with no such file, and a
     linked worktree's own `.sandbox/packages`, are kept whole.
   - On Windows, every file a build or the tool can read in the folder is held to 259 characters once the restore or
     the install ends. On the .NET SDK 11.0.101 with long paths off, MSBuild accepts an assembly path of 259 characters

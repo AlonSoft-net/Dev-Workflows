@@ -479,10 +479,12 @@ its packages to every destination the [publishing configuration](docs/accepted/p
 
 - **`timeoutMinutes` bounds the wait for a registry's listing.** Once a registry accepts a package,
   `publish-packages` waits up to an hour for the registry to list it, as
-  [Publication](docs/accepted/package-versions-design.md#publication) sets out. A timeout shorter than the job's
-  publication and that hour can cancel a release whose packages were accepted, which the publication, run again for
-  the same tag, then finishes. Without `timeoutMinutes`, a job on a GitHub-hosted runner runs for up to six hours,
-  which leaves room for both.
+  [Publication](docs/accepted/package-versions-design.md#publication) sets out. Each package it waits for has an hour
+  of its own, and it reads a destination's packages in turn. A registry that lists a release's packages together is
+  waited for once. The waits add up only where it lists them one after another, each late. A job cancelled while the
+  publication waits leaves the accepted packages published, and the publication, run again for the same tag, then
+  finishes. Give the job at least an hour beyond its pushes, or leave `timeoutMinutes` out: a job on a GitHub-hosted
+  runner then runs for up to six hours.
 - **The install command writes the file,** with `-Project`, as [Installing them](#installing-them) sets out. It
   renders the publishing job with only the permissions and credentials the project's destinations use, and the fill
   with every one a destination can take, since the fill's destination comes from the candidate's configuration.

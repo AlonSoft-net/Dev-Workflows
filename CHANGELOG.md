@@ -127,10 +127,10 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   replaced it. Answers request 25.
 - **`actions/publish-packages` waits up to an hour for a registry to list a package it accepted,** after a push or a
   push answered as a duplicate, where it failed the release once the lookup's ten minutes ended. Its waits grow to
-  five minutes and repeat until the hour ends. Every other registry lookup keeps its ten minutes, and a lookup's
-  failure names the seconds its deadline had. A project's `release.timeoutMinutes` shorter than the publication and
-  that hour can still cancel the job, as [The release workflow](README.md#the-release-workflow) sets out. Answers
-  request 27.
+  five minutes and repeat until the hour ends. Each package it waits for has an hour of its own. Every other registry
+  lookup keeps its ten minutes, and a lookup's failure names the seconds its deadline had. A project's
+  `release.timeoutMinutes` gives the job at least an hour beyond its pushes, or is left out, as
+  [The release workflow](README.md#the-release-workflow) sets out. Answers request 27.
 
 ## `1.0.0-rc.3`
 
