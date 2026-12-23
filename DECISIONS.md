@@ -169,11 +169,15 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 23, 2026, by a session · In force*
 
+- **Supersedes:** in part, [release.timeoutMinutes keeps a project's job
+  timeout](#releasetimeoutminutes-keeps-a-projects-job-timeout): its whole number of 1 or more, where the project
+  publishes packages.
 - **Decided:** reading `dev-workflows.json`, a release's `timeoutMinutes` under 60 is refused where the project
   publishes packages, giving `packagesArtifact`, and accepted otherwise.
 - **Why:** a registry can take an hour to list a package it accepted, so a shorter timeout fails a release that
   published. A project that publishes no package waits for no registry, and the one known consumer with a timeout of
-  10 minutes publishes none.
+  10 minutes publishes none. The maintainer's word that `1.0.0-rc.5` closes each gap the features status listed
+  covers it, the floor being one of them.
 - **Turned down:** a floor for every project, which would break a consumer that publishes nothing.
 
 ## `1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository
@@ -203,6 +207,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 23, 2026, by the maintainer, on the session's proposal · In force*
 
+- **Supersedes:** in part, [`1.0.0-rc.4`'s four designs are approved, with the session's
+  recommendations](#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations): the record keeping the
+  name features status.
 - **Decided,** for [readable records](#records-stay-readable-at-size-in-the-release-after-100-rc4), in `1.0.0-rc.5`:
   - **The features status and the roadmap become one document,** the roadmap, which opens with a progress table: a
     row for each piece of work, done and open, with its release, the time a model took or is estimated to take, and
@@ -1081,7 +1088,11 @@ decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-m
 ## `1.0.0-rc.4`'s four designs are approved, with the session's recommendations
 
 *December 22, 2026, by the maintainer · Superseded in part on December 22, 2026, by [The changelog's categories name
-what each holds](#the-changelogs-categories-name-what-each-holds): its names for six of the changelog's categories*
+what each holds](#the-changelogs-categories-name-what-each-holds): its names for six of the changelog's categories ·
+Superseded in part on December 23, 2026, by [One roadmap holds where the project stands and what comes next, its
+status reaching `dev` as it
+changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes): the
+record keeping the name features status*
 
 - **Decided:** the four designs `1.0.0-rc.4` builds are approved:
   [the documentation structure](docs/accepted/documentation-structure-design.md),
@@ -1223,7 +1234,10 @@ release: it's built in `1.0.0-rc.4`*
 
 ## release.timeoutMinutes keeps a project's job timeout
 
-*December 20, 2026, by the maintainer · In force*
+*December 20, 2026, by the maintainer · Superseded in part on December 23, 2026, by [A release's timeout under an hour
+is refused only where the project publishes
+packages](#a-releases-timeout-under-an-hour-is-refused-only-where-the-project-publishes-packages): its whole number of
+1 or more, where the project publishes packages*
 
 - **Decided:** `release.timeoutMinutes`, optional, a whole number of 1 or more, is rendered as `timeout-minutes` on
   each job of the release workflow, as [The release workflow](README.md#the-release-workflow) sets out. Left out,
