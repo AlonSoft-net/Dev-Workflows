@@ -65,7 +65,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   main working tree, one for each consumer and build of the candidate, so a snapshot worktree's depth stays out of its
   paths, as [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out. On
   Windows, a restore that leaves a path past 259 characters fails, naming the package, the path, its length and the
-  limit. `Remove-Leftover` keeps the folder while its consumer's worktree is there. A test restores the request's
+  limit. `Remove-Leftover` keeps the folder while its consumer's worktree is there and no later pre-test of that
+  consumer replaced it. A test restores the request's
   case, 274 characters in the earlier layout, from a deeply nested snapshot worktree, from two worktrees at once and
   for a candidate cut again at one version. On the .NET SDK 11.0.101 with long paths off, MSBuild accepts a path of
   259 characters and fails at 260 with MSB3106.
