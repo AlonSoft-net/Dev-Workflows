@@ -136,7 +136,8 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    ```
 
 2. **Each agent works on a branch of its own** from `integration/<name>`, and reviews its own diff before each
-   commit.
+   commit. Agents never change the roadmap. You commit each change of state to `dev`'s roadmap as it happens, in a
+   commit that changes the roadmap alone and passes the documents check, so `dev` shows where the work stands.
 
    Where an item is risky, the primary session starts the independent reviewer on the agent's branch once its checks
    pass. Brief it as `dev-workflows-verifying` says, and count it toward your agents at once. Run the review's loop
@@ -162,17 +163,22 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 
 4. **Land it** once that run passes. The command reads from CI the passing run of the full workflow on the branch's
    tip, fast-forwards the remote's `dev` to that commit, and the local `dev` with it where nothing local is lost, and
-   removes the branch:
+   removes the branch. Where `dev` gained only roadmap commits meanwhile, it rebases the branch onto `dev` in a
+   worktree of its own, and lands the rebased tip once its tree differs from the passed one in the roadmap alone and
+   the documents check passes on it:
 
    ```powershell
    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
    ```
 
+   Then mark the work done in the roadmap, with its model time.
+
    It refuses where a condition fails, and each refusal has its own remedy:
 
    - where the branch isn't pushed, or the pushed branch isn't the local one, push the branch;
    - where the full workflow hasn't passed on the tip, wait for the integration run to pass;
-   - where `dev` moved meanwhile, rebase the integration branch onto `dev` and push it again, and the run repeats.
+   - where `dev` moved meanwhile by more than the roadmap, rebase the integration branch onto `dev` and push it
+     again, and the run repeats.
 
 ## When something fails
 

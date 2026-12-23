@@ -1,6 +1,6 @@
 # {{Area}} implementation plan
 
-[Approved design](area-design.md) · [Features status](features-status.md)
+[Approved design](area-design.md) · [Roadmap](../roadmap.md)
 
 ## Steps
 
@@ -19,4 +19,4 @@
 
 - {{Remaining issue, affected step and condition to proceed.}}
 
-<!-- Retire the plan when work ends. Preserve lasting decisions, move open gaps to the features status and repair any incoming links. -->
+<!-- Retire the plan when work ends. Preserve lasting decisions, move open gaps to the roadmap's Outstanding work and repair any incoming links. -->

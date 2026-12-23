@@ -6,7 +6,7 @@ and how a change too wide for one machine lands. It answers
 [request 15](../../REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged).
 
 It's written for whoever builds or changes the affected set's tooling, and for a project taking it up.
-[The features status](../features-status.md) says where building it stands.
+[The roadmap](../roadmap.md) says where building it stands.
 
 ## The check map
 

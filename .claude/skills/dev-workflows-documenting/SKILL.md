@@ -1,6 +1,6 @@
 ---
 name: dev-workflows-documenting
-description: How to write prose that does its one job, for its reader. Each kind of prose says one thing (a doc comment what a thing is, a design the design, an implementation plan the steps and what landed, the features status where the project stands, the decision record each decision taken, the changelog what each release changed, a README what its project is and how to use it, an instruction the rule), organized around the reader's questions, in the form each part needs, in manageable sentences, self-contained, without history it doesn't serve, and reviewed before it's finished. Use when writing, restructuring or reviewing any document, record, README, changelog entry, instruction, doc comment or remarks block, and when deciding whether a code change touches any prose at all.
+description: How to write prose that does its one job, for its reader. Each kind of prose says one thing (a doc comment what a thing is, a design the design, an implementation plan the steps and what landed, the roadmap where the project stands and what comes next, the decision record each decision taken, the changelog what each release changed, a README what its project is and how to use it, an instruction the rule), organized around the reader's questions, in the form each part needs, in manageable sentences, self-contained, without history it doesn't serve, and reviewed before it's finished. Use when writing, restructuring or reviewing any document, record, README, changelog entry, instruction, doc comment or remarks block, and when deciding whether a code change touches any prose at all.
 ---
 
 # Documenting
@@ -17,8 +17,7 @@ the documents a project keeps and the one standard they're written to. This skil
 | A design | The design | The state of the code, what has been built, what changed since |
 | An implementation plan | The steps, their gates, what landed and where it departed from the design, what's open | The design itself, restated |
 | A catalog | What exists, one line each | Parameters, approach, technical design, anything not started |
-| A roadmap | What's still to build, in order, one line each | Technical design, anything already built |
-| The features status | Where the project stands: each feature's state, the work that remains, the open decisions | The design, the steps of a plan under way |
+| The roadmap | Where the project stands and what comes next: each piece of agreed work with its state and time, a short explanation of each open one, the open decisions and the gaps | The design, the steps of a plan under way, the detail of work done |
 | The decision record | Each decision a later session must keep, newest first: what was decided, who decided it, why, what was turned down, and when | The discussion that led to it, the rule or design it changed |
 | The changelog | What each release changed for a consumer, newest first, and how to migrate from what it breaks | Work not yet landed, how a change was made, a fix nothing relied on |
 | A README | What its project is, what it's useful for, and how to use it | Who consumes it, how it works inside, what may happen |
@@ -168,41 +167,47 @@ who consumes the project, what may or may not happen, internals the reader didn'
   what landed at each, where it departed from the design and why, and what's open. A finished step is marked done on
   its own item, never in a separate progress section. The plan refers to the design rather than restating it.
 - **A plan retires** once every step has landed or nobody is building its remaining steps. Its reasoning moves into
-  the design first, and what remains moves to the features status.
+  the design first, and what remains moves to the roadmap.
 - **A specification states what an implementation must guarantee,** in a document of its own beside the design that
   implements it, each linking to the other.
 - **Neither carries what belongs in the code:** signatures, member lists, file names, test names, counts or commit
   references.
 
-## Catalogs, roadmaps, the features status, the decision record and the changelog
+## Catalogs, the roadmap, the decision record and the changelog
 
-- **A catalog and a roadmap** keep each entry to its name and one line of what it is. They refer to an entry by name,
-  never by number or position. An entry moves from the roadmap to the catalog when it's built.
-- **The features status changes in the change that changes what it records:** a feature landing or changing state, a
-  step landing, a decision opened or taken, work deferred or taken up. Every open decision carries a proposal. A
-  decision taken moves into the decision record and into the document it changes.
+- **A catalog** keeps each entry to its name and one line of what it is, and refers to an entry by name, never by
+  position. A capability joins the catalog when its roadmap row is done.
+- **The roadmap changes in the change that changes what it records:** work agreed, started, blocked, landed or
+  released, a decision opened or taken, work deferred or taken up. A row keeps its number for good. Its explanation
+  under The work is two or three sentences, and leaves when the row is done. Every open decision carries a
+  recommendation. A decision taken moves into the decision record and into the document it changes.
 - **A decision record's entry is written in the session where the decision is taken,** newest first. It has a heading
   that states the decision, its date and who took it, then why and what was turned down, each in a sentence or two.
   It never retells the discussion. Where the decision changed a rule or a design, the entry links the document that
   states it.
-- **A decision record kept before this form keeps its entries' form and their order,** and a new entry goes in that
-  order. Where the record gives an entry no heading, such as a table's row, the entry carries the same parts within
-  that layout.
-- **A decision that changes keeps its entry.** Under its date, a line marks it superseded, with the date and a link
-  to the entry that replaces it. The replacement opens with what it supersedes, linked, and its why says why the
-  earlier decision no longer holds. An entry is never edited to say something new, nor removed.
+- **An entry's line under its heading ends with its state:** the implementation state where the project keeps one,
+  then its force, *In force*, *Superseded by* its replacement, linked, or *Superseded in part by* each replacement
+  with the part it replaced. Every entry states its force, so an entry read alone says whether it holds.
+- **A decision record kept before this form may be restructured into it,** in a mechanical change a script shows
+  loses nothing, then an editorial one, reviewed apart. Until then a new entry goes in that record's order, and where
+  the record gives an entry no heading, such as a table's row, the entry carries the same parts within that layout.
+- **A decision that changes keeps its entry.** Its line states the supersession and links the replacement. The
+  replacement carries **Supersedes:** and a link back, with *in part:* and the part where it replaces only a part, and
+  its why says why the earlier decision no longer holds. An entry is never edited to say something new, nor removed.
+- **A large decision record has an index by area,** areas first: a table of its areas at its top, and each area's
+  titles, newest first, at its end. An entry has a concise title and a heading no other entry shares.
 - **The maintainer's review of an entry goes on the entry, beside who took the decision, never in its place.**
   - The review adds who approved or confirmed the entry, and when. An entry whose decider no record shows says the
     original decision-maker is unrecorded.
   - A condition the review adds is a bullet of its own, and so is a correction of a fact the entry got wrong.
   - A reason proposed after the decision says so beside its why until the maintainer confirms it.
   - A review that changes what was decided supersedes the entry.
-- **A gap between a design and the code is recorded in the features status until it closes,** or in the implementation
-  plan while one stands. The design goes on stating the design, never the code's shortfall.
+- **A gap between a design and the code is recorded in the roadmap's Outstanding work until it closes,** or in the
+  implementation plan while one stands. The design goes on stating the design, never the code's shortfall.
 - **The changelog's newest entry gains a line in the commit that makes the change,** for each change a consumer can
   notice. The line names each feature by the document that states it. For a change that breaks what the release
   before it allowed, it says how to migrate. The entry lists the requests the release answers.
-- **Neither the features status nor the changelog records** a fix, a refactoring or a document that changes nothing a
+- **Neither the roadmap nor the changelog records** a fix, a refactoring or a document that changes nothing a
   consumer relies on.
 
 ## The documentation standard
@@ -217,12 +222,13 @@ sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev
   `docs/`. A design, a plan or a specification is named `<subject>-design.md`, `<subject>-implementation-plan.md` or
   `<subject>-specification.md`. It moves in the change that records the decision, with every link to it, and its
   folder never stands in for the decision.
-- **The README's five links:** Features status, Roadmap, Changelog, Decisions and Requests.
-- **The features status:** Needs a decision, In progress, Outstanding work, Awaiting release and Available, each its
-  table or *None*. A stage is Designing, Awaiting approval, Implementing or Verifying, with *· Blocked* and its
-  condition where it applies.
-- **The roadmap:** Next, Later, Proposed, Deferred and Rejected proposals. A deferral gives its reason and the trigger
-  that reopens it.
+- **The README's four links:** Roadmap, Changelog, Decisions and Requests.
+- **The roadmap:** Progress, Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals,
+  each its table or *None*. Progress is a table of # · Work · Release · Model time · Status. A status is ☑ Released,
+  ☑ On dev, ◐ Designing, ◐ Awaiting approval, ◐ Implementing, ◐ Verifying, ☐ Next or ☐ Later, with *· Blocked* and
+  its condition after work not done. A deferral gives its reason and the trigger that reopens it.
+- **The decision record:** each entry states one force, each supersession links both ways, and a large record has
+  its index.
 - **The changelog's entry in categories,** in this order, each once: Breaking changes, Security, Added features,
   Changed behavior, Deprecated features, Removed features, Fixed issues and Performance improvements. A breaking change gives its **Migration** beside it.
 - **The records change together:** an event changes every record it reaches in the same change, as the standard's
@@ -244,6 +250,6 @@ around it changes.
 ## Whether a change touches prose
 
 - **Fix the prose a change made false** in the same change: a summary, a comment, a README sentence, the changelog,
-  the features status.
+  the roadmap.
 - **Change an instruction only when a rule changes,** a design only when the design changes, and a plan when a step
   lands or departs from the design. Landing code that follows a design is neither a rule change nor a design change.

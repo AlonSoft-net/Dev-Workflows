@@ -325,7 +325,10 @@ incremental rather than from nothing.
 Several agents' work reaches `dev` through an integration branch, `integration/<name>`, which the orchestrator
 branches from `dev` and names for the work it merges.
 
-1. Each agent works on a branch of its own, from the integration branch.
+1. Each agent works on a branch of its own, from the integration branch. Agents never change the roadmap: the primary
+   session commits each change of state straight to `dev`'s roadmap as it happens, such as an item started, an
+   agent's work on the integration branch, a block or a block cleared, so `dev` shows where the work stands. That
+   commit changes the roadmap alone and passes the documents check before it's pushed.
 2. Each agent reviews its own diff before each commit. Where an item is risky, the primary session starts
    [the independent reviewer](#the-independent-reviewer) on the agent's branch once its checks pass, and the review's
    loop runs to its end, as [Reviewing a change](verification.md#reviewing-a-change) sets out. The reviewer counts
@@ -339,7 +342,13 @@ branches from `dev` and names for the work it merges.
    [integration run](verification.md#the-integration-run) then builds, tests and checks everything at once: the
    project's full workflow on the branch, in CI, sharded.
 5. `dev` fast-forwards to the commit that run passed on, the branch's tip, only once it passes. Where `dev` moved
-   meanwhile, the integration branch is rebased onto it and pushed again, and the run repeats.
+   meanwhile:
+   - by the roadmap's commits alone, the landing rebases the branch onto `dev` and lands the rebased tip on the run
+     that passed, once the rebased tree differs from the passed one in the roadmap alone and the documents check
+     passes on it;
+   - by anything else, the integration branch is rebased onto it and pushed again, and the run repeats.
+6. The primary session marks the work done in the roadmap in the commit that follows the landing, with its model
+   time.
 
 A failure in the integration run goes back to the agent whose change it reaches, reproduced in a
 [probe](verification.md#a-failure), and is never studied by running the run again.

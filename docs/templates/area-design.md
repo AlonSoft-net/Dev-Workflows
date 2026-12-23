@@ -22,4 +22,4 @@
 
 - [{{Approved decision}}](../DECISIONS.md#{{anchor}})
 
-<!-- Keep progress in the features status or the active implementation plan. -->
+<!-- Keep progress in the roadmap or the active implementation plan. -->

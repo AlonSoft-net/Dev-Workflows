@@ -7334,7 +7334,7 @@ jobs:
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
         }
 
-        & $write 'README.md' '# Sample', '', '[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)'
+        & $write 'README.md' '# Sample', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)'
         & $write 'DECISIONS.md' '# Decisions', '', '## The area is designed', '', '- **Decided:** [the design](docs/accepted/area-design.md).'
         & $write 'REQUESTS.md' '# Requests'
         & $write 'docs/accepted/area-design.md' '# Area'
@@ -7342,17 +7342,17 @@ jobs:
         & $write 'docs/proposals/big-idea/Notes.md' '# Notes'
         & $write 'docs/templates/roadmap.md' '# {{Project}} roadmap'
         & $write 'node_modules/package/notes.md' '{{Elsewhere}}'
-        & $write 'docs/features-status.md' '# Features status', '', '<!--', '## Not a section -->', '', '## Needs a decision', '', 'None.', '', '## In progress', '',
-        '| Work | Stage | Next step or blocker | Target |', '| --- | --- | --- | --- |', '| A | Implementing · Blocked | B | 1.0 |', '', '## Outstanding work', '', '*None*', '',
-        '## Awaiting release', '', 'None.', '', '## Available', '', 'None.'
-        & $write 'docs/roadmap.md' '# Roadmap', '', '## Next', '', 'None.', '', '## Later', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '',
+        & $write 'docs/roadmap.md' '# Roadmap', '', '<!--', '## Not a section -->', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
+        '| 1 | A | 1.0 | 2.0 h | ☑ Released |', '| **1.0** | | | **2.0 h** | |', '| 2 | B | 1.1 | 1.0 h | ☑ On dev |', '| 3 | C | 1.1 | ~1–2 h | ◐ Implementing · Blocked |',
+        '| 4 | D | 1.1 | ~2–4 h | ☐ Next |', '', '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'C waits for D.', '', '### 4. D', '', 'D comes next.', '',
+        '## Outstanding work', '', '*None*', '', '## Proposed', '', 'None.', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X | Because | Y happens |', '', '## Rejected proposals', '', 'None.'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.1.0`', '', '*Unreleased*', '', '### Breaking changes', '', '- **A** changed.', '  - **Migration** — do B.', '',
         '### Fixed issues', '', '#### Forms', '', '- **C** works.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- An entry written before the standard.'
 
         $result = Test-DocumentStandard -Root $directory -Exclude 'node_modules'
 
-        if ($result.Documents -ne 10) { "$($result.Documents) documents were checked, where ten are given outside node_modules" }
+        if ($result.Documents -ne 9) { "$($result.Documents) documents were checked, where nine are given outside node_modules" }
         if (@($result.Problems).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems) + @($result.Unrecorded) -join ' | ')" }
 
         foreach ($folder in (Join-Path 'docs' 'misc'), (Join-Path 'docs' 'accepted' 'deep')) {
@@ -7366,10 +7366,11 @@ jobs:
         & $write 'docs/misc/note.md' '# Note'
         & $write 'docs/accepted/deep/x.md' '# X'
         & $write 'docs/proposals/roadmap.md' '# Roadmap'
-        & $write 'docs/features-status.md' '# Features status', '', '## In progress', '', '| Work | Stage | Next step or blocker | Target |', '| --- | --- | --- | --- |',
-        '| A | Pending | B | 1.0 |', '', '## Needs a decision', '', 'Some text.'
-        & $write 'docs/roadmap.md' '# Roadmap', '', '## Next', '', '## Later', '', '## Proposed', '', '## Deferred', '', '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |',
-        '| X |  |  |', '', '## Rejected proposals'
+        & $write 'docs/features-status.md' '# Features status'
+        & $write 'docs/roadmap.md' '# Roadmap', '', '## Needs a decision', '', 'Some text.', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
+        '| 1 | A | 1.0 | 1 h | ☑ Released · Blocked |', '| 1 | B | 1.1 | ~1 h | Pending |', '| x | C | 1.1 | ~1 h | ☐ Next |', '| **Total** | | | 2 h | ☐ Next |', '| 3 | D | 1.1 | ~1 h | ☐ Next |',
+        '| 4 | E | 1.1 | ~1 h | ◐ Verifying |', '', '## The work', '', '### 1. A', '', '### Loose', '', '### 4. E', '', '### 4. E', '', '## Outstanding work', '', '## Proposed', '', '## Deferred', '',
+        '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X |  |  |', '', '## Rejected proposals'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.2.0`', '', '*Unreleased*', '', '- Outside.', '', '## `1.1.0`', '', '*December 2, 2026*', '', '### Fixed issues', '', '- **C** works.', '',
         '### Breaking changes', '', '- **A** changed.', '', '### Misc', '', '- x', '', '### Added features', ''
 
@@ -7381,16 +7382,25 @@ jobs:
             'docs/misc isn''t one of the structure''s folders: proposals, accepted, rejected, templates and examples'
             'docs/old-design.md is a design, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs'
             'docs/proposals/roadmap.md is a general document, which sits at the root of docs'
-            'README.md gives no link labeled Features status'
             'README.md gives no link labeled Roadmap'
             'README.md gives no link labeled Changelog'
             'README.md gives no link labeled Decisions'
             'README.md gives no link labeled Requests'
-            'docs/features-status.md''s sections are In progress, Needs a decision, where the standard gives Needs a decision, In progress, Outstanding work, Awaiting release and Available, in that order'
-            'docs/features-status.md gives the stage ''Pending'' under In progress, where a stage is Designing, Awaiting approval, Implementing or Verifying, which '' · Blocked'' may follow'
-            'docs/features-status.md''s Needs a decision holds neither its table, with the columns Question, Recommendation, What it affects, nor None'
+            'docs/features-status.md is still there, where the roadmap holds what it held: move its rows to docs/roadmap.md and remove it'
+            'docs/roadmap.md''s sections are Needs a decision, Progress, The work, Outstanding work, Proposed, Deferred, Rejected proposals, where the standard gives Progress, Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals, in that order'
+            'docs/roadmap.md''s Needs a decision holds neither its table, with the columns Question, Recommendation, What it affects, nor None'
+            'docs/roadmap.md''s Outstanding work holds neither its table, with the columns Gap, What closes it, Dependency, nor None'
             'docs/roadmap.md defers X without its reason'
             'docs/roadmap.md defers X without the trigger that reopens it'
+            'docs/roadmap.md''s row 1 is done and blocked, where only work not done is blocked'
+            'docs/roadmap.md''s Progress numbers two rows 1, where a number is used once'
+            'docs/roadmap.md''s row 1 has the status ''Pending'', which isn''t one of the standard''s, such as ☑ Released or ◐ Implementing, which '' · Blocked'' may follow where the work isn''t done'
+            'docs/roadmap.md''s Progress has a row numbered ''x'', where a row''s number is a whole number and a subtotal row''s first cell is bold'
+            'docs/roadmap.md''s subtotal row **Total** gives a status, ☐ Next, where a subtotal row gives none'
+            'docs/roadmap.md''s The work explains 1. A, where no row of the progress table numbered 1 is open'
+            'docs/roadmap.md''s The work has the heading ''Loose'', where an explanation''s heading gives its row''s number and name, as ''12. The outcome'''
+            'docs/roadmap.md''s The work explains row 4 twice'
+            'docs/roadmap.md''s row 3, D, is open and has no explanation in The work'
             'CHANGELOG.md''s unreleased entry, 1.2.0, gives its changes outside the standard''s categories'
             'CHANGELOG.md''s entry for 1.1.0 gives Breaking changes out of the standard''s order, or twice'
             'CHANGELOG.md''s entry for 1.1.0 gives a breaking change without its migration: **A** changed.'
@@ -7417,7 +7427,7 @@ jobs:
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
         }
 
-        & $write 'README.md' '# Sample', '', '[Features', 'status](docs/features-status.md) · [Roadmap][roadmap] · [Changelog][] · [Decisions] · <!-- the requests --> counted from a[0,', '[Requests](REQUESTS.md)', '',
+        & $write 'README.md' '# Sample', '', '[Roadmap][roadmap] · [Changelog][] · [Decisions] · <!-- the requests --> counted from a[0,', '[Requests](REQUESTS.md)', '',
         'A workflow reads ${{ github.sha }}.', '', '[roadmap]: docs/roadmap.md', '[changelog]: CHANGELOG.md', '[decisions]: DECISIONS.md'
         & $write 'DECISIONS.md' '# Decisions', '', '## The area is designed', '',
         '- **Decided:** [the', '  design](https://github.com/sample-org/sample/blob/0123abc/docs/accepted/area-design.md#area) and [the other][other].', '',
@@ -7426,12 +7436,13 @@ jobs:
         & $write 'docs/accepted/area-design.md' '# Area'
         & $write 'docs/accepted/other-design.md' '# Other'
         & $write 'docs/rejected/fenced-design.md' '# Fenced'
-        & $write 'docs/features-status.md' '# Features status', '', '<!-- a comment that opens a line', '', '## Not a section', 'and closes -->', '', '- An item:', '', '    <!-- its note', '    {{Hidden}}', '    -->', '',
+        & $write 'docs/roadmap.md' '# Roadmap', '', '<!-- a comment that opens a line', '', '## Not a section', 'and closes -->', '', '- An item:', '', '    <!-- its note', '    {{Hidden}}', '    -->', '',
         'Write ``<!--`` or `<!--` to open a comment. An unclosed <!-- is text.', '', $fence, '## Not a section either', $fence, '',
-        '## Needs a decision', '', '| Question | Recommendation | What it affects |', '| --- | --- | --- |', '| Q | R | A |', '', '## In progress <!-- moving -->', '',
-        'Work | Stage | Next step or blocker | Target', '--- | --- | --- | ---', 'A | Verifying | B | 1.0', '', 'A is explained here.', '', '| Term | Means |', '| --- | --- |', '| A | B |', '',
-        '## Outstanding work', '', 'None.', '', 'Nothing is known.', '', '## Awaiting release', '', 'None.', '', '## Available', '', 'None.'
-        & $write 'docs/roadmap.md' '# Roadmap', '', '## Next', '', 'None.', '', '## Later', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '', 'None.', '', '## Rejected proposals', '', 'None.'
+        '## Progress <!-- moving -->', '', '| # | Work | Release | Person estimate | Model time | Status |', '| --- | --- | --- | --- | --- | --- |', '| 1 | A | 1.0 | — | ~1 h | ◐ Verifying |', '',
+        '| Term | Means |', '| --- | --- |', '| A | B |', '', '## Needs a decision', '', '| Question | Recommendation | What it affects |', '| --- | --- | --- |', '| Q | R | A |', '',
+        '## The work', '', '### 1. A', '', 'A is explained here.', '', $fence, '### 2. Not an explanation', $fence, '',
+        '## Outstanding work', '', 'Gap | What closes it | Dependency', '--- | --- | ---', 'G | C | None', '', 'G is explained here.', '', '| Term | Means |', '| --- | --- |', '| A | B |', '',
+        '## Proposed', '', 'None.', '', 'Nothing is known.', '', '## Deferred', '', 'None.', '', '## Rejected proposals', '', 'None.'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '1. Older.'
 
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
@@ -7441,14 +7452,14 @@ jobs:
         if ((@($result.Unrecorded) -join "`n") -cne $unrecorded) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
 
         Remove-Item -LiteralPath (Join-Path $directory 'DECISIONS.md')
-        & $write 'README.md' '# Sample', '', '![Features status](docs/features-status.png) [Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
+        & $write 'README.md' '# Sample', '', '![Roadmap](docs/roadmap.png) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `3.0.0`', '', '*Unreleased*', '', 'It answers:', '', '- Request 12.', '', 'A line that wraps onto', '22. It adds a thing.', '', '### Breaking changes', '', '1. **Numbered** changed.', '', '2. **Kept** changed.',
         '   - **Migration:** do B.', '', '### Fixed issues', '', '- **C** works.', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.'
 
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
         $expected = @(
             'DECISIONS.md doesn''t exist'
-            'README.md gives no link labeled Features status'
+            'README.md gives no link labeled Roadmap'
             'CHANGELOG.md''s entry for 3.0.0 gives a breaking change without its migration: **Numbered** changed.'
         )
 
@@ -7478,7 +7489,7 @@ jobs:
             Copy-Item -LiteralPath $example.FullName -Destination $(if ($example.Name -ceq 'CHANGELOG.md') { $directory } else { Join-Path $directory 'docs' })
         }
 
-        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)')
         [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), '# Decisions')
         [System.IO.File]::WriteAllText((Join-Path $directory 'REQUESTS.md'), '# Requests')
 

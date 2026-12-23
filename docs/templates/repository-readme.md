@@ -12,6 +12,6 @@
 
 ## Project
 
-[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)
+[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)
 
 <!-- Adapt the paths to the existing records. Add links to the user guide, catalog and specification where applicable. -->

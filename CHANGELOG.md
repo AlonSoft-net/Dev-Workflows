@@ -7,6 +7,51 @@ is cut, and reads *Unreleased* until then.
 
 *Unreleased*
 
+### Breaking changes
+
+Taking this release, a project whose documents action runs with `standard: true` holds its records to their readable
+form, and meets it once it migrates as each change says. A project with `standard` off is unaffected. The changes give
+a project one document that tracks progress, and a decision record whose every entry says whether it holds, as
+[the readable records design](docs/accepted/readable-records-design.md#compatibility) sets out.
+
+- **One roadmap holds where a project stands and what comes next,** `docs/roadmap.md`, in seven sections: Progress,
+  Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals, as
+  [The roadmap](docs/records.md#the-roadmap) sets out. It replaces the features status, `docs/features-status.md`, and
+  the roadmap's Next and Later, and the check fails where the features status remains.
+  [The template](docs/templates/roadmap.md) and [the example](docs/examples/roadmap.md) show it.
+  **Migration:** move each row to the roadmap, as
+  [Moving to one roadmap](docs/accepted/readable-records-design.md#moving-to-one-roadmap) sets out, then remove
+  `docs/features-status.md` and re-point each link to it.
+- **The README gives four links,** Roadmap, Changelog, Decisions and Requests, where it gave five.
+  **Migration:** remove the README's Features status link.
+- **Each entry of the decision record states its force** at the end of the line under its heading: *In force*,
+  *Superseded by* its replacement, or *Superseded in part by* each replacement with the part it replaced. The check
+  fails where an entry states none or more than one, or reads in force while another entry supersedes it.
+  **Migration:** end each entry's line with its force, as
+  [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
+- **A supersession links both ways:** the superseded entry's line links its replacement, and the replacement's
+  **Supersedes:** links it back, with *in part* and the part where it replaces only a part. The check fails on a pair
+  that links one way. **Migration:** add the missing half of each pair.
+- **No two entries of the decision record share a heading or an identifier,** and where the record has an index, each
+  entry in force appears in it once. The check fails otherwise.
+  **Migration:** retitle an entry whose heading repeats, re-pointing each link to it, and complete the index.
+
+### Added features
+
+- **`Measure-WorkTime`** returns the active time a revision range or a list of commits took, counting a gap of more
+  than an hour as a fresh start of 15 minutes, as
+  [Measuring model time](docs/accepted/readable-records-design.md#measuring-model-time) sets out. The roadmap's Model
+  time column records it.
+- **The documents check reports advisory findings** where a reader may struggle: a long table cell, a large document
+  with few headings, a large decision record without an index, finished work in an active section, an active item
+  without a link and a long explanation. A finding never fails the check, as [The check](docs/records.md#the-check)
+  sets out.
+- **`Complete-IntegrationBranch` lands past the roadmap's commits:** where `dev` gained commits that change the
+  roadmap alone, it rebases the integration branch onto `dev` in a worktree of its own, and lands the rebased tip on
+  the run that passed once the documents check passes on it, as
+  [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. The primary session commits
+  each change of the work's state to `dev`'s roadmap as it happens, and agents never change the roadmap.
+
 ## `1.0.0-rc.4`
 
 *December 23, 2026*

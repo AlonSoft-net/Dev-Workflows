@@ -4,11 +4,11 @@ The next action tells the reader which label to use.
 
 | Situation | Where it belongs | What moves it forward |
 | --- | --- | --- |
-| The design is approved for a future release. | Roadmap · Next | The agreed work reaches the front of the queue. |
-| The team wants the capability, with no immediate place in the queue. | Roadmap · Later | The project changes its priorities. |
+| The design is approved for a future release. | Roadmap · Progress, as ☐ Next | The agreed work reaches the front of the queue. |
+| The team wants the capability, with no immediate place in the queue. | Roadmap · Progress, as ☐ Later | The project changes its priorities. |
 | Someone has suggested a capability and the team has made no commitment. | Roadmap · Proposed | A decision on whether to pursue it. |
 | Work is deliberately paused. | Roadmap · Deferred | The specific condition recorded with the item occurs. |
-| An active task cannot proceed. | Features status · In progress | The named blocker is removed. Keep the current stage visible. |
+| An active task cannot proceed. | Roadmap · Progress, as ◐ Implementing · Blocked, its condition under The work | The named blocker is removed. Keep the current status visible. |
 | The maintainer declined a proposal. | Decisions, linked from Roadmap · Rejected proposals | A new decision explicitly reopens or supersedes it. |
 
 ## A real deferral
@@ -39,7 +39,7 @@ This fictional export feature shows how the same proposal would appear in two pl
 
 ### Send every export as an email attachment
 
-*Example date · Decided by the maintainer · Rejected*
+*Example date · Decided by the maintainer · Rejected · In force*
 
 - **Decision** — Keep exports available from the signed-in workspace. Decline automatic email attachments.
 - **Why** — A forwarded attachment remains available after a user loses workspace access.

@@ -155,7 +155,7 @@ Each project states, in its own documentation:
   and how a release is deployed;
 - its changelog, and the history of each contract it defines;
 - the jobs of the [automation](#the-automation) it takes, in its [`dev-workflows.json`](#a-projects-dev-workflowsjson);
-- where it keeps its other records: its decision record, its requests, its roadmap and its features status.
+- where it keeps its other records: its decision record, its requests and its roadmap.
 
 A project that adopts [the documentation standard](docs/records.md#the-documentation-standard) keeps its documents and
 records in the standard's places and shapes: its designs and plans in `docs/proposals/`, `docs/accepted/` and
@@ -264,7 +264,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 | `Get-RunSlot` | Lists the machine's run slots, the fourth included, and the process, directory and start of what holds each |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
-| `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the features status, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true`, and gives the advisory findings apart |
+| `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true`, and gives the advisory findings apart |
 | `Measure-WorkTime` | Measures the active time a piece of work took, from the commit times of a revision range or a list of commits, as the [roadmap's progress table](docs/accepted/readable-records-design.md#measuring-model-time) records it |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
@@ -989,8 +989,7 @@ read or write, a commit GitHub didn't sign, and a branch the full workflow never
 
 ## Dev-Workflows' releases
 
-[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) ·
-[Decisions](DECISIONS.md) · [Requests](REQUESTS.md)
+[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)
 
 Dev-Workflows follows its own rules, and states here what they leave to a project:
 
@@ -1012,8 +1011,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
 - **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in
   [`DECISIONS.md`](DECISIONS.md).
-- **Its features status,** each feature under way with the work that remains, the work outstanding beside the
-  features, and the decisions open, is [`docs/features-status.md`](docs/features-status.md).
+- **Its roadmap,** where it stands and what comes next, each piece of work with its state and time, the decisions
+  open and the work outstanding, is [`docs/roadmap.md`](docs/roadmap.md).
 - **Its designs** are in `docs/accepted/` once approved and in `docs/proposals/` until then, each as
   `<area>-design.md`, with its `<area>-implementation-plan.md` while it's built, as
   [Where each document lives](docs/records.md#where-each-document-lives) sets out.

@@ -66,11 +66,10 @@ function New-BuildRepository {
 
     # The records the documentation standard asks of a repository, each section a known empty one.
     $empty = { param([string[]] $Titles) ($Titles | ForEach-Object { "## $_`n`nNone.`n" }) -join "`n" }
-    $files['README.md'] = "# Sample`n`n[Features status](docs/features-status.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)`n"
+    $files['README.md'] = "# Sample`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)`n"
     $files['DECISIONS.md'] = "# Decisions`n"
     $files['REQUESTS.md'] = "# Requests`n"
-    $files['docs/features-status.md'] = "# Features status`n`n" + (& $empty 'Needs a decision', 'In progress', 'Outstanding work', 'Awaiting release', 'Available')
-    $files['docs/roadmap.md'] = "# Roadmap`n`n" + (& $empty 'Next', 'Later', 'Proposed', 'Deferred', 'Rejected proposals')
+    $files['docs/roadmap.md'] = "# Roadmap`n`n" + (& $empty 'Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals')
 
     foreach ($part in $parts) {
         $files["tests/$part.Tests.ps1"] = "Write-Host 'ran $part'`n"
@@ -132,7 +131,7 @@ $cases = [ordered]@{
         $fromScript = Invoke-Build -Path $path -Arguments "-Since $watcher"
 
         if ($first.Code -ne 0 -or ($first.Ran -join ',') -cne ($parts -join ',')) { "the first run ran $($first.Ran -join ', ') and ended $($first.Code): $($first.Text)" }
-        if ($fromDocument.Code -ne 0 -or $fromDocument.Ran.Count -ne 0 -or -not $fromDocument.Text.Contains('Checked 7 documents')) { "a change to a document ran $($fromDocument.Ran -join ', ') and ended $($fromDocument.Code): $($fromDocument.Text)" }
+        if ($fromDocument.Code -ne 0 -or $fromDocument.Ran.Count -ne 0 -or -not $fromDocument.Text.Contains('Checked 6 documents')) { "a change to a document ran $($fromDocument.Ran -join ', ') and ended $($fromDocument.Code): $($fromDocument.Text)" }
         if ($fromWatcher.Code -ne 0 -or ($fromWatcher.Ran -join ',') -cne 'Watcher') { "a change to the watcher's cases ran $($fromWatcher.Ran -join ', ') and ended $($fromWatcher.Code)" }
         if ($fromScript.Code -ne 0 -or ($fromScript.Ran -join ',') -cne ($parts -join ',')) { "a script among the documents, a path no part names, ran $($fromScript.Ran -join ', ')" }
     }

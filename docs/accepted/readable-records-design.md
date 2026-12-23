@@ -127,11 +127,12 @@ release tags.
    before it's pushed.
 2. **Agents never change the roadmap.** Their commits carry every other record their change makes false, the
    changelog line and the design included.
-3. **Before landing the integration branch, the primary session rebases it onto `dev`.** The rebase brings in the
-   roadmap's commits alone, so it has no conflict.
-4. **`Complete-IntegrationBranch` lands the rebased branch on the run that passed before the rebase,** where every
-   file the rebase changed is the roadmap and the documents check passes on the rebased tip. Any other difference
-   needs a run of its own, as it does today.
+3. **`Complete-IntegrationBranch` rebases the integration branch onto `dev` where `dev` gained roadmap commits
+   alone,** in a temporary worktree of its own, so the primary session never rebases a branch no worktree checks out.
+   The rebase brings in the roadmap's commits alone, so it has no conflict.
+4. **It lands the rebased tip on the run that passed before the rebase,** where the rebased tree differs from the
+   passed one in the roadmap alone and the documents check passes on the rebased tip. Any other difference needs a
+   run of its own, as it does today.
 5. **The primary session marks the work done** in the commit that follows the landing, with its model time.
 
 ## Decision records

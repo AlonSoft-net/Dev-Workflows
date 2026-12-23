@@ -17,9 +17,9 @@ Each Mermaid diagram the documents hold is parsed by Mermaid's own parser, as Te
 Node.js runs, installed into the root's .sandbox/tools only where a document holds a diagram.
 
 With -Standard, the documents are held to the documentation standard too, as Test-DocumentStandard sets out: the
-structure's places and filenames, and the shape of the README's links, the features status, the roadmap and the
-changelog, and the decision record's entries and index. A document in docs/accepted or docs/rejected that no decision
-links is listed apart, as unrecorded.
+structure's places and filenames, and the shape of the README's links, the roadmap and the changelog, and the
+decision record's entries and index. A document in docs/accepted or docs/rejected that no decision links is listed
+apart, as unrecorded.
 
 Every problem and every unrecorded document is listed, and any of them fails the check. Each advisory finding, where a
 reader may struggle, is listed after them, and fails nothing.

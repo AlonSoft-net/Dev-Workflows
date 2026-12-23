@@ -1199,8 +1199,8 @@ function Test-DocumentStandard {
     <#
     .SYNOPSIS
     Checks a repository's documents against the documentation standard: the structure's places, filenames and records,
-    the shape of the README's links, the features status, the roadmap and the changelog, and the decision record's
-    entries, and gives the advisory findings apart.
+    the shape of the README's links, the roadmap and the changelog, and the decision record's entries, and gives the
+    advisory findings apart.
 
     .DESCRIPTION
     Reads the Markdown documents under the root, past the folders excluded, as Test-DocumentLink reads them, outside
@@ -1208,14 +1208,16 @@ function Test-DocumentStandard {
 
     - The structure: docs holds no folder but proposals, accepted, rejected, templates and examples, and none of them
       nests another but a proposal's own folder in proposals. A design or an implementation plan sits in proposals,
-      accepted or rejected, never at the root of docs, and the features status and the roadmap sit at the root. Each
-      document in those three is named in lowercase words joined by hyphens, and an implementation plan has a design of
-      its subject.
-    - The README gives a link labeled Features status, Roadmap, Changelog, Decisions and Requests, an image aside.
-    - docs/features-status.md holds its five sections in order, each its table with its columns or None, and each stage
-      under In progress is Designing, Awaiting approval, Implementing or Verifying, which " · Blocked" may follow.
-    - docs/roadmap.md holds its five sections in order, and each deferral gives its reason and the trigger that reopens
-      it.
+      accepted or rejected, never at the root of docs, and the roadmap sits at the root. Each document in those three is
+      named in lowercase words joined by hyphens, and an implementation plan has a design of its subject.
+    - The README gives a link labeled Roadmap, Changelog, Decisions and Requests, an image aside.
+    - docs/roadmap.md holds its seven sections in order, and docs/features-status.md, which it replaces, is gone. Its
+      Needs a decision, Outstanding work and Deferred each hold their table with its columns, or None, and each
+      deferral gives its reason and the trigger that reopens it. Its progress table holds the columns #, Work,
+      Release, Model time and Status, with Person estimate optional after Release. Each row has a number used once and
+      a status from the standard's list, which " · Blocked" may follow where the work isn't done, and a subtotal row,
+      its first cell bold, has neither. Each row not done has a heading in The work, its number and its name, and each
+      heading there names a row not done.
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
       each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
       and none empty, and a migration with each breaking change.
@@ -1337,7 +1339,7 @@ function Test-DocumentStandard {
             if ($file -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*\.md$') {
                 $problems.Add("$name isn't named in lowercase words joined by hyphens")
             }
-            elseif ('features-status.md', 'roadmap.md' -ccontains $file) {
+            elseif ($file -ceq 'roadmap.md') {
                 $problems.Add("$name is a general document, which sits at the root of docs")
             }
             elseif ($file -cmatch '^(?<subject>.+)-implementation-plan\.md$') {
@@ -1362,7 +1364,7 @@ function Test-DocumentStandard {
             $null = $labels.Add($link.Label)
         }
 
-        foreach ($label in 'Features status', 'Roadmap', 'Changelog', 'Decisions', 'Requests') {
+        foreach ($label in 'Roadmap', 'Changelog', 'Decisions', 'Requests') {
             if (-not $labels.Contains($label)) {
                 $problems.Add("README.md gives no link labeled $label")
             }
@@ -1372,59 +1374,50 @@ function Test-DocumentStandard {
         $problems.Add('README.md doesn''t exist')
     }
 
-    # The features status and the roadmap: their sections, in order, and the tables the standard gives them.
-    $records = @(
-        [pscustomobject]@{
-            Name    = 'docs/features-status.md'
-            Columns = [ordered]@{
-                'Needs a decision' = @('Question', 'Recommendation', 'What it affects')
-                'In progress'      = @('Work', 'Stage', 'Next step or blocker', 'Target')
-                'Outstanding work' = @('Gap', 'What closes it', 'Dependency')
-                'Awaiting release' = @('Outcome', 'Target release', 'Evidence')
-                'Available'        = @('Released capability or area', 'Availability', 'Reference')
-            }
-        }
-        [pscustomobject]@{
-            Name    = 'docs/roadmap.md'
-            Columns = [ordered]@{ 'Next' = @(); 'Later' = @(); 'Proposed' = @(); 'Deferred' = @('Work', 'Why it waits', 'Reconsider when'); 'Rejected proposals' = @() }
-        }
-    )
+    # The roadmap: its sections, in order, the tables the standard gives them, and each open row's explanation.
+    if ($names -ccontains 'docs/features-status.md') {
+        $problems.Add('docs/features-status.md is still there, where the roadmap holds what it held: move its rows to docs/roadmap.md and remove it')
+    }
 
-    foreach ($record in $records) {
-        if ($names -cnotcontains $record.Name) {
-            $problems.Add("$($record.Name) doesn't exist")
-            continue
-        }
+    $sectionColumns = [ordered]@{
+        'Progress'           = @()
+        'Needs a decision'   = @('Question', 'Recommendation', 'What it affects')
+        'The work'           = @()
+        'Outstanding work'   = @('Gap', 'What closes it', 'Dependency')
+        'Proposed'           = @()
+        'Deferred'           = @('Work', 'Why it waits', 'Reconsider when')
+        'Rejected proposals' = @()
+    }
+    $statusPattern = '^(?<state>☑ Released|☑ On dev|◐ Designing|◐ Awaiting approval|◐ Implementing|◐ Verifying|☐ Next|☐ Later)(?<blocked> · Blocked)?$'
 
-        $sections = @(Get-MarkdownSection -Line ([System.IO.File]::ReadAllLines((Join-Path $rootPath $record.Name))) | Where-Object Level -EQ 2)
+    if ($names -cnotcontains 'docs/roadmap.md') {
+        $problems.Add('docs/roadmap.md doesn''t exist')
+    }
+    else {
+        $sections = @(Get-MarkdownSection -Line ([System.IO.File]::ReadAllLines((Join-Path $rootPath 'docs/roadmap.md'))) | Where-Object Level -EQ 2)
         $titles = @($sections | ForEach-Object Title)
-        $expected = @($record.Columns.Keys)
+        $expected = @($sectionColumns.Keys)
 
         if (($titles -join "`n") -cne ($expected -join "`n")) {
             $found = if ($titles.Count -gt 0) { $titles -join ', ' } else { 'none' }
-            $problems.Add("$($record.Name)'s sections are $found, where the standard gives $(@($expected | Select-Object -SkipLast 1) -join ', ') and $($expected[-1]), in that order")
+            $problems.Add("docs/roadmap.md's sections are $found, where the standard gives $(@($expected | Select-Object -SkipLast 1) -join ', ') and $($expected[-1]), in that order")
         }
 
-        foreach ($section in $sections | Where-Object { $expected -ccontains $_.Title }) {
-            $columns = @($record.Columns[$section.Title])
+        foreach ($section in $sections | Where-Object { $sectionColumns.Contains($_.Title) -and $sectionColumns[$_.Title].Count -gt 0 }) {
+            $columns = @($sectionColumns[$section.Title])
             $table = Get-SectionTable -Section $section
 
-            if ($columns.Count -eq 0 -or $table.IsNone) {
+            if ($table.IsNone) {
                 continue
             }
 
             if (($table.Header -join "`n") -cne ($columns -join "`n")) {
-                $problems.Add("$($record.Name)'s $($section.Title) holds neither its table, with the columns $($columns -join ', '), nor None")
+                $problems.Add("docs/roadmap.md's $($section.Title) holds neither its table, with the columns $($columns -join ', '), nor None")
                 continue
             }
 
-            foreach ($row in $table.Rows) {
-                if ($section.Title -ceq 'In progress' -and ($row.Count -lt 2 -or $row[1] -cnotmatch '^(Designing|Awaiting approval|Implementing|Verifying)( · Blocked)?$')) {
-                    $stage = if ($row.Count -ge 2) { $row[1] } else { '' }
-                    $problems.Add("docs/features-status.md gives the stage '$stage' under In progress, where a stage is Designing, Awaiting approval, Implementing or Verifying, which ' · Blocked' may follow")
-                }
-
-                if ($section.Title -ceq 'Deferred') {
+            if ($section.Title -ceq 'Deferred') {
+                foreach ($row in $table.Rows) {
                     if ($row.Count -lt 2 -or -not $row[1]) {
                         $problems.Add("docs/roadmap.md defers $($row[0]) without its reason")
                     }
@@ -1434,6 +1427,85 @@ function Test-DocumentStandard {
                     }
                 }
             }
+        }
+
+        # The progress table: its columns, a number used once and a status from the list on each row, a subtotal row
+        # aside, and a heading in The work for each row not done, naming no other.
+        $open = [System.Collections.Generic.Dictionary[string, string]]::new()
+        $numbers = [System.Collections.Generic.HashSet[string]]::new()
+        $progress = @($sections | Where-Object { $_.Title -ceq 'Progress' } | Select-Object -First 1)
+
+        if ($progress.Count -eq 1) {
+            $table = Get-SectionTable -Section $progress[0]
+            $required = @('#', 'Work', 'Release', 'Model time', 'Status')
+            $optional = @('#', 'Work', 'Release', 'Person estimate', 'Model time', 'Status')
+
+            if (-not $table.IsNone) {
+                $header = $table.Header -join "`n"
+
+                if ($header -cne ($required -join "`n") -and $header -cne ($optional -join "`n")) {
+                    $problems.Add("docs/roadmap.md's Progress holds neither its table, with the columns $($required -join ', '), Person estimate optional after Release, nor None")
+                }
+                else {
+                    $statusAt = $table.Header.Count - 1
+
+                    foreach ($row in $table.Rows) {
+                        $number = if ($row.Count -gt 0) { $row[0] } else { '' }
+                        $status = if ($row.Count -gt $statusAt) { $row[$statusAt] } else { '' }
+
+                        if ($number -cmatch '^\*\*.+\*\*$') {
+                            if ($status) {
+                                $problems.Add("docs/roadmap.md's subtotal row $number gives a status, $status, where a subtotal row gives none")
+                            }
+
+                            continue
+                        }
+
+                        if ($number -cnotmatch '^\d+$') {
+                            $problems.Add("docs/roadmap.md's Progress has a row numbered '$number', where a row's number is a whole number and a subtotal row's first cell is bold")
+                            continue
+                        }
+
+                        if (-not $numbers.Add($number)) {
+                            $problems.Add("docs/roadmap.md's Progress numbers two rows $number, where a number is used once")
+                        }
+
+                        $statusMatch = [regex]::Match($status, $statusPattern)
+
+                        if (-not $statusMatch.Success) {
+                            $problems.Add("docs/roadmap.md's row $number has the status '$status', which isn't one of the standard's, such as ☑ Released or ◐ Implementing, which ' · Blocked' may follow where the work isn't done")
+                        }
+                        elseif ($statusMatch.Groups['state'].Value.StartsWith('☑')) {
+                            if ($statusMatch.Groups['blocked'].Success) {
+                                $problems.Add("docs/roadmap.md's row $number is done and blocked, where only work not done is blocked")
+                            }
+                        }
+                        else {
+                            $open[$number] = $row[1]
+                        }
+                    }
+                }
+            }
+        }
+
+        $explained = [System.Collections.Generic.HashSet[string]]::new()
+
+        foreach ($item in @(Get-MarkdownSection -Line @($sections | Where-Object { $_.Title -ceq 'The work' } | Select-Object -First 1 | ForEach-Object Lines)) | Where-Object Level -EQ 3) {
+            $number = if ($item.Title -cmatch '^(?<number>\d+)\.\s') { $Matches['number'] } else { '' }
+
+            if (-not $number) {
+                $problems.Add("docs/roadmap.md's The work has the heading '$($item.Title)', where an explanation's heading gives its row's number and name, as '12. The outcome'")
+            }
+            elseif (-not $open.ContainsKey($number)) {
+                $problems.Add("docs/roadmap.md's The work explains $($item.Title), where no row of the progress table numbered $number is open")
+            }
+            elseif (-not $explained.Add($number)) {
+                $problems.Add("docs/roadmap.md's The work explains row $number twice")
+            }
+        }
+
+        foreach ($number in $open.Keys | Where-Object { -not $explained.Contains($_) }) {
+            $problems.Add("docs/roadmap.md's row $number, $($open[$number]), is open and has no explanation in The work")
         }
     }
 

@@ -5,7 +5,7 @@ manages one product version. It answers
 [request 16](../../REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed).
 
 It's written for whoever builds or changes the release tooling, for a project turning it on, and for a project that
-takes another's packages. [The features status](../features-status.md) says where building it stands.
+takes another's packages. [The roadmap](../roadmap.md) says where building it stands.
 
 ## The principle
 

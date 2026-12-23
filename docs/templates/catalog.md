@@ -1,6 +1,6 @@
 # {{Project}} catalog
 
-[Features status](features-status.md) · [Roadmap](roadmap.md)
+[Roadmap](roadmap.md)
 
 ## {{Product area}}
 

@@ -938,14 +938,13 @@ function global:npm {
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted')
         $sections = { param([string[]] $titles) $titles | ForEach-Object { "## $_", '', 'None.', '' } }
 
-        & $write 'README.md' '[Features status](docs/features-status.md) [Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
+        & $write 'README.md' '[Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
         & $write 'DECISIONS.md' '# Decisions', '', '- **Decided:** [the design](https://github.com/sample-org/sample/blob/main/docs/accepted/linked-design.md).'
         & $write 'REQUESTS.md' '# Requests'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.0.0`', '', '*Unreleased*', '', '- A change outside the categories.'
         & $write 'docs/accepted/area-design.md' '# Area'
         & $write 'docs/accepted/linked-design.md' '# Linked'
-        & $write 'docs/features-status.md' (@('# Features status', '') + (& $sections 'Needs a decision', 'In progress', 'Outstanding work', 'Awaiting release', 'Available'))
-        & $write 'docs/roadmap.md' (@('# Roadmap', '') + (& $sections 'Next', 'Later', 'Proposed', 'Deferred', 'Rejected proposals'))
+        & $write 'docs/roadmap.md' (@('# Roadmap', '') + (& $sections 'Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals'))
         $step = Read-TestActionStep -Action 'documents' -Step 'Check the documents'
 
         if (-not $step.Command -or $step.Environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $($step.Command)" }
@@ -968,7 +967,7 @@ function global:npm {
         }
 
         $run = & $runStep @{}
-        $summary = 'Checked 8 documents, the 6 links they give and the 0 Mermaid diagrams they hold.'
+        $summary = 'Checked 7 documents, the 5 links they give and the 0 Mermaid diagrams they hold.'
 
         if ($run.Code -ne 0 -or ($run.Output -join ' | ') -cne $summary) { "the check without standard exited with $($run.Code) and wrote: $($run.Output -join ' | ')" }
 
