@@ -183,14 +183,15 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    tip, fast-forwards the remote's `dev` to that commit, and the local `dev` with it where nothing local is lost, and
    removes the branch. Where `dev` gained only roadmap commits meanwhile, it rebases the branch onto `dev` in a
    worktree of its own, and lands the rebased tip once its tree differs from the passed one in the roadmap alone and
-   the documents check passes on it:
+   its documents pass the links' check there, and the standard's where it's asked for:
 
    ```powershell
    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
    ```
 
    Give it the settings the gate's documents check takes, `-Release`, `-PinnedPath`, `-Exclude` and `-Standard`,
-   where the project's links or its standard need them, so the check on the rebased tip is the gate's. Then mark the
+   where the project's links or its standard need them, so the rebased tip's links and standard are checked as the
+   gate checks them. Then mark the
    work done in the roadmap, with its model time.
 
    It refuses where a condition fails, and each refusal has its own remedy:

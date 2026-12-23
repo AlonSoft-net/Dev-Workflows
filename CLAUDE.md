@@ -13,7 +13,7 @@ Dev-Workflows follows its own rules from this working tree, rather than from a r
   ```
 
 - **Land an integration branch with the gate's documents settings,** so a landing past the roadmap's commits checks
-  the documents as the gate does:
+  the links and the standard as the gate does:
 
   ```powershell
   Complete-IntegrationBranch -Name <name> -Workflow ci.yml -Release "v$((Get-Content VERSION -Raw).Trim())" -PinnedPath instructions, .claude/skills, .claude/agents -Exclude .git, .sandbox, node_modules, templates -Standard

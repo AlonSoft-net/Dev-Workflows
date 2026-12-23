@@ -368,8 +368,8 @@ branches from `dev` and names for the work it merges.
 5. `dev` fast-forwards to the commit that run passed on, the branch's tip, only once it passes. Where `dev` moved
    meanwhile:
    - by the roadmap's commits alone, the landing rebases the branch onto `dev` and lands the rebased tip on the run
-     that passed, once the rebased tree differs from the passed one in the roadmap alone and the documents check
-     passes on it;
+     that passed, once the rebased tree differs from the passed one in the roadmap alone and its documents pass the
+     links' check there, and the standard's where it's asked for;
    - by anything else, the integration branch is rebased onto it and pushed again, and the run repeats.
 6. The primary session marks the work done in the roadmap in the commit that follows the landing, with its model
    time.

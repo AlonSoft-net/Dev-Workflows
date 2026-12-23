@@ -318,9 +318,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 - **`Complete-IntegrationBranch` lands the branch only once** the project's full workflow passed on its tip, as read
   from CI. Where `dev` moved since the branch's base, and every commit it gained changes the roadmap alone, the command
   rebases the branch onto `dev` itself, in a worktree of its own under `.sandbox`. It lands the rebased tip where the
-  rebase has no conflict, its tree differs from the verified one in the roadmap alone, and the documents check passes
-  on it, and it removes the worktree however the landing ends. Any other change on `dev` needs a rebase by hand and a
-  run of its own.
+  rebase has no conflict, its tree differs from the verified one in the roadmap alone, and its documents pass the
+  links' check there, and the standard's with `-Standard`. It removes the worktree however the landing ends. Any other
+  change on `dev` needs a rebase by hand and a run of its own.
 - **`Measure-WorkTime` sums the intervals between a piece of work's commits,** in the order of their author times, and
   counts the first commit, and each after an interval over an hour, as a fresh start of 15 minutes. It gives the commits
   counted, the active time and its hours to one decimal: a lower bound, since the history holds only the commits' times.

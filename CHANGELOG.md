@@ -59,7 +59,7 @@ a project one document that tracks progress, and a decision record whose every e
   sets out.
 - **`Complete-IntegrationBranch` lands past the roadmap's commits:** where `dev` gained commits that change the
   roadmap alone, it rebases the integration branch onto `dev` in a worktree of its own, and lands the rebased tip on
-  the run that passed once the documents check passes on it, as
+  the run that passed once its documents pass the links' check there, and the standard's where it's asked for, as
   [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. The primary session commits
   each change of the work's state to `dev`'s roadmap as it happens, and agents never change the roadmap.
 - **A feature built in stages** runs the stages that build on no other side by side, each agent writing its code and
