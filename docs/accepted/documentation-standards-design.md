@@ -9,6 +9,9 @@ sets out. [The documentation structure](documentation-structure-design.md) place
 what the records hold. [The agent work design](agent-work-design.md) builds the proposal's other half. Nothing in it is
 built before it's approved.
 
+From `1.0.0-rc.5`, [the readable records design](readable-records-design.md) sets what the features status, the
+roadmap and the decision record hold in place of this design.
+
 ## The standard
 
 The standard is Part I of the proposal, as the maintainer wrote it, apart from the departures

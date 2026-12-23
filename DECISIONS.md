@@ -44,8 +44,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - **While several agents work on an integration branch, the primary session commits each change of state straight
     to `dev`** as it happens: an item started, an agent's work on the integration branch, a block, the work done.
     Agents never edit the table, so only the primary session resolves its rows when the branch rebases.
-  - **It's built now,** in the readable-records design, and Dev-Workflows migrates its own records first. Each
-    project migrates when it takes the release.
+  - **It's built now,** from [the readable records design](docs/accepted/readable-records-design.md), and
+    Dev-Workflows migrates its own records first. Each project migrates when it takes the release.
 - **Why:** a large project kept its progress table under 2,225 lines of delivery history, and its status reached
   `dev`, which the maintainer watches, only when an integration branch landed. One table at the top answers where
   the project stands and what comes next at a glance, and two documents tracking progress split that answer.

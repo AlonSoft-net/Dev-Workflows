@@ -13,7 +13,7 @@ None.
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| [Readable records](../DECISIONS.md#records-stay-readable-at-size-in-the-release-after-100-rc4), with [one roadmap](../DECISIONS.md#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes) in place of the roadmap and this status | Implementing | Its design written into the readable-records design, from the approved assessment, before the first change that builds it | `1.0.0-rc.5` |
+| [Readable records](../DECISIONS.md#records-stay-readable-at-size-in-the-release-after-100-rc4), with [one roadmap](../DECISIONS.md#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes) in place of the roadmap and this status | Implementing | The records, the checks and `Measure-WorkTime` built from [its design](accepted/readable-records-design.md), Dev-Workflows' own records migrated first | `1.0.0-rc.5` |
 | [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle, and the cleanup's paths compared in the spelling the file system gives | Designing | The design's answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit, before its first step is built | `1.0.0-rc.5`, in two steps |
 
 ## Outstanding work
