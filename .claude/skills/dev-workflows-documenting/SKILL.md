@@ -205,8 +205,9 @@ who consumes the project, what may or may not happen, internals the reader didn'
 - **A gap between a design and the code is recorded in the roadmap's Outstanding work until it closes,** or in the
   implementation plan while one stands. The design goes on stating the design, never the code's shortfall.
 - **The changelog's newest entry gains a line in the commit that makes the change,** for each change a consumer can
-  notice. The line names each feature by the document that states it. For a change that breaks what the release
-  before it allowed, it says how to migrate. The entry lists the requests the release answers.
+  notice, or for a feature built in stages, in a commit once its stages pass together. The line names each feature by
+  the document that states it. For a change that breaks what the release before it allowed, it says how to migrate.
+  The entry lists the requests the release answers.
 - **Neither the roadmap nor the changelog records** a fix, a refactoring or a document that changes nothing a
   consumer relies on.
 

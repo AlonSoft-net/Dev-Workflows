@@ -30,8 +30,9 @@ This skill says how to carry them out with the tooling.
    unrelated failure to investigate, or another independent task that shortens the work materially. More waits for
    the maintainer's word, as
    [Capacity](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#capacity) sets out.
-   Every session's agents share the machine's run slots, so more agents wait for a slot rather than speeding anything
-   up, and each reads its context afresh. The integration run goes alone.
+   Every session's agents share the machine's run slots, so start agents only as far as the slots carry them: more
+   wait for a slot rather than speeding anything up, and each reads its context afresh. The integration run goes
+   alone.
 4. **Start each role through its agent definition,** never by naming a model, so the role decides the model and the
    effort, as [The roles](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#the-roles)
    sets out:
@@ -40,6 +41,21 @@ This skill says how to carry them out with the tooling.
      by the primary session. Name Fable for that one agent only once the maintainer approved it for the task.
 5. **Keep an approval for more capacity in the rules file,** with its total and when it ends, so every agent reads the
    same one. Pass an approved run-slot total to the slot commands as their `-Count`.
+
+## A feature built in stages
+
+1. **Map which stages build on another stage's code.** Start an agent at once on each stage that builds on none, as
+   far as your capacity carries, each on a branch of its own from the feature's integration branch, and each other
+   stage once what it builds on is on that branch.
+2. **Have each agent write its stage's code and tests first,** run them once, and fix them until they pass.
+3. **Run the stages together** in the integration run, and fix them until the combined run passes.
+4. **Start one independent review of the combined change,** before the branch lands, with focused tests on its
+   sensitive paths, in place of a review of each stage.
+5. **Write the feature's records last,** once the combined run passes, in a commit on the integration branch: its
+   changelog lines, its decisions and its requests' answers. Commit the roadmap's state to `dev` as it changes.
+
+Estimate from the pace the project's history measures, through `Measure-WorkTime`, never a padded guess for each
+stage.
 
 ## A brief
 
@@ -140,12 +156,14 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    commit that changes the roadmap alone and passes the documents check, so `dev` shows where the work stands.
 
    Where an item is risky, the primary session starts the independent reviewer on the agent's branch once its checks
-   pass. Brief it as `dev-workflows-verifying` says, and count it toward your agents at once. Run the review's loop
-   to its end: the agent fixes the findings you accept, and the reviewer verifies each fix.
+   pass, or once on the combined change of a feature built in stages. Brief it as `dev-workflows-verifying` says, and
+   count it toward your agents at once. Run the review's loop to its end: the agent fixes the findings you accept,
+   and the reviewer verifies each fix.
 
-   Once its items pass their affected set and their review, the agent rebases onto the integration branch's tip and
-   resolves its own conflicts. It runs its checks again where the rebase changed what they read, and fast-forwards
-   the integration branch to its head:
+   Once its items pass their affected set and their review, the agent runs the project's whole-tree checks that take
+   seconds, such as a format check, then rebases onto the integration branch's tip and resolves its own conflicts.
+   It runs again only the checks that read a file the rebase brought a conflict into, since the integration run
+   checks the combined result, and fast-forwards the integration branch to its head:
 
    ```powershell
    git rebase integration/preview-28
@@ -189,13 +207,15 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
   of its own.
 - **A failure in the integration run goes back to the agent whose change it reaches,** reproduced in a probe, and is
   never studied by running the run again.
+- **An open item of a report that isn't a defect in the approved work** goes to the maintainer's list, never into
+  another round of agents.
 
 ## As an agent
 
 - Do your items and nothing else, and run only the checks they touch.
 - Take each fix through the loop that runs it in minutes, within your brief's time budget: a branch for the one fix,
   the smallest probe that shows the bug, the fix proven by it, and the checks the change reaches.
-- Prove each fix by the failure it removes.
+- Prove each fix by the failure it removes, once, before you land, and never again after a rebase.
 - Commit each item by pathspec on your own branch once its checks pass.
 - Report a defect outside your items with its evidence, and leave it.
 - Report a review or an investigation your work needs to the primary session, which starts the independent reviewer.

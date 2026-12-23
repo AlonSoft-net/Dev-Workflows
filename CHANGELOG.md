@@ -51,6 +51,19 @@ a project one document that tracks progress, and a decision record whose every e
   the run that passed once the documents check passes on it, as
   [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. The primary session commits
   each change of the work's state to `dev`'s roadmap as it happens, and agents never change the roadmap.
+- **A feature built in stages** runs the stages that build on no other side by side, each agent writing its code and
+  tests first, and verifies them once: the stages run together in the integration run, one independent review covers
+  the combined change, and the records are written last, as
+  [A feature built in stages](docs/agents.md#a-feature-built-in-stages) sets out. Answers request 26.
+
+### Changed behavior
+
+- **An agent landing on an integration branch verifies its own work once,** as
+  [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. After a rebase, it runs again
+  only the checks that read a file the rebase brought a conflict into, and it proves each forced failure once, before
+  it lands. It runs the whole-tree checks that take seconds, such as a format check, before it lands. A session starts
+  agents only as far as the run slots carry them, and an open item of a report that isn't a defect in the approved
+  work goes to the maintainer's list. Answers request 28.
 
 ## `1.0.0-rc.4`
 

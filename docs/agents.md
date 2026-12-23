@@ -155,8 +155,9 @@ the [machine's run slots](#the-machines-budget).
 | Fable instances to a primary session | None | None | 1, for a task the maintainer approves it for |
 
 A session plans around the defaults. Free capacity is never itself a reason to start an agent or a heavy run, and a
-session releases an exception's capacity once it's done with it. The fourth run slot's conditions are in
-[The machine's budget](#the-fourth-run-slot).
+session releases an exception's capacity once it's done with it. It starts agents only as far as the machine's run
+slots carry them, since an agent beyond them waits for a slot rather than shortening the work. The fourth run slot's
+conditions are in [The machine's budget](#the-fourth-run-slot).
 
 ### The third agent
 
@@ -213,7 +214,8 @@ minutes for a typical fix.
   [inner loop](verification.md#the-inner-loop) and the [affected set](verification.md#the-affected-set) of its
   items, never the whole gate.
 - **It proves each fix by a forced failure,** the failure seen before the fix and gone after it, as
-  [Verification](verification.md#a-failure) sets out.
+  [Verification](verification.md#a-failure) sets out. It proves each once, before it lands, and never again after a
+  rebase.
 - **A fix runs in minutes,** through the loop [Verification](verification.md#a-fix-runs-in-minutes) sets out: a
   branch for the one fix, the smallest probe that shows the bug, the fix proven by it, and the checks the change
   reaches. A fix that goes over its budget is reported with why, never answered by widening the run.
@@ -221,6 +223,25 @@ minutes for a typical fix.
   it apart, in a worktree of its own. The failure holds the agent's work only where it invalidates the agent's own
   checks.
 - **It works in a [worktree slot](#worktree-slots)** of its own.
+
+## A feature built in stages
+
+A feature built in stages that depend on each other runs its independent stages side by side and verifies them once:
+
+1. **The session maps which stages build on another stage's code,** and starts an agent at once on each stage that
+   builds on none, as far as [capacity](#capacity) carries, each on a branch of its own from the feature's
+   integration branch. A stage that builds on another starts once that stage is on the integration branch.
+2. **Each agent writes its stage's code and its tests first,** then runs them once, and fixes them until they pass.
+3. **The stages run together** in the [integration run](verification.md#the-integration-run), and are fixed until
+   the combined run passes.
+4. **One independent review covers the combined change,** before the integration branch lands, with focused tests on
+   its sensitive paths. It's the review the feature's risky change needs, so no stage is reviewed apart.
+5. **The feature's records are written last,** once the combined run passes, in a commit on the integration branch:
+   its changelog lines, its decisions and its requests' answers. The roadmap's state reaches `dev` as it changes, as
+   [Landing several agents' work](#landing-several-agents-work) sets out.
+
+An estimate follows the pace the project's history measures, through the tooling's `Measure-WorkTime`, never a
+padded guess for each stage.
 
 ## The machine's budget
 
@@ -330,14 +351,18 @@ branches from `dev` and names for the work it merges.
    agent's work on the integration branch, a block or a block cleared, so `dev` shows where the work stands. That
    commit changes the roadmap alone and passes the documents check before it's pushed.
 2. Each agent reviews its own diff before each commit. Where an item is risky, the primary session starts
-   [the independent reviewer](#the-independent-reviewer) on the agent's branch once its checks pass, and the review's
-   loop runs to its end, as [Reviewing a change](verification.md#reviewing-a-change) sets out. The reviewer counts
-   toward the agents that [run at once](#resource-efficiency).
+   [the independent reviewer](#the-independent-reviewer) on the agent's branch once its checks pass, or once on the
+   combined change of [a feature built in stages](#a-feature-built-in-stages), and the review's loop runs to its end,
+   as [Reviewing a change](verification.md#reviewing-a-change) sets out. The reviewer counts toward the agents that
+   [run at once](#resource-efficiency).
 3. Once its items are done, their affected set passes and their review is done, the agent puts its work on the
    integration branch, before it reports:
-   1. It rebases its branch onto the integration branch's tip and resolves its own conflicts.
-   2. It runs its checks again where the rebase changed what they read.
-   3. It fast-forwards the integration branch to its head.
+   1. It runs the project's whole-tree checks that take seconds, such as a format check, since the integration run
+      starts with them.
+   2. It rebases its branch onto the integration branch's tip and resolves its own conflicts.
+   3. It runs again only the checks that read a file the rebase brought a conflict into. A clean rebase needs none:
+      the integration run checks the combined result.
+   4. It fast-forwards the integration branch to its head.
 4. Once every agent's branch is on it, the integration branch is pushed. The
    [integration run](verification.md#the-integration-run) then builds, tests and checks everything at once: the
    project's full workflow on the branch, in CI, sharded.
@@ -351,7 +376,8 @@ branches from `dev` and names for the work it merges.
    time.
 
 A failure in the integration run goes back to the agent whose change it reaches, reproduced in a
-[probe](verification.md#a-failure), and is never studied by running the run again.
+[probe](verification.md#a-failure), and is never studied by running the run again. An open item of an agent's report
+that isn't a defect in the approved work goes to the maintainer's list, never into another round of agents.
 
 ## Leftovers
 

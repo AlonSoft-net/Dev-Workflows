@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 28. Agents landing on a moving integration branch verify their own work once
 
-*Open: answered in `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository) sets out*
+*Answered in `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository) sets out*
 
 - **Needed:** [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill
   say:
@@ -32,6 +32,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   clean rebase repeats that check once for each landing, on the machine the agents share. The project that asked gives
   its agents these rules meanwhile, so nothing waits on the answer, and it may be answered with
   [request 26](#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once).
+- **Answer:** [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill
+  say it. After a rebase, an agent runs again only the checks that read a file the rebase brought a conflict into. It
+  proves each forced failure once, before it lands, and runs the whole-tree checks that take seconds before it lands.
+  A session starts agents only as far as the run slots carry them, and an open item of a report that isn't a defect
+  in the approved work goes to the maintainer's list.
 
 ## 27. A release whose packages a registry accepted passes, however long the registry takes to list them
 
@@ -55,7 +60,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 26. One feature built in stages runs its independent stages side by side and verifies them once
 
-*Open: answered in `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository) sets out*
+*Answered in `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository) sets out*
 
 - **Needed:** the orchestrating skill and [Agents](docs/agents.md) say how to plan one feature built in stages that
   depend on each other:
@@ -75,6 +80,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     remaining stages read nothing of each other's code.
 - **Why:** stages that read nothing of each other's code wait on each other's runs and reviews. The project that
   asked works this way meanwhile, on its maintainer's word and with more agents approved.
+- **Answer:** [A feature built in stages](docs/agents.md#a-feature-built-in-stages) and the orchestrating skill say
+  how. The stages that build on no other start at once, as far as capacity carries, each on a branch of its own. Each
+  agent writes its code and tests first and runs them once. The stages run together in the integration run, one
+  independent review covers the combined change, and the records are written last. An estimate follows the pace
+  `Measure-WorkTime` measures. More agents than the session's capacity still wait for the maintainer's word.
 
 ## 25. A pre-test's package folder keeps its paths within Windows' limit in a snapshot worktree
 

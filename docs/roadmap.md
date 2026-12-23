@@ -48,8 +48,8 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 | 31 | [The documentation standard, the roles and capacity, and the cleanup](../CHANGELOG.md#100-rc4) | `1.0.0-rc.4` | 20.7 h | ☑ Released |
 | **The release candidates so far** | | | **44.6 h** | |
 | 32 | Records readable at size, with this roadmap | `1.0.0-rc.5` | ~5–8 h | ◐ Implementing |
-| 33 | The affected set | `1.0.0-rc.5` | ~5–9 h | ☐ Next |
-| 34 | Requests 26 and 28 | `1.0.0-rc.5` | ~2–3 h | ☐ Next |
+| 33 | The affected set | `1.0.0-rc.5` | ~5–9 h | ◐ Implementing |
+| 34 | Requests 26 and 28 | `1.0.0-rc.5` | ~2–3 h | ◐ Verifying |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~2–5 h | ☐ Next |
 | 36 | Request 21 | `1.0.0-rc.5` | ~2–4 h | ☐ Next |
 | 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~3–6 h | ☐ Next |
@@ -80,15 +80,16 @@ fails on what's objectively wrong in either. They're being built from
 The tooling computes a change's affected set, and the gate skips a check whose inputs are unchanged, answering requests
 [14](../REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
 [15](../REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged).
-It's built from [its approved design](accepted/affected-set-design.md).
+It's being built from [its approved design](accepted/affected-set-design.md), and Dev-Workflows' gate takes it up
+in place of `build.ps1`'s `-Since`.
 
 ### 34. Requests 26 and 28
 
 A feature's independent stages are built side by side and verified once, and agents landing on a moving integration
 branch verify their own work once, as requests
 [26](../REQUESTS.md#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once) and
-[28](../REQUESTS.md#28-agents-landing-on-a-moving-integration-branch-verify-their-own-work-once) ask. Both come from one
-design.
+[28](../REQUESTS.md#28-agents-landing-on-a-moving-integration-branch-verify-their-own-work-once) ask. Agents and the
+orchestrating skill say both, and their independent review is next.
 
 ### 35. The gate within two minutes
 
