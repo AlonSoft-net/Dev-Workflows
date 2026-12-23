@@ -23,6 +23,63 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A candidate's gate runs only what its change reaches, for every project
+
+*December 23, 2026, by the maintainer · In force*
+
+- **Decided,** for [request 21](REQUESTS.md#21-a-candidates-gate-runs-what-its-change-reaches), as
+  [the candidate reach design](docs/accepted/candidate-reach-design.md) sets out:
+  - a candidate's gate runs only the checks its change reaches, by default in every project;
+  - it counts the change from the newest commit the candidate holds that the full-gate workflow passed on;
+  - it runs the full gate wherever a reliable base or reach can't be established;
+  - the release's packages are always built from the candidate itself;
+  - the gate record is always produced for the candidate's exact commit;
+  - a dispatched run keeps running the full gate.
+
+  Where that breaks a project, the changelog gives the migration, and the projects it affects adapt.
+- **Why:** every project benefits from the improvement when it upgrades, as
+  [the defaults decision](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason) sets out.
+- **Turned down:** taking it up by each project's choice, through `actions/reach`'s `full-branches`, which the session
+  recommended to spare a project whose packing reads the reach a break.
+
+## Dev-Workflows gives every project one default, and a setting needs a concrete reason
+
+*December 23, 2026, by the maintainer · In force*
+
+- **Decided:** Dev-Workflows establishes one consistent, sensible default for every project, and applies the
+  principle to its future decisions:
+  - an improved workflow reaches every project when it upgrades;
+  - a setting, a switch or an opt-in is added only for a genuine difference in requirements, and each has a concrete
+    justification;
+  - a break this needs is documented with its migration, and the projects it affects adapt.
+- **Why:** preserving an inferior workflow through more configuration is rarely worth its long-term complexity.
+  Compatibility is desirable, but the possibility that someone prefers the previous behavior isn't enough on its own.
+- **Turned down:** an opt-in kept only because a project might prefer the old behavior.
+
+## A producer's session pre-tests each consumer on the machine, in a clone
+
+*December 23, 2026, by the maintainer · In force*
+
+- **Decided:** a consumer's pre-test without a session of its own runs in the producer's session, on the machine, in
+  a clone of the consumer, as [the session-free pre-test design](docs/accepted/session-free-pretest-design.md) sets
+  out.
+- **Why:** it needs no new infrastructure and no CI minutes, and reuses the pre-test tooling consumers run today.
+- **Turned down:** running it in each consumer's CI through the automation, which needs a feed CI can read, the App's
+  write permission to push a branch, and CI minutes.
+
+## `1.0.0-rc.5` takes request 29 whole
+
+*December 23, 2026, by the maintainer · In force*
+
+- **Decided:** `1.0.0-rc.5` answers
+  [request 29](REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) whole: each
+  change and each batch pass their computed affected set before CI, the orchestrator's on the combined result on the
+  machine; CI's gates run their independent checks apart and go on after a failure; and a run's budget holds its
+  time, warning as a check nears its limit.
+- **Why:** a defect found on the machine costs minutes, where one CI finds costs a run to find and another to confirm,
+  and the release builds the affected set this rests on.
+- **Turned down:** the guidance alone in `1.0.0-rc.5`, with the CI gates' changes in `1.1.0`; and all of it in `1.1.0`.
+
 ## The readable records' details follow the session's choices
 
 *December 23, 2026, by a session · In force*
@@ -79,7 +136,6 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - Dev-Workflows' own agents pass their change's computed affected set before they land, through the gate's
     `-Since`, and again after a rebase that brought anything in. A list of checks never stands in its place, and a
     constraint is reported rather than narrowing a check.
-  - Whether `1.0.0-rc.5` takes request 29's other points waits for the maintainer.
 - **Why:** a clean rebase can bring in a change that breaks what an agent built. The project that asked found, in one
   day, five defects that its agents' own affected sets would have caught in minutes.
 - **Turned down:** the withdrawn point, which leaves a clean rebase unchecked until the integration run.
@@ -3872,6 +3928,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Packages and pre-tests
 
+- [A producer's session pre-tests each consumer on the machine, in a clone](#a-producers-session-pre-tests-each-consumer-on-the-machine-in-a-clone)
 - [A candidate's tool folder takes any depth, and a pre-test's package folder stays within 259 characters](#a-candidates-tool-folder-takes-any-depth-and-a-pre-tests-package-folder-stays-within-259-characters)
 - [A candidate's tool installs from a plain pack's folder under single versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-single-versioning)
 - [A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a folder for each consumer and build](#a-pre-tests-packages-and-a-candidates-tool-go-in-the-main-working-trees-sandbox-a-folder-for-each-consumer-and-build)
@@ -3911,6 +3968,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [`1.0.0-rc.5` takes request 29 whole](#100-rc5-takes-request-29-whole)
 - [A release's timeout under an hour is refused only where the project publishes packages](#a-releases-timeout-under-an-hour-is-refused-only-where-the-project-publishes-packages)
 - [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
 - [`1.0.0-rc.5` closes every loose end and makes the work as fast as it can be](#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be)
@@ -3978,6 +4036,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [A candidate's gate runs only what its change reaches, for every project](#a-candidates-gate-runs-only-what-its-change-reaches-for-every-project)
 - [Landing an integration branch moves the local `dev` too](#landing-an-integration-branch-moves-the-local-dev-too)
 - [The lowest runtime a project declares is tested in CI, from `1.1.0`](#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110)
 - [A check's pass on an earlier commit counts where nothing changed since reaches it](#a-checks-pass-on-an-earlier-commit-counts-where-nothing-changed-since-reaches-it)
@@ -4009,6 +4068,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Other
 
+- [Dev-Workflows gives every project one default, and a setting needs a concrete reason](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
 - [Work starts from the design's requirements and the existing code](#work-starts-from-the-designs-requirements-and-the-existing-code)
 - [Development efficiency and maintainer visibility support the guiding principle](#development-efficiency-and-maintainer-visibility-support-the-guiding-principle)
 - [The development cycle shows where the maintainer reviews the work](#the-development-cycle-shows-where-the-maintainer-reviews-the-work)

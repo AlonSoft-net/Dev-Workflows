@@ -5,7 +5,8 @@ waits on no repository's session. It carries out
 [the decision](../../DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
 that `1.0.0-rc.5` builds it.
 
-It's written for the maintainer deciding it, and for whoever builds it or a project taking it up.
+It's written for whoever builds it, and for a project taking it up, as [the decision](../../DECISIONS.md#a-producers-session-pre-tests-each-consumer-on-the-machine-in-a-clone)
+sets out.
 
 ## The pre-test the producer runs
 
@@ -52,19 +53,11 @@ in that clone.** Reading another project's files needs no word already. The clon
 Pushing to the consumer's repository, or changing its checkout, waits for the maintainer's word, as now. The checks
 run through the producer's run slots, and the producer stops every process they start.
 
-## Options
+## Where it runs
 
-**Option A, the producer's session on the machine,** as above. It needs no new infrastructure and no CI minutes, and
-reuses the pre-test tooling consumers run today. It loads the machine with each consumer's checks, one run slot at a
-time.
-
-**Option B, CI through the automation:** a workflow the automation keeps in each consumer, which the producer
-dispatches with the candidate, and which takes it on a branch of its own and runs the consumer's full workflow. It
-needs a feed CI can read, such as a tip build, the App's write permission to push that branch, and CI minutes. It
-frees the machine and runs on every platform the consumer's CI does.
-
-The session recommends option A for `1.0.0-rc.5`, and option B considered once option A shows where the machine is
-the limit.
+**The pre-test runs on the machine, in the producer's session.** It needs no new infrastructure and no CI minutes,
+and reuses the pre-test tooling consumers run today. It loads the machine with each consumer's checks, one run slot at
+a time.
 
 ## What changes
 

@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 29. Each change and each batch pass their computed affected set before CI
 
-*Open: its release waits for the maintainer's decision*
+*Open: planned for `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-request-29-whole) sets out*
 
 - **Needed:** [Verification](docs/verification.md),
   [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill say:

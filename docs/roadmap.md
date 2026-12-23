@@ -51,11 +51,11 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 | 33 | The affected set | `1.0.0-rc.5` | ~5–9 h | ◐ Implementing |
 | 34 | Requests 26 and 28 | `1.0.0-rc.5` | ~2–3 h | ◐ Verifying |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~2–5 h | ☐ Next |
-| 36 | Request 21 | `1.0.0-rc.5` | ~2–4 h | ◐ Awaiting approval |
-| 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~3–6 h | ◐ Awaiting approval |
+| 36 | Request 21 | `1.0.0-rc.5` | ~2–4 h | ☐ Next |
+| 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~3–6 h | ☐ Next |
 | 38 | A work registry | `1.0.0-rc.5` | ~4–8 h | ◐ Implementing |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~3–6 h | ◐ Implementing |
-| 40 | Request 29 | `1.0.0-rc.5` | ~4–8 h | ◐ Awaiting approval |
+| 40 | Request 29 | `1.0.0-rc.5` | ~4–8 h | ☐ Next |
 | **`1.0.0-rc.5`** | | | **~30–57 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
@@ -65,11 +65,7 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 
 ## Needs a decision
 
-| Question | Recommendation | What it affects |
-| --- | --- | --- |
-| Does a candidate's gate run only what its change reaches by the project's choice, or by default? | By the project's choice, through `actions/reach`'s `full-branches`, with Dev-Workflows taking it up in its own CI: a default would refuse the release of a project whose packing reads the reach | [Request 21's design](proposals/candidate-reach-design.md) |
-| Does `1.0.0-rc.5` take request 29? | Yes, whole: its landing guidance names the affected set this release builds, and a gate whose independent checks run apart shows every defect in one run | [Request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) |
-| Does a producer's session pre-test a consumer on the machine, in a clone, or through CI? | On the machine, in a clone, running the consumer's check map: no new infrastructure and no CI minutes, with CI considered once the machine proves the limit | [The session-free pre-test's design](proposals/session-free-pretest-design.md) |
+None.
 
 ## The work
 
@@ -106,18 +102,18 @@ the aim.
 
 ### 36. Request 21
 
-A candidate's gate runs what its change reaches, as
+A candidate's gate runs what its change reaches, in every project, as
 [request 21](../REQUESTS.md#21-a-candidates-gate-runs-what-its-change-reaches) asks, counted from the newest commit the
-workflow passed on, while its packages and its record are built on every candidate.
-[Its design](proposals/candidate-reach-design.md) waits for the maintainer's approval.
+workflow passed on, while its packages and its record are built on every candidate. It's built from
+[its approved design](accepted/candidate-reach-design.md).
 
 ### 37. Pre-tests without a session in each repository
 
 A consumer's pre-test of a candidate runs without a session of its own, so a candidate's tests don't wait on each
 repository's session, as
 [the decision](../DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
-sets out. The producer's session runs the consumer's check map in a clone of the consumer, and
-[its design](proposals/session-free-pretest-design.md) waits for the maintainer's approval.
+sets out. The producer's session runs the consumer's check map in a clone of the consumer, on the machine, as
+[its approved design](accepted/session-free-pretest-design.md) sets out.
 
 ### 38. A work registry
 
@@ -137,8 +133,8 @@ check's timeout, the requesting skill's restore folder and the 259-character che
 
 Each change and each batch pass their computed affected set before CI, the orchestrator's on the combined result on
 the machine, and CI's gates run their independent checks apart, as
-[request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) asks. Whether
-`1.0.0-rc.5` takes it waits for the maintainer's decision.
+[request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) asks, whole, as
+[the decision](../DECISIONS.md#100-rc5-takes-request-29-whole) sets out. Its guidance names the affected set's command once row 33 lands.
 
 ### 41. Requests 17 to 20
 

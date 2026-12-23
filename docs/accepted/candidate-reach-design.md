@@ -4,19 +4,22 @@ How a candidate's gate runs only the jobs its change reaches, while the release 
 the candidate's own commit. It answers
 [request 21](../../REQUESTS.md#21-a-candidates-gate-runs-what-its-change-reaches).
 
-It's written for the maintainer deciding it, and for whoever builds it or a project taking it up.
+It's written for whoever builds it, and for a project taking it up, as [the decision](../../DECISIONS.md#a-candidates-gate-runs-only-what-its-change-reaches-for-every-project)
+sets out.
 
 ## The rule
 
 **A push to `candidate` counts its change from the newest commit the candidate holds that the full-gate workflow
-passed on, and runs the jobs that change reaches.** A job the change doesn't reach counts as passed, as it does in a
+passed on, and runs the jobs that change reaches,** in every project, by default. A job the change doesn't reach counts as passed, as it does in a
 scheduled run. [Within a run, each job runs where its change reaches it](../verification.md#within-a-run-each-job-runs-where-its-change-reaches-it)
 already sets out how the jobs are filtered. A push to `candidate` stops being a run that reaches every job.
 
 - **The pass it counts from is any passing run of the same workflow** on a commit the candidate holds: the
   integration run whose branch landed, an earlier candidate, the nightly run or a dispatched run. That's the rule
   `actions/reach` keeps for a schedule today.
-- **A change to the workflow itself still reaches every job,** as it does in any run.
+- **The full gate runs wherever a reliable base or reach can't be established:** where the workflow never passed on
+  a commit the candidate holds, and where the change changes the workflow itself, as in any run.
+- **A dispatched run still reaches every job,** so the full gate stays a dispatch away.
 - **A push to a long-term line's branch, `release/X.Y`, keeps reaching every job.** A patch is rare, and its line's
   branch has no integration run to count from.
 
@@ -42,22 +45,20 @@ packages, so both refuse it, naming what's missing.
 
 ## Taking it up
 
-**Option A, opt-in:** a project takes it up by listing `candidate` out of `actions/reach`'s `full-branches` on a
-candidate push, and by making its packing and record jobs' conditions read the event rather than the reach. A project
-that does neither keeps its full candidate gate.
+**`actions/reach`'s `full-branches` default is `integration/** release/**`.** A project takes the rule up by calling
+`actions/reach` on a push to `candidate`, as on a schedule, and by running each check job where the reach finds it
+reached. Its packing and record jobs' conditions read the event and the branch, never the reach.
 
-**Option B, the default:** `actions/reach`'s `full-branches` default becomes `integration/** release/**`. A project
-whose packing reads the reach then finds its candidate run holding no packages, and its release refused, until it
-changes that condition. That's a break, which a release candidate takes only on the maintainer's word.
-
-The session recommends option A, and Dev-Workflows taking it up in its own `ci.yml` in `1.0.0-rc.5`: its candidate run
-then reaches what changed since the integration run that landed, with its record kept on every push.
+A project whose packing reads the reach would find its candidate run holding no packages, and its release refused, so
+the break's migration moves that condition to the event and the branch. Dev-Workflows takes the rule up in its own
+`ci.yml`: its candidate run reaches what changed since the integration run that landed, with its record kept on
+every push.
 
 ## What changes
 
 - [Verification](../verification.md)'s trigger table and its list of the runs that reach every job, and
   [Branches](../branches.md)' candidate, which runs "under its full gate".
-- `actions/reach`'s help and README row, with option A's input or option B's default.
+- `actions/reach`'s help, its default and its README row.
 - Cases: a candidate push that reaches one job, counted from an integration run's commit; one whose change reaches
   nothing but still packs and records; and the release command and the release check accepting the filtered run and
   refusing one that holds no packages.
