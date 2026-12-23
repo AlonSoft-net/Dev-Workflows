@@ -316,8 +316,9 @@ incremental rather than from nothing.
   any of them, since git refuses a branch that another worktree has checked out. `Remove-Leftover` reports a worktree
   in use on a permanent branch as a fault.
 - **A long-lived slot is locked** through `git worktree lock`, with the reason it's kept, so the
-  [cleanup](#leftovers) keeps it. A tool that makes a lost slot again unlocks it first, through `git worktree unlock`:
-  git keeps a locked slot's record once its folder is gone, and refuses to add a worktree at its path.
+  [cleanup](#leftovers) keeps it. A tool that makes a lost slot again runs `git worktree unlock` on it
+  and `git worktree prune` before it adds it, since git keeps a locked slot's record once its folder is gone and
+  refuses to add a worktree at its path. It locks the slot again once it's added.
 
 ## Landing several agents' work
 
