@@ -3,6 +3,36 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 28. Agents landing on a moving integration branch verify their own work once
+
+*Open: when it's answered is the maintainer's to decide*
+
+- **Needed:** [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill
+  say:
+  - after a rebase onto the integration branch, an agent runs again only the checks that read a file the rebase
+    brought a conflict into, and leaves a clean rebase to the integration run, which checks the combined result. The
+    step "It runs its checks again where the rebase changed what they read" reads as a rerun after every rebase that
+    brings in a change near the agent's work;
+  - an agent proves its forced failures once, before it lands, and never again after a rebase;
+  - the orchestrator starts agents only as far as the run slots carry them, since an agent beyond them waits for a
+    slot;
+  - a report's open items that aren't defects in the approved work go to the maintainer's list, never into another
+    agent round;
+  - the gate's whole-tree checks that take seconds, such as a format check, run before an agent lands, since CI's
+    gate starts with them.
+
+  The case: a product's release candidate, built by nine agents on one machine with six run slots, landing on one
+  integration branch.
+  - Each agent rebased three or four times as others landed, and ran its checks again each time, 30 to 40 minutes a
+    pass.
+  - Agents waited 40 minutes or more for a slot.
+  - The orchestrator sent agents back for further rounds, some beyond the approved design.
+  - A misordered `using` directive from one landing failed a whole CI run at its first step.
+- **Why:** the integration run exists to check the combined result, so checking each agent's work again after every
+  clean rebase repeats that check once for each landing, on the machine the agents share. The project that asked gives
+  its agents these rules meanwhile, so nothing waits on the answer, and it may be answered with
+  [request 26](#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once).
+
 ## 27. A release whose packages a registry accepted passes, however long the registry takes to list them
 
 *Answered in `1.0.0-rc.4`, as [the decision](DECISIONS.md#request-27-goes-into-100-rc4-as-a-correctness-defect) sets out*
