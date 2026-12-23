@@ -16,6 +16,12 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 - **Why:** a release whose packages are accepted and correct fails, and someone has to notice, wait for nuget.org and
   run it again. The lookup's waits were set to cover as long as nuget.org takes to list a package it accepted, and
   nuget.org's validation and indexing can take most of an hour.
+- **Answer:** a registry lookup for a version the registry accepted, in `actions/publish-packages`' check after its
+  pushes and after a push answered as a duplicate, waits up to an hour for the listing, its waits growing to five
+  minutes and repeating until the hour ends, as [Publication](docs/accepted/package-versions-design.md#publication)
+  sets out. Every other lookup keeps its ten minutes, and a lookup's failure names the seconds its deadline had. Tests
+  on a recorded clock find a version listed past ten minutes, fail one never listed at the hour, and end a lookup
+  that expects no accepted version at ten minutes.
 
 ## 26. One feature built in stages runs its independent stages side by side and verifies them once
 

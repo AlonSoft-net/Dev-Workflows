@@ -10,7 +10,7 @@ is cut, and reads *Unreleased* until then.
 This release adds the documentation standard, the roles and the capacity agents work under, and the cleanup of what
 sessions leave behind. A release candidate now takes compatible additions, and a break only on the maintainer's
 decision, which before a project's first stable release can be a standing one. Three new project rules are breaking
-changes. Answers requests 22 to 25.
+changes. Answers requests 22 to 25 and 27.
 
 ### Breaking changes
 
@@ -125,6 +125,12 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   restore that leaves a path past 259 characters fails, naming the package, the path, its length and the limit.
   `Remove-Leftover` keeps the folder while its consumer is in a working tree and no later pre-test of that consumer
   replaced it. Answers request 25.
+- **`actions/publish-packages` waits up to an hour for a registry to list a package it accepted,** after a push or a
+  push answered as a duplicate, where it failed the release once the lookup's ten minutes ended. Its waits grow to
+  five minutes and repeat until the hour ends. Every other registry lookup keeps its ten minutes, and a lookup's
+  failure names the seconds its deadline had. A project's `release.timeoutMinutes` shorter than the publication and
+  that hour can still cancel the job, as [The release workflow](README.md#the-release-workflow) sets out. Answers
+  request 27.
 
 ## `1.0.0-rc.3`
 

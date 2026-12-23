@@ -15,8 +15,17 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     exception [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) makes for a correctness defect:
     `actions/publish-packages` fails a release whose packages the registry accepted, so a correct release reads as
     failed.
-  - A registry lookup that expects a version the registry doesn't list yet waits for its listing for up to an hour,
-    its waits growing to five minutes at most. Every other lookup keeps its ten minutes.
+  - A registry lookup for a version the registry accepted waits for its listing for up to an hour, its waits growing
+    to five minutes at most and repeating until the hour ends. Its tries and its waits still share one deadline, as
+    [A registry lookup ends by one deadline](#a-registry-lookup-ends-by-one-deadline) has it, and a failure names the
+    seconds that deadline had. Every other lookup keeps its ten minutes.
+  - The hour applies by the lookup's role, `-Accepted`, in every ecosystem: `actions/publish-packages`' check after
+    its pushes, and its check after a push answered as a duplicate, since a registry can answer a conflict for a
+    version it accepted and doesn't list yet. The release check's lookup of a carried-forward package, the release
+    command's and the dist-tag reads keep ten minutes, since a version missing there is a fault an hour would only
+    delay.
+  - Each package's lookup has its own hour. Once the first package of a destination's set is missing at its hour's
+    end, the rest are read once, as before.
 - **Why:** nuget.org listed a release's accepted packages 51 minutes after their pushes. The lookup's ten minutes, set
   to cover as long as nuget.org takes to list a package, failed the release at ten. A release someone has to run again
   by hand is work the tooling exists to spare, and the fix changes one bound before the candidate is cut.
@@ -25,7 +34,13 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
     until then;
   - ending the publication once its pushes are accepted, and checking the listing in a later job, which changes every
     project's release workflow for a bound the lookup can hold itself;
-  - a lookup with no deadline, which leaves a version nuget.org never lists to the job's timeout.
+  - a lookup with no deadline, which leaves a version nuget.org never lists to the job's timeout;
+  - the hour for every lookup that expects a version, which gives the release check and the dist-tag reads an hour
+    for no reason;
+  - the hour for nuget.org alone, which adds a branch by registry that nothing else needs;
+  - a separate count of transient failures within the hour, since an accepted lookup retries a server error or a
+    network failure on the same schedule until its deadline, and still fails at once on an authentication or a
+    configuration error.
 
 ## The tooling runs its native commands through one runner, `Invoke-NativeCommand`
 
