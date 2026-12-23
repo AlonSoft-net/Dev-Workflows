@@ -96,8 +96,8 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   held to the same promise from the release candidate that adds it. The stable release adds nothing beyond its release
   candidates. Answers request 22.
 - **A break is deliberate,** as [Breaking changes](docs/versions.md#breaking-changes) sets out: it says what changes
-  and why, names the consumers it affects, gives its migration, and is verified against them. A release candidate
-  takes one only on the maintainer's decision. The project rules say so, and Dev-Workflows' own releases follow them.
+  and why, names the consumers it affects, a private consumer by what it uses, gives its migration, and is verified
+  against them. A release candidate takes one only on the maintainer's decision. The project rules say so, and Dev-Workflows' own releases follow them.
   Before a project's first stable release, that decision can be a standing one, as
   [A standing decision before the first stable release](docs/versions.md#a-standing-decision-before-the-first-stable-release)
   sets out, and a break under it needs no approval of its own. Answers request 24.
