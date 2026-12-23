@@ -33,7 +33,8 @@ a project one document that tracks progress, and a decision record whose every e
   [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
 - **A supersession links both ways:** the superseded entry's line links its replacement, and the replacement's
   **Supersedes:** links it back, with *in part* and the part where it replaces only a part. The check fails on a pair
-  that links one way. **Migration:** add the missing half of each pair.
+  that links one way. **Migration:** add the missing half of each pair, and rewrite a `- **Supersedes** —` bullet as
+  `- **Supersedes:**`, the form the check reads.
 - **No two entries of the decision record share a heading or an identifier,** and where the record has an index, each
   entry in force appears in it once. The check fails otherwise.
   **Migration:** retitle an entry whose heading repeats, re-pointing each link to it, and complete the index.
