@@ -189,7 +189,9 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
    ```
 
-   Then mark the work done in the roadmap, with its model time.
+   Give it the settings the gate's documents check takes, `-Release`, `-PinnedPath`, `-Exclude` and `-Standard`,
+   where the project's links or its standard need them, so the check on the rebased tip is the gate's. Then mark the
+   work done in the roadmap, with its model time.
 
    It refuses where a condition fails, and each refusal has its own remedy:
 
