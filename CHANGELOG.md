@@ -48,6 +48,20 @@ a project one document that tracks progress, and a decision record whose every e
   **Migration:** raise `release.timeoutMinutes` to 60 or more, or remove it, before the automation is synced from this
   release.
 
+#### CI
+
+- **A push to `candidate` runs the jobs its change reaches,** counted from the newest commit the candidate holds that
+  the workflow passed on, such as the integration run that landed it, where it reached every job. `actions/reach`'s
+  `full-branches` defaults to `integration/** release/**`, without `candidate`. The jobs that pack a release's
+  packages and record the gate still run on every push to `candidate`, and the full gate runs where the workflow never
+  passed on a commit the candidate holds, as
+  [A candidate runs what its change reaches](docs/verification.md#a-candidate-runs-what-its-change-reaches) sets out.
+  A run whose packing reads the reach holds no packages where its change leaves the packing out, and the release
+  refuses it. Answers request 21.
+  **Migration:** call `actions/reach` on a push to `candidate`, as on a schedule, and run each check job where it's
+  reached. Give the jobs that pack the release's packages and record the gate a condition on the event and the branch,
+  never on the reach.
+
 ### Added features
 
 - **`Measure-WorkTime`** returns the active time a revision range or a list of commits took, by their author times,

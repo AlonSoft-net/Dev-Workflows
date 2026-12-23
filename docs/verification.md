@@ -273,7 +273,7 @@ it, because:
 | Trigger | Verification |
 | --- | --- |
 | A push to an integration branch, `integration/<name>`, once its agents' work is on it | The full gate, sharded: [the integration run](#the-integration-run), after which `dev` moves |
-| A push to `candidate` | The full gate, which a release requires on the exact commit it releases, as [Branches](branches.md#stabilizing-a-candidate) sets out |
+| A push to `candidate` | The jobs its change reaches since the newest commit it holds that the workflow passed on, and on every push the jobs that build what a release publishes, as [A candidate runs what its change reaches](#a-candidate-runs-what-its-change-reaches) sets out |
 | A push to a [long-term line's branch](branches.md#long-term-lines), `release/X.Y` | The full gate, which the line's patch requires on the exact commit it releases |
 | The schedule, nightly unless the project sets another period, where `dev` moved to a commit not yet checked | The full gate, under [the schedule's rules](#a-schedule-runs-where-its-branch-moved) and [the job filter](#within-a-run-each-job-runs-where-its-change-reaches-it): [the nightly run](#the-nightly-run) |
 | A dispatch by hand | What it's dispatched for, such as the full gate at the end of a phase of work, with [its reason](#a-dispatched-run-states-its-reason) |
@@ -303,10 +303,30 @@ formatting. A project with documents has such a check.
 - **A change is counted from the newest commit the workflow passed on** that the commit being checked holds, never
   from the push before it. A check that a failed or a cancelled run didn't finish then runs again when the next commit
   is checked.
-- **Some runs reach every job:** the integration run, a push to `candidate` or to a long-term line's branch, a run a
-  person dispatches, and a change to the workflow itself.
+- **Some runs reach every job:** the integration run, a push to a long-term line's branch, a run a person dispatches,
+  a change to the workflow itself, and a run whose workflow never passed on a commit it holds.
 - **Dev-Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
   job its answer.
+
+### A candidate runs what its change reaches
+
+A push to `candidate` counts its change from the newest commit the candidate holds that the workflow passed on, and runs
+the jobs that change reaches, in every project. That pass is any passing run of the workflow on a commit the candidate
+holds: the integration run whose branch landed, an earlier candidate, the nightly run or a dispatched run. A candidate
+cut at the tip an integration run passed on, with only the roadmap's commits since, runs the documents' check alone.
+
+- **The full gate runs where no reliable base or reach can be found:** where the workflow never passed on a commit the
+  candidate holds, and where the change changes the workflow itself. A run dispatched on `candidate` reaches every job,
+  so the full gate stays a dispatch away.
+- **The jobs that build what a release publishes run on every push to `candidate`:** the packing of its packages and
+  the gate record. Their condition reads the event and the branch, never the reach, so the release publishes packages
+  built from the candidate's own commit. A run whose packing was left out holds no packages, and the release refuses
+  it.
+- **A job left out ran last on an earlier commit,** on that day's runner image, as the nightly run accepts too. A
+  check whose input changes outside the repository keeps its own schedule, as
+  [the schedule's rules](#a-schedule-runs-where-its-branch-moved) set out, so a candidate never stands in for it.
+- **A push to a long-term line's branch keeps reaching every job,** since its patch has no integration run to count
+  from.
 
 ### A schedule runs where its branch moved
 
@@ -386,7 +406,7 @@ this safe: the newer run checks what the cancelled one would have, and keeps wha
 
 A run of another event never cancels it, since what each event's run gives differs:
 
-- A release needs the full gate passed on a push to `candidate`, or to a long-term line's branch, and the packages
+- A release needs the gate passed on a push to `candidate`, or to a long-term line's branch, and the packages
   that run keeps. A run dispatched there leaves the push run to finish.
 - The nightly run checks `dev` from the default branch's workflow. A run dispatched on the default branch leaves that
   check to finish, and only the next scheduled run supersedes it.

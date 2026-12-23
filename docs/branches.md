@@ -6,7 +6,7 @@ other branch is a fix branch, a feature branch or an integration branch.
 | Branch | What it holds |
 | --- | --- |
 | `dev` | The integrated work. Every change lands here first. |
-| `candidate` | The candidate, the commit of `dev` selected for release, under its full gate. |
+| `candidate` | The candidate, the commit of `dev` selected for release, under its gate. |
 | `main` | The latest release. It's the default branch, and it advances only by [a release](releases.md#releasing-a-candidate). |
 
 ## Starting
@@ -60,8 +60,7 @@ release's tag and holds the line's patches.
   2. The fix branch passes its affected set.
   3. It lands on `release/X.Y` by fast-forward, as a change lands on `dev`.
 - **A fix reaches every supported line the same way,** one at a time.
-- **A push to `release/X.Y` runs the full gate in CI,** as a push to `candidate` does, so a patch is released on a
-  commit the full gate passed on.
+- **A push to `release/X.Y` runs the full gate in CI,** so a patch is released on a commit the full gate passed on.
 - **Its patch is released from its tip,** tagged there by the release command, while `main` stays at the newest
   release, as [Releases](releases.md#long-term-patches) sets out.
 - **It keeps the permanent branches' rules:** signed commits, a linear history, fast-forwards alone, and neither a
@@ -75,12 +74,13 @@ later.
 
 1. The release's version and its changelog entry's date are set on `dev`, so the commit that passes is the one `main`
    receives and the release's tag names.
-2. `dev`'s tip becomes the candidate: `candidate` fast-forwards to it, and the full gate runs on that SHA and records
-   it.
+2. `dev`'s tip becomes the candidate: `candidate` fast-forwards to it, and the gate runs on that SHA and records it.
+   It runs the jobs the candidate's change reaches since the workflow last passed, as
+   [A candidate runs what its change reaches](verification.md#a-candidate-runs-what-its-change-reaches) sets out.
 3. The known consumers test the candidate's commit, while work goes on landing on `dev`.
 4. A fix for the candidate lands on `dev`, and `dev`'s tip replaces the candidate. The candidate command lists what
    landed on `dev` since the candidate's commit, the maintainer selects `dev`'s tip, and the replacement runs its own
-   full gate and its own round of consumers' tests. A replacement takes `dev`'s tip whole, so the next release's
+   gate and its own round of consumers' tests. A replacement takes `dev`'s tip whole, so the next release's
    version is declared on `dev` once this one is released.
 5. The release command releases the commit the consumers tested, while `candidate` still points at it.
 

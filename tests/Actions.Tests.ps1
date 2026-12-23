@@ -374,6 +374,11 @@ function New-TestRepository {
 function Invoke-Reach {
     param([string] $Clone, [string] $EventName, [string] $Ref, [string] $Commit, [string] $RunCommit = $Commit)
 
+    # The branches the action reaches every part on by default, as its full-branches input gives them.
+    $reachAction = [System.IO.File]::ReadAllText((Join-Path $root 'actions' 'reach' 'action.yml'))
+    if ($reachAction -notmatch '(?m)^  full-branches:\r?\n(?:    .*\r?\n)*?    default: (?<default>.+?)\r?$') { throw "actions/reach/action.yml gives full-branches no default." }
+    $reachFullBranches = @($Matches['default'] -split '\s+' | Where-Object { $_ })
+
     function global:gh {
         $global:LASTEXITCODE = 0
 
@@ -411,7 +416,7 @@ function Invoke-Reach {
     Push-Location -LiteralPath $Clone
 
     try {
-        $null = & (Join-Path $root 'actions' 'reach' 'Get-Reach.ps1') -Parts "documents: docs/* *.md`ncode: src/*`nbuild: build/*" -Repository 'sample-org/Sample' -Workflow 'ci.yml' -EventName $EventName -Ref $Ref -Commit $Commit -RunCommit $RunCommit 6>$null
+        $null = & (Join-Path $root 'actions' 'reach' 'Get-Reach.ps1') -Parts "documents: docs/* *.md`ncode: src/*`nbuild: build/*" -FullBranches $reachFullBranches -Repository 'sample-org/Sample' -Workflow 'ci.yml' -EventName $EventName -Ref $Ref -Commit $Commit -RunCommit $RunCommit 6>$null
     }
     finally {
         Pop-Location
@@ -509,7 +514,7 @@ $env:GIT_CONFIG_NOSYSTEM = '1'
 # Long paths let git write past Windows' 260 characters, which a case's objects reach in a worktree under .sandbox.
 [System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 $cases = [ordered]@{
-    'a change reaches the parts its files match, counted from the newest commit the workflow passed on that it holds' = {
+    'a change reaches the parts its files match, counted from the newest commit the workflow passed on that it holds, a push to candidate from an integration run''s' = {
         $repository = New-TestRepository -Name 'reach'
         $clone = $repository.Clone
         $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src')
@@ -536,6 +541,13 @@ $cases = [ordered]@{
         $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/dev' -Commit $latest
 
         if ($answer.Base -cne $failed -or $answer.Parts['code'] -or -not $answer.Parts['documents']) { "a change of documents alone read as $($answer.Parts | ConvertTo-Json -Compress), from $($answer.Base)" }
+
+        # A candidate counts from the integration run that landed its work, and a roadmap commit on dev since then reaches
+        # the documents alone.
+        $global:ReachRuns = @([pscustomobject]@{ id = 50; head_sha = $failed; conclusion = 'success'; event = 'push'; created_at = (& $at 50) })
+        $candidate = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $latest
+
+        if ($candidate.Base -cne $failed -or $candidate.Parts['code'] -or -not $candidate.Parts['documents']) { "a candidate past its integration run read as $($candidate.Parts | ConvertTo-Json -Compress), from $($candidate.Base)" }
     }
 
     'a scheduled run checking dev counts from the commit the last passing run checked, and records the one it checks' = {
@@ -644,7 +656,7 @@ $cases = [ordered]@{
         }
     }
 
-    'a run reaches every part where dispatched, on a full branch, with no commit passed on, or with its workflow changed; a schedule on one reaches none' = {
+    'a run reaches every part where dispatched, on an integration or a long-term line''s branch, with no commit passed on, or with its workflow changed; a schedule or a candidate on one reaches none' = {
         $repository = New-TestRepository -Name 'reach-all'
         $clone = $repository.Clone
         $passed = $repository.First
@@ -652,7 +664,7 @@ $cases = [ordered]@{
 
         foreach ($case in @(
                 @{ Name = 'a dispatched run'; Event = 'workflow_dispatch'; Ref = 'refs/heads/dev'; Runs = $global:ReachRuns; All = $true }
-                @{ Name = 'a push to candidate'; Event = 'push'; Ref = 'refs/heads/candidate'; Runs = $global:ReachRuns; All = $true }
+                @{ Name = 'a push to candidate on the commit the workflow passed on'; Event = 'push'; Ref = 'refs/heads/candidate'; Runs = $global:ReachRuns; All = $false }
                 @{ Name = 'a push of an integration branch'; Event = 'push'; Ref = 'refs/heads/integration/work'; Runs = $global:ReachRuns; All = $true }
                 @{ Name = 'a push to a long-term line''s branch'; Event = 'push'; Ref = 'refs/heads/release/1.4'; Runs = $global:ReachRuns; All = $true }
                 @{ Name = 'a push to a feature branch on the commit the workflow passed on'; Event = 'push'; Ref = 'refs/heads/feature/integration/work'; Runs = $global:ReachRuns; All = $false }
@@ -1205,7 +1217,7 @@ function global:gh {
         }
     }
 
-    'a release''s packages are attached to its GitHub release with their digests once, and a later run takes the attached files rather than the gate run''s' = {
+    'a release''s packages are attached to its GitHub release with their digests once, a later run takes the attached files rather than the gate run''s, and a gate run that kept no packages is refused' = {
         $directory = Join-Path $scratch 'release-packages'
         $gate = Join-Path $directory 'gate'
         $assets = Join-Path $directory 'assets'
@@ -1234,6 +1246,7 @@ function global:gh {
             }
 
             if ($args[0] -ceq 'run' -and $args[1] -ceq 'download') {
+                if (-not (Test-Path -LiteralPath $state.Gate)) { $global:LASTEXITCODE = 1; return 'no valid artifacts found to download' }
                 $target = $args[[array]::IndexOf($args, '--dir') + 1]
                 $state.Staged = $target
                 $null = New-Item -ItemType Directory -Force -Path $target
@@ -1296,6 +1309,15 @@ function global:gh {
         }
 
         try {
+            # A gate run that kept no packages, as a run whose packing its reach left out keeps none, is refused before
+            # the release is created.
+            $global:ReleaseState.Gate = Join-Path $directory 'no-gate-packages'
+            $unpacked = & $save (Join-Path $directory 'unpacked')
+            $global:ReleaseState.Gate = $gate
+
+            if ($unpacked -cne 'Downloading the artifact packages of run 41 failed with exit code 1: no valid artifacts found to download' -or $global:ReleaseState.Created) { "a gate run without its packages gave: $unpacked, the release created: $($global:ReleaseState.Created)" }
+
+            $global:ReleaseCalls.Clear()
             $first = Join-Path $directory 'first'
             $firstRefusal = & $save $first
             $firstCalls = @($global:ReleaseCalls)

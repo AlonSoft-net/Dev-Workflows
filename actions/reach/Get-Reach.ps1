@@ -33,7 +33,8 @@ The workflow's parts, one a line as name: pattern pattern, as Read-ReachPart rea
 
 .PARAMETER FullBranches
 The branches whose pushes reach every part, as patterns GitHub's branch filters read: * within a name's segment,
-** across them.
+** across them. The action's full-branches input gives them, integration/** release/** by default, so a push to
+candidate counts from the newest commit the workflow passed on, as any other push does.
 
 .PARAMETER Repository
 The repository, as owner/name.
@@ -54,13 +55,13 @@ The commit the run checks.
 The commit the run itself is for, the one GitHub gives it.
 
 .EXAMPLE
-./Get-Reach.ps1 -Parts "documents: *`ntests: src/* tests/*"
+./Get-Reach.ps1 -Parts "documents: *`ntests: src/* tests/*" -FullBranches 'integration/**', 'release/**'
 #>
 
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Parts,
-    [string[]] $FullBranches = @('candidate', 'integration/**', 'release/**'),
+    [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $FullBranches,
     [string] $Repository = $env:GITHUB_REPOSITORY,
     [string] $Workflow = (($env:GITHUB_WORKFLOW_REF -replace '@.*$', '') -replace '^.*/', ''),
     [string] $EventName = $env:GITHUB_EVENT_NAME,

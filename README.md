@@ -397,6 +397,9 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | [`actions/fill-check`](actions/fill-check/action.yml) | First in the release workflow's fill | Holds a dispatch of the fill to its rules, and saves the released version's files for `publish-packages` |
 
 - **`actions/reach` counts from the newest commit the workflow passed on that the change holds.**
+  - A push to `candidate` counts that way too, since `full-branches` names `integration/** release/**` by default, so
+    a candidate runs what changed since the integration run that landed it, as
+    [A candidate runs what its change reaches](docs/verification.md#a-candidate-runs-what-its-change-reaches) sets out.
   - A run that checks another commit than its own, as a scheduled run checking `dev` does, names that commit and its
     ref as the `commit` and `ref` inputs. The action records the commit for a later run to
     [count from](docs/verification.md#a-schedule-runs-where-its-branch-moved).
