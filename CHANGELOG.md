@@ -9,6 +9,8 @@ is cut, and reads *Unreleased* until then.
 
 ### Breaking changes
 
+#### The records
+
 Taking this release, a project whose documents action runs with `standard: true` holds its records to their readable
 form, and meets it once it migrates as each change says. A project with `standard` off is unaffected. The changes give
 a project one document that tracks progress, and a decision record whose every entry says whether it holds, as
@@ -35,6 +37,15 @@ a project one document that tracks progress, and a decision record whose every e
 - **No two entries of the decision record share a heading or an identifier,** and where the record has an index, each
   entry in force appears in it once. The check fails otherwise.
   **Migration:** retitle an entry whose heading repeats, re-pointing each link to it, and complete the index.
+
+#### Releases
+
+- **A project that publishes packages gives `release.timeoutMinutes` of at least 60, or leaves it out,** where it took
+  any whole number from 1. A registry can take an hour to list a package it accepted, so a shorter job was cancelled
+  in that wait. Its `dev-workflows.json` is refused otherwise, wherever it's read: by the install command, the release
+  command, the release check and the automation. A project that gives no `packagesArtifact` keeps any value from 1.
+  **Migration:** raise `release.timeoutMinutes` to 60 or more, or remove it, before the automation is synced from this
+  release.
 
 ### Added features
 

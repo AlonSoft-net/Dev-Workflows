@@ -490,7 +490,7 @@ its packages to every destination the [publishing configuration](docs/accepted/p
 | `name` | The project's name on its GitHub releases, given with `packagesArtifact` |
 | `environment` | The GitHub environment the publishing jobs run in, given with `packagesArtifact` |
 | `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, where the project publishes there |
-| `timeoutMinutes` | The minutes each job runs before GitHub cancels it, a whole number from 1 to 2147483647, left out for GitHub's own limit |
+| `timeoutMinutes` | The minutes each job runs before GitHub cancels it, a whole number from 1 to 2147483647, and at least 60 where the project publishes packages, left out for GitHub's own limit |
 
 - **`timeoutMinutes` bounds the wait for a registry's listing.** Once a registry accepts a package,
   `publish-packages` waits up to an hour for the registry to list it, as
@@ -499,7 +499,8 @@ its packages to every destination the [publishing configuration](docs/accepted/p
   waited for once. The waits add up only where it lists them one after another, each late. A job cancelled while the
   publication waits leaves the accepted packages published, and the publication, run again for the same tag, then
   finishes. Give the job at least an hour beyond its pushes, or leave `timeoutMinutes` out: a job on a GitHub-hosted
-  runner then runs for up to six hours. In a publication run again, a push answered as a duplicate waits for its
+  runner then runs for up to six hours. A project that publishes packages, giving `packagesArtifact`, is refused a
+  value under 60. In a publication run again, a push answered as a duplicate waits for its
   listing too, so a run that resumes a slow listing can take an hour before its new pushes and an hour after them.
 - **The install command writes the file,** with `-Project`, as [Installing them](#installing-them) sets out. It
   renders the publishing job with only the permissions and credentials the project's destinations use, and the fill

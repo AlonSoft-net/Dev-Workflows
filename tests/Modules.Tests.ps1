@@ -3251,13 +3251,17 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
     }
 
     'a project''s release values are read for its release workflow, and a value of any other format is refused' = {
-        $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "full.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample''s", "environment": "release", "nugetUser": "sample-owner", "timeoutMinutes": 45 } }'
+        $full = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "full.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample''s", "environment": "release", "nugetUser": "sample-owner", "timeoutMinutes": 90 } }'
+        $hour = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "x", "packagesArtifact": "packages", "name": "Sample", "environment": "release", "timeoutMinutes": 60 } }'
+        $short = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "x", "timeoutMinutes": 10 } }'
         $labels = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yaml", "versionCommand": "1", "runner": ["self-hosted", "trial"] } }'
         $oneLabel = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": ["self-hosted"] } }'
         $none = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{}'
         $read = { param($Project) $r = $Project.Release; "$($r.GateWorkflow)|$($r.VersionCommand)|$(@($r.Runner) -join ',')|$($r.PackagesArtifact)|$($r.Name)|$($r.Environment)|$($r.NuGetUser)|$($Project.Publishing.NuGetUser)|$($r.TimeoutMinutes)" }
 
-        if ((& $read $full) -cne 'full.yml|(Get-Content VERSION -Raw).Trim()|ubuntu-24.04|packages|Sample''s|release|sample-owner|sample-owner|45') { "a full release read as $(& $read $full)" }
+        if ((& $read $full) -cne 'full.yml|(Get-Content VERSION -Raw).Trim()|ubuntu-24.04|packages|Sample''s|release|sample-owner|sample-owner|90') { "a full release read as $(& $read $full)" }
+        if ($hour.Release.TimeoutMinutes -ne 60) { "an hour's timeout for a project that publishes packages read as $($hour.Release.TimeoutMinutes)" }
+        if ($short.Release.TimeoutMinutes -ne 10) { "a ten-minute timeout for a project that publishes no packages read as $($short.Release.TimeoutMinutes)" }
         if ((& $read $labels) -cne 'ci.yaml|1|self-hosted,trial||||||0') { "a release without packages read as $(& $read $labels)" }
         if (@($oneLabel.Release.Runner).Count -ne 1 -or $oneLabel.Release.Runner[0] -cne 'self-hosted') { "a list of one label read as $($oneLabel.Release.Runner | ConvertTo-Json -Compress)" }
         if ($null -ne $none.Release -or $none.Publishing.NuGetUser -cne '') { "a file without release read as $($none.Release | ConvertTo-Json -Compress)" }
@@ -3282,6 +3286,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             'a timeout as text'                   = @("{ $base, ""timeoutMinutes"": ""15"" }", "$name gives release timeoutMinutes as ""15"", where it takes a whole number of minutes from 1 to 2147483647.")
             'a timeout with a fraction'           = @("{ $base, ""timeoutMinutes"": 1.5 }", "$name gives release timeoutMinutes as 1.5, where it takes a whole number of minutes from 1 to 2147483647.")
             'a timeout past a whole number''s range' = @("{ $base, ""timeoutMinutes"": 3000000000 }", "$name gives release timeoutMinutes as 3000000000, where it takes a whole number of minutes from 1 to 2147483647.")
+            'a timeout under an hour for packages' = @("{ $base, ""packagesArtifact"": ""packages"", ""name"": ""Sample"", ""environment"": ""release"", ""timeoutMinutes"": 59 }", "$name gives release timeoutMinutes as 59, where a project that publishes packages gives at least 60, the hour a registry can take to list a package it accepted, or leaves it out.")
             'no runner'                           = @('{ "gateWorkflow": "ci.yml", "versionCommand": "1" }', "$name gives release no runner.")
         }
 

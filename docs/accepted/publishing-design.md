@@ -145,7 +145,7 @@ holds the file to the template, so:
 | `name` | The project's name on its GitHub releases | One line, required with `packagesArtifact` |
 | `environment` | The GitHub environment the publishing jobs run in | An environment's name, required with `packagesArtifact` |
 | `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, which `publish-packages` reads | Letters, digits, `.`, `_` and `-` |
-| `timeoutMinutes` | The minutes each job runs before GitHub cancels it, absent for GitHub's own limit | A whole number from 1 to 2147483647 |
+| `timeoutMinutes` | The minutes each job runs before GitHub cancels it, absent for GitHub's own limit | A whole number from 1 to 2147483647, and at least 60 where the project publishes packages |
 
 Each value but `timeoutMinutes` is rendered as a single-quoted YAML scalar, and `timeoutMinutes` as a number, so no
 value adds YAML of its own. A value holding `${{` is refused, since GitHub Actions evaluates an expression even inside

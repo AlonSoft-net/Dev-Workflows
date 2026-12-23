@@ -163,7 +163,6 @@ Its design is proposed once `1.1.0` opens, as
 | A reason's date in `Remove-Leftover`'s listing is the UTC day, unlabeled, so a write within the local offset of midnight reads as the local day before or after | The date shown as the local day, or labeled UTC | None |
 | `Remove-Leftover` lists a `.sandbox` of about 2,900 items in about 500 seconds, as a session starts | A listing measured faster in paired runs, or the rules letting a session list in its own window as it starts work | None |
 | A link in a `.sandbox` is kept only by a `.keep` written through it, into what it links to | A link kept by a file beside it, its reason naming the link and where it leads | None |
-| Nothing refuses a project's `release.timeoutMinutes` too short for an accepted package's hour-long listing wait | The release check refusing a value under 60 | None |
 | On Windows, every file in a pre-test's package folder or a candidate tool's folder is held to the build tools' 259 characters, the tool store's lock files aside, which leaves a consumer with a deep main working tree little room | A measurement, with long paths off, of which of the folder's files a build and the .NET host read, and the check held to those, or a shorter key | None |
 | On Linux, an item's time is its newest write time alone | The work registry's first step, for an item as it arrives. An extraction into an item already registered, while nothing holds it, stays a stated limit | The work registry's first step |
 
