@@ -78,8 +78,9 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   build, through `dotnet tool install --tool-path`, checks the installed package against the feed's, and returns the
   executable to run, as [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets
   out. A producer under [`single` versioning](docs/versions.md#individual-package-versions) gives the folder its
-  `dotnet pack -o` fills, and the tool installs at the release's version. A pre-test runs the build it was given, even where an earlier build has the
-  same version, and the published package runs after the round. Answers request 23.
+  `dotnet pack -o` fills, and the tool installs at the release's version. A pre-test runs the build it was given,
+  even where an earlier build has the same version, and the published package runs after the round. Answers
+  request 23.
 - **`Invoke-NativeCommand`,** which runs a native command whatever the caller's preferences and console, and returns
   its exit code, its output and its error output. With `-ShowOutput`, it also shows each line as the command writes
   it. `Invoke-GitCommand` takes input lines and returns the same fields.
@@ -97,8 +98,9 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   candidates. Answers request 22.
 - **A break is deliberate,** as [Breaking changes](docs/versions.md#breaking-changes) sets out: it says what changes
   and why, names the consumers it affects, a private consumer by what it uses, gives its migration, and is verified
-  against them. A release candidate takes one only on the maintainer's decision. The project rules say so, and Dev-Workflows' own releases follow them.
-  Before a project's first stable release, that decision can be a standing one, as
+  against them. A release candidate takes one only on the maintainer's decision. The project rules say so, and
+  Dev-Workflows' own releases follow them. Before a project's first stable release, that decision can be a standing
+  one, as
   [A standing decision before the first stable release](docs/versions.md#a-standing-decision-before-the-first-stable-release)
   sets out, and a break under it needs no approval of its own. Answers request 24.
 - **The project rules name roles** in place of matching effort to a task.
