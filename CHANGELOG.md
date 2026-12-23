@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-rc.4`
 
-*Unreleased*
+*December 23, 2026*
 
 This release adds the documentation standard, the roles and the capacity agents work under, and the cleanup of what
 sessions leave behind. A release candidate now takes compatible additions, and a break only on the maintainer's
