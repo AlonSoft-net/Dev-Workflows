@@ -76,8 +76,9 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **`Install-CandidateTool`,** which installs a candidate's .NET tool from its feed into a folder of its own for each
   build, through `dotnet tool install --tool-path`, checks the installed package against the feed's, and returns the
   executable to run, as [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets
-  out. A pre-test runs the build it was given, even where an earlier build has the same version, and the published
-  package runs after the round. Answers request 23.
+  out. A producer that versions its packages with the product gives the folder its `dotnet pack -o` fills, and the
+  tool installs at the release's version. A pre-test runs the build it was given, even where an earlier build has the
+  same version, and the published package runs after the round. Answers request 23.
 - **`Invoke-NativeCommand`,** which runs a native command whatever the caller's preferences and console, and returns
   its exit code, its output and its error output. With `-ShowOutput`, it also shows each line as the command writes
   it. `Invoke-GitCommand` takes input lines and returns the same fields.

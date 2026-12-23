@@ -33,6 +33,7 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 | `Remove-Leftover` lists a `.sandbox` of about 2,900 items in about 500 seconds, as a session starts | A listing measured faster in paired runs, or the rules letting a session list in its own window as it starts work | None |
 | A link in a `.sandbox` is kept only by a `.keep` written through it, into what it links to | A link kept by a file beside it, its reason naming the link and where it leads | None |
 | Nothing refuses a project's `release.timeoutMinutes` too short for an accepted package's hour-long listing wait | The release check refusing a value under 60 | None |
+| On Windows, a candidate tool's folder is held to the build tools' 259 characters, though only the .NET host reads it, so a tool as deep as the one request 23 is for installs only for a consumer whose root has at most 72 characters | A measurement of whether the .NET host runs a tool past 259 characters with long paths off, and the check lifted from a tool's folder where it does | None |
 | On Linux, an item's time is its newest write time alone | The work registry's first step, for an item as it arrives. An extraction into an item already registered, while nothing holds it, stays a stated limit | The work registry's first step |
 
 The gate's parts run side by side, at most six shares of their cases at once. Three full runs took 209 to 217 seconds

@@ -1140,12 +1140,12 @@ function Get-PreTestHome {
 
 # A consumer's package folder for a pre-test of a candidate's feed: <home>/.sandbox/packages/<key>, in the working tree
 # Get-PreTestHome gives. The key is the first 16 hexadecimal digits of a SHA-256 over the consumer's full path, the
-# SHA-256 of the feed's SHA256SUMS and, for a tool, its id, so each consumer, each worktree of one and each build of a
-# candidate at one version takes a folder of its own.
+# SHA-256 of the feed's SHA256SUMS, or the digest given for a feed with none, and, for a tool, its id, so each
+# consumer, each worktree of one and each build of a candidate at one version takes a folder of its own.
 function Get-PreTestPackageFolder {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Feed, [string] $Id = '')
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Feed, [string] $Id = '', [string] $FeedDigest = '')
 
-    $sums = (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash
+    $sums = if ($FeedDigest) { $FeedDigest } else { (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash }
     $identity = (@($Path, $sums) + @(if ($Id) { $Id.ToLowerInvariant() })) -join "`n"
     $key = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($identity))).Substring(0, 16).ToLowerInvariant()
     Join-Path (Get-PreTestHome -Path $Path) '.sandbox' 'packages' $key
@@ -2133,10 +2133,12 @@ function Install-CandidateTool {
 
     .DESCRIPTION
     Reads the candidate's release manifest from its feed, checked against the digests beside it, against the release
-    it's read for and against the packages the feed holds, as Update-ProductRelease reads it. Installs the tool's
-    package, at the exact version the release manifest lists, through dotnet tool install --tool-path, from the folder
-    .sandbox/packages/<key> of the main working tree of the consumer's repository, or of the consumer where it's in
-    none. The key is the first 16 hexadecimal digits of a SHA-256 over the consumer's full path, the feed's digests and
+    it's read for and against the packages the feed holds, as Update-ProductRelease reads it. A feed with no release
+    manifest is a plain pack's, as dotnet pack -o fills it for a producer that versions its packages with the product,
+    and holds the tool at the release's version. Installs the tool's package, at the exact version the release manifest
+    lists or else the release's, through dotnet tool install --tool-path, from the folder .sandbox/packages/<key> of the
+    main working tree of the consumer's repository, or of the consumer where it's in none. The key is the first 16
+    hexadecimal digits of a SHA-256 over the consumer's full path, the feed's digests or else the tool's package, and
     the tool's id, so each build of a candidate at one version installs into a folder of its own. A folder left by an
     earlier install of the same build is installed afresh. A .consumer file at the folder's top names the consumer and
     the tool, and the cleanup keeps the folder while the consumer's working tree is there, until a later pre-test of the
@@ -2151,7 +2153,8 @@ function Install-CandidateTool {
     It changes no tool manifest, and leaves the machine's tool resolver cache, its global tools folder and its global
     packages folder as they were, so the published package installs and runs as before once the round ends.
 
-    It fails where the feed's release manifest doesn't list the tool, or lists it as an npm package, before it installs
+    It fails where the feed's release manifest doesn't list the tool, or lists it as an npm package, and where a feed
+    with no release manifest holds no NuGet package of the tool at the release's version, before it installs
     anything. It fails where the folder doesn't hold the feed's own package once the install ends, by its content's
     SHA-256, where the package names no command, and on Windows, whatever the machine's long-path policy, where a file in
     the folder has a path past 259 characters, the limit Windows' build tools take with MAX_PATH of 260 and its
@@ -2162,10 +2165,10 @@ function Install-CandidateTool {
     The product's repository, as owner/name.
 
     .PARAMETER Version
-    The candidate's release.
+    The candidate's release, and the tool's version where the feed holds no release manifest.
 
     .PARAMETER Feed
-    The candidate's feed: the folder holding its packages, its release manifest and their digests.
+    The candidate's feed: the folder holding its packages, and their release manifest and digests where it has them.
 
     .PARAMETER Id
     The tool's package id.
@@ -2196,22 +2199,39 @@ function Install-CandidateTool {
     $resolve = { param([string] $Item) $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Item).TrimEnd('\', '/') }
     $Path = & $resolve $Path
     $Feed = & $resolve $Feed
-    $release = Read-FeedManifest -Feed $Feed -Repository $Repository -Version $Version
-    $listed = $release.packages.PSObject.Properties[$Id]
-
-    if (-not $listed) {
-        throw "The release manifest in the feed $Feed doesn't list $Id, so the candidate holds no such tool to install."
-    }
-
     $feedPackages = @(Get-PackageInventory -Directory $Feed)
-    $package = @($feedPackages | Where-Object { $_.Ecosystem -ceq 'NuGet' -and $_.Id -eq $Id })
 
-    if ($package.Count -eq 0) {
-        throw "The feed $Feed holds $($listed.Name) as an npm package, and a .NET tool is a NuGet package."
+    # A feed with a release manifest is read through it. A plain pack's, as a producer that versions its packages with
+    # the product fills it, holds the tool at the release's version.
+    if (Test-Path -LiteralPath (Join-Path $Feed 'release-manifest.json') -PathType Leaf) {
+        $release = Read-FeedManifest -Feed $Feed -Repository $Repository -Version $Version
+        $listed = $release.packages.PSObject.Properties[$Id]
+
+        if (-not $listed) {
+            throw "The release manifest in the feed $Feed doesn't list $Id, so the candidate holds no such tool to install."
+        }
+
+        $package = @($feedPackages | Where-Object { $_.Ecosystem -ceq 'NuGet' -and $_.Id -eq $Id })
+
+        if ($package.Count -eq 0) {
+            throw "The feed $Feed holds $($listed.Name) as an npm package, and a .NET tool is a NuGet package."
+        }
+
+        $package = $package[0]
+        $toolVersion = "$($listed.Value)"
+        $feedDigest = (Get-FileHash -LiteralPath (Join-Path $Feed 'SHA256SUMS') -Algorithm SHA256).Hash
     }
+    else {
+        $package = @($feedPackages | Where-Object { $_.Ecosystem -ceq 'NuGet' -and $_.Id -eq $Id -and $_.Version -eq $Version })
 
-    $package = $package[0]
-    $toolVersion = "$($listed.Value)"
+        if ($package.Count -eq 0) {
+            throw "The feed $Feed holds no release manifest and no $Id $Version, so the candidate holds no such tool to install."
+        }
+
+        $package = $package[0]
+        $toolVersion = $Version
+        $feedDigest = (Get-FileHash -LiteralPath $package.Path -Algorithm SHA256).Hash
+    }
 
     # The command the tool's package names, read from the feed's file.
     $archive = [System.IO.Compression.ZipFile]::OpenRead($package.Path)
@@ -2233,7 +2253,7 @@ function Install-CandidateTool {
         throw "$($package.Id) $toolVersion in the feed $Feed names no command in a DotnetToolSettings.xml, so it isn't a .NET tool."
     }
 
-    $folder = Get-PreTestPackageFolder -Path $Path -Feed $Feed -Id $package.Id
+    $folder = Get-PreTestPackageFolder -Path $Path -Feed $Feed -Id $package.Id -FeedDigest $feedDigest
 
     if ([System.IO.Directory]::Exists($folder)) {
         Remove-Item -LiteralPath $folder -Recurse -Force

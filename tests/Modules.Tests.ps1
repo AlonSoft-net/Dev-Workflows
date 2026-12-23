@@ -2242,6 +2242,25 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             $build = & $ran $b.Executable
             if ($build -cne 'build B') { "candidate B ran $build" }
 
+            # A plain pack's feed, with no release manifest and no digests, as a producer that versions its packages with
+            # the product fills it: each build at the release's version installs into a folder of its own, keyed by its
+            # package, and runs as itself. A version the feed doesn't hold is refused before anything installs.
+            $plainA = Join-Path $directory 'plain-a'
+            $plainB = Join-Path $directory 'plain-b'
+            & $buildOf $plainA 'build A'
+            & $buildOf $plainB 'build B'
+            $fromPlainA = Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $plainA -Id Tool -Path $consumer
+            $fromPlainB = Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $plainB -Id Tool -Path $consumer
+            $digest = (Get-FileHash -LiteralPath (Join-Path $plainA 'Tool.1.2.0.nupkg') -Algorithm SHA256).Hash
+            $keyed = Join-Path $consumer '.sandbox' 'packages' ([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes("$consumer`n$digest`ntool"))).Substring(0, 16).ToLowerInvariant())
+            if ($fromPlainA.Folder -cne $keyed) { "the plain pack's build A installed into $($fromPlainA.Folder)" }
+            if ($fromPlainB.Folder -cin $fromPlainA.Folder, $a.Folder, $b.Folder) { 'the plain pack''s build B installed into another build''s folder' }
+            if ("$($fromPlainA.Id) $($fromPlainA.Version)" -cne 'Tool 1.2.0') { "the plain pack's build A installed as $($fromPlainA.Id) $($fromPlainA.Version)" }
+            $builds = "$(& $ran $fromPlainA.Executable), $(& $ran $fromPlainB.Executable)"
+            if ($builds -cne 'build A, build B') { "the plain packs' builds ran $builds" }
+            $failed = & $refused { Install-CandidateTool -Repository sample-org/product -Version 1.3.0 -Feed $plainA -Id Tool -Path $consumer }
+            if ($failed -cne "The feed $plainA holds no release manifest and no Tool 1.3.0, so the candidate holds no such tool to install.") { "a plain pack without the release's version was refused as: $failed" }
+
             # What the machine shares holds neither candidate, and the consumer's tool manifest is as it was.
             $resolverCache = Join-Path $env:DOTNET_CLI_HOME '.dotnet' 'toolResolverCache'
             if (Test-Path -LiteralPath $resolverCache) { "the candidates' installs wrote the tool resolver cache: $(@(Get-ChildItem -LiteralPath $resolverCache -Recurse -File | ForEach-Object Name) -join ', ')" }
@@ -2252,7 +2271,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             if ($configs.Count -gt 0) { "the NuGet configuration an install read, with its sources' credentials, outlived it: $($configs.FullName -join ', ')" }
 
             # 4. The round removes the temporary installations.
-            Remove-Item -LiteralPath $a.Folder, $b.Folder -Recurse -Force
+            Remove-Item -LiteralPath $a.Folder, $b.Folder, $fromPlainA.Folder, $fromPlainB.Folder -Recurse -Force
 
             # 5. and 6. The consumer takes the published release its ordinary way, and runs the published package.
             Push-Location -LiteralPath $consumer

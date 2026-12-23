@@ -6,6 +6,28 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## A candidate's tool installs from a plain pack's folder under product versioning
+
+*December 23, 2026, by a session*
+
+- **Decided:**
+  - `Install-CandidateTool` reads a feed with no release manifest as a plain pack's folder, the one `dotnet pack -o`
+    fills for a producer that versions its packages with the product. It installs the NuGet package of `-Id` at
+    `-Version` from that folder, and fails before it installs anything where the folder holds no such package.
+  - The tool's folder takes its key from the SHA-256 of the tool's package where the feed has no `SHA256SUMS`, so each
+    build of a candidate at one version still installs into a folder of its own.
+  - The check that holds the folder's files to 259 characters on Windows stays. The features status records the gap
+    until a measurement shows whether the .NET host runs a tool past that length with long paths off.
+  - It's fixed in `1.0.0-rc.4` as a correctness defect, under the exception
+    [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
+    makes.
+- **Why:** request 23's producer versions its packages with the product, so its candidate is a plain pack's folder,
+  with no release manifest or digests. The command refused that folder, the feed the request is for.
+- **Turned down:**
+  - a release manifest and digests for a producer that versions with the product, which no step of its release
+    writes;
+  - lifting the path check from a tool's folder before that measurement.
+
 ## The modules whose functions take no `-WhatIf` keep a command's `-WhatIf` out
 
 *December 23, 2026, by a session*
@@ -117,6 +139,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 ## A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a folder for each consumer and build
 
 *December 22, 2026, by a session*
+
+*Its key and its `Install-CandidateTool` bullet superseded in part on December 23, 2026, by
+[A candidate's tool installs from a plain pack's folder under product versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-product-versioning).*
 
 - **Decided:**
   - `Update-ProductRelease` restores a pre-test into `<main working tree>/.sandbox/packages/<key>`, and
