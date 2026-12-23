@@ -6,6 +6,24 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Dev-Workflows' first removal took the approved list and the run logs that became eligible
+
+*December 23, 2026, by a session, under [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)*
+
+- **Decided:**
+  - The first `Remove-Leftover` removal ran from the released `1.0.0-rc.4` checkout, after a `-WhatIf` there. It
+    removed 188 `.sandbox` items: the 174 of the list of December 22, and 14 run logs in `.sandbox/logs` that passed
+    the window since. It removed exactly what the `-WhatIf` listed. No branch, worktree or repository was among them,
+    nothing in them was named sensitive, and no fault was reported.
+  - The 14 are six fast-gate logs with their exit files, the automation sync's output from `1.0.0-rc.1`, and a
+    `gh run watch` log of `1.0.0-rc.1`'s candidate run. The session counted the last as a run log under the approval:
+    one run wrote it, and it holds that run's output alone.
+  - The scope decision is the maintainer's word on the project's first run, so a session now removes what
+    `Remove-Leftover` finds, as the machine rules let it.
+- **Why:** the scope decision approved the list and these kinds, subject to the final `-WhatIf`, which named nothing
+  beyond them and no fault.
+- **Turned down:** stopping the removal for the `gh run watch` log, which holds a CI run's status alone.
+
 ## A candidate's tool installs from a plain pack's folder under single versioning
 
 *December 23, 2026, by a session*
