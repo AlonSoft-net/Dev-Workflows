@@ -47,7 +47,7 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 | 30 | [Request 16, publishing destinations and PowerShell 7.6](../CHANGELOG.md#100-rc3) | `1.0.0-rc.3` | 20.6 h | ☑ Released |
 | 31 | [The documentation standard, the roles and capacity, and the cleanup](../CHANGELOG.md#100-rc4) | `1.0.0-rc.4` | 20.7 h | ☑ Released |
 | **The release candidates so far** | | | **44.6 h** | |
-| 32 | Records readable at size, with this roadmap | `1.0.0-rc.5` | ~5–8 h | ◐ Implementing |
+| 32 | Records readable at size, with this roadmap | `1.0.0-rc.5` | ~5–8 h | ◐ Verifying |
 | 33 | The affected set | `1.0.0-rc.5` | ~5–9 h | ◐ Implementing |
 | 34 | Requests 26 and 28 | `1.0.0-rc.5` | ~2–3 h | ◐ Verifying |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~2–5 h | ☐ Next |
@@ -77,8 +77,8 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 
 This roadmap takes the place of the features status and the roadmap before it, each piece of work measured by
 `Measure-WorkTime`. Each decision states its force, the decision record gains an index by area, and the documents check
-fails on what's objectively wrong in either. They're being built from
-[their design](accepted/readable-records-design.md), Dev-Workflows' own records first.
+fails on what's objectively wrong in either. They're built from [their design](accepted/readable-records-design.md),
+Dev-Workflows' own records first, and their independent review and integration run are next.
 
 ### 33. The affected set
 
@@ -142,7 +142,7 @@ the machine, and CI's gates run their independent checks apart, as
 
 ### 41. Requests 17 to 20
 
-Answered in `1.1.0`, with the wordings [the decision](../DECISIONS.md#requests-17-to-20-are-answered-in-110) gives.
+Planned for `1.1.0`, with the wordings [the decision](../DECISIONS.md#requests-17-to-20-are-answered-in-110) gives.
 
 ### 42. A tip build in two jobs
 
