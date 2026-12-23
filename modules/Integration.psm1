@@ -156,7 +156,8 @@ function Complete-IntegrationBranch {
     to dev while the branch waits:
 
     1. It makes a detached worktree at the branch's tip, under the repository's .sandbox.
-    2. It rebases onto the remote's dev there. A conflict refuses the landing, naming the files it's in.
+    2. It rebases onto the remote's dev there, moving no branch, which needs git 2.38 or later. A conflict refuses the
+       landing, naming the files it's in.
     3. It checks that the rebased tree differs from the verified tip's in the roadmap alone.
     4. It runs the documents check there: Test-DocumentLink, and Test-DocumentStandard with -Standard, given what the
        repository's own documents check gives them.
@@ -308,7 +309,8 @@ function Complete-IntegrationBranch {
         }
 
         try {
-            $rebased = Invoke-GitCommand -Path $worktree -Arguments 'rebase', '--quiet', $dev
+            # The rebase moves no branch, whatever git's settings ask, so a refused landing leaves each in place.
+            $rebased = Invoke-GitCommand -Path $worktree -Arguments 'rebase', '--quiet', '--no-update-refs', $dev
 
             if ($rebased.Code -ne 0) {
                 $conflicts = @((Invoke-GitCommand -Path $worktree -Arguments 'diff', '--name-only', '--diff-filter=U').Output | Where-Object { $_ })

@@ -5201,7 +5201,7 @@ jobs:
         $dev = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev'
 
         if ($behind -notmatch 'and the local one at') { "a local branch past its pushed tip landed, or was refused as: $behind" }
-        if ($refused -notmatch 'rebase the branch onto dev') { "a branch over a dev that had moved landed, or was refused as: $refused" }
+        if ($refused -cne "dev is at $moved, which integration/work doesn't hold, and its commit $moved changes moved.txt beside the roadmap, docs/roadmap.md; rebase the branch onto dev, push it, and the integration run repeats.") { "a branch over a dev that had moved landed, or was refused as: $refused" }
         if ($dev -cne $moved) { "dev is at $dev rather than where it moved, $moved" }
     }
 
@@ -5217,6 +5217,8 @@ jobs:
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'dev'
         $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach'
+        # A rebase that moves the branches at the commits it rebases, as this setting asks, would move the local branch.
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', 'rebase.updateRefs', 'true'
         $sandbox = Join-Path $repository.Clone '.sandbox'
         # Commits a roadmap of the text given on dev, from another clone.
         $commitRoadmap = {
@@ -5288,7 +5290,7 @@ jobs:
             $afterMerged = & $remoteDev
 
             # A documents check that fails on the rebased tip, by the links, and by the standard where it's asked for.
-            $null = & $prepare 'broken' { $null = New-TestCommit -Path $repository.Clone -Name 'broken' }
+            $brokenTip = & $prepare 'broken' { $null = New-TestCommit -Path $repository.Clone -Name 'broken' }
             & $commitRoadmap "# Roadmap`n`n[A link](missing.md) that names nothing.`n"
             $beforeBroken = & $remoteDev
             $broken = & $land 'broken'
@@ -5296,6 +5298,7 @@ jobs:
             $standard = & $land 'broken' -Standard
             $afterBroken = & $remoteDev
             $branchesLeft = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'integration/*'
+            $brokenLeft = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'integration/broken'
             $worktreesLeft = & $leftWorktrees
             $sandboxLeft = @(Get-ChildItem -LiteralPath $sandbox -Filter 'integration-*' -ErrorAction SilentlyContinue)
         }
@@ -5313,6 +5316,7 @@ jobs:
         if ($standard -notlike "The documents check fails on integration/broken rebased onto dev, at *DECISIONS.md doesn't exist*") { "a rebased tip that breaks the standard, with -Standard, gave: $standard" }
         if ((Invoke-TestGit -Path $repository.Remote -Arguments 'log', '--format=%s', '-1', 'dev') -cne 'docs: update the roadmap') { 'dev moved past its roadmap commit on a refused landing' }
         if ($branchesLeft -notmatch 'integration/broken' -or $branchesLeft -notmatch 'integration/merged') { "a refused landing removed its branch: $branchesLeft" }
+        if ($brokenLeft -cne $brokenTip) { "a refused landing moved its branch from $brokenTip to $brokenLeft" }
         if ($worktreesLeft -ne 0 -or $sandboxLeft.Count -gt 0) { "the refused landings left $worktreesLeft worktrees, and in .sandbox: $(@($sandboxLeft | ForEach-Object Name) -join ', ')" }
     }
 
