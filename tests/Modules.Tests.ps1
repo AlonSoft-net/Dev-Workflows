@@ -2261,6 +2261,21 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             $failed = & $refused { Install-CandidateTool -Repository sample-org/product -Version 1.3.0 -Feed $plainA -Id Tool -Path $consumer }
             if ($failed -cne "The feed $plainA holds no release manifest and no Tool 1.3.0, so the candidate holds no such tool to install.") { "a plain pack without the release's version was refused as: $failed" }
 
+            # A candidate's feed that lost its release manifest still holds its digests, so it's refused rather than read
+            # as a plain pack's folder, whether its digests match or not.
+            $digestsOnly = Join-Path $directory 'digests-only'
+            & $buildOf $digestsOnly 'build A'
+            New-DigestFile -Directory $digestsOnly -Path (Join-Path $digestsOnly 'SHA256SUMS')
+            $failed = & $refused { Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $digestsOnly -Id Tool -Path $consumer }
+            if ($failed -cne "The feed $digestsOnly holds no release manifest.") { "a feed with digests and no release manifest was refused as: $failed" }
+            $wrongDigests = Join-Path $directory 'wrong-digests'
+            & $buildOf $wrongDigests 'build A'
+            [System.IO.File]::WriteAllText((Join-Path $wrongDigests 'SHA256SUMS'), "$('0' * 64)  Tool.1.2.0.nupkg`n")
+            $failed = & $refused { Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $wrongDigests -Id Tool -Path $consumer }
+            if ($failed -notlike "The feed $wrongDigests doesn't match its digests:*") { "a feed with wrong digests and no release manifest was refused as: $failed" }
+            $installed = @(Get-ChildItem -LiteralPath (Join-Path $consumer '.sandbox' 'packages') -Directory | ForEach-Object { $_.FullName } | Sort-Object)
+            if (($installed -join '|') -cne (@($a.Folder, $b.Folder, $fromPlainA.Folder, $fromPlainB.Folder | Sort-Object) -join '|')) { "the refused feeds left the consumer's tool folders as $($installed -join ', ')" }
+
             # What the machine shares holds neither candidate, and the consumer's tool manifest is as it was.
             $resolverCache = Join-Path $env:DOTNET_CLI_HOME '.dotnet' 'toolResolverCache'
             if (Test-Path -LiteralPath $resolverCache) { "the candidates' installs wrote the tool resolver cache: $(@(Get-ChildItem -LiteralPath $resolverCache -Recurse -File | ForEach-Object Name) -join ', ')" }

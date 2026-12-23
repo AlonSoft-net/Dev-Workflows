@@ -11,9 +11,12 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 23, 2026, by a session*
 
 - **Decided:**
-  - `Install-CandidateTool` reads a feed with no release manifest as a plain pack's folder, the one `dotnet pack -o`
-    fills for a producer that versions its packages with the product. It installs the NuGet package of `-Id` at
-    `-Version` from that folder, and fails before it installs anything where the folder holds no such package.
+  - `Install-CandidateTool` reads a feed with neither a release manifest nor `SHA256SUMS` as a plain pack's folder,
+    the one `dotnet pack -o` fills for a producer that versions its packages with the product. It installs the
+    NuGet package of `-Id` at `-Version` from that folder, and fails before it installs anything where the folder
+    holds no such package.
+  - A feed with either file is a candidate's, read through its release manifest, so a candidate's feed that lost its
+    manifest is refused, whether its digests match or not.
   - The tool's folder takes its key from the SHA-256 of the tool's package where the feed has no `SHA256SUMS`, so each
     build of a candidate at one version still installs into a folder of its own.
   - The check that holds the folder's files to 259 characters on Windows stays. The features status records the gap
@@ -26,6 +29,8 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 - **Turned down:**
   - a release manifest and digests for a producer that versions with the product, which no step of its release
     writes;
+  - telling a plain pack's folder by its missing manifest alone, which installed from a candidate's feed that lost
+    its manifest without checking its digests;
   - lifting the path check from a tool's folder before that measurement.
 
 ## The modules whose functions take no `-WhatIf` keep a command's `-WhatIf` out

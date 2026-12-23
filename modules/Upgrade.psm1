@@ -2133,16 +2133,16 @@ function Install-CandidateTool {
 
     .DESCRIPTION
     Reads the candidate's release manifest from its feed, checked against the digests beside it, against the release
-    it's read for and against the packages the feed holds, as Update-ProductRelease reads it. A feed with no release
-    manifest is a plain pack's, as dotnet pack -o fills it for a producer that versions its packages with the product,
-    and holds the tool at the release's version. Installs the tool's package, at the exact version the release manifest
-    lists or else the release's, through dotnet tool install --tool-path, from the folder .sandbox/packages/<key> of the
-    main working tree of the consumer's repository, or of the consumer where it's in none. The key is the first 16
-    hexadecimal digits of a SHA-256 over the consumer's full path, the feed's digests or else the tool's package, and
-    the tool's id, so each build of a candidate at one version installs into a folder of its own. A folder left by an
-    earlier install of the same build is installed afresh. A .consumer file at the folder's top names the consumer and
-    the tool, and the cleanup keeps the folder while the consumer's working tree is there, until a later pre-test of the
-    consumer's tool replaces it.
+    it's read for and against the packages the feed holds, as Update-ProductRelease reads it. A feed with neither a
+    release manifest nor digests is a plain pack's folder, as dotnet pack -o fills it for a producer whose packages all
+    take the product version, and holds the tool at the release's version. Installs the tool's package, at the exact
+    version the release manifest lists or else the release's, through dotnet tool install --tool-path, from the folder
+    .sandbox/packages/<key> of the main working tree of the consumer's repository, or of the consumer where it's in
+    none. The key is the first 16 hexadecimal digits of a SHA-256 over the consumer's full path, the feed's digests or
+    else the tool's package, and the tool's id, so each build of a candidate at one version installs into a folder of
+    its own. A folder left by an earlier install of the same build is installed afresh. A .consumer file at the
+    folder's top names the consumer and the tool, and the cleanup keeps the folder while the consumer's working tree is
+    there, until a later pre-test of the consumer's tool replaces it.
 
     The install reads a NuGet configuration made as a pre-test's restore reads it: the configuration files that apply
     in the consumer's folder, as dotnet nuget config paths lists them, merged as NuGet merges them, without their API
@@ -2153,8 +2153,8 @@ function Install-CandidateTool {
     It changes no tool manifest, and leaves the machine's tool resolver cache, its global tools folder and its global
     packages folder as they were, so the published package installs and runs as before once the round ends.
 
-    It fails where the feed's release manifest doesn't list the tool, or lists it as an npm package, and where a feed
-    with no release manifest holds no NuGet package of the tool at the release's version, before it installs
+    It fails where the feed's release manifest doesn't list the tool, or lists it as an npm package, and where a plain
+    pack's folder holds no NuGet package of the tool at the release's version, before it installs
     anything. It fails where the folder doesn't hold the feed's own package once the install ends, by its content's
     SHA-256, where the package names no command, and on Windows, whatever the machine's long-path policy, where a file in
     the folder has a path past 259 characters, the limit Windows' build tools take with MAX_PATH of 260 and its
@@ -2165,10 +2165,11 @@ function Install-CandidateTool {
     The product's repository, as owner/name.
 
     .PARAMETER Version
-    The candidate's release, and the tool's version where the feed holds no release manifest.
+    The candidate's release, and the tool's version where the feed is a plain pack's folder.
 
     .PARAMETER Feed
-    The candidate's feed: the folder holding its packages, and their release manifest and digests where it has them.
+    The candidate's feed: the folder holding its packages, their release manifest and their digests, or a plain
+    pack's folder holding its packages alone.
 
     .PARAMETER Id
     The tool's package id.
@@ -2201,9 +2202,9 @@ function Install-CandidateTool {
     $Feed = & $resolve $Feed
     $feedPackages = @(Get-PackageInventory -Directory $Feed)
 
-    # A feed with a release manifest is read through it. A plain pack's, as a producer that versions its packages with
-    # the product fills it, holds the tool at the release's version.
-    if (Test-Path -LiteralPath (Join-Path $Feed 'release-manifest.json') -PathType Leaf) {
+    # A feed with a release manifest or digests is a candidate's, read through its manifest. A plain pack's folder, with
+    # neither, as dotnet pack -o fills it under single versioning, holds the tool at the release's version.
+    if ((Test-Path -LiteralPath (Join-Path $Feed 'release-manifest.json')) -or (Test-Path -LiteralPath (Join-Path $Feed 'SHA256SUMS'))) {
         $release = Read-FeedManifest -Feed $Feed -Repository $Repository -Version $Version
         $listed = $release.packages.PSObject.Properties[$Id]
 
