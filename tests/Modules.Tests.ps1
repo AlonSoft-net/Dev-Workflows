@@ -806,6 +806,25 @@ $cases = [ordered]@{
         if ($files.Count -lt 20) { "only $($files.Count) scripts were found under $root" }
     }
 
+    'no script that takes -WhatIf reads a member through ForEach-Object''s member form, which -WhatIf only describes' = {
+        # A caller's -WhatIf reaches the module or script that takes it and the scripts that one runs, never another module.
+        $files = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -notin '.sandbox', '.git', 'node_modules', 'tests' } | ForEach-Object {
+                if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Include '*.ps1', '*.psm1' } elseif ($_.Extension -in '.ps1', '.psm1') { $_ }
+            } | Where-Object { $_.FullName.Substring($root.Length) -notmatch '[\\/]node_modules[\\/]' })
+        $taking = @($files | Where-Object { [System.IO.File]::ReadAllText($_.FullName) -match 'SupportsShouldProcess' })
+
+        foreach ($file in $taking) {
+            $relative = [System.IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
+            $lines = [System.IO.File]::ReadAllLines($file.FullName)
+
+            for ($index = 0; $index -lt $lines.Count; $index++) {
+                if ($lines[$index] -match '(?<![\w-])(ForEach-Object|%)\s+(-MemberName\s+)?[''"]?[A-Za-z_]\w*[''"]?\s*($|[|)}\];])') { "$relative, line $($index + 1), reads a member through ForEach-Object's member form: $($lines[$index].Trim())" }
+            }
+        }
+
+        if (-not ($taking | Where-Object { $_.Name -ceq 'Cleanup.psm1' })) { "the scripts under $root that take -WhatIf weren't found" }
+    }
+
     'a version the version rules allow passes, and any other fails' = {
         foreach ($version in '1.0.0', '1.0.0-alpha.1', '1.0.0-beta.3', '1.0.0-preview.1', '1.0.0-rc.10', '10.20.30', '2.0.0-preview.12') {
             if (-not (Test-VersionRule -Version $version)) { "$version was refused" }
@@ -5716,6 +5735,33 @@ jobs:
             }
             if (-not (Test-Path -LiteralPath (Join-Path $trees 'side'))) { "under $($scenario.Name), the worktree whose commit the remote lacks was removed" }
         }
+    }
+
+    'Remove-Leftover counts a worktree''s commits saved where a remote branch other than dev holds them, in the listing and the removal alike' = {
+        $repository = New-LeftoverRepository -Name 'leftover-saved-on-side'
+        $clone = $repository.Clone
+        $trees = Join-Path $clone '.sandbox' 'worktrees'
+        Set-LeftoverGitAge
+
+        try {
+            # A worktree at a commit only the remote's side branch holds, which the run reads as it fetches.
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '--detach', 'dev'
+            $side = New-TestCommit -Path $clone -Name 'side'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'HEAD:refs/heads/side'
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', 'dev'
+            $null = Invoke-TestGit -Path $clone -Arguments 'fetch', '--quiet', 'origin'
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $trees 'side'), $side
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), $trees
+        $listed = @(Remove-Leftover -Path $clone -WhatIf)
+        Test-LeftoverResult -Result $listed -Run 'The listing' -Expected 'Worktree .sandbox/worktrees/side: leftover'
+        $removed = @(Remove-Leftover -Path $clone)
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'Worktree .sandbox/worktrees/side: leftover, removed'
+        if (Test-Path -LiteralPath (Join-Path $trees 'side')) { 'the worktree whose commit the remote holds was left' }
     }
 
     'Remove-Leftover keeps every branch and worktree where a tracking reference can''t be read, before the fetch or after it, in the listing and the removal alike' = {

@@ -150,8 +150,8 @@ $targets = @(if ($fill) {
 }
 else {
     $named = @(-split $Destinations | ForEach-Object { Resolve-ListedDestination -Address $_ -Publishing $publishing -Reader "publish-packages' destinations input" })
-    $namedAddresses = @($named | ForEach-Object Address)
-    $left = @($listed | Where-Object { $namedAddresses -cnotcontains $_.Address } | ForEach-Object Address)
+    $namedAddresses = @($named | ForEach-Object { $_.Address })
+    $left = @($listed | Where-Object { $namedAddresses -cnotcontains $_.Address } | ForEach-Object { $_.Address })
 
     if ($left.Count -gt 0) {
         throw "publish-packages' destinations input leaves out $($left -join ', '), which the publishing configuration lists, so the release workflow isn't the one the install command renders from dev-workflows.json."

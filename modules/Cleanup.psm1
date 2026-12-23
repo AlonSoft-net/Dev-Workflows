@@ -1395,7 +1395,7 @@ function Remove-Leftover {
         }
 
         $onRemote = @(if (-not $remoteProblem) { $tracking | Where-Object { $stale -cnotcontains $_.Name -and (& $fetchedInto $_.Name) } })
-        $onRemoteCommits = @($onRemote | ForEach-Object Object | Sort-Object -Unique)
+        $onRemoteCommits = @($onRemote | ForEach-Object { $_.Object } | Sort-Object -Unique)
         $devs = @($onRemote | Where-Object { (& $remoteBranchOf $_.Name) -ceq 'dev' })
         $dev = if ($devs.Count -eq 1) { $devs[0].Object } else { '' }
         $noDev = "no tracking reference, or more than one, is fetched from $Remote's dev, so what's on it can't be read"
