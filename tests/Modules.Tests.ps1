@@ -2154,10 +2154,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         if ($left -cne $caller) { "reading the configuration left the caller in $left" }
     }
 
-    'a pre-test of a .NET tool installs and runs the exact build of the candidate it''s given, each build at one version apart, and the published package installs and runs as before once the round ends' = {
-        # The tool's store nests its files deep, so the case's folders and the tool take short names, to keep its paths
-        # within Windows' limit from a checkout of up to 90 characters.
-        if ($IsWindows -and $root.Length -gt 90) { throw "The case's tool folder stays within Windows' limit from a checkout of up to 90 characters, and $root has $($root.Length)." }
+    'a pre-test of a .NET tool installs and runs the exact build of the candidate it''s given, each build at one version apart, however deep its folder, and the published package installs and runs as before once the round ends' = {
         $directory = Join-Path $scratch 'tool'
         $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
         $put = { param([string] $Folder, [string] $Name, [string[]] $Line) $path = Join-Path $Folder $Name; $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path); [System.IO.File]::WriteAllText($path, ($Line -join "`n") + "`n") }
@@ -2235,6 +2232,16 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             # Installed again, the same build takes its folder afresh.
             $again = Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $feedA -Id Tool -Path $consumer
             if ($again.Folder -cne $a.Folder -or (& $ran $again.Executable) -cne 'build A') { "candidate A installed again ran $(& $ran $again.Executable) from $($again.Folder)" }
+            # A consumer at least 200 characters deep installs and runs it, its tool's files past Windows' 259 characters,
+            # which the .NET host and runtime read with long paths off.
+            $deep = Join-Path $directory ('d' * [Math]::Max(1, 197 - $directory.Length)) 'c'
+            $null = New-Item -ItemType Directory -Force -Path $deep
+            $deepTool = Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $feedA -Id Tool -Path $deep
+            $longest = (@([System.IO.Directory]::EnumerateFiles($deepTool.Folder, '*', [System.IO.SearchOption]::AllDirectories)) | Measure-Object -Property Length -Maximum).Maximum
+            if ($longest -le 259) { "the deep consumer's tool folder reaches only $longest characters, within Windows' limit" }
+            $build = & $ran $deepTool.Executable
+            if ($build -cne 'build A') { "the deep consumer ran $build" }
+            Remove-Item -LiteralPath $deep -Recurse -Force
 
             # 2. and 3. Candidate B, at the same version, installs into a folder of its own, and the pre-test runs B.
             $b = Install-CandidateTool -Repository sample-org/product -Version 1.2.0 -Feed $feedB -Id Tool -Path $consumer

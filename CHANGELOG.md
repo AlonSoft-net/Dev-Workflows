@@ -78,6 +78,9 @@ a project one document that tracks progress, and a decision record whose every e
   its main working tree, one for each worktree and each build of the candidate, removed once the round ends, as
   [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out, so a snapshot
   worktree's depth stays out of the cache's paths, as it stays out of `Update-ProductRelease`'s.
+- **`Install-CandidateTool` installs a tool however deep its folder,** since the .NET host and runtime read a tool's
+  files past Windows' 259 characters with long paths off. A pre-test's package folder is still held to 259
+  characters: past them, MSBuild fails a package's assembly, and skips a package's import without an error.
 
 ## `1.0.0-rc.4`
 

@@ -1161,13 +1161,11 @@ function Initialize-PreTestPackageFolder {
 }
 
 # Each file under a pre-test's package folder whose path passes the limit Windows' build tools apply, on Windows alone and
-# whatever the machine's long-path policy: the package it's of, its path, its length and the limit. The package is the
-# one given, or else the id and version the folders it's in name, as NuGet lays a package folder out. MSBuild reads a
-# package's assemblies from it, and fails one past the limit with MSB3106. The files of each folder -Except names,
-# relative to the package folder, are passed over: what the .NET SDK writes there for itself, with long-path support,
-# and no build reads.
+# whatever the machine's long-path policy: the package it's of, by the id and version the folders it's in name, as NuGet
+# lays a package folder out, its path, its length and the limit. Past the limit, MSBuild fails a package's assembly with
+# MSB3106, and its Exists condition skips a package's import without an error.
 function Find-LongPreTestPath {
-    param([Parameter(Mandatory)] [string] $Folder, [string] $Package = '', [string[]] $Except = @())
+    param([Parameter(Mandatory)] [string] $Folder)
 
     if (-not $IsWindows -or -not [System.IO.Directory]::Exists($Folder)) {
         return
@@ -1181,14 +1179,12 @@ function Find-LongPreTestPath {
     foreach ($file in [System.IO.Directory]::EnumerateFiles($Folder, '*', $options) | Sort-Object) {
         $relative = [System.IO.Path]::GetRelativePath($Folder, $file)
 
-        if ($file.Length -le $script:WindowsPathLimit -or @($Except | Where-Object { $relative.StartsWith($_ + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) {
+        if ($file.Length -le $script:WindowsPathLimit) {
             continue
         }
 
-        $named = if ($Package) { $Package } else {
-            $parts = $relative.Split([System.IO.Path]::DirectorySeparatorChar)
-            if ($parts.Count -ge 3) { "$($parts[0]) $($parts[1])" } else { 'the package folder' }
-        }
+        $parts = $relative.Split([System.IO.Path]::DirectorySeparatorChar)
+        $named = if ($parts.Count -ge 3) { "$($parts[0]) $($parts[1])" } else { 'the package folder' }
 
         "$named holds $file, of $($file.Length) characters, where Windows' limit is $($script:WindowsPathLimit)"
     }
@@ -2156,10 +2152,8 @@ function Install-CandidateTool {
     It fails where the feed's release manifest doesn't list the tool, or lists it as an npm package, and where a plain
     pack's folder holds no NuGet package of the tool at the release's version, before it installs
     anything. It fails where the folder doesn't hold the feed's own package once the install ends, by its content's
-    SHA-256, where the package names no command, and on Windows, whatever the machine's long-path policy, where a file in
-    the folder has a path past 259 characters, the limit Windows' build tools take with MAX_PATH of 260 and its
-    terminating null, naming the package, the path and its length. The lock files the .NET SDK keeps in the tool store's
-    .store/.locks for itself are passed over. A folder whose install fails is removed.
+    SHA-256, and where the package names no command. A folder whose install fails is removed. The .NET host and runtime
+    read the folder's files past Windows' 259 characters with long paths off, so its depth sets no limit.
 
     .PARAMETER Repository
     The product's repository, as owner/name.
@@ -2290,12 +2284,6 @@ function Install-CandidateTool {
 
         if (-not (Test-Path -LiteralPath $installed -PathType Leaf) -or (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $package.Path -Algorithm SHA256).Hash) {
             throw "After installing, $folder holds $($package.Id) $toolVersion, which isn't the feed's package."
-        }
-
-        $long = @(Find-LongPreTestPath -Folder $folder -Package "$($package.Id) $toolVersion" -Except (Join-Path '.store' '.locks'))
-
-        if ($long.Count -gt 0) {
-            throw "After installing, $($long -join '; ')."
         }
 
         $executable = Join-Path $folder "$($command[0])$(if ($IsWindows) { '.exe' })"

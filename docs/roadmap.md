@@ -130,8 +130,8 @@ accepted designs as it lands.
 
 Each gap under [Outstanding work](#outstanding-work) that rows 35 and 38 don't close is closed, as
 [the decision](../DECISIONS.md#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be) sets out: the
-cleanup's sensitive names, its dates, its links, its listing's speed and the release checkouts it keeps, and the
-259-character check. The release check's timeout and the requesting skill's restore folder are closed.
+cleanup's sensitive names, its dates, its links, its listing's speed and the release checkouts it keeps. The release
+check's timeout, the requesting skill's restore folder and the 259-character check are closed.
 
 ### 40. Request 29
 
@@ -172,7 +172,6 @@ Its design is proposed once `1.1.0` opens, as
 | A reason's date in `Remove-Leftover`'s listing is the UTC day, unlabeled, so a write within the local offset of midnight reads as the local day before or after | The date shown as the local day, or labeled UTC | None |
 | `Remove-Leftover` lists a `.sandbox` of about 2,900 items in about 500 seconds, as a session starts | A listing measured faster in paired runs, or the rules letting a session list in its own window as it starts work | None |
 | A link in a `.sandbox` is kept only by a `.keep` written through it, into what it links to | A link kept by a file beside it, its reason naming the link and where it leads | None |
-| On Windows, every file in a pre-test's package folder or a candidate tool's folder is held to the build tools' 259 characters, the tool store's lock files aside, which leaves a consumer with a deep main working tree little room | A measurement, with long paths off, of which of the folder's files a build and the .NET host read, and the check held to those, or a shorter key | None |
 | On Linux, an item's time is its newest write time alone | The work registry's first step, for an item as it arrives. An extraction into an item already registered, while nothing holds it, stays a stated limit | The work registry's first step |
 
 The gate's parts run side by side, at most six shares of their cases at once. Three full runs took 209 to 217 seconds
@@ -186,11 +185,6 @@ which the command keeps. The two-minute aim stays the goal the gate's speed is i
 [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) sets
 out. Release checkouts stay as
 [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out.
-
-On Windows, a pre-test's package folder adds 35 characters to the consumer's main working tree, so a main working
-tree of 47 characters restored a .NET 11 release candidate's packages with one character to spare. A tool as deep as
-the one request 23 is for, which only the .NET host reads, installs only for a consumer whose root has at most 72
-characters.
 
 On Linux, .NET reads no creation time, so an extraction that keeps the archive's write times, as `tar` does, can make
 a folder another session is using read as untouched for the window. On Windows and macOS the creation time is read, as
