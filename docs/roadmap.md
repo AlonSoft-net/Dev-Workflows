@@ -51,8 +51,8 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 | 33 | The affected set | `1.0.0-rc.5` | ~5–9 h | ◐ Implementing |
 | 34 | Requests 26 and 28 | `1.0.0-rc.5` | ~2–3 h | ◐ Verifying |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~2–5 h | ☐ Next |
-| 36 | Request 21 | `1.0.0-rc.5` | ~2–4 h | ☐ Next |
-| 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~3–6 h | ☐ Next |
+| 36 | Request 21 | `1.0.0-rc.5` | ~2–4 h | ◐ Awaiting approval |
+| 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~3–6 h | ◐ Awaiting approval |
 | 38 | A work registry | `1.0.0-rc.5` | ~4–8 h | ◐ Designing |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~3–6 h | ☐ Next |
 | **`1.0.0-rc.5`** | | | **~26–49 h** | |
@@ -64,7 +64,10 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 
 ## Needs a decision
 
-None.
+| Question | Recommendation | What it affects |
+| --- | --- | --- |
+| Does a candidate's gate run only what its change reaches by the project's choice, or by default? | By the project's choice, through `actions/reach`'s `full-branches`, with Dev-Workflows taking it up in its own CI: a default would refuse the release of a project whose packing reads the reach | [Request 21's design](proposals/candidate-reach-design.md) |
+| Does a producer's session pre-test a consumer on the machine, in a clone, or through CI? | On the machine, in a clone, running the consumer's check map: no new infrastructure and no CI minutes, with CI considered once the machine proves the limit | [The session-free pre-test's design](proposals/session-free-pretest-design.md) |
 
 ## The work
 
@@ -101,15 +104,17 @@ the aim.
 ### 36. Request 21
 
 A candidate's gate runs what its change reaches, as
-[request 21](../REQUESTS.md#21-a-candidates-gate-runs-what-its-change-reaches) asks. It builds on the affected set, from
-a design the maintainer approves first.
+[request 21](../REQUESTS.md#21-a-candidates-gate-runs-what-its-change-reaches) asks, counted from the newest commit the
+workflow passed on, while its packages and its record are built on every candidate.
+[Its design](proposals/candidate-reach-design.md) waits for the maintainer's approval.
 
 ### 37. Pre-tests without a session in each repository
 
 A consumer's pre-test of a candidate runs without a session of its own, so a candidate's tests don't wait on each
 repository's session, as
 [the decision](../DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
-sets out. Its design goes to the maintainer before it's built.
+sets out. The producer's session runs the consumer's check map in a clone of the consumer, and
+[its design](proposals/session-free-pretest-design.md) waits for the maintainer's approval.
 
 ### 38. A work registry
 
