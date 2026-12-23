@@ -82,6 +82,12 @@ a project one document that tracks progress, and a decision record whose every e
   files past Windows' 259 characters with long paths off. A pre-test's package folder is still held to 259
   characters: past them, MSBuild fails a package's assembly, and skips a package's import without an error.
 
+### Performance improvements
+
+- **The documents check reads a long document faster,** since a line without an HTML comment is no longer scanned
+  for one. `Test-DocumentStandard` on Dev-Workflows' own documents took 4 to 6 seconds in three paired runs, against
+  42 to 66 seconds before.
+
 ## `1.0.0-rc.4`
 
 *December 23, 2026*
