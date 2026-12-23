@@ -830,7 +830,7 @@ $cases = [ordered]@{
         if (-not ($taking | Where-Object { $_.Name -ceq 'Cleanup.psm1' })) { "the scripts under $root that take -WhatIf weren't found" }
     }
 
-    'a module whose functions take no -WhatIf reads alike under a command''s -WhatIf, which pwsh -File makes global' = {
+    'under a command''s -WhatIf, which pwsh -File makes global, a module takes it only where its functions take one' = {
         $probe = Join-Path $scratch 'whatif-file' 'Test-Described.ps1'
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $probe)
         [System.IO.File]::WriteAllText($probe, @'
@@ -842,9 +842,11 @@ foreach ($name in 'Versions.psm1', 'Taker.psm1', 'Watcher.psm1') {
     if (-not ($paths | Where-Object { $_.Name -ceq $name })) { "$name wasn't found under $Root" }
 }
 foreach ($path in $paths) {
-    if ([System.IO.File]::ReadAllText($path.FullName) -match 'SupportsShouldProcess') { continue }
+    $taking = [System.IO.File]::ReadAllText($path.FullName) -match 'SupportsShouldProcess'
     $module = Import-Module -Name $path.FullName -PassThru -Force
-    if (& $module { $WhatIfPreference }) { "$($path.Name) takes the command's -WhatIf" }
+    $described = & $module { $WhatIfPreference }
+    if ($taking -and -not $described) { "$($path.Name) keeps the command's -WhatIf out, though its functions take one" }
+    elseif (-not $taking -and $described) { "$($path.Name) takes the command's -WhatIf" }
 }
 $refused = try { $null = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "publishing": { "nuget": ["https://api.nuget.org/v3/index.json", "https://api.nuget.org/v3/index.json"] } }'; '' } catch { "$($_.Exception.Message)" }
 if ($refused -notlike '*more than once*') { "a publishing address listed twice wasn't refused: $refused" }
