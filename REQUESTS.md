@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 27. A release whose packages a registry accepted passes, however long the registry takes to list them
 
-*Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#request-27-goes-into-100-rc4-as-a-correctness-defect) sets out*
+*Answered in `1.0.0-rc.4`, as [the decision](DECISIONS.md#request-27-goes-into-100-rc4-as-a-correctness-defect) sets out*
 
 - **Needed:** `actions/publish-packages` passes a release whose packages nuget.org accepted, where nuget.org takes up
   to an hour to list them. It still fails where nuget.org refuses a package, or doesn't list one within that hour.
@@ -48,7 +48,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 25. A pre-test's package folder keeps its paths within Windows' limit in a snapshot worktree
 
-*Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out*
+*Answered in `1.0.0-rc.4`, as [the decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out*
 
 - **Needed:** `Update-ProductRelease` restores a candidate into a package folder whose files' paths stay within
   Windows' 260-character limit where the consumer runs it in a snapshot worktree under its `.sandbox/worktrees`, as
@@ -73,7 +73,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 24. A release candidate before a project's first stable release breaks wherever a better design calls for it
 
-*Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate) sets out*
+*Answered in `1.0.0-rc.4`, as [the decision](DECISIONS.md#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate) sets out*
 
 - **Needed:**
   - A project's maintainer decides once, in the project's decision record, that until its first stable release a
@@ -113,7 +113,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 23. A consumer's test of a .NET tool candidate runs that candidate
 
-*Open: planned for `1.0.0-rc.4`, as [the decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out*
+*Answered in `1.0.0-rc.4`, as [the decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out*
 
 - **Needed:** a consumer's test of a candidate that is a .NET tool runs the candidate it was given, and the
   consumer's take after the round runs the published package.
@@ -138,7 +138,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 22. A release candidate takes compatible additions
 
-*Open: planned for `1.0.0-rc.4`, as
+*Answered in `1.0.0-rc.4`, as
 [the decision](DECISIONS.md#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision) sets out*
 
 - **Needed:** a release candidate takes compatible additions as well as compatible fixes: new components, new

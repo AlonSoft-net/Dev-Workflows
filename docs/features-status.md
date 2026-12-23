@@ -1,6 +1,6 @@
 # Features status
 
-**Latest release** [`1.0.0-rc.3`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.3) · **On dev** [`1.0.0-rc.4`](../CHANGELOG.md#100-rc4) · [Roadmap](roadmap.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
+**Latest release** [`1.0.0-rc.4`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.4) · **On dev** [`1.0.0-rc.4`](../CHANGELOG.md#100-rc4) · [Roadmap](roadmap.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 
 Where Dev-Workflows stands: the decisions open, the work under way, the gaps agreed, what waits for a release, and
 what's available. The [roadmap](roadmap.md) orders the work still to come.
@@ -15,9 +15,7 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| [Request 27](../REQUESTS.md#27-a-release-whose-packages-a-registry-accepted-passes-however-long-the-registry-takes-to-list-them): a release's listing at nuget.org waited for up to an hour | Verifying | Every known consumer's pre-test on the candidate, once the release starts | `1.0.0-rc.4` |
-| Dev-Workflows' first removal through `Remove-Leftover`, approved as [the decision](../DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out | Implementing · Blocked | `1.0.0-rc.4`'s release, then a `-WhatIf` from its released checkout that names nothing beyond the approved list and kinds, and no fault | After `1.0.0-rc.4`'s release |
-| [Cleanup](accepted/cleanup-design.md)'s defects from the maintainer's reviews, and its independent reviews' findings | Verifying | Every known consumer's pre-test on the candidate, once the release starts | `1.0.0-rc.4` |
+| Dev-Workflows' first removal through `Remove-Leftover`, approved as [the decision](../DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) sets out | Implementing | A `-WhatIf` from `1.0.0-rc.4`'s released checkout that names nothing beyond the approved list and kinds, and no fault | After `1.0.0-rc.4`'s release |
 | [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle, and the cleanup's paths compared in the spelling the file system gives | Designing | The design's answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit, before its first step is built | Two steps after `1.0.0-rc.4` |
 
 ## Outstanding work
@@ -57,18 +55,10 @@ waits for the work registry's design, as
 
 ## Awaiting release
 
-| Outcome | Target release | Evidence |
-| --- | --- | --- |
-| [The documentation standard and structure](records.md#the-documentation-standard), with its check | `1.0.0-rc.4` | [The changelog's entry](../CHANGELOG.md#100-rc4) |
-| [Agent work](accepted/agent-work-design.md): the roles, the independent reviewer, Fable on the maintainer's word, context and capacity | `1.0.0-rc.4` | [The changelog's entry](../CHANGELOG.md#100-rc4) |
-| [Cleanup](accepted/cleanup-design.md) of what's no longer needed, branches and worktrees included, with `Remove-Leftover` | `1.0.0-rc.4` | [The changelog's entry](../CHANGELOG.md#100-rc4) |
-| [A release candidate takes compatible additions, and a break only on the maintainer's decision](versions.md#breaking-changes) | `1.0.0-rc.4` | [Request 22](../REQUESTS.md#22-a-release-candidate-takes-compatible-additions) |
-| [A standing decision for the breaks before a first stable release](versions.md#a-standing-decision-before-the-first-stable-release), and [package validation from the first release candidate](packages.md#validating-from-the-first-release-candidate) | `1.0.0-rc.4` | [Request 24](../REQUESTS.md#24-a-release-candidate-before-a-projects-first-stable-release-breaks-wherever-a-better-design-calls-for-it) |
-| [A .NET tool candidate installed and run as itself](requests.md#how-a-consumer-tests-a-candidate), through `Install-CandidateTool` | `1.0.0-rc.4` | [Request 23](../REQUESTS.md#23-a-consumers-test-of-a-net-tool-candidate-runs-that-candidate) |
-| [A pre-test's package folder within Windows' path limit](requests.md#how-a-consumer-tests-a-candidate) in a snapshot worktree | `1.0.0-rc.4` | [Request 25](../REQUESTS.md#25-a-pre-tests-package-folder-keeps-its-paths-within-windows-limit-in-a-snapshot-worktree) |
+None.
 
 ## Available
 
 | Released capability or area | Availability | Reference |
 | --- | --- | --- |
-| The rules, the skills, the tooling, the actions and the automation | `1.0.0-rc.3` | [The README](../README.md) states each, and [the changelog](../CHANGELOG.md) what each release changed |
+| The rules, the skills, the tooling, the actions and the automation | `1.0.0-rc.4` | [The README](../README.md) states each, and [the changelog](../CHANGELOG.md) what each release changed |
