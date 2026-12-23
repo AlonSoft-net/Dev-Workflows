@@ -3,6 +3,7 @@
 Set-StrictMode -Version Latest
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Documents.psm1')
 
 function Start-IntegrationBranch {
     <#
@@ -142,21 +143,38 @@ function Complete-IntegrationBranch {
     <#
     .SYNOPSIS
     Lands an integration branch: moves dev to the commit the project's full workflow passed on there, as CI records
-    it, and removes the branch.
+    it, or to that commit rebased onto a dev that gained only roadmap changes since, and removes the branch.
 
     .DESCRIPTION
     Holds the landing to what the integration run proved, read from CI: the integration branch is pushed, the
-    remote's branch is at the local branch's tip, the project's full workflow passed on a push of the branch at that
-    commit, and that commit is a fast-forward of the remote's dev. It then pushes the commit to the remote's dev, which
-    moves by fast-forward alone, and removes the integration branch, on the remote and locally. Nothing moves where a
-    condition fails: a branch not pushed, or moved since it was, is pushed and run again, and a dev that moved since is
-    rebased onto, and the run repeats.
+    remote's branch is at the local branch's tip, and the project's full workflow passed on a push of the branch at
+    that commit. Where that commit is a fast-forward of the remote's dev, it pushes the commit to the remote's dev,
+    which moves by fast-forward alone.
+
+    Where the remote's dev moved since the branch's base, and every commit it gained since changes the roadmap alone,
+    the command makes the rebase itself, since the primary session commits each change of the roadmap's state straight
+    to dev while the branch waits:
+
+    1. It makes a detached worktree at the branch's tip, under the repository's .sandbox.
+    2. It rebases onto the remote's dev there. A conflict refuses the landing, naming the files it's in.
+    3. It checks that the rebased tree differs from the verified tip's in the roadmap alone.
+    4. It runs the documents check there: Test-DocumentLink, and Test-DocumentStandard with -Standard, given what the
+       repository's own documents check gives them.
+    5. It pushes the rebased tip to the remote's dev, which moves by fast-forward alone. The rebased branch itself is
+       never pushed.
+    6. It removes the worktree, however the landing ends.
+
+    It then removes the integration branch, on the remote and locally. Nothing moves where a condition fails: a branch
+    not pushed, or moved since it was, is pushed and run again, and a dev that gained any other change, or a rebase
+    the documents check fails on, is rebased onto by hand and pushed, and the run repeats.
 
     The local dev follows it where nothing local is lost: it's fast-forwarded in the working tree that has it checked
     out, where that working tree holds no change to a tracked file, and moved as a branch where none has it checked
     out. It stays where it holds a commit the landed one doesn't, where its working tree holds changes or an ignored
     file the landing would overwrite, or where a working tree is rebasing it or bisecting from it, and a warning says
     why.
+
+    It returns the branch, the commit dev moved to, the commit the run verified, dev's commit before, and the run.
 
     .PARAMETER Name
     What the integration merges, which names its branch.
@@ -173,8 +191,29 @@ function Complete-IntegrationBranch {
     .PARAMETER Remote
     The remote whose dev moves.
 
+    .PARAMETER RoadmapPath
+    The roadmap, relative to the repository's root, the one file dev's commits may change while the branch waits:
+    docs/roadmap.md by default.
+
+    .PARAMETER Release
+    The tag the documents check reads a link into the repository at as a relative link, as Test-DocumentLink takes
+    it; empty names none.
+
+    .PARAMETER LinkBranch
+    The branches the documents check reads a link into the repository at as a relative link: main by default.
+
+    .PARAMETER PinnedPath
+    The folders whose documents link into the repository at the release alone, as Test-DocumentLink takes them.
+
+    .PARAMETER Exclude
+    The folders whose documents the documents check leaves out, at any depth.
+
+    .PARAMETER Standard
+    Holds the rebased tip's documents to the documentation standard too, as the repository's documents check does
+    where its standard input is true.
+
     .EXAMPLE
-    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
+    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml -Standard
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -182,7 +221,13 @@ function Complete-IntegrationBranch {
         [Parameter(Mandatory)] [string] $Workflow,
         [string] $Repository = '',
         [string] $Path = (Get-Location).Path,
-        [string] $Remote = 'origin'
+        [string] $Remote = 'origin',
+        [string] $RoadmapPath = 'docs/roadmap.md',
+        [string] $Release = '',
+        [string[]] $LinkBranch = @('main'),
+        [string[]] $PinnedPath = @(),
+        [string[]] $Exclude = @('.git', '.sandbox', 'node_modules'),
+        [switch] $Standard
     )
 
     $branch = "integration/$Name"
@@ -221,13 +266,93 @@ function Complete-IntegrationBranch {
     }
 
     $dev = Get-RemoteDev -Path $Path -Remote $Remote
+    $landing = $tip.Text
+    $roadmap = $RoadmapPath.Replace('\', '/').TrimStart('/')
+    $remedy = "rebase the branch onto dev, push it, and the integration run repeats"
 
     if ((Invoke-GitCommand -Path $Path -Arguments 'merge-base', '--is-ancestor', $dev, $tip.Text).Code -ne 0) {
-        throw "dev is at $dev, which $branch doesn't hold; rebase the branch onto dev, push it, and the integration run repeats."
+        $base = Invoke-GitCommand -Path $Path -Arguments 'merge-base', $dev, $tip.Text
+        $gained = Invoke-GitCommand -Path $Path -Arguments 'rev-list', "$($base.Text)..$dev"
+
+        if ($base.Code -ne 0 -or $gained.Code -ne 0) {
+            throw "dev is at $dev, which $branch doesn't hold, and git couldn't read what dev gained since the branch's base: $($base.Text) $($gained.Text)"
+        }
+
+        # Each commit dev gained, a merge against each of its parents, changes the roadmap alone.
+        foreach ($commit in @($gained.Output | Where-Object { $_ })) {
+            $changed = Invoke-GitCommand -Path $Path -Arguments 'diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--root', $commit
+
+            if ($changed.Code -ne 0) {
+                throw "git couldn't read what $commit on dev changes: $($changed.Text)"
+            }
+
+            $others = @($changed.Output | Where-Object { $_ -and $_ -cne $roadmap } | Select-Object -Unique)
+
+            if ($others.Count -gt 0) {
+                throw "dev is at $dev, which $branch doesn't hold, and its commit $commit changes $($others -join ', ') beside the roadmap, $roadmap; $remedy."
+            }
+        }
+
+        $top = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--show-toplevel'
+
+        if ($top.Code -ne 0) {
+            throw "git couldn't read the root of the working tree at ${Path}: $($top.Text)"
+        }
+
+        $worktree = Join-Path $top.Text '.sandbox' "integration-$Name-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $worktree) -ErrorAction Stop
+        $added = Invoke-GitCommand -Path $Path -Arguments 'worktree', 'add', '--quiet', '--detach', $worktree, $tip.Text
+
+        if ($added.Code -ne 0) {
+            throw "git couldn't make a worktree at $worktree to rebase $branch onto dev: $($added.Text)"
+        }
+
+        try {
+            $rebased = Invoke-GitCommand -Path $worktree -Arguments 'rebase', '--quiet', $dev
+
+            if ($rebased.Code -ne 0) {
+                $conflicts = @((Invoke-GitCommand -Path $worktree -Arguments 'diff', '--name-only', '--diff-filter=U').Output | Where-Object { $_ })
+                $null = Invoke-GitCommand -Path $worktree -Arguments 'rebase', '--abort'
+                throw "Rebasing $branch onto dev at $dev conflicts in $(if ($conflicts.Count -gt 0) { $conflicts -join ', ' } else { "what git says: $($rebased.Text)" }); $remedy."
+            }
+
+            $landing = (Invoke-GitCommand -Path $worktree -Arguments 'rev-parse', 'HEAD').Text
+            $differs = Invoke-GitCommand -Path $Path -Arguments 'diff', '--name-only', $tip.Text, $landing
+
+            if ($differs.Code -ne 0) {
+                throw "git couldn't compare the rebased tip, $landing, with the verified one, $($tip.Text): $($differs.Text)"
+            }
+
+            $others = @($differs.Output | Where-Object { $_ -and $_ -cne $roadmap })
+
+            if ($others.Count -gt 0) {
+                throw "$branch rebased onto dev at $landing differs from the verified tip, $($tip.Text), in $($others -join ', ') beside the roadmap; $remedy."
+            }
+
+            $problems = @((Test-DocumentLink -Root $worktree -Repository $Repository -Release $Release -Branch $LinkBranch -PinnedPath $PinnedPath -Exclude $Exclude).Problems)
+
+            if ($Standard) {
+                $standardResult = Test-DocumentStandard -Root $worktree -Repository $Repository -Exclude $Exclude
+                $problems += @($standardResult.Problems) + @($standardResult.Unrecorded)
+            }
+
+            if ($problems.Count -gt 0) {
+                throw "The documents check fails on $branch rebased onto dev, at ${landing}: $($problems -join '; '); fix the roadmap on dev, or $remedy."
+            }
+        }
+        finally {
+            $removedWorktree = Invoke-GitCommand -Path $Path -Arguments 'worktree', 'remove', '--force', $worktree
+
+            if ($removedWorktree.Code -ne 0) {
+                Write-Warning "The worktree the landing rebased $branch in stays at ${worktree}: $($removedWorktree.Text)"
+            }
+        }
     }
 
-    if ($PSCmdlet.ShouldProcess($Remote, "Fast-forward dev from $dev to $($tip.Text), which run $($run.id) of $Workflow passed on, with the local dev, and remove $branch")) {
-        $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "$($tip.Text):refs/heads/dev"
+    $what = if ($landing -ceq $tip.Text) { "$landing, which run $($run.id) of $Workflow passed on" } else { "$landing, $branch rebased onto dev's roadmap changes from $($tip.Text), which run $($run.id) of $Workflow passed on" }
+
+    if ($PSCmdlet.ShouldProcess($Remote, "Fast-forward dev from $dev to $what, with the local dev, and remove $branch")) {
+        $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "${landing}:refs/heads/dev"
 
         if ($moved.Code -ne 0) {
             throw "Pushing dev failed, so it stays at ${dev}: $($moved.Text)"
@@ -237,18 +362,18 @@ function Complete-IntegrationBranch {
             $removed = Invoke-GitCommand -Path $Path -Arguments $removal
 
             if ($removed.Code -ne 0) {
-                Write-Warning "dev is at $($tip.Text), and $branch stays: $($removed.Text)"
+                Write-Warning "dev is at $landing, and $branch stays: $($removed.Text)"
             }
         }
 
-        $stays = Update-LocalDev -Path $Path -Commit $tip.Text
+        $stays = Update-LocalDev -Path $Path -Commit $landing
 
         if ($stays) {
-            Write-Warning "$Remote's dev is at $($tip.Text), and the local dev stays where it is, since $stays"
+            Write-Warning "$Remote's dev is at $landing, and the local dev stays where it is, since $stays"
         }
     }
 
-    [pscustomobject]@{ Branch = $branch; Commit = $tip.Text; Previous = $dev; Run = $run.id }
+    [pscustomobject]@{ Branch = $branch; Commit = $landing; Verified = $tip.Text; Previous = $dev; Run = $run.id }
 }
 
 Export-ModuleMember -Function Start-IntegrationBranch, Complete-IntegrationBranch

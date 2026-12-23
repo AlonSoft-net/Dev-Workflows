@@ -5193,6 +5193,117 @@ jobs:
         if ($dev -cne $moved) { "dev is at $dev rather than where it moved, $moved" }
     }
 
+    'an integration branch lands rebased onto a dev that gained roadmap commits alone, and refuses a conflict, a change the rebase loses, and a documents check that fails' = {
+        $repository = New-TestRepository -Name 'integration-roadmap'
+        $other = Join-Path $repository.Directory 'other'
+        $roadmap = Join-Path $repository.Clone 'docs' 'roadmap.md'
+        $null = New-Item -ItemType Directory -Path (Join-Path $repository.Clone 'docs')
+        [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'README.md'), '[Roadmap](docs/roadmap.md)')
+        [System.IO.File]::WriteAllText($roadmap, "# Roadmap`n`nNothing is open.`n")
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'add', '--', 'README.md', 'docs/roadmap.md'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'documents'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'dev'
+        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach'
+        $sandbox = Join-Path $repository.Clone '.sandbox'
+        # Commits a roadmap of the text given on dev, from another clone.
+        $commitRoadmap = {
+            param([string] $Text)
+            $null = Invoke-TestGit -Path $other -Arguments 'pull', '--quiet', '--ff-only', 'origin', 'dev'
+            [System.IO.File]::WriteAllText((Join-Path $other 'docs' 'roadmap.md'), $Text)
+            $null = Invoke-TestGit -Path $other -Arguments 'commit', '--quiet', '-am', 'docs: update the roadmap'
+            $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
+        }
+        # Starts an integration branch of a name, makes its work by the script block given in the clone, pushes it and
+        # marks its tip passed, and returns the tip.
+        $prepare = {
+            param([string] $Name, [scriptblock] $Work)
+            $null = Start-IntegrationBranch -Name $Name -Path $repository.Clone
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach', "integration/$Name"
+            & $Work
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--force', "integration/$Name", 'HEAD'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', "integration/$Name"
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach'
+            $tip = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', "integration/$Name"
+            $global:IntegrationPassed = @($tip)
+            $tip
+        }
+        $land = { param([string] $Name, [switch] $Standard) try { $null = Complete-IntegrationBranch -Name $Name -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone -Standard:$Standard; $null } catch { $_.Exception.Message } }
+        $remoteDev = { Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev' }
+        $leftWorktrees = { @((Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'list', '--porcelain') -split "`n" | Where-Object { $_ -like 'worktree *' }).Count - 1 }
+
+        try {
+            . $useIntegrationGh
+
+            # The work lands rebased onto a roadmap commit, and the rebased branch is never pushed.
+            $verified = & $prepare 'rebased' { $null = New-TestCommit -Path $repository.Clone -Name 'item' }
+            & $commitRoadmap "# Roadmap`n`nThe item is under way.`n"
+            $roadmapCommit = & $remoteDev
+            $landed = Complete-IntegrationBranch -Name 'rebased' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone
+            $afterRebased = & $remoteDev
+            $parent = Invoke-TestGit -Path $repository.Remote -Arguments 'rev-parse', 'dev~1'
+            $files = Invoke-TestGit -Path $repository.Remote -Arguments 'ls-tree', '--name-only', '-r', 'dev'
+            $remoteBranches = Invoke-TestGit -Path $repository.Remote -Arguments 'branch', '--list', 'integration/*'
+            $worktreesAfterLanding = & $leftWorktrees
+
+            # A rebase that conflicts, where the branch changed the roadmap too.
+            $null = & $prepare 'conflict' {
+                [System.IO.File]::WriteAllText($roadmap, "# Roadmap`n`nThe branch wrote this.`n")
+                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-am', 'roadmap on the branch'
+            }
+            & $commitRoadmap "# Roadmap`n`nDev wrote this.`n"
+            $beforeConflict = & $remoteDev
+            $conflict = & $land 'conflict'
+            $afterConflict = & $remoteDev
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', '--delete', 'integration/conflict'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--quiet', '--delete', '--force', 'integration/conflict'
+
+            # A merge whose commit adds a file of its own, which the rebase leaves out.
+            $null = & $prepare 'merged' {
+                $start = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'HEAD'
+                $null = New-TestCommit -Path $repository.Clone -Name 'left'
+                $left = Invoke-TestGit -Path $repository.Clone -Arguments 'rev-parse', 'HEAD'
+                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach', $start
+                $null = New-TestCommit -Path $repository.Clone -Name 'right'
+                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'merge', '--quiet', '--no-commit', '--no-ff', $left
+                [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'resolution.txt'), 'only in the merge')
+                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'add', '--', 'resolution.txt'
+                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'merge'
+            }
+            & $commitRoadmap "# Roadmap`n`nThe merge is under way.`n"
+            $beforeMerged = & $remoteDev
+            $merged = & $land 'merged'
+            $afterMerged = & $remoteDev
+
+            # A documents check that fails on the rebased tip, by the links, and by the standard where it's asked for.
+            $null = & $prepare 'broken' { $null = New-TestCommit -Path $repository.Clone -Name 'broken' }
+            & $commitRoadmap "# Roadmap`n`n[A link](missing.md) that names nothing.`n"
+            $beforeBroken = & $remoteDev
+            $broken = & $land 'broken'
+            & $commitRoadmap "# Roadmap`n`nThe broken link is gone.`n"
+            $standard = & $land 'broken' -Standard
+            $afterBroken = & $remoteDev
+            $branchesLeft = Invoke-TestGit -Path $repository.Clone -Arguments 'branch', '--list', 'integration/*'
+            $worktreesLeft = & $leftWorktrees
+            $sandboxLeft = @(Get-ChildItem -LiteralPath $sandbox -Filter 'integration-*' -ErrorAction SilentlyContinue)
+        }
+        finally {
+            $global:IntegrationPassed = @()
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+        }
+
+        if ($landed.Verified -cne $verified -or $landed.Commit -ceq $verified -or $landed.Commit -cne $afterRebased -or $landed.Previous -cne $roadmapCommit) { "the rebased landing was reported as $($landed | ConvertTo-Json -Compress), with dev at $afterRebased" }
+        if ($parent -cne $roadmapCommit -or $files -notmatch 'item\.txt') { "dev's tip after the rebased landing has the parent $parent rather than the roadmap commit, $roadmapCommit, and holds: $files" }
+        if ($remoteBranches -or $worktreesAfterLanding -ne 0) { "the rebased landing left the branch on the remote, '$remoteBranches', or $worktreesAfterLanding worktrees" }
+        if ($conflict -notlike "Rebasing integration/conflict onto dev at * conflicts in docs/roadmap.md; rebase the branch onto dev*" -or $afterConflict -cne $beforeConflict) { "a rebase that conflicts gave: $conflict, with dev at $afterConflict" }
+        if ($merged -notlike "integration/merged rebased onto dev at * differs from the verified tip, *, in resolution.txt beside the roadmap; rebase the branch onto dev*" -or $afterMerged -cne $beforeMerged) { "a rebase that leaves a change out gave: $merged, with dev at $afterMerged" }
+        if ($broken -notlike "The documents check fails on integration/broken rebased onto dev, at *: docs/roadmap.md links to missing.md, and missing.md doesn't exist; fix the roadmap on dev*") { "a rebased tip whose links don't resolve gave: $broken" }
+        if ($standard -notlike "The documents check fails on integration/broken rebased onto dev, at *DECISIONS.md doesn't exist*") { "a rebased tip that breaks the standard, with -Standard, gave: $standard" }
+        if ((Invoke-TestGit -Path $repository.Remote -Arguments 'log', '--format=%s', '-1', 'dev') -cne 'docs: update the roadmap') { 'dev moved past its roadmap commit on a refused landing' }
+        if ($branchesLeft -notmatch 'integration/broken' -or $branchesLeft -notmatch 'integration/merged') { "a refused landing removed its branch: $branchesLeft" }
+        if ($worktreesLeft -ne 0 -or $sandboxLeft.Count -gt 0) { "the refused landings left $worktreesLeft worktrees, and in .sandbox: $(@($sandboxLeft | ForEach-Object Name) -join ', ')" }
+    }
+
     'Remove-Leftover lists and removes the items untouched for the window, and keeps a recent item, a kept one and the tooling''s folders' = {
         $repository = New-LeftoverRepository -Name 'leftover-items'
         $sandbox = Join-Path $repository.Clone '.sandbox'
