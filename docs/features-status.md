@@ -7,15 +7,14 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 
 ## Needs a decision
 
-| Question | Recommendation | What it affects |
-| --- | --- | --- |
-| When [request 26](../REQUESTS.md#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once) and [request 28](../REQUESTS.md#28-agents-landing-on-a-moving-integration-branch-verify-their-own-work-once) are answered: one feature built in stages, its independent stages side by side, and agents that verify their own work once as they land | The release after `1.0.0-rc.4`, whose scope is closed, in one design for the two. It weighs two points of request 26's against the rules: records written last, where a commit carries what it makes false, and one review for the combined change | [Agents](agents.md#resource-efficiency) and the orchestrating skill |
+None.
 
 ## In progress
 
 | Work | Stage | Next step or blocker | Target |
 | --- | --- | --- | --- |
-| [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle, and the cleanup's paths compared in the spelling the file system gives | Designing | The design's answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit, before its first step is built | Two steps after `1.0.0-rc.4` |
+| [Readable records](../DECISIONS.md#records-stay-readable-at-size-in-the-release-after-100-rc4), with [one roadmap](../DECISIONS.md#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes) in place of the roadmap and this status | Implementing | Its design written into the readable-records design, from the approved assessment, before the first change that builds it | `1.0.0-rc.5` |
+| [A work registry](proposals/work-registry-design.md), which records each `.sandbox` item's lifecycle, and the cleanup's paths compared in the spelling the file system gives | Designing | The design's answers on identity, PID namespaces, taking a hold, a second completion and the extraction limit, before its first step is built | `1.0.0-rc.5`, in two steps |
 
 ## Outstanding work
 

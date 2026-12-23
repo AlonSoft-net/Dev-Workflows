@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 28. Agents landing on a moving integration branch verify their own work once
 
-*Open: when it's answered is the maintainer's to decide*
+*Open: answered in `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository) sets out*
 
 - **Needed:** [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill
   say:
@@ -55,7 +55,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 26. One feature built in stages runs its independent stages side by side and verifies them once
 
-*Open: when it's answered is the maintainer's to decide*
+*Open: answered in `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository) sets out*
 
 - **Needed:** the orchestrating skill and [Agents](docs/agents.md) say how to plan one feature built in stages that
   depend on each other:
@@ -186,7 +186,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 21. A candidate's gate runs what its change reaches
 
-*Deferred: the maintainer keeps it in mind, with no design and no change for now*
+*Open: answered in `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository) sets out*
 
 - **Needed:** a push to `candidate` filters its jobs the way a scheduled run does, and the release command and the
   release check accept that run for a tag. The change is counted from the newest commit the candidate holds that the

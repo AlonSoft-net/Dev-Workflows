@@ -6,6 +6,70 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## `1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository
+
+*December 23, 2026, by the maintainer, on the session's list of the work*
+
+- **Supersedes:** in part, the release each of these names, what each decided otherwise standing:
+  [The affected set's design is approved for `1.1.0`](#the-affected-sets-design-is-approved-for-110),
+  [The affected set's rule and tooling wait for `1.1.0`](#the-affected-sets-rule-and-tooling-wait-for-110) and
+  [1.1.0 considers consumer verification without a session in each repository](#110-considers-consumer-verification-without-a-session-in-each-repository).
+- **Decided:** [`1.0.0-rc.5`](#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be) carries:
+  - every loose end: readable records with one roadmap; requests 26 and 28; the work registry's two steps and the
+    gaps it closes; the gate within two minutes under another project's run; a faster `Remove-Leftover` listing;
+    the removal of release checkouts no project pins; and each gap the features status lists;
+  - the affected set's rule and tooling, from [its approved design](docs/accepted/affected-set-design.md);
+  - [request 21](REQUESTS.md#21-a-candidates-gate-runs-what-its-change-reaches), a candidate's gate running what its
+    change reaches, from a design the maintainer approves;
+  - a consumer's pre-test that runs without a session in its repository, from a design the maintainer approves.
+- **Why:** the maintainer's aim for the release is the fastest work at the best quality. These three shorten every
+  gate, every candidate and every pre-test.
+- **Turned down:** moving `1.1.0`'s other work into `1.0.0-rc.5`: requests 17 to 20, the tip build in two jobs, the
+  lowest runtime a project declares tested in CI, and the pre-test configuration built through NuGet's own
+  implementation. Each is a new feature rather than a loose end, and leaving them keeps the release within what one
+  pre-test round covers.
+
+## One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes
+
+*December 23, 2026, by the maintainer, on the session's proposal*
+
+- **Decided,** for [readable records](#records-stay-readable-at-size-in-the-release-after-100-rc4), in `1.0.0-rc.5`:
+  - **The features status and the roadmap become one document,** the roadmap, which opens with a progress table: a
+    row for each piece of work, done and open, with its release, the time a model took or is estimated to take, and
+    its state. The time of done work is measured from its history, and an estimate follows that pace. A project that
+    estimated a person's time before the work started keeps that estimate in a column of its own.
+  - **Below the table, each open item has a short explanation:** what it delivers, where it stands or what blocks it,
+    and its links. A done row links its changelog entry, so the document stays short as the project grows. The
+    decisions open, the known gaps, and the proposed, deferred and rejected work follow.
+  - **While several agents work on an integration branch, the primary session commits each change of state straight
+    to `dev`** as it happens: an item started, an agent's work on the integration branch, a block, the work done.
+    Agents never edit the table, so only the primary session resolves its rows when the branch rebases.
+  - **It's built now,** in the readable-records design, and Dev-Workflows migrates its own records first. Each
+    project migrates when it takes the release.
+- **Why:** a large project kept its progress table under 2,225 lines of delivery history, and its status reached
+  `dev`, which the maintainer watches, only when an integration branch landed. One table at the top answers where
+  the project stands and what comes next at a glance, and two documents tracking progress split that answer.
+- **Turned down:**
+  - explaining every item below the table, done ones included, which grows with every release;
+  - status changes reaching `dev` only with the integration branch;
+  - writing the design only, with building waiting for a separate approval.
+
+## `1.0.0-rc.5` closes every loose end and makes the work as fast as it can be
+
+*December 23, 2026, by the maintainer*
+
+- **Decided:**
+  - `1.0.0-rc.5` is the next release. It carries
+    [readable records](#records-stay-readable-at-size-in-the-release-after-100-rc4), the release after `1.0.0-rc.4`
+    that decision names, with [one roadmap](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes).
+  - It closes every loose end the project has, and makes the work as optimized and as fast as it can be, at the best
+    quality and stability.
+  - Dev-Workflows is the standard for all of the maintainer's work.
+  - The session lists the work this takes, and the maintainer confirms each item whose recorded decision places it in
+    a later release.
+- **Why:** the maintainer's word on opening the version.
+- **Turned down:** `1.0.0`, after which every later records change would have to be compatible.
+
 ## Readable records index by area, state each entry's force, and fail on their objective checks at once
 
 *December 23, 2026, by the maintainer, on the session's readability assessment*
@@ -996,6 +1060,8 @@ rules are breaking changes.*
 ## 1.1.0 considers consumer verification without a session in each repository
 
 *December 20, 2026, by the maintainer*
+
+*Its release superseded on December 23, 2026, by [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository): `1.0.0-rc.5` builds it.*
 
 - **Decided:** `1.1.0`'s development efficiency work considers how Dev-Workflows supports consumer verification
   without an active AI session in every repository it manages. Whether a project's compatibility can be assessed
@@ -2366,6 +2432,8 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 *December 17, 2026, by the maintainer*
 
+*Its release superseded on December 23, 2026, by [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository): the affected set is built in `1.0.0-rc.5`.*
+
 - **Decided:** the [affected set's design](docs/accepted/affected-set-design.md), which answers
   [request 14](REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
   [request 15](REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged),
@@ -2495,6 +2563,8 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 ## The affected set's rule and tooling wait for `1.1.0`
 
 *December 16, 2026, by the maintainer*
+
+*Its release superseded on December 23, 2026, by [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository): requests 14 and 15 are answered in `1.0.0-rc.5`.*
 
 - **Decided:** [request 14](REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch),
   a limit on what a change's affected set runs on one machine, and
