@@ -6,15 +6,16 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
-## A candidate's tool installs from a plain pack's folder under product versioning
+## A candidate's tool installs from a plain pack's folder under single versioning
 
 *December 23, 2026, by a session*
 
 - **Decided:**
   - `Install-CandidateTool` reads a feed with neither a release manifest nor `SHA256SUMS` as a plain pack's folder,
-    the one `dotnet pack -o` fills for a producer that versions its packages with the product. It installs the
-    NuGet package of `-Id` at `-Version` from that folder, and fails before it installs anything where the folder
-    holds no such package.
+    the one `dotnet pack -o` fills for a producer under
+    [`single` versioning](docs/versions.md#individual-package-versions), the default. It installs the NuGet package
+    of `-Id` at `-Version` from that folder, and fails before it installs anything where the folder holds no such
+    package.
   - A feed with either file is a candidate's, read through its release manifest, so a candidate's feed that lost its
     manifest is refused, whether its digests match or not.
   - The tool's folder takes its key from the SHA-256 of the tool's package where the feed has no `SHA256SUMS`, so each
@@ -24,11 +25,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
   - It's fixed in `1.0.0-rc.4` as a correctness defect, under the exception
     [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
     makes.
-- **Why:** request 23's producer versions its packages with the product, so its candidate is a plain pack's folder,
-  with no release manifest or digests. The command refused that folder, the feed the request is for.
+- **Why:** request 23's producer is under `single` versioning, so its candidate is a plain pack's folder, with no
+  release manifest or digests. The command refused that folder, the feed the request is for.
 - **Turned down:**
-  - a release manifest and digests for a producer that versions with the product, which no step of its release
-    writes;
+  - a release manifest and digests for a producer under `single` versioning, which no step of its release writes;
   - telling a plain pack's folder by its missing manifest alone, which installed from a candidate's feed that lost
     its manifest without checking its digests;
   - lifting the path check from a tool's folder before that measurement.
@@ -146,7 +146,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 *December 22, 2026, by a session*
 
 *Its key and its `Install-CandidateTool` bullet superseded in part on December 23, 2026, by
-[A candidate's tool installs from a plain pack's folder under product versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-product-versioning).*
+[A candidate's tool installs from a plain pack's folder under single versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-single-versioning).*
 
 - **Decided:**
   - `Update-ProductRelease` restores a pre-test into `<main working tree>/.sandbox/packages/<key>`, and

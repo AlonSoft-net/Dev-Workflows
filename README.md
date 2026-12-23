@@ -575,9 +575,9 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
   that leaves a path past 259 characters, the limit Windows' build tools take, fails, naming the package, the path
   and its length.
 - **A pre-test of a .NET tool runs the candidate's own build.** The consumer installs it into a folder of its own and
-  runs it by the path returned, then removes the folder once the round ends. The feed is the candidate's, or the
-  folder `dotnet pack -o` fills for a producer that versions its packages with the product, where the tool installs
-  at the release's version:
+  runs it by the path returned, then removes the folder once the round ends. The feed is the candidate's, or, under
+  [`single` versioning](docs/versions.md#individual-package-versions), the folder `dotnet pack -o` fills, where the
+  tool installs at the release's version:
 
   ```powershell
   $tool = Install-CandidateTool -Repository sample-org/product -Version 1.2.0-rc.1 -Feed ../product/.sandbox/feed/1.2.0-rc.1 -Id Product.Tool

@@ -132,7 +132,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   its own for each consumer, feed and tool, checks the installed package against the feed's file, and returns the
   executable to run. A tool installed by its path reaches neither the tool manifest nor the tool resolver cache, so a
   build cut again at the same version runs as itself, and so does the published package after the round. A producer
-  that versions its packages with the product gives the folder its `dotnet pack -o` fills as the feed. A test runs
+  under [`single` versioning](docs/versions.md#individual-package-versions) gives the folder its `dotnet pack -o`
+  fills as the feed. A test runs
   the request's sequence with three builds at one version, the published one, a candidate and its replacement, each
   printing which it is.
 

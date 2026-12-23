@@ -2242,8 +2242,8 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             $build = & $ran $b.Executable
             if ($build -cne 'build B') { "candidate B ran $build" }
 
-            # A plain pack's feed, with no release manifest and no digests, as a producer that versions its packages with
-            # the product fills it: each build at the release's version installs into a folder of its own, keyed by its
+            # A plain pack's feed, with no release manifest and no digests, as dotnet pack -o fills it under single
+            # versioning: each build at the release's version installs into a folder of its own, keyed by its
             # package, and runs as itself. A version the feed doesn't hold is refused before anything installs.
             $plainA = Join-Path $directory 'plain-a'
             $plainB = Join-Path $directory 'plain-b'
