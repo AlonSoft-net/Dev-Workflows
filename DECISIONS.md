@@ -23,6 +23,99 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The readable records' details follow the session's choices
+
+*December 23, 2026, by a session · In force*
+
+- **Decided,** in building
+  [readable records](#readable-records-index-by-area-state-each-entrys-force-and-fail-on-their-objective-checks-at-once)
+  from [their design](docs/accepted/readable-records-design.md):
+  - **`Complete-IntegrationBranch` rebases the integration branch itself** where `dev` gained commits that change only
+    the roadmap, in a temporary detached worktree. It lands the rebased tip on the run that passed once the rebased
+    tree differs from the passed one in `docs/roadmap.md` alone and the documents check passes there.
+  - **The roadmap's statuses are a mark and a word:** ☑ Released, ☑ On dev, ◐ Designing, ◐ Awaiting approval,
+    ◐ Implementing, ◐ Verifying, ☐ Next and ☐ Later, with " · Blocked" after work not done.
+  - **A project's history before the roadmap takes one row to a release,** named for its changelog entry's main
+    effect and measured between release tags.
+  - **`Measure-WorkTime` sums the intervals between consecutive commits,** an interval over an hour counting as a
+    fresh start of 15 minutes, so the time it gives is a lower bound.
+  - **Deferred and proposed work stay out of the progress table:** a deferred row moves to Deferred, its number left
+    unused, and a proposal stays under Proposed until it's agreed.
+  - **The sixth advisory finding is an explanation in The work over 100 words.**
+  - **An entry's force ends the emphasized line under its heading,** after " · ": In force; Superseded, or Superseded
+    in part, optionally "on" its date, "by" a link to the replacement, a part's form naming the part after a colon.
+    The replacement gives `- **Supersedes:**`, with "in part," for a part.
+  - **An entry's line is its whole first paragraph,** wholly emphasized, so it may wrap.
+  - **An entry may give several `- **Supersedes:**` bullets,** each full or in part on its own.
+  - **The index's table has one column, Area,** and each area lists bare links, since each entry's line states its
+    force.
+  - **`Complete-IntegrationBranch` takes the documents check's settings as parameters,** `-Release`, `-LinkBranch`,
+    `-PinnedPath`, `-Exclude` and `-Standard`, as the documents action takes them as inputs.
+- **Why:**
+  - A hand rebase of the integration branch needs a detached worktree and a forced move of the branch, which is never
+    checked out, and the command already makes a worktree for the documents check.
+  - The statuses keep the features status's stages and the roadmap's Next and Later, so a migration maps each row one
+    to one.
+  - Dev-Workflows' 31 releases read as 31 rows, 87.4 hours by the rounded rows.
+  - A gap over an hour is a break, and the commit after it shows work since a fresh start.
+  - Dev-Workflows' lines wrap at 120 characters, so a line that couldn't wrap would overrun them.
+  - A count of each area's decisions in the index would drift, and no check reads it.
+- **Turned down:**
+  - the primary session rebasing by hand before the command, the design's first wording, and the integration run
+    repeated after a rebase that brought in roadmap commits alone;
+  - the three marks alone, ☑ ◐ ☐, which lose the stage;
+  - a count of the decisions in force in the index's table;
+  - reading the documents check's settings from the project's workflow, which would parse its YAML.
+
+## An agent runs its checks again where a rebase changed what they read, and passes its computed affected set
+
+*December 23, 2026, by a session, on [request 29](REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) · In force*
+
+- **Decided:**
+  - Request 28's point that an agent runs again, after a rebase, only the checks a conflict reached is out of
+    `1.0.0-rc.5`, since the project that asked withdrew it in request 29.
+    [Landing several agents' work](docs/agents.md#landing-several-agents-work) keeps the step "It runs its checks
+    again where the rebase changed what they read." Request 28's other points stand.
+  - Dev-Workflows' own agents pass their change's computed affected set before they land, through the gate's
+    `-Since`, and again after a rebase that brought anything in. A list of checks never stands in its place, and a
+    constraint is reported rather than narrowing a check.
+  - Whether `1.0.0-rc.5` takes request 29's other points waits for the maintainer.
+- **Why:** a clean rebase can bring in a change that breaks what an agent built. The project that asked found, in one
+  day, five defects that its agents' own affected sets would have caught in minutes.
+- **Turned down:** the withdrawn point, which leaves a clean rebase unchecked until the integration run.
+
+## A candidate's tool folder takes any depth, and a pre-test's package folder stays within 259 characters
+
+*December 23, 2026, by a session, on a measurement · In force*
+
+- **Supersedes:** in part, [A candidate's tool installs from a plain pack's folder under single versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-single-versioning): its check that holds the tool's folder to 259 characters; and
+  [A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a folder for each consumer and build](#a-pre-tests-packages-and-a-candidates-tool-go-in-the-main-working-trees-sandbox-a-folder-for-each-consumer-and-build): the limit on a tool's folder.
+- **Decided:** `Install-CandidateTool` holds its folder to no path limit. On Windows, a pre-test's package folder holds
+  every file to 259 characters, as before.
+- **Why:** measured on the .NET SDK 11.0.101 on Windows, with long paths off:
+  - a tool whose files reached 339 characters installed and ran through its command;
+  - a consumer's build passed with the package's assembly for a target it doesn't build at 266 characters, and the
+    package's `.nupkg.sha512` at 262;
+  - the build read a package's `buildTransitive` props at 259 characters, and at 260 skipped it without an error and
+    passed, its import's `Exists` condition reading false.
+
+  So a build reads imports that fail silently past the limit, and telling the files it reads from the rest means
+  reading each project's assets for its targets, for a few characters in the common layout.
+- **Turned down:**
+  - holding the package folder only to the files a project's assets name;
+  - a key of eight characters, whose collisions the folder's reuse would hide.
+
+## A release's timeout under an hour is refused only where the project publishes packages
+
+*December 23, 2026, by a session · In force*
+
+- **Decided:** reading `dev-workflows.json`, a release's `timeoutMinutes` under 60 is refused where the project
+  publishes packages, giving `packagesArtifact`, and accepted otherwise.
+- **Why:** a registry can take an hour to list a package it accepted, so a shorter timeout fails a release that
+  published. A project that publishes no package waits for no registry, and the one known consumer with a timeout of
+  10 minutes publishes none.
+- **Turned down:** a floor for every project, which would break a consumer that publishes nothing.
+
 ## `1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository
 
 *December 23, 2026, by the maintainer, on the session's list of the work · In force*
@@ -138,7 +231,8 @@ force*
 
 ## A candidate's tool installs from a plain pack's folder under single versioning
 
-*December 23, 2026, by a session · In force*
+*December 23, 2026, by a session · Superseded in part by [A candidate's tool folder takes any depth, and a pre-test's package folder stays within 259 characters](#a-candidates-tool-folder-takes-any-depth-and-a-pre-tests-package-folder-stays-within-259-characters): its check that holds the tool's folder to 259
+characters*
 
 - **Supersedes:** in part, [A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a
   folder for each consumer and
@@ -279,7 +373,7 @@ force*
 
 *December 22, 2026, by a session · Superseded in part on December 23, 2026, by [A candidate's tool installs from a plain
 pack's folder under single versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-single-versioning):
-its key and its `Install-CandidateTool` bullet*
+its key and its `Install-CandidateTool` bullet · Superseded in part by [A candidate's tool folder takes any depth, and a pre-test's package folder stays within 259 characters](#a-candidates-tool-folder-takes-any-depth-and-a-pre-tests-package-folder-stays-within-259-characters): the limit on a tool's folder*
 
 - **Decided:**
   - `Update-ProductRelease` restores a pre-test into `<main working tree>/.sandbox/packages/<key>`, and
@@ -3700,6 +3794,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [The readable records' details follow the session's choices](#the-readable-records-details-follow-the-sessions-choices)
 - [One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes)
 - [Readable records index by area, state each entry's force, and fail on their objective checks at once](#readable-records-index-by-area-state-each-entrys-force-and-fail-on-their-objective-checks-at-once)
 - [Records stay readable at size, in the release after `1.0.0-rc.4`](#records-stay-readable-at-size-in-the-release-after-100-rc4)
@@ -3756,6 +3851,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
+- [An agent runs its checks again where a rebase changed what they read, and passes its computed affected set](#an-agent-runs-its-checks-again-where-a-rebase-changed-what-they-read-and-passes-its-computed-affected-set)
 - [The modules whose functions take no `-WhatIf` keep a command's `-WhatIf` out](#the-modules-whose-functions-take-no--whatif-keep-a-commands--whatif-out)
 - [The tooling runs its native commands through one runner, `Invoke-NativeCommand`](#the-tooling-runs-its-native-commands-through-one-runner-invoke-nativecommand)
 - [`1.0.0-rc.4`'s four designs are approved, with the session's recommendations](#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations)
@@ -3776,6 +3872,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Packages and pre-tests
 
+- [A candidate's tool folder takes any depth, and a pre-test's package folder stays within 259 characters](#a-candidates-tool-folder-takes-any-depth-and-a-pre-tests-package-folder-stays-within-259-characters)
 - [A candidate's tool installs from a plain pack's folder under single versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-single-versioning)
 - [A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a folder for each consumer and build](#a-pre-tests-packages-and-a-candidates-tool-go-in-the-main-working-trees-sandbox-a-folder-for-each-consumer-and-build)
 - [A pack with no baseline fails unless it's the comparison pack or declares none, and validation runs on every pack](#a-pack-with-no-baseline-fails-unless-its-the-comparison-pack-or-declares-none-and-validation-runs-on-every-pack)
@@ -3814,6 +3911,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [A release's timeout under an hour is refused only where the project publishes packages](#a-releases-timeout-under-an-hour-is-refused-only-where-the-project-publishes-packages)
 - [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
 - [`1.0.0-rc.5` closes every loose end and makes the work as fast as it can be](#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be)
 - [`1.0.0-rc.4` waits for two git fixes, and the work registry is approved for after it](#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
