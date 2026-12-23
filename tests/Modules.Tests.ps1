@@ -3429,13 +3429,13 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
 
         # A timeout the project gives is rendered on each job, beneath its runner, and nothing else changes; a project that
         # gives none keeps GitHub's own.
-        $timed = & $render "{ ""release"": { $release, ""nugetUser"": ""sample-owner"", ""timeoutMinutes"": 45 } }"
+        $timed = & $render "{ ""release"": { $release, ""nugetUser"": ""sample-owner"", ""timeoutMinutes"": 90 } }"
         $checkAlone = '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04"%s } }'
         $timedCheck = & $render ($checkAlone.Replace('%s', ', "timeoutMinutes": 10'))
         $beneath = { param([string] $Text, [string] $Minutes) [regex]::Matches($Text, "(?m)^    runs-on: 'ubuntu-24\.04'\n    timeout-minutes: $Minutes\n").Count }
         $anywhere = { param([string] $Text) [regex]::Matches($Text, '(?m)^\s*timeout-minutes:').Count }
         $timeouts = [ordered]@{
-            'beneath the runners of the release job and the fill' = @((& $beneath $timed '45'), 2)
+            'beneath the runners of the release job and the fill' = @((& $beneath $timed '90'), 2)
             'beneath the runner of a check alone'                 = @((& $beneath $timedCheck '10'), 1)
             'in the release job and the fill'                     = @((& $anywhere $timed), 2)
             'in a check alone'                                    = @((& $anywhere $timedCheck), 1)
@@ -3447,7 +3447,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             if ($actual -ne $wantedCount) { "$actual timeouts were rendered $case, not $wantedCount" }
         }
 
-        if ($timed.Replace("    timeout-minutes: 45`n", '') -cne $workflows['the public defaults']) { 'a timeout changed more of the workflow than its lines' }
+        if ($timed.Replace("    timeout-minutes: 90`n", '') -cne $workflows['the public defaults']) { 'a timeout changed more of the workflow than its lines' }
         if ($timedCheck.Replace("    timeout-minutes: 10`n", '') -cne (& $render ($checkAlone.Replace('%s', '')))) { 'a check alone''s timeout changed more of the workflow than its line' }
 
         $exact = [ordered]@{
