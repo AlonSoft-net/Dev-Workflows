@@ -130,8 +130,8 @@ accepted designs as it lands.
 
 Each gap under [Outstanding work](#outstanding-work) that rows 35 and 38 don't close is closed, as
 [the decision](../DECISIONS.md#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be) sets out: the
-cleanup's sensitive names, its dates, its links, its listing's speed and the release checkouts it keeps, and the release
-check's timeout, the 259-character check and the requesting skill's restore folder.
+cleanup's sensitive names, its dates, its links, its listing's speed and the release checkouts it keeps, and the
+259-character check. The release check's timeout and the requesting skill's restore folder are closed.
 
 ### 40. Request 29
 
@@ -167,7 +167,6 @@ Its design is proposed once `1.1.0` opens, as
 | Dev-Workflows' gate takes about 210 seconds under another project's run, past its two-minute aim | The gate passing within two minutes under that load | None |
 | Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins | A record of which projects pin which release |
 | A tooling folder in a worktree's `.sandbox`, replaced under its own name by another old folder between the worktree's verdict and its move, escapes the check after the move | The verdict recording the identity of each entry at the `.sandbox`'s top, as the work registry's records do | The work registry's design |
-| The requesting skill's manual restore, `--packages .sandbox/packages/<version>`, nests in a snapshot worktree as request 25's restore did | The skill's restore folder outside the snapshot worktree, keeping consumers and builds apart and released after the round | None |
 | A `.sandbox` item that holds a repository with a commit stays until someone removes it, a reference clone included | The work registry's design for a disposable reference clone, which shows that the clone holds no work of its own, as [the decision](../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out | The work registry's design |
 | `Remove-Leftover` names a file sensitive by its type alone. An environment template such as `.env.example`, a public certificate and a `nuget.config` that holds no credentials are named, and a file whose name says it holds a password, a token or a key, in a type no secret has, isn't | A file named sensitive where its kind or its name says it holds a secret: a template and a public certificate aside, a `nuget.config` only with `packageSourceCredentials`, and a small file whose name says it holds a secret | None |
 | A reason's date in `Remove-Leftover`'s listing is the UTC day, unlabeled, so a write within the local offset of midnight reads as the local day before or after | The date shown as the local day, or labeled UTC | None |

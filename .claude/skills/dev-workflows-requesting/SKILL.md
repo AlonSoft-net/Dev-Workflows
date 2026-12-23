@@ -74,9 +74,11 @@ Before the producer releases a candidate, each known consumer that uses what it 
        archive installed for npm.
      - The feed is added as a source, through a NuGet configuration file or an npm registry setting in its
        `.sandbox`.
-     - The candidate is restored into a package folder of its own, such as
-       `--packages .sandbox/packages/1.0.0-preview.28`, since the candidate carries the version its release will
-       publish, and a cached copy would stand in for the published one afterwards.
+     - The candidate is restored into a package folder of its own, since the candidate carries the version its
+       release will publish, and a cached copy would stand in for the published one afterwards. The folder is in the
+       `.sandbox` of the consumer's main working tree, one for each worktree and each build of the candidate, such as
+       `--packages <main working tree>/.sandbox/packages/<worktree>-1.0.0-preview.28-<build>`, so the snapshot
+       worktree's depth stays out of its paths. The consumer removes it once the round ends.
      - The consumer runs its fast gate and walks the screens the change touches.
    - **A .NET tool,** installed from the feed through Dev-Workflows' `Install-CandidateTool` into a folder of its own
      for each build, and run by the path it returns, never through the tool manifest, whose tool resolver cache can

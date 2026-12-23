@@ -74,6 +74,10 @@ a project one document that tracks progress, and a decision record whose every e
   [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. A session starts agents only as
   far as the run slots carry them, and an open item of a report that isn't a defect in the approved work goes to the
   maintainer's list. Answers request 28, but for the point the project that asked withdrew.
+- **A consumer restores a package candidate outside its snapshot worktree,** into a package cache in the `.sandbox` of
+  its main working tree, one for each worktree and each build of the candidate, removed once the round ends, as
+  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out, so a snapshot
+  worktree's depth stays out of the cache's paths, as it stays out of `Update-ProductRelease`'s.
 
 ## `1.0.0-rc.4`
 

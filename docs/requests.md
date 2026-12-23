@@ -87,7 +87,9 @@ pinned.
   that run alone, it overrides its pinned version and adds the local feed as a source.
 
   The consumer restores the candidate into a package cache of its own for the run. The candidate carries the version
-  its release will publish, so a cached copy of it would stand in for the published one afterwards.
+  its release will publish, so a cached copy of it would stand in for the published one afterwards. The cache is in
+  the `.sandbox` of the consumer's main working tree, one for each worktree and each build of the candidate, so a
+  snapshot worktree's depth stays out of its paths, and the consumer removes it once the round ends.
 
   A producer that [versions its packages individually](versions.md#individual-package-versions) fills the feed through
   Dev-Workflows' [`New-CandidateFeed`](../README.md#individual-package-versions), which adds each package the
