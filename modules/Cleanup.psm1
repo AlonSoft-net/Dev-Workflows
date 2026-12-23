@@ -12,7 +12,7 @@ $leftoverWindow = [timespan]::FromDays(7)
 # The folders at the top of a .sandbox that the tooling writes and reads again, each kept whole, with what writes it.
 $toolingFolders = [ordered]@{
     tools    = 'Test-DocumentDiagram installs the Mermaid parser in it'
-    gate     = 'the gate records its passes in it'
+    gate     = 'Invoke-AffectedSet records the checks'' passes in it'
     upgrade  = 'Update-ProductRelease works in it'
     packages = 'Update-ProductRelease restores a candidate''s packages in it, and Install-CandidateTool installs a candidate''s tool'
 }

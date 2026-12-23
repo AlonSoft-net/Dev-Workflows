@@ -15,42 +15,32 @@ Runs the gate's parts and reports each one's time, each problem they find listed
 - Commands: the cases of the commands.
 - Watcher: the cases of the CI watcher.
 - Taker: the cases of the SDK taker.
-- Build: the cases of the gate itself: how it runs its parts, and its -Since.
+- Build: the cases of the gate itself: how it runs its parts, and the parts a change reaches.
 
 The documents' check runs in the gate's own PowerShell, and each other part's cases in a PowerShell of their own beside
 it, a bounded number at once. A part whose cases would be the longest path runs them in shares, each in a PowerShell of
 its own. Each part's output is written whole, in the parts' order, whichever part ends first.
 
-A run that covers every part, on a commit the working tree holds unchanged, records its pass for this machine in
-.sandbox/gate/passes.txt of the repository's main working tree, with the configuration it ran under: the operating
-system and the PowerShell, git and Node.js versions.
+The gate is its check map's one check, Gate, in .config/checks.json, whose items are its parts: Invoke-AffectedSet runs
+the parts a change reaches, side by side in one run of the gate, and skips a part whose inputs match a recorded pass.
+.config/select-parts.ps1 holds which paths reach which part.
 
 .PARAMETER Part
-The parts it runs; every part unless named.
-
-.PARAMETER Since
-An earlier commit. The documents' check runs, and each other part runs where a file changed between that commit and
-the one the working tree holds reaches it; the earlier commit's recorded pass counts for the rest. The gate names the
-paths that reach only some parts, and a path it doesn't name reaches every part, as a part it names no path for runs
-on any change. Where this machine recorded no pass of that commit under the same configuration, every part runs. The
-working tree is the top of a git working tree, and holds its commit unchanged.
+The parts it runs; every part unless named. Its alias, -Selection, is how Invoke-AffectedSet gives the parts the check
+map selects.
 
 .EXAMPLE
 ./build.ps1
 
 .EXAMPLE
 ./build.ps1 -Part Documents
-
-.EXAMPLE
-./build.ps1 -Since HEAD~1
 #>
 
 [CmdletBinding()]
 param(
     [ValidateSet('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build')]
-    [string[]] $Part = @('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build'),
-
-    [string] $Since
+    [Alias('Selection')]
+    [string[]] $Part = @('Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build')
 )
 
 Set-StrictMode -Version Latest
@@ -61,87 +51,6 @@ $problems = [System.Collections.Generic.List[string]]::new()
 Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
 
 $allParts = @($MyInvocation.MyCommand.Parameters['Part'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } | ForEach-Object { $_.ValidValues })
-
-# The paths that reach only some parts, each part with the patterns that reach it, where * crosses folders. A path no
-# part names reaches every part. The documents' check reads every path, so it runs whatever changed.
-$partReach = Read-ReachPart -Text @'
-Documents: docs/*.md .github/*.yml README.md CHANGELOG.md DECISIONS.md REQUESTS.md CLAUDE.md
-Modules: tests/Modules.Tests.ps1
-Actions: tests/Actions.Tests.ps1
-Commands: tests/Commands.Tests.ps1 .claude/skills/*.md .claude/agents/*.md instructions/*.md
-Watcher: tests/Watcher.Tests.ps1
-Taker: tests/Taker.Tests.ps1
-Build: tests/Build.Tests.ps1 tests/Modules.Tests.ps1 tests/Actions.Tests.ps1
-'@
-
-# Runs git in the repository, and returns its output apart from what it writes as a warning; fails where git fails.
-function Invoke-GateGit {
-    param([Parameter(Mandatory)] [string[]] $Arguments)
-
-    $called = Invoke-GitCommand -Path $root -Arguments $Arguments
-
-    if ($called.Code -ne 0) {
-        throw "git $($Arguments -join ' ') failed in $root with exit code $($called.Code): $($called.Text)"
-    }
-
-    $called.Output
-}
-
-# The commit the working tree holds unchanged, where it's the top of a git working tree and holds no change; nothing
-# otherwise. Only that commit's pass is recorded, and only from it does -Since count one.
-$atTop = $false
-$head = $null
-
-if (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue) {
-    $prefix = Invoke-GitCommand -Path $root -Arguments 'rev-parse', '--show-prefix'
-    $atTop = $prefix.Code -eq 0 -and -not ($prefix.Output -join '').Trim()
-}
-
-if ($atTop -and @(Invoke-GateGit -Arguments 'status', '--porcelain').Count -eq 0) {
-    $head = (Invoke-GateGit -Arguments 'rev-parse', 'HEAD') -join ''
-}
-
-# The gate's passes on this machine, one a line: the commit, and the configuration it passed under. Every worktree of
-# the repository reads the one file, in its main working tree's .sandbox. A pass counts only under the configuration it
-# ran under, and removing the file makes the next run from each commit run every part.
-$passes = $null
-$configuration = $null
-
-if ($atTop) {
-    $passes = Join-Path (Split-Path -Parent ((Invoke-GateGit -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir') -join '')) '.sandbox' 'gate' 'passes.txt'
-    $node = Get-Command -Name node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $system = if ($IsWindows) { 'Windows' } elseif ($IsMacOS) { 'macOS' } else { 'Linux' }
-    $configuration = "$system, PowerShell $($PSVersionTable.PSVersion), $(@(Invoke-GateGit -Arguments '--version') -join ''), Node.js $(if ($node) { (Invoke-NativeCommand -Command $node.Source -Arguments '--version').Output -join '' } else { 'none' })"
-}
-
-$counted = @()
-
-if ($Since) {
-    if (-not $atTop) {
-        throw "-Since compares two commits through git, and $root isn't the top of a git working tree."
-    }
-
-    if (-not $head) {
-        throw "-Since counts an earlier commit's pass for the commit the working tree holds, and the working tree holds changes. Commit them, or run the gate on a snapshot of the commit."
-    }
-
-    $commit = Invoke-GitCommand -Path $root -Arguments 'rev-parse', '--verify', '--quiet', "$Since^{commit}"
-    $base = $commit.Output -join ''
-
-    if ($commit.Code -ne 0 -or -not $base) {
-        throw "-Since names $Since, which isn't a commit."
-    }
-
-    if ((Test-Path -LiteralPath $passes) -and @(Get-Content -LiteralPath $passes) -ccontains "$base $configuration") {
-        $reached = Get-ReachedPart -Parts $partReach -File @(Get-ChangedFile -Path $root -Base $base -Commit $head) -UnnamedReachesAll
-        $counted = @($Part | Where-Object { $_ -cne 'Documents' -and $reached.Contains($_) -and -not $reached[$_] })
-        $Part = @($Part | Where-Object { $counted -cnotcontains $_ })
-        Write-Host "Since $Since, the gate runs $(if ($Part) { $Part -join ', ' } else { 'no part' }), and counts that commit's pass for $(if ($counted) { $counted -join ', ' } else { 'no part' })."
-    }
-    else {
-        Write-Host "This machine recorded no pass of the gate on $Since under $configuration, so every part named runs."
-    }
-}
 
 $versionPath = Join-Path $root 'VERSION'
 $changelogPath = Join-Path $root 'CHANGELOG.md'
@@ -527,11 +436,6 @@ if ($problems.Count -gt 0) {
 }
 
 Write-Host 'The gate passed.'
-
-if ($head -and @($allParts | Where-Object { $Part -cnotcontains $_ -and $counted -cnotcontains $_ }).Count -eq 0) {
-    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $passes)
-    [System.IO.File]::AppendAllText($passes, "$head $configuration`n")
-}
 
 # The gate's own result, whatever exit code a case's commands left behind.
 exit 0

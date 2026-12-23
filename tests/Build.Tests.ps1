@@ -3,7 +3,7 @@
 
 <#
 .SYNOPSIS
-Runs the cases of the gate itself: how it runs its parts, and its -Since.
+Runs the cases of the gate itself: how it runs its parts, and the parts a change reaches.
 
 .DESCRIPTION
 Each case runs build.ps1 for real, in a PowerShell of its own, in a repository made for it: this checkout's build.ps1
@@ -51,7 +51,7 @@ function New-BuildCommit {
     Invoke-TestGit -Path $Path -Arguments 'rev-parse', 'HEAD'
 }
 
-# A repository holding this checkout's build.ps1 and module, VERSION, a changelog naming it and a document, and for
+# A repository holding this checkout's build.ps1, module and check map, VERSION, a changelog naming it and a document, and for
 # each part's cases a stand-in that says it ran, in one commit.
 function New-BuildRepository {
     param([Parameter(Mandatory)] [string] $Name)
@@ -59,7 +59,7 @@ function New-BuildRepository {
     $path = Join-Path $scratch $Name
     $null = New-Item -ItemType Directory -Path $path
     Copy-Item -LiteralPath (Join-Path $root 'build.ps1'), (Join-Path $root 'VERSION') -Destination $path
-    Copy-Item -LiteralPath (Join-Path $root 'modules') -Destination $path -Recurse
+    Copy-Item -LiteralPath (Join-Path $root 'modules'), (Join-Path $root '.config') -Destination $path -Recurse
     $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
     $null = Invoke-TestGit -Path $path -Arguments 'init', '--quiet', '--initial-branch=dev'
     $files = @{ '.gitignore' = ".sandbox/`n"; 'CHANGELOG.md' = "# Changelog`n`n## ``$version```n"; 'docs/guide.md' = "# Guide`n" }
@@ -86,6 +86,25 @@ function Invoke-Build {
 
     # A refusal's message is written whole, where PowerShell's view of an error would wrap it.
     $output = @(& $pwsh -NoProfile -NonInteractive -Command "try { & '$Script' $Arguments; exit `$LASTEXITCODE } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }" 2>&1 | ForEach-Object { "$_" })
+    [pscustomobject]@{ Text = $output -join "`n"; Code = $LASTEXITCODE; Ran = @($parts | Where-Object { $output -ccontains "ran $_" }) }
+}
+
+# Runs the parts' select command of a repository with the changed paths given, and returns the JSON it printed, read as
+# a hashtable.
+function Select-BuildPart {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Changed)
+
+    (@(& (Join-Path $Path '.config' 'select-parts.ps1') -Path $Changed) -join "`n") | ConvertFrom-Json -AsHashtable
+}
+
+# Runs Invoke-AffectedSet on a repository's change since the commit it holds, in a PowerShell of its own with the
+# repository's module, as a heavy run nested in the gate's so it never waits on the gate's load, and returns its
+# output, its exit code and the parts whose stand-ins ran.
+function Invoke-BuildSet {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $quoted = $Path -replace "'", "''"
+    $output = @(& $pwsh -NoProfile -NonInteractive -Command "try { `$env:DEV_WORKFLOWS_HEAVY_RUN = '1'; Import-Module '$quoted/modules/Dev-Workflows.psd1'; Invoke-AffectedSet -Path '$quoted' -Base HEAD | Out-Host; exit 0 } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }" 2>&1 | ForEach-Object { "$_" })
     [pscustomobject]@{ Text = $output -join "`n"; Code = $LASTEXITCODE; Ran = @($parts | Where-Object { $output -ccontains "ran $_" }) }
 }
 
@@ -119,47 +138,76 @@ $env:GIT_CEILING_DIRECTORIES = $scratch
 [System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 
 $cases = [ordered]@{
-    'a run from a recorded pass runs the documents'' check and each part a change since reaches, and counts the pass for the rest' = {
-        $path = New-BuildRepository -Name 'reach'
-        $first = Invoke-Build -Path $path
-        $base = Invoke-TestGit -Path $path -Arguments 'rev-parse', 'HEAD'
-        $document = New-BuildCommit -Path $path -File @{ 'docs/guide.md' = "# Guide`n`nMore.`n" }
-        $fromDocument = Invoke-Build -Path $path -Arguments "-Since $base"
-        $watcher = New-BuildCommit -Path $path -File @{ 'tests/Watcher.Tests.ps1' = "Write-Host 'ran Watcher'`n# Changed.`n" }
-        $fromWatcher = Invoke-Build -Path $path -Arguments "-Since $document"
-        $null = New-BuildCommit -Path $path -File @{ 'docs/tool.ps1' = "'a script among the documents'`n" }
-        $fromScript = Invoke-Build -Path $path -Arguments "-Since $watcher"
+    'the parts'' select command selects the documents'' check for every path, each part a path''s patterns name, and every part for a path no part names' = {
+        $path = New-BuildRepository -Name 'select'
+        $cases = [ordered]@{
+            'docs/guide.md'           = 'Documents'
+            '.github/workflows/ci.yml' = 'Documents'
+            'tests/Watcher.Tests.ps1' = 'Documents,Watcher'
+            'tests/Modules.Tests.ps1' = 'Documents,Modules,Build'
+            'instructions/project.md' = 'Documents,Commands'
+            'docs/tool.ps1'           = 'Documents,Modules,Actions,Commands,Watcher,Taker,Build'
+            'modules/Machine.psm1'    = 'Documents,Modules,Actions,Commands,Watcher,Taker,Build'
+        }
 
-        if ($first.Code -ne 0 -or ($first.Ran -join ',') -cne ($parts -join ',')) { "the first run ran $($first.Ran -join ', ') and ended $($first.Code): $($first.Text)" }
-        if ($fromDocument.Code -ne 0 -or $fromDocument.Ran.Count -ne 0 -or -not $fromDocument.Text.Contains('Checked 6 documents')) { "a change to a document ran $($fromDocument.Ran -join ', ') and ended $($fromDocument.Code): $($fromDocument.Text)" }
-        if ($fromWatcher.Code -ne 0 -or ($fromWatcher.Ran -join ',') -cne 'Watcher') { "a change to the watcher's cases ran $($fromWatcher.Ran -join ', ') and ended $($fromWatcher.Code)" }
-        if ($fromScript.Code -ne 0 -or ($fromScript.Ran -join ',') -cne ($parts -join ',')) { "a script among the documents, a path no part names, ran $($fromScript.Ran -join ', ')" }
+        foreach ($changed in $cases.Keys) {
+            $answer = Select-BuildPart -Path $path -Changed $changed
+            if (($answer.selection -join ',') -cne $cases[$changed] -or $answer.whole -or $answer.count -ne $answer.selection.Count) { "$changed selected $($answer.selection -join ', '), whole $($answer.whole), count $($answer.count), where it reaches $($cases[$changed])" }
+        }
+
+        $both = Select-BuildPart -Path $path -Changed 'tests/Taker.Tests.ps1', 'tests/Watcher.Tests.ps1'
+        if (($both.selection -join ',') -cne 'Documents,Watcher,Taker') { "two paths selected $($both.selection -join ', '), out of the gate's order or with a part neither reaches" }
+        $none = Select-BuildPart -Path $path -Changed @()
+        if ($none.selection.Count -ne 0 -or $none.count -ne 0) { "no path selected $($none.selection -join ', ')" }
     }
 
-    'a run counts no pass of a commit the gate ran only some parts on, failed on, or passed under another configuration' = {
-        $path = New-BuildRepository -Name 'unrecorded'
-        $partial = Invoke-TestGit -Path $path -Arguments 'rev-parse', 'HEAD'
-        $documentsOnly = Invoke-Build -Path $path -Arguments '-Part Documents'
-        $null = New-BuildCommit -Path $path -File @{ 'docs/guide.md' = "# Guide`n`nMore.`n" }
-        $fromPartial = Invoke-Build -Path $path -Arguments "-Since $partial"
-        $passed = Invoke-TestGit -Path $path -Arguments 'rev-parse', 'HEAD'
-        $failing = New-BuildCommit -Path $path -File @{ 'tests/Taker.Tests.ps1' = "Write-Host 'ran Taker'`n'the taker''s stand-in failed'`n" }
-        $failed = Invoke-Build -Path $path -Arguments "-Since $passed"
-        $null = New-BuildCommit -Path $path -File @{ 'tests/Taker.Tests.ps1' = "Write-Host 'ran Taker'`n" }
-        $fromFailed = Invoke-Build -Path $path -Arguments "-Since $failing"
-        $restored = Invoke-TestGit -Path $path -Arguments 'rev-parse', 'HEAD'
-        $passes = Join-Path $path '.sandbox' 'gate' 'passes.txt'
-        $recorded = @(Get-Content -LiteralPath $passes)
-        [System.IO.File]::WriteAllLines($passes, @($recorded | ForEach-Object { $_ -replace "^$restored .*$", "$restored another configuration" }))
-        $null = New-BuildCommit -Path $path -File @{ 'docs/guide.md' = "# Guide`n`nMore again.`n" }
-        $fromElsewhere = Invoke-Build -Path $path -Arguments "-Since $restored"
+    'the parts'' select command changes a part''s digest exactly where a path that reaches it changes, and leaves out the check map and what git ignores' = {
+        $path = New-BuildRepository -Name 'digests'
+        $changes = [ordered]@{
+            'docs/guide.md'           = "# Guide`n`nMore.`n"
+            'tests/Watcher.Tests.ps1' = "Write-Host 'ran Watcher'`n# Changed.`n"
+            'tests/Modules.Tests.ps1' = "Write-Host 'ran Modules'`n# Changed.`n"
+            'docs/new.ps1'            = "'a new file git doesn''t track'`n"
+            '.config/checks.json'     = $null
+            '.sandbox/ignored.txt'    = "ignored`n"
+        }
 
-        if ($documentsOnly.Code -ne 0 -or $documentsOnly.Ran.Count -ne 0) { "the run of the documents' check alone ran $($documentsOnly.Ran -join ', ') and ended $($documentsOnly.Code): $($documentsOnly.Text)" }
-        if ($fromPartial.Code -ne 0 -or ($fromPartial.Ran -join ',') -cne ($parts -join ',') -or -not $fromPartial.Text.Contains("This machine recorded no pass of the gate on $partial")) { "a run from a commit the gate ran only the documents' check on ran $($fromPartial.Ran -join ', '): $($fromPartial.Text)" }
-        if ($failed.Code -ne 1 -or ($failed.Ran -join ',') -cne 'Taker') { "the run whose part failed ran $($failed.Ran -join ', ') and ended $($failed.Code)" }
-        if (@($recorded | Where-Object { $_ -like "$failing *" }).Count -gt 0) { 'the commit the gate failed on was recorded as passed' }
-        if ($fromFailed.Code -ne 0 -or ($fromFailed.Ran -join ',') -cne ($parts -join ',')) { "a run from the commit the gate failed on ran $($fromFailed.Ran -join ', ')" }
-        if (($fromElsewhere.Ran -join ',') -cne ($parts -join ',')) { "a run from a pass under another configuration ran $($fromElsewhere.Ran -join ', ')" }
+        foreach ($changed in $changes.Keys) {
+            $before = Select-BuildPart -Path $path -Changed $changed
+            $file = Join-Path $path $changed
+            $text = if ($null -ne $changes[$changed]) { $changes[$changed] } else { [System.IO.File]::ReadAllText($file) + "`n" }
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file)
+            [System.IO.File]::WriteAllText($file, $text)
+            $after = Select-BuildPart -Path $path -Changed $changed
+            $moved = @($after.inputs.Keys | Where-Object { $after.inputs[$_] -cne $before.inputs[$_] })
+            $reached = if ($changed -ceq '.config/checks.json' -or $changed.StartsWith('.sandbox/')) { @() } else { @($after.selection) }
+            if (($moved -join ',') -cne ($reached -join ',')) { "changing $changed moved the digests of $($moved -join ', '), where it reaches $($reached -join ', ')" }
+        }
+
+        if (@((Select-BuildPart -Path $path -Changed @()).inputs.Keys).Count -ne $parts.Count + 1) { 'the command gave no digest for some part' }
+    }
+
+    'the gate runs only the parts -Selection names, side by side' = {
+        $path = New-BuildRepository -Name 'selection'
+        $run = Invoke-Build -Path $path -Arguments '-Selection Watcher,Taker'
+        $documents = Invoke-Build -Path $path -Arguments '-Selection Documents'
+
+        if ($run.Code -ne 0 -or ($run.Ran -join ',') -cne 'Watcher,Taker' -or $run.Text.Contains('Checked ')) { "the run of Watcher and Taker ran $($run.Ran -join ', ') and ended $($run.Code): $($run.Text)" }
+        if ($documents.Code -ne 0 -or $documents.Ran.Count -ne 0 -or -not $documents.Text.Contains('Checked ')) { "the run of the documents' check ran $($documents.Ran -join ', ') and ended $($documents.Code): $($documents.Text)" }
+    }
+
+    'the affected set runs the parts a change reaches in one run of the gate, and skips a part whose inputs match its recorded pass' = {
+        $path = New-BuildRepository -Name 'affected'
+        [System.IO.File]::WriteAllText((Join-Path $path 'tests' 'Watcher.Tests.ps1'), "Write-Host 'ran Watcher'`n# Changed.`n")
+        [System.IO.File]::WriteAllText((Join-Path $path 'tests' 'Taker.Tests.ps1'), "Write-Host 'ran Taker'`n# Changed.`n")
+        $first = Invoke-BuildSet -Path $path
+        [System.IO.File]::WriteAllText((Join-Path $path 'tests' 'Taker.Tests.ps1'), "Write-Host 'ran Taker'`n# Changed again.`n")
+        $second = Invoke-BuildSet -Path $path
+        $third = Invoke-BuildSet -Path $path
+
+        if ($first.Code -ne 0 -or ($first.Ran -join ',') -cne 'Watcher,Taker' -or @($first.Text -split "`n" | Where-Object { $_ -ceq 'The gate passed.' }).Count -ne 1 -or -not $first.Text.Contains('Gate runs for Documents, Watcher, Taker.')) { "the first run ran $($first.Ran -join ', ') and ended $($first.Code): $($first.Text)" }
+        if ($second.Code -ne 0 -or ($second.Ran -join ',') -cne 'Taker' -or -not $second.Text.Contains('Gate skips Watcher: its inputs match the pass recorded on ') -or -not $second.Text.Contains('Gate runs for Documents, Taker.')) { "the run after a change to the taker's cases ran $($second.Ran -join ', ') and ended $($second.Code): $($second.Text)" }
+        if ($third.Code -ne 0 -or $third.Ran.Count -ne 0 -or -not $third.Text.Contains('Gate skips: its inputs match the passes recorded for Documents on ') -or -not $third.Text.Contains('No check runs, so the run doesn''t wait for room.')) { "the run with nothing changed since ran $($third.Ran -join ', ') and ended $($third.Code): $($third.Text)" }
     }
 
     'the documents'' check holds VERSION to the version rules, so an alpha and a beta pass and a tip build''s version fails' = {
@@ -178,37 +226,6 @@ $cases = [ordered]@{
         }
     }
 
-    'a part the gate names no path for runs on any change' = {
-        $path = New-BuildRepository -Name 'unnamed-part'
-        $null = Invoke-Build -Path $path
-        $base = Invoke-TestGit -Path $path -Arguments 'rev-parse', 'HEAD'
-        $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
-        $unmapped = New-BuildCommit -Path $path -File @{ 'build.ps1' = ($build -replace '(?m)^Watcher: .*\r?\n', '') }
-        $fromBuild = Invoke-Build -Path $path -Arguments "-Since $base"
-        $null = New-BuildCommit -Path $path -File @{ 'docs/guide.md' = "# Guide`n`nMore.`n" }
-        $fromDocument = Invoke-Build -Path $path -Arguments "-Since $unmapped"
-
-        if ($build -notmatch '(?m)^Watcher: ') { 'the gate names no path for the watcher''s part, so the case changes nothing' }
-        if (($fromBuild.Ran -join ',') -cne ($parts -join ',')) { "a change to build.ps1 ran $($fromBuild.Ran -join ', ')" }
-        if ($fromDocument.Code -ne 0 -or ($fromDocument.Ran -join ',') -cne 'Watcher') { "with no path named for the watcher's part, a change to a document ran $($fromDocument.Ran -join ', '): $($fromDocument.Text)" }
-    }
-
-    'a run from an earlier commit refuses a working tree that holds changes or isn''t the top of its repository, and a commit that isn''t one' = {
-        $path = New-BuildRepository -Name 'refused'
-        [System.IO.File]::WriteAllText((Join-Path $path 'docs' 'draft.md'), "# Draft`n")
-        $changed = Invoke-Build -Path $path -Arguments '-Since HEAD'
-        Remove-Item -LiteralPath (Join-Path $path 'docs' 'draft.md')
-        $unknown = Invoke-Build -Path $path -Arguments '-Since no-such-commit'
-        $nested = Join-Path $path 'nested'
-        $null = New-Item -ItemType Directory -Path $nested
-        Copy-Item -LiteralPath (Join-Path $path 'build.ps1') -Destination $nested
-        Copy-Item -LiteralPath (Join-Path $path 'modules') -Destination $nested -Recurse
-        $inside = Invoke-Build -Path $path -Script (Join-Path $nested 'build.ps1') -Arguments '-Since HEAD'
-
-        if ($changed.Code -eq 0 -or $changed.Ran.Count -ne 0 -or -not $changed.Text.Contains('the working tree holds changes')) { "a working tree holding a change ran $($changed.Ran -join ', ') and ended $($changed.Code): $($changed.Text)" }
-        if ($unknown.Code -eq 0 -or -not $unknown.Text.Contains("-Since names no-such-commit, which isn't a commit.")) { "a commit that isn't one ended $($unknown.Code): $($unknown.Text)" }
-        if ($inside.Code -eq 0 -or -not $inside.Text.Contains("isn't the top of a git working tree")) { "a gate below the top of its repository ended $($inside.Code): $($inside.Text)" }
-    }
     'the gate runs the parts'' cases side by side, its shares in turn, and writes each part''s output whole, its problems and its time in the parts'' order' = {
         $path = New-BuildRepository -Name 'side-by-side'
         $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
@@ -380,7 +397,7 @@ Write-Host "ran $Part"
             if (-not $run.Text.Contains("  The Watcher part's PowerShell $share ended with exit code 3 and gave no result.`n")) { "a share whose PowerShell ended without its result wasn't named $share`: $($run.Text)" }
         }
 
-        if (-not $run.Text.Contains('The gate failed: 4 problems.') -or (Test-Path -LiteralPath (Join-Path $path '.sandbox' 'gate' 'passes.txt'))) { "the run whose parts stopped passed, or recorded a pass: $($run.Text)" }
+        if (-not $run.Text.Contains('The gate failed: 4 problems.')) { "the run whose parts stopped passed: $($run.Text)" }
     }
 
     'a share whose output a process its cases started holds open past its end fails the gate, naming the share, and the gate ends' = {

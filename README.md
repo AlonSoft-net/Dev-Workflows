@@ -1057,25 +1057,19 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   - a gate stopped while its shares run, as by an interruption or a failure of its own, gives each share three seconds
     to end, stops the rest with every process they started, and writes what each part not yet written ran, naming
     each share it stopped and each one it hadn't started;
-  - `-Part`, `-Since` and the passes record work as they do with the parts run in turn. A part divided keeps its
-    reach, since its cases stay in its one file, and the divided parts' files reach the gate's own cases too, which
-    read them.
-- **The gate records each pass on the machine:** a run that covers every part, on a commit the working tree holds
-  unchanged, adds the commit and its configuration to `.sandbox/gate/passes.txt` in the repository's main working
-  tree. The configuration is the operating system and the PowerShell, git and Node.js versions.
-- **`./build.ps1 -Since <commit>` runs the parts a change since that commit reaches,** and counts that commit's
-  recorded pass for the rest, as
-  [A check's pass on an earlier commit counts where nothing changed since reaches it](DECISIONS.md#a-checks-pass-on-an-earlier-commit-counts-where-nothing-changed-since-reaches-it)
-  sets out:
-  - the documents' check always runs;
-  - `build.ps1` names the paths that reach only some parts, and a path it doesn't name reaches every part, as a part
-    it names no path for runs on any change;
-  - where the machine recorded no pass of that commit under the same configuration, every part runs, as after `dev`
-    moves through an integration branch, whose run CI's Linux runners made;
-  - it runs only on a commit the working tree holds unchanged, at the top of a git working tree.
+  - `-Part` works as it does with the parts run in turn. A part divided keeps its reach, since its cases stay in its
+    one file, and the divided parts' files reach the gate's own cases too, which read them.
+- **Its affected set is its check map's,** [`.config/checks.json`](.config/checks.json): one check, `Gate`, whose
+  items are the gate's parts, so the parts a change reaches run side by side in one run of the gate.
+  [`.config/select-parts.ps1`](.config/select-parts.ps1), its select command, holds which paths reach which part:
+  - every path reaches the documents' check, which reads every path;
+  - a path a part's patterns name reaches that part, and a path no part names reaches every part;
+  - each part's digest covers every path that reaches it, so `Invoke-AffectedSet` skips a part whose inputs match a
+    recorded pass, and `build.ps1` takes the parts it runs through `-Part`'s alias, `-Selection`.
 
-  Before a push, each commit runs `./build.ps1 -Since <the commit before it>` on a snapshot of it, oldest first,
-  from `dev`'s tip on the remote. A commit whose gate fails records no pass, so the commit after it runs every part.
+  Before a push, each commit runs `Invoke-AffectedSet -Base <the commit before it>` on a snapshot of it, oldest
+  first, from `dev`'s tip on the remote. A run that fails records no pass. The map's configuration commands give
+  git's and Node.js's versions.
 - **It publishes no package,** so a release is its tag alone. `ci.yml` records each candidate through
   `actions/gate-record`, and `release.yml` runs the release check from the tagged commit.
 
