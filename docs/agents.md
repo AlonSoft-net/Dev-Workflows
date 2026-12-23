@@ -281,10 +281,12 @@ highest count in use. Concurrent approvals never add up, and the highest one dec
 
 ### Earlier tooling
 
-The run slots stay compatible with every earlier tooling. Tooling from `1.0.0-preview.26` on counts slots one to
-three, and earlier tooling one and two. Neither opens the fourth slot's file, nor any file an approved count reaches.
-A session on an earlier release therefore never takes more than its release allows, and the machine never holds more
-runs at once than the newest tooling's limit. Only its `Get-RunSlot` leaves the fourth slot out of its list.
+The run slots stay compatible with every earlier tooling. On its default count, tooling from `1.0.0-preview.26` on
+counts slots one to three, and earlier tooling one and two, so neither opens the fourth slot's file. Under an
+approved count, earlier tooling takes the lowest free slot up to that count, as the newest does. A session on an
+earlier release therefore never takes more than its release and its approval allow, and the machine never holds
+more runs at once than the newest tooling's limit or the highest approved count in use. Only its `Get-RunSlot`
+leaves the fourth slot out of its list.
 
 ### Shared API limits
 
