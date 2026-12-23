@@ -10,7 +10,6 @@ what's available. The [roadmap](roadmap.md) orders the work still to come.
 | Question | Recommendation | What it affects |
 | --- | --- | --- |
 | When [request 26](../REQUESTS.md#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once) is answered: one feature built in stages, its independent stages side by side | The release after `1.0.0-rc.4`, whose scope is closed. Its design weighs two points against the rules: records written last, where a commit carries what it makes false, and one review for the combined change | [Agents](agents.md#resource-efficiency) and the orchestrating skill |
-| How [readable records](../DECISIONS.md#records-stay-readable-at-size-in-the-release-after-100-rc4) are built: a large decision record's index layout, whether every entry states its force, and how hard the four new objective checks enforce | An index by area, its short table of areas at the top and each area's titles at the record's end; every entry stating its force, "In force" included, so an entry read alone says whether it holds; and the new objective checks failing the documents check from the release that adds them, a project fixing what they find in the commit that takes it | Every project's decision record, and the documents check, in the release after `1.0.0-rc.4` |
 
 ## In progress
 

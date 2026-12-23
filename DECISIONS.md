@@ -6,6 +6,35 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Readable records index by area, state each entry's force, and fail on their objective checks at once
+
+*December 23, 2026, by the maintainer, on the session's readability assessment*
+
+- **Decided,** for [readable records](#records-stay-readable-at-size-in-the-release-after-100-rc4):
+  - **A large decision record's index goes areas first:** a short table of the record's areas at its top, and each
+    area's list of titles at its end. In Dev-Workflows' record, a reader reached an old decision in 1.0 screens this
+    way, against 2.6 with the whole index at the top.
+  - **Every entry states its force,** "In force" included, so an entry read alone says whether it holds. The migration
+    generates the line.
+  - **The four new objective checks fail the documents check from the release that adds them:** supersession pairs,
+    lifecycle consistency, index completeness, and unique identifiers and anchors. A project fixes what they find in
+    the commit that takes the release.
+  - The session's own choices, which hold unless the maintainer changes them: the index is written by hand and
+    verified by the index check, and the advisory finding for where active work's detail lives stays, though it
+    found nothing in the measured records.
+- **Why:**
+  - Areas first keeps a recent decision near the top, at 0.7 screens, and costs a reader who skips the index 0.7.
+  - With every entry stating its force, an agent needn't infer that no mark means in force, and a forgotten mark
+    can't pass for one.
+  - On the measured records, each new objective check found only real problems, and a reliable check costs nothing
+    on a record that's right.
+- **Turned down:**
+  - the whole index at the top, which moves a recent decision from 1.3 screens to 2.8;
+  - marking only the superseded entries;
+  - one advisory release before the objective checks fail;
+  - generating the index from an area field on every entry, which adds a field and a command for an index whose
+    areas and titles are editorial.
+
 ## Dev-Workflows' first removal took the approved list and the run logs that became eligible
 
 *December 23, 2026, by a session, under [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)*
