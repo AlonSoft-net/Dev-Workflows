@@ -1,0 +1,1353 @@
+# A change's affected set: the check map a project names its checks in, the checks a change reaches, the run of them,
+# and the record of their passes.
+
+Set-StrictMode -Version Latest
+
+# This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
+$WhatIfPreference = $false
+
+Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Machine.psm1')
+
+# The check map's path in its repository.
+$checkMapPath = '.config/checks.json'
+
+# The project files whose folders hold a .NET project.
+$projectExtensions = '.csproj', '.fsproj', '.vbproj'
+
+# The record of passes, in the main working tree's .sandbox, and how long a pass is kept once a run next writes it.
+$passRecordPath = '.sandbox', 'gate', 'check-passes.txt'
+$passLifetime = [timespan]::FromDays(14)
+
+# How long a run waits for another run's lock on the record before it fails.
+$recordLockWait = [timespan]::FromMinutes(1)
+
+# The release of Dev-Workflows the module is from, part of every check's configuration.
+$versionFile = Join-Path $PSScriptRoot '..' 'VERSION'
+$moduleRelease = if (Test-Path -LiteralPath $versionFile -PathType Leaf) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { (Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Dev-Workflows.psd1')).ModuleVersion }
+
+# A path pattern as a regular expression: * stands for any characters within a folder's name, ** for any characters
+# across folders, a leading or inner **/ for no folder too, and {name} in a narrowing rule for one folder's name.
+function ConvertTo-PathExpression {
+    param([Parameter(Mandatory)] [string] $Pattern)
+
+    $expression = [regex]::Escape($Pattern).Replace('\{name}', '(?<name>[^/]+)')
+    $expression = $expression.Replace('\*\*/', '(?:.*/)?').Replace('\*\*', '.*').Replace('\*', '[^/]*')
+    [regex]::new("^$expression$", [System.Text.RegularExpressions.RegexOptions]::CultureInvariant)
+}
+
+# Whether a path matches one of the patterns' expressions.
+function Test-PathMatch {
+    param([Parameter(Mandatory)] [string] $Path, [AllowEmptyCollection()] [regex[]] $Expressions = @())
+
+    foreach ($expression in $Expressions) {
+        if ($expression.IsMatch($Path)) {
+            return $true
+        }
+    }
+
+    $false
+}
+
+# A value as JSON with each object's properties in ordinal order, so two definitions that say the same compare equal.
+function ConvertTo-CanonicalJson {
+    param([AllowNull()] [object] $Value)
+
+    if ($null -eq $Value) {
+        return 'null'
+    }
+
+    if ($Value -is [System.Collections.IDictionary]) {
+        [string[]] $keys = @($Value.Keys)
+        [Array]::Sort($keys, [StringComparer]::Ordinal)
+        return '{' + (@($keys | ForEach-Object { (ConvertTo-Json -InputObject $_ -Compress) + ':' + (ConvertTo-CanonicalJson -Value $Value[$_]) }) -join ',') + '}'
+    }
+
+    if ($Value -is [string]) {
+        return ConvertTo-Json -InputObject $Value -Compress
+    }
+
+    if ($Value -is [System.Collections.IEnumerable]) {
+        return '[' + (@($Value | ForEach-Object { ConvertTo-CanonicalJson -Value $_ }) -join ',') + ']'
+    }
+
+    if ($Value -is [bool]) {
+        return $(if ($Value) { 'true' } else { 'false' })
+    }
+
+    [System.Convert]::ToString($Value, [cultureinfo]::InvariantCulture)
+}
+
+# Whether a value read from JSON is a list of strings, none of them empty.
+function Test-StringList {
+    param([AllowNull()] [object] $Value)
+
+    $Value -is [System.Collections.IList] -and @($Value | Where-Object { $_ -isnot [string] -or -not $_ }).Count -eq 0
+}
+
+# A script the map names, as a path in the repository: refused where it isn't a PowerShell script the repository holds.
+function Test-MapScript {
+    param([Parameter(Mandatory)] [string] $Root, [AllowNull()] [object] $Script, [Parameter(Mandatory)] [string] $Where)
+
+    if ($Script -isnot [string] -or -not $Script) {
+        throw "$Where names no script, as a path in the repository."
+    }
+
+    if ([System.IO.Path]::IsPathRooted($Script) -or @($Script -split '[\\/]') -contains '..' -or $Script -notlike '*.ps1') {
+        throw "$Where names $Script, which isn't a PowerShell script's path inside the repository."
+    }
+
+    if (-not (Test-Path -LiteralPath (Join-Path $Root $Script) -PathType Leaf)) {
+        throw "$Where names $Script, which doesn't exist."
+    }
+
+    $Script.Replace('\', '/')
+}
+
+# Reads a repository's check map, .config/checks.json, and checks it: each property one the map takes, of its kind, and
+# each script it names one the repository holds. Throws, naming the map and what's wrong, where it isn't such a map.
+function Read-CheckMap {
+    param([Parameter(Mandatory)] [string] $Root)
+
+    $file = Join-Path $Root $checkMapPath
+    $name = "The check map $checkMapPath"
+
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        throw "$Root has no check map: $checkMapPath doesn't exist."
+    }
+
+    try {
+        $map = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable
+    }
+    catch {
+        throw "$name isn't JSON: $($_.Exception.Message)"
+    }
+
+    if ($map -isnot [System.Collections.IDictionary]) {
+        throw "$name isn't an object."
+    }
+
+    foreach ($property in $map.Keys) {
+        if ($property -cnotin 'everyCheck', 'noCheck', 'configuration', 'checks') {
+            throw "$name names the property $property, which a check map doesn't take."
+        }
+    }
+
+    foreach ($property in 'everyCheck', 'noCheck', 'configuration') {
+        if ($map.Contains($property) -and -not (Test-StringList -Value $map[$property])) {
+            throw "$name's $property isn't a list of strings, none of them empty."
+        }
+    }
+
+    if (-not $map.Contains('checks') -or $map['checks'] -isnot [System.Collections.IList] -or $map['checks'].Count -eq 0) {
+        throw "$name lists no checks."
+    }
+
+    $allowed = @{
+        always      = 'name', 'runs', 'paths', 'script', 'arguments', 'configuration', 'builds'
+        reached     = 'name', 'runs', 'paths', 'script', 'arguments', 'configuration', 'builds', 'projects', 'narrow', 'select', 'limit'
+        integration = 'name', 'runs', 'paths'
+    }
+    $checks = [System.Collections.Generic.List[object]]::new()
+    $number = 0
+
+    foreach ($entry in $map['checks']) {
+        $number++
+        $where = "$name's check $number"
+
+        if ($entry -isnot [System.Collections.IDictionary]) {
+            throw "$where isn't an object."
+        }
+
+        if ($entry['name'] -isnot [string] -or $entry['name'] -notmatch '^[^\p{C}]+$') {
+            throw "$where has no name, or a name with a control character."
+        }
+
+        $where = "$name's check $($entry['name'])"
+
+        if (@($checks | Where-Object { $_.Name -ceq $entry['name'] }).Count -gt 0) {
+            throw "$name names the check $($entry['name']) twice."
+        }
+
+        $runs = $entry['runs']
+
+        if ($runs -isnot [string] -or $runs -cnotin 'always', 'reached', 'integration') {
+            throw "$where runs '$runs', where a check runs always, reached or integration."
+        }
+
+        foreach ($property in $entry.Keys) {
+            if ($property -cnotin $allowed[$runs]) {
+                throw "$where names the property $property, which a check that runs $runs doesn't take."
+            }
+        }
+
+        foreach ($property in 'paths', 'configuration') {
+            if ($entry.Contains($property) -and -not (Test-StringList -Value $entry[$property])) {
+                throw "$where's $property isn't a list of strings, none of them empty."
+            }
+        }
+
+        $script = if ($runs -cne 'integration') { Test-MapScript -Root $Root -Script $entry['script'] -Where $where } else { $null }
+        $arguments = [ordered]@{}
+
+        if ($entry.Contains('arguments')) {
+            if ($entry['arguments'] -isnot [System.Collections.IDictionary]) {
+                throw "$where's arguments aren't an object."
+            }
+
+            foreach ($argument in $entry['arguments'].Keys) {
+                $value = $entry['arguments'][$argument]
+
+                if ($argument -notmatch '^[A-Za-z]\w*$' -or $argument -in 'Project', 'Selection') {
+                    throw "$where gives the argument $argument, which isn't a parameter's name the map can give: the tooling gives -Project and -Selection itself."
+                }
+
+                if ($null -eq $value -or $value -is [System.Collections.IDictionary] -or ($value -is [System.Collections.IList] -and @($value | Where-Object { $_ -is [System.Collections.IEnumerable] -and $_ -isnot [string] }).Count -gt 0)) {
+                    throw "$where gives its argument $argument a value that isn't a string, a number, a boolean or a list of them."
+                }
+
+                $arguments[$argument] = $value
+            }
+        }
+
+        if ($entry.Contains('builds') -and $entry['builds'] -isnot [bool]) {
+            throw "$where's builds isn't true or false."
+        }
+
+        if ($entry.Contains('limit') -and ($entry['limit'] -isnot [long] -and $entry['limit'] -isnot [int] -or $entry['limit'] -lt 1)) {
+            throw "$where's limit isn't a whole number above 0."
+        }
+
+        if ($entry.Contains('projects') -and $entry.Contains('select')) {
+            throw "$where names both projects and a select command, where a check names one or the other."
+        }
+
+        if ($entry.Contains('projects') -and ($entry['projects'] -isnot [string] -or -not $entry['projects'])) {
+            throw "$where's projects isn't a path pattern."
+        }
+
+        if ($entry.Contains('narrow') -and -not $entry.Contains('projects')) {
+            throw "$where narrows, and names no projects to narrow."
+        }
+
+        $select = $null
+
+        if ($entry.Contains('select')) {
+            if ($entry['select'] -isnot [System.Collections.IDictionary] -or @($entry['select'].Keys | Where-Object { $_ -cne 'script' }).Count -gt 0) {
+                throw "$where's select isn't an object that names its script alone."
+            }
+
+            $select = Test-MapScript -Root $Root -Script $entry['select']['script'] -Where "$where's select command"
+        }
+
+        $narrow = [System.Collections.Generic.List[object]]::new()
+
+        if ($entry.Contains('narrow')) {
+            if ($entry['narrow'] -isnot [System.Collections.IList] -or $entry['narrow'].Count -eq 0) {
+                throw "$where's narrow isn't a list of rules."
+            }
+
+            foreach ($rule in $entry['narrow']) {
+                if ($rule -isnot [System.Collections.IDictionary] -or @($rule.Keys | Where-Object { $_ -cnotin 'from', 'to', 'uses' }).Count -gt 0 -or $rule['from'] -isnot [string] -or $rule['to'] -isnot [string] -or -not $rule['from'] -or -not $rule['to']) {
+                    throw "$where has a narrowing rule that isn't from, to and uses."
+                }
+
+                $hasName = $rule['to'].Contains('{name}')
+
+                if ($rule['to'].Contains('*') -or $rule['to'].StartsWith('/') -or $rule['to'].EndsWith('/') -or ($hasName -and -not $rule['from'].Contains('{name}')) -or ([regex]::Matches($rule['from'], '\{name\}').Count -gt 1) -or ([regex]::Matches($rule['to'], '\{name\}').Count -gt 1)) {
+                    throw "$where narrows from $($rule['from']) to $($rule['to']), where to is a folder in the project, without *, and {name} stands for one folder's name, once on each side."
+                }
+
+                $uses = @{}
+
+                if ($rule.Contains('uses')) {
+                    if ($rule['uses'] -isnot [System.Collections.IDictionary] -or @($rule['uses'].Values | Where-Object { -not (Test-StringList -Value $_) }).Count -gt 0) {
+                        throw "$where's uses, in its rule from $($rule['from']), isn't an object of names, each with a list of the names it uses."
+                    }
+
+                    foreach ($user in $rule['uses'].Keys) { $uses[$user] = @($rule['uses'][$user]) }
+                }
+
+                $toExpression = [regex]::new('^' + [regex]::Escape($rule['to']).Replace('\{name}', '(?<name>[^/]+)') + '/', [System.Text.RegularExpressions.RegexOptions]::CultureInvariant)
+                $narrow.Add([pscustomobject]@{ From = ConvertTo-PathExpression -Pattern $rule['from']; To = $rule['to']; ToExpression = $toExpression; Uses = $uses })
+            }
+        }
+
+        $checks.Add([pscustomobject]@{
+                Name          = $entry['name']
+                Runs          = $runs
+                Paths         = [regex[]] @(if ($entry.Contains('paths')) { $entry['paths'] | ForEach-Object { ConvertTo-PathExpression -Pattern $_ } })
+                Projects      = if ($entry.Contains('projects')) { ConvertTo-PathExpression -Pattern $entry['projects'] } else { $null }
+                ProjectsPattern = $entry['projects']
+                Narrow        = $narrow.ToArray()
+                Select        = $select
+                Limit         = if ($entry.Contains('limit')) { [int] $entry['limit'] } else { $null }
+                Configuration = [string[]] @(if ($entry.Contains('configuration')) { $entry['configuration'] })
+                Script        = $script
+                Arguments     = $arguments
+                Builds        = $entry.Contains('builds') -and $entry['builds']
+                Definition    = ConvertTo-CanonicalJson -Value $entry
+            })
+    }
+
+    $patterns = { param([string] $Property) [regex[]] @(if ($map.Contains($Property)) { $map[$Property] | ForEach-Object { ConvertTo-PathExpression -Pattern $_ } }) }
+
+    [pscustomobject]@{
+        EveryCheck    = & $patterns 'everyCheck'
+        NoCheck       = & $patterns 'noCheck'
+        Configuration = [string[]] @(if ($map.Contains('configuration')) { $map['configuration'] })
+        Checks        = $checks.ToArray()
+    }
+}
+
+# Each check's definition in a map's text, by its name, or nothing where the text isn't a map with a list of checks.
+function Get-CheckDefinition {
+    param([AllowEmptyString()] [string] $Text)
+
+    try {
+        $map = $Text | ConvertFrom-Json -AsHashtable
+    }
+    catch {
+        return $null
+    }
+
+    if ($map -isnot [System.Collections.IDictionary] -or $map['checks'] -isnot [System.Collections.IList]) {
+        return $null
+    }
+
+    $definitions = @{}
+
+    foreach ($entry in $map['checks']) {
+        if ($entry -is [System.Collections.IDictionary] -and $entry['name'] -is [string]) {
+            $definitions[$entry['name']] = ConvertTo-CanonicalJson -Value $entry
+        }
+    }
+
+    $definitions
+}
+
+# Runs git in the repository and returns its output's lines; fails where git fails, naming what it ran.
+function Invoke-SetGit {
+    param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [string[]] $Arguments, [string[]] $StandardInput)
+
+    $call = @{ Path = $Root; Arguments = $Arguments }
+
+    if ($PSBoundParameters.ContainsKey('StandardInput')) {
+        $call.StandardInput = $StandardInput
+    }
+
+    $called = Invoke-GitCommand @call
+
+    if ($called.Code -ne 0) {
+        throw "git $($Arguments -join ' ') failed in $Root with exit code $($called.Code): $($called.Text)"
+    }
+
+    [string[]] @($called.Output | Where-Object { $_ })
+}
+
+# The repository a folder is in: the top of its git working tree, its main working tree, which holds the record of
+# passes, and the commit checked out. Fails where the folder is in no git working tree or no commit is checked out.
+function Get-SetRoot {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $resolved = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
+    $read = Invoke-GitCommand -Path $resolved -Arguments 'rev-parse', '--show-toplevel', '--path-format=absolute', '--git-common-dir', '--verify', 'HEAD'
+
+    if ($read.Code -ne 0 -or $read.Output.Count -ne 3) {
+        throw "$resolved isn't in a git working tree with a commit checked out, so it has no change to work out: $($read.Text)"
+    }
+
+    [pscustomobject]@{
+        Root   = [System.IO.Path]::GetFullPath($read.Output[0])
+        Main   = Split-Path -Parent ([System.IO.Path]::GetFullPath($read.Output[1]))
+        Commit = $read.Output[2]
+    }
+}
+
+# The base a change runs from: -Base where it's given, or else the remote's dev, or its default branch where it has
+# no dev. The remote is origin, or the repository's one remote. Returns the base's name and the merge base of the
+# commit checked out with it.
+function Resolve-SetBase {
+    param([Parameter(Mandatory)] [string] $Root, [string] $Base)
+
+    if (-not $Base) {
+        $remotes = @(Invoke-SetGit -Root $Root -Arguments 'remote')
+        $remote = if ($remotes -ccontains 'origin') { 'origin' } elseif ($remotes.Count -eq 1) { $remotes[0] } else { $null }
+
+        if (-not $remote) {
+            throw "$Root has $(if ($remotes.Count -eq 0) { 'no remote' } else { "the remotes $($remotes -join ', '), none of them origin" }), so the change has no default base. Give -Base."
+        }
+
+        $references = @{}
+        foreach ($line in Invoke-SetGit -Root $Root -Arguments 'for-each-ref', '--format=%(refname)%09%(symref)', "refs/remotes/$remote/dev", "refs/remotes/$remote/HEAD") {
+            $fields = $line.Split("`t")
+            $references[$fields[0]] = $fields[1]
+        }
+
+        $Base = if ($references.ContainsKey("refs/remotes/$remote/dev")) {
+            "$remote/dev"
+        }
+        elseif ($references["refs/remotes/$remote/HEAD"]) {
+            $references["refs/remotes/$remote/HEAD"] -replace '^refs/remotes/', ''
+        }
+        else {
+            throw "$remote has no dev, and git records no default branch for it, so the change has no default base. Give -Base, or record the default branch with git remote set-head $remote --auto."
+        }
+    }
+
+    $mergeBase = Invoke-GitCommand -Path $Root -Arguments 'merge-base', 'HEAD', $Base
+
+    if ($mergeBase.Code -ne 0) {
+        if ((Invoke-GitCommand -Path $Root -Arguments 'rev-parse', '--verify', '--quiet', "$Base^{commit}").Code -ne 0) {
+            throw "-Base names $Base, which isn't a commit in $Root."
+        }
+
+        throw "The commit checked out in $Root and $Base share no history, so the change has no merge base to run from."
+    }
+
+    [pscustomobject]@{ Name = $Base; MergeBase = $mergeBase.Output -join '' }
+}
+
+# The change from a merge base to the working tree, and every path the working tree holds that git doesn't ignore,
+# each with its git blob id: the index's for a file the working tree holds as the index does, and its content's
+# otherwise. The change holds the files changed since the merge base, committed or not, and the files git doesn't track
+# or ignore.
+function Get-SetChange {
+    param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [string] $MergeBase)
+
+    $content = [System.Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
+
+    foreach ($line in Invoke-SetGit -Root $Root -Arguments 'ls-files', '--stage') {
+        $tab = $line.IndexOf("`t")
+        $content[$line.Substring($tab + 1)] = $line.Split(' ')[1]
+    }
+
+    # The working tree's state against the index: Y, the second letter, is what changed in the working tree.
+    $changed = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    $hashed = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($line in Invoke-SetGit -Root $Root -Arguments 'status', '--porcelain', '--untracked-files=all', '--no-renames') {
+        $file = $line.Substring(3)
+
+        if ($line.StartsWith('??')) {
+            if (-not $file.EndsWith('/')) { $hashed.Add($file); $null = $changed.Add($file) }
+        }
+        elseif ($line[1] -ceq 'D') {
+            $null = $content.Remove($file)
+        }
+        elseif ($line[1] -cne ' ') {
+            $hashed.Add($file)
+        }
+    }
+
+    foreach ($file in Invoke-SetGit -Root $Root -Arguments 'diff', '--name-only', '--no-renames', $MergeBase, '--') {
+        $null = $changed.Add($file)
+    }
+
+    if ($hashed.Count -gt 0) {
+        $blobs = @(Invoke-SetGit -Root $Root -Arguments 'hash-object', '--stdin-paths' -StandardInput $hashed.ToArray())
+
+        if ($blobs.Count -ne $hashed.Count) {
+            throw "git hash-object gave $($blobs.Count) blob ids for the $($hashed.Count) files the working tree changed in $Root."
+        }
+
+        for ($index = 0; $index -lt $hashed.Count; $index++) {
+            $content[$hashed[$index]] = $blobs[$index]
+        }
+    }
+
+    [pscustomobject]@{ Changed = [string[]] @($changed); Content = $content }
+}
+
+# The .NET projects the repository holds, each with its folder and the projects it depends on through project
+# references, directly or not, itself among them. A reference the tooling can't resolve, one through an MSBuild
+# property or a wildcard, makes the project depend on every project.
+function Get-SetProject {
+    param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [System.Collections.IDictionary] $Content)
+
+    $projects = [ordered]@{}
+
+    foreach ($path in $Content.Keys) {
+        if ([System.IO.Path]::GetExtension($path) -cin $projectExtensions) {
+            $folder = $path.Substring(0, [Math]::Max($path.LastIndexOf('/'), 0))
+            $projects[$path] = [pscustomobject]@{ Path = $path; Folder = $folder; Prefix = if ($folder) { "$folder/" } else { '' }; References = [System.Collections.Generic.List[string]]::new(); Unresolved = $false; Depends = $null }
+        }
+    }
+
+    foreach ($project in $projects.Values) {
+        try {
+            $xml = [xml] [System.IO.File]::ReadAllText((Join-Path $Root $project.Path))
+        }
+        catch {
+            throw "The project file $($project.Path) isn't XML, so its project references can't be read: $($_.Exception.Message)"
+        }
+
+        foreach ($reference in @($xml.SelectNodes('//*[local-name()="ProjectReference"]/@Include'))) {
+            $include = $reference.Value.Trim()
+
+            if ($include -match '[$@%*?]') {
+                $project.Unresolved = $true
+                continue
+            }
+
+            $segments = [System.Collections.Generic.List[string]]::new()
+            foreach ($segment in @(($project.Prefix + $include.Replace('\', '/')) -split '/')) {
+                if ($segment -ceq '..') { if ($segments.Count -gt 0) { $segments.RemoveAt($segments.Count - 1) } }
+                elseif ($segment -and $segment -cne '.') { $segments.Add($segment) }
+            }
+
+            $resolved = $segments -join '/'
+
+            if ($projects.Contains($resolved)) {
+                $project.References.Add($resolved)
+            }
+        }
+    }
+
+    foreach ($project in $projects.Values) {
+        if ($project.Unresolved) {
+            $project.Depends = [System.Collections.Generic.HashSet[string]]::new([string[]] @($projects.Keys), [StringComparer]::Ordinal)
+            continue
+        }
+
+        $depends = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $waiting = [System.Collections.Generic.Queue[string]]::new()
+        $waiting.Enqueue($project.Path)
+
+        while ($waiting.Count -gt 0) {
+            $next = $waiting.Dequeue()
+
+            if ($depends.Add($next)) {
+                foreach ($reference in $projects[$next].References) { $waiting.Enqueue($reference) }
+            }
+        }
+
+        $project.Depends = $depends
+    }
+
+    $projects
+}
+
+# The checks a map's checks make: a check that names projects makes one for each project it matches that no earlier
+# check matched, named by its check and its project, and every other check makes one.
+function Get-SetUnit {
+    param([Parameter(Mandatory)] [object] $Map, [Parameter(Mandatory)] [System.Collections.IDictionary] $Projects)
+
+    $taken = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $units = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($check in $Map.Checks) {
+        if ($check.Projects) {
+            $matched = @($Projects.Keys | Where-Object { $check.Projects.IsMatch($_) })
+
+            if ($matched.Count -eq 0) {
+                throw "The check map $checkMapPath's check $($check.Name) names the projects $($check.ProjectsPattern), and no project file the repository holds matches them."
+            }
+
+            foreach ($path in $matched) {
+                if ($taken.Add($path)) {
+                    $units.Add([pscustomobject]@{ Name = "$($check.Name): $([System.IO.Path]::GetFileNameWithoutExtension($path))"; Check = $check; Project = $Projects[$path] })
+                }
+            }
+        }
+        else {
+            $units.Add([pscustomobject]@{ Name = $check.Name; Check = $check; Project = $null })
+        }
+    }
+
+    $names = @($units | Group-Object -Property Name -CaseSensitive | Where-Object Count -gt 1)
+
+    if ($names.Count -gt 0) {
+        throw "The check map $checkMapPath makes the check $($names[0].Name) twice, by a check's name and a project's."
+    }
+
+    $units.ToArray()
+}
+
+# The names a narrowing rule's name reaches: the name itself, and each name that uses it, directly or not.
+function Get-NarrowUser {
+    param([Parameter(Mandatory)] [hashtable] $Uses, [Parameter(Mandatory)] [string] $Name)
+
+    $reached = [System.Collections.Generic.List[string]]::new()
+    $waiting = [System.Collections.Generic.Queue[string]]::new()
+    $waiting.Enqueue($Name)
+
+    while ($waiting.Count -gt 0) {
+        $next = $waiting.Dequeue()
+
+        if ($reached -ccontains $next) {
+            continue
+        }
+
+        $reached.Add($next)
+        foreach ($user in $Uses.Keys) { if ($Uses[$user] -ccontains $next) { $waiting.Enqueue($user) } }
+    }
+
+    $reached.ToArray()
+}
+
+# What one path reaches by the map's rules, apart from a select command's answer and a change to the map: Every, where
+# everyCheck names it; Placed, where a check places it; and Reach, each check's name with $true where the path reaches
+# it whole, or the set of the folders it's narrowed to. A check that runs always is in Reach where its paths name it,
+# for its record. A path no check places, and noCheck doesn't name, reaches every check whole.
+function Get-PathReach {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [object] $Set)
+
+    $reach = @{}
+    $map = $Set.Map
+
+    if (Test-PathMatch -Path $Path -Expressions $map.EveryCheck) {
+        foreach ($unit in $Set.Units) { $reach[$unit.Name] = $true }
+        return [pscustomobject]@{ Every = $true; Placed = $true; Unplaced = $false; Reach = $reach }
+    }
+
+    $placed = $false
+    $owners = @(if ($Set.ProjectFolders.Count -gt 0) {
+            $deepest = $Set.ProjectFolders | Where-Object { -not $_.Prefix -or $Path.StartsWith($_.Prefix, [StringComparison]::Ordinal) } | Select-Object -First 1
+            if ($deepest) { $deepest.Projects }
+        })
+
+    if ($owners.Count -gt 0 -and $Set.NamesProjects) {
+        $placed = $true
+    }
+
+    $noCheck = Test-PathMatch -Path $Path -Expressions $map.NoCheck
+
+    if ($Set.Selects -and -not $noCheck) {
+        $placed = $true
+    }
+
+    foreach ($unit in $Set.Units) {
+        $check = $unit.Check
+
+        if (Test-PathMatch -Path $Path -Expressions $check.Paths) {
+            $reach[$unit.Name] = $true
+
+            if ($check.Runs -cne 'always') {
+                $placed = $true
+            }
+
+            continue
+        }
+
+        if (-not $unit.Project -or @($owners | Where-Object { $unit.Project.Depends.Contains($_) }).Count -eq 0) {
+            continue
+        }
+
+        $folders = $null
+        $fromMatched = $false
+
+        foreach ($rule in $check.Narrow) {
+            $matched = $rule.From.Match($Path)
+
+            if (-not $matched.Success) {
+                continue
+            }
+
+            # A narrowing to a folder the project doesn't hold reaches the project whole.
+            $fromMatched = $true
+            $names = if ($matched.Groups['name'].Success) { Get-NarrowUser -Uses $rule.Uses -Name $matched.Groups['name'].Value } else { , $null }
+            $folders = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+
+            foreach ($name in $names) {
+                $folder = if ($null -ne $name) { $rule.To.Replace('{name}', $name) } else { $rule.To }
+
+                if (-not $Set.Folders.Contains("$($unit.Project.Prefix)$folder/")) {
+                    $folders = $null
+                    break
+                }
+
+                $null = $folders.Add($folder)
+            }
+
+            break
+        }
+
+        if (-not $fromMatched -and $Path.StartsWith($unit.Project.Prefix, [StringComparison]::Ordinal)) {
+            $relative = $Path.Substring($unit.Project.Prefix.Length)
+
+            foreach ($rule in $check.Narrow) {
+                $matched = $rule.ToExpression.Match($relative)
+
+                if ($matched.Success) {
+                    $folders = [System.Collections.Generic.HashSet[string]]::new([string[]] @($matched.Value.TrimEnd('/')), [StringComparer]::Ordinal)
+                    break
+                }
+            }
+        }
+
+        $reach[$unit.Name] = if ($folders) { $folders } else { $true }
+    }
+
+    if (-not $placed -and -not $noCheck) {
+        foreach ($unit in $Set.Units) { $reach[$unit.Name] = $true }
+        return [pscustomobject]@{ Every = $false; Placed = $false; Unplaced = $true; Reach = $reach }
+    }
+
+    [pscustomobject]@{ Every = $false; Placed = $placed; Unplaced = $false; Reach = $reach }
+}
+
+# Runs one of the map's configuration commands as PowerShell in the repository's root, as the map's configuration
+# rule sets out, and returns its output. Throws, naming the command, where it throws.
+function Invoke-ConfigurationCommand {
+    param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [string] $Command)
+
+    Push-Location -LiteralPath $Root
+
+    try {
+        $output = & {
+            $ErrorActionPreference = 'Stop'
+            $PSNativeCommandUseErrorActionPreference = $false
+            & ([scriptblock]::Create($Command))
+        }
+
+        (@($output | ForEach-Object { "$_" }) -join "`n").Trim()
+    }
+    catch {
+        throw "The configuration command '$Command' failed: $($_.Exception.Message)"
+    }
+    finally {
+        Pop-Location
+    }
+}
+
+# The configuration every check shares, as lines: the machine's, the release's, and the output of each configuration
+# command the map names for every check.
+function Get-MapConfiguration {
+    param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [object] $Map)
+
+    $information = [System.Runtime.InteropServices.RuntimeInformation]
+    "system: $($information::OSDescription) $($information::OSArchitecture)"
+    "powershell: $($PSVersionTable.PSVersion)"
+    "dev-workflows: $moduleRelease"
+    "culture: $([cultureinfo]::CurrentCulture.Name)"
+    "time zone: $([TimeZoneInfo]::Local.Id)"
+
+    foreach ($command in $Map.Configuration) {
+        "command $command`: $(Invoke-ConfigurationCommand -Root $Root -Command $command)"
+    }
+}
+
+# A check's configuration, as lines: what every check shares, the check's definition, and the output of each of its
+# own configuration commands.
+function Get-CheckConfiguration {
+    param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [string[]] $Shared, [Parameter(Mandatory)] [object] $Check)
+
+    $Shared
+    "check: $($Check.Definition)"
+
+    foreach ($command in $Check.Configuration) {
+        "check command $command`: $(Invoke-ConfigurationCommand -Root $Root -Command $command)"
+    }
+}
+
+# The SHA-256 hash of a configuration and inputs: each input path with its blob id, sorted, and a selected item's digest.
+function Get-InputHash {
+    param(
+        [Parameter(Mandatory)] [string[]] $Configuration,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Inputs,
+        [string] $Digest
+    )
+
+    $sorted = [string[]] @($Inputs)
+    [Array]::Sort($sorted, [StringComparer]::Ordinal)
+    $text = "configuration`n$($Configuration -join "`n")`ninputs`n$($sorted -join "`n")$(if ($Digest) { "`ndigest $Digest" })`n"
+    [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+}
+
+# The passes a record holds, one a line: the hash, the check, its folder or selected item, empty for a check run
+# whole, the commit and the time, separated by tabs. A last line not yet ended, which a run is writing, isn't read.
+# Throws, naming the line, where a line isn't a pass.
+function Read-PassRecord {
+    param([Parameter(Mandatory)] [string] $File)
+
+    if (-not (Test-Path -LiteralPath $File -PathType Leaf)) {
+        return
+    }
+
+    $stream = [System.IO.FileStream]::new($File, 'Open', 'Read', [System.IO.FileShare] 'ReadWrite, Delete')
+
+    try {
+        $text = [System.IO.StreamReader]::new($stream, [System.Text.UTF8Encoding]::new($false)).ReadToEnd()
+    }
+    finally {
+        $stream.Dispose()
+    }
+
+    $lines = @($text -split "`n" | Select-Object -SkipLast 1)
+    $number = 0
+
+    foreach ($line in $lines) {
+        $number++
+        $fields = $line.Split("`t")
+        $time = [datetimeoffset]::MinValue
+
+        if ($fields.Count -ne 5 -or $fields[0] -notmatch '^[0-9a-f]{64}$' -or -not $fields[1] -or $fields[3] -notmatch '^[0-9a-f]{40,64}$' -or -not [datetimeoffset]::TryParse($fields[4], [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref] $time)) {
+            throw "Line $number of the record of passes $File isn't a pass: the hash, the check, its item, the commit and the time. Removing the file releases every pass."
+        }
+
+        [pscustomobject]@{ Hash = $fields[0]; Check = $fields[1]; Item = $fields[2]; Commit = $fields[3]; Time = $time }
+    }
+}
+
+# Adds passes to the record under its lock, and releases each pass older than 14 days as it writes.
+function Add-PassRecord {
+    param([Parameter(Mandatory)] [string] $File, [Parameter(Mandatory)] [object[]] $Passes)
+
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $File)
+    $lockFile = "$File.lock"
+    $deadline = [datetime]::UtcNow + $recordLockWait
+    $lock = $null
+
+    while (-not $lock) {
+        try {
+            $lock = [System.IO.FileStream]::new($lockFile, 'OpenOrCreate', 'ReadWrite', 'None')
+        }
+        catch [System.IO.IOException] {
+            if ([datetime]::UtcNow -gt $deadline) {
+                throw "Another run held the lock on the record of passes $File for $($recordLockWait.TotalMinutes) minute, so the passes weren't recorded."
+            }
+
+            Start-Sleep -Milliseconds 100
+        }
+    }
+
+    try {
+        $format = { param($Pass) "$($Pass.Hash)`t$($Pass.Check)`t$($Pass.Item)`t$($Pass.Commit)`t$($Pass.Time.ToUniversalTime().ToString('o', [cultureinfo]::InvariantCulture))`n" }
+        $held = @(Read-PassRecord -File $File)
+        $released = [datetimeoffset]::UtcNow - $passLifetime
+        $kept = @($held | Where-Object { $_.Time -ge $released })
+        $added = (@($Passes | ForEach-Object { & $format $_ }) -join '')
+
+        if ($kept.Count -lt $held.Count) {
+            # The record is written whole beside itself and moved into place, so a run reading it never reads it in part.
+            $written = "$File.$([guid]::NewGuid().ToString('N'))"
+            [System.IO.File]::WriteAllText($written, (@($kept | ForEach-Object { & $format $_ }) -join '') + $added)
+            [System.IO.File]::Move($written, $File, $true)
+        }
+        else {
+            [System.IO.File]::AppendAllText($File, $added)
+        }
+    }
+    finally {
+        $lock.Dispose()
+    }
+}
+
+# Runs a check's select command in the repository's root with the paths given, and reads the JSON it prints. Throws,
+# naming the command, where it fails or prints anything else.
+function Invoke-SelectCommand {
+    param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [object] $Check, [Parameter(Mandatory)] [string[]] $Path)
+
+    $name = "The check $($Check.Name)'s select command $($Check.Select)"
+    Push-Location -LiteralPath $Root
+
+    try {
+        $global:LASTEXITCODE = 0
+        $printed = @(& (Join-Path $Root $Check.Select) -Path $Path | ForEach-Object { "$_" })
+        $code = $global:LASTEXITCODE
+    }
+    catch {
+        throw "$name failed: $($_.Exception.Message)"
+    }
+    finally {
+        Pop-Location
+    }
+
+    if ($code -ne 0) {
+        throw "$name failed with exit code $code."
+    }
+
+    $text = $printed -join "`n"
+
+    try {
+        $answer = $text | ConvertFrom-Json -AsHashtable
+    }
+    catch {
+        $answer = $null
+    }
+
+    $isList = { param($Value) $Value -is [System.Collections.IList] -and @($Value | Where-Object { $_ -isnot [string] -or $_ -notmatch '^[^\p{C}]+$' }).Count -eq 0 }
+
+    if ($answer -isnot [System.Collections.IDictionary] -or @($answer.Keys | Where-Object { $_ -cnotin 'selection', 'whole', 'count', 'inputs' }).Count -gt 0 -or
+        -not (& $isList $answer['selection']) -or $answer['whole'] -isnot [bool] -or ($answer['count'] -isnot [long] -and $answer['count'] -isnot [int]) -or $answer['count'] -lt 0 -or
+        ($answer.Contains('inputs') -and ($answer['inputs'] -isnot [System.Collections.IDictionary] -or @($answer['inputs'].Values | Where-Object { $_ -isnot [string] -or -not $_ }).Count -gt 0))) {
+        throw "$name printed something other than its JSON, the selection, whole, the count and the inputs where it gives them: $text"
+    }
+
+    $inputs = @{}
+    if ($answer.Contains('inputs')) { foreach ($item in $answer['inputs'].Keys) { $inputs[$item] = $answer['inputs'][$item] } }
+    $missing = @($answer['selection'] | Where-Object { $answer.Contains('inputs') -and -not $inputs.ContainsKey($_) })
+
+    if ($missing.Count -gt 0) {
+        throw "$name gave inputs, and none for $($missing -join ', '), which it selected."
+    }
+
+    $selection = [System.Collections.Generic.List[string]]::new()
+    foreach ($item in $answer['selection']) { if (-not $selection.Contains($item)) { $selection.Add($item) } }
+
+    [pscustomobject]@{ Selection = $selection.ToArray(); Whole = $answer['whole']; Count = [int] $answer['count']; Inputs = $inputs; HasInputs = $answer.Contains('inputs') }
+}
+
+# Works out a change's affected set, as Get-AffectedSet sets out, and returns it with what a run needs to record its
+# passes: each check's items with their inputs' hashes.
+function Resolve-AffectedSet {
+    param([Parameter(Mandatory)] [string] $Path, [string] $Base)
+
+    $repository = Get-SetRoot -Path $Path
+    $root = $repository.Root
+    $commit = $repository.Commit
+    $map = Read-CheckMap -Root $root
+    $resolvedBase = Resolve-SetBase -Root $root -Base $Base
+    $change = Get-SetChange -Root $root -MergeBase $resolvedBase.MergeBase
+    $changed = $change.Changed
+    $content = $change.Content
+    $projects = Get-SetProject -Root $root -Content $content
+    $units = @(Get-SetUnit -Map $map -Projects $projects)
+
+    # Each folder the repository holds, as a prefix, and each project's folder, deepest first, so a path belongs to the
+    # project whose folder holds it most deeply.
+    $folders = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($file in $content.Keys) {
+        $at = $file.LastIndexOf('/')
+        while ($at -gt 0) { $null = $folders.Add($file.Substring(0, $at + 1)); $at = $file.LastIndexOf('/', $at - 1) }
+    }
+
+    $projectFolders = @($projects.Values | Group-Object -Property Prefix -CaseSensitive | Sort-Object -Property { $_.Name.Length } -Descending | ForEach-Object { [pscustomobject]@{ Prefix = $_.Name; Projects = @($_.Group | ForEach-Object Path) } })
+    $set = [pscustomobject]@{
+        Map            = $map
+        Units          = $units
+        Folders        = $folders
+        ProjectFolders = $projectFolders
+        NamesProjects  = @($map.Checks | Where-Object { $_.Projects }).Count -gt 0
+        Selects        = @($map.Checks | Where-Object { $_.Select }).Count -gt 0
+    }
+
+    # What the change reaches, each check by its name: Whole, or the folders it's narrowed to, and the paths that
+    # reached it.
+    $reached = @{}
+    foreach ($unit in $units) { $reached[$unit.Name] = [pscustomobject]@{ Whole = $false; Folders = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal); Paths = [System.Collections.Generic.List[string]]::new() } }
+    $given = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($changedPath in $changed) {
+        if ($changedPath -ceq $checkMapPath) {
+            continue
+        }
+
+        $pathReach = Get-PathReach -Path $changedPath -Set $set
+
+        foreach ($unitName in $pathReach.Reach.Keys) {
+            $value = $pathReach.Reach[$unitName]
+            $entry = $reached[$unitName]
+            $entry.Paths.Add($changedPath)
+            if ($value -is [bool]) { $entry.Whole = $true } else { foreach ($folder in $value) { $null = $entry.Folders.Add($folder) } }
+        }
+
+        if ($set.Selects -and -not (Test-PathMatch -Path $changedPath -Expressions $map.NoCheck)) {
+            $given.Add($changedPath)
+        }
+    }
+
+    # A change to the map reaches each check whose own definition it changes, whole.
+    if ($changed -ccontains $checkMapPath) {
+        $baseMap = Invoke-GitCommand -Path $root -Arguments 'show', "$($resolvedBase.MergeBase):$checkMapPath"
+        $before = if ($baseMap.Code -eq 0) { Get-CheckDefinition -Text ($baseMap.Output -join "`n") } else { $null }
+
+        foreach ($unit in $units) {
+            if (-not $before -or -not $before.ContainsKey($unit.Check.Name) -or $before[$unit.Check.Name] -cne $unit.Check.Definition) {
+                $reached[$unit.Name].Whole = $true
+                $reached[$unit.Name].Paths.Add($checkMapPath)
+            }
+        }
+    }
+
+    # What each path the repository holds reaches, for each check's inputs.
+    $everyInputs = [System.Collections.Generic.List[string]]::new()
+    $unitInputs = @{}
+    foreach ($unit in $units) { $unitInputs[$unit.Name] = [pscustomobject]@{ Whole = [System.Collections.Generic.List[string]]::new(); Folders = @{} } }
+
+    foreach ($file in $content.Keys) {
+        $line = "$file`t$($content[$file])"
+        $pathReach = Get-PathReach -Path $file -Set $set
+
+        if ($pathReach.Every) {
+            $everyInputs.Add($line)
+        }
+
+        foreach ($unitName in $pathReach.Reach.Keys) {
+            $value = $pathReach.Reach[$unitName]
+            $inputs = $unitInputs[$unitName]
+
+            if ($value -is [bool]) {
+                $inputs.Whole.Add($line)
+            }
+            else {
+                foreach ($folder in $value) {
+                    if (-not $inputs.Folders.ContainsKey($folder)) { $inputs.Folders[$folder] = [System.Collections.Generic.List[string]]::new() }
+                    $inputs.Folders[$folder].Add($line)
+                }
+            }
+        }
+    }
+
+    $everyLine = @($content.Keys | ForEach-Object { "$_`t$($content[$_])" })
+    $record = Join-Path $repository.Main @passRecordPath
+    $passes = @{}
+    foreach ($pass in @(Read-PassRecord -File $record)) { $passes["$($pass.Hash)`t$($pass.Check)`t$($pass.Item)"] = $pass }
+    $shared = $null
+    $checks = [System.Collections.Generic.List[object]]::new()
+    $wide = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($unit in $units) {
+        $check = $unit.Check
+        $entry = $reached[$unit.Name]
+        $selection = $null
+        $count = $null
+        $answer = $null
+        $isReached = $entry.Whole -or $entry.Folders.Count -gt 0
+
+        if ($check.Select -and -not $entry.Whole -and $given.Count -gt 0) {
+            $answer = Invoke-SelectCommand -Root $root -Check $check -Path $given.ToArray()
+
+            if ($answer.Whole -or $answer.Selection.Count -gt 0) {
+                $isReached = $true
+                foreach ($givenPath in $given) { if (-not $entry.Paths.Contains($givenPath)) { $entry.Paths.Add($givenPath) } }
+            }
+
+            $entry.Whole = $answer.Whole
+        }
+
+        if ($check.Runs -cne 'always' -and -not $isReached) {
+            continue
+        }
+
+        if ($check.Runs -ceq 'always' -or $entry.Whole) {
+            $whole = $true
+            if ($answer) { $count = $answer.Count }
+        }
+        elseif ($answer) {
+            $whole = $false
+            $selection = $answer.Selection
+            $count = $answer.Count
+        }
+        else {
+            $whole = $false
+            $selection = [string[]] @($entry.Folders)
+            $count = $selection.Count
+        }
+
+        if ($check.Runs -ceq 'integration') {
+            $wide.Add([pscustomobject]@{ Check = $unit.Name; Reason = "it reaches $($unit.Name), which runs in the integration run" })
+            $checks.Add([pscustomobject]@{ Unit = $unit; Whole = $whole; Selection = $selection; Count = $count; Paths = $entry.Paths.ToArray(); Items = @(); Configuration = $null })
+            continue
+        }
+
+        if ($null -ne $check.Limit) {
+            if ($whole) { $wide.Add([pscustomobject]@{ Check = $unit.Name; Reason = "it reaches $($unit.Name) whole, which has a limit of $($check.Limit)" }) }
+            elseif ($count -gt $check.Limit) { $wide.Add([pscustomobject]@{ Check = $unit.Name; Reason = "it reaches $count of $($unit.Name)'s, past its limit of $($check.Limit)" }) }
+        }
+
+        if ($null -eq $shared) {
+            $shared = [string[]] @(Get-MapConfiguration -Root $root -Map $map)
+        }
+
+        $configuration = [string[]] @(Get-CheckConfiguration -Root $root -Shared $shared -Check $check)
+
+        # The check's items: the whole check, and each folder or selected item it can be recorded for. A narrowed folder
+        # reads the paths that reach its project whole, and those narrowed to it; a selected item reads its digest and
+        # the paths everyCheck names, or every path where its command gave no digest.
+        $items = [System.Collections.Generic.List[object]]::new()
+        $wholeInputs = if ($check.Select) { $everyLine } else { @($unitInputs[$unit.Name].Whole) + @($unitInputs[$unit.Name].Folders.Values | ForEach-Object { $_ }) | Sort-Object -Unique -CaseSensitive }
+        $items.Add([pscustomobject]@{ Entry = ''; Inputs = [string[]] @($wholeInputs); Digest = $null })
+
+        if ($unit.Project -and $check.Narrow.Count -gt 0) {
+            $projectFolders = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+
+            foreach ($folder in $folders) {
+                if ($folder.StartsWith($unit.Project.Prefix, [StringComparison]::Ordinal)) {
+                    $relative = $folder.Substring($unit.Project.Prefix.Length)
+                    foreach ($rule in $check.Narrow) { $matched = $rule.ToExpression.Match($relative); if ($matched.Success) { $null = $projectFolders.Add($matched.Value.TrimEnd('/')) } }
+                }
+            }
+
+            foreach ($folder in @($selection) + @($projectFolders) | Where-Object { $_ } | Sort-Object -Unique -CaseSensitive) {
+                $narrowed = if ($unitInputs[$unit.Name].Folders.ContainsKey($folder)) { @($unitInputs[$unit.Name].Folders[$folder]) } else { @() }
+                $items.Add([pscustomobject]@{ Entry = $folder; Inputs = [string[]] @(@($unitInputs[$unit.Name].Whole) + $narrowed); Digest = $null })
+            }
+        }
+        elseif ($answer) {
+            foreach ($item in @(@($answer.Selection) + @($answer.Inputs.Keys) | Sort-Object -Unique -CaseSensitive)) {
+                $items.Add([pscustomobject]@{ Entry = $item; Inputs = [string[]] @(if ($answer.HasInputs) { $everyInputs } else { $everyLine }); Digest = if ($answer.HasInputs) { $answer.Inputs[$item] } else { $null } })
+            }
+        }
+
+        foreach ($item in $items) {
+            $item | Add-Member -NotePropertyName Hash -NotePropertyValue (Get-InputHash -Configuration $configuration -Inputs $item.Inputs -Digest $item.Digest)
+            $item | Add-Member -NotePropertyName Pass -NotePropertyValue $passes["$($item.Hash)`t$($unit.Name)`t$($item.Entry)"]
+        }
+
+        $checks.Add([pscustomobject]@{ Unit = $unit; Whole = $whole; Selection = $selection; Count = $count; Paths = $entry.Paths.ToArray(); Items = $items.ToArray(); Configuration = $configuration })
+    }
+
+    [pscustomobject]@{
+        Root      = $root
+        Base      = $resolvedBase.Name
+        MergeBase = $resolvedBase.MergeBase
+        Commit    = $commit
+        Paths     = [string[]] $changed
+        Map       = $map
+        Record    = $record
+        Checks    = $checks.ToArray()
+        Wide      = $wide.ToArray()
+    }
+}
+
+# The passes that cover a check of the affected set: the whole check's, or each item's of its selection, where every
+# item has one. Nothing where a check builds, or where any item it runs has none.
+function Get-CoveringPass {
+    param([Parameter(Mandatory)] [object] $Check)
+
+    if ($Check.Unit.Check.Builds -or $Check.Items.Count -eq 0) {
+        return @()
+    }
+
+    $whole = @($Check.Items | Where-Object { $_.Entry -ceq '' -and $_.Pass })
+
+    if ($whole.Count -gt 0) {
+        return $whole
+    }
+
+    if ($Check.Whole) {
+        return @()
+    }
+
+    @($Check.Items | Where-Object { $Check.Selection -ccontains $_.Entry -and $_.Pass })
+}
+
+# The public view of a check of the affected set.
+function ConvertTo-AffectedCheck {
+    param([Parameter(Mandatory)] [object] $Check, [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $LeftBy)
+
+    $definition = $Check.Unit.Check
+    $passes = @(Get-CoveringPass -Check $Check | ForEach-Object { [pscustomobject]@{ Item = if ($_.Entry) { $_.Entry } else { $null }; Commit = $_.Pass.Commit; Time = $_.Pass.Time } })
+
+    [pscustomobject]@{
+        Name      = $Check.Unit.Name
+        Runs      = $definition.Runs
+        Script    = $definition.Script
+        Arguments = $definition.Arguments
+        Project   = if ($Check.Unit.Project) { $Check.Unit.Project.Path } else { $null }
+        Whole     = $Check.Whole
+        Selection = $Check.Selection
+        Count     = $Check.Count
+        Paths     = $Check.Paths
+        Passes    = $passes
+        Left      = $definition.Runs -ceq 'integration' -or $LeftBy -ccontains $Check.Unit.Name
+    }
+}
+
+function Get-AffectedSet {
+    <#
+    .SYNOPSIS
+    Works out a change's affected set from the project's check map: the checks that run always, and the checks the
+    change reaches, each with its selection.
+
+    .DESCRIPTION
+    Reads the check map, .config/checks.json, and refuses it, naming what's wrong, where it's malformed, names a
+    property it doesn't take, or names a script the repository doesn't hold. The change runs from the merge base of
+    the commit checked out and -Base to the working tree: the files changed since, those not committed and those git
+    doesn't ignore. What each path reaches follows the rules of the affected set's design, docs/accepted/affected-set-design.md:
+    everyCheck, a check's paths, a .NET project's references and its narrowing, a select command, noCheck, a path no
+    check places, and a change to the map itself.
+
+    It returns the base and the merge base, the changed paths, whether the change is wide with each check that made it
+    so and why, and the checks the run would hold, in the map's order. Each check gives its name, how it runs, its
+    script and arguments, its project where it has one, Whole or its selection, its count, the changed paths that
+    reached it, the recorded passes that cover it, and Left, where the run leaves it to the integration run.
+
+    It changes nothing. It runs only the select and configuration commands the map names, and reads the record of
+    passes in the main working tree's .sandbox/gate/check-passes.txt.
+
+    .PARAMETER Path
+    A folder of the repository; the current one unless given.
+
+    .PARAMETER Base
+    The branch or commit the change runs from, through its merge base with the commit checked out. By default the
+    remote's dev, origin's or the repository's one remote's, or its default branch where it has no dev. An agent gives
+    its integration branch, for its own changes alone.
+
+    .PARAMETER Json
+    Prints the affected set as JSON, in place of returning it.
+
+    .EXAMPLE
+    Get-AffectedSet
+
+    .EXAMPLE
+    Get-AffectedSet -Base integration/rc-5 -Json
+    #>
+    [CmdletBinding()]
+    param(
+        [string] $Path = (Get-Location).Path,
+        [string] $Base,
+        [switch] $Json
+    )
+
+    $set = Resolve-AffectedSet -Path $Path -Base $Base
+    $leftBy = [string[]] @($set.Wide | ForEach-Object Check)
+    $result = [pscustomobject]@{
+        Base      = $set.Base
+        MergeBase = $set.MergeBase
+        Paths     = $set.Paths
+        Wide      = $set.Wide.Count -gt 0
+        WideBy    = @($set.Wide | ForEach-Object { [pscustomobject]@{ Check = $_.Check; Reason = $_.Reason } })
+        Checks    = @($set.Checks | ForEach-Object { ConvertTo-AffectedCheck -Check $_ -LeftBy $leftBy })
+    }
+
+    if ($Json) {
+        ConvertTo-Json -InputObject $result -Depth 6
+    }
+    else {
+        $result
+    }
+}
+
+function Invoke-AffectedSet {
+    <#
+    .SYNOPSIS
+    Runs a change's affected set, as Get-AffectedSet works it out: the checks that run always, and the checks the
+    change reaches, each with its selection, in the map's order.
+
+    .DESCRIPTION
+    Each check runs its script from the check map, in this PowerShell, from the repository's root, with the map's
+    arguments, and -Project and -Selection where it has them: a narrowed check's folders, relative to its project, or
+    a selected check's items. A check passes where its script ends with exit code 0 and throws nothing.
+
+    - It stops between checks, at the first that fails, and throws, naming it. A check runs its whole selection.
+    - It skips a check whose inputs and configuration match a recorded pass, naming the pass, and runs only the items
+      of a selection that no pass covers. A check that builds runs on every run.
+    - It runs as one heavy run through Invoke-HeavyRun where a check runs, so it starts once the machine has room. A run
+      that skips every check doesn't wait.
+    - A wide change leaves the checks that made it wide to the integration run, and says so. A check that runs in the
+      integration run is never run.
+    - A map that can't be read, a select command that fails or prints something other than its JSON, and a
+      configuration command that fails each stop the run, naming the command.
+
+    Each check that passes is recorded, with each folder or selected item it ran, against the SHA-256 hash of its
+    inputs and its configuration, read again once it passes, in the main working tree's .sandbox/gate/check-passes.txt,
+    which every worktree reads. Runs append under a lock, and a pass is released after 14 days, when a run next writes
+    the file. A failure, a skip and a check a wide change left are never recorded.
+
+    It returns a line for each check: its name, its outcome, passed, skipped or left, and its selection.
+
+    .PARAMETER Path
+    A folder of the repository; the current one unless given.
+
+    .PARAMETER Base
+    The branch or commit the change runs from, as Get-AffectedSet takes it.
+
+    .EXAMPLE
+    Invoke-AffectedSet
+
+    .EXAMPLE
+    Invoke-AffectedSet -Base integration/rc-5
+    #>
+    [CmdletBinding()]
+    param(
+        [string] $Path = (Get-Location).Path,
+        [string] $Base
+    )
+
+    $set = Resolve-AffectedSet -Path $Path -Base $Base
+    $leftBy = [string[]] @($set.Wide | ForEach-Object Check)
+    # Each check's outcome, in the map's order.
+    $outcomes = [ordered]@{}
+    $runs = [System.Collections.Generic.List[object]]::new()
+
+    if ($set.Wide.Count -gt 0) {
+        Write-Host "The change is wide: $(@($set.Wide | ForEach-Object Reason) -join '; '). $($leftBy -join ', ') $(if ($leftBy.Count -eq 1) { 'is' } else { 'are' }) left to the integration run, so the change lands through an integration branch."
+    }
+
+    foreach ($check in $set.Checks) {
+        $name = $check.Unit.Name
+
+        if ($check.Unit.Check.Runs -ceq 'integration' -or $leftBy -ccontains $name) {
+            $outcomes[$name] = [pscustomobject]@{ Name = $name; Outcome = 'left'; Selection = $check.Selection }
+            continue
+        }
+
+        $covering = @(Get-CoveringPass -Check $check)
+        $coveredItems = [string[]] @($covering | ForEach-Object { $_.Entry })
+        $remaining = [string[]] @($check.Selection | Where-Object { $coveredItems -cnotcontains $_ })
+
+        if ($covering.Count -gt 0 -and ($check.Whole -or $coveredItems -ccontains '' -or $remaining.Count -eq 0)) {
+            $named = @($covering | ForEach-Object { "$(if ($_.Entry) { "for $($_.Entry) " })on $($_.Pass.Commit.Substring(0, 12)) at $($_.Pass.Time.ToLocalTime().ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture))" }) -join ', '
+            Write-Host "$name skips: its inputs match the $(if ($covering.Count -eq 1) { 'pass' } else { 'passes' }) recorded $named."
+            $outcomes[$name] = [pscustomobject]@{ Name = $name; Outcome = 'skipped'; Selection = $check.Selection }
+            continue
+        }
+
+        if ($covering.Count -gt 0) {
+            Write-Host "$name skips $(@($covering | ForEach-Object { $_.Entry }) -join ', '): $(if ($covering.Count -eq 1) { 'its inputs match the pass' } else { 'their inputs match the passes' }) recorded $(@($covering | ForEach-Object { "on $($_.Pass.Commit.Substring(0, 12))" }) -join ', ')."
+        }
+
+        $outcomes[$name] = $null
+        $run = [pscustomobject]@{ Check = $check; Selection = $null }
+        if (-not $check.Whole) { $run.Selection = $remaining }
+        $runs.Add($run)
+    }
+
+    if ($runs.Count -gt 0) {
+        Invoke-HeavyRun {
+            foreach ($run in $runs) {
+                $check = $run.Check
+                $name = $check.Unit.Name
+                $definition = $check.Unit.Check
+                $arguments = [ordered]@{}
+                foreach ($argument in $definition.Arguments.Keys) { $arguments[$argument] = $definition.Arguments[$argument] }
+                if ($check.Unit.Project) { $arguments['Project'] = $check.Unit.Project.Path }
+                if ($null -ne $run.Selection) { $arguments['Selection'] = $run.Selection }
+                Write-Host "$name runs$(if ($null -ne $run.Selection) { " for $($run.Selection -join ', ')" })."
+                Push-Location -LiteralPath $set.Root
+
+                try {
+                    $global:LASTEXITCODE = 0
+                    & (Join-Path $set.Root $definition.Script) @arguments | Out-Host
+                    $code = $global:LASTEXITCODE
+                }
+                catch {
+                    throw "The affected set stopped at $name, whose script $($definition.Script) failed: $($_.Exception.Message)"
+                }
+                finally {
+                    Pop-Location
+                }
+
+                if ($code -ne 0) {
+                    throw "The affected set stopped at $name, whose script $($definition.Script) ended with exit code $code."
+                }
+
+                $outcomes[$name] = [pscustomobject]@{ Name = $name; Outcome = 'passed'; Selection = $run.Selection }
+
+                if ($definition.Builds) {
+                    continue
+                }
+
+                # The configuration is read again once the check passes, so a check that fetched what it ran on records it.
+                $configuration = [string[]] @(Get-CheckConfiguration -Root $set.Root -Shared @(Get-MapConfiguration -Root $set.Root -Map $set.Map) -Check $definition)
+                $ran = @($check.Items | Where-Object { $null -eq $run.Selection -or $run.Selection -ccontains $_.Entry })
+                $time = [datetimeoffset]::UtcNow
+                $passes = @($ran | ForEach-Object { [pscustomobject]@{ Hash = Get-InputHash -Configuration $configuration -Inputs $_.Inputs -Digest $_.Digest; Check = $name; Item = $_.Entry; Commit = $set.Commit; Time = $time } })
+
+                if ($passes.Count -gt 0) {
+                    Add-PassRecord -File $set.Record -Passes $passes
+                }
+            }
+        }
+    }
+    else {
+        Write-Host 'No check runs, so the run doesn''t wait for room.'
+    }
+
+    @($outcomes.Values)
+}
+
+Export-ModuleMember -Function Get-AffectedSet, Invoke-AffectedSet

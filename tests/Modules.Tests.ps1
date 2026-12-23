@@ -28,6 +28,15 @@ $ErrorActionPreference = 'Stop'
 Import-Module Microsoft.PowerShell.Utility
 Import-Module (Join-Path $PSScriptRoot '..' 'modules' 'Dev-Workflows.psd1') -Force
 
+# Every heavy run a case starts reads a machine with room, half its processors busy and half its memory available, so
+# none waits on the load the gate puts on the machine. A case reads the count of readings to see whether a run read it.
+$roomReads = @{ Count = 0 }
+& ((Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine') {
+    param($Reads)
+    $roomReadings.Pause = {}
+    $roomReadings.Load = { $Reads.Count++; [pscustomobject]@{ ProcessorIdle = $Reads.Count * 50.0; ProcessorTotal = $Reads.Count * 100.0; MemoryAvailable = 500; MemoryTotal = 1000 } }.GetNewClosure()
+} $roomReads
+
 $root = Split-Path -Parent $PSScriptRoot
 $scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Force -Path $scratch
@@ -784,6 +793,63 @@ $upgradeMoves = {
         Remove-Item -Path Function:\gh
         Remove-Variable -Scope Global -Name UpgradeRelease
     }
+}
+
+# Writes each file given with its text into a repository the cases made.
+function Set-AffectedFile {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [System.Collections.IDictionary] $File)
+
+    foreach ($name in $File.Keys) {
+        $full = Join-Path $Path $name
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full)
+        [System.IO.File]::WriteAllText($full, $File[$name])
+    }
+}
+
+# A repository for the affected set's cases, its files committed on dev: a stand-in check, check.ps1, that notes each
+# run in .sandbox/ran.txt as its name, its project and its selection, and fails where .sandbox/fail-<name> exists; a
+# .gitignore of .sandbox; the check map given; and the other files given.
+function New-AffectedRepository {
+    param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [string] $Map, [System.Collections.IDictionary] $File = @{})
+
+    $path = Join-Path $scratch 'affected' $Name
+    $null = New-Item -ItemType Directory -Force -Path $path
+    $null = Invoke-TestGit -Path $path -Arguments 'init', '--quiet', '--initial-branch=dev'
+    $check = @'
+param([Parameter(Mandatory)] [string] $Name, [string] $Project, [string[]] $Selection)
+$sandbox = Join-Path $PSScriptRoot '.sandbox'
+$null = New-Item -ItemType Directory -Force -Path $sandbox
+[System.IO.File]::AppendAllText((Join-Path $sandbox 'ran.txt'), "$Name|$Project|$($Selection -join ',')`n")
+if (Test-Path -LiteralPath (Join-Path $sandbox "fail-$Name")) { exit 1 }
+'@
+    Set-AffectedFile -Path $path -File (@{ '.gitignore' = ".sandbox/`n"; 'check.ps1' = $check; '.config/checks.json' = $Map } + $File)
+    $null = Invoke-TestGit -Path $path -Arguments 'add', '--all'
+    $null = Invoke-TestGit -Path $path -Arguments 'commit', '--quiet', '-m', 'first'
+    $path
+}
+
+# The runs the stand-in check noted in a repository since the last read, as name|project|selection, and clears them.
+function Read-AffectedRun {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $file = Join-Path $Path '.sandbox' 'ran.txt'
+    $ran = if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file) } else { @() }
+    Remove-Item -LiteralPath $file -ErrorAction Ignore
+    $ran
+}
+
+# The checks of a repository's affected set since the commit it holds, each as name: whole or its selection.
+function Format-AffectedCheck {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    @((Get-AffectedSet -Path $Path -Base HEAD).Checks | ForEach-Object { "$($_.Name): $(if ($_.Whole) { 'whole' } else { $_.Selection -join ',' })" }) -join '; '
+}
+
+# A check map entry of the stand-in check, as JSON, that runs as given and names itself.
+function Get-AffectedCheck {
+    param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [string] $Runs, [string] $More = '')
+
+    "{ `"name`": `"$Name`", `"runs`": `"$Runs`", `"script`": `"check.ps1`", `"arguments`": { `"Name`": `"$Name`" }$(if ($More) { ", $More" }) }"
 }
 
 $cases = [ordered]@{
@@ -4554,6 +4620,298 @@ jobs:
 
         if ((Get-Content -LiteralPath "$log.exit" -Raw) -cne '0') { "the visible run failed: $logText" }
         if (-not $logText.Contains("with $manifest and Dev-Workflows")) { "the visible run didn't import the release's manifest: $logText" }
+    }
+
+    'a check map that''s malformed, names a property it doesn''t take or a script the repository doesn''t hold is refused where it''s read, naming what''s wrong' = {
+        $path = New-AffectedRepository -Name 'refused' -Map "{ `"checks`": [$(Get-AffectedCheck -Name A -Runs always)] }"
+        $refusals = [ordered]@{
+            '{ "checks": ['                                                                       = "The check map .config/checks.json isn't JSON:"
+            '{ "checks": [], "more": 1 }'                                                         = 'The check map .config/checks.json names the property more, which a check map doesn''t take.'
+            '{ "checks": [] }'                                                                    = 'The check map .config/checks.json lists no checks.'
+            '{ "noCheck": "docs/**", "checks": [{ "name": "A", "runs": "always", "script": "check.ps1" }] }' = "The check map .config/checks.json's noCheck isn't a list of strings, none of them empty."
+            '{ "checks": [{ "name": "A", "runs": "often", "script": "check.ps1" }] }'            = "The check map .config/checks.json's check A runs 'often', where a check runs always, reached or integration."
+            '{ "checks": [{ "name": "A", "runs": "always", "script": "check.ps1", "select": { "script": "check.ps1" } }] }' = "The check map .config/checks.json's check A names the property select, which a check that runs always doesn't take."
+            '{ "checks": [{ "name": "A", "runs": "integration", "paths": ["x/**"], "script": "check.ps1" }] }' = "The check map .config/checks.json's check A names the property script, which a check that runs integration doesn't take."
+            '{ "checks": [{ "name": "A", "runs": "always", "script": "missing.ps1" }] }'          = "The check map .config/checks.json's check A names missing.ps1, which doesn't exist."
+            '{ "checks": [{ "name": "A", "runs": "always", "script": "../check.ps1" }] }'         = "The check map .config/checks.json's check A names ../check.ps1, which isn't a PowerShell script's path inside the repository."
+            '{ "checks": [{ "name": "A", "runs": "reached", "script": "check.ps1", "select": { "script": "missing.ps1" } }] }' = "The check map .config/checks.json's check A's select command names missing.ps1, which doesn't exist."
+            '{ "checks": [{ "name": "A", "runs": "always", "script": "check.ps1" }, { "name": "A", "runs": "always", "script": "check.ps1" }] }' = 'The check map .config/checks.json names the check A twice.'
+            '{ "checks": [{ "name": "A", "runs": "reached", "script": "check.ps1", "narrow": [{ "from": "src/**", "to": "x" }] }] }' = "The check map .config/checks.json's check A narrows, and names no projects to narrow."
+            '{ "checks": [{ "name": "A", "runs": "reached", "script": "check.ps1", "limit": 0 }] }' = "The check map .config/checks.json's check A's limit isn't a whole number above 0."
+            '{ "checks": [{ "name": "A", "runs": "always", "script": "check.ps1", "arguments": { "Selection": "x" } }] }' = "The check map .config/checks.json's check A gives the argument Selection, which isn't a parameter's name the map can give"
+            '{ "checks": [{ "name": "A", "runs": "reached", "script": "check.ps1", "projects": "tests/*/*.csproj" }] }' = "The check map .config/checks.json's check A names the projects tests/*/*.csproj, and no project file the repository holds matches them."
+        }
+
+        foreach ($map in $refusals.Keys) {
+            Set-AffectedFile -Path $path -File @{ '.config/checks.json' = $map }
+            $refused = try { $null = Get-AffectedSet -Path $path -Base HEAD; 'nothing' } catch { "$($_.Exception.Message)" }
+            if (-not $refused.StartsWith($refusals[$map])) { "the map $map was refused as: $refused" }
+        }
+
+        Remove-Item -LiteralPath (Join-Path $path '.config' 'checks.json')
+        $refused = try { $null = Get-AffectedSet -Path $path -Base HEAD; 'nothing' } catch { "$($_.Exception.Message)" }
+        if ($refused -cne "$path has no check map: .config/checks.json doesn't exist.") { "a repository without a map was refused as: $refused" }
+    }
+
+    'a change runs from the merge base with the remote''s dev, or its default branch, to the working tree, with what isn''t committed and what git doesn''t ignore' = {
+        $repository = New-TestRepository -Name 'affected-base'
+        $clone = $repository.Clone
+        Set-AffectedFile -Path $clone -File @{ '.gitignore' = ".sandbox/`n"; 'check.ps1' = 'exit 0'; 'tracked.txt' = "tracked`n"; '.config/checks.json' = "{ `"checks`": [$(Get-AffectedCheck -Name Any -Runs reached -More '"paths": ["**"]')] }" }
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--all'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'map'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+        # dev moves on the remote, and the clone fetches it: what it brought is no part of the clone's change.
+        $other = Join-Path $repository.Directory 'other'
+        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $repository.Remote, $other
+        $null = New-TestCommit -Path $other -Name 'elsewhere'
+        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'fetch', '--quiet', 'origin'
+        $null = New-TestCommit -Path $clone -Name 'committed'
+        Set-AffectedFile -Path $clone -File @{ 'tracked.txt' = "changed`n"; 'untracked.txt' = "new`n"; '.sandbox/ignored.txt' = "ignored`n" }
+        $set = Get-AffectedSet -Path (Join-Path $clone '.config')
+        if ($set.Base -cne 'origin/dev' -or ($set.Paths -join ',') -cne 'committed.txt,tracked.txt,untracked.txt' -or ($set.Checks[0].Paths -join ',') -cne 'committed.txt,tracked.txt,untracked.txt') { "the change from origin/dev read as $($set.Base): $($set.Paths -join ', ')" }
+
+        # A remote with no dev gives its default branch.
+        $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', 'refs/remotes/origin/main', 'refs/remotes/origin/dev'
+        $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', '-d', 'refs/remotes/origin/dev'
+        $refused = try { $null = Get-AffectedSet -Path $clone; 'nothing' } catch { "$($_.Exception.Message)" }
+        if (-not $refused.StartsWith('origin has no dev, and git records no default branch for it')) { "a remote without dev or a default branch was refused as: $refused" }
+        $null = Invoke-TestGit -Path $clone -Arguments 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'
+        $set = Get-AffectedSet -Path $clone
+        if ($set.Base -cne 'origin/main' -or ($set.Paths -join ',') -cne 'committed.txt,tracked.txt,untracked.txt') { "the change from the default branch read as $($set.Base): $($set.Paths -join ', ')" }
+        $refused = try { $null = Get-AffectedSet -Path $clone -Base no-such-branch; 'nothing' } catch { "$($_.Exception.Message)" }
+        if ($refused -cne "-Base names no-such-branch, which isn't a commit in $clone.") { "a base that isn't a commit was refused as: $refused" }
+        $null = Invoke-TestGit -Path $clone -Arguments 'remote', 'remove', 'origin'
+        $refused = try { $null = Get-AffectedSet -Path $clone; 'nothing' } catch { "$($_.Exception.Message)" }
+        if ($refused -cne "$clone has no remote, so the change has no default base. Give -Base.") { "a repository without a remote was refused as: $refused" }
+    }
+
+    'a path reaches a check through everyCheck, the check''s paths or a .NET project''s references, and a path no check places reaches every check, unless noCheck names it' = {
+        $project = { param([string[]] $Reference) '<Project><ItemGroup>' + (@($Reference | ForEach-Object { '<ProjectReference Include="{0}" />' -f $_ }) -join '') + '</ItemGroup></Project>' }
+        $map = "{ `"everyCheck`": [`"global.json`"], `"noCheck`": [`"docs/**`"], `"checks`": [$(Get-AffectedCheck -Name Always -Runs always -More '"paths": ["src/**"]'), $(Get-AffectedCheck -Name Web -Runs reached -More '"paths": ["web/**", "**/*.css"]'), $(Get-AffectedCheck -Name Tests -Runs reached -More '"projects": "tests/*/*.csproj"'), { `"name`": `"Linux`", `"runs`": `"integration`", `"paths`": [`"linux/**`"] }] }"
+        $files = [ordered]@{
+            'global.json' = '{}'; 'notes.txt' = 'notes'; 'docs/guide.md' = 'guide'; 'web/site.js' = 'site'; 'src/Lib/Lib.csproj' = (& $project); 'src/Lib/Code.cs' = 'lib'
+            'src/App/App.csproj' = (& $project '..\Lib\Lib.csproj'); 'src/App/Code.cs' = 'app'; 'src/App/Theme.css' = 'theme'; 'src/Other/Other.csproj' = (& $project); 'src/Other/Code.cs' = 'other'
+            'tests/App.Tests/App.Tests.csproj' = (& $project '..\..\src\App\App.csproj'); 'tests/Lib.Tests/Lib.Tests.csproj' = (& $project '..\..\src\Lib\Lib.csproj'); 'linux/run.sh' = 'run'
+        }
+        $path = New-AffectedRepository -Name 'reach' -Map $map -File $files
+        $expected = [ordered]@{
+            'web/site.js'       = 'Always: whole; Web: whole'
+            'src/Lib/Code.cs'   = 'Always: whole; Tests: App.Tests: whole; Tests: Lib.Tests: whole'
+            'src/App/Code.cs'   = 'Always: whole; Tests: App.Tests: whole'
+            'src/App/Theme.css' = 'Always: whole; Web: whole; Tests: App.Tests: whole'
+            'src/Other/Code.cs' = 'Always: whole'
+            'docs/guide.md'     = 'Always: whole'
+            'linux/run.sh'      = 'Always: whole; Linux: whole'
+            'notes.txt'         = 'Always: whole; Web: whole; Tests: App.Tests: whole; Tests: Lib.Tests: whole; Linux: whole'
+            'global.json'       = 'Always: whole; Web: whole; Tests: App.Tests: whole; Tests: Lib.Tests: whole; Linux: whole'
+        }
+
+        $nothing = Format-AffectedCheck -Path $path
+        if ($nothing -cne 'Always: whole') { "with nothing changed, the set read as $nothing" }
+
+        foreach ($changed in $expected.Keys) {
+            Set-AffectedFile -Path $path -File @{ $changed = "$($files[$changed]) changed" }
+            $read = Format-AffectedCheck -Path $path
+            Set-AffectedFile -Path $path -File @{ $changed = $files[$changed] }
+            if ($read -cne $expected[$changed]) { "a change to $changed read as $read, where it reaches $($expected[$changed])" }
+        }
+
+        Set-AffectedFile -Path $path -File @{ 'notes.txt' = 'changed' }
+        $set = Get-AffectedSet -Path $path -Base HEAD
+        $tests = $set.Checks | Where-Object Name -ceq 'Tests: App.Tests'
+        if (-not $set.Wide -or (@($set.WideBy | ForEach-Object Check) -join ',') -cne 'Linux' -or $set.WideBy[0].Reason -cne 'it reaches Linux, which runs in the integration run') { "a change that reaches the integration check read as wide $($set.Wide): $($set.WideBy | ConvertTo-Json -Compress)" }
+        if ($tests.Project -cne 'tests/App.Tests/App.Tests.csproj' -or $tests.Script -cne 'check.ps1' -or $tests.Arguments['Name'] -cne 'Tests' -or ($tests.Paths -join ',') -cne 'notes.txt' -or $tests.Left -or -not ($set.Checks | Where-Object Name -ceq 'Linux').Left) { "the checks read as $($set.Checks | ConvertTo-Json -Compress -Depth 4)" }
+        $json = Get-AffectedSet -Path $path -Base HEAD -Json | ConvertFrom-Json -AsHashtable
+        if ($json['Wide'] -ne $true -or @($json['Checks']).Count -ne 5 -or $json['Checks'][2]['Project'] -cne 'tests/App.Tests/App.Tests.csproj') { "-Json printed $($json | ConvertTo-Json -Compress -Depth 5)" }
+    }
+
+    'a narrowing rule reaches the folders a path''s name and the names that use it give, inside each project the path reaches, and a path it can''t place reaches the project whole' = {
+        $map = "{ `"checks`": [$(Get-AffectedCheck -Name Tests -Runs reached -More '"projects": "tests/*/*.csproj", "narrow": [{ "from": "src/**/Modules/{name}/**", "to": "Modules/{name}", "uses": { "Monitoring": ["Settings"], "Watchers": ["Monitoring"], "Settings": ["Watchers"] } }]')] }"
+        $files = [ordered]@{
+            'src/App/App.csproj' = '<Project />'; 'src/App/Modules/Settings/Code.cs' = 'settings'; 'src/App/Modules/Monitoring/Code.cs' = 'monitoring'; 'src/App/Modules/Billing/Code.cs' = 'billing'; 'src/App/Modules/Audit/Code.cs' = 'audit'; 'src/App/Startup.cs' = 'startup'
+            'tests/App.Tests/App.Tests.csproj' = '<Project><ItemGroup><ProjectReference Include="..\..\src\App\App.csproj" /></ItemGroup></Project>'
+            'tests/App.Tests/Modules/Settings/Tests.cs' = 'settings'; 'tests/App.Tests/Modules/Monitoring/Tests.cs' = 'monitoring'; 'tests/App.Tests/Modules/Watchers/Tests.cs' = 'watchers'; 'tests/App.Tests/Modules/Billing/Tests.cs' = 'billing'; 'tests/App.Tests/Support/Host.cs' = 'host'
+        }
+        $path = New-AffectedRepository -Name 'narrow' -Map $map -File $files
+        $expected = [ordered]@{
+            'src/App/Modules/Billing/Code.cs'           = 'Tests: App.Tests: Modules/Billing'
+            'src/App/Modules/Monitoring/Code.cs'        = 'Tests: App.Tests: Modules/Monitoring,Modules/Settings,Modules/Watchers'
+            'tests/App.Tests/Modules/Watchers/Tests.cs' = 'Tests: App.Tests: Modules/Watchers'
+            'src/App/Modules/Audit/Code.cs'             = 'Tests: App.Tests: whole'
+            'src/App/Startup.cs'                        = 'Tests: App.Tests: whole'
+            'tests/App.Tests/Support/Host.cs'           = 'Tests: App.Tests: whole'
+        }
+
+        foreach ($changed in $expected.Keys) {
+            Set-AffectedFile -Path $path -File @{ $changed = "$($files[$changed]) changed" }
+            $read = Format-AffectedCheck -Path $path
+            Set-AffectedFile -Path $path -File @{ $changed = $files[$changed] }
+            if ($read -cne $expected[$changed]) { "a change to $changed read as $read, where it reaches $($expected[$changed])" }
+        }
+
+        Set-AffectedFile -Path $path -File @{ 'src/App/Modules/Billing/Code.cs' = 'changed'; 'tests/App.Tests/Modules/Watchers/Tests.cs' = 'changed' }
+        $set = Get-AffectedSet -Path $path -Base HEAD
+        if ($set.Checks[0].Count -ne 2) { "two folders counted $($set.Checks[0].Count)" }
+        $null = Invoke-AffectedSet -Path $path -Base HEAD 6>$null
+        $ran = @(Read-AffectedRun -Path $path)
+        if (($ran -join ' | ') -cne 'Tests|tests/App.Tests/App.Tests.csproj|Modules/Billing,Modules/Watchers') { "the narrowed check ran as $($ran -join ' | ')" }
+    }
+
+    'a select command gives its check the selection, whole and the count, given the changed paths noCheck doesn''t name, and one that fails or prints anything else stops the set, naming it' = {
+        $select = @'
+param([string[]] $Path)
+$sandbox = Join-Path $PSScriptRoot '.sandbox'
+$null = New-Item -ItemType Directory -Force -Path $sandbox
+[System.IO.File]::WriteAllText((Join-Path $sandbox 'given.txt'), ($Path -join ','))
+$answer = Join-Path $sandbox 'answer.txt'
+if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } else { throw 'the command broke' }
+'@
+        $map = "{ `"noCheck`": [`"docs/**`"], `"checks`": [$(Get-AffectedCheck -Name Browser -Runs reached -More '"select": { "script": "select.ps1" }, "limit": 3')] }"
+        $path = New-AffectedRepository -Name 'select' -Map $map -File @{ 'select.ps1' = $select; 'src/a.css' = 'a'; 'docs/guide.md' = 'guide' }
+        $answer = Join-Path $path '.sandbox' 'answer.txt'
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $answer)
+        Set-AffectedFile -Path $path -File @{ 'src/a.css' = 'changed'; 'docs/guide.md' = 'changed' }
+        $outcomes = [ordered]@{
+            '{ "selection": ["Forms", "Grid", "Forms"], "whole": false, "count": 3 }' = 'Browser: Forms,Grid (3)'
+            '{ "selection": [], "whole": false, "count": 0 }'                          = ''
+            '{ "selection": [], "whole": true, "count": 0 }'                           = 'Browser: whole (0)'
+            '{ "selection": ["Forms"], "whole": false, "count": 14 }'                  = 'Browser: Forms (14)'
+        }
+
+        foreach ($printed in $outcomes.Keys) {
+            [System.IO.File]::WriteAllText($answer, $printed)
+            $set = Get-AffectedSet -Path $path -Base HEAD
+            $read = @($set.Checks | ForEach-Object { "$($_.Name): $(if ($_.Whole) { 'whole' } else { $_.Selection -join ',' }) ($($_.Count))" }) -join '; '
+            if ($read -cne $outcomes[$printed]) { "the command printing $printed gave $read" }
+            if ([System.IO.File]::ReadAllText((Join-Path $path '.sandbox' 'given.txt')) -cne 'src/a.css') { "the command was given $([System.IO.File]::ReadAllText((Join-Path $path '.sandbox' 'given.txt')))" }
+        }
+
+        if (-not $set.Wide -or $set.WideBy[0].Reason -cne "it reaches 14 of Browser's, past its limit of 3") { "a selection past the limit read as wide $($set.Wide): $($set.WideBy | ConvertTo-Json -Compress)" }
+        [System.IO.File]::WriteAllText($answer, '{ "selection": [], "whole": true, "count": 0 }')
+        if ((Get-AffectedSet -Path $path -Base HEAD).WideBy[0].Reason -cne 'it reaches Browser whole, which has a limit of 3') { 'a check with a limit reached whole wasn''t wide' }
+
+        $refusals = [ordered]@{
+            'not JSON'                                                                          = "The check Browser's select command select.ps1 printed something other than its JSON, the selection, whole, the count and the inputs where it gives them: not JSON"
+            '{ "selection": ["Forms"], "whole": false }'                                        = "The check Browser's select command select.ps1 printed something other than its JSON"
+            '{ "selection": ["Forms"], "whole": false, "count": 1, "inputs": { "Grid": "x" } }' = "The check Browser's select command select.ps1 gave inputs, and none for Forms, which it selected."
+        }
+
+        foreach ($printed in $refusals.Keys) {
+            [System.IO.File]::WriteAllText($answer, $printed)
+            $refused = try { $null = Get-AffectedSet -Path $path -Base HEAD; 'nothing' } catch { "$($_.Exception.Message)" }
+            if (-not $refused.StartsWith($refusals[$printed])) { "the command printing $printed was refused as: $refused" }
+        }
+
+        Remove-Item -LiteralPath $answer
+        $refused = try { $null = Invoke-AffectedSet -Path $path -Base HEAD 6>$null; 'nothing' } catch { "$($_.Exception.Message)" }
+        if ($refused -cne "The check Browser's select command select.ps1 failed: the command broke") { "a command that throws was refused as: $refused" }
+        if (@(Read-AffectedRun -Path $path).Count -ne 0) { 'a check ran though its select command failed' }
+    }
+
+    'a change to the check map reaches each check whose own definition it changes, whole, and no other' = {
+        $map = { param([string] $More) "{ `"checks`": [$(Get-AffectedCheck -Name Kept -Runs reached -More '"paths": ["kept/**"]'), $(Get-AffectedCheck -Name Changed -Runs reached -More '"paths": ["changed/**"]')$More] }" }
+        $path = New-AffectedRepository -Name 'map-change' -Map (& $map)
+        Set-AffectedFile -Path $path -File @{ '.config/checks.json' = (& $map ", $(Get-AffectedCheck -Name Added -Runs reached -More '"paths": ["added/**"]')").Replace('"changed/**"', '"changed/**", "more/**"') }
+        $read = Format-AffectedCheck -Path $path
+        if ($read -cne 'Changed: whole; Added: whole') { "the map's change read as $read" }
+        $paths = @((Get-AffectedSet -Path $path -Base HEAD).Checks | ForEach-Object { $_.Paths -join ',' })
+        if (($paths -join '|') -cne '.config/checks.json|.config/checks.json') { "the map's change reached through $($paths -join ' | ')" }
+    }
+
+    'the affected set runs its checks in the map''s order, stops at the first that fails, naming it, and runs as a heavy run only where a check runs' = {
+        $map = "{ `"configuration`": [`"'configured'`"], `"checks`": [$(Get-AffectedCheck -Name First -Runs always -More '"paths": ["**"]'), $(Get-AffectedCheck -Name Second -Runs reached -More '"paths": ["second/**"]'), $(Get-AffectedCheck -Name Third -Runs reached -More '"paths": ["third/**"], "builds": true'), $(Get-AffectedCheck -Name Limited -Runs reached -More '"paths": ["limited/**"], "limit": 1')] }"
+        $path = New-AffectedRepository -Name 'run' -Map $map -File @{ 'second/a.txt' = 'a'; 'third/a.txt' = 'a'; 'limited/a.txt' = 'a' }
+        Set-AffectedFile -Path $path -File @{ 'second/a.txt' = 'changed'; 'third/a.txt' = 'changed'; '.sandbox/fail-Second' = '' }
+        $refused = try { $null = Invoke-AffectedSet -Path $path -Base HEAD 6>$null; 'nothing' } catch { "$($_.Exception.Message)" }
+        $ran = @(Read-AffectedRun -Path $path)
+        if ($refused -cne 'The affected set stopped at Second, whose script check.ps1 ended with exit code 1.') { "the failing check was named as: $refused" }
+        if (($ran -join ' | ') -cne 'First|| | Second||') { "the run that failed ran $($ran -join ' | ')" }
+        if ($null -ne $env:DEV_WORKFLOWS_HEAVY_RUN) { 'the run that failed left its heavy run marked' }
+
+        Remove-Item -LiteralPath (Join-Path $path '.sandbox' 'fail-Second')
+        $readsBefore = $roomReads.Count
+        $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
+        $ran = @(Read-AffectedRun -Path $path)
+        # First passed in the run that failed, and its inputs are as they were.
+        if (($ran -join ' | ') -cne 'Second|| | Third||') { "the run ran $($ran -join ' | ')" }
+        if ((@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First skipped, Second passed, Third passed') { "the run's outcomes read $($outcomes | ConvertTo-Json -Compress)" }
+        if ($roomReads.Count -eq $readsBefore) { 'the run that ran checks read no room on the machine' }
+
+        # A second run skips each check its record covers, and runs the one that builds.
+        $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
+        $ran = @(Read-AffectedRun -Path $path)
+        if (($ran -join ' | ') -cne 'Third||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First skipped, Second skipped, Third passed') { "the second run ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
+        if (-not ($said | Where-Object { "$_" -like 'First skips: its inputs match the pass recorded on *' })) { "the second run didn't name the pass it counted: $($said -join ' | ')" }
+
+        # A wide change leaves the check that made it wide to the integration run, and says so; a run that skips every
+        # check reads no room on the machine.
+        Set-AffectedFile -Path $path -File @{ 'third/a.txt' = 'a'; 'limited/a.txt' = 'changed' }
+        $null = Invoke-TestGit -Path $path -Arguments 'add', '--all'
+        $null = Invoke-TestGit -Path $path -Arguments 'commit', '--quiet', '-m', 'second'
+        Set-AffectedFile -Path $path -File @{ 'limited/a.txt' = 'changed again' }
+        $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
+        $ran = @(Read-AffectedRun -Path $path)
+        if (($ran -join ' | ') -cne 'First||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First passed, Limited left') { "the wide change ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
+        if (-not ($said | Where-Object { "$_" -ceq 'The change is wide: it reaches Limited whole, which has a limit of 1. Limited is left to the integration run, so the change lands through an integration branch.' })) { "the wide change wasn't said: $($said -join ' | ')" }
+        $readsBefore = $roomReads.Count
+        $null = Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null
+        if (-not ($said | Where-Object { "$_" -ceq 'No check runs, so the run doesn''t wait for room.' }) -or $roomReads.Count -ne $readsBefore) { "the run that skipped every check read the machine: $($said -join ' | ')" }
+        if ((Get-Content -LiteralPath (Join-Path $path '.sandbox' 'gate' 'check-passes.txt') | Where-Object { $_.Split("`t")[1] -cin 'Limited', 'Third' })) { 'a check that builds, or one a wide change left, was recorded' }
+    }
+
+    'a pass is recorded against the hash of its inputs and configuration in the main working tree''s .sandbox, read from every worktree, and released 14 days on when a run next writes it' = {
+        $map = { param([string] $Configuration) "{ `"configuration`": [$Configuration], `"checks`": [$(Get-AffectedCheck -Name Code -Runs reached -More '"paths": ["code/**"]'), $(Get-AffectedCheck -Name Other -Runs reached -More '"paths": ["other/**"]')] }" }
+        $path = New-AffectedRepository -Name 'record' -Map (& $map "`"'one'`"") -File @{ 'code/a.txt' = 'a'; 'other/a.txt' = 'a' }
+        $record = Join-Path $path '.sandbox' 'gate' 'check-passes.txt'
+        $run = { param([string] $At) $null = Invoke-AffectedSet -Path $At -Base HEAD 6>$null; (@(Read-AffectedRun -Path $path) + @(if ($At -cne $path) { Read-AffectedRun -Path $At })) -join ' | ' }
+        Set-AffectedFile -Path $path -File @{ 'code/a.txt' = 'changed' }
+        $first = & $run $path
+        $again = & $run $path
+        Set-AffectedFile -Path $path -File @{ 'other/a.txt' = 'changed' }
+        $other = & $run $path
+        if ($first -cne 'Code||' -or $again -cne '' -or $other -cne 'Other||') { "the runs ran '$first', then '$again', then '$other'" }
+
+        # The same change in a linked worktree counts the main working tree's passes.
+        $null = Invoke-TestGit -Path $path -Arguments 'add', '--all'
+        $null = Invoke-TestGit -Path $path -Arguments 'commit', '--quiet', '-m', 'second'
+        $worktree = Join-Path $scratch 'affected' 'record-worktree'
+        $null = Invoke-TestGit -Path $path -Arguments 'worktree', 'add', '--quiet', '--detach', $worktree, 'HEAD~1'
+
+        try {
+            Set-AffectedFile -Path $worktree -File @{ 'code/a.txt' = 'changed'; 'other/a.txt' = 'changed' }
+            $linked = & $run $worktree
+            if ($linked -cne '' -or (Test-Path -LiteralPath (Join-Path $worktree '.sandbox' 'gate'))) { "the linked worktree ran '$linked', or kept a record of its own" }
+
+            # A change to an input or to the configuration runs the check again.
+            Set-AffectedFile -Path $worktree -File @{ 'code/a.txt' = 'changed again' }
+            $changedInput = & $run $worktree
+            Set-AffectedFile -Path $worktree -File @{ '.config/checks.json' = (& $map "`"'two'`"") }
+            $configured = & $run $worktree
+            if ($changedInput -cne 'Code||' -or $configured -cne 'Code|| | Other||') { "a changed input ran '$changedInput', and a changed configuration '$configured'" }
+
+            # A line older than 14 days is released when a run next writes the record, and a line that isn't a pass is
+            # named.
+            $lines = @(Get-Content -LiteralPath $record)
+            $old = $lines[0] -replace '\t[^\t]+$', "`t$([datetimeoffset]::UtcNow.AddDays(-15).ToString('o', [cultureinfo]::InvariantCulture))"
+            [System.IO.File]::WriteAllText($record, (@(@($old) + @($lines | Select-Object -Skip 1) | ForEach-Object { "$_`n" }) -join ''))
+            Set-AffectedFile -Path $worktree -File @{ 'code/a.txt' = 'changed once more' }
+            $null = & $run $worktree
+            $after = @(Get-Content -LiteralPath $record)
+            if ($after -ccontains $old -or $after.Count -ne $lines.Count) { "the record held $($after.Count) lines after a run released one of $($lines.Count): $($after -join ' | ')" }
+            [System.IO.File]::AppendAllText($record, "not a pass`n")
+            $refused = try { $null = Get-AffectedSet -Path $worktree -Base HEAD; 'nothing' } catch { "$($_.Exception.Message)" }
+            if ($refused -cne "Line $($after.Count + 1) of the record of passes $record isn't a pass: the hash, the check, its item, the commit and the time. Removing the file releases every pass.") { "a line that isn't a pass was refused as: $refused" }
+            [System.IO.File]::WriteAllText($record, (@($after | ForEach-Object { "$_`n" }) -join ''))
+
+            # A configuration command that fails stops the run, naming the command, and records nothing.
+            Set-AffectedFile -Path $worktree -File @{ '.config/checks.json' = (& $map "`"throw 'no runtime'`"") }
+            $refused = try { $null = Invoke-AffectedSet -Path $worktree -Base HEAD 6>$null; 'nothing' } catch { "$($_.Exception.Message)" }
+            if ($refused -cne "The configuration command 'throw 'no runtime'' failed: no runtime" -or @(Read-AffectedRun -Path $worktree).Count -ne 0) { "a configuration command that throws was refused as: $refused" }
+        }
+        finally {
+            $null = Invoke-TestGit -Path $path -Arguments 'worktree', 'remove', '--force', $worktree
+        }
     }
 
     'a heavy run starts once the machine has room, waiting while its processors or its memory are short and saying why once, and starts at once where its load can''t be read' = {

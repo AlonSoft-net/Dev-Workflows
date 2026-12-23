@@ -259,6 +259,8 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 | --- | --- |
 | `Start-VisibleRun` | Runs a long command in a window of its own, titled with its project and what it is, showing its output as it comes, and keeps the output in a log |
 | `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once the machine has room for it, and at once where it's nested in another |
+| `Get-AffectedSet` | Works out a change's [affected set](docs/verification.md#the-affected-set) from the project's check map, `.config/checks.json`: the checks that run always and those the change reaches, each with its selection, its count and the recorded passes that cover it, and whether the change is wide; `-Base` gives the branch the change runs from, and `-Json` prints it as JSON |
+| `Invoke-AffectedSet` | Runs a change's affected set as one heavy run, in the map's order, stopping at the first check that fails; skips a check whose inputs match a recorded pass, records each pass, and leaves what a wide change can't run to the integration run |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true`, and gives the advisory findings apart |
@@ -332,6 +334,18 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
   Remove-Leftover | Where-Object { ($_.Removed -and $_.Sensitive) -or $_.Fault }
   ```
 
+- **`Get-AffectedSet` and `Invoke-AffectedSet` read the project's check map,** `.config/checks.json`, as
+  [the affected set's design](docs/accepted/affected-set-design.md) sets out. Each refuses a map that's malformed,
+  names a property it doesn't take, or names a script the repository doesn't hold, naming what's wrong.
+  - The change runs from the merge base of the commit checked out and `-Base`, by default the remote's `dev`, or its
+    default branch where it has no `dev`, to the working tree, with what isn't committed and what git doesn't ignore.
+  - `Invoke-AffectedSet` runs each check's script in the PowerShell it runs in, from the repository's root, with `-Project`
+    and `-Selection` where it has them. It runs as one heavy run through `Invoke-HeavyRun` only where a check runs,
+    so a session runs it as it is, outside `Invoke-HeavyRun`.
+  - Each pass is a line in `.sandbox/gate/check-passes.txt` of the main working tree, which every worktree reads: the
+    SHA-256 hash of the check's inputs and its configuration, the check, its folder or selected item, the commit and
+    the time. A pass is released 14 days on, when a run next writes the file, and removing the file releases every
+    pass.
 - **A heavy run starts once the machine has room:** over a five-second reading, its processors were under
   three-quarters busy on average, and at least a quarter of its physical memory is available. While the machine is
   short, the run reads it again every five seconds, and says once why it waits. The tooling reads the load on Windows

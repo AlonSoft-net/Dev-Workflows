@@ -237,7 +237,7 @@ how several agents' work lands.
 
 ## Taking it up
 
-A project takes it up in its own commit, once it follows `1.1.0`:
+A project takes it up in its own commit, once it follows `1.0.0-rc.5` or later:
 
 1. Its gate script gains a mode that runs one step, such as `-Only <Step>`, and takes `-Project` and `-Selection` for a
    narrowed or selected check.

@@ -14,6 +14,7 @@
         'Rulesets.psm1'
         'Documents.psm1'
         'Machine.psm1'
+        'AffectedSet.psm1'
         'Checks.psm1'
         'Integration.psm1'
         'Cleanup.psm1'
@@ -31,7 +32,8 @@
         'Get-NuGetServiceResource', 'Get-NuGetPublishResource',
         'Test-DigestFile', 'Get-ReleaseCheckInput', 'Get-ReleaseWorkflowText', 'Test-ReleaseWorkflow', 'Test-ProjectReleaseWorkflow', 'Get-ReleaseStep', 'Set-ChangelogDate', 'Get-CandidateStep',
         'Invoke-GitCommand', 'New-CheckResult', 'Write-CheckResult', 'Start-VisibleRun',
-        'Invoke-HeavyRun', 'Start-IntegrationBranch', 'Complete-IntegrationBranch', 'Remove-Leftover',
+        'Invoke-HeavyRun', 'Get-AffectedSet', 'Invoke-AffectedSet',
+        'Start-IntegrationBranch', 'Complete-IntegrationBranch', 'Remove-Leftover',
         'Test-Machine', 'Test-CIWatcher', 'ConvertTo-PublishingDestination', 'Resolve-ListedDestination', 'Get-DefaultPublishing',
         'ConvertFrom-RegistryCredentialInput', 'Resolve-RegistryCredential', 'New-CredentialFile', 'Get-NpmCredentialLine',
         'ConvertFrom-ProjectFile', 'Read-ProjectFile', 'Read-CheckoutProjectFile', 'Read-PublishingConfiguration', 'Read-ReachPart', 'Test-BranchPattern',
