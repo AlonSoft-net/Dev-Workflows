@@ -158,7 +158,8 @@ keep a decision it no longer holds.
 Each break:
 
 - says what changes and why;
-- names the consumers it affects;
+- names the consumers it affects, a private one by the use it makes, since
+  [the producer never names a private consumer in anything public](requests.md#filing-a-request);
 - gives its migration, beside it under the changelog's Breaking changes;
 - updates the documents and the decision record it makes false;
 - is verified against the consumers it affects, which pre-test the candidate that carries it, as
@@ -179,9 +180,10 @@ break within its scope then needs no approval or decision entry of its own.
 - **Compatibility stays a strong preference.** A break under the decision still meaningfully improves the project's
   correctness, consistency, simplicity, maintainability or public API.
 - **Each break under it still meets every point above:** it says what changes and why, names the consumers it
-  affects, gives its migration under the changelog's Breaking changes, updates the documents it makes false and
-  supersedes the decisions it changes, and is verified against those consumers. It passes its checks and the
-  [independent review](verification.md#reviewing-a-change) a change to the public contract takes.
+  affects, a private one by the use it makes, gives its migration under the changelog's Breaking changes, updates
+  the documents it makes false and supersedes the decisions it changes, and is verified against those consumers. It
+  passes its checks and the [independent review](verification.md#reviewing-a-change) a change to the public contract
+  takes.
 - **A significant architectural decision is still recorded** as any decision is, whether or not it breaks anything.
 - **The decision ends when the project publishes its first stable release.** From then on, the stable rules hold, and
   a decision made before that release grants no exception to them.
