@@ -103,7 +103,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - **An entry's force ends the emphasized line under its heading,** after " · ": In force; Superseded, or Superseded
     in part, optionally "on" its date, "by" a link to the replacement, a part's form naming the part after a colon.
     The replacement gives `- **Supersedes:**`, with "in part," for a part.
-  - **An entry's line is its whole first paragraph,** wholly emphasized, so it may wrap.
+  - **An entry's line is its whole first paragraph,** wholly emphasized in single asterisks, so it may wrap. Every
+    second-level heading but Index and Decisions by area is an entry, and the check fails one that gives no line.
   - **An entry may give several `- **Supersedes:**` bullets,** each full or in part on its own.
   - **The index's table has one column, Area,** and each area lists bare links, since each entry's line states its
     force.

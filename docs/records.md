@@ -39,10 +39,11 @@ requests are among [the documents](#the-documents) below.
   [When a task ends](reporting.md#when-a-task-ends) sets out. A session's own decision holds unless the maintainer
   changes it.
 - **The maintainer's review of an entry is recorded on the entry, beside who took the decision, never in its place.**
-  - The line under the entry's heading gives the entry's date, and who took the decision or that no record shows who
-    did. It adds the review, an approval or a confirmation, with its date, and ends with the entry's state after
-    ` · `: the implementation state where the project keeps one, then its force, *In force*, *Superseded by* its
-    replacement, or *Superseded in part by* each replacement with the part it replaced:
+  - The line under the entry's heading, its first paragraph, wholly emphasized in single asterisks, gives the entry's
+    date, and who took the decision or that no record shows who did. It adds the review, an approval or a confirmation,
+    with its date, and ends with the entry's state after ` · `: the implementation state where the project keeps one,
+    then its force, *In force*, *Superseded by* its replacement, or *Superseded in part by* each replacement with the
+    part it replaced:
     ```markdown
     *December 5, 2026. Introduced in `1.0.0-preview.9`. Original decision-maker unrecorded. Confirmed by the maintainer
     on December 13, 2026 · In force*

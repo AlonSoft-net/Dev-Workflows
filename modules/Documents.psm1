@@ -700,9 +700,9 @@ function Get-MarkdownSection {
     @($sections)
 }
 
-# A section's table, read as the standard's records give one: the header's cells and each row's of the first table in
-# it, a header row, its delimiter row and the rows that follow without a break, or None where it holds no table and
-# opens with None.
+# A section's table, read as the standard's records give one: the header's cells of the first table in it, a header
+# row, its delimiter row and the rows that follow without a break, and each row's of every table in it with that
+# header, as a section grouped under lower headings holds one, or None where it holds no table and opens with None.
 function Get-SectionTable {
     param([Parameter(Mandatory)] [object] $Section)
 
@@ -713,13 +713,21 @@ function Get-SectionTable {
 
     for ($index = 0; $index + 1 -lt $lines.Count; $index++) {
         if ($lines[$index].Contains('|') -and $lines[$index + 1].Contains('|') -and $lines[$index + 1] -match '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$') {
-            $header = & $cellsOf $lines[$index]
+            $cells = & $cellsOf $lines[$index]
 
-            for ($row = $index + 2; $row -lt $lines.Count -and $lines[$row].Contains('|') -and $lines[$row].Trim(); $row++) {
-                $rows.Add((& $cellsOf $lines[$row]))
+            if ($header.Count -eq 0) {
+                $header = $cells
             }
 
-            break
+            $isSame = ($cells -join "`n") -ceq ($header -join "`n")
+
+            for ($row = $index + 2; $row -lt $lines.Count -and $lines[$row].Contains('|') -and $lines[$row].Trim(); $row++) {
+                if ($isSame) {
+                    $rows.Add((& $cellsOf $lines[$row]))
+                }
+            }
+
+            $index = $row
         }
     }
 
@@ -741,14 +749,15 @@ $script:RecordDatePattern = '(?:January|February|March|April|May|June|July|Augus
 function ConvertTo-HeadingSlug {
     param([Parameter(Mandatory)] [string] $Title)
 
-    $heading = $Title -replace '\[([^\]]*)\]\([^)]*\)', '$1'
+    $heading = $Title -replace '\[([^\]]*)\]\([^)]*\)', '$1' -replace '<[^>]+>', ''
     ($heading.ToLowerInvariant() -replace '[^\p{L}\p{Mn}\p{Nd}\p{Pc} -]', '') -replace ' ', '-'
 }
 
 # A decision record, from its lines outside code and HTML comments: its sections at every level, each with its anchor,
 # numbered from its second repeat as GitHub numbers it, and its second-level headings, each a section or an entry, in
-# order. An entry is a heading whose first paragraph is wholly emphasized, its line, which ends with its force. Each
-# entry carries its force, the entries that superseded it, the entries it supersedes, and what's wrong with its line.
+# order. Index and Decisions by area are sections, and every other second-level heading is an entry, whose first
+# paragraph, wholly emphasized, is its line, which ends with its force. Each entry carries its force, the entries that
+# superseded it, the entries it supersedes, and what's wrong with its line.
 function Read-DecisionRecord {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
@@ -776,7 +785,8 @@ function Read-DecisionRecord {
         }
 
         $paragraph = $first -join ' '
-        $isEntry = $paragraph -match '^\*(?!\*)(?<inner>.*[^*\s])\*$'
+        $isEntry = $section.Title -cnotin 'Index', 'Decisions by area'
+        $hasLine = $paragraph -match '^\*(?!\*)(?<inner>.*[^*\s])\*$'
         $entry = [pscustomobject]@{
             Title      = $section.Title
             Slug       = $section.Slug
@@ -789,8 +799,24 @@ function Read-DecisionRecord {
             Fault      = ''
         }
 
-        if ($isEntry) {
-            $segments = @($Matches['inner'] -split ' · ')
+        if ($isEntry -and -not $hasLine) {
+            $entry.Fault = 'it gives no line: the first paragraph under its heading, wholly emphasized in single asterisks, ending with its force'
+        }
+        elseif ($isEntry) {
+            # A part replaced may itself hold a middle dot, so a segment after a partial force that opens no force is
+            # that part's.
+            $segments = [System.Collections.Generic.List[string]]::new()
+
+            foreach ($segment in $Matches['inner'] -split ' · ') {
+                if ($segments.Count -gt 0 -and $segments[-1] -cmatch '^Superseded in part ' -and $segment -cnotmatch '^(In force$|Superseded )') {
+                    $segments[$segments.Count - 1] = "$($segments[-1]) · $segment"
+                }
+                else {
+                    $segments.Add($segment)
+                }
+            }
+
+            $segments = @($segments)
             $by = [System.Collections.Generic.List[object]]::new()
             $taken = 0
 
@@ -1221,8 +1247,8 @@ function Test-DocumentStandard {
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
       each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
       and none empty, and a migration with each breaking change.
-    - DECISIONS.md exists, and its entries keep the decision record's form. An entry is a second-level heading whose
-      first paragraph is wholly emphasized, its line; any other second-level heading, such as Index, is a section.
+    - DECISIONS.md exists, and its entries keep the decision record's form. Every second-level heading but Index and
+      Decisions by area is an entry, and gives its line: its first paragraph, wholly emphasized in single asterisks.
       - The lifecycle: an entry's line ends with its force, after " · ": In force; Superseded by [<title>](#<anchor>),
         alone; or one or more Superseded in part by [<title>](#<anchor>): <the part replaced>, joined by " · ".
         Either superseded form may give "on <Month D, YYYY>, " before "by". An implementation state may come before
@@ -1498,6 +1524,9 @@ function Test-DocumentStandard {
             }
             elseif (-not $open.ContainsKey($number)) {
                 $problems.Add("docs/roadmap.md's The work explains $($item.Title), where no row of the progress table numbered $number is open")
+            }
+            elseif ((ConvertTo-PlainText -Text ($item.Title -replace '^\d+\.\s+', '')) -cne (ConvertTo-PlainText -Text $open[$number])) {
+                $problems.Add("docs/roadmap.md's The work explains row $number as '$($item.Title)', where the row names its work '$(ConvertTo-PlainText -Text $open[$number])'")
             }
             elseif (-not $explained.Add($number)) {
                 $problems.Add("docs/roadmap.md's The work explains row $number twice")

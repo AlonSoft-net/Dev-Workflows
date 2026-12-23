@@ -7347,15 +7347,15 @@ jobs:
         }
 
         & $write 'README.md' '# Sample', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)'
-        & $write 'DECISIONS.md' '# Decisions', '', '## The area is designed', '', '- **Decided:** [the design](docs/accepted/area-design.md).'
+        & $write 'DECISIONS.md' '# Decisions', '', '## The area is designed', '', '*December 1, 2026, by the maintainer · In force*', '', '- **Decided:** [the design](docs/accepted/area-design.md).'
         & $write 'REQUESTS.md' '# Requests'
         & $write 'docs/accepted/area-design.md' '# Area'
         & $write 'docs/proposals/area-implementation-plan.md' '# Area plan'
         & $write 'docs/proposals/big-idea/Notes.md' '# Notes'
         & $write 'docs/templates/roadmap.md' '# {{Project}} roadmap'
         & $write 'node_modules/package/notes.md' '{{Elsewhere}}'
-        & $write 'docs/roadmap.md' '# Roadmap', '', '<!--', '## Not a section -->', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
-        '| 1 | A | 1.0 | 2.0 h | ☑ Released |', '| **1.0** | | | **2.0 h** | |', '| 2 | B | 1.1 | 1.0 h | ☑ On dev |', '| 3 | C | 1.1 | ~1–2 h | ◐ Implementing · Blocked |',
+        & $write 'docs/roadmap.md' '# Roadmap', '', '<!--', '## Not a section -->', '', '## Progress', '', '### 1.0', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
+        '| 1 | A | 1.0 | 2.0 h | ☑ Released |', '| **1.0** | | | **2.0 h** | |', '', '### 1.1', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 2 | B | 1.1 | 1.0 h | ☑ On dev |', '| 3 | C | 1.1 | ~1–2 h | ◐ Implementing · Blocked |',
         '| 4 | D | 1.1 | ~2–4 h | ☐ Next |', '', '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'C waits for D.', '', '### 4. D', '', 'D comes next.', '',
         '## Outstanding work', '', '*None*', '', '## Proposed', '', 'None.', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X | Because | Y happens |', '', '## Rejected proposals', '', 'None.'
@@ -7381,7 +7381,7 @@ jobs:
         & $write 'docs/features-status.md' '# Features status'
         & $write 'docs/roadmap.md' '# Roadmap', '', '## Needs a decision', '', 'Some text.', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
         '| 1 | A | 1.0 | 1 h | ☑ Released · Blocked |', '| 1 | B | 1.1 | ~1 h | Pending |', '| x | C | 1.1 | ~1 h | ☐ Next |', '| **Total** | | | 2 h | ☐ Next |', '| 3 | D | 1.1 | ~1 h | ☐ Next |',
-        '| 4 | E | 1.1 | ~1 h | ◐ Verifying |', '', '## The work', '', '### 1. A', '', '### Loose', '', '### 4. E', '', '### 4. E', '', '## Outstanding work', '', '## Proposed', '', '## Deferred', '',
+        '| 4 | E | 1.1 | ~1 h | ◐ Verifying |', '', '## The work', '', '### 1. A', '', '### Loose', '', '### 3. Wrong', '', '### 4. E', '', '### 4. E', '', '## Outstanding work', '', '## Proposed', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X |  |  |', '', '## Rejected proposals'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.2.0`', '', '*Unreleased*', '', '- Outside.', '', '## `1.1.0`', '', '*December 2, 2026*', '', '### Fixed issues', '', '- **C** works.', '',
         '### Breaking changes', '', '- **A** changed.', '', '### Misc', '', '- x', '', '### Added features', ''
@@ -7411,6 +7411,7 @@ jobs:
             'docs/roadmap.md''s subtotal row **Total** gives a status, ☐ Next, where a subtotal row gives none'
             'docs/roadmap.md''s The work explains 1. A, where no row of the progress table numbered 1 is open'
             'docs/roadmap.md''s The work has the heading ''Loose'', where an explanation''s heading gives its row''s number and name, as ''12. The outcome'''
+            'docs/roadmap.md''s The work explains row 3 as ''3. Wrong'', where the row names its work ''D'''
             'docs/roadmap.md''s The work explains row 4 twice'
             'docs/roadmap.md''s row 3, D, is open and has no explanation in The work'
             'CHANGELOG.md''s unreleased entry, 1.2.0, gives its changes outside the standard''s categories'
@@ -7430,7 +7431,7 @@ jobs:
         if ((@($result.Unrecorded) -join "`n") -cne ($unrecorded -join "`n")) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
     }
 
-    'the standard reads a wrapped, a reference or an absolute link, a comment within a line, a section''s first table, and a published entry as written' = {
+    'the standard reads a wrapped, a reference or an absolute link, a comment within a line, a section''s tables under its first table''s header, and a published entry as written' = {
         $directory = Join-Path $scratch 'standard-readings'
         $fence = '`' * 3
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
@@ -7441,7 +7442,7 @@ jobs:
 
         & $write 'README.md' '# Sample', '', '[Roadmap][roadmap] · [Changelog][] · [Decisions] · <!-- the requests --> counted from a[0,', '[Requests](REQUESTS.md)', '',
         'A workflow reads ${{ github.sha }}.', '', '[roadmap]: docs/roadmap.md', '[changelog]: CHANGELOG.md', '[decisions]: DECISIONS.md'
-        & $write 'DECISIONS.md' '# Decisions', '', '## The area is designed', '',
+        & $write 'DECISIONS.md' '# Decisions', '', '## The area is designed', '', '*December 1, 2026, by the maintainer · In force*', '',
         '- **Decided:** [the', '  design](https://github.com/sample-org/sample/blob/0123abc/docs/accepted/area-design.md#area) and [the other][other].', '',
         $fence, '- **Decided:** [an example](docs/rejected/fenced-design.md) {{Example}}', '## Not a decision', $fence, '', '[other]: docs/accepted/other-design.md'
         & $write 'REQUESTS.md' '# Requests'
@@ -7511,7 +7512,7 @@ jobs:
         if (@($result.Problems).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "the examples gave: $(@($result.Problems) + @($result.Unrecorded) -join ' | ')" }
     }
 
-    'a decision record whose entries state their force, link each supersession both ways and keep their index passes, and each departure fails the standard' = {
+    'a decision record whose entries state their force, link each supersession both ways and keep their index passes, a part with a middle dot among them, and each departure fails the standard, an entry with no line among them' = {
         $directory = Join-Path $scratch 'decision-record'
         $null = New-Item -ItemType Directory -Force -Path $directory
         $write = { param([string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), ($text -join "`n")) }
@@ -7522,9 +7523,8 @@ jobs:
         '## The gate runs in parallel', '', '*December 3, 2026, by the maintainer · Implemented · In force*', '',
         '- **Supersedes:** [The gate runs', '  alone](#the-gate-runs-alone).', '- **Supersedes:** in part, [Records are short](#records-are-short): their length.', '- **Decided:** the gate runs its parts side by side.', '',
         '## <a id="d-3"></a>Records name their areas', '', '*December 2, 2026, by a session · In force*', '', '- **Supersedes:** in part, [Records are short](#records-are-short): their headings.', '',
-        '## Records are short', '', '*December 2, 2026, by a session · Superseded in part on December 3, 2026, by [The gate runs in', 'parallel](#the-gate-runs-in-parallel): their length · Superseded in part by [Records name their areas](#d-3): their headings*', '',
+        '## Records are short', '', '*December 2, 2026, by a session · Superseded in part on December 3, 2026, by [The gate runs in', 'parallel](#the-gate-runs-in-parallel): their length · Superseded in part by [Records name their areas](#d-3): their headings · and their order*', '',
         '## The gate runs alone', '', '*December 1, 2026, by the maintainer · Superseded on December 3, 2026, by [The gate runs in parallel](#the-gate-runs-in-parallel)*', '',
-        '## A note beside the entries', '', 'Text that isn''t an entry.', '',
         '## Decisions by area', '', '### Tools', '', '- [The gate runs in parallel](#the-gate-runs-in-parallel)', '', '### Records', '', '- [Records name their areas](#d-3)', '- [Records are short](#records-are-short)'
 
         $kept = @(& $recordProblems)
@@ -7542,6 +7542,10 @@ jobs:
         '## Replaced by nothing', '', '*December 5, 2026 · Superseded by [Nowhere](#nowhere)*', '',
         '## Twice', '', '*December 4, 2026 · In force*', '', '<a id="d-1"></a>', '',
         '## Twice', '', '*December 4, 2026 · In force*', '', '<a id="d-1"></a> <a id="tools"></a>', '',
+        '## Forgot its line', '', '- **Decided:** a rule.', '',
+        '## Bold line', '', '**December 3, 2026 · Superseded by [Nowhere](#nowhere)**', '',
+        '## 2026', '', '### Grouped a level down', '', '*December 2, 2026 · In force*', '',
+        '## <a id="d-5"></a>Same title', '', '*December 2, 2026 · In force*', '', '## Same title', '', '*December 2, 2026 · In force*', '',
         '## Decisions by area', '', '### Tools', '', '- [Replaced one way](#replaced-one-way)', '- [Replacing](#replacing)', '- [Replacing](#replacing)', '- [A note](#index)', '- An item without a link', '',
         '### Records', '', 'No list.'
 
@@ -7549,6 +7553,9 @@ jobs:
         $expected = @(
             "DECISIONS.md's entry 'No force': its line doesn't end with its force: In force, Superseded by the entry that replaced it, or Superseded in part by each entry that replaced a part, naming the part"
             "DECISIONS.md's entry 'Two forces': its line gives more than one force: In force · Superseded by [No force](#no-force)"
+            "DECISIONS.md's entry 'Forgot its line': it gives no line: the first paragraph under its heading, wholly emphasized in single asterisks, ending with its force"
+            "DECISIONS.md's entry 'Bold line': it gives no line: the first paragraph under its heading, wholly emphasized in single asterisks, ending with its force"
+            "DECISIONS.md's entry '2026': it gives no line: the first paragraph under its heading, wholly emphasized in single asterisks, ending with its force"
             "DECISIONS.md's entry 'Two forces' reads superseded in full by 'No force', whose Supersedes doesn't link it back"
             "DECISIONS.md's entry 'Replaced one way' reads superseded in full by 'Replacing', whose Supersedes doesn't link it back"
             "DECISIONS.md's entry 'Replaced in part' reads superseded in part by 'Replacing in full', whose Supersedes names it in full"
@@ -7568,7 +7575,13 @@ jobs:
             "DECISIONS.md's index doesn't list 'Partly in force'"
             "DECISIONS.md's index doesn't list 'Twice'"
             "DECISIONS.md's index doesn't list 'Twice'"
+            "DECISIONS.md's index doesn't list 'Forgot its line'"
+            "DECISIONS.md's index doesn't list 'Bold line'"
+            "DECISIONS.md's index doesn't list '2026'"
+            "DECISIONS.md's index doesn't list '<a id=`"d-5`"></a>Same title'"
+            "DECISIONS.md's index doesn't list 'Same title'"
             "DECISIONS.md's Index table doesn't link the area 'Records'"
+            "DECISIONS.md has 2 headings that give the anchor #same-title, which GitHub numbers, so a link to one can reach another: '<a id=`"d-5`"></a>Same title', 'Same title'"
             "DECISIONS.md has 2 headings that give the anchor #twice, which GitHub numbers, so a link to one can reach another: 'Twice', 'Twice'"
             "DECISIONS.md gives the id #d-1 2 times"
             "DECISIONS.md gives the id #tools, which a heading gives too"
