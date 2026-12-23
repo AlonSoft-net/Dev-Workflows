@@ -55,11 +55,12 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 | 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~3–6 h | ◐ Awaiting approval |
 | 38 | A work registry | `1.0.0-rc.5` | ~4–8 h | ◐ Implementing |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~3–6 h | ◐ Implementing |
-| **`1.0.0-rc.5`** | | | **~26–49 h** | |
-| 40 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
-| 41 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
-| 42 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
-| 43 | The pre-test configuration built through NuGet's own implementation | `1.1.0` | ~2–4 h | ☐ Later |
+| 40 | Request 29 | `1.0.0-rc.5` | ~4–8 h | ◐ Awaiting approval |
+| **`1.0.0-rc.5`** | | | **~30–57 h** | |
+| 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
+| 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
+| 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
+| 44 | The pre-test configuration built through NuGet's own implementation | `1.1.0` | ~2–4 h | ☐ Later |
 | **`1.1.0`** | | | **~6–13 h** | |
 
 ## Needs a decision
@@ -67,6 +68,7 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 | Question | Recommendation | What it affects |
 | --- | --- | --- |
 | Does a candidate's gate run only what its change reaches by the project's choice, or by default? | By the project's choice, through `actions/reach`'s `full-branches`, with Dev-Workflows taking it up in its own CI: a default would refuse the release of a project whose packing reads the reach | [Request 21's design](proposals/candidate-reach-design.md) |
+| Does `1.0.0-rc.5` take request 29? | Yes, whole: its landing guidance names the affected set this release builds, and a gate whose independent checks run apart shows every defect in one run | [Request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) |
 | Does a producer's session pre-test a consumer on the machine, in a clone, or through CI? | On the machine, in a clone, running the consumer's check map: no new infrastructure and no CI minutes, with CI considered once the machine proves the limit | [The session-free pre-test's design](proposals/session-free-pretest-design.md) |
 
 ## The work
@@ -89,10 +91,11 @@ in place of `build.ps1`'s `-Since`.
 ### 34. Requests 26 and 28
 
 A feature's independent stages are built side by side and verified once, and agents landing on a moving integration
-branch verify their own work once, as requests
+branch prove their forced failures once, as requests
 [26](../REQUESTS.md#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once) and
-[28](../REQUESTS.md#28-agents-landing-on-a-moving-integration-branch-verify-their-own-work-once) ask. Agents and the
-orchestrating skill say both, and their independent review is next.
+[28](../REQUESTS.md#28-agents-landing-on-a-moving-integration-branch-verify-their-own-work-once) ask, but for the point
+[request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) withdrew. Agents
+and the orchestrating skill say both, and their independent review is next.
 
 ### 35. The gate within two minutes
 
@@ -130,22 +133,29 @@ Each gap under [Outstanding work](#outstanding-work) that rows 35 and 38 don't c
 cleanup's sensitive names, its dates, its links, its listing's speed and the release checkouts it keeps, and the release
 check's timeout, the 259-character check and the requesting skill's restore folder.
 
-### 40. Requests 17 to 20
+### 40. Request 29
+
+Each change and each batch pass their computed affected set before CI, the orchestrator's on the combined result on
+the machine, and CI's gates run their independent checks apart, as
+[request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) asks. Whether
+`1.0.0-rc.5` takes it waits for the maintainer's decision.
+
+### 41. Requests 17 to 20
 
 Answered in `1.1.0`, with the wordings [the decision](../DECISIONS.md#requests-17-to-20-are-answered-in-110) gives.
 
-### 41. A tip build in two jobs
+### 42. A tip build in two jobs
 
 One job packs without a token, and another publishes, as
 [the decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) sets out. Its design waits for
 the maintainer's approval.
 
-### 42. The lowest runtime a project declares, tested in CI
+### 43. The lowest runtime a project declares, tested in CI
 
 A rule for `1.1.0`, as [the decision](../DECISIONS.md#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110)
 sets out.
 
-### 43. The pre-test configuration built through NuGet's own implementation
+### 44. The pre-test configuration built through NuGet's own implementation
 
 Its design is proposed once `1.1.0` opens, as
 [the decision](../DECISIONS.md#nugets-own-implementation-builds-the-pre-test-configuration-from-110) sets out.

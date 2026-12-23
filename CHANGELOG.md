@@ -69,12 +69,11 @@ a project one document that tracks progress, and a decision record whose every e
 
 ### Changed behavior
 
-- **An agent landing on an integration branch verifies its own work once,** as
-  [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. After a rebase, it runs again
-  only the checks that read a file the rebase brought a conflict into, and it proves each forced failure once, before
-  it lands. It runs the whole-tree checks that take seconds, such as a format check, before it lands. A session starts
-  agents only as far as the run slots carry them, and an open item of a report that isn't a defect in the approved
-  work goes to the maintainer's list. Answers request 28.
+- **An agent landing on an integration branch proves each forced failure once,** before it lands, and runs the
+  whole-tree checks that take seconds, such as a format check, before it lands, as
+  [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. A session starts agents only as
+  far as the run slots carry them, and an open item of a report that isn't a defect in the approved work goes to the
+  maintainer's list. Answers request 28, but for the point the project that asked withdrew.
 
 ## `1.0.0-rc.4`
 

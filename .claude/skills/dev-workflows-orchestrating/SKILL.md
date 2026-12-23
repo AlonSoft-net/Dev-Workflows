@@ -162,8 +162,8 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 
    Once its items pass their affected set and their review, the agent runs the project's whole-tree checks that take
    seconds, such as a format check, then rebases onto the integration branch's tip and resolves its own conflicts.
-   It runs again only the checks that read a file the rebase brought a conflict into, since the integration run
-   checks the combined result, and fast-forwards the integration branch to its head:
+   It runs its checks again where the rebase changed what they read, and fast-forwards the integration branch to its
+   head:
 
    ```powershell
    git rebase integration/preview-28

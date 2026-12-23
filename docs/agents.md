@@ -360,8 +360,7 @@ branches from `dev` and names for the work it merges.
    1. It runs the project's whole-tree checks that take seconds, such as a format check, since the integration run
       starts with them.
    2. It rebases its branch onto the integration branch's tip and resolves its own conflicts.
-   3. It runs again only the checks that read a file the rebase brought a conflict into. A clean rebase needs none:
-      the integration run checks the combined result.
+   3. It runs its checks again where the rebase changed what they read.
    4. It fast-forwards the integration branch to its head.
 4. Once every agent's branch is on it, the integration branch is pushed. The
    [integration run](verification.md#the-integration-run) then builds, tests and checks everything at once: the

@@ -3,6 +3,48 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 29. Each change and each batch pass their computed affected set before CI
+
+*Open: its release waits for the maintainer's decision*
+
+- **Needed:** [Verification](docs/verification.md),
+  [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill say:
+  - before an agent lands, it passes its whole computed affected set, integration tests included, and after its rebase
+    onto the integration branch it passes that set again wherever the rebase brought anything in, as the step "It runs
+    its checks again where the rebase changed what they read" already says;
+  - the rules file an orchestrator writes names the affected set's command, never a list of checks, where the
+    orchestrating skill asks it to hold "the checks each kind of change runs, filtered";
+  - once every agent has landed, the orchestrator passes the affected set on the combined result, counted from the
+    batch's starting commit, on the machine, and fixes its failures there. The batch is then pushed once, and `dev`
+    moves only once CI's full gate passes on that exact commit. Verification keeps broad runs off the machine today,
+    since one would hold the machine every agent needs, and this one runs after the agents have finished;
+  - a constraint, such as disk, time or the machine's load, is reported, never answered by narrowing a check;
+  - a failure that shows only in CI is explained: why it can't be reproduced locally, the diagnostics added, and a
+    deterministic reproduction wherever one can be made. An intermittent failure that can't be reproduced stays open,
+    whatever later runs show;
+  - CI's gates run independent checks apart, each going on after another fails, and skip a check whose prerequisite
+    failed, where today the stages stop at the first failure, so one run shows one defect;
+  - a run's budget holds its time too, and a check that nears its time limit warns;
+  - [request 28](#28-agents-landing-on-a-moving-integration-branch-verify-their-own-work-once)'s other points stand:
+    an agent's forced failures are proven once, before it lands; agents start only as far as the run slots carry
+    them; and a report's open items beyond the approved work go to the maintainer's list.
+
+  The case: a product's integration branch over one day: 15 CI runs, 8 failed and 2 cancelled.
+  - Five failures were defects the change's own affected set finds in minutes: a missing translation, a schema test
+    missing a new table, a migration test a later migration broke, two tests of every role and every address, and a
+    misordered `using` directive. The agents' rules had replaced the affected set with a list chosen to save disk, and
+    let a clean rebase go unchecked.
+  - The integration branch was pushed after every landing, so newer pushes cancelled runs in progress, one after 57
+    minutes.
+  - The gate stopped at its first failing step, so a run that failed on the translation hid the schema test's failure
+    until the next run, 47 minutes later.
+  - A sixth failure was the slowest suite reaching its time limit on a slow runner.
+- **Why:** a defect found on the machine costs minutes, and the same defect found by CI costs a run to find and
+  another to confirm. The integration run stays the check of what the affected sets miss: the interactions between
+  changes, and the faults that show only under CI's load. The project that asked follows this cycle meanwhile, so
+  nothing waits on the answer.
+- **Done when:** a release's verification and landing guidance says so.
+
 ## 28. Agents landing on a moving integration branch verify their own work once
 
 *Answered in `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository) sets out*
@@ -32,11 +74,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   clean rebase repeats that check once for each landing, on the machine the agents share. The project that asked gives
   its agents these rules meanwhile, so nothing waits on the answer, and it may be answered with
   [request 26](#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once).
+- **Withdrawn in part,** on December 23, 2026, by the project that asked, in
+  [request 29](#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci): an agent running again
+  after a rebase only the checks a conflict reached. An agent runs its checks again where the rebase changed what they
+  read, as before. The other points stand.
 - **Answer:** [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill
-  say it. After a rebase, an agent runs again only the checks that read a file the rebase brought a conflict into. It
-  proves each forced failure once, before it lands, and runs the whole-tree checks that take seconds before it lands.
-  A session starts agents only as far as the run slots carry them, and an open item of a report that isn't a defect
-  in the approved work goes to the maintainer's list.
+  say it. An agent proves each forced failure once, before it lands, and runs the whole-tree checks that take seconds
+  before it lands. A session starts agents only as far as the run slots carry them, and an open item of a report that
+  isn't a defect in the approved work goes to the maintainer's list.
 
 ## 27. A release whose packages a registry accepted passes, however long the registry takes to list them
 
