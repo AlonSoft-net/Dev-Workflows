@@ -653,7 +653,14 @@ function Get-UncommentedProseLine {
             continue
         }
 
-        [regex]::Replace($prose, $spanPattern, { param($match) if ($match.Groups['code'].Success) { $match.Value } else { '' } })
+        # A line without a comment's opening reads as it is, and a script block per line would cost seconds in a long
+        # document.
+        if ($prose.Contains('<!--')) {
+            [regex]::Replace($prose, $spanPattern, { param($match) if ($match.Groups['code'].Success) { $match.Value } else { '' } })
+        }
+        else {
+            $prose
+        }
     }
 }
 
