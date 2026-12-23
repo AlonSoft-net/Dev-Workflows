@@ -18,9 +18,11 @@ Node.js runs, installed into the root's .sandbox/tools only where a document hol
 
 With -Standard, the documents are held to the documentation standard too, as Test-DocumentStandard sets out: the
 structure's places and filenames, and the shape of the README's links, the features status, the roadmap and the
-changelog. A document in docs/accepted or docs/rejected that no decision links is listed apart, as unrecorded.
+changelog, and the decision record's entries and index. A document in docs/accepted or docs/rejected that no decision
+links is listed apart, as unrecorded.
 
-Every problem and every unrecorded document is listed, and any of them fails the check.
+Every problem and every unrecorded document is listed, and any of them fails the check. Each advisory finding, where a
+reader may struggle, is listed after them, and fails nothing.
 
 .PARAMETER Root
 The repository's root.
@@ -70,11 +72,13 @@ $links = Test-DocumentLink -Root $Root -Repository $Repository -Release $Release
 $diagrams = Test-DocumentDiagram -Root $Root -Exclude $Exclude
 $problems = @($links.Problems) + @($diagrams.Problems)
 $unrecorded = @()
+$findings = @()
 
 if ($Standard) {
     $standardResult = Test-DocumentStandard -Root $Root -Repository $Repository -Exclude $Exclude
     $problems += @($standardResult.Problems)
     $unrecorded = @($standardResult.Unrecorded)
+    $findings = @($standardResult.Findings)
 }
 
 $isOneDocument = $links.Documents -eq 1
@@ -86,6 +90,11 @@ foreach ($problem in $problems) {
 
 foreach ($document in $unrecorded) {
     Write-Host "  Unrecorded: $document"
+}
+
+# An advisory finding marks where a reader may struggle, and never fails the check.
+foreach ($finding in $findings) {
+    Write-Host "  Finding: $finding"
 }
 
 if ($problems.Count -gt 0 -or $unrecorded.Count -gt 0) {

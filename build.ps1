@@ -368,6 +368,11 @@ try {
         $isOneDocument = $documentCheck.Documents -eq 1
         Write-Host "Checked $($documentCheck.Documents) $(if ($isOneDocument) { 'document' } else { 'documents' }), the $($documentCheck.Links) $(if ($documentCheck.Links -eq 1) { 'link' } else { 'links' }) $(if ($isOneDocument) { 'it gives' } else { 'they give' }) and the $($diagramCheck.Diagrams) Mermaid $(if ($diagramCheck.Diagrams -eq 1) { 'diagram' } else { 'diagrams' }) $(if ($isOneDocument) { 'it holds' } else { 'they hold' }), and VERSION, $version."
 
+        # An advisory finding marks where a reader may struggle, and is shown without failing the gate.
+        foreach ($finding in @($standardCheck.Findings)) {
+            Write-Host "  Finding: $finding"
+        }
+
         $partTimes['Documents'] = $documentClock.Elapsed
     }
 

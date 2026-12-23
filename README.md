@@ -264,7 +264,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 | `Get-RunSlot` | Lists the machine's run slots, the fourth included, and the process, directory and start of what holds each |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
-| `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, and the shape of the README's links, the features status, the roadmap and the changelog, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true` |
+| `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the features status, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true`, and gives the advisory findings apart |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
@@ -302,9 +302,16 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
   each diagram that doesn't parse by its document, the line of its error and Mermaid's message. The parser runs on
   Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later. npm installs it into the root's `.sandbox/tools`,
   only where a document holds a diagram.
-- **`Test-DocumentStandard` gives the problems and the unrecorded documents apart.** A document in `docs/accepted` or
-  `docs/rejected` that no decision in `DECISIONS.md` links is unrecorded, for the maintainer to decide, since the
-  check never reads a folder as an approval. Either fails `actions/documents`.
+- **`Test-DocumentStandard` gives the problems, the unrecorded documents and the findings apart.** A document in
+  `docs/accepted` or `docs/rejected` that no decision in `DECISIONS.md` links is unrecorded, for the maintainer to
+  decide, since the check never reads a folder as an approval. Either fails `actions/documents`. A finding marks where
+  a reader may struggle, such as a long summary cell or a large record without an index, and fails nothing, since
+  whether text reads well is a reviewer's judgment. `actions/documents` and the gate list each one.
+- **The decision record's checks read its entries:** each second-level heading whose first paragraph is wholly
+  emphasized, its line. The line ends with the entry's force: `In force`, `Superseded by` the entry that replaced it,
+  or `Superseded in part by` each entry that replaced a part, naming the part. Each supersession is linked both ways,
+  through the replacement's `**Supersedes:**` bullet. The index, where the record has one, lists each entry not
+  superseded in full once. `Get-Help Test-DocumentStandard -Full` gives the grammar.
 - **`Test-CIWatcher` checks two runs:** that the watcher's latest successful run started within the last day, and,
   where the machine runs the automation sync command, that the command's last run passed within two days.
 - **`Complete-IntegrationBranch` lands the branch only once** the project's full workflow passed on its tip, as read

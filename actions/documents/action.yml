@@ -15,7 +15,7 @@ inputs:
     description: The folders, separated by spaces, whose documents aren't checked, at any depth.
     default: .git .sandbox node_modules
   standard:
-    description: Whether the documents are held to the documentation standard too, true or false. The structure's places and filenames, and the shape of the README's links, the features status, the roadmap and the changelog, are checked, and a document in docs/accepted or docs/rejected that no decision links fails as unrecorded.
+    description: Whether the documents are held to the documentation standard too, true or false. The structure's places and filenames, the shape of the README's links, the features status, the roadmap and the changelog, and the decision record's entries and index, are checked, and a document in docs/accepted or docs/rejected that no decision links fails as unrecorded. Each advisory finding, where a reader may struggle, is listed and fails nothing.
     default: 'false'
 
 runs:

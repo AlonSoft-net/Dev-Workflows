@@ -7377,6 +7377,130 @@ jobs:
         if (@($result.Problems).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "the examples gave: $(@($result.Problems) + @($result.Unrecorded) -join ' | ')" }
     }
 
+    'a decision record whose entries state their force, link each supersession both ways and keep their index passes, and each departure fails the standard' = {
+        $directory = Join-Path $scratch 'decision-record'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        $write = { param([string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), ($text -join "`n")) }
+        # The problems the standard names in the record alone, so the other records the case doesn't write are left out.
+        $recordProblems = { @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -clike 'DECISIONS.md*' }) }
+
+        & $write '# Decisions', '', 'The decisions, newest first.', '', '## Index', '', '| Area |', '| --- |', '| [Tools](#tools) |', '| [Records](#records) |', '',
+        '## The gate runs in parallel', '', '*December 3, 2026, by the maintainer · Implemented · In force*', '',
+        '- **Supersedes:** [The gate runs', '  alone](#the-gate-runs-alone).', '- **Supersedes:** in part, [Records are short](#records-are-short): their length.', '- **Decided:** the gate runs its parts side by side.', '',
+        '## <a id="d-3"></a>Records name their areas', '', '*December 2, 2026, by a session · In force*', '', '- **Supersedes:** in part, [Records are short](#records-are-short): their headings.', '',
+        '## Records are short', '', '*December 2, 2026, by a session · Superseded in part on December 3, 2026, by [The gate runs in', 'parallel](#the-gate-runs-in-parallel): their length · Superseded in part by [Records name their areas](#d-3): their headings*', '',
+        '## The gate runs alone', '', '*December 1, 2026, by the maintainer · Superseded on December 3, 2026, by [The gate runs in parallel](#the-gate-runs-in-parallel)*', '',
+        '## A note beside the entries', '', 'Text that isn''t an entry.', '',
+        '## Decisions by area', '', '### Tools', '', '- [The gate runs in parallel](#the-gate-runs-in-parallel)', '', '### Records', '', '- [Records name their areas](#d-3)', '- [Records are short](#records-are-short)'
+
+        $kept = @(& $recordProblems)
+
+        # Each departure, planted once.
+        & $write '# Decisions', '', '## Index', '', '| Area |', '| --- |', '| [Tools](#tools) |', '',
+        '## No force', '', '*December 9, 2026, by a session*', '',
+        '## Two forces', '', '*December 9, 2026, by a session · In force · Superseded by [No force](#no-force)*', '',
+        '## Replaced one way', '', '*December 8, 2026 · Superseded by [Replacing](#replacing)*', '',
+        '## Replacing', '', '*December 8, 2026 · In force*', '', '- **Supersedes:** [Gone](#gone).', '',
+        '## Replaced in part', '', '*December 7, 2026 · Superseded in part by [Replacing in full](#replacing-in-full): its release*', '',
+        '## Replacing in full', '', '*December 7, 2026 · In force*', '', '- **Supersedes:** [Replaced in part](#replaced-in-part).', '- **Supersedes:** [Still in force](#still-in-force).', '- **Supersedes:** in part, [Partly in force](#partly-in-force): its name.', '',
+        '## Still in force', '', '*December 6, 2026 · In force*', '',
+        '## Partly in force', '', '*December 6, 2026 · In force*', '',
+        '## Replaced by nothing', '', '*December 5, 2026 · Superseded by [Nowhere](#nowhere)*', '',
+        '## Twice', '', '*December 4, 2026 · In force*', '', '<a id="d-1"></a>', '',
+        '## Twice', '', '*December 4, 2026 · In force*', '', '<a id="d-1"></a> <a id="tools"></a>', '',
+        '## Decisions by area', '', '### Tools', '', '- [Replaced one way](#replaced-one-way)', '- [Replacing](#replacing)', '- [Replacing](#replacing)', '- [A note](#index)', '- An item without a link', '',
+        '### Records', '', 'No list.'
+
+        $departures = @(& $recordProblems)
+        $expected = @(
+            "DECISIONS.md's entry 'No force': its line doesn't end with its force: In force, Superseded by the entry that replaced it, or Superseded in part by each entry that replaced a part, naming the part"
+            "DECISIONS.md's entry 'Two forces': its line gives more than one force: In force · Superseded by [No force](#no-force)"
+            "DECISIONS.md's entry 'Two forces' reads superseded in full by 'No force', whose Supersedes doesn't link it back"
+            "DECISIONS.md's entry 'Replaced one way' reads superseded in full by 'Replacing', whose Supersedes doesn't link it back"
+            "DECISIONS.md's entry 'Replaced in part' reads superseded in part by 'Replacing in full', whose Supersedes names it in full"
+            "DECISIONS.md's entry 'Replaced by nothing' reads superseded by #nowhere, which names no entry"
+            "DECISIONS.md's entry 'Replacing' supersedes #gone, which names no entry"
+            "DECISIONS.md's entry 'Still in force' reads In force, and 'Replacing in full' supersedes it in full"
+            "DECISIONS.md's entry 'Replacing in full' supersedes 'Partly in force' in part, and that entry's force doesn't link it"
+            "DECISIONS.md's area 'Tools' links #index, which names no entry"
+            "DECISIONS.md's area 'Tools' lists an item that links no entry: - An item without a link"
+            "DECISIONS.md's area 'Records' lists no entry"
+            "DECISIONS.md's index doesn't list 'No force'"
+            "DECISIONS.md's index lists 'Replaced one way', which is superseded in full"
+            "DECISIONS.md's index lists 'Replacing' 2 times, where it lists an entry once"
+            "DECISIONS.md's index doesn't list 'Replaced in part'"
+            "DECISIONS.md's index doesn't list 'Replacing in full'"
+            "DECISIONS.md's index doesn't list 'Still in force'"
+            "DECISIONS.md's index doesn't list 'Partly in force'"
+            "DECISIONS.md's index doesn't list 'Twice'"
+            "DECISIONS.md's index doesn't list 'Twice'"
+            "DECISIONS.md's Index table doesn't link the area 'Records'"
+            "DECISIONS.md has 2 headings that give the anchor #twice, which GitHub numbers, so a link to one can reach another: 'Twice', 'Twice'"
+            "DECISIONS.md gives the id #d-1 2 times"
+            "DECISIONS.md gives the id #tools, which a heading gives too"
+        )
+
+        # An index's two halves each need the other.
+        & $write '# Decisions', '', '## Kept', '', '*December 1, 2026 · In force*', '', '## Decisions by area', '', '### Tools', '', '- [Kept](#kept)'
+        $withoutTable = & $recordProblems
+        & $write '# Decisions', '', '## Index', '', '| Area |', '| --- |', '', '## Kept', '', '*December 1, 2026 · In force*'
+        $withoutAreas = & $recordProblems
+
+        if ($kept.Count -gt 0) { "a record that keeps its form gave: $($kept -join ' | ')" }
+        if (($departures -join "`n") -cne ($expected -join "`n")) { "the departures named were: $($departures -join ' | ')" }
+        if (($withoutTable -join "`n") -cne 'DECISIONS.md has a Decisions by area section and no Index, whose table links each area') { "a record without its Index gave: $($withoutTable -join ' | ')" }
+        if (($withoutAreas -join "`n") -cne (@("DECISIONS.md has an Index and no Decisions by area section, where each area lists its entries", "DECISIONS.md's index doesn't list 'Kept'") -join "`n")) { "a record without its areas gave: $($withoutAreas -join ' | ')" }
+    }
+
+    'the standard''s advisory findings mark where a reader may struggle, apart from its problems, and a record clear of them gives none' = {
+        $directory = Join-Path $scratch 'standard-findings'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        $words = { param([int] $count) @(1..$count | ForEach-Object { 'word' }) -join ' ' }
+        $paragraph = ('A sentence that fills the document. ' * 40) + "`n`n"
+        # A roadmap, its long cell and its long explanation of the length given, and its rows reading as given.
+        $roadmap = {
+            param([int] $Cell, [int] $Explanation, [string] $Decision, [string] $Gap, [string] $Finished, [string] $Unlinked)
+            & $write 'docs/roadmap.md' '# Roadmap', '', '## Progress', '',
+            '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
+            '| 1 | Done work | 1.0.0 | 2 h | ☑ Released |', "| 2 | Open work $Unlinked | 1.1.0 | ~1–2 h | ◐ Implementing |", '| 3 | Designed work | 1.1.0 | ~1 h | ◐ Designing |', '| 4 | Linked work | 1.1.0 | ~1 h | ☐ Next |', '',
+            '## Needs a decision', '', '| Question | Recommendation | What it affects |', '| --- | --- | --- |', "| $Decision | R | A |", '',
+            '## The work', '', '### 2. Open work', '', (& $words $Explanation), '', '### 3. Designed work', '', 'Designing.', '', '### 4. Linked work', '', 'From [its design](accepted/linked-design.md).', '',
+            "### 5. Old work$Finished", '', 'Text.', '',
+            '## Outstanding work', '', '| Gap | What closes it | Dependency |', '| --- | --- | --- |', "| $Gap | A change | None |", '',
+            '## Proposed', '', '| Idea | Question |', '| --- | --- |', "| $('x' * $Cell) | Q |"
+        }
+
+        & $roadmap -Cell 401 -Explanation 101 -Decision '☑ Answered' -Gap '~~A gap~~' -Finished ' ☑' -Unlinked ''
+        & $write 'docs/large.md' (@('# Large') + @($paragraph * 25))
+        & $write 'DECISIONS.md' (@('# Decisions') + @(1..51 | ForEach-Object { '', "## Decision $_", '', '*December 1, 2026 · In force*' }))
+
+        $result = Test-DocumentStandard -Root $directory
+        $found = @($result.Findings)
+        $size = [Math]::Round([System.IO.FileInfo]::new((Join-Path $directory 'docs' 'large.md')).Length / 1KB)
+        $expected = @(
+            "docs/large.md is $size KB with 1 heading, over 32 KB and over 16 KB to each heading"
+            "docs/roadmap.md's table under Proposed has a cell of 401 characters, over 400, in the row $('x' * 401)"
+            "DECISIONS.md holds 51 entries in $([Math]::Round([System.IO.FileInfo]::new((Join-Path $directory 'DECISIONS.md')).Length / 1KB)) KB, over 50 entries or 64 KB, with no index"
+            "docs/roadmap.md's Needs a decision has a row that reads done: ☑ Answered"
+            "docs/roadmap.md's Outstanding work has a row that reads done: A gap"
+            "docs/roadmap.md's explanation of 2. Open work is 101 words, over 100"
+            "docs/roadmap.md's The work has a heading that reads done: 5. Old work ☑"
+            "docs/roadmap.md's open row 2, Open work, links no design, plan, decision or request, and neither does its explanation"
+        )
+
+        if (($found -join "`n") -cne ($expected -join "`n")) { "the findings were: $($found -join ' | ')" }
+        if (@($result.Problems | Where-Object { $_ -match 'large\.md|cell|reads done|words|links no design' }).Count -gt 0) { "a finding was named as a problem: $(@($result.Problems) -join ' | ')" }
+
+        # Each just within its threshold, or clear of it.
+        & $roadmap -Cell 400 -Explanation 100 -Decision 'Which way?' -Gap 'A gap' -Finished '' -Unlinked '([its plan](proposals/open-implementation-plan.md))'
+        & $write 'docs/large.md' (@('# Large') + @(1..3 | ForEach-Object { "## Part $_", '', ($paragraph * 8) }))
+        & $write 'DECISIONS.md' (@('# Decisions') + @(1..50 | ForEach-Object { '', "## Decision $_", '', '*December 1, 2026 · In force*' }))
+        $clear = @((Test-DocumentStandard -Root $directory).Findings)
+
+        if ($clear.Count -gt 0) { "a record clear of every finding gave: $($clear -join ' | ')" }
+    }
+
     'every Mermaid diagram is parsed, each of several in a document, and one that doesn''t parse is named by its document, the line of its error and Mermaid''s message' = {
         $directory = Join-Path $scratch 'diagrams'
         $fence = '`' * 3

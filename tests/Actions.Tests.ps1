@@ -984,6 +984,26 @@ function global:npm {
         if (($run.Output -join ' | ') -cne ($expected -join ' | ')) { "the check with standard true wrote: $($run.Output -join ' | ')" }
     }
 
+    'the documents'' check lists each advisory finding with standard true, and a finding fails nothing' = {
+        $directory = Join-Path $scratch 'documents-findings'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '# Sample')
+        $script = Join-Path $root 'actions' 'documents' 'Test-Document.ps1'
+        $check = { @(& $pwsh -NoProfile -NonInteractive -File $script -Root $directory -Standard 2>&1 | ForEach-Object { "$_" }); $LASTEXITCODE }
+
+        # The same documents, without and with one a finding marks: a document over 32 KB with one heading.
+        $without = & $check
+        [System.IO.File]::WriteAllText((Join-Path $directory 'docs' 'large.md'), "# Large`n`n$('A sentence that fills the document. ' * 1000)")
+        $with = & $check
+        $finding = '  Finding: docs/large.md is 35 KB with 1 heading, over 32 KB and over 16 KB to each heading'
+        $kept = @($with | Select-Object -SkipLast 1 | Where-Object { $_ -cne $finding -and $_ -notlike 'Checked *' })
+        $before = @($without | Select-Object -SkipLast 1 | Where-Object { $_ -notlike 'Checked *' })
+
+        if (@($with) -cnotcontains $finding) { "the check with a large document wrote: $(@($with) -join ' | ')" }
+        if ($with[-1] -ne $without[-1]) { "the finding changed the exit code from $($without[-1]) to $($with[-1])" }
+        if (($kept -join "`n") -cne ($before -join "`n")) { "the finding changed what else the check wrote: $($kept -join ' | ')" }
+    }
+
     'the release check holds a tag to the full gate''s record of its commit and version' = {
         $repository = New-TestRepository -Name 'release-record'
         $clone = $repository.Clone

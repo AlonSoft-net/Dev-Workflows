@@ -142,8 +142,7 @@ function Get-MarkdownAnchor {
 
     foreach ($prose in Get-ProseLine -Line $Line) {
         if ($prose -match '^#{1,6}\s+(.+?)\s*#*\s*$') {
-            $heading = $Matches[1] -replace '\[([^\]]*)\]\([^)]*\)', '$1'
-            $slug = ($heading.ToLowerInvariant() -replace '[^\p{L}\p{Mn}\p{Nd}\p{Pc} -]', '') -replace ' ', '-'
+            $slug = ConvertTo-HeadingSlug -Title $Matches[1]
             $count = if ($repeats.ContainsKey($slug)) { $repeats[$slug] } else { 0 }
             $repeats[$slug] = $count + 1
             $null = $anchors.Add($(if ($count -eq 0) { $slug } else { "$slug-$count" }))
@@ -733,11 +732,475 @@ function Get-SectionTable {
     }
 }
 
+# A link to an anchor of the same document, as a decision record's lifecycle line and index give one: its title, the
+# text between its brackets, and its anchor.
+$script:AnchorLinkPattern = '\[(?<title>[^\[\]]+)\]\(#(?<anchor>[^)\s]+)\)'
+$script:RecordDatePattern = '(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}'
+
+# The anchor GitHub gives a heading's title, before it numbers a repeat.
+function ConvertTo-HeadingSlug {
+    param([Parameter(Mandatory)] [string] $Title)
+
+    $heading = $Title -replace '\[([^\]]*)\]\([^)]*\)', '$1'
+    ($heading.ToLowerInvariant() -replace '[^\p{L}\p{Mn}\p{Nd}\p{Pc} -]', '') -replace ' ', '-'
+}
+
+# A decision record, from its lines outside code and HTML comments: its sections at every level, each with its anchor,
+# numbered from its second repeat as GitHub numbers it, and its second-level headings, each a section or an entry, in
+# order. An entry is a heading whose first paragraph is wholly emphasized, its line, which ends with its force. Each
+# entry carries its force, the entries that superseded it, the entries it supersedes, and what's wrong with its line.
+function Read-DecisionRecord {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $all = @(Get-MarkdownSection -Line $Line)
+    $repeats = @{}
+    $full = "^Superseded (?:on $script:RecordDatePattern, )?by $script:AnchorLinkPattern$"
+    $partial = "^Superseded in part (?:on $script:RecordDatePattern, )?by ${script:AnchorLinkPattern}: (?<part>\S.*)$"
+
+    foreach ($section in $all) {
+        $slug = ConvertTo-HeadingSlug -Title $section.Title
+        $count = if ($repeats.ContainsKey($slug)) { $repeats[$slug] } else { 0 }
+        $repeats[$slug] = $count + 1
+        $section | Add-Member -NotePropertyName Slug -NotePropertyValue $slug
+        $section | Add-Member -NotePropertyName Anchor -NotePropertyValue $(if ($count -eq 0) { $slug } else { "$slug-$count" })
+    }
+
+    $headings = foreach ($section in $all | Where-Object Level -EQ 2) {
+        $lines = @($section.Lines)
+        $first = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($text in $lines) {
+            if ($text -match '^#{1,6}\s') { break }
+            if (-not $text.Trim()) { if ($first.Count -gt 0) { break } else { continue } }
+            $first.Add($text.Trim())
+        }
+
+        $paragraph = $first -join ' '
+        $isEntry = $paragraph -match '^\*(?!\*)(?<inner>.*[^*\s])\*$'
+        $entry = [pscustomobject]@{
+            Title      = $section.Title
+            Slug       = $section.Slug
+            Anchor     = $section.Anchor
+            Section    = $section
+            IsEntry    = $isEntry
+            Force      = ''
+            By         = @()
+            Supersedes = @()
+            Fault      = ''
+        }
+
+        if ($isEntry) {
+            $segments = @($Matches['inner'] -split ' · ')
+            $by = [System.Collections.Generic.List[object]]::new()
+            $taken = 0
+
+            if ($segments[-1] -ceq 'In force') {
+                $entry.Force = 'In force'
+                $taken = 1
+            }
+            elseif ($segments[-1] -cmatch $full) {
+                $entry.Force = 'Superseded'
+                $by.Add([pscustomobject]@{ Anchor = $Matches['anchor']; Part = '' })
+                $taken = 1
+            }
+            else {
+                for ($index = $segments.Count - 1; $index -ge 0 -and $segments[$index] -cmatch $partial; $index--) {
+                    $by.Insert(0, [pscustomobject]@{ Anchor = $Matches['anchor']; Part = $Matches['part'] })
+                    $taken++
+                }
+
+                if ($taken -gt 0) {
+                    $entry.Force = 'Superseded in part'
+                }
+            }
+
+            $earlier = @($segments | Select-Object -SkipLast $taken | Where-Object { $_ -cmatch '^(In force$|Superseded )' })
+
+            if (-not $entry.Force) {
+                $entry.Fault = 'its line doesn''t end with its force: In force, Superseded by the entry that replaced it, or Superseded in part by each entry that replaced a part, naming the part'
+            }
+            elseif ($earlier.Count -gt 0) {
+                $entry.Fault = "its line gives more than one force: $(@($earlier) + @($segments | Select-Object -Last $taken) -join ' · ')"
+            }
+
+            $entry.By = @($by)
+
+            # Each Supersedes bullet, with its continuation lines, and in part right after its colon for every link it gives.
+            $supersedes = [System.Collections.Generic.List[object]]::new()
+
+            for ($index = 0; $index -lt $lines.Count; $index++) {
+                if ($lines[$index] -cnotmatch '^- \*\*Supersedes:\*\*(?<rest>.*)$') { continue }
+
+                $text = [System.Text.StringBuilder]::new($Matches['rest'])
+
+                for ($next = $index + 1; $next -lt $lines.Count -and $lines[$next].Trim() -and $lines[$next] -match '^\s'; $next++) {
+                    $null = $text.Append(' ').Append($lines[$next].Trim())
+                }
+
+                $isPartial = $text.ToString() -cmatch '^\s*in part\b'
+
+                foreach ($match in [regex]::Matches($text.ToString(), '\]\(#(?<anchor>[^)\s]+)\)')) {
+                    $supersedes.Add([pscustomobject]@{ Anchor = $match.Groups['anchor'].Value; IsPartial = $isPartial })
+                }
+            }
+
+            $entry.Supersedes = @($supersedes)
+        }
+
+        $entry
+    }
+
+    [pscustomobject]@{ Sections = $all; Headings = @($headings) }
+}
+
+# What's wrong with a decision record, from its lines outside code and HTML comments: each entry's force, each
+# supersession linked both ways in agreeing forms, an entry superseded in full read as in force or indexed, the index
+# where the record has one, and a repeated anchor.
+function Get-DecisionRecordProblem {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [string] $Name = 'DECISIONS.md')
+
+    $record = Read-DecisionRecord -Line $Line
+    $headings = $record.Headings
+    $entries = @($headings | Where-Object IsEntry)
+    $byAnchor = @{}
+    $all = $record.Sections
+
+    foreach ($entry in $entries) {
+        $byAnchor[$entry.Anchor] = $entry
+
+        foreach ($match in [regex]::Matches((@($entry.Section.Lines) -join "`n"), '<a\s+(?:id|name)="([^"]+)"')) {
+            $byAnchor[$match.Groups[1].Value] = $entry
+        }
+
+        foreach ($match in [regex]::Matches($entry.Title, '<a\s+(?:id|name)="([^"]+)"')) {
+            $byAnchor[$match.Groups[1].Value] = $entry
+        }
+    }
+
+    $label = { param($entry) "$Name's entry '$($entry.Title)'" }
+
+    # The lifecycle: each entry's force.
+    foreach ($entry in $entries | Where-Object Fault) {
+        "$(& $label $entry): $($entry.Fault)"
+    }
+
+    # Supersession pairs, from the superseded entry's force.
+    foreach ($entry in $entries) {
+        foreach ($by in $entry.By) {
+            $replacement = $byAnchor[$by.Anchor]
+
+            if (-not $replacement) {
+                "$(& $label $entry) reads superseded by #$($by.Anchor), which names no entry"
+                continue
+            }
+
+            $back = @($replacement.Supersedes | Where-Object { $byAnchor[$_.Anchor] -eq $entry })
+            $kind = if ($by.Part) { 'in part' } else { 'in full' }
+
+            if ($back.Count -eq 0) {
+                "$(& $label $entry) reads superseded $kind by '$($replacement.Title)', whose Supersedes doesn't link it back"
+            }
+            elseif (@($back | Where-Object { $_.IsPartial -eq [bool] $by.Part }).Count -eq 0) {
+                "$(& $label $entry) reads superseded $kind by '$($replacement.Title)', whose Supersedes names it $(if ($by.Part) { 'in full' } else { 'in part' })"
+            }
+        }
+    }
+
+    # Supersession pairs, from the replacement's Supersedes, and an entry superseded in full read as in force.
+    foreach ($replacement in $entries) {
+        foreach ($link in $replacement.Supersedes) {
+            $entry = $byAnchor[$link.Anchor]
+
+            if (-not $entry) {
+                "$(& $label $replacement) supersedes #$($link.Anchor), which names no entry"
+                continue
+            }
+
+            if (@($entry.By | Where-Object { $byAnchor[$_.Anchor] -eq $replacement }).Count -gt 0) {
+                continue
+            }
+
+            if (-not $link.IsPartial -and $entry.Force -ceq 'In force') {
+                "$(& $label $entry) reads In force, and '$($replacement.Title)' supersedes it in full"
+            }
+            else {
+                "$(& $label $replacement) supersedes '$($entry.Title)' $(if ($link.IsPartial) { 'in part' } else { 'in full' }), and that entry's force doesn't link it"
+            }
+        }
+    }
+
+    # The index, where the record has one: the areas at the record's end, and the table of them.
+    $index = @($headings | Where-Object { -not $_.IsEntry -and $_.Title -ceq 'Index' })
+    $byArea = @($headings | Where-Object { -not $_.IsEntry -and $_.Title -ceq 'Decisions by area' })
+
+    if ($index.Count -gt 0 -or $byArea.Count -gt 0) {
+        if ($byArea.Count -eq 0) {
+            "$Name has an Index and no Decisions by area section, where each area lists its entries"
+        }
+
+        if ($index.Count -eq 0) {
+            "$Name has a Decisions by area section and no Index, whose table links each area"
+        }
+
+        $areas = [System.Collections.Generic.List[object]]::new()
+        $isInByArea = $false
+
+        foreach ($section in $all) {
+            if ($section.Level -eq 2) { $isInByArea = $byArea.Count -gt 0 -and $section -eq $byArea[0].Section }
+            elseif ($section.Level -eq 3 -and $isInByArea) { $areas.Add($section) }
+        }
+
+        $listed = @{}
+
+        if ($byArea.Count -gt 0 -and $areas.Count -eq 0) {
+            "$Name's Decisions by area holds no area, a third-level heading over a list of its entries"
+        }
+
+        foreach ($area in $areas) {
+            $items = @($area.Lines | Where-Object { $_ -match '^\s*(?:[-*+]|\d+[.)])\s+' })
+
+            if ($items.Count -eq 0) {
+                "$Name's area '$($area.Title)' lists no entry"
+            }
+
+            foreach ($item in $items) {
+                $anchors = @([regex]::Matches($item, '\]\(#(?<anchor>[^)\s]+)\)') | ForEach-Object { $_.Groups['anchor'].Value })
+
+                if ($anchors.Count -eq 0) {
+                    "$Name's area '$($area.Title)' lists an item that links no entry: $($item.Trim())"
+                }
+
+                foreach ($anchor in $anchors) {
+                    $entry = $byAnchor[$anchor]
+
+                    if (-not $entry) {
+                        "$Name's area '$($area.Title)' links #$anchor, which names no entry"
+                        continue
+                    }
+
+                    $listed[$entry.Anchor] = 1 + $(if ($listed.ContainsKey($entry.Anchor)) { $listed[$entry.Anchor] } else { 0 })
+                }
+            }
+        }
+
+        foreach ($entry in $entries) {
+            $count = if ($listed.ContainsKey($entry.Anchor)) { $listed[$entry.Anchor] } else { 0 }
+
+            if ($entry.Force -ceq 'Superseded') {
+                if ($count -gt 0) { "$Name's index lists '$($entry.Title)', which is superseded in full" }
+            }
+            elseif ($count -eq 0) {
+                "$Name's index doesn't list '$($entry.Title)'"
+            }
+            elseif ($count -gt 1) {
+                "$Name's index lists '$($entry.Title)' $count times, where it lists an entry once"
+            }
+        }
+
+        if ($index.Count -gt 0) {
+            $table = Get-SectionTable -Section $index[0].Section
+            $linked = [System.Collections.Generic.HashSet[string]]::new()
+
+            foreach ($cell in @($table.Rows | ForEach-Object { $_ })) {
+                foreach ($match in [regex]::Matches($cell, '\]\(#(?<anchor>[^)\s]+)\)')) {
+                    $null = $linked.Add($match.Groups['anchor'].Value)
+                }
+            }
+
+            foreach ($area in $areas | Where-Object { -not $linked.Contains($_.Anchor) }) {
+                "$Name's Index table doesn't link the area '$($area.Title)'"
+            }
+        }
+    }
+
+    # Unique anchors: no two headings, one of them an entry, give one anchor, and no explicit id repeats.
+    $entrySlugs = [System.Collections.Generic.HashSet[string]]::new([string[]] @($entries | ForEach-Object Slug))
+
+    foreach ($group in $all | Group-Object -Property Slug -CaseSensitive | Where-Object { $_.Count -gt 1 -and $entrySlugs.Contains($_.Name) }) {
+        "$Name has $($group.Count) headings that give the anchor #$($group.Name), which GitHub numbers, so a link to one can reach another: $(@($group.Group | ForEach-Object { "'$($_.Title)'" }) -join ', ')"
+    }
+
+    $slugs = [System.Collections.Generic.HashSet[string]]::new([string[]] @($all | ForEach-Object Slug))
+    $ids = @(foreach ($prose in $Line) { foreach ($match in [regex]::Matches($prose, '<a\s+(?:id|name)="([^"]+)"')) { $match.Groups[1].Value } })
+
+    foreach ($group in $ids | Group-Object -CaseSensitive | Where-Object Count -GT 1) {
+        "$Name gives the id #$($group.Name) $($group.Count) times"
+    }
+
+    foreach ($id in $ids | Select-Object -Unique | Where-Object { $slugs.Contains($_) }) {
+        "$Name gives the id #$id, which a heading gives too"
+    }
+}
+
+# A Markdown text as plain text: a link's or an image's label in its place, without inline code's backticks, emphasis
+# markers or HTML tags, its whitespace made single spaces.
+function ConvertTo-PlainText {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    $plain = $Text -replace '!?\[([^\]]*)\]\([^)]*\)', '$1' -replace '!?\[([^\]]*)\]\[[^\]]*\]', '$1' -replace '<[^>]+>', '' -replace '`', '' -replace '(\*\*|__|\*|~~)', ''
+    ($plain -replace '\s+', ' ').Trim()
+}
+
+# The tables of a Markdown document, from its lines outside code and HTML comments: each with the heading it's under
+# and the cells of each row, its header aside.
+function Get-MarkdownTable {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $cellsOf = { param($row) , @($row.Trim().Trim('|') -split '(?<!\\)\|' | ForEach-Object { $_.Trim() }) }
+    $heading = ''
+
+    for ($index = 0; $index -lt $Line.Count; $index++) {
+        if ($Line[$index] -match '^#{1,6}\s+(.+?)\s*#*\s*$') {
+            $heading = $Matches[1]
+            continue
+        }
+
+        if ($index + 1 -lt $Line.Count -and $Line[$index].Contains('|') -and $Line[$index + 1].Contains('|') -and $Line[$index + 1] -match '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$') {
+            $rows = [System.Collections.Generic.List[object]]::new()
+            $row = $index + 2
+
+            for (; $row -lt $Line.Count -and $Line[$row].Contains('|') -and $Line[$row].Trim(); $row++) {
+                $rows.Add((& $cellsOf $Line[$row]))
+            }
+
+            [pscustomobject]@{ Heading = $heading; Header = & $cellsOf $Line[$index]; Rows = @($rows) }
+            $index = $row - 1
+        }
+    }
+}
+
+# Where a reader of a repository's documents may struggle, as the standard's advisory findings mark it: a long summary
+# cell, a large document with few headings, a large decision record without an index, finished work in an active
+# section of the roadmap, an open item that links none of its detail, and a long explanation.
+function Get-DocumentFinding {
+    param(
+        [Parameter(Mandatory)] [string] $RootPath,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Name
+    )
+
+    $linesOf = { param($name) @(Get-UncommentedProseLine -Line ([System.IO.File]::ReadAllLines((Join-Path $RootPath $name)))) }
+    $roadmap = 'docs/roadmap.md'
+    $decisions = 'DECISIONS.md'
+
+    # A large document with few headings.
+    foreach ($document in $Name) {
+        $size = [System.IO.FileInfo]::new((Join-Path $RootPath $document)).Length
+        $headingCount = @(& $linesOf $document | Where-Object { $_ -match '^#{1,6}\s' }).Count
+
+        if ($size -gt 32KB -and ($headingCount -eq 0 -or $size / $headingCount -gt 16KB)) {
+            "$document is $([Math]::Round($size / 1KB)) KB with $headingCount $(if ($headingCount -eq 1) { 'heading' } else { 'headings' }), over 32 KB and over 16 KB to each heading"
+        }
+    }
+
+    # A long summary cell, in the roadmap's tables and the decision record's.
+    foreach ($document in $roadmap, $decisions | Where-Object { $Name -ccontains $_ }) {
+        foreach ($table in Get-MarkdownTable -Line (& $linesOf $document)) {
+            foreach ($row in $table.Rows) {
+                foreach ($cell in $row) {
+                    $length = (ConvertTo-PlainText -Text $cell).Length
+
+                    if ($length -gt 400) {
+                        "$document's table under $($table.Heading) has a cell of $length characters, over 400, in the row $(ConvertTo-PlainText -Text $row[0])"
+                    }
+                }
+            }
+        }
+    }
+
+    # A large decision record without an index.
+    if ($Name -ccontains $decisions) {
+        $headings = (Read-DecisionRecord -Line (& $linesOf $decisions)).Headings
+        $entryCount = @($headings | Where-Object IsEntry).Count
+        $size = [System.IO.FileInfo]::new((Join-Path $RootPath $decisions)).Length
+        $hasIndex = @($headings | Where-Object { -not $_.IsEntry -and $_.Title -cin 'Index', 'Decisions by area' }).Count -gt 0
+
+        if (-not $hasIndex -and ($entryCount -gt 50 -or $size -gt 64KB)) {
+            "$decisions holds $entryCount entries in $([Math]::Round($size / 1KB)) KB, over 50 entries or 64 KB, with no index"
+        }
+    }
+
+    if ($Name -cnotcontains $roadmap) {
+        return
+    }
+
+    $sections = @(Get-MarkdownSection -Line (& $linesOf $roadmap))
+    $topSection = { param($title) @($sections | Where-Object { $_.Level -eq 2 -and $_.Title -ceq $title }) | Select-Object -First 1 }
+    $readsDone = { param($text) $plain = ConvertTo-PlainText -Text $text; $text -match '☑|~~' -or $plain -match '(?i)^\W*(done|released|landed|resolved|answered|closed|decided|fixed|finished|completed)\b' -or $plain -match '(?i)\((done|released|landed|resolved|answered|closed|decided|fixed|finished|completed)\)' }
+
+    # The explanations under The work, each a third-level heading that opens with its row's number.
+    $explanations = [System.Collections.Generic.List[object]]::new()
+    $isInWork = $false
+
+    foreach ($section in $sections) {
+        if ($section.Level -eq 2) { $isInWork = $section.Title -ceq 'The work' }
+        elseif ($section.Level -eq 3 -and $isInWork) { $explanations.Add($section) }
+    }
+
+    # Finished work in an active section.
+    foreach ($title in 'Needs a decision', 'Outstanding work') {
+        $section = & $topSection $title
+
+        if ($section) {
+            foreach ($row in (Get-SectionTable -Section $section).Rows) {
+                if (@($row | Where-Object { & $readsDone $_ }).Count -gt 0) {
+                    "$roadmap's $title has a row that reads done: $(ConvertTo-PlainText -Text $row[0])"
+                }
+            }
+        }
+    }
+
+    foreach ($explanation in $explanations) {
+        $paragraph = @($explanation.Lines | Where-Object { $_.Trim() } | Select-Object -First 1)
+
+        if ((& $readsDone $explanation.Title) -or ($paragraph.Count -gt 0 -and (& $readsDone $paragraph[0]))) {
+            "$roadmap's The work has a heading that reads done: $($explanation.Title)"
+        }
+
+        # A long explanation.
+        $words = @((ConvertTo-PlainText -Text (@($explanation.Lines) -join ' ')) -split ' ' | Where-Object { $_ }).Count
+
+        if ($words -gt 100) {
+            "$roadmap's explanation of $($explanation.Title) is $words words, over 100"
+        }
+    }
+
+    # An active item without a link to its design, plan, decision or request. A row in Designing is exempt.
+    $progress = & $topSection 'Progress'
+
+    if ($progress) {
+        $table = Get-SectionTable -Section $progress
+        $numberColumn = [array]::IndexOf(@($table.Header), '#')
+        $workColumn = [array]::IndexOf(@($table.Header), 'Work')
+        $statusColumn = [array]::IndexOf(@($table.Header), 'Status')
+        $detailPattern = '(?i)(-design|-implementation-plan|-plan)\.md(#|$)|(^|/)(DECISIONS|REQUESTS)\.md(#|$)'
+
+        if ($numberColumn -ge 0 -and $statusColumn -ge 0) {
+            foreach ($row in $table.Rows | Where-Object { $_.Count -gt [Math]::Max($numberColumn, $statusColumn) }) {
+                $number = $row[$numberColumn]
+                $status = $row[$statusColumn]
+
+                if ($number -notmatch '^\d+$' -or $status.StartsWith('☑') -or $status.StartsWith('◐ Designing')) {
+                    continue
+                }
+
+                $explanation = @($explanations | Where-Object { $_.Title -match "^$number\.\s" })
+                $text = @($row) + @($explanation | ForEach-Object { $_.Title; $_.Lines })
+
+                if (@(Get-MarkdownLink -Line $text | Where-Object { $_.Target -match $detailPattern }).Count -eq 0) {
+                    $work = if ($workColumn -ge 0) { ConvertTo-PlainText -Text $row[$workColumn] } else { '' }
+                    "$roadmap's open row $number, $work, links no design, plan, decision or request$(if ($explanation.Count -gt 0) { ', and neither does its explanation' })"
+                }
+            }
+        }
+    }
+}
+
 function Test-DocumentStandard {
     <#
     .SYNOPSIS
     Checks a repository's documents against the documentation standard: the structure's places, filenames and records,
-    and the shape of the README's links, the features status, the roadmap and the changelog.
+    the shape of the README's links, the features status, the roadmap and the changelog, and the decision record's
+    entries, and gives the advisory findings apart.
 
     .DESCRIPTION
     Reads the Markdown documents under the root, past the folders excluded, as Test-DocumentLink reads them, outside
@@ -756,11 +1219,37 @@ function Test-DocumentStandard {
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
       each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
       and none empty, and a migration with each breaking change.
-    - DECISIONS.md exists.
+    - DECISIONS.md exists, and its entries keep the decision record's form. An entry is a second-level heading whose
+      first paragraph is wholly emphasized, its line; any other second-level heading, such as Index, is a section.
+      - The lifecycle: an entry's line ends with its force, after " · ": In force; Superseded by [<title>](#<anchor>),
+        alone; or one or more Superseded in part by [<title>](#<anchor>): <the part replaced>, joined by " · ".
+        Either superseded form may give "on <Month D, YYYY>, " before "by". An implementation state may come before
+        the force, and an entry gives one force alone.
+      - Supersession pairs: a replacement gives a bullet "- **Supersedes:**" linking each entry it replaces, and
+        "in part" right after its colon makes every link it gives partial. Each superseded entry's force links its
+        replacement, and the replacement's Supersedes links it back, full and partial agreeing.
+      - Lifecycle consistency: an entry another one supersedes in full doesn't read In force, and the index doesn't
+        list an entry superseded in full.
+      - The index, where the record has one: the section Decisions by area holds a third-level heading for each area,
+        each over a list of links to entries; each entry not superseded in full is listed once, and each link names
+        an entry; and the Index section's table links each area's heading.
+      - Unique anchors: no two headings, an entry's among them, give one anchor, and no explicit id repeats or
+        repeats a heading's anchor.
     - No document outside docs/templates leaves a template's placeholder, text in double braces that no $ opens.
 
     Each document in docs/accepted or docs/rejected is held apart to a decision in DECISIONS.md that links it, and one
     no decision links is named as unrecorded. A document's folder is never read as its approval.
+
+    It gives the advisory findings apart too, where a reader may struggle, which fail nothing:
+
+    - a cell over 400 characters of plain text, in a table of docs/roadmap.md or DECISIONS.md;
+    - a document over 32 KB, and over 16 KB to each heading;
+    - a DECISIONS.md over 50 entries or 64 KB, with no index;
+    - a row of the roadmap's Needs a decision or Outstanding work, or a heading in The work, that reads done: one that
+      holds ☑ or struck-through text, or opens with a word such as Done or Released;
+    - an open row of the roadmap's Progress table, its status not ☑ and not ◐ Designing, that links no design, plan,
+      decision or request, nor does its explanation, the third-level heading in The work that opens with its number;
+    - an explanation in The work over 100 words.
 
     A link is read as Test-DocumentLink reads it: an inline or a reference link, its label wrapped across lines too.
 
@@ -1032,6 +1521,13 @@ function Test-DocumentStandard {
         $problems.Add('CHANGELOG.md doesn''t exist')
     }
 
+    # The decision record's entries: each one's force, its supersessions linked both ways, its index and its anchors.
+    if ($names -ccontains 'DECISIONS.md') {
+        foreach ($problem in Get-DecisionRecordProblem -Line @(& $linesOf 'DECISIONS.md')) {
+            $problems.Add($problem)
+        }
+    }
+
     # A template's placeholder left in a document a repository wrote.
     foreach ($name in $names | Where-Object { $_ -cnotlike 'docs/templates/*' }) {
         foreach ($prose in & $linesOf $name) {
@@ -1041,7 +1537,9 @@ function Test-DocumentStandard {
         }
     }
 
-    [pscustomobject]@{ Documents = $documents.Count; Problems = @($problems); Unrecorded = @($unrecorded) }
+    $findings = @(Get-DocumentFinding -RootPath $rootPath -Name $names)
+
+    [pscustomobject]@{ Documents = $documents.Count; Problems = @($problems); Unrecorded = @($unrecorded); Findings = $findings }
 }
 
 Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram, Test-DocumentStandard

@@ -6,9 +6,26 @@ it, why, and what was turned down. Where a decision set a rule or a design, its 
 it. A session's own decision holds unless the maintainer changes it on reviewing the session's report. A decision
 that changes keeps its entry, marked superseded and linked to the entry that replaces it.
 
+## Index
+
+The decisions in force, by area. Each area lists its decisions, newest first, at [the record's end](#decisions-by-area).
+
+| Area |
+| --- |
+| [Documentation and records](#documentation-and-records) |
+| [Cleanup](#cleanup) |
+| [Agents and the machine](#agents-and-the-machine) |
+| [Packages and pre-tests](#packages-and-pre-tests) |
+| [Releases and versions](#releases-and-versions) |
+| [Publishing and the trial](#publishing-and-the-trial) |
+| [CI and verification](#ci-and-verification) |
+| [The SDK taker and automation](#the-sdk-taker-and-automation) |
+| [Repository and licensing](#repository-and-licensing) |
+| [Other](#other) |
+
 ## `1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository
 
-*December 23, 2026, by the maintainer, on the session's list of the work*
+*December 23, 2026, by the maintainer, on the session's list of the work · In force*
 
 - **Supersedes:** in part, the release each of these names, what each decided otherwise standing:
   [The affected set's design is approved for `1.1.0`](#the-affected-sets-design-is-approved-for-110),
@@ -31,7 +48,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes
 
-*December 23, 2026, by the maintainer, on the session's proposal*
+*December 23, 2026, by the maintainer, on the session's proposal · In force*
 
 - **Decided,** for [readable records](#records-stay-readable-at-size-in-the-release-after-100-rc4), in `1.0.0-rc.5`:
   - **The features status and the roadmap become one document,** the roadmap, which opens with a progress table: a
@@ -56,7 +73,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## `1.0.0-rc.5` closes every loose end and makes the work as fast as it can be
 
-*December 23, 2026, by the maintainer*
+*December 23, 2026, by the maintainer · In force*
 
 - **Decided:**
   - `1.0.0-rc.5` is the next release. It carries
@@ -72,7 +89,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## Readable records index by area, state each entry's force, and fail on their objective checks at once
 
-*December 23, 2026, by the maintainer, on the session's readability assessment*
+*December 23, 2026, by the maintainer, on the session's readability assessment · In force*
 
 - **Decided,** for [readable records](#records-stay-readable-at-size-in-the-release-after-100-rc4):
   - **A large decision record's index goes areas first:** a short table of the record's areas at its top, and each
@@ -101,7 +118,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## Dev-Workflows' first removal took the approved list and the run logs that became eligible
 
-*December 23, 2026, by a session, under [the scope decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)*
+*December 23, 2026, by a session, under [the scope
+decision](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) · In
+force*
 
 - **Decided:**
   - The first `Remove-Leftover` removal ran from the released `1.0.0-rc.4` checkout, after a `-WhatIf` there. It
@@ -119,8 +138,12 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## A candidate's tool installs from a plain pack's folder under single versioning
 
-*December 23, 2026, by a session*
+*December 23, 2026, by a session · In force*
 
+- **Supersedes:** in part, [A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a
+  folder for each consumer and
+  build](#a-pre-tests-packages-and-a-candidates-tool-go-in-the-main-working-trees-sandbox-a-folder-for-each-consumer-and-build):
+  its key and its `Install-CandidateTool` bullet.
 - **Decided:**
   - `Install-CandidateTool` reads a feed with neither a release manifest nor `SHA256SUMS` as a plain pack's folder,
     the one `dotnet pack -o` fills for a producer under
@@ -146,7 +169,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## The modules whose functions take no `-WhatIf` keep a command's `-WhatIf` out
 
-*December 23, 2026, by a session*
+*December 23, 2026, by a session · In force*
 
 - **Decided:**
   - Each of the tooling's modules whose functions take no `-WhatIf` sets its own `$WhatIfPreference` to `$false`. A
@@ -175,7 +198,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## Request 27 goes into `1.0.0-rc.4`, as a correctness defect
 
-*December 23, 2026, by a session*
+*December 23, 2026, by a session · In force*
 
 - **Decided:**
   - [Request 27](REQUESTS.md#27-a-release-whose-packages-a-registry-accepted-passes-however-long-the-registry-takes-to-list-them) is answered in `1.0.0-rc.4`, under the
@@ -218,7 +241,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## The tooling runs its native commands through one runner, `Invoke-NativeCommand`
 
-*December 23, 2026, by a session*
+*December 23, 2026, by a session · In force*
 
 - **Decided:**
   - `Invoke-NativeCommand` lives in `modules/GitHub.psm1`, beside the git and gh runners, and is exported, so the
@@ -254,10 +277,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a folder for each consumer and build
 
-*December 22, 2026, by a session*
-
-*Its key and its `Install-CandidateTool` bullet superseded in part on December 23, 2026, by
-[A candidate's tool installs from a plain pack's folder under single versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-single-versioning).*
+*December 22, 2026, by a session · Superseded in part on December 23, 2026, by [A candidate's tool installs from a plain
+pack's folder under single versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-single-versioning):
+its key and its `Install-CandidateTool` bullet*
 
 - **Decided:**
   - `Update-ProductRelease` restores a pre-test into `<main working tree>/.sandbox/packages/<key>`, and
@@ -314,7 +336,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## Records stay readable at size, in the release after `1.0.0-rc.4`
 
-*December 22, 2026, by the maintainer, on the session's assessment of three consumers' records*
+*December 22, 2026, by the maintainer, on the session's assessment of three consumers' records · In force*
 
 - **Supersedes:** in part, from the release after `1.0.0-rc.4`, [A decision record kept before its form keeps its
   entries](#a-decision-record-kept-before-its-form-keeps-its-entries): a record kept before the standard may be
@@ -351,7 +373,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## A pack with no baseline fails unless it's the comparison pack or declares none, and validation runs on every pack
 
-*December 22, 2026, by Dev-Workflows' session, on [the maintainer's safeguard](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) for request 24*
+*December 22, 2026, by Dev-Workflows' session, on [the maintainer's
+safeguard](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed) for
+request 24 · In force*
 
 - **Decided:** [Validating from the first release candidate](docs/packages.md#validating-from-the-first-release-candidate)
   gives one `Directory.Build.targets` snippet that:
@@ -386,7 +410,7 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## `1.0.0-rc.4` closes its scope with the shared runners and requests 23 and 25, and starts once they've landed
 
-*December 22, 2026, by the maintainer*
+*December 22, 2026, by the maintainer · In force*
 
 - **Supersedes:** in part, [A pack without a baseline permits unnecessary suppressions, and the comparison pass takes
   none](#a-pack-without-a-baseline-permits-unnecessary-suppressions-and-the-comparison-pass-takes-none): which packs
@@ -437,7 +461,9 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## A standing decision can approve the breaks before a first stable release, and packages can be validated from the first release candidate
 
-*December 22, 2026, by the maintainer, on [request 24](REQUESTS.md#24-a-release-candidate-before-a-projects-first-stable-release-breaks-wherever-a-better-design-calls-for-it)*
+*December 22, 2026, by the maintainer, on [request
+24](REQUESTS.md#24-a-release-candidate-before-a-projects-first-stable-release-breaks-wherever-a-better-design-calls-for-it)
+· In force*
 
 - **Supersedes:** in part, [A break is deliberate, and a release candidate takes one only on the maintainer's
   decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision): its point
@@ -474,10 +500,10 @@ that changes keeps its entry, marked superseded and linked to the entry that rep
 
 ## A pack without a baseline permits unnecessary suppressions, and the comparison pass takes none
 
-*December 22, 2026, by Dev-Workflows' session, on its probe of request 24*
-
-*Superseded in part on December 22, 2026, by [`1.0.0-rc.4` closes its scope with the shared runners and requests 23
-and 25, and starts once they've landed](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed).*
+*December 22, 2026, by Dev-Workflows' session, on its probe of request 24 · Superseded in part on December 22, 2026, by
+[`1.0.0-rc.4` closes its scope with the shared runners and requests 23 and 25, and starts once they've
+landed](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed): which
+packs the permit reaches, and the clean build that stood in for validation that can't be reused*
 
 - **Decided:** a project that validates from its first release candidate:
   - permits unnecessary suppressions in a pack without a baseline, and only there;
@@ -501,7 +527,8 @@ and 25, and starts once they've landed](#100-rc4-closes-its-scope-with-the-share
 
 ## The review of the cleanup's git fixes settles what the run's read of the remote holds
 
-*December 22, 2026, by Dev-Workflows' session, on the independent review of the two git fixes `1.0.0-rc.4` waits for*
+*December 22, 2026, by Dev-Workflows' session, on the independent review of the two git fixes `1.0.0-rc.4` waits for ·
+In force*
 
 - **Decided:**
   - A tracking reference shows nothing where it's symbolic, or where any source a refspec names for it is one a
@@ -544,7 +571,8 @@ and 25, and starts once they've landed](#100-rc4-closes-its-scope-with-the-share
 
 ## A repository inside a `.sandbox` item stays where it holds a commit
 
-*December 22, 2026, by the maintainer, on the session's question about the evidence that a clone's work is saved*
+*December 22, 2026, by the maintainer, on the session's question about the evidence that a clone's work is saved · In
+force*
 
 - **Decided:**
   - The cleanup keeps every `.sandbox` item that holds a repository with a commit that any of its references or
@@ -568,7 +596,7 @@ and 25, and starts once they've landed](#100-rc4-closes-its-scope-with-the-share
 
 ## `1.0.0-rc.4` waits for two git fixes, and the work registry is approved for after it
 
-*December 22, 2026, by the maintainer, on a review of `1.0.0-rc.4` at 79217bc*
+*December 22, 2026, by the maintainer, on a review of `1.0.0-rc.4` at 79217bc · In force*
 
 - **Supersedes:** in part, [`1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh
   list](#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list): its hold and its first removal's
@@ -616,8 +644,8 @@ and 25, and starts once they've landed](#100-rc4-closes-its-scope-with-the-share
 
 ## The cleanup's independent review settles three choices and keeps three points
 
-*December 22, 2026, by Dev-Workflows' session, on the independent review of `1.0.0-rc.4`'s fixes and its
-verification*
+*December 22, 2026, by Dev-Workflows' session, on the independent review of `1.0.0-rc.4`'s fixes and its verification ·
+In force*
 
 - **Decided:**
   - Three choices in the fixes:
@@ -632,7 +660,7 @@ verification*
     - the one-run lock holds between Windows and WSL on a Windows drive;
     - the walk that reads an item's times lists a folder as it goes, since a throw inside it releases the folder.
   - A tooling folder replaced under its own name between a worktree's verdict and its move is left to the work
-    registry's design, as [the features status](docs/features-status.md#outstanding-work) records.
+    registry's design, as [the features status](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/features-status.md#outstanding-work) records.
 - **Why:**
   - An older git has no way to list a prune without making it, and a second way to read the stale set would be a
     second implementation to keep in step.
@@ -648,7 +676,7 @@ verification*
 
 ## The changelog's categories name what each holds
 
-*December 22, 2026, by the maintainer*
+*December 22, 2026, by the maintainer · In force*
 
 - **Supersedes:** in part, [`1.0.0-rc.4`'s four designs are approved, with the session's recommendations](#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations):
   the names of six of the changelog's categories in
@@ -661,7 +689,7 @@ verification*
 
 ## `1.0.0-rc.4`'s other new rules are compatible additions
 
-*December 22, 2026, by Dev-Workflows' session, on the independent review of the compatibility rule*
+*December 22, 2026, by Dev-Workflows' session, on the independent review of the compatibility rule · In force*
 
 - **Decided:** each new rule `1.0.0-rc.4` carries beside [its three breaking ones](#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory) is a
   compatible addition:
@@ -679,7 +707,7 @@ verification*
 
 ## Landing an integration branch moves the local `dev` too
 
-*December 22, 2026, by the maintainer, on the session's proposal*
+*December 22, 2026, by the maintainer, on the session's proposal · In force*
 
 - **Decided:** `Complete-IntegrationBranch` fast-forwards the local `dev` once it has moved the remote's, in the
   working tree that has it checked out, or as a branch where none has. The local `dev` stays, and a warning says
@@ -694,10 +722,10 @@ verification*
 
 ## `1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh list
 
-*December 22, 2026, by the maintainer, on a review of the cleanup*
-
-*Its hold and its first removal's steps superseded in part on December 22, 2026, by [`1.0.0-rc.4` waits for two git
-fixes, and the work registry is approved for after it](#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it).*
+*December 22, 2026, by the maintainer, on a review of the cleanup · Superseded in part on December 22, 2026, by
+[`1.0.0-rc.4` waits for two git fixes, and the work registry is approved for after
+it](#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it): its hold and its first removal's
+steps*
 
 - **Decided:**
   - `1.0.0-rc.4` is held until:
@@ -725,10 +753,11 @@ fixes, and the work registry is approved for after it](#100-rc4-waits-for-two-gi
 
 ## A break is deliberate, and a release candidate takes one only on the maintainer's decision
 
-*December 22, 2026, by the maintainer*
-
-*Superseded in part on December 22, 2026, by [A standing decision can approve the breaks before a first stable
-release, and packages can be validated from the first release candidate](#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate).*
+*December 22, 2026, by the maintainer · Superseded in part on December 22, 2026, by [A standing decision can approve the
+breaks before a first stable release, and packages can be validated from the first release
+candidate](#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate):
+its point that each break in a release candidate is made on the maintainer's explicit decision, which before a project's
+first stable release a standing decision meets*
 
 - **Supersedes:** [A release candidate takes compatible additions, and Dev-Workflows' own releases follow
   it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it).
@@ -760,7 +789,7 @@ release, and packages can be validated from the first release candidate](#a-stan
 
 ## `1.0.0-rc.4`'s worktree and cleanup rules are breaking changes, kept mandatory
 
-*December 22, 2026, by the maintainer*
+*December 22, 2026, by the maintainer · In force*
 
 - **Supersedes:** in part, [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup):
   its point that each piece arrives as an addition, for these three rules. What it decided otherwise stands.
@@ -779,7 +808,7 @@ release, and packages can be validated from the first release candidate](#a-stan
 
 ## A moved worktree is read again with its `.sandbox`, and the cleanup keeps four of its reviews' points
 
-*December 22, 2026, by the maintainer, on a review of the cleanup*
+*December 22, 2026, by the maintainer, on a review of the cleanup · In force*
 
 - **Supersedes:** [The cleanup keeps five of its reviews' points as they
   are](#the-cleanup-keeps-five-of-its-reviews-points-as-they-are).
@@ -801,10 +830,9 @@ release, and packages can be validated from the first release candidate](#a-stan
 
 ## The cleanup keeps five of its reviews' points as they are
 
-*December 22, 2026, by Dev-Workflows' session, on the independent reviews of the cleanup's fixes*
-
-*Superseded on December 22, 2026, by [A moved worktree is read again with its `.sandbox`, and the cleanup keeps four
-of its reviews' points](#a-moved-worktree-is-read-again-with-its-sandbox-and-the-cleanup-keeps-four-of-its-reviews-points).*
+*December 22, 2026, by Dev-Workflows' session, on the independent reviews of the cleanup's fixes · Superseded on
+December 22, 2026, by [A moved worktree is read again with its `.sandbox`, and the cleanup keeps four of its reviews'
+points](#a-moved-worktree-is-read-again-with-its-sandbox-and-the-cleanup-keeps-four-of-its-reviews-points)*
 
 - **Decided:** five points the reviews raised stay as the cleanup has them:
   - a worktree's check after it's moved aside leaves out its `.sandbox`;
@@ -831,7 +859,7 @@ of its reviews' points](#a-moved-worktree-is-read-again-with-its-sandbox-and-the
 
 ## Dev-Workflows runs its cleanup from a released checkout
 
-*December 22, 2026, by Dev-Workflows' session, on an independent review's finding*
+*December 22, 2026, by Dev-Workflows' session, on an independent review's finding · In force*
 
 - **Decided:** Dev-Workflows' sessions run `Remove-Leftover` from a released checkout in the machine's Dev-Workflows
   home, as they run the candidate, release and install commands, and never from the working tree. Its `CLAUDE.md`
@@ -842,7 +870,7 @@ of its reviews' points](#a-moved-worktree-is-read-again-with-its-sandbox-and-the
 
 ## The standard's check reads the unreleased changelog entry, and every link as the link check reads it
 
-*December 22, 2026, by Dev-Workflows' session, on an independent review's finding*
+*December 22, 2026, by Dev-Workflows' session, on an independent review's finding · In force*
 
 - **Decided:** [the documentation standard's check](docs/records.md#the-check) holds the changelog's unreleased
   entry to the categories, with each entry that uses one, rather than the newest entry. The unreleased entry is the
@@ -861,10 +889,9 @@ of its reviews' points](#a-moved-worktree-is-read-again-with-its-sandbox-and-the
 
 ## A release candidate takes compatible additions, and Dev-Workflows' own releases follow it
 
-*December 22, 2026, by the maintainer*
-
-*Superseded on December 22, 2026, by [A break is deliberate, and a release candidate takes one only on the maintainer's
-decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision).*
+*December 22, 2026, by the maintainer · Superseded on December 22, 2026, by [A break is deliberate, and a release
+candidate takes one only on the maintainer's
+decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision)*
 
 - **Supersedes:** [Dev-Workflows freezes its rules at `1.0.0-rc.1`](#dev-workflows-freezes-its-rules-at-100-rc1).
 - **Decided:** from a version's first release candidate on, its public contract is protected, as
@@ -887,7 +914,7 @@ decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-m
 
 ## The development cycle's and package versions' designs are accepted
 
-*December 22, 2026, by the maintainer*
+*December 22, 2026, by the maintainer · In force*
 
 - **Decided:** [the development cycle design](docs/accepted/development-cycle-design.md) and
   [the package versions design](docs/accepted/package-versions-design.md) are accepted. Each goes to `docs/accepted/` with the
@@ -899,10 +926,8 @@ decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-m
 
 ## `1.0.0-rc.4`'s four designs are approved, with the session's recommendations
 
-*December 22, 2026, by the maintainer*
-
-*Its names for six of the changelog's categories superseded on December 22, 2026, by [The changelog's categories name
-what each holds](#the-changelogs-categories-name-what-each-holds).*
+*December 22, 2026, by the maintainer · Superseded in part on December 22, 2026, by [The changelog's categories name
+what each holds](#the-changelogs-categories-name-what-each-holds): its names for six of the changelog's categories*
 
 - **Decided:** the four designs `1.0.0-rc.4` builds are approved:
   [the documentation structure](docs/accepted/documentation-structure-design.md),
@@ -932,7 +957,7 @@ what each holds](#the-changelogs-categories-name-what-each-holds).*
 
 ## The independent reviewer runs on Opus, and Fable only on the maintainer's word
 
-*December 22, 2026, by the maintainer, on the agent work design*
+*December 22, 2026, by the maintainer, on the agent work design · In force*
 
 - **Decided:** in [the agent work design](docs/accepted/agent-work-design.md), the independent reviewer runs on
   Opus, at high effort, or extra high where the review's risk calls for it. Fable is used only in the reviewer's
@@ -952,13 +977,11 @@ what each holds](#the-changelogs-categories-name-what-each-holds).*
 
 ## `1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup
 
-*December 22, 2026, by the maintainer*
+*December 22, 2026, by the maintainer · Superseded in part on December 22, 2026, by [`1.0.0-rc.4`'s worktree and cleanup
+rules are breaking changes, kept mandatory](#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory):
+its point that each piece arrives as an addition: three of the cleanup's project rules are breaking changes*
 
-*Its point that each piece arrives as an addition superseded on December 22, 2026, by [`1.0.0-rc.4`'s worktree and
-cleanup rules are breaking changes, kept mandatory](#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory): three of the cleanup's project
-rules are breaking changes.*
-
-- **Supersedes:** the release named by
+- **Supersedes:** in part, the release named by
   [The documentation structure is proposed now and built in `1.1.0` with the documentation standards](#the-documentation-structure-is-proposed-now-and-built-in-110-with-the-documentation-standards),
   [The standards for documentation and agent work are proposed for `1.1.0`](#the-standards-for-documentation-and-agent-work-are-proposed-for-110),
   [`1.1.0` cleans up what's no longer needed](#110-cleans-up-whats-no-longer-needed) and
@@ -982,10 +1005,10 @@ rules are breaking changes.*
 
 ## 1.1.0's cleanup takes branches and worktrees, and no worktree holds the main checkout's branch
 
-*December 22, 2026, by the maintainer*
-
-*Its release superseded on December 22, 2026, by [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): it's built in
-`1.0.0-rc.4`.*
+*December 22, 2026, by the maintainer · Superseded in part on December 22, 2026, by [`1.0.0-rc.4` carries the standards
+for documentation and agent work, the documentation structure and
+cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): its
+release: it's built in `1.0.0-rc.4`*
 
 - **Decided:** the cleanup [`1.1.0` adds](#110-cleans-up-whats-no-longer-needed) also removes the local branches,
   the remote branches and the worktrees that are no longer needed. A worktree never takes a branch the main checkout
@@ -997,10 +1020,10 @@ rules are breaking changes.*
 
 ## 1.1.0 cleans up what's no longer needed
 
-*December 22, 2026, by the maintainer*
-
-*Its release superseded on December 22, 2026, by [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): it's built in
-`1.0.0-rc.4`.*
+*December 22, 2026, by the maintainer · Superseded in part on December 22, 2026, by [`1.0.0-rc.4` carries the standards
+for documentation and agent work, the documentation structure and
+cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): its
+release: it's built in `1.0.0-rc.4`*
 
 - **Decided:** `1.1.0` adds cleanup. The build removes what's no longer needed and can be deleted, in `.sandbox`
   above all: sensitive information and other data, and probes, tests, designs and documents that are no longer
@@ -1011,7 +1034,7 @@ rules are breaking changes.*
 
 ## rc.3's candidate is cut again once, for the pre-tests' findings
 
-*December 20, 2026, by the maintainer*
+*December 20, 2026, by the maintainer · In force*
 
 - **Decided:** the job timeout, the environment check and the actionlint note land in one batch, with Forma's
   migration line for its own targets, under one review and one replacement candidate. Each consumer renders its
@@ -1022,7 +1045,7 @@ rules are breaking changes.*
 
 ## The README notes actionlint's diagnostic on queue
 
-*December 20, 2026, by the maintainer*
+*December 20, 2026, by the maintainer · In force*
 
 - **Decided:** the template keeps `queue: max`. [The release workflow](README.md#the-release-workflow) notes that
   actionlint 1.7.12 reports it as an unexpected key, gives the ignore for that one diagnostic in the release workflow
@@ -1033,7 +1056,7 @@ rules are breaking changes.*
 
 ## The release check and the fill hold the environment to its rules
 
-*December 20, 2026, by the maintainer*
+*December 20, 2026, by the maintainer · In force*
 
 - **Decided:** `actions/release-check` and `actions/fill-check` read the release environment and its deployment
   rules, and refuse, naming the rules to set, unless the environment has deployment rules and each admits the
@@ -1046,7 +1069,7 @@ rules are breaking changes.*
 
 ## release.timeoutMinutes keeps a project's job timeout
 
-*December 20, 2026, by the maintainer*
+*December 20, 2026, by the maintainer · In force*
 
 - **Decided:** `release.timeoutMinutes`, optional, a whole number of 1 or more, is rendered as `timeout-minutes` on
   each job of the release workflow, as [The release workflow](README.md#the-release-workflow) sets out. Left out,
@@ -1059,9 +1082,10 @@ rules are breaking changes.*
 
 ## 1.1.0 considers consumer verification without a session in each repository
 
-*December 20, 2026, by the maintainer*
-
-*Its release superseded on December 23, 2026, by [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository): `1.0.0-rc.5` builds it.*
+*December 20, 2026, by the maintainer · Superseded in part on December 23, 2026, by [`1.0.0-rc.5` takes the affected
+set, request 21 and pre-tests without a session in each
+repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository): its release:
+`1.0.0-rc.5` builds it*
 
 - **Decided:** `1.1.0`'s development efficiency work considers how Dev-Workflows supports consumer verification
   without an active AI session in every repository it manages. Whether a project's compatibility can be assessed
@@ -1075,7 +1099,7 @@ rules are breaking changes.*
 
 ## rc.3 doesn't wait for DOMQL's and DOMQL.NET's pre-tests
 
-*December 20, 2026, by the maintainer*
+*December 20, 2026, by the maintainer · In force*
 
 - **Decided:** `1.0.0-rc.3` doesn't wait for DOMQL's and DOMQL.NET's consumer pre-tests, whose full form is waived
   for this release. Nexo and Locali, which publish to the same ecosystems, test the candidate. The session checks
@@ -1097,7 +1121,7 @@ rules are breaking changes.*
 
 ## rc.3's candidate follows a trial of three proofs
 
-*December 20, 2026, by the maintainer*
+*December 20, 2026, by the maintainer · In force*
 
 - **Decided:** before rc.3's candidate, the trial proves that a release publishes only its changed packages, makes one
   release through the release workflow to the trial's own NuGet and npm registries with their credentials, and fills
@@ -1110,7 +1134,7 @@ rules are breaking changes.*
 
 ## The fill holds every permission and credential a destination can take
 
-*December 20, 2026, by the session*
+*December 20, 2026, by the session · In force*
 
 - **Decided:** the release workflow template renders the fill job's `id-token: write`, `packages: write` and
   `registry-credentials` wherever it renders the fill, as
@@ -1128,7 +1152,7 @@ rules are breaking changes.*
 
 ## The trial's registries run for a series, beside its runners
 
-*December 19, 2026, by the maintainer, on the session's proposal*
+*December 19, 2026, by the maintainer, on the session's proposal · In force*
 
 - **Supersedes:** in part, [The trial's interruption is a refusal it sets up, and its registries answer at
   localhost](#the-trials-interruption-is-a-refusal-it-sets-up-and-its-registries-answer-at-localhost): its point on the
@@ -1147,7 +1171,7 @@ rules are breaking changes.*
 
 ## The fill publishes only by a configuration that gives `publishing`
 
-*December 19, 2026, by the session*
+*December 19, 2026, by the session · In force*
 
 - **Decided:** the fill refuses a configuration commit whose `dev-workflows.json` is missing or gives no `publishing`,
   as [Failing closed](docs/accepted/publishing-design.md#failing-closed) sets out. A release on the public defaults publishes
@@ -1162,8 +1186,8 @@ rules are breaking changes.*
 
 ## Publication and its check run in one step, and each release workflow is Dev-Workflows' template
 
-*December 19, 2026, by the maintainer, and the template's values, its switched parts, the `destinations` input and
-the symbols rule by the session*
+*December 19, 2026, by the maintainer, and the template's values, its switched parts, the `destinations` input and the
+symbols rule by the session · In force*
 
 - **Decided:**
   - `publish-packages` publishes to every destination the configuration lists, in one step. It refuses before the
@@ -1192,13 +1216,12 @@ the symbols rule by the session*
 
 ## Each npm version publishes under its own temporary tag, and a run removes every tag the mechanism owns
 
-*December 19, 2026, by the maintainer, and the ownership rule by the session*
+*December 19, 2026, by the maintainer, and the ownership rule by the session · In force*
 
-- **Supersedes:**
-  - [Every npm publication keeps a newer dist-tag](#every-npm-publication-keeps-a-newer-dist-tag).
-  - In part, [The publishing destinations are built from the third revision, with five
-    corrections](#the-publishing-destinations-are-built-from-the-third-revision-with-five-corrections): its last
-    correction, on another attempt's temporary dist-tag.
+- **Supersedes:** [Every npm publication keeps a newer dist-tag](#every-npm-publication-keeps-a-newer-dist-tag).
+- **Supersedes:** in part, [The publishing destinations are built from the third revision, with five
+  corrections](#the-publishing-destinations-are-built-from-the-third-revision-with-five-corrections): its last
+  correction, on another attempt's temporary dist-tag.
 - **Decided:** where the stage's tag names a newer version, the version is published under
   `dev-workflows-publish-<version>`. Each run removes every such tag that names its own version, of each npm package of
   the release, whether or not it published the package, and verifies none is left, as
@@ -1212,7 +1235,7 @@ the symbols rule by the session*
 
 ## The trial's spending is held by its $0 budget, and its scenarios keep what only real infrastructure shows
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Supersedes:** [The trial spends nothing, under a budget of its
   own](#the-trial-spends-nothing-under-a-budget-of-its-own).
@@ -1231,7 +1254,7 @@ the symbols rule by the session*
 
 ## Both checks of the destinations stay, through one implementation
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** the release check verifies the carried-forward packages before anything is published, and
   `publish-packages` checks the complete release after publishing. Both compare through one function, so their
@@ -1242,7 +1265,7 @@ the symbols rule by the session*
 
 ## Work starts from the design's requirements and the existing code
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided, for `1.1.0`:** its design carries these practices into the shared rules, for Dev-Workflows and every
   project, with every rule, skill and design they affect reconciled to them:
@@ -1272,7 +1295,7 @@ the symbols rule by the session*
 
 ## Publishing reads the workspace's configuration without checking which repository it is
 
-*December 19, 2026, by the session*
+*December 19, 2026, by the session · In force*
 
 - **Decided:** the publishing configuration is read from `dev-workflows.json` at the top of the workspace's checkout,
   and the repository's name serves its messages alone. The checkout's remote isn't checked against the repository.
@@ -1284,7 +1307,7 @@ the symbols rule by the session*
 
 ## The trial's jobs run on isolated runners of its own, and its concurrency scenarios don't rest on them
 
-*December 19, 2026, by the maintainer, and the runners' isolation by the session*
+*December 19, 2026, by the maintainer, and the runners' isolation by the session · In force*
 
 - **Decided:**
   - The trial's jobs run on two self-hosted runners in a WSL distribution of their own, isolated from the machine, as
@@ -1303,7 +1326,7 @@ the symbols rule by the session*
 
 ## Development efficiency and maintainer visibility support the guiding principle
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** two supporting principles serve [the guiding principle](README.md#the-guiding-principle), which stays
   as it is. Both apply equally to Dev-Workflows itself and to every project it manages:
@@ -1344,7 +1367,7 @@ the symbols rule by the session*
 
 ## The release check reads each destination with the inputs it already has, and a credential of its own
 
-*December 19, 2026, by the session*
+*December 19, 2026, by the session · In force*
 
 - **Decided:** `actions/release-check` reads each destination a carried-forward package is compared at as
   [the publishing design](docs/accepted/publishing-design.md#credentials-stay-with-their-destination) sends credentials:
@@ -1363,7 +1386,7 @@ the symbols rule by the session*
 
 ## A `Start-VisibleRun` command runs inside a try, so an error that stops a statement fails the run
 
-*December 19, 2026, by the session*
+*December 19, 2026, by the session · In force*
 
 - **Decided:** `Start-VisibleRun` runs its command inside a try with a catch, as
   [The tooling](README.md#the-tooling) states. An error that stops a statement anywhere below the command, in a
@@ -1377,7 +1400,7 @@ the symbols rule by the session*
 
 ## A symbols package isn't compared at its destination
 
-*December 19, 2026, by the session*
+*December 19, 2026, by the session · In force*
 
 - **Decided:** `publish-packages` compares each NuGet package and npm package at its destination by its content, as
   [Every package at every destination](docs/accepted/publishing-design.md#every-package-at-every-destination) sets out, and
@@ -1388,10 +1411,10 @@ the symbols rule by the session*
 
 ## The documentation structure is proposed now and built in `1.1.0` with the documentation standards
 
-*December 19, 2026, by the maintainer*
-
-*Its release superseded on December 22, 2026, by [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): it's built in
-`1.0.0-rc.4`.*
+*December 19, 2026, by the maintainer · Superseded in part on December 22, 2026, by [`1.0.0-rc.4` carries the standards
+for documentation and agent work, the documentation structure and
+cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): its
+release: it's built in `1.0.0-rc.4`*
 
 - **Decided:** every repository Dev-Workflows manages keeps one documentation structure: general documents at the
   root of `docs/`, `docs/proposals/`, `docs/accepted/` and `docs/rejected/` for a document's approval,
@@ -1416,10 +1439,9 @@ the symbols rule by the session*
 
 ## The trial's interruption is a refusal it sets up, and its registries answer at localhost
 
-*December 19, 2026, by the session*
-
-*Its point on the step that saves the storage superseded on December 19, 2026, by [The trial's registries run for a
-series, beside its runners](#the-trials-registries-run-for-a-series-beside-its-runners).*
+*December 19, 2026, by the session · Superseded in part on December 19, 2026, by [The trial's registries run for a
+series, beside its runners](#the-trials-registries-run-for-a-series-beside-its-runners): its point on the step that
+saves the storage*
 
 - **Decided:** as [the trial repository design](docs/accepted/trial-repository-design.md) sets out:
   - the interrupted fill's scenario stops the fill by BaGetter refusing its second package, set up for that run alone,
@@ -1440,10 +1462,9 @@ series, beside its runners](#the-trials-registries-run-for-a-series-beside-its-r
 
 ## The trial spends nothing, under a budget of its own
 
-*December 19, 2026, by the maintainer*
-
-*Superseded on December 19, 2026, by [The trial's spending is held by its $0 budget, and its scenarios keep what only
-real infrastructure shows](#the-trials-spending-is-held-by-its-0-budget-and-its-scenarios-keep-what-only-real-infrastructure-shows).*
+*December 19, 2026, by the maintainer · Superseded on December 19, 2026, by [The trial's spending is held by its $0
+budget, and its scenarios keep what only real infrastructure
+shows](#the-trials-spending-is-held-by-its-0-budget-and-its-scenarios-keep-what-only-real-infrastructure-shows)*
 
 - **Decided:** the trial has no paid usage. A $0 budget scoped to the trial repository holds it where GitHub supports
   one, and the organization's spending policy stays as it is. The remaining shared allowance is verified before the
@@ -1454,10 +1475,10 @@ real infrastructure shows](#the-trials-spending-is-held-by-its-0-budget-and-its-
 
 ## The publishing destinations are built from the third revision, with five corrections
 
-*December 19, 2026, by the maintainer*
-
-*Its last correction, on another attempt's temporary dist-tag, is superseded on December 19, 2026, by [Each npm version
-publishes under its own temporary tag, and a run removes every tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-every-tag-the-mechanism-owns).*
+*December 19, 2026, by the maintainer · Superseded in part on December 19, 2026, by [Each npm version publishes under
+its own temporary tag, and a run removes every tag the mechanism
+owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-every-tag-the-mechanism-owns): its last
+correction, on another attempt's temporary dist-tag*
 
 - **Decided:** [the third revision](#the-publishing-designs-third-revision-answers-five-corrections-before-anything-outside-is-created)
   is approved, as the [publishing design](docs/accepted/publishing-design.md) and the
@@ -1489,7 +1510,7 @@ publishes under its own temporary tag, and a run removes every tag the mechanism
 
 ## The publishing design's third revision answers five corrections before anything outside is created
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** the architecture of
   [the destinations' revision](#the-publishing-destinations-architecture-is-approved-and-a-revised-design-answers-five-issues)
@@ -1516,10 +1537,9 @@ publishes under its own temporary tag, and a run removes every tag the mechanism
 
 ## Every npm publication keeps a newer dist-tag
 
-*December 19, 2026, by the maintainer*
-
-*Superseded on December 19, 2026, by [Each npm version publishes under its own temporary tag, and a run removes every
-tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-every-tag-the-mechanism-owns).*
+*December 19, 2026, by the maintainer · Superseded on December 19, 2026, by [Each npm version publishes under its own
+temporary tag, and a run removes every tag the mechanism
+owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-every-tag-the-mechanism-owns)*
 
 - **Decided:** every npm publication, not only a fill, keeps a newer dist-tag. Where the stage's tag names a newer
   version, the version is published under a temporary tag the run owns, which only that run removes. A project's
@@ -1531,7 +1551,7 @@ tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-
 
 ## The trial uses nothing that costs money
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** the trial repository and its destinations use no paid service. Its second destination, where it has
   one, is free: registries hosted in its own runs, or none, with the multi-destination logic proven by Dev-Workflows'
@@ -1541,7 +1561,7 @@ tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-
 
 ## A registry lookup's deadline stops a try still running
 
-*December 19, 2026, by the maintainer. Its implementation approved by the maintainer on December 19, 2026.*
+*December 19, 2026, by the maintainer. Its implementation approved by the maintainer on December 19, 2026. · In force*
 
 - **Decided:** [a registry lookup's one deadline](#a-registry-lookup-ends-by-one-deadline) stops the whole of a try
   still running when it comes, however its answer is arriving, as
@@ -1559,7 +1579,7 @@ tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-
 
 ## The publishing destinations' architecture is approved, and a revised design answers five issues
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** the architecture the destinations' draft proposes is approved: several destinations for an ecosystem,
   the `publishing` configuration, `npm-registry` in place of `npm`, and an explicit fill, which fills one named
@@ -1584,7 +1604,7 @@ tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-
 
 ## The trial repository is permanent and never reset
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** [the trial repository](#a-private-trial-repository-tests-the-release-tooling-end-to-end) is a
   permanent private repository, approved in principle. It's never reset:
@@ -1605,7 +1625,7 @@ tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-
 
 ## NuGet's own implementation builds the pre-test configuration from `1.1.0`
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** the pre-test configuration built through `NuGet.Configuration`, as
   [the decision](#the-pre-test-configuration-is-built-through-nugets-own-implementation) sets out, comes in `1.1.0`.
@@ -1616,7 +1636,7 @@ tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-
 
 ## The lowest runtime a project declares is tested in CI, from `1.1.0`
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** a rule that the lowest runtime version a project declares is one its CI tests is taken up for `1.1.0`.
 - **Why:** Dev-Workflows' tooling declared PowerShell 7.0 while its CI tested only 7.6, as
@@ -1627,8 +1647,10 @@ tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-
 
 ## Dev-Workflows' gate keeps its parts in parallel and the upgrade command as it is
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
+- **Supersedes:** [Dev-Workflows' gate runs its independent parts in
+  parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel).
 - **Decided:** Dev-Workflows keeps one gate, as
   [Dev-Workflows keeps one gate, within a time budget](#dev-workflows-keeps-one-gate-within-a-time-budget) sets out.
   Its independent parts run in parallel, at most six PowerShells at once, within the one run slot the gate takes, as
@@ -1652,9 +1674,9 @@ tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-
 
 ## The gate runs its parts side by side, in shares, inside its one run slot
 
-*December 19, 2026, by Dev-Workflows' session, building
-[the gate's parts run in parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel). Confirmed by the
-maintainer on December 19, 2026.*
+*December 19, 2026, by Dev-Workflows' session, building [the gate's parts run in
+parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel). Confirmed by the maintainer on December 19, 2026.
+· In force*
 
 - **Decided:** `build.ps1` runs the documents' check in the gate's own PowerShell, and each other part's cases in a
   PowerShell of their own beside it, at most six at once, inside the one run slot the gate takes, as
@@ -1675,10 +1697,10 @@ maintainer on December 19, 2026.*
 
 ## The standards for documentation and agent work are proposed for `1.1.0`
 
-*December 19, 2026, by the maintainer*
-
-*Its release superseded on December 22, 2026, by [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): it's built in
-`1.0.0-rc.4`.*
+*December 19, 2026, by the maintainer · Superseded in part on December 22, 2026, by [`1.0.0-rc.4` carries the standards
+for documentation and agent work, the documentation structure and
+cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup): its
+release: it's built in `1.0.0-rc.4`*
 
 - **Decided:** the maintainer's proposal of standards for documentation and agent work is taken up for `1.1.0`, not
   `1.0.0-rc.3`. It's kept as the maintainer wrote it, with its templates and examples, in
@@ -1692,7 +1714,7 @@ maintainer on December 19, 2026.*
 
 ## The tooling requires PowerShell 7.6, the version its CI tests
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** Dev-Workflows' tooling, its module and the scripts of its actions, its commands and its automation,
   requires PowerShell 7.6, a long-term release Microsoft supports until November 14, 2028. The lowest PowerShell
@@ -1707,10 +1729,9 @@ maintainer on December 19, 2026.*
 
 ## Dev-Workflows' gate runs its independent parts in parallel
 
-*December 19, 2026, by the maintainer*
-
-*Superseded on December 19, 2026, by [Dev-Workflows' gate keeps its parts in parallel and the upgrade command as it
-is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is).*
+*December 19, 2026, by the maintainer · Superseded on December 19, 2026, by [Dev-Workflows' gate keeps its parts in
+parallel and the upgrade command as it
+is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is)*
 
 - **Decided:** Dev-Workflows keeps one gate, as
   [Dev-Workflows keeps one gate, within a time budget](#dev-workflows-keeps-one-gate-within-a-time-budget) sets out. Its
@@ -1726,7 +1747,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A registry lookup ends by one deadline
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** a registry lookup ends by one overall deadline, which its tries and waits share, apart from each try's
   own timeout. The changelog states that deadline, and the lookup's tests show it apart from a try's timeout.
@@ -1736,7 +1757,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A file an upload left unfinished refuses the release in both release actions
 
-*December 19, 2026, by the session, on its independent review*
+*December 19, 2026, by the session, on its independent review · In force*
 
 - **Decided:** a GitHub release that holds a file an upload left unfinished refuses `release-check` and
   `release-packages` alike, naming the file, until it's removed from the GitHub release, whether the digests were
@@ -1749,7 +1770,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## Both release actions decide alike that a file is attached
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** one shared function decides whether a GitHub release holds a file the release attaches, and both
   `release-check` and `release-packages` use it. A regression test covers both actions.
@@ -1759,7 +1780,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A publishing destination added after releases is filled from their verified packages
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** the design of [the publishing destinations](#the-publishing-destinations-have-one-configuration) gives
   an explicit way to fill a destination a project adds after it has released. Each package the current release needs
@@ -1772,7 +1793,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A script sets the encoding it reads and writes
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** a script that reads or writes another program's text sets the encoding it uses itself, as
   Dev-Workflows' tooling does. The machine's own settings are left as they are.
@@ -1782,7 +1803,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The pre-test configuration is built through NuGet's own implementation
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** the NuGet configuration the upgrade command writes for a pre-test is built through NuGet's own
   configuration implementation, `NuGet.Configuration`, rather than the command's own reading of NuGet's files. Its
@@ -1793,7 +1814,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## Requests 17 to 20 are answered in `1.1.0`
 
-*December 19, 2026, by the maintainer*
+*December 19, 2026, by the maintainer · In force*
 
 - **Decided:** [requests 17](REQUESTS.md#17-a-batch-of-fixes-is-proven-in-two-builds),
   [18](REQUESTS.md#18-a-build-outside-ci-stamps-nothing-that-changes-with-each-commit),
@@ -1817,7 +1838,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The resolution check needs no lock record of an npm peer
 
-*December 18, 2026, by Dev-Workflows' session. Confirmed by the maintainer on December 19, 2026.*
+*December 18, 2026, by Dev-Workflows' session. Confirmed by the maintainer on December 19, 2026. · In force*
 
 - **Decided:** `Test-PackageResolution`, and `Update-ProductRelease` after it installs, need an npm lock file to record
   each of the product's packages a `package.json` names in `dependencies`, `devDependencies` or
@@ -1833,7 +1854,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A failed restore fails the resolution check
 
-*December 18, 2026, by Dev-Workflows' session. Confirmed by the maintainer on December 19, 2026.*
+*December 18, 2026, by Dev-Workflows' session. Confirmed by the maintainer on December 19, 2026. · In force*
 
 - **Decided:** `Test-PackageResolution` fails each project whose last restore logged an error, naming each error's
   code and package, whether or not the package is one of the product's, as
@@ -1845,7 +1866,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## Request 16's pre-test shows mixed package versions from producer to consumer
 
-*December 18, 2026, by the maintainer*
+*December 18, 2026, by the maintainer · In force*
 
 - **Decided:** the asking project's pre-test of the `1.0.0-rc.3` candidate runs through isolated trial releases and
   shows:
@@ -1865,7 +1886,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A private trial repository tests the release tooling end to end
 
-*December 18, 2026, by the maintainer*
+*December 18, 2026, by the maintainer · In force*
 
 - **Decided:** a dedicated, reusable, private repository of the maintainer's organization tests the release tooling
   end to end: candidates and their promotion, signed release tags, single and individual package versioning, a first
@@ -1880,7 +1901,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The publishing destinations have one configuration
 
-*December 18, 2026, by the maintainer*
+*December 18, 2026, by the maintainer · In force*
 
 - **Decided:** where a project's packages are published is set in one authoritative configuration, which the release
   command, the release check and the publication workflow all read. nuget.org and the npm registry are the defaults,
@@ -1893,7 +1914,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A GitHub release that exists is changed only where its files are known
 
-*December 18, 2026, by the maintainer*
+*December 18, 2026, by the maintainer · In force*
 
 - **Decided:** under either package versioning, `release-packages` checks every attachment of a GitHub release that
   exists without its digests before it changes anything:
@@ -1911,7 +1932,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A registry lookup retries what may pass on its own
 
-*December 18, 2026, by the maintainer*
+*December 18, 2026, by the maintainer · In force*
 
 - **Decided:** the shared registry lookup retries a transient network failure, a server error and a rate limit, a
   bounded number of times with increasing delays, honoring `Retry-After`. It retries a missing version only where the
@@ -1926,7 +1947,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A carried-forward package is installed from either source and checked against its GitHub release
 
-*December 18, 2026, by the maintainer*
+*December 18, 2026, by the maintainer · In force*
 
 - **Decided:** a carried-forward package is taken from:
 
@@ -1947,7 +1968,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The full gate shows a release correct, and the release check that it's what passed
 
-*December 18, 2026, by the maintainer*
+*December 18, 2026, by the maintainer · In force*
 
 - **Decided:** the candidate's full gate holds the release to every check of
   [Verification](docs/accepted/package-versions-design.md#verification) but the registry's, and the release check holds it to
@@ -1964,7 +1985,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The gate on `dev` compares a released product version with that release
 
-*December 18, 2026, by the maintainer*
+*December 18, 2026, by the maintainer · In force*
 
 - **Supersedes:** [The comparison pass decides nothing for a released version or an
   alpha](#the-comparison-pass-decides-nothing-for-a-released-version-or-an-alpha).
@@ -1980,7 +2001,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A release's baseline is the highest release below it that isn't an alpha
 
-*December 18, 2026, by the maintainer*
+*December 18, 2026, by the maintainer · In force*
 
 - **Decided:** a release compares against the highest release below its product version, by Semantic Versioning's
   precedence, that isn't an alpha. Where `release/1.2` releases `1.2.1` before `main` releases `1.3.0`, `1.3.0`'s
@@ -1991,7 +2012,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A release's version is the product version
 
-*December 18, 2026, by Dev-Workflows' session*
+*December 18, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** the rules, the README and the actions' help call a release's version the product version, as the
   [package versions design](docs/accepted/package-versions-design.md) does. A package version is the version a package
@@ -2003,7 +2024,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The release check gives how the project versions its packages
 
-*December 18, 2026, by Dev-Workflows' session*
+*December 18, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** the release check reads `packageVersioning` from the tag's `dev-workflows.json` and gives it as its
   `versioning` output. `release-packages` takes it as its `versioning` input, `single` by default, and under
@@ -2018,7 +2039,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The release check holds the set through the candidate feed command
 
-*December 18, 2026, by Dev-Workflows' session*
+*December 18, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** under individual package versioning, the release check takes the packages from the tag's GitHub
   release where they're attached, checked by their digests, or else from the full-gate run, held to its record. It
@@ -2038,7 +2059,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The release pass's versions file reaches MSBuild through arguments
 
-*December 18, 2026, by Dev-Workflows' session*
+*December 18, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** the release pass writes its versions file as an MSBuild file, and gives the pack job two arguments:
   - `-p:CustomAfterDirectoryBuildTargets=<file>`, so MSBuild reads the file after each project's
@@ -2063,7 +2084,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The step that gathers the packages runs the release manifest action
 
-*December 18, 2026, by Dev-Workflows' session*
+*December 18, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** the job that gathers every pack job's packages runs Dev-Workflows' `release-manifest` action. It
   downloads the decisions each comparison pass kept, merges them into `release-manifest.json` beside the packages, and
@@ -2079,7 +2100,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## A pack job's decisions name the fingerprint algorithm
 
-*December 18, 2026, by Dev-Workflows' session*
+*December 18, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** each pack job's `package-decisions.json` names the fingerprint algorithm its comparison pass took the
   fingerprints by. A job refuses an earlier job's decisions of another algorithm, and the release manifest takes the
@@ -2090,7 +2111,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## The upgrade command refuses one of the product's packages taken as an MSBuild SDK
 
-*December 17, 2026, by the maintainer, on an independent review's finding*
+*December 17, 2026, by the maintainer, on an independent review's finding · In force*
 
 - **Decided:** the upgrade command refuses, naming the file, a package the release lists that the consumer takes as an
   MSBuild SDK: in `global.json`'s `msbuild-sdks`, or in an MSBuild file through a `Project`'s `Sdk`, alone or with its
@@ -2106,7 +2127,7 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 *December 17, 2026, by the maintainer, on an independent review's finding; its reach to the projects such a project
 references by Dev-Workflows' session, on a second review's finding; a project with a lock file and the refusal by the
-orchestrating session, on a third and a fourth*
+orchestrating session, on a third and a fourth · In force*
 
 - **Decided:** each project in the restore graph of a project outside the solution, that project and each project it
   references wherever it is, that restores through `PackageReference` and has no assets file, as in a fresh clone, is
@@ -2137,7 +2158,7 @@ orchestrating session, on a third and a fourth*
 
 ## The upgrade command lists a project MSBuild can't read where its files name none of the product's packages
 
-*December 17, 2026, by the maintainer, on an independent review's finding*
+*December 17, 2026, by the maintainer, on an independent review's finding · In force*
 
 - **Decided:** the upgrade command reads every project file under the consumer's folder outside the solution, of any
   kind. A project the solution file lists, `.slnx` or `.sln`, is the solution's, even where its restore graph leaves it
@@ -2156,10 +2177,8 @@ orchestrating session, on a third and a fourth*
 
 ## The comparison pass decides nothing for a released version or an alpha
 
-*December 17, 2026, by Dev-Workflows' session*
-
-*Superseded on December 18, 2026, by [The gate on `dev` compares a released product version with that
-release](#the-gate-on-dev-compares-a-released-product-version-with-that-release).*
+*December 17, 2026, by Dev-Workflows' session · Superseded on December 18, 2026, by [The gate on `dev` compares a
+released product version with that release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)*
 
 - **Decided:** where the product version a commit declares is released already, as on `dev` between a release and
   the change that declares the next version, the comparison pass reads that release's release manifest, names each
@@ -2180,7 +2199,7 @@ release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
 
 ## The comparison pass refuses a commit that holds submodules
 
-*December 17, 2026, by Dev-Workflows' session, on an independent review's finding*
+*December 17, 2026, by Dev-Workflows' session, on an independent review's finding · In force*
 
 - **Decided:** the comparison pass refuses a commit whose tree holds a `.gitmodules`, naming it. The
   [package versions design](docs/accepted/package-versions-design.md#building-with-individual-versions) sets this out.
@@ -2192,7 +2211,7 @@ release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
 
 ## Each pack job runs the comparison pass through an action
 
-*December 17, 2026, by Dev-Workflows' session, confirmed by the asking project*
+*December 17, 2026, by Dev-Workflows' session, confirmed by the asking project · In force*
 
 - **Decided:** each pack job runs the comparison pass through Dev-Workflows' `comparison-pass` action, before its own
   pack. The job gives the action the PowerShell that prints the product version, the PowerShell that packs its
@@ -2208,7 +2227,7 @@ release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
 
 ## A pre-test restores the feed's own files
 
-*December 17, 2026, by Dev-Workflows' session*
+*December 17, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** against a candidate's feed, the upgrade command restores into a package folder named for the feed's
   digests, and npm installs from copies of the feed's files in a folder named the same way. The command checks the
@@ -2228,7 +2247,7 @@ release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
 
 *December 17, 2026, by Dev-Workflows' session; its access on Windows and the sources it keeps credentials for by the
 maintainer, on independent reviews' findings; disabled audit sources, the two sets and the keys' case by the
-orchestrating session, on a third; disabling lines whatever their value on a fourth*
+orchestrating session, on a third; disabling lines whatever their value on a fourth · In force*
 
 - **Decided:** the NuGet configuration a pre-test restores with holds the sources the restore reads, with their
   credentials and client certificates, and none of the configuration's API keys. Its package sources are the enabled
@@ -2270,7 +2289,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The upgrade command reads NuGet's restore graph
 
-*December 17, 2026, by Dev-Workflows' session*
+*December 17, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** the upgrade command learns what it restores from the restore graph NuGet builds, as MSBuild evaluates
   it: the projects a solution or a project reaches, where each writes its assets file, the configuration files and
@@ -2285,7 +2304,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## A pre-test refuses a solution whose projects read different configurations
 
-*December 17, 2026, by Dev-Workflows' session*
+*December 17, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** against a candidate's feed, the upgrade command refuses a solution whose projects read different NuGet
   configuration files, as their restore graph names them. Each other project it restores restores alone, without the
@@ -2303,7 +2322,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## A pre-test pins what the candidate's feed matches approximately
 
-*December 17, 2026, by Dev-Workflows' session*
+*December 17, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** against a candidate's feed, the upgrade command's first restore takes NuGet's warnings as warnings,
   and the approximate match's, NU1603, as a message, which a response file's `-warnaserror` can't make an error.
@@ -2327,7 +2346,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The upgrade command installs with npm alone
 
-*December 17, 2026, by Dev-Workflows' session*
+*December 17, 2026, by Dev-Workflows' session · In force*
 
 - **Decided:** the upgrade command installs with npm each npm folder whose `package.json` or npm lock file names one of
   the product's packages, the lock file being `npm-shrinkwrap.json`, which npm reads first, or `package-lock.json`. It
@@ -2345,7 +2364,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The upgrade command also reads a file of versions
 
-*December 17, 2026, by Dev-Workflows' session, at the asking project's request*
+*December 17, 2026, by Dev-Workflows' session, at the asking project's request · In force*
 
 - **Decided:** the upgrade command also takes the product's packages and their versions from a file that lists them
   as a release manifest does, beside a GitHub release's release manifest and a candidate feed's. It holds the file to
@@ -2361,7 +2380,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## A project's commands run in a PowerShell of their own
 
-*December 17, 2026, by Dev-Workflows' session, on an independent review's finding*
+*December 17, 2026, by Dev-Workflows' session, on an independent review's finding · In force*
 
 - **Decided:** an action runs a project's `version-command` and `pack-command` in a PowerShell of its own, in the
   checkout, as a workflow's `pwsh` step runs its script: an error stops the command, and an `exit` with any code but 0
@@ -2379,7 +2398,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The comparison pass builds at one fixed path, twice in turn, the second time as another commit
 
-*December 17, 2026, by Dev-Workflows' session, on the asking project's evidence*
+*December 17, 2026, by Dev-Workflows' session, on the asking project's evidence · In force*
 
 - **Decided:** the comparison pass builds at one fixed path under the runner's temporary folder. It builds twice
   there in turn, each time in a fresh checkout, the second time as another commit of the same tree on a branch of its
@@ -2406,7 +2425,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## A project chooses its package versioning in `dev-workflows.json`
 
-*December 17, 2026, by the maintainer*
+*December 17, 2026, by the maintainer · In force*
 
 - **Decided:** a project chooses how its packages are versioned through `packageVersioning` in its own
   `dev-workflows.json`, as the [package versions design](docs/accepted/package-versions-design.md#choosing-the-versioning-model)
@@ -2430,9 +2449,10 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The affected set's design is approved for `1.1.0`
 
-*December 17, 2026, by the maintainer*
-
-*Its release superseded on December 23, 2026, by [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository): the affected set is built in `1.0.0-rc.5`.*
+*December 17, 2026, by the maintainer · Superseded in part on December 23, 2026, by [`1.0.0-rc.5` takes the affected
+set, request 21 and pre-tests without a session in each
+repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository): its release:
+the affected set is built in `1.0.0-rc.5`*
 
 - **Decided:** the [affected set's design](docs/accepted/affected-set-design.md), which answers
   [request 14](REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
@@ -2466,7 +2486,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## Request 16 goes into `1.0.0-rc.3` as an opt-in
 
-*December 17, 2026, by the maintainer*
+*December 17, 2026, by the maintainer · In force*
 
 - **Decided:** [request 16](REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed), a release that
   publishes only the packages that changed, is answered in `1.0.0-rc.3`, as an exception to
@@ -2481,7 +2501,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## A heavy run nested in another runs in the other's run slot
 
-*December 17, 2026, by a session*
+*December 17, 2026, by a session · In force*
 
 - **Decided:** `Enter-RunSlot`, and so `Invoke-HeavyRun`, runs a heavy run nested in one that holds a slot in the
   same PowerShell runspace in that slot. The runspace's global variable `DevWorkflowsHeldRunSlots` lists each slot it
@@ -2510,7 +2530,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The SDK taker's App bypasses the whole ruleset that asks for a pull request
 
-*December 16, 2026, by the maintainer*
+*December 16, 2026, by the maintainer · In force*
 
 - **Decided:** the SDK taker's App stays a bypass actor of the whole "Pull requests" ruleset, which covers `dev`,
   `release/*` and `main`, as [`SECURITY.md`](SECURITY.md) states. The taker writes only `dev` and its own
@@ -2521,7 +2541,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## A tip build packs and publishes in separate jobs from `1.1.0`
 
-*December 16, 2026, by the maintainer*
+*December 16, 2026, by the maintainer · In force*
 
 - **Decided:** `1.1.0` adds a way to make a [tip build](docs/versions.md#tip) in two jobs: one that packs, holding no
   token, and one that publishes the packages it's handed with the token. `actions/tip-build` stays beside it. Its
@@ -2535,7 +2555,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The SDK taker takes each owner's patches in a run of its own
 
-*December 16, 2026, by the maintainer*
+*December 16, 2026, by the maintainer · In force*
 
 - **Decided:** a run of the [SDK taker](docs/accepted/development-cycle-design.md#the-sdk-taker) started without an owner, as
   its schedule starts one, reads the App's owners and dispatches the workflow once for each. Its one job that
@@ -2549,7 +2569,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The candidate and release commands run no git hook
 
-*December 16, 2026, by the maintainer*
+*December 16, 2026, by the maintainer · In force*
 
 - **Decided:** the candidate and release commands run each git command in the project's clone with none of the hooks
   the clone configures, its fsmonitor hook included, as [The candidate command](README.md#the-candidate-command) and
@@ -2562,9 +2582,10 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The affected set's rule and tooling wait for `1.1.0`
 
-*December 16, 2026, by the maintainer*
-
-*Its release superseded on December 23, 2026, by [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository): requests 14 and 15 are answered in `1.0.0-rc.5`.*
+*December 16, 2026, by the maintainer · Superseded in part on December 23, 2026, by [`1.0.0-rc.5` takes the affected
+set, request 21 and pre-tests without a session in each
+repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository): its release:
+requests 14 and 15 are answered in `1.0.0-rc.5`*
 
 - **Decided:** [request 14](REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch),
   a limit on what a change's affected set runs on one machine, and
@@ -2580,7 +2601,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## The SDK taker restores each owner's takes in one job
 
-*December 16, 2026, by the maintainer*
+*December 16, 2026, by the maintainer · In force*
 
 - **Decided:** the [SDK taker](docs/accepted/development-cycle-design.md#the-sdk-taker) restores every take of one owner in
   one job, which holds no token. A project's code that runs there runs beside the sources of the owner's other
@@ -2596,7 +2617,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## Dev-Workflows takes vulnerability reports privately
 
-*December 16, 2026, by the maintainer*
+*December 16, 2026, by the maintainer · In force*
 
 - **Decided:** [`SECURITY.md`](SECURITY.md) asks for a vulnerability to be reported privately. A reporter uses the
   repository's Security tab, with GitHub's private vulnerability reporting turned on for it, or emails the security
@@ -2612,7 +2633,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## Dev-Workflows is licensed under the Apache License 2.0
 
-*December 16, 2026, by the maintainer*
+*December 16, 2026, by the maintainer · In force*
 
 - **Decided:** Dev-Workflows is licensed under the [Apache License 2.0](LICENSE), with the license's text
   unchanged, and every earlier release is available under it too, as [License](README.md#license) states.
@@ -2631,7 +2652,7 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## Every project takes `1.0.0-rc.1`
 
-*December 15, 2026, by the maintainer*
+*December 15, 2026, by the maintainer · In force*
 
 - **Supersedes:** [A project not yet on `1.0.0-preview.27` takes `1.0.0-rc.1` in its
   place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).
@@ -2644,9 +2665,8 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## A project not yet on `1.0.0-preview.27` takes `1.0.0-rc.1` in its place
 
-*December 15, 2026, by the maintainer*
-
-*Superseded on December 15, 2026, by [Every project takes `1.0.0-rc.1`](#every-project-takes-100-rc1).*
+*December 15, 2026, by the maintainer · Superseded on December 15, 2026, by [Every project takes
+`1.0.0-rc.1`](#every-project-takes-100-rc1)*
 
 - **Supersedes:** [Every project takes `1.0.0-preview.27`](#every-project-takes-100-preview27).
 - **Decided:** once `1.0.0-rc.1` is released, a project on the maintainer's machine that has taken
@@ -2659,10 +2679,9 @@ orchestrating session, on a third; disabling lines whatever their value on a fou
 
 ## Dev-Workflows freezes its rules at `1.0.0-rc.1`
 
-*December 15, 2026, by the maintainer*
-
-*Superseded on December 22, 2026, by [A release candidate takes compatible additions, and Dev-Workflows' own releases
-follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it).*
+*December 15, 2026, by the maintainer · Superseded on December 22, 2026, by [A release candidate takes compatible
+additions, and Dev-Workflows' own releases follow
+it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releases-follow-it)*
 
 - **Decided:** `1.0.0-rc.1` is released with `1.0.0-preview.27`'s rules, skills and tooling unchanged, and from it on
   the rules, Dev-Workflows' public contract, change only by compatible fixes until `2.0.0`, as
@@ -2675,7 +2694,7 @@ follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own
 
 ## A take moves every link but one to what its release did
 
-*December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' second pre-test*
+*December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' second pre-test · In force*
 
 - **Supersedes:** [What a whole take leaves before and after its
   commit](#what-a-whole-take-leaves-before-and-after-its-commit).
@@ -2701,7 +2720,7 @@ follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own
 
 ## A host holds a run slot while it starts
 
-*December 15, 2026, by the session making `1.0.0-preview.27`, from a consumer's pre-test*
+*December 15, 2026, by the session making `1.0.0-preview.27`, from a consumer's pre-test · In force*
 
 - **Decided:** a host kept running to serve, such as a development server, holds a run slot while it starts: while it
   builds, starts its database servers and migrates, and frees it before the host serves. A heavy run that drives the
@@ -2715,7 +2734,7 @@ follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own
 
 ## The nightly run publishes a tip build
 
-*December 15, 2026, by the maintainer*
+*December 15, 2026, by the maintainer · In force*
 
 - **Decided:** the build the nightly run publishes is the tip build, from `1.0.0-preview.27`, as
   [Tip](docs/versions.md#tip) sets out. Its version is `X.Y.Z-0.tip.YYYYMMDD.N`, it's published under npm's `tip`
@@ -2728,7 +2747,7 @@ follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own
 
 ## A version can be an alpha or a beta
 
-*December 15, 2026, by the maintainer*
+*December 15, 2026, by the maintainer · In force*
 
 - **Decided:** a version passes through up to five stages, alpha, beta, preview, release candidate and stable, in
   that order, as [Stages](docs/versions.md#stages) sets out, from `1.0.0-preview.27`.
@@ -2745,7 +2764,7 @@ follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own
 
 ## An alpha's release is checked as any release, and never moves the automation
 
-*December 15, 2026, by the session making `1.0.0-preview.27`, from its review*
+*December 15, 2026, by the session making `1.0.0-preview.27`, from its review · In force*
 
 - **Decided:** the release check and the release command hold an alpha to its full-gate run's packages and record,
   as they hold every release, though the alpha publishes none. The automation sync command never moves the
@@ -2758,7 +2777,7 @@ follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own
 
 ## `1.0.0-preview.27` exports `Enter-RunSlot` and `Exit-RunSlot`
 
-*December 15, 2026, by the maintainer*
+*December 15, 2026, by the maintainer · In force*
 
 - **Decided:** the tooling exports `Enter-RunSlot` and `Exit-RunSlot`, which take one of the machine's run slots and
   free it, in `1.0.0-preview.27`, for a heavy run that holds its slot across steps of its own, such as a container's.
@@ -2770,11 +2789,10 @@ follow it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own
 
 ## A decision record kept before its form keeps its entries
 
-*December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test*
-
-*Superseded in part, from the release after `1.0.0-rc.4`, by [Records stay readable at size, in the release after
-`1.0.0-rc.4`](#records-stay-readable-at-size-in-the-release-after-100-rc4): a record kept before the standard may be restructured, keeping
-everything it decided.*
+*December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test · Superseded in part by
+[Records stay readable at size, in the release after
+`1.0.0-rc.4`](#records-stay-readable-at-size-in-the-release-after-100-rc4): from the release after `1.0.0-rc.4`, a
+record kept before the standard may be restructured, keeping everything it decided*
 
 - **Decided:** a decision record a project kept before `1.0.0-preview.25` keeps its entries as they are, in their
   form and their order, and the entries written from then on follow the form, as
@@ -2787,10 +2805,9 @@ everything it decided.*
 
 ## What a whole take leaves before and after its commit
 
-*December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test*
-
-*Superseded on December 15, 2026, by [A take moves every link but one to what its release
-did](#a-take-moves-every-link-but-one-to-what-its-release-did).*
+*December 15, 2026, by the session making `1.0.0-preview.27`, from its consumers' pre-test · Superseded on December 15,
+2026, by [A take moves every link but one to what its release
+did](#a-take-moves-every-link-but-one-to-what-its-release-did)*
 
 - **Decided:** three parts of a take sit outside its one commit, as
   [Taking a release](docs/requests.md#taking-a-release) sets out:
@@ -2808,10 +2825,8 @@ did](#a-take-moves-every-link-but-one-to-what-its-release-did).*
 
 ## Every project takes `1.0.0-preview.27`
 
-*December 15, 2026, by the maintainer*
-
-*Superseded on December 15, 2026, by [A project not yet on `1.0.0-preview.27` takes `1.0.0-rc.1` in its
-place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
+*December 15, 2026, by the maintainer · Superseded on December 15, 2026, by [A project not yet on `1.0.0-preview.27`
+takes `1.0.0-rc.1` in its place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place)*
 
 - **Decided:** once `1.0.0-preview.27` is released, its notice tells every project on the maintainer's machine to take
   it, whole, rather than naming only the projects it concerns.
@@ -2823,7 +2838,7 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## A project takes a release whole
 
-*December 15, 2026, by the maintainer*
+*December 15, 2026, by the maintainer · In force*
 
 - **Decided:** a project takes a release whole, in the one commit that takes it: every part of it the project pins
   moves to it together, as [Taking a release](docs/requests.md#taking-a-release) sets out.
@@ -2834,7 +2849,7 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## A session runs at most two agents of its own at once
 
-*December 14, 2026, by the maintainer*
+*December 14, 2026, by the maintainer · In force*
 
 - **Supersedes:** [At most two agents run at once](#at-most-two-agents-run-at-once).
 - **Decided:** a session runs at most two agents of its own at once, unless the maintainer approves more. The agents
@@ -2847,7 +2862,7 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## Heavy runs share three run slots across the machine
 
-*December 14, 2026, by the maintainer*
+*December 14, 2026, by the maintainer · In force*
 
 - **Supersedes:** [Heavy runs share two run slots across the
   machine](#heavy-runs-share-two-run-slots-across-the-machine).
@@ -2860,7 +2875,7 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## A check's pass on an earlier commit counts where nothing changed since reaches it
 
-*December 14, 2026, by a session, and approved by the maintainer the same day*
+*December 14, 2026, by a session, and approved by the maintainer the same day · In force*
 
 - **Decided:** a check's pass on an earlier commit counts for a later one, under the same configuration, where no
   file changed between them reaches that check. A map of what each check reads decides what a change reaches, and a
@@ -2885,7 +2900,7 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## Dev-Workflows keeps one gate, within a time budget
 
-*December 14, 2026, by the maintainer*
+*December 14, 2026, by the maintainer · In force*
 
 - **Decided:** Dev-Workflows keeps one gate while it gives fast enough feedback without needless repetition. The
   gate aims to finish within two minutes, with a budget of five under normal operating conditions. Its time is
@@ -2908,7 +2923,7 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## Every commit passes the fast gate before it's pushed, except one that lands through an integration branch
 
-*December 14, 2026, by the maintainer*
+*December 14, 2026, by the maintainer · In force*
 
 - **Supersedes:** [Every commit passes the fast gate before it's pushed, and a pass that covers it
   counts](#every-commit-passes-the-fast-gate-before-its-pushed-and-a-pass-that-covers-it-counts).
@@ -2931,9 +2946,9 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## Dev-Workflows' features status keeps outstanding work apart from open decisions
 
-*December 14, 2026, by the maintainer*
+*December 14, 2026, by the maintainer · In force*
 
-- **Decided:** [the features status](docs/features-status.md) lists the work outstanding beside the features apart
+- **Decided:** [the features status](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/features-status.md) lists the work outstanding beside the features apart
   from the decisions open. A gap the maintainer approved closing, such as a missing test, is outstanding work until
   it's done, never an open decision. A scenario that hasn't run yet gives its expected result.
 - **Why:** once the maintainer approves closing a gap, nothing about it is left to decide, and listing it among the
@@ -2943,7 +2958,7 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## CI runs each gate on the triggers one table lists
 
-*December 14, 2026, by the maintainer*
+*December 14, 2026, by the maintainer · In force*
 
 - **Supersedes:** [CI runs on four occasions alone](#ci-runs-on-four-occasions-alone).
 - **Decided:** one table, in [When CI runs each gate](docs/verification.md#when-ci-runs-each-gate), lists every
@@ -2965,7 +2980,7 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## Each part of a member's documentation has its own purpose
 
-*December 14, 2026, by the maintainer*
+*December 14, 2026, by the maintainer · In force*
 
 - **Decided:** a summary says what a member represents or does. Parameter documentation gives the values a parameter
   accepts, what happens when an optional one is given and when it's omitted, and its default. Return documentation
@@ -2982,11 +2997,9 @@ place](#a-project-not-yet-on-100-preview27-takes-100-rc1-in-its-place).*
 
 ## Every commit passes the fast gate before it's pushed, and a pass that covers it counts
 
-*December 14, 2026, by the maintainer*
-
-*Superseded on December 14, 2026, by [Every commit passes the fast gate before it's pushed, except one that lands
-through an integration
-branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lands-through-an-integration-branch).*
+*December 14, 2026, by the maintainer · Superseded on December 14, 2026, by [Every commit passes the fast gate before
+it's pushed, except one that lands through an integration
+branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lands-through-an-integration-branch)*
 
 - **Decided:** every commit passes the fast gate before it's pushed. A previous successful run satisfies this where
   it covered the same commit, inputs and configuration, and so does a broader verification that includes every
@@ -3001,7 +3014,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A rule has one home, and the documents are written for a first reading
 
-*December 13, 2026, by a session, and approved by the maintainer the same day*
+*December 13, 2026, by a session, and approved by the maintainer the same day · In force*
 
 - **Decided:** Dev-Workflows' documents, its project and machine rules and its skills are written so a reader finds
   each rule fast and understands it on a first reading. Each section leads with its rule, then its reason, then its
@@ -3020,7 +3033,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## Dev-Workflows makes managing any number of projects feel as close as possible to managing one
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Decided:** this is Dev-Workflows' guiding principle. Every change to it, its architecture, features, automation,
   documents and rules, a new rule included, is weighed by the work it removes against the work it adds, for each
@@ -3036,7 +3049,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A release is ready once its planned work lands, and the maintainer starts it
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Supersedes:** [A release is cut as soon as its planned work lands, with every fix known by
   then](#a-release-is-cut-as-soon-as-its-planned-work-lands-with-every-fix-known-by-then).
@@ -3052,7 +3065,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## The documents' check reads Markdown with Markdig, the parser PowerShell ships
 
-*December 13, 2026, by a session, and approved by the maintainer the same day*
+*December 13, 2026, by a session, and approved by the maintainer the same day · In force*
 
 - **Decided:** the documents' check finds a document's code blocks through Markdig, the CommonMark parser PowerShell 7
   ships beside itself: fenced and indented blocks, at any depth of lists and quotes. A link in a code block isn't
@@ -3065,7 +3078,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## The diagram check runs Mermaid itself, installed only where a document holds a diagram
 
-*December 13, 2026, by a session, and approved by the maintainer the same day*
+*December 13, 2026, by a session, and approved by the maintainer the same day · In force*
 
 - **Decided:** the documents' check parses each diagram with the whole of Mermaid, at the versions
   `modules/mermaid` pins, under jsdom in Node.js. npm installs it when the check runs, into the project's
@@ -3082,7 +3095,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A check made by hand becomes a tool
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Decided:** a check a session repeats by hand, whose answer is the same for every reader, is proposed as a tool:
   in the project's own scripts where only it needs the check, and in the shared tooling where every project would run
@@ -3094,7 +3107,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A release starts only on the maintainer's word that names it
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Decided:** a release starts only on the maintainer's word that names it, and a version opens only on the
   maintainer's word, as any change to a version does. Approving the work a release carries approves the work alone.
@@ -3106,7 +3119,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## Every known consumer checks a candidate that changes the machine rules
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Decided:** a candidate that changes what the machine rules say, beyond the release their links name, is checked
   by every known consumer before it's released. Each stays on the release it pins and reads the candidate's machine
@@ -3120,7 +3133,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A session carries out its own recommendations within the approved work
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Supersedes:** [A session finishes its work without loose ends](#a-session-finishes-its-work-without-loose-ends).
 - **Decided:** a session carries out its own recommendations where they fall within the approved scope of its work
@@ -3133,7 +3146,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A decision that changes is superseded, never rewritten
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Decided:** an entry stays once it's written. A decision that changes is marked superseded on its date and linked
   to the entry that replaces it, and the replacement says why the earlier decision no longer holds, as
@@ -3144,7 +3157,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## The decision record holds what a later session must keep
 
-*December 13, 2026, by a session, and approved by the maintainer the same day*
+*December 13, 2026, by a session, and approved by the maintainer the same day · In force*
 
 - **Decided:** the record holds each rule, design, policy or trade-off the maintainer set, and each choice between
   approaches a session made that the code and the documents don't explain. A decision about one piece of work alone,
@@ -3157,7 +3170,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A change no session makes gets a check of its own where it lands
 
-*December 13, 2026, by a session, and approved by the maintainer the same day*
+*December 13, 2026, by a session, and approved by the maintainer the same day · In force*
 
 - **Decided:** an outside contributor's pull request gets the independent review a risky change gets, and lands only
   on the maintainer's word. The SDK taker's patch, which moves only the pinned SDK and the lock files its restore
@@ -3171,7 +3184,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A new area, or a change to how an area is built, needs a design
 
-*December 13, 2026, by a session, and approved by the maintainer the same day*
+*December 13, 2026, by a session, and approved by the maintainer the same day · In force*
 
 - **Decided:** a change needs a design where it adds an area, which is a part of the project with concepts of its
   own, or changes how an area is built. A feature within an area needs one only where it changes how the area is
@@ -3184,7 +3197,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A change is reviewed before it lands, by its risk
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Decided:** the session reviews its own diff before each commit. A risky change also gets an independent reviewer
   that sees the diff, the task, the rules, the documents it touches and the recorded decisions, and never the
@@ -3198,7 +3211,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## An area that needs a design is built only from a design the maintainer approved
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Decided:** an area that needs a design starts from a design the maintainer approved, written into its design
   document before the first change that builds it, as [The documents](docs/records.md#the-documents) sets out.
@@ -3208,7 +3221,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## Every decision is written into the decision record, for the maintainer to review
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Decided:** a decision is written into the project's decision record in the session where it's taken, with why and
   what was turned down, and the task's report names it, so the maintainer reviews it as written. A session reads the
@@ -3221,7 +3234,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## The development cycle shows where the maintainer reviews the work
 
-*December 13, 2026, by the maintainer*
+*December 13, 2026, by the maintainer · In force*
 
 - **Decided:** [The development cycle](docs/development-cycle.md) marks each point where the maintainer reviews the
   work, apart from the steps they take.
@@ -3230,7 +3243,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## The whole cycle is kept in one document of the rules
 
-*December 12, 2026, by the maintainer*
+*December 12, 2026, by the maintainer · In force*
 
 - **Decided:** [The development cycle](docs/development-cycle.md) shows the whole cycle, each step from a change to a
   consumer taking its release, who acts at it, and the document that sets its rule.
@@ -3241,7 +3254,7 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## Every project follows the same rules, patterns and cycle
 
-*December 11, 2026, by the maintainer*
+*December 11, 2026, by the maintainer · In force*
 
 - **Decided:** a change to Dev-Workflows serves every project alike, and a need one project shows is met for every
   project or not at all. A project whose own rule departs from Dev-Workflows aligns, as
@@ -3253,10 +3266,8 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A release is cut as soon as its planned work lands, with every fix known by then
 
-*December 10, 2026, by the maintainer*
-
-*Superseded on December 13, 2026, by [A release is ready once its planned work lands, and the maintainer starts
-it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it).*
+*December 10, 2026, by the maintainer · Superseded on December 13, 2026, by [A release is ready once its planned work
+lands, and the maintainer starts it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it)*
 
 - **Decided:** a candidate is cut as soon as the work planned for its release has landed, and released as soon as its
   pre-tests pass. Whatever a pre-test finds goes into the same release, as
@@ -3267,7 +3278,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## `dev` keeps moving while a candidate is tested, and a release needs no promotion pull request
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** the release command releases the commit the consumers tested, held to five checks, while `dev` goes on
   taking changes, as [Releases](docs/accepted/development-cycle-design.md#releases) sets out.
@@ -3277,7 +3288,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## Each project's rules and skills come from the release it pins
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** the machine rules stay at the user level, and each project's rules and skills are installed in the
   project from the release it pins, as [The instructions](docs/accepted/development-cycle-design.md#the-instructions) sets out.
@@ -3286,7 +3297,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## One GitHub App serves the automation, installed on all repositories
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** one GitHub App runs the CI watcher and the SDK taker for every project, installed on all of each
   owner's repositories, and each project's `dev-workflows.json` names the jobs it takes, which the
@@ -3299,7 +3310,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## The project is named Dev-Workflows
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** the name is written Dev-Workflows, and dev-workflows where a lowercase form fits, such as a path or a
   slug, everywhere.
@@ -3308,7 +3319,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## The repository's layout
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** `modules/` holds the module, `actions/` each action with its script, `commands/` the commands,
   `automation/` the automation's workflow templates and scripts, `rulesets/` the rulesets' definitions, and `tests/`
@@ -3318,7 +3329,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## A scheduled run takes its checks from the branch it checks
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** the nightly run calls the checks' workflow at `dev`, so the jobs that check `dev` and the code they run
   come from the same commit, as
@@ -3330,7 +3341,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## A repository's rulesets follow the release it pins
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** the automation sync command holds each repository's rulesets to the definitions of the release its
   `.claude/dev-workflows.json` records, from that release's checkout. A repository whose release isn't installed on
@@ -3341,7 +3352,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## A repository's default branch is `main`, and applying the rulesets switches it
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** `-Apply` on the rulesets command switches a default branch other than `main` to `main` before it
   writes the rulesets, and the automation sync command does the same where it applies them. A repository with no
@@ -3352,7 +3363,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## The automation runs from a private repository, at a Dev-Workflows commit it pins
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** a private automation repository runs the CI watcher's and the SDK taker's schedules, from the scripts
   of a Dev-Workflows commit it pins. Each release moves the pin to itself, and a fix goes live early by moving the pin
@@ -3365,7 +3376,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## The SDK taker's restore holds no secret, and its write runs no project code
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** the taker restores with the new SDK in a job that holds no token and no secret. The job that holds the
   write token commits the pins and the moved lock files in one commit, and runs none of the project's code, as
@@ -3377,7 +3388,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## The command that signs a release runs none of the candidate's code
 
-*December 10, 2026, by the maintainer*
+*December 10, 2026, by the maintainer · In force*
 
 - **Decided:** the release command runs from a released Dev-Workflows checkout, outside the project's clone, and reads
   the commit and the gate's record as data, as
@@ -3388,7 +3399,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## The CI watcher reports each incident once
 
-*December 10, 2026. Introduced in `1.0.0-preview.19`. Original decision-maker unrecorded.*
+*December 10, 2026. Introduced in `1.0.0-preview.19`. Original decision-maker unrecorded. · In force*
 
 - **Decided:** the CI watcher keys a failure by its repository, workflow and branch and the last successful run before
   it. Later failures share the key, a success ends the incident, and a failure after that starts a new one, as
@@ -3400,7 +3411,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## A consumer takes a release only when it needs it
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** a consumer takes a release when it answers that consumer's request, fixes a failure it meets or a
   security flaw in what it uses, or carries something it's about to use, as
@@ -3410,7 +3421,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## Every known consumer hears of each release, and only those it concerns take it
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** once a release is published, the producer tells every known consumer, naming the consumers the
   release concerns and why. The others stay on the release they pin, as
@@ -3422,7 +3433,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## The SDK taker lands only in a project that opts in
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** the SDK taker writes only to a project whose `dev-workflows.json` turns it on, as
   [The SDK taker](README.md#the-sdk-taker) sets out. A test repository of Dev-Workflows' own stays, where the producer
@@ -3432,7 +3443,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## `actions/sdk-locks` holds lock files to the pin on every branch
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** in a project that keeps lock files and takes its SDK patches through the SDK taker,
   `actions/sdk-locks` fails a run on any branch where a restore with the pinned SDK, evaluating every package afresh,
@@ -3444,7 +3455,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## A new feature is used for real before it's released
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** at least one consumer that will use a new feature runs it on the candidate, in the work it's for, as
   [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
@@ -3453,7 +3464,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## A producer's known consumers declare themselves
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** a producer's known consumers are the projects on the maintainer's machine whose own instructions say
   they take its releases, and each project with an open request. No list of them is kept, as
@@ -3464,7 +3475,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## A consumer tests a candidate the way it takes the release
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** each consumer tests a candidate the way it takes the producer's releases: a package from a local feed,
   an Action pinned at the candidate's commit on a branch of its own, and a command or a rule from the candidate's
@@ -3476,7 +3487,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## The maintainer plans each release in the record of requests
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** the maintainer plans each release and decides when its candidate is cut. The record of requests marks
   the release each request is planned for, as [When a release is cut](docs/releases.md#when-a-release-is-cut) sets
@@ -3486,7 +3497,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## The producer asks before building, and its consumers pre-test each candidate
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** the producer asks the known consumers a change reaches how they use what it touches, before building
   it. Each consumer that uses what a candidate changes tests it by a time the producer gives, until a round finds
@@ -3498,7 +3509,7 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## Each SDK patch lands through the SDK taker's integration run
 
-*December 9, 2026, by the maintainer*
+*December 9, 2026, by the maintainer · In force*
 
 - **Decided:** a daily job commits each new patch of a project's pinned SDK on `integration/sdk-<version>`, through
   GitHub's API, which signs it. The project's full workflow runs there, and `dev` fast-forwards to the commit once it
@@ -3510,10 +3521,8 @@ it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it
 
 ## A session finishes its work without loose ends
 
-*December 8, 2026, by the maintainer*
-
-*Superseded on December 13, 2026, by [A session carries out its own recommendations within the
-approved work](#a-session-carries-out-its-own-recommendations-within-the-approved-work).*
+*December 8, 2026, by the maintainer · Superseded on December 13, 2026, by [A session carries out its own
+recommendations within the approved work](#a-session-carries-out-its-own-recommendations-within-the-approved-work)*
 
 - **Decided:** a session carries out its own recommendations rather than listing them, and builds a follow-up that
   something else triggers so that it carries itself out. Only a decision that's the maintainer's stays open, asked once
@@ -3524,10 +3533,8 @@ approved work](#a-session-carries-out-its-own-recommendations-within-the-approve
 ## At most two agents run at once
 
 *December 7, 2026. Introduced in `1.0.0-preview.11`. Original decision-maker unrecorded. Reasons confirmed by the
-maintainer on December 13, 2026.*
-
-*Superseded on December 14, 2026, by [A session runs at most two agents of its own at
-once](#a-session-runs-at-most-two-agents-of-its-own-at-once).*
+maintainer on December 13, 2026. · Superseded on December 14, 2026, by [A session runs at most two agents of its own at
+once](#a-session-runs-at-most-two-agents-of-its-own-at-once)*
 
 - **Decided:** at most two agents run at once, matching the machine's two run slots, unless the maintainer approves
   more, as [Resource efficiency](docs/agents.md#resource-efficiency) sets out.
@@ -3538,7 +3545,7 @@ once](#a-session-runs-at-most-two-agents-of-its-own-at-once).*
 ## A project releases monthly from its `1.0.0`
 
 *December 5, 2026. Introduced in `1.0.0-preview.10`. Original decision-maker unrecorded. Reasons confirmed by the
-maintainer on December 13, 2026.*
+maintainer on December 13, 2026. · In force*
 
 - **Decided:** a project's regular release is monthly, supported until the next month's release, and a project takes
   up the monthly and the long-term kinds at its `1.0.0`, as [Monthly](docs/versions.md#monthly) sets out.
@@ -3548,7 +3555,7 @@ maintainer on December 13, 2026.*
 ## One release a year is long-term, supported for two years
 
 *December 5, 2026. Introduced in `1.0.0-preview.10`. Original decision-maker unrecorded. Reasons confirmed by the
-maintainer on December 13, 2026.*
+maintainer on December 13, 2026. · In force*
 
 - **Decided:** once a year, one monthly release is named long-term. Its line takes a branch of its own and is
   supported for two years, so each line overlaps the next by a year, as [Long-term](docs/versions.md#long-term) sets
@@ -3559,11 +3566,9 @@ maintainer on December 13, 2026.*
 
 ## CI runs on four occasions alone
 
-*December 5, 2026. Introduced in `1.0.0-preview.9`. Original decision-maker unrecorded. Confirmed by the maintainer
-on December 13, 2026.*
-
-*Superseded on December 14, 2026, by [CI runs each gate on the triggers one table
-lists](#ci-runs-each-gate-on-the-triggers-one-table-lists).*
+*December 5, 2026. Introduced in `1.0.0-preview.9`. Original decision-maker unrecorded. Confirmed by the maintainer on
+December 13, 2026. · Superseded on December 14, 2026, by [CI runs each gate on the triggers one table
+lists](#ci-runs-each-gate-on-the-triggers-one-table-lists)*
 
 - **Decided:** CI runs on the integration branch, a push to `candidate` or to a long-term line's branch, the schedule
   where `dev` moved, and a dispatch with its reason. An outside contributor's pull request runs the fast gate, as
@@ -3577,8 +3582,8 @@ lists](#ci-runs-each-gate-on-the-triggers-one-table-lists).*
 
 ## Several agents' work is integrated in CI, never on the machine
 
-*December 5, 2026. Introduced in `1.0.0-preview.9`. Original decision-maker unrecorded. Confirmed by the maintainer
-on December 13, 2026.*
+*December 5, 2026. Introduced in `1.0.0-preview.9`. Original decision-maker unrecorded. Confirmed by the maintainer on
+December 13, 2026. · In force*
 
 - **Decided:** the integration run is the project's full workflow on the pushed integration branch, in CI, and `dev`
   moves only once it passes, as [The integration run](docs/verification.md#the-integration-run) sets out.
@@ -3587,8 +3592,8 @@ on December 13, 2026.*
 
 ## Dev-Workflows defines each repository's rulesets
 
-*December 5, 2026. Introduced in `1.0.0-preview.8`. Original decision-maker unrecorded. Confirmed by the maintainer
-on December 13, 2026.*
+*December 5, 2026. Introduced in `1.0.0-preview.8`. Original decision-maker unrecorded. Confirmed by the maintainer on
+December 13, 2026. · In force*
 
 - **Decided:** the branch rules are rulesets defined in Dev-Workflows' `rulesets/`. The rulesets command checks and
   applies them, never deletes one, and leaves an organization's rulesets to its settings, as
@@ -3598,8 +3603,8 @@ on December 13, 2026.*
 
 ## Nothing public names a private consumer
 
-*December 4, 2026. Introduced in `1.0.0-preview.7`. Original decision-maker unrecorded. Confirmed by the maintainer
-on December 13, 2026.*
+*December 4, 2026. Introduced in `1.0.0-preview.7`. Original decision-maker unrecorded. Confirmed by the maintainer on
+December 13, 2026. · In force*
 
 - **Decided:** Dev-Workflows' documents, records, commits, examples and logs never name a private consumer or its
   repository. Examples use placeholders, and the automation masks repository names in its logs, as
@@ -3610,7 +3615,7 @@ on December 13, 2026.*
 ## A commit carries no attribution trailer
 
 *December 4, 2026. Introduced in `1.0.0-preview.6`. Original decision-maker unrecorded. Reasons confirmed by the
-maintainer on December 13, 2026.*
+maintainer on December 13, 2026. · In force*
 
 - **Decided:** a commit message carries no attribution trailer, such as `Co-Authored-By`, as the machine rules and
   [The message](docs/commits.md#the-message) set out.
@@ -3620,10 +3625,8 @@ maintainer on December 13, 2026.*
 ## Heavy runs share two run slots across the machine
 
 *December 4, 2026. Introduced in `1.0.0-preview.6`. Original decision-maker unrecorded. Reasons confirmed by the
-maintainer on December 13, 2026.*
-
-*Superseded on December 14, 2026, by [Heavy runs share three run slots across the
-machine](#heavy-runs-share-three-run-slots-across-the-machine).*
+maintainer on December 13, 2026. · Superseded on December 14, 2026, by [Heavy runs share three run slots across the
+machine](#heavy-runs-share-three-run-slots-across-the-machine)*
 
 - **Decided:** every heavy run takes one of the machine's two run slots, across every project on it: a gate, a whole
   test project, a browser suite, anything that starts database servers, browsers or an emulator, as
@@ -3634,8 +3637,8 @@ machine](#heavy-runs-share-three-run-slots-across-the-machine).*
 
 ## A release tag's signature is verified through GitHub
 
-*November 5, 2026. Introduced in `1.0.0-preview.3`. Original decision-maker unrecorded. Confirmed by the maintainer
-on December 13, 2026.*
+*November 5, 2026. Introduced in `1.0.0-preview.3`. Original decision-maker unrecorded. Confirmed by the maintainer on
+December 13, 2026. · In force*
 
 - **Decided:** the maintainer signs each release tag with a key their GitHub account holds, under an email it has
   verified, and the release check accepts the tag once GitHub verifies its signature, as
@@ -3647,7 +3650,7 @@ on December 13, 2026.*
 ## A release is verified on a `candidate` branch
 
 *November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded. Reasons confirmed by the
-maintainer on December 13, 2026.*
+maintainer on December 13, 2026. · In force*
 
 - **Decided:** the commit of `dev` selected for a release goes to `candidate`, a branch that only fast-forwards, where
   its full gate runs, and the release is that commit, as
@@ -3662,7 +3665,7 @@ maintainer on December 13, 2026.*
 ## A release is published by its project's CI, through trusted publishing
 
 *November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded. Reasons confirmed by the
-maintainer on December 13, 2026.*
+maintainer on December 13, 2026. · In force*
 
 - **Decided:** a project's own release workflow publishes each release on its tag's push, through each feed's trusted
   publishing where the feed offers it, so each run holds a credential that expires with it, as
@@ -3674,7 +3677,7 @@ maintainer on December 13, 2026.*
 ## A workflow calls Dev-Workflows' actions by the release's full commit SHA
 
 *November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded. Reasons confirmed by the
-maintainer on December 13, 2026.*
+maintainer on December 13, 2026. · In force*
 
 - **Decided:** a project's workflows call the actions of the Dev-Workflows release it follows by that release's full
   commit SHA, with the version in a comment beside it, as [Adopting a release](README.md#adopting-a-release) sets out.
@@ -3685,10 +3688,230 @@ maintainer on December 13, 2026.*
 ## The tooling is written in PowerShell 7
 
 *November 5, 2026. Introduced in `1.0.0-preview.1`. Original decision-maker unrecorded. Reasons confirmed by the
-maintainer on December 13, 2026.*
+maintainer on December 13, 2026. · In force*
 
 - **Decided:** Dev-Workflows' tooling, its module, its scripts and the commands it ships, is written in PowerShell 7,
   as [The tooling](README.md#the-tooling) sets out.
 - **Why:** PowerShell 7 runs on Windows, Linux and macOS, works natively with .NET and structured objects, packages
   reusable modules, and runs the same commands on the machine and in CI.
 - **Turned down:** unrecorded.
+
+## Decisions by area
+
+### Documentation and records
+
+- [One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes)
+- [Readable records index by area, state each entry's force, and fail on their objective checks at once](#readable-records-index-by-area-state-each-entrys-force-and-fail-on-their-objective-checks-at-once)
+- [Records stay readable at size, in the release after `1.0.0-rc.4`](#records-stay-readable-at-size-in-the-release-after-100-rc4)
+- [`1.0.0-rc.4` closes its scope with the shared runners and requests 23 and 25, and starts once they've landed](#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
+- [A standing decision can approve the breaks before a first stable release, and packages can be validated from the first release candidate](#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate)
+- [The changelog's categories name what each holds](#the-changelogs-categories-name-what-each-holds)
+- [A break is deliberate, and a release candidate takes one only on the maintainer's decision](#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision)
+- [The standard's check reads the unreleased changelog entry, and every link as the link check reads it](#the-standards-check-reads-the-unreleased-changelog-entry-and-every-link-as-the-link-check-reads-it)
+- [`1.0.0-rc.4` carries the standards for documentation and agent work, the documentation structure and cleanup](#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
+- [1.1.0 cleans up what's no longer needed](#110-cleans-up-whats-no-longer-needed)
+- [The documentation structure is proposed now and built in `1.1.0` with the documentation standards](#the-documentation-structure-is-proposed-now-and-built-in-110-with-the-documentation-standards)
+- [The standards for documentation and agent work are proposed for `1.1.0`](#the-standards-for-documentation-and-agent-work-are-proposed-for-110)
+- [Requests 17 to 20 are answered in `1.1.0`](#requests-17-to-20-are-answered-in-110)
+- [The resolution check needs no lock record of an npm peer](#the-resolution-check-needs-no-lock-record-of-an-npm-peer)
+- [Request 16's pre-test shows mixed package versions from producer to consumer](#request-16s-pre-test-shows-mixed-package-versions-from-producer-to-consumer)
+- [A pack job's decisions name the fingerprint algorithm](#a-pack-jobs-decisions-name-the-fingerprint-algorithm)
+- [The upgrade command lists a project MSBuild can't read where its files name none of the product's packages](#the-upgrade-command-lists-a-project-msbuild-cant-read-where-its-files-name-none-of-the-products-packages)
+- [The affected set's design is approved for `1.1.0`](#the-affected-sets-design-is-approved-for-110)
+- [Request 16 goes into `1.0.0-rc.3` as an opt-in](#request-16-goes-into-100-rc3-as-an-opt-in)
+- [The SDK taker's App bypasses the whole ruleset that asks for a pull request](#the-sdk-takers-app-bypasses-the-whole-ruleset-that-asks-for-a-pull-request)
+- [The affected set's rule and tooling wait for `1.1.0`](#the-affected-sets-rule-and-tooling-wait-for-110)
+- [A decision record kept before its form keeps its entries](#a-decision-record-kept-before-its-form-keeps-its-entries)
+- [Dev-Workflows' features status keeps outstanding work apart from open decisions](#dev-workflows-features-status-keeps-outstanding-work-apart-from-open-decisions)
+- [Each part of a member's documentation has its own purpose](#each-part-of-a-members-documentation-has-its-own-purpose)
+- [A rule has one home, and the documents are written for a first reading](#a-rule-has-one-home-and-the-documents-are-written-for-a-first-reading)
+- [Dev-Workflows makes managing any number of projects feel as close as possible to managing one](#dev-workflows-makes-managing-any-number-of-projects-feel-as-close-as-possible-to-managing-one)
+- [The documents' check reads Markdown with Markdig, the parser PowerShell ships](#the-documents-check-reads-markdown-with-markdig-the-parser-powershell-ships)
+- [The diagram check runs Mermaid itself, installed only where a document holds a diagram](#the-diagram-check-runs-mermaid-itself-installed-only-where-a-document-holds-a-diagram)
+- [A release starts only on the maintainer's word that names it](#a-release-starts-only-on-the-maintainers-word-that-names-it)
+- [A decision that changes is superseded, never rewritten](#a-decision-that-changes-is-superseded-never-rewritten)
+- [The decision record holds what a later session must keep](#the-decision-record-holds-what-a-later-session-must-keep)
+- [A change is reviewed before it lands, by its risk](#a-change-is-reviewed-before-it-lands-by-its-risk)
+- [An area that needs a design is built only from a design the maintainer approved](#an-area-that-needs-a-design-is-built-only-from-a-design-the-maintainer-approved)
+- [Every decision is written into the decision record, for the maintainer to review](#every-decision-is-written-into-the-decision-record-for-the-maintainer-to-review)
+- [The whole cycle is kept in one document of the rules](#the-whole-cycle-is-kept-in-one-document-of-the-rules)
+- [`dev` keeps moving while a candidate is tested, and a release needs no promotion pull request](#dev-keeps-moving-while-a-candidate-is-tested-and-a-release-needs-no-promotion-pull-request)
+- [The project is named Dev-Workflows](#the-project-is-named-dev-workflows)
+- [A producer's known consumers declare themselves](#a-producers-known-consumers-declare-themselves)
+- [The maintainer plans each release in the record of requests](#the-maintainer-plans-each-release-in-the-record-of-requests)
+- [Nothing public names a private consumer](#nothing-public-names-a-private-consumer)
+- [A commit carries no attribution trailer](#a-commit-carries-no-attribution-trailer)
+
+### Cleanup
+
+- [Dev-Workflows' first removal took the approved list and the run logs that became eligible](#dev-workflows-first-removal-took-the-approved-list-and-the-run-logs-that-became-eligible)
+- [The review of the cleanup's git fixes settles what the run's read of the remote holds](#the-review-of-the-cleanups-git-fixes-settles-what-the-runs-read-of-the-remote-holds)
+- [A repository inside a `.sandbox` item stays where it holds a commit](#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit)
+- [The cleanup's independent review settles three choices and keeps three points](#the-cleanups-independent-review-settles-three-choices-and-keeps-three-points)
+- [`1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh list](#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list)
+- [`1.0.0-rc.4`'s worktree and cleanup rules are breaking changes, kept mandatory](#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory)
+- [A moved worktree is read again with its `.sandbox`, and the cleanup keeps four of its reviews' points](#a-moved-worktree-is-read-again-with-its-sandbox-and-the-cleanup-keeps-four-of-its-reviews-points)
+- [Dev-Workflows runs its cleanup from a released checkout](#dev-workflows-runs-its-cleanup-from-a-released-checkout)
+- [1.1.0's cleanup takes branches and worktrees, and no worktree holds the main checkout's branch](#110s-cleanup-takes-branches-and-worktrees-and-no-worktree-holds-the-main-checkouts-branch)
+
+### Agents and the machine
+
+- [The modules whose functions take no `-WhatIf` keep a command's `-WhatIf` out](#the-modules-whose-functions-take-no--whatif-keep-a-commands--whatif-out)
+- [The tooling runs its native commands through one runner, `Invoke-NativeCommand`](#the-tooling-runs-its-native-commands-through-one-runner-invoke-nativecommand)
+- [`1.0.0-rc.4`'s four designs are approved, with the session's recommendations](#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations)
+- [The independent reviewer runs on Opus, and Fable only on the maintainer's word](#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word)
+- [1.1.0 considers consumer verification without a session in each repository](#110-considers-consumer-verification-without-a-session-in-each-repository)
+- [The fill holds every permission and credential a destination can take](#the-fill-holds-every-permission-and-credential-a-destination-can-take)
+- [A `Start-VisibleRun` command runs inside a try, so an error that stops a statement fails the run](#a-start-visiblerun-command-runs-inside-a-try-so-an-error-that-stops-a-statement-fails-the-run)
+- [The gate runs its parts side by side, in shares, inside its one run slot](#the-gate-runs-its-parts-side-by-side-in-shares-inside-its-one-run-slot)
+- [A heavy run nested in another runs in the other's run slot](#a-heavy-run-nested-in-another-runs-in-the-others-run-slot)
+- [A host holds a run slot while it starts](#a-host-holds-a-run-slot-while-it-starts)
+- [A session runs at most two agents of its own at once](#a-session-runs-at-most-two-agents-of-its-own-at-once)
+- [Heavy runs share three run slots across the machine](#heavy-runs-share-three-run-slots-across-the-machine)
+- [Every known consumer checks a candidate that changes the machine rules](#every-known-consumer-checks-a-candidate-that-changes-the-machine-rules)
+- [A session carries out its own recommendations within the approved work](#a-session-carries-out-its-own-recommendations-within-the-approved-work)
+- [A change no session makes gets a check of its own where it lands](#a-change-no-session-makes-gets-a-check-of-its-own-where-it-lands)
+- [A new area, or a change to how an area is built, needs a design](#a-new-area-or-a-change-to-how-an-area-is-built-needs-a-design)
+- [Several agents' work is integrated in CI, never on the machine](#several-agents-work-is-integrated-in-ci-never-on-the-machine)
+
+### Packages and pre-tests
+
+- [A candidate's tool installs from a plain pack's folder under single versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-single-versioning)
+- [A pre-test's packages and a candidate's tool go in the main working tree's `.sandbox`, a folder for each consumer and build](#a-pre-tests-packages-and-a-candidates-tool-go-in-the-main-working-trees-sandbox-a-folder-for-each-consumer-and-build)
+- [A pack with no baseline fails unless it's the comparison pack or declares none, and validation runs on every pack](#a-pack-with-no-baseline-fails-unless-its-the-comparison-pack-or-declares-none-and-validation-runs-on-every-pack)
+- [A pack without a baseline permits unnecessary suppressions, and the comparison pass takes none](#a-pack-without-a-baseline-permits-unnecessary-suppressions-and-the-comparison-pass-takes-none)
+- [The development cycle's and package versions' designs are accepted](#the-development-cycles-and-package-versions-designs-are-accepted)
+- [rc.3's candidate is cut again once, for the pre-tests' findings](#rc3s-candidate-is-cut-again-once-for-the-pre-tests-findings)
+- [rc.3 doesn't wait for DOMQL's and DOMQL.NET's pre-tests](#rc3-doesnt-wait-for-domqls-and-domqlnets-pre-tests)
+- [Each npm version publishes under its own temporary tag, and a run removes every tag the mechanism owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-every-tag-the-mechanism-owns)
+- [A symbols package isn't compared at its destination](#a-symbols-package-isnt-compared-at-its-destination)
+- [NuGet's own implementation builds the pre-test configuration from `1.1.0`](#nugets-own-implementation-builds-the-pre-test-configuration-from-110)
+- [Dev-Workflows' gate keeps its parts in parallel and the upgrade command as it is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is)
+- [A publishing destination added after releases is filled from their verified packages](#a-publishing-destination-added-after-releases-is-filled-from-their-verified-packages)
+- [The pre-test configuration is built through NuGet's own implementation](#the-pre-test-configuration-is-built-through-nugets-own-implementation)
+- [A failed restore fails the resolution check](#a-failed-restore-fails-the-resolution-check)
+- [A carried-forward package is installed from either source and checked against its GitHub release](#a-carried-forward-package-is-installed-from-either-source-and-checked-against-its-github-release)
+- [A release's baseline is the highest release below it that isn't an alpha](#a-releases-baseline-is-the-highest-release-below-it-that-isnt-an-alpha)
+- [The release check gives how the project versions its packages](#the-release-check-gives-how-the-project-versions-its-packages)
+- [The release check holds the set through the candidate feed command](#the-release-check-holds-the-set-through-the-candidate-feed-command)
+- [The step that gathers the packages runs the release manifest action](#the-step-that-gathers-the-packages-runs-the-release-manifest-action)
+- [The upgrade command refuses one of the product's packages taken as an MSBuild SDK](#the-upgrade-command-refuses-one-of-the-products-packages-taken-as-an-msbuild-sdk)
+- [The upgrade command restores a project with no assets file to read what it resolves](#the-upgrade-command-restores-a-project-with-no-assets-file-to-read-what-it-resolves)
+- [The comparison pass refuses a commit that holds submodules](#the-comparison-pass-refuses-a-commit-that-holds-submodules)
+- [Each pack job runs the comparison pass through an action](#each-pack-job-runs-the-comparison-pass-through-an-action)
+- [A pre-test restores the feed's own files](#a-pre-test-restores-the-feeds-own-files)
+- [The pre-test's NuGet configuration keeps the consumer's credentials](#the-pre-tests-nuget-configuration-keeps-the-consumers-credentials)
+- [The upgrade command reads NuGet's restore graph](#the-upgrade-command-reads-nugets-restore-graph)
+- [A pre-test refuses a solution whose projects read different configurations](#a-pre-test-refuses-a-solution-whose-projects-read-different-configurations)
+- [A pre-test pins what the candidate's feed matches approximately](#a-pre-test-pins-what-the-candidates-feed-matches-approximately)
+- [The upgrade command installs with npm alone](#the-upgrade-command-installs-with-npm-alone)
+- [The upgrade command also reads a file of versions](#the-upgrade-command-also-reads-a-file-of-versions)
+- [The comparison pass builds at one fixed path, twice in turn, the second time as another commit](#the-comparison-pass-builds-at-one-fixed-path-twice-in-turn-the-second-time-as-another-commit)
+- [A project chooses its package versioning in `dev-workflows.json`](#a-project-chooses-its-package-versioning-in-dev-workflowsjson)
+- [The SDK taker restores each owner's takes in one job](#the-sdk-taker-restores-each-owners-takes-in-one-job)
+- [The SDK taker's restore holds no secret, and its write runs no project code](#the-sdk-takers-restore-holds-no-secret-and-its-write-runs-no-project-code)
+- [The producer asks before building, and its consumers pre-test each candidate](#the-producer-asks-before-building-and-its-consumers-pre-test-each-candidate)
+
+### Releases and versions
+
+- [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
+- [`1.0.0-rc.5` closes every loose end and makes the work as fast as it can be](#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be)
+- [`1.0.0-rc.4` waits for two git fixes, and the work registry is approved for after it](#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
+- [`1.0.0-rc.4`'s other new rules are compatible additions](#100-rc4s-other-new-rules-are-compatible-additions)
+- [The README notes actionlint's diagnostic on queue](#the-readme-notes-actionlints-diagnostic-on-queue)
+- [The release check and the fill hold the environment to its rules](#the-release-check-and-the-fill-hold-the-environment-to-its-rules)
+- [release.timeoutMinutes keeps a project's job timeout](#releasetimeoutminutes-keeps-a-projects-job-timeout)
+- [rc.3's candidate follows a trial of three proofs](#rc3s-candidate-follows-a-trial-of-three-proofs)
+- [Publication and its check run in one step, and each release workflow is Dev-Workflows' template](#publication-and-its-check-run-in-one-step-and-each-release-workflow-is-dev-workflows-template)
+- [The release check reads each destination with the inputs it already has, and a credential of its own](#the-release-check-reads-each-destination-with-the-inputs-it-already-has-and-a-credential-of-its-own)
+- [The tooling requires PowerShell 7.6, the version its CI tests](#the-tooling-requires-powershell-76-the-version-its-ci-tests)
+- [A file an upload left unfinished refuses the release in both release actions](#a-file-an-upload-left-unfinished-refuses-the-release-in-both-release-actions)
+- [Both release actions decide alike that a file is attached](#both-release-actions-decide-alike-that-a-file-is-attached)
+- [A private trial repository tests the release tooling end to end](#a-private-trial-repository-tests-the-release-tooling-end-to-end)
+- [A GitHub release that exists is changed only where its files are known](#a-github-release-that-exists-is-changed-only-where-its-files-are-known)
+- [The full gate shows a release correct, and the release check that it's what passed](#the-full-gate-shows-a-release-correct-and-the-release-check-that-its-what-passed)
+- [The gate on `dev` compares a released product version with that release](#the-gate-on-dev-compares-a-released-product-version-with-that-release)
+- [A release's version is the product version](#a-releases-version-is-the-product-version)
+- [The release pass's versions file reaches MSBuild through arguments](#the-release-passs-versions-file-reaches-msbuild-through-arguments)
+- [The candidate and release commands run no git hook](#the-candidate-and-release-commands-run-no-git-hook)
+- [Every project takes `1.0.0-rc.1`](#every-project-takes-100-rc1)
+- [A take moves every link but one to what its release did](#a-take-moves-every-link-but-one-to-what-its-release-did)
+- [A version can be an alpha or a beta](#a-version-can-be-an-alpha-or-a-beta)
+- [An alpha's release is checked as any release, and never moves the automation](#an-alphas-release-is-checked-as-any-release-and-never-moves-the-automation)
+- [`1.0.0-preview.27` exports `Enter-RunSlot` and `Exit-RunSlot`](#100-preview27-exports-enter-runslot-and-exit-runslot)
+- [A project takes a release whole](#a-project-takes-a-release-whole)
+- [A release is ready once its planned work lands, and the maintainer starts it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it)
+- [Each project's rules and skills come from the release it pins](#each-projects-rules-and-skills-come-from-the-release-it-pins)
+- [A repository's rulesets follow the release it pins](#a-repositorys-rulesets-follow-the-release-it-pins)
+- [The command that signs a release runs none of the candidate's code](#the-command-that-signs-a-release-runs-none-of-the-candidates-code)
+- [A consumer takes a release only when it needs it](#a-consumer-takes-a-release-only-when-it-needs-it)
+- [Every known consumer hears of each release, and only those it concerns take it](#every-known-consumer-hears-of-each-release-and-only-those-it-concerns-take-it)
+- [A new feature is used for real before it's released](#a-new-feature-is-used-for-real-before-its-released)
+- [A consumer tests a candidate the way it takes the release](#a-consumer-tests-a-candidate-the-way-it-takes-the-release)
+- [A project releases monthly from its `1.0.0`](#a-project-releases-monthly-from-its-100)
+- [One release a year is long-term, supported for two years](#one-release-a-year-is-long-term-supported-for-two-years)
+- [A release tag's signature is verified through GitHub](#a-release-tags-signature-is-verified-through-github)
+- [A release is verified on a `candidate` branch](#a-release-is-verified-on-a-candidate-branch)
+- [A release is published by its project's CI, through trusted publishing](#a-release-is-published-by-its-projects-ci-through-trusted-publishing)
+- [A workflow calls Dev-Workflows' actions by the release's full commit SHA](#a-workflow-calls-dev-workflows-actions-by-the-releases-full-commit-sha)
+
+### Publishing and the trial
+
+- [Request 27 goes into `1.0.0-rc.4`, as a correctness defect](#request-27-goes-into-100-rc4-as-a-correctness-defect)
+- [The trial's registries run for a series, beside its runners](#the-trials-registries-run-for-a-series-beside-its-runners)
+- [The fill publishes only by a configuration that gives `publishing`](#the-fill-publishes-only-by-a-configuration-that-gives-publishing)
+- [The trial's spending is held by its $0 budget, and its scenarios keep what only real infrastructure shows](#the-trials-spending-is-held-by-its-0-budget-and-its-scenarios-keep-what-only-real-infrastructure-shows)
+- [Both checks of the destinations stay, through one implementation](#both-checks-of-the-destinations-stay-through-one-implementation)
+- [Publishing reads the workspace's configuration without checking which repository it is](#publishing-reads-the-workspaces-configuration-without-checking-which-repository-it-is)
+- [The trial's jobs run on isolated runners of its own, and its concurrency scenarios don't rest on them](#the-trials-jobs-run-on-isolated-runners-of-its-own-and-its-concurrency-scenarios-dont-rest-on-them)
+- [The trial's interruption is a refusal it sets up, and its registries answer at localhost](#the-trials-interruption-is-a-refusal-it-sets-up-and-its-registries-answer-at-localhost)
+- [The publishing destinations are built from the third revision, with five corrections](#the-publishing-destinations-are-built-from-the-third-revision-with-five-corrections)
+- [The publishing design's third revision answers five corrections before anything outside is created](#the-publishing-designs-third-revision-answers-five-corrections-before-anything-outside-is-created)
+- [The trial uses nothing that costs money](#the-trial-uses-nothing-that-costs-money)
+- [A registry lookup's deadline stops a try still running](#a-registry-lookups-deadline-stops-a-try-still-running)
+- [The publishing destinations' architecture is approved, and a revised design answers five issues](#the-publishing-destinations-architecture-is-approved-and-a-revised-design-answers-five-issues)
+- [The trial repository is permanent and never reset](#the-trial-repository-is-permanent-and-never-reset)
+- [A registry lookup ends by one deadline](#a-registry-lookup-ends-by-one-deadline)
+- [The publishing destinations have one configuration](#the-publishing-destinations-have-one-configuration)
+- [A registry lookup retries what may pass on its own](#a-registry-lookup-retries-what-may-pass-on-its-own)
+- [A tip build packs and publishes in separate jobs from `1.1.0`](#a-tip-build-packs-and-publishes-in-separate-jobs-from-110)
+- [Dev-Workflows takes vulnerability reports privately](#dev-workflows-takes-vulnerability-reports-privately)
+- [The nightly run publishes a tip build](#the-nightly-run-publishes-a-tip-build)
+
+### CI and verification
+
+- [Landing an integration branch moves the local `dev` too](#landing-an-integration-branch-moves-the-local-dev-too)
+- [The lowest runtime a project declares is tested in CI, from `1.1.0`](#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110)
+- [A check's pass on an earlier commit counts where nothing changed since reaches it](#a-checks-pass-on-an-earlier-commit-counts-where-nothing-changed-since-reaches-it)
+- [Dev-Workflows keeps one gate, within a time budget](#dev-workflows-keeps-one-gate-within-a-time-budget)
+- [Every commit passes the fast gate before it's pushed, except one that lands through an integration branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lands-through-an-integration-branch)
+- [CI runs each gate on the triggers one table lists](#ci-runs-each-gate-on-the-triggers-one-table-lists)
+- [A check made by hand becomes a tool](#a-check-made-by-hand-becomes-a-tool)
+- [A scheduled run takes its checks from the branch it checks](#a-scheduled-run-takes-its-checks-from-the-branch-it-checks)
+- [The CI watcher reports each incident once](#the-ci-watcher-reports-each-incident-once)
+- [Each SDK patch lands through the SDK taker's integration run](#each-sdk-patch-lands-through-the-sdk-takers-integration-run)
+
+### The SDK taker and automation
+
+- [The SDK taker takes each owner's patches in a run of its own](#the-sdk-taker-takes-each-owners-patches-in-a-run-of-its-own)
+- [One GitHub App serves the automation, installed on all repositories](#one-github-app-serves-the-automation-installed-on-all-repositories)
+- [The automation runs from a private repository, at a Dev-Workflows commit it pins](#the-automation-runs-from-a-private-repository-at-a-dev-workflows-commit-it-pins)
+- [The SDK taker lands only in a project that opts in](#the-sdk-taker-lands-only-in-a-project-that-opts-in)
+- [`actions/sdk-locks` holds lock files to the pin on every branch](#actionssdk-locks-holds-lock-files-to-the-pin-on-every-branch)
+
+### Repository and licensing
+
+- [A script sets the encoding it reads and writes](#a-script-sets-the-encoding-it-reads-and-writes)
+- [A project's commands run in a PowerShell of their own](#a-projects-commands-run-in-a-powershell-of-their-own)
+- [Dev-Workflows is licensed under the Apache License 2.0](#dev-workflows-is-licensed-under-the-apache-license-20)
+- [The repository's layout](#the-repositorys-layout)
+- [A repository's default branch is `main`, and applying the rulesets switches it](#a-repositorys-default-branch-is-main-and-applying-the-rulesets-switches-it)
+- [Dev-Workflows defines each repository's rulesets](#dev-workflows-defines-each-repositorys-rulesets)
+- [The tooling is written in PowerShell 7](#the-tooling-is-written-in-powershell-7)
+
+### Other
+
+- [Work starts from the design's requirements and the existing code](#work-starts-from-the-designs-requirements-and-the-existing-code)
+- [Development efficiency and maintainer visibility support the guiding principle](#development-efficiency-and-maintainer-visibility-support-the-guiding-principle)
+- [The development cycle shows where the maintainer reviews the work](#the-development-cycle-shows-where-the-maintainer-reviews-the-work)
+- [Every project follows the same rules, patterns and cycle](#every-project-follows-the-same-rules-patterns-and-cycle)
