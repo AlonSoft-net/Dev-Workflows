@@ -231,6 +231,6 @@ another SDK checks them again through its proving cases, since the steps above r
 - **The permit covers every suppression.** In a pack without a baseline, an obsolete suppression between a package's
   targets passes too, and fails only at the package's first pack with a baseline.
 - **A pack that fails validation has still written its package,** since validation runs after the pack. Its output
-  folder then holds a package that failed, so nothing reads a pack's output until the pack has passed.
+  folder then holds a package that failed, so read a pack's output only once the pack has passed.
 - **At `0.0.0-fingerprint`, a package's assemblies carry version 0.0.0.0** unless the project sets `AssemblyVersion`,
   and validation against a baseline fails them as CP0003.

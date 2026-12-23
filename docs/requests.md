@@ -97,7 +97,8 @@ pinned.
   [`Install-CandidateTool`](../README.md#individual-package-versions), into a folder of its own for each build of the
   candidate, and run by the path the command returns. The consumer removes the folder once the round ends. A
   producer under [`single` versioning](versions.md#individual-package-versions), the default, gives the folder its
-  `dotnet pack -o` fills as the feed, and the tool is installed at the release's version.
+  `dotnet pack -o` fills as the feed, once that pack has passed, and the tool is installed at the release's
+  version.
 
   A local tool restored through the tool manifest would run whatever build of that version .NET's tool resolver cache
   last recorded, so a candidate cut again under the same version, or the published package afterwards, would run an
