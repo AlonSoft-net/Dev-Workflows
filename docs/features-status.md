@@ -1,6 +1,6 @@
 # Features status
 
-**Latest release** [`1.0.0-rc.4`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.4) · **On dev** [`1.0.0-rc.4`](../CHANGELOG.md#100-rc4) · [Roadmap](roadmap.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
+**Latest release** [`1.0.0-rc.4`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.4) · **On dev** [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5) · [Roadmap](roadmap.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 
 Where Dev-Workflows stands: the decisions open, the work under way, the gaps agreed, what waits for a release, and
 what's available. The [roadmap](roadmap.md) orders the work still to come.

@@ -200,10 +200,10 @@ The install command copies a release's instructions from a checkout of its tag. 
 checkout:
 
 ```powershell
-git clone --quiet --depth 1 --branch v1.0.0-rc.4 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-rc.4
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.4/commands/Install-Instructions.ps1 -WhatIf
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.4/commands/Install-Instructions.ps1
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.4/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
+git clone --quiet --depth 1 --branch v1.0.0-rc.5 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-rc.5
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.5/commands/Install-Instructions.ps1 -WhatIf
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.5/commands/Install-Instructions.ps1
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.5/commands/Install-Instructions.ps1 -Project <project> -Release v1.0.0-preview.17
 ```
 
 - **Without `-Project`,** the command installs the machine rules.
@@ -252,7 +252,7 @@ sessions import it from the checkout of the release the project follows, the one
 records. They never import it from the checkout the machine rules name, which serves folders that pin no release:
 
 ```powershell
-Import-Module ~/.dev-workflows/v1.0.0-rc.4/modules/Dev-Workflows.psd1
+Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 ```
 
 | Command | What it does |
@@ -363,7 +363,7 @@ Dev-Workflows ships the steps in the table below as GitHub Actions. A project's 
 SHA of the Dev-Workflows release it follows, with the version in a comment beside it:
 
 ```yaml
-- uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0-rc.4
+- uses: AlonSoft-net/Dev-Workflows/actions/release-check@<full commit SHA> # v1.0.0-rc.5
 ```
 
 | Action | Where a project calls it | What it does |
@@ -779,7 +779,7 @@ step with the projects' files. The maintainer runs it from a released checkout, 
 installed on, once by hand, and from then on daily, as `-Register` schedules it:
 
 ```powershell
-pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.4/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.5/commands/Sync-Automation.ps1 -Repository <owner>/automation -ClientId <the App's client ID> -PrivateKeyPath <the key's file> -Register
 ```
 
 Each run:
@@ -953,7 +953,7 @@ fails the step. Under `bash -e`, a command that fails inside another command's a
   with:
     dotnet-version: ${{ steps.pin.outputs.version }}
 
-- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-rc.4
+- uses: AlonSoft-net/Dev-Workflows/actions/sdk-locks@<full commit SHA> # v1.0.0-rc.5
   with:
     restore: MyProject.slnx
 ```
