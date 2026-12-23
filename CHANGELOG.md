@@ -24,7 +24,8 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   **Migration:** in each linked worktree on a permanent branch, run `git switch -c <branch>` or `git switch --detach`.
 - **A long-lived worktree slot is locked,** through `git worktree lock`, with the reason it's kept. A slot needed no
   lock before, and `Remove-Leftover` removes an unlocked worktree it finds a leftover.
-  **Migration:** run `git worktree lock --reason "<what keeps it>" <path>` for each slot.
+  **Migration:** run `git worktree lock --reason "<what keeps it>" <path>` for each slot. A script that makes a lost
+  slot again runs `git worktree unlock <path>` first, since git refuses to add a worktree where a locked one was.
 - **A session runs `Remove-Leftover` as it starts,** as [Leftovers](docs/agents.md#leftovers) sets out, where a
   session ran no cleanup before. It runs with `-WhatIf` until the maintainer's word on that list is in the project's
   decision record.
