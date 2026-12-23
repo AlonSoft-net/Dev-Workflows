@@ -352,7 +352,8 @@ that isn't a defect in the approved work goes to the maintainer's list, never in
 A leftover is something a project's sessions made that no work needs any longer and that holds nothing unsaved. The
 [tooling's](../README.md#the-tooling) `Remove-Leftover` finds a project's leftovers and removes them: the items in
 each working tree's `.sandbox`, the local and remote branches, and the worktrees.
-[The cleanup design](accepted/cleanup-design.md) gives the reason for each rule.
+[The cleanup design](accepted/cleanup-design.md) and [the work registry design](proposals/work-registry-design.md)
+give the reason for each rule.
 
 ### When it runs
 
@@ -379,11 +380,13 @@ what it uses, so a thing untouched for the window belongs to finished work.
 A file's time is the later of when it was last written and when it was made, since an extraction or a copy can give
 it a write time in the past.
 
-- **An item** is an entry at the top of a working tree's `.sandbox`: a folder, a file or a clone. In `tmp` and `logs`,
-  which runs write to once each, each entry is an item of its own. An item is a leftover once the window has passed
-  since anything in it was written, unless it's kept. A folder with a `.git` file whose git folder isn't its
-  repository's common one is a linked worktree, at any depth. One git lists for this project is decided by the
-  worktree rule, even under a linked folder, and an item that holds any other stays.
+- **An item** is an entry at the top of a working tree's `.sandbox`: a folder, a file, a link or a clone. In `tmp`,
+  `logs`, `probes`, `clones` and `worktrees`, each entry is an item of its own. An item is a leftover once the window
+  has passed since the latest of its registration, its last hold's end, its work's completion, anything in it written,
+  and on Linux and macOS its top's status change, unless a session holds it or it's kept, as
+  [Work items](#work-items) sets out. A folder with a `.git` file whose git folder isn't its repository's common one
+  is a linked worktree, at any depth. One git lists for this project is decided by the worktree rule, even under a
+  linked folder, and an item that holds any other stays.
 - **A local branch** is a leftover when it's none of the [permanent branches](branches.md), no working tree has it
   checked out, is rebasing it, has a rebase that updates it or is bisecting from it, every commit on it is on the
   remote's `dev`, as an ancestor or as an equivalent patch, and it hasn't moved within the window.
@@ -404,8 +407,13 @@ it a write time in the past.
 ### What's kept
 
 - **An item with a `.keep` file at its top is kept whole.** The file's first line says what needs it, such as "the
-  clone the release commands use". A session that makes an item meant to outlive its task writes its `.keep` as it
-  makes it.
+  clone the release commands use". A session makes an item meant to outlive its task through
+  `New-WorkItem -Persistent`, which writes its `.keep`.
+- **A link is kept by a file beside it,** named for the link with `.keep` after it, since a file at a link's top is
+  in what it links to. Its reason names the link and where it leads. A `.keep` file at the top of what it links to
+  keeps it too.
+- **A `.keep` file at the top of an entry folder keeps the folder whole,** as an item of its own. At the top of
+  `worktrees`, it keeps the folder's other entries, and each worktree keeps its own rule.
 - **A file that must outlive its task lives in a kept folder,** since a loose file can't hold a marker.
 - **The folders the tooling writes and reads again are kept whole without a marker:** `tools`, `gate`, `upgrade` and
   `packages`.
@@ -428,7 +436,7 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 | A running process | A run, a server or an editor using the thing | The session doesn't work in it, and the system lets it be moved aside in one rename |
 | Another session's work | Work in progress the command can't otherwise see | The window; a branch checked out anywhere; a locked worktree; an open pull request |
 | What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
-| What a session keeps | Anything meant to outlive its task | A `.keep` file, or a worktree's lock |
+| What a session keeps | Anything meant to outlive its task, or that it uses | A `.keep` file, a hold in the work registry, or a worktree's lock |
 
 - **A bare repository an item holds is a repository too:** a folder holding `HEAD`, `objects` and `refs` and no
   `.git`. It's read through its git folder, and it's unsaved while any branch or tag holds a commit its remotes don't,
@@ -441,7 +449,8 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   Windows, the rename fails while any process holds a file in it or works in it, so that thing stays. A removal that
   stops partway leaves its remnant there, and the next run removes it.
 - **A thing is read again once it's moved aside.** Where something in it was written after the run started, a `.keep`
-  file is now at its top, or a worktree is now locked, it's moved back and stays. A worktree is read again with its
+  file is now at its top, a session now holds it, or a worktree is now locked, it's moved back and stays. A hold
+  taken as it's moved finds it gone and fails, so a session never holds what the run removes. A worktree is read again with its
   `.sandbox`, past the changes the run made there itself, and stays where the read can't tell those from another
   process's.
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
@@ -456,6 +465,29 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 - **Who made a thing doesn't decide whether it goes.** Its maker's session has usually ended by the time the thing is
   found, and the guards protect what any session still uses.
 
+### Work items
+
+The work registry, `.sandbox/.registry`, records each item's registration, its identity, its holds and its
+completions. The cleanup decides by what it records, so a session's use of an item keeps it, and a file's old time
+can't make a new item look finished.
+
+- **A session makes and holds its items through the tooling's commands.** `New-WorkItem` makes an item, registers it
+  with its purpose and holds it, and `Enter-WorkItem` holds one that exists. `Complete-WorkItem` records its work
+  completed, `Exit-WorkItem` releases a hold, and `Get-WorkItem` lists each item's state, changing nothing.
+- **A hold keeps its item while the session's process runs:** in Claude Code the host process, and elsewhere the
+  calling PowerShell. `-Until` gives a hold an end time instead, which a place with no machine ID, as most containers
+  are, requires. A hold that can't be read, or that another place took, keeps its item as uncertain. Ending one whose
+  place never comes back, through `Exit-WorkItem -Hold`, waits for the maintainer's word.
+- **`Remove-Leftover` registers each item it finds,** so an item the registry doesn't know gets a full window from
+  then, whatever times its files hold. It records the item's identity where the system confirms one: on NTFS and ReFS
+  on Windows, and on Linux and macOS where the file system records a birth time. An item made again at a registered
+  path, and one whose record is damaged or lost, is registered again with a new window. On a file system where no
+  identity is confirmed, a registered item is uncertain and stays.
+- **A reference clone `New-WorkItem -Clone` makes** holds no work of its own while its references and their reflogs
+  reach no commit beyond those its record lists, and it holds no change, no file git doesn't ignore and no stash.
+- **Paths are compared in the spelling the file system gives,** so two spellings of one item name one item, and two
+  items whose names differ in case alone stay two on a volume that tells them apart.
+
 ### Sensitive data
 
 Sensitive data is a credential, a private key, a certificate, or a browser's profile with its cookies and site data.
@@ -465,6 +497,8 @@ Sensitive data is a credential, a private key, a certificate, or a browser's pro
   removes it the same way.
 - **A secret kept between tasks lives in a kept item** whose `.keep` says it holds one.
 - **`Remove-Leftover` removes sensitive leftovers first and names each one,** so the session's report says where a
-  secret was found. It recognizes them by their kind: certificate and key files, a package registry's credential
-  file, an environment file, and a folder that holds a browser's profile. A thing it keeps once it has read it
+  secret was found. It recognizes them by their kind, their content or their name: a key file or a key store, a
+  package registry's credential file, an environment file but not its template, a certificate that holds a private
+  key, a `nuget.config` that gives `packageSourceCredentials`, a small data file whose name says it holds a secret,
+  such as `api-token.txt`, and a folder that holds a browser's profile. A thing it keeps once it has read it
   whole names its secrets too, and with `-WhatIf` so does an item a `.keep` file keeps.

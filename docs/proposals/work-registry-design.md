@@ -43,7 +43,7 @@ A declaration can last a whole session without renewal, bound to a process that 
 A hold in a place with no machine ID, as most containers are, gives an end time wherever it's taken, as
 [a hold](#concepts) sets out.
 
-A hold ends when its process ends, however it ends, as a run slot does. The cleanup tells a process from a later one
+A hold ends when its process ends, however it ends. The cleanup tells a process from a later one
 with the same ID by its start time.
 
 ## Concepts
@@ -53,15 +53,20 @@ with the same ID by its start time.
   50,000 extracted files is one item. The cleanup counts `probes` and `clones` as entry folders, beside `tmp` and
   `logs`. A `.keep` file at the top of an entry folder keeps that folder whole, as one at an item's top does, and
   at the top of `worktrees` it keeps the folder's other entries, each worktree keeping its own rule. A
-  worktree in `worktrees` is an item too, and keeps its own rules, read from git. The tooling's folders and the
+  worktree in `worktrees` is an item too, and keeps its own rules, read from git. The cleanup registers none, and a
+  hold a session takes on one keeps it. The tooling's folders and the
   registry aren't items, and branches aren't either.
 - **A record** describes one item, in a file of its own: `.sandbox/.registry/items/<key>.json`, where the key is
   derived from the item's path. It's written once, as the item is registered, and holds:
   - the item's path in its `.sandbox`, and a GUID for this instance of it;
-  - its identity, as the kind of system that registered it read it, as [Identity](#identity) sets out;
   - when it was registered, and whether a command made it or the cleanup found it;
   - its purpose, where a command gave one;
-  - the session that made it, where one is known.
+  - the session that made it, where one is known;
+  - for a reference clone `New-WorkItem -Clone` made, the remote it was cloned from and every commit its references
+    held once it was made.
+
+  The identity the kind of system that registered it read is written beside it as it's registered, in the file
+  [Identity](#identity) names.
 - **A hold** says that someone is using an item, in a file of its own:
   `.sandbox/.registry/holds/<key>/<hold-id>.json`. It holds the session's ID, the time it was taken, and either its
   process and the place it runs in, or the time the hold ends. Several sessions can hold one item at once, each
@@ -118,6 +123,7 @@ An item's state comes from its record, its holds, its `.keep` file and the file 
 | Completed | Its newest completion is later than every hold's start, and nothing holds it | Judges it from its completion |
 | Released | Nothing holds it, and no completion is later than every hold's start | Judges it from the latest time it was registered, released or written |
 | Uncertain | A record or a hold can't be read, a hold can't be judged, or its identity can't be confirmed | Keeps it, and names why |
+| Worktree | A linked worktree, which `Get-WorkItem` names | Leaves it to the worktree rule |
 
 The newest event decides between Completed and Released: work completed, then held again and released without a
 second completion, is Released, and `Get-WorkItem` gives its latest completion beside the hold that followed it.
@@ -209,8 +215,9 @@ identity.
 - **An identity is read by one kind of system, on one file system,** and names both:
   - **On Windows,** the volume's serial number and the top's 128-bit file ID, read through the system's
     `GetFileInformationByHandleEx`, as the module already calls the system to delete a read-only file.
-  - **On Linux and macOS,** the file system's ID, as `statfs` gives it, the top's inode, and the top's birth time:
-    `statx`'s on Linux, read for every item's top in one `stat` call, and `st_birthtime` on macOS.
+  - **On Linux and macOS,** the file system's ID, the top's inode, and the top's birth time: on Linux through
+    `statfs` and `statx`, called in the process, and on macOS through one `stat` call for every item's top, which
+    gives `st_birthtime`. The same calls give the top's status-change time.
 - **An identity is confirmed only where a reused one can't repeat it:**
   - on Windows, on NTFS and ReFS, whose file IDs a folder made again never takes, since NTFS counts a reused file
     record's sequence number into its ID;
@@ -263,8 +270,7 @@ identity.
 - **Replaced:** for an item made through `New-WorkItem`, or registered when first found, its registration time
   replaces the creation time as the floor of its window. An item that arrives with old times is new on arrival, on
   every system.
-- **Reduced:** on Linux and macOS, the status-change time is read for each item's top alone, through `Get-Item`, in
-  the process. In WSL on the machine's drive, reading it for every entry through `Get-ChildItem` took about 3.8 seconds
+- **Reduced:** on Linux and macOS, the status-change time is read for each item's top alone, with its identity. In WSL on the machine's drive, reading it for every entry through `Get-ChildItem` took about 3.8 seconds
   for 2,040 entries, against 1.4 seconds for .NET's enumeration, which the cleanup reads through. Reading the top
   alone costs one read for each item.
 - **Kept:** `.keep`, the tooling's folders, the guards for unsaved work, the branch and worktree rules, the move aside
@@ -286,7 +292,7 @@ leaves open, against this design:
 | A worktree moved by hand is matched to its record by the name its git folder ends in | Stays. A worktree keeps git's record, and the registry names no git folder |
 | On Linux, an item's time is its newest write time alone | Narrowed: registration closes it for an item's arrival, with the status-change time of each item's top. An extraction into a registered item's subfolder while nothing holds it stays uncovered, as [What changes in the cleanup](#what-changes-in-the-cleanup-and-what-stays) says |
 | A tooling folder replaced under the same name by another old folder, between a worktree's verdict and its move | Closed where the verdict records the identity of each entry at the `.sandbox`'s top, as a record does |
-| A `.sandbox` item that holds a repository with a commit stays, since the cleanup reads no remote but the project's | Open. The design is to say how a clone made as a disposable reference copy shows that it holds no work of its own, without resting on the reflog alone, so the cleanup can remove it. A repository made for development, or found without enough known about its purpose and history, stays, as [the decision](../../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out |
+| A `.sandbox` item that holds a repository with a commit stays, since the cleanup reads no remote but the project's | Closed for a disposable reference copy: `New-WorkItem -Clone` clones it and records every commit its references hold once it's made. It holds no work of its own while its references and their reflogs reach no commit beyond those, and it holds no change, no file git doesn't ignore and no stash. A repository made for development, or found without enough known about its purpose and history, stays, as [the decision](../../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out |
 | A path spelled in another case, on a volume whose case rule the comparison doesn't follow, as macOS's default volume or a case-sensitive Windows folder | Closed by the first step, which compares paths in the spelling the file system gives, as [Identity](#identity) sets out |
 | The fixes `1.0.0-rc.4` carries: the prune, the removal at a branch's judged tip, the git floor and the worktree's reread | Unchanged. Each reads git or the file system, which the registry doesn't replace |
 

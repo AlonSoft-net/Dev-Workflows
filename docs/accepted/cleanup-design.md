@@ -21,15 +21,21 @@ it a write time in the past.
 
 ### In `.sandbox`
 
-Each entry at the top of a working tree's `.sandbox` is an item: a folder, a file or a clone. The rule covers the main
-working tree's `.sandbox` and each linked worktree's.
+Each entry at the top of a working tree's `.sandbox` is an item: a folder, a file, a link or a clone. The rule covers
+the main working tree's `.sandbox` and each linked worktree's.
 
-- **An item is a leftover once the window has passed since anything in it was written,** unless it's kept. A
-  finished review folder, a probe, a pre-test folder, a design draft, a clone of another repository and a loose note
-  are all items under the same rule.
+- **An item is a leftover once the window has passed since the latest of its registration, its last hold's end, its
+  work's completion, anything in it written, and on Linux and macOS its top's status change,** unless a session holds
+  it or it's kept. The work registry in `.sandbox/.registry` records the registration, the holds and the completions,
+  as [the work registry design](../proposals/work-registry-design.md) sets out. A finished review folder, a probe, a
+  pre-test folder, a design draft, a clone of another repository and a loose note are all items under the same rule.
 - **An item is kept when a `.keep` file sits at its top.** The file's first line says what needs the item, such as
   "the clone the release commands use". A session that makes an item meant to outlive its task, such as a clone the
-  release commands use or a script every gate runs, writes its `.keep` as it makes it. A kept item is kept whole.
+  release commands use or a script every gate runs, makes it through `New-WorkItem -Persistent`, which writes its
+  `.keep`. A kept item is kept whole.
+- **A link is kept by a file beside it,** named for the link with `.keep` after it, since a file at a link's top is in
+  what it links to. The reason names the link and where it leads. A `.keep` file at the top of what it links to keeps
+  it too.
 - **A file that must outlive its task lives in a kept folder,** since a loose file can't hold a marker. A needed
   script beside finished probes moves to a folder of its own, so the probes can go.
 - **The folders the tooling writes and reads again are kept whole without a marker:** the tools it installs, the
@@ -44,8 +50,10 @@ working tree's `.sandbox` and each linked worktree's.
   leftover under the window and every guard, as any item is.
   Every other entry of the main working tree's `packages`, and a linked worktree's own `.sandbox/packages`, is kept
   whole.
-- **In the folders runs write to once each, `tmp` and `logs`, each entry is an item of its own,** so an interrupted
-  run's temporary folder and an old log go once the window passes.
+- **In the entry folders, `tmp`, `logs`, `probes`, `clones` and `worktrees`, each entry is an item of its own,** so an
+  interrupted run's temporary folder, an old log, a finished probe and a reference clone each go once their window
+  passes. A `.keep` file at an entry folder's top keeps the folder whole, as an item of its own. At the top of
+  `worktrees`, it keeps the folder's other entries, and each worktree keeps its own rule.
 - **A folder with a `.git` file whose git folder isn't its repository's common one is a linked worktree,** at any
   depth. A worktree git lists for this project is decided by [the worktree rule](#worktrees), and an item that holds
   one stays. An item that holds any other linked worktree, another repository's or a copy of one of this project's,
@@ -114,9 +122,11 @@ It's handled before anything else.
   removes it the same way.
 - **A secret kept between tasks lives in a kept item** whose `.keep` says it holds one.
 - **`Remove-Leftover` removes sensitive leftovers first and names each one,** so the session's report says where a
-  secret was found. It recognizes them by their kind: certificate and key files, a package registry's credential
-  file, an environment file, and a folder that holds a browser's profile. A thing it keeps once it has read it
-  whole names its secrets too, and with `-WhatIf` so does an item a `.keep` file keeps.
+  secret was found. It recognizes them by their kind, their content or their name: a key file or a key store, a
+  package registry's credential file, an environment file but not its template, a certificate that holds a private
+  key, a `nuget.config` that gives `packageSourceCredentials`, a data file of 64 KB or less whose name's words say it
+  holds a secret, and a folder that holds a browser's profile. A thing it keeps once it has read it whole names its
+  secrets too, and with `-WhatIf` so does an item a `.keep` file keeps.
 
 ## The guards
 
@@ -128,7 +138,7 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 | A running process | A run, a server or an editor using the thing | The system lets it be moved aside in one rename |
 | Another session's work | Work in progress the command can't otherwise see | The window; a branch checked out anywhere; a locked worktree; an open pull request |
 | What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
-| What a session keeps | Anything meant to outlive its task | A `.keep` file, or a worktree's lock |
+| What a session keeps | Anything meant to outlive its task, or that it uses | A `.keep` file, a hold in the work registry, or a worktree's lock |
 
 - **A bare repository an item holds is a repository too:** a folder holding `HEAD`, `objects` and `refs` and no
   `.git`. It's read through its git folder, and it's unsaved while any branch or tag holds a commit its remotes don't,
@@ -141,11 +151,14 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   fails while any process holds a file in it or works in it, so that thing stays. A removal that stops partway leaves
   its remnant there, and the next run finishes it.
 - **A thing is read again once it's moved aside.** Where something in it was written after the run started, a `.keep`
-  file is now at its top, or a worktree is now locked, it's moved back and stays.
+  file is now at its top, a session now holds it, or a worktree is now locked, it's moved back and stays. A hold
+  written as it's moved finds it gone and fails, so no session holds what the run removes.
   A worktree is read again with its `.sandbox`, past the changes the run made there itself: the times of the folders
   it removed items from, and its `.removing` folder. A file made or written in that `.sandbox` after the run started
   keeps the worktree, and so does a new `.keep` file, repository or worktree there. So does an entry at its top that
-  wasn't there at the worktree's verdict, whatever its name, since a folder moved in keeps its times. Where the read
+  wasn't there at the worktree's verdict, whatever its name, since a folder moved in keeps its times, and one whose
+  identity isn't the one the verdict read, since it was replaced. A hold in that `.sandbox`'s registry keeps the
+  worktree too, whenever it was written. Where the read
   can't tell the run's own changes from another process's, the worktree stays, and the command says why.
   A write counts as made during the run where it's later than the run's start less a minute, taking the earlier of
   the run's own clock and the time the file system gives its lock as the run starts. Two clocks can differ, as WSL's
@@ -279,8 +292,9 @@ with `-WhatIf` for the maintainer.
   to clean, and a check that removes files fails for more than a bug or a change.
 - **A step in `Test-Machine`:** it checks the machine and reports, and a removal is neither.
 - **A scheduled job:** it adds an install step, and its report reaches no session.
-- **A record of which session made each item:** its session has ended by the time the item is found, and the guards
-  protect live work.
+- **A record of which session made each item, as a guard:** its session has ended by the time the item is found, and
+  the guards protect live work. The work registry records the session as a fact the listing shows, and a hold
+  protects an item only while its session's process runs.
 - **A keep list in `dev-workflows.json`:** its readers refuse a property they don't know, and what's kept is the
   machine's, not the repository's.
 - **A shorter window for sensitive data:** the rule on secrets removes one when its step ends, and one window keeps

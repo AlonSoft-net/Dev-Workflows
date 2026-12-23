@@ -270,6 +270,11 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, or to that tip rebased onto `dev`'s roadmap commits, and the local `dev` with it where nothing local is lost, and removes the branch |
 | `Remove-Leftover` | Finds what a project's sessions left behind and no longer need, in `.sandbox`, among the branches and among the worktrees, and removes it under [the guards](docs/agents.md#the-guards), as a session starts; `-WhatIf` lists each thing with its reason |
+| `New-WorkItem` | Makes a [work item](docs/agents.md#work-items) in `.sandbox`, registers it with its purpose and holds it for the calling session; `-Persistent` keeps it for good through its `.keep` file, and `-Clone` clones a repository into it as a disposable reference copy |
+| `Enter-WorkItem` | Holds an existing work item for the calling session, registering it first where it's new |
+| `Exit-WorkItem` | Releases the calling session's hold of a work item; `-Hold` ends the hold it names, of a process that ended |
+| `Complete-WorkItem` | Records a work item's work as completed, and releases the calling session's hold of it |
+| `Get-WorkItem` | Lists each work item of a `.sandbox` with its state, purpose, holders, times and the date it can become eligible, changing nothing |
 
 - **`Start-VisibleRun` writes the command's own exit code beside the log** when the window closes, at the log's path
   with `.exit` added. The code is the first of these that applies:
@@ -327,8 +332,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
   was removed, the reason, the secrets it holds by their kind, and whether it's a fault the maintainer needs to hear
   of, such as a worktree in use on a permanent branch. Sensitive leftovers go first. It names the secrets in each thing
   it reads whole, kept or removed, and with `-WhatIf` in each item a `.keep` keeps too. It keeps an item with a
-  `.keep` file at its top, the tooling's own folders, a locked worktree and anything a guard protects, as
-  [Leftovers](docs/agents.md#leftovers) sets out. A session's report takes the secrets it removed and the faults:
+  `.keep` file at its top, or beside it where it's a link, an item a session holds, the tooling's own folders, a locked
+  worktree and anything a guard protects, as [Leftovers](docs/agents.md#leftovers) sets out. Each date in a reason is
+  the local day. A session's report takes the secrets it removed and the faults:
 
   ```powershell
   Remove-Leftover -WhatIf
@@ -347,6 +353,18 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
     SHA-256 hash of the check's inputs and its configuration, the check, its folder or selected item, the commit and
     the time. A pass is released 14 days on, when a run next writes the file, and removing the file releases every
     pass.
+- **The work registry** is `.sandbox/.registry`, which records each item's registration, identity, holds and
+  completions. `Remove-Leftover` registers each item it finds, and an item's window counts from the latest of its
+  registration, its last hold's end, its completion and its newest write. A hold binds to the calling session's
+  process: in Claude Code the host process `CLAUDE_PID` names, and elsewhere the calling PowerShell. It ends when that
+  process ends, or at the time `-Until` gives, which a place with no machine ID, as most containers are, requires:
+
+  ```powershell
+  New-WorkItem -Path .sandbox/probes/lock-race -Purpose 'the probe of the lock race'
+  Complete-WorkItem -Path .sandbox/probes/lock-race
+  Get-WorkItem | Format-Table Name, State, Eligible, Purpose
+  ```
+
 - **A heavy run starts once the machine has room:** over a five-second reading, its processors were under
   three-quarters busy on average, and at least a quarter of its physical memory is available. While the machine is
   short, the run reads it again every five seconds, and says once why it waits. A run that waited reads it again after a

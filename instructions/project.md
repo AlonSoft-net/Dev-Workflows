@@ -75,8 +75,9 @@ full.
   unless another session started you. The project's first run is with `-WhatIf`, once you've marked what it keeps and
   locked its worktree slots. Write the maintainer's word on its list into the project's decision record, and run
   without `-WhatIf` only where that record holds it. Report each sensitive leftover it removed and each fault it names.
-  Write a `.keep` file at the top of a `.sandbox` item you make to outlive its task, its first line saying what needs
-  it.
+  Make and hold each `.sandbox` item you use through the tooling's `New-WorkItem` and `Enter-WorkItem`, complete it
+  through `Complete-WorkItem`, and make one that must outlive its task through `New-WorkItem -Persistent`, whose
+  `.keep` file's first line says what needs it.
   [Leftovers](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#leftovers) sets this out
   in full.
 - **Verify a claim before stating it:** read it from the code, the file or the run. Where a document disagrees with

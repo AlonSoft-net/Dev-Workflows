@@ -17,6 +17,7 @@
         'AffectedSet.psm1'
         'Checks.psm1'
         'Integration.psm1'
+        'WorkRegistry.psm1'
         'Cleanup.psm1'
         'Destinations.psm1'
         'ProjectFile.psm1'
@@ -34,6 +35,7 @@
         'Invoke-GitCommand', 'New-CheckResult', 'Write-CheckResult', 'Start-VisibleRun',
         'Invoke-HeavyRun', 'Get-AffectedSet', 'Invoke-AffectedSet',
         'Start-IntegrationBranch', 'Complete-IntegrationBranch', 'Remove-Leftover',
+        'New-WorkItem', 'Enter-WorkItem', 'Exit-WorkItem', 'Complete-WorkItem', 'Get-WorkItem',
         'Test-Machine', 'Test-CIWatcher', 'ConvertTo-PublishingDestination', 'Resolve-ListedDestination', 'Get-DefaultPublishing',
         'ConvertFrom-RegistryCredentialInput', 'Resolve-RegistryCredential', 'New-CredentialFile', 'Get-NpmCredentialLine',
         'ConvertFrom-ProjectFile', 'Read-ProjectFile', 'Read-CheckoutProjectFile', 'Read-PublishingConfiguration', 'Read-ReachPart', 'Test-BranchPattern',

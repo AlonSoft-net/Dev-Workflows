@@ -5,30 +5,27 @@ Set-StrictMode -Version Latest
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Machine.psm1')
+Import-Module (Join-Path $PSScriptRoot 'WorkRegistry.psm1')
 
 # How long nothing has written to a thing before it can be a leftover.
 $leftoverWindow = [timespan]::FromDays(7)
 
-# The folders at the top of a .sandbox that the tooling writes and reads again, each kept whole, with what writes it.
-$toolingFolders = [ordered]@{
-    tools    = 'Test-DocumentDiagram installs the Mermaid parser in it'
-    gate     = 'Invoke-AffectedSet records the checks'' passes in it'
-    upgrade  = 'Update-ProductRelease works in it'
-    packages = 'Update-ProductRelease restores a candidate''s packages in it, and Install-CandidateTool installs a candidate''s tool'
-}
+# What a .sandbox holds, as the work registry names it: the tooling's folders, each kept whole, the entry folders,
+# whose entries are each an item of their own, the registry's folder, the keep file and the folder a removal moves a
+# thing into. An entry, in an entry folder or at the top, that's a worktree of this repository is decided by the
+# worktree rule.
+$layout = Get-SandboxLayout
+$toolingFolders = $layout.ToolingFolders
+$entryFolders = $layout.EntryFolders
+$registryFolder = $layout.Registry
+$keepFile = $layout.Keep
+$removingFolder = $layout.Removing
 
 # The tooling folder of the main working tree's .sandbox whose entries holding a consumer file are each an item of their
 # own: a pre-test's package folder, which Update-ProductRelease and Install-CandidateTool make, and whose consumer file's
 # first line names the consumer that reads it.
 $preTestFolder = 'packages'
 $consumerFile = '.consumer'
-
-# The folders at the top of a .sandbox whose entries are each an item of their own. An entry, in them or at the top,
-# that's a worktree of this repository is decided by the worktree rule.
-$entryFolders = 'tmp', 'logs', 'worktrees'
-
-# The folder at the top of a .sandbox a removal moves a thing into before removing it.
-$removingFolder = '.removing'
 
 # The file in the main working tree's removing folder a run holds open, so one run at a time works on a project.
 $runLockFile = '.lock'
@@ -48,40 +45,89 @@ $readGitVersion = { Invoke-NativeCommand -Command git -Arguments '--version' }
 # Reads this process's clock. A test replaces it in the module's scope, to give a clock ahead of the file system's.
 $readClock = { [datetime]::UtcNow }
 
-# The file at the top of an item that keeps it, its first line saying what needs it.
-$keepFile = '.keep'
-
 # What git status reads of a working tree: each change and each file git doesn't ignore, whatever the repository's own
 # configuration hides.
 $statusArguments = 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'
 
-# What a removal does between a thing's verdict and its move aside, between the move and the check that follows it, and
-# between a local branch's verdict and its removal: nothing. A test replaces them in the module's scope, to change the
-# thing in those moments.
+# What a removal does between a thing's verdict and its move aside, between the move and the check that follows it,
+# after an item's holds are read again once it's moved aside, and between a local branch's verdict and its removal:
+# nothing. A test replaces them in the module's scope, to change the thing in those moments.
 $removalSteps = @{
     BeforeMove         = { param([string] $Path) }
     AfterMove          = { param([string] $Path, [string] $Aside) }
+    AfterHoldRead      = { param([string] $Path, [string] $Aside) }
     BeforeBranchDelete = { param([string] $Branch) }
 }
 
-# The names of the files that hold a secret by their kind: certificates and keys, a package registry's credentials, and
-# an environment's variables.
-$sensitiveFilePatterns = @(
-    '*.pem', '*.key', '*.pfx', '*.p12', '*.p8', '*.crt', '*.cer', '*.der', '*.jks', '*.keystore', '*.ppk', '*.snk',
-    'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519',
-    '.npmrc', '.yarnrc.yml', '.pypirc', '.netrc', '_netrc', '.git-credentials', 'nuget.config',
-    '.env', '.env.*', '*.env'
-)
+# The names of the files that hold a secret by their kind alone: private keys and key stores, a package registry's
+# credentials, and an environment's variables. A template of an environment's variables holds none.
+$secretFilePattern = [regex]::new('^(.*\.(key|pfx|p12|p8|jks|keystore|ppk|snk)|id_(rsa|dsa|ecdsa|ed25519)|\.npmrc|\.yarnrc\.yml|\.pypirc|\.netrc|_netrc|\.git-credentials|(?!.*\.(example|sample|template|dist|defaults)$)(\.env|.*\.env|\.env\..+))$', 'IgnoreCase, CultureInvariant')
+
+# The names of the files that hold a secret only where their content says so: a certificate's, which holds one where it
+# holds a private key too, and NuGet's configuration, which holds one where it gives packageSourceCredentials.
+$certificateFilePattern = [regex]::new('^.*\.(pem|crt|cer|der)$', 'IgnoreCase, CultureInvariant')
+$nugetConfigurationName = 'nuget.config'
+
+# A small file whose name says it holds a secret, in a type that holds data rather than code or prose, holds one. Its
+# name's words are read apart, so a password.txt or a github-token holds one, and a token-parser.ps1 or a keyboard.md
+# doesn't.
+$secretNameWords = [regex]::new('(^|[^a-z0-9])(passwords?|passwd|secrets?|tokens?|credentials?|creds|api[-_]?keys?|private[-_]?keys?|access[-_]?keys?|secret[-_]?keys?|keys?)([^a-z0-9]|$)', 'IgnoreCase, CultureInvariant')
+$secretDataExtensions = [System.Collections.Generic.HashSet[string]]::new([string[]] @('', '.txt', '.json', '.xml', '.yml', '.yaml', '.ini', '.conf', '.cfg', '.config', '.properties', '.toml', '.dat', '.bin', '.secret', '.secrets', '.token', '.cred', '.creds', '.pass'), [System.StringComparer]::OrdinalIgnoreCase)
+$secretFileSize = 64KB
 
 # The files whose folder holds a browser's profile: Chromium's user data and profile, and Firefox's profile.
-$browserProfileFiles = 'Local State', 'Cookies', 'cookies.sqlite'
+$browserProfileFiles = [System.Collections.Generic.HashSet[string]]::new([string[]] @('Local State', 'Cookies', 'cookies.sqlite'), [System.StringComparer]::OrdinalIgnoreCase)
+
+# Whether a file holds a secret by its kind, its content or its name: a private key or a key store, a package registry's
+# credentials, an environment's variables but not their template, a certificate that holds a private key, a NuGet
+# configuration that gives credentials, and a small data file whose name says it holds a secret. A certificate or a
+# configuration that can't be read counts as one.
+function Test-SecretFile {
+    param([Parameter(Mandatory)] [System.IO.FileSystemInfo] $File)
+
+    $name = $File.Name
+    if ($secretFilePattern.IsMatch($name)) { return $true }
+
+    $readText = {
+        if ($File.Length -gt 1MB) { return $null }
+        try { [System.IO.File]::ReadAllText($File.FullName) } catch { $null }
+    }
+
+    if ($certificateFilePattern.IsMatch($name)) {
+        $text = & $readText
+        if ($null -eq $text) { return $true }
+        if ($text -match 'PRIVATE KEY') { return $true }
+        if ($text -match '-----BEGIN ') { return $false }
+        # A binary certificate is public where it loads as one without a key.
+        try {
+            $certificate = [System.Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificate([System.IO.File]::ReadAllBytes($File.FullName))
+            $hasKey = $certificate.HasPrivateKey
+            $certificate.Dispose()
+            return $hasKey
+        }
+        catch {
+            return $true
+        }
+    }
+
+    if ([string]::Equals($name, $nugetConfigurationName, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $text = & $readText
+        return $null -eq $text -or $text -match '(?i)<packageSourceCredentials'
+    }
+
+    $File -is [System.IO.FileInfo] -and $File.Length -le $secretFileSize -and $secretDataExtensions.Contains($File.Extension) -and $secretNameWords.IsMatch([System.IO.Path]::GetFileNameWithoutExtension($name))
+}
 
 # The permanent branches, which nothing removes and no linked worktree checks out.
 $permanentBranchPattern = '^(dev|candidate|main|release/\d+\.\d+)$'
 
-$pathComparison = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+# Paths are compared exactly, each in the spelling the file system gives, as Resolve-PathSpelling and Resolve-LinkPath
+# read it, so two spellings of one item compare equal on a volume of either case rule, and two items whose names differ
+# in case alone stay two where the volume tells them apart.
+$pathComparison = [System.StringComparison]::Ordinal
 
-# A path in full, without a trailing separator.
+# A path in full, without a trailing separator, as it's given. A path read from the file system's own listing is in its
+# spelling already.
 function ConvertTo-FullPath {
     param([Parameter(Mandatory)] [string] $Path)
 
@@ -94,31 +140,6 @@ function Test-PathWithin {
 
     $Path -and ([string]::Equals($Path, $Folder, $pathComparison) -or
         $Path.StartsWith($Folder + [System.IO.Path]::DirectorySeparatorChar, $pathComparison))
-}
-
-# A path in full with each link along it resolved to what it links to, so two spellings of one folder compare equal.
-function Resolve-LinkPath {
-    param([Parameter(Mandatory)] [string] $Path, [int] $Depth = 0)
-
-    if ($Depth -gt 40) {
-        throw "Resolving the links along $Path took more than 40 steps, so they loop."
-    }
-
-    $full = ConvertTo-FullPath $Path
-    $root = [System.IO.Path]::GetPathRoot($full)
-    $resolved = $root
-
-    foreach ($part in $full.Substring($root.Length).Split([System.IO.Path]::DirectorySeparatorChar, [System.StringSplitOptions]::RemoveEmptyEntries)) {
-        $resolved = Join-Path $resolved $part
-        $info = if ([System.IO.Directory]::Exists($resolved)) { [System.IO.DirectoryInfo]::new($resolved) } else { [System.IO.FileInfo]::new($resolved) }
-
-        if ($null -ne $info.LinkTarget) {
-            $target = $info.ResolveLinkTarget($true)
-            if ($target) { $resolved = Resolve-LinkPath -Path $target.FullName -Depth ($Depth + 1) }
-        }
-    }
-
-    ConvertTo-FullPath $resolved
 }
 
 # Text with the user's part of each URL in it left out, such as the token in https://user:token@host/. git prints some
@@ -266,10 +287,13 @@ function Read-ItemContent {
     $newest = if ($InsideOnly -and $isFolder) { [datetime]::MinValue }
     elseif ($top.CreationTimeUtc -gt $top.LastWriteTimeUtc) { $top.CreationTimeUtc }
     else { $top.LastWriteTimeUtc }
-    $isSensitiveName = { param([string] $Name) @($sensitiveFilePatterns | Where-Object { $Name -like $_ }).Count -gt 0 }
+    # Whether a file may hold a secret, read by its name alone, before Test-SecretFile reads what it needs.
+    $mayHoldSecret = { param([string] $Name) $secretFilePattern.IsMatch($Name) -or $certificateFilePattern.IsMatch($Name) -or $secretNameWords.IsMatch($Name) -or [string]::Equals($Name, $nugetConfigurationName, [System.StringComparison]::OrdinalIgnoreCase) }
 
     if (-not $isFolder) {
-        if (& $isSensitiveName $top.Name) { $sensitive.Add($top.FullName) }
+        # A link is read by its name alone, never through it.
+        $isLink = ($top.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+        if ((& $mayHoldSecret $top.Name) -and $(if ($isLink -or $top -isnot [System.IO.FileInfo]) { $secretFilePattern.IsMatch($top.Name) } else { Test-SecretFile -File $top })) { $sensitive.Add($top.FullName) }
     }
     else {
         # Each folder is read with whether it's inside a .git folder, where nothing is a secret by its name.
@@ -278,14 +302,16 @@ function Read-ItemContent {
 
         while ($pending.Count -gt 0) {
             $folder, $inGit = $pending.Pop()
+            $listed = $folder.GetFileSystemInfos('*', $options)
 
-            # Nothing in a bare repository is a secret by its name, as in a .git folder.
-            if (-not $inGit -and (Test-BareRepository -Path $folder.FullName)) {
+            # Nothing in a bare repository is a secret by its name, as in a .git folder. A bare repository holds a HEAD
+            # file, so only a folder that holds one is read for it.
+            if (-not $inGit -and @($listed | Where-Object { $_.Name -ceq 'HEAD' }).Count -gt 0 -and (Test-BareRepository -Path $folder.FullName)) {
                 $bare.Add($folder.FullName)
                 $inGit = $true
             }
 
-            foreach ($entry in $folder.EnumerateFileSystemInfos('*', $options)) {
+            foreach ($entry in $listed) {
                 if ([object]::ReferenceEquals($folder, $top) -and $Exclude -ccontains $entry.Name) {
                     continue
                 }
@@ -321,10 +347,10 @@ function Read-ItemContent {
                     if (-not $isLink) { $pending.Push(@($entry, ($inGit -or $entry.Name -ceq '.git'))) }
                 }
                 elseif (-not $inGit) {
-                    if (@($browserProfileFiles | Where-Object { $entry.Name -eq $_ }).Count -gt 0) {
+                    if ($browserProfileFiles.Contains($entry.Name)) {
                         $profiles.Add($folder.FullName)
                     }
-                    elseif (& $isSensitiveName $entry.Name) {
+                    elseif ((& $mayHoldSecret $entry.Name) -and $(if ($isLink) { $secretFilePattern.IsMatch($entry.Name) } else { Test-SecretFile -File $entry })) {
                         $sensitive.Add($entry.FullName)
                     }
                 }
@@ -409,14 +435,19 @@ function Find-WorktreeGitFile {
 # after the run started. Every item of a leftover worktree's .sandbox is gone by then, so an entry where an item would
 # be is a change, as is an entry at its top that wasn't there at the worktree's verdict, named in -Entries, and so is
 # anything else made or written after the run started. The run's own changes are passed over:
-# the times of the folders it moved items out of, named by their paths in the .sandbox, the .sandbox's own as '', and
-# its .removing folder. Nothing where it shows no change.
+# the times of the folders it moved items out of, named by their paths in the .sandbox, the .sandbox's own as '', its
+# .removing folder, and the registry's files it wrote, named by their paths in the .sandbox in -Written, with the
+# registry's folders. A hold in the registry is a change, whenever it was written. An entry at the top whose identity
+# isn't the one the verdict read, given in -Identities, was replaced, and one whose identity the verdict couldn't
+# confirm can't be told from a replacement, so the worktree stays. Nothing where it shows no change.
 function Find-SandboxChange {
     param(
         [Parameter(Mandatory)] [string] $Sandbox,
         [Parameter(Mandatory)] [datetime] $Since,
         [AllowEmptyCollection()] [string[]] $Touched = @(),
         [AllowEmptyCollection()] [string[]] $Entries = @(),
+        [hashtable] $Identities = @{},
+        [AllowEmptyCollection()] [string[]] $Written = @(),
         [Parameter(Mandatory)] [string] $ShownSandbox
     )
 
@@ -437,9 +468,32 @@ function Find-SandboxChange {
         if ($entry.Name -ceq $removingFolder) { continue }
         $shown = "$ShownSandbox/$($entry.Name)"
 
-        # A folder moved in keeps its times, so it's known by its name, whatever it's named.
+        # A folder moved in keeps its times, so it's known by its name, whatever it's named, and one moved in under the
+        # name of one that was there by its identity.
         if ($Entries -cnotcontains $entry.Name) {
             return "its .sandbox holds $shown, which the run didn't remove"
+        }
+
+        if ($Identities.ContainsKey($entry.Name)) {
+            $before = $Identities[$entry.Name]
+            if ($before.Problem -or -not $before.Confirmed) { return "the identity of $shown can't be confirmed on its file system, so the run can't tell whether it was replaced as the run removed it" }
+            $after = @(Get-ItemIdentity -Path $entry.FullName)[0]
+            if ($after.Problem -or $after.Value -cne $before.Value) { return "$shown was replaced as the run removed it" }
+        }
+
+        if ((& $isFolder $entry) -and $entry.Name -ceq $registryFolder) {
+            # The registry's folders change as the run writes and deletes its files, so its files are read instead.
+            $readOptions = [System.IO.EnumerationOptions]::new()
+            $readOptions.AttributesToSkip = [System.IO.FileAttributes]0
+            $readOptions.RecurseSubdirectories = $true
+
+            foreach ($file in $entry.EnumerateFiles('*', $readOptions)) {
+                $relative = "$registryFolder/$([System.IO.Path]::GetRelativePath($entry.FullName, $file.FullName).Replace('\', '/'))"
+                if ($relative.StartsWith("$registryFolder/holds/", [System.StringComparison]::Ordinal)) { return "$ShownSandbox/$relative, a hold, was written as the run removed it" }
+                if ($Written -cnotcontains $relative -and (& $changedAt $file $false)) { return "$ShownSandbox/$relative was written as the run removed it" }
+            }
+
+            continue
         }
         elseif ((& $isFolder $entry) -and $toolingFolders.Contains($entry.Name)) {
             if (-not $changedFolder -and (& $changedAt $entry $false)) { $changedFolder = "$shown changed as the run removed it" }
@@ -501,8 +555,12 @@ function Get-RefspecMatch {
 # its references or their reflogs holds, HEAD and its own tracking references included, since the cleanup reads no
 # remote but the project's, so those tracking references can't show a commit saved. A warning git gives as it reads
 # those commits keeps it too. A bare repository has no changes to hold. Nothing where it holds none.
+#
+# A disposable reference clone New-WorkItem made gives the commits its references held once it was made, as its record
+# lists them. Its commits are its own work only where its references or their reflogs reach one beyond those, so it
+# holds none where they reach none, whatever its reflogs record.
 function Get-UnsavedWork {
-    param([Parameter(Mandatory)] [string] $Repository, [switch] $Bare)
+    param([Parameter(Mandatory)] [string] $Repository, [switch] $Bare, [string[]] $CloneTips = @())
 
     $at = @(Get-RepositoryArgument -Repository $Repository -Bare:$Bare)
 
@@ -522,13 +580,19 @@ function Get-UnsavedWork {
         return 'it holds stashes'
     }
 
-    $held = Invoke-LeftoverGit -Path $Repository -Arguments ($at + @('rev-list', '--max-count=1', '--all', '--reflog'))
+    $held = if ($CloneTips.Count) {
+        Invoke-LeftoverGit -Path $Repository -Arguments ($at + @('rev-list', '--max-count=1', '--stdin', '--all', '--reflog')) -StandardInput @($CloneTips | ForEach-Object { "^$_" })
+    }
+    else {
+        Invoke-LeftoverGit -Path $Repository -Arguments ($at + @('rev-list', '--max-count=1', '--all', '--reflog'))
+    }
 
     if ($held.Code -ne 0) {
         return "git can't read its commits: $(Get-GitErrorText $held)"
     }
 
     if (@($held.Text -split "`n" | Where-Object { $_ -match '^[0-9a-f]{40,64}$' })) {
+        if ($CloneTips.Count) { return "it holds commits beyond those its record lists from its clone, which the cleanup can't show are on a remote" }
         return "it holds commits, which the cleanup can't show are on a remote, since it reads none but the project's"
     }
 
@@ -540,13 +604,13 @@ function Get-UnsavedWork {
 # Why the repositories and linked worktrees a thing holds keep it, read from its content: a linked worktree other than
 # those given, which the worktree rule decides; a filter command a repository configures, which git status would run;
 # or work a repository may hold saved nowhere else. Nothing where none of these holds. Names are shown through the
-# scriptblock given.
+# scriptblock given. The Reference given, a disposable reference clone's path with the tips its record lists, is read
+# by those tips.
 function Get-HeldWork {
-    param([Parameter(Mandatory)] [object] $Content, [Parameter(Mandatory)] [scriptblock] $ShownName, [string[]] $Registered = @())
+    param([Parameter(Mandatory)] [object] $Content, [Parameter(Mandatory)] [scriptblock] $ShownName, [string[]] $Registered = @(), [object] $Reference = $null)
 
     foreach ($worktree in $Content.Worktrees) {
-        $isRegistered = @($Registered | Where-Object { [string]::Equals($_, (Resolve-LinkPath $worktree.Path), $pathComparison) }).Count -gt 0
-        if ($isRegistered) { continue }
+        if ($Registered -ccontains (Resolve-LinkPath $worktree.Path)) { continue }
         if ($worktree.Problem) { return "it holds $(& $ShownName $worktree.Path), whose $($worktree.Problem)" }
         return "it holds $(& $ShownName $worktree.Path), a worktree git doesn't list for this project, whose repository's git folder is $($worktree.Common)"
     }
@@ -566,7 +630,8 @@ function Get-HeldWork {
     }
 
     foreach ($repository in $all) {
-        $why = Get-UnsavedWork -Repository $repository.Path -Bare:$repository.Bare
+        $tips = @(if ($Reference -and [string]::Equals($repository.Path, $Reference.Path, $pathComparison)) { $Reference.Tips })
+        $why = Get-UnsavedWork -Repository $repository.Path -Bare:$repository.Bare -CloneTips $tips
         if ($why) { return "the repository $(& $ShownName $repository.Path) may hold work saved nowhere else: $why" }
     }
 }
@@ -761,6 +826,236 @@ function Remove-Aside {
     [System.IO.Directory]::Delete($Path, $true)
 }
 
+# The first line of a keep file, which says what needs what it keeps, or nothing where it says nothing.
+function Read-KeepLine {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    "$([System.IO.File]::ReadLines($Path) | Select-Object -First 1)".Trim()
+}
+
+# The items of a .sandbox and the tooling's folders in it, as the item rule reads them: each entry at its top, and each
+# entry of an entry folder that no keep file keeps whole, past the registry and the removing folder. In the main working
+# tree's packages folder, each folder holding a consumer file is a pre-test's item, and every other entry is the
+# tooling's. A file beside a link, named for the link with .keep after it, belongs to the link and keeps it. Each item
+# gives its Entry, its full Path, its Relative path in the .sandbox, and its Keep: the keep file that keeps it, at its
+# top, beside it or at its entry folder's top, with that file's first line.
+function Get-SandboxEntry {
+    param([Parameter(Mandatory)] [string] $Sandbox, [switch] $IsMain)
+
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.AttributesToSkip = [System.IO.FileAttributes]0
+    $options.IgnoreInaccessible = $false
+    $items = [System.Collections.Generic.List[object]]::new()
+    $tooling = [System.Collections.Generic.List[object]]::new()
+    $isLink = { param([System.IO.FileSystemInfo] $Entry) ($Entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 }
+    # The files in a folder that keep the links beside them.
+    $linkKeeps = {
+        param([System.IO.FileSystemInfo[]] $Listed)
+        $links = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($each in $Listed) { if (& $isLink $each) { $null = $links.Add($each.Name) } }
+        $keeps = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($each in $Listed) {
+            if ($each -is [System.IO.FileInfo] -and $each.Name.EndsWith($keepFile, [System.StringComparison]::Ordinal) -and $links.Contains($each.Name.Substring(0, $each.Name.Length - $keepFile.Length))) { $null = $keeps.Add($each.Name) }
+        }
+        , $keeps
+    }
+    $newItem = {
+        param([System.IO.FileSystemInfo] $Entry, [string] $Relative, [object] $FolderKeep, [object] $PreTest)
+        $keep = $null
+
+        if (& $isLink $Entry) {
+            $beside = "$($Entry.FullName)$keepFile"
+            if ([System.IO.File]::Exists($beside)) { $keep = [pscustomobject]@{ File = $beside; Line = Read-KeepLine $beside; How = 'Beside' } }
+        }
+
+        if (-not $keep -and $Entry -is [System.IO.DirectoryInfo]) {
+            $atTop = [System.IO.Path]::Join($Entry.FullName, $keepFile)
+            if ([System.IO.File]::Exists($atTop)) { $keep = [pscustomobject]@{ File = $atTop; Line = Read-KeepLine $atTop; How = 'Top' } }
+        }
+
+        if (-not $keep -and $FolderKeep) { $keep = $FolderKeep }
+        $items.Add([pscustomobject]@{ Entry = $Entry; Path = $Entry.FullName; Relative = $Relative; IsLink = (& $isLink $Entry); Keep = $keep; PreTest = $PreTest })
+    }
+
+    $top = [System.IO.DirectoryInfo]::new($Sandbox).GetFileSystemInfos('*', $options)
+    $topKeeps = & $linkKeeps $top
+
+    foreach ($entry in $top) {
+        if ($entry.Name -ceq $removingFolder -or $entry.Name -ceq $registryFolder -or $topKeeps.Contains($entry.Name)) { continue }
+        $isFolder = $entry -is [System.IO.DirectoryInfo]
+
+        if ($isFolder -and $IsMain -and $entry.Name -ceq $preTestFolder -and -not (& $isLink $entry)) {
+            foreach ($inner in $entry.GetFileSystemInfos('*', $options)) {
+                $marker = [System.IO.Path]::Join($inner.FullName, $consumerFile)
+
+                if ($inner -is [System.IO.DirectoryInfo] -and -not (& $isLink $inner) -and [System.IO.File]::Exists($marker)) {
+                    $lines = @([System.IO.File]::ReadAllLines($marker))
+                    $preTest = [pscustomobject]@{
+                        Consumer = if ($lines.Count -gt 0) { $lines[0].Trim() } else { '' }
+                        Tool     = if ($lines.Count -gt 1) { $lines[1].Trim() } else { '' }
+                        Written  = [System.IO.File]::GetLastWriteTimeUtc($marker)
+                    }
+                    & $newItem $inner "$($entry.Name)/$($inner.Name)" $null $preTest
+                }
+                else {
+                    $tooling.Add([pscustomobject]@{ Path = $inner.FullName; Folder = $entry.Name })
+                }
+            }
+        }
+        elseif ($isFolder -and $toolingFolders.Contains($entry.Name)) {
+            $tooling.Add([pscustomobject]@{ Path = $entry.FullName; Folder = $entry.Name })
+        }
+        elseif ($isFolder -and $entryFolders -ccontains $entry.Name) {
+            $folderKeep = [System.IO.Path]::Join($entry.FullName, $keepFile)
+
+            # A keep file at an entry folder's top keeps it whole, and at the top of worktrees it keeps the folder's
+            # other entries, each worktree keeping its own rule.
+            if ([System.IO.File]::Exists($folderKeep) -and $entry.Name -cne 'worktrees') {
+                & $newItem $entry $entry.Name $null $null
+                continue
+            }
+
+            $kept = if ([System.IO.File]::Exists($folderKeep)) { [pscustomobject]@{ File = $folderKeep; Line = Read-KeepLine $folderKeep; How = 'Folder' } }
+            $inner = $entry.GetFileSystemInfos('*', $options)
+            $innerKeeps = & $linkKeeps $inner
+
+            foreach ($each in $inner) {
+                if ($innerKeeps.Contains($each.Name) -or ($kept -and $each.Name -ceq $keepFile)) { continue }
+                & $newItem $each "$($entry.Name)/$($each.Name)" $kept $null
+            }
+        }
+        else {
+            & $newItem $entry $entry.Name $null $null
+        }
+    }
+
+    [pscustomobject]@{ Items = $items; Tooling = $tooling }
+}
+
+# What the work registry says of an item, as the cleanup or Get-WorkItem reads it, changing nothing: its State, New,
+# Held, Uncertain, Completed or Released; the Reason it stays, where its state keeps it; the Floor its window counts
+# from, and what that is; the holds, as this run judges them; and what a run without -WhatIf writes: a record to
+# Register, one to Replace first, an identity to add, and the holds to end, each with when it ended.
+function Get-RegistryVerdict {
+    param(
+        [Parameter(Mandatory)] [object] $Registry,
+        [Parameter(Mandatory)] [string] $Relative,
+        [Parameter(Mandatory)] [object] $Identity,
+        [Parameter(Mandatory)] [object] $Observer,
+        [Parameter(Mandatory)] [datetime] $Now,
+        [Parameter(Mandatory)] [scriptblock] $FormatDate
+    )
+
+    $key = Get-WorkItemKey -Relative $Relative
+    $entry = if ($Registry.Entries.ContainsKey($key)) { $Registry.Entries[$key] } else { $null }
+    $verdict = [pscustomobject]@{
+        Key = $key; Relative = $Relative; State = ''; Reason = ''; Floor = [datetime]::MinValue; FloorWhat = ''; Record = $null; Guid = ''; Purpose = ''
+        Registered = $null; Completed = $null; Ended = $null; Register = $false; Replace = $false; AddIdentity = $false
+        Holds = [System.Collections.Generic.List[object]]::new(); EndHolds = [System.Collections.Generic.List[object]]::new()
+    }
+    $eligible = { "it can become eligible on $(& $FormatDate ($Now + $leftoverWindow))" }
+
+    if ($Identity.Problem) {
+        $verdict.State = 'Uncertain'
+        $verdict.Reason = "it's uncertain, since its identity can't be read: $($Identity.Problem)"
+        return $verdict
+    }
+
+    $record = if ($entry) { $entry.Record }
+
+    if (-not $record) {
+        $damaged = @($Registry.Damaged | Where-Object { $_.Key -ceq $key } | Select-Object -First 1)
+        $verdict.State = 'New'
+        $verdict.Register = $true
+        $verdict.Replace = $damaged.Count -gt 0
+        $verdict.Floor = $Now
+        $verdict.FloorWhat = 'it was registered'
+        $verdict.Reason = if ($damaged) { "it's new, since its record $($damaged[0].File) $($damaged[0].Problem), and the run replaces that record; $(& $eligible)" } else { "it's new, since the registry has no record of it, so its window counts from now; $(& $eligible)" }
+        return $verdict
+    }
+
+    $verdict.Record = $record
+    $verdict.Guid = "$(Get-RegistryValue $record 'guid')"
+    $verdict.Purpose = "$(Get-RegistryValue $record 'purpose')"
+    $verdict.Registered = ConvertFrom-RegistryTime (Get-RegistryValue $record 'registered')
+    $compared = Compare-WorkItemIdentity -Entry $entry -Identity $Identity
+
+    switch -CaseSensitive ($compared.State) {
+        'Unconfirmed' {
+            $verdict.State = 'Uncertain'
+            $verdict.Reason = "it's uncertain, since its identity can't be confirmed on its file system, $($Identity.FileSystem), where $($Identity.Kind) reads none that an item made again can't repeat; a run on a system that confirms it there judges it"
+            return $verdict
+        }
+        'Replaced' {
+            $verdict.State = 'New'
+            $verdict.Register = $true
+            $verdict.Replace = $true
+            $verdict.Floor = $Now
+            $verdict.FloorWhat = 'it was registered'
+            $verdict.Reason = "it's new, since its identity isn't the one its record holds, so it was made again at its path, and the run replaces its record; $(& $eligible)"
+            return $verdict
+        }
+        'FirstRead' {
+            $verdict.AddIdentity = $true
+            $verdict.Floor = $Now
+            $verdict.FloorWhat = "$($Identity.Kind) first read it on $($Identity.FileSystem)"
+        }
+        default {
+            $verdict.Floor = if ($compared.Read -gt $verdict.Registered) { $compared.Read } else { $verdict.Registered }
+            $verdict.FloorWhat = if ($compared.Read -gt $verdict.Registered) { "$($Identity.Kind) first read it on $($Identity.FileSystem)" } else { 'it was registered' }
+        }
+    }
+
+    $starts = [System.Collections.Generic.List[datetime]]::new()
+    $held = ''
+    $uncertain = ''
+
+    foreach ($hold in $entry.Holds) {
+        # A hold that names another GUID is an earlier item's at the path, passed over.
+        if (-not $hold.Problem -and (Get-RegistryValue $hold.Data 'guid') -cne $verdict.Guid) { continue }
+        $judged = Test-WorkItemHold -Hold $hold -Observer $Observer -Now $Now
+        $taken = ConvertFrom-RegistryTime (Get-RegistryValue $hold.Data 'taken')
+        if ($taken) { $starts.Add($taken) }
+        $process = Get-RegistryValue $hold.Data 'process'
+        $verdict.Holds.Add([pscustomobject]@{ Id = $hold.Id; Session = "$(Get-RegistryValue $hold.Data 'session')"; Taken = $taken; Until = ConvertFrom-RegistryTime (Get-RegistryValue $hold.Data 'until'); Process = Get-RegistryValue $process 'id'; State = $judged.State; Reason = $judged.Reason })
+
+        switch -CaseSensitive ($judged.State) {
+            'Held' { if (-not $held) { $held = $judged.Reason } }
+            'Uncertain' { if (-not $uncertain) { $uncertain = $judged.Reason } }
+            'Ended' { $verdict.EndHolds.Add([pscustomobject]@{ Hold = $hold; Ended = $judged.Ended }) }
+        }
+    }
+
+    foreach ($end in $entry.Ends) {
+        if (-not $end.Problem -and (Get-RegistryValue $end.Data 'guid') -ceq $verdict.Guid) {
+            $taken = ConvertFrom-RegistryTime (Get-RegistryValue $end.Data 'taken')
+            if ($taken) { $starts.Add($taken) }
+        }
+    }
+
+    $verdict.Ended = Get-NewestRegistryTime -Listed $entry.Ends -Guid $verdict.Guid -Field 'ended'
+    foreach ($ending in $verdict.EndHolds) { if (-not $verdict.Ended -or $ending.Ended -gt $verdict.Ended) { $verdict.Ended = $ending.Ended } }
+    $verdict.Completed = Get-NewestRegistryTime -Listed $entry.Completions -Guid $verdict.Guid -Field 'completed'
+
+    if ($verdict.Ended -and $verdict.Ended -gt $verdict.Floor) { $verdict.Floor = $verdict.Ended; $verdict.FloorWhat = 'its last hold ended' }
+    if ($verdict.Completed -and $verdict.Completed -gt $verdict.Floor) { $verdict.Floor = $verdict.Completed; $verdict.FloorWhat = 'its work was completed' }
+
+    if ($held) {
+        $verdict.State = 'Held'
+        $verdict.Reason = "it's held: $held"
+    }
+    elseif ($uncertain) {
+        $verdict.State = 'Uncertain'
+        $verdict.Reason = "it's uncertain, since $uncertain"
+    }
+    else {
+        # The newest event decides: a completion later than every hold's start, or work held again since.
+        $verdict.State = if ($verdict.Completed -and @($starts | Where-Object { $_ -ge $verdict.Completed }).Count -eq 0) { 'Completed' } else { 'Released' }
+    }
+
+    $verdict
+}
+
 # One thing the cleanup found: what it is, whether it's a leftover and was removed, why, the secrets it holds by their
 # kind, and whether it's a fault the maintainer needs to hear of.
 function New-LeftoverResult {
@@ -890,7 +1185,7 @@ function Remove-Leftover {
     $gitVersion = [version]$Matches['version']
     if ($gitVersion -lt $minimumGitVersion) { throw "Remove-Leftover needs git $minimumGitVersion or later, whose fetch --porcelain its listing reads, and found git $gitVersion." }
 
-    $Path = ConvertTo-FullPath $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    $Path = Resolve-PathSpelling -Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
     $isListing = [bool] $WhatIfPreference
     # The time after which a write counts as made while the run works: its start, less a minute, so a clock that steps
     # back meanwhile, as a virtual machine's does when it's synced, can't hide a write. Everything the run removes is
@@ -899,7 +1194,8 @@ function Remove-Leftover {
     $changedSince = (& $readClock).AddMinutes(-1)
     $since = [datetime]::UtcNow - $leftoverWindow
     $windowText = "the last $($leftoverWindow.TotalDays) days"
-    $formatDate = { param([datetime] $Time) $Time.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) }
+    # A date is shown as the local day.
+    $formatDate = { param([datetime] $Time) $Time.ToLocalTime().ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) }
 
     # The repository's worktrees, the main working tree first.
     $listed = Invoke-LeftoverGit -Path $Path -Arguments 'worktree', 'list', '--porcelain'
@@ -915,7 +1211,7 @@ function Remove-Leftover {
 
         foreach ($line in $block -split "`n") {
             switch -Regex ($line) {
-                '^worktree (?<path>.+)$' { $worktree.Path = ConvertTo-FullPath $Matches['path'] }
+                '^worktree (?<path>.+)$' { $worktree.Path = Resolve-PathSpelling -Path $Matches['path'] }
                 '^HEAD (?<commit>[0-9a-f]+)$' { $worktree.Head = $Matches['commit'] }
                 '^branch refs/heads/(?<branch>.+)$' { $worktree.Branch = $Matches['branch'] }
                 '^locked ?(?<reason>.*)$' { $worktree.Locked = $Matches['reason'] }
@@ -933,7 +1229,7 @@ function Remove-Leftover {
         throw "The repository at $($main.Path) is bare, so it has no main working tree to clean."
     }
 
-    $devWorkflowsHome = ConvertTo-FullPath (Join-Path $HOME '.dev-workflows')
+    $devWorkflowsHome = Resolve-PathSpelling -Path (Join-Path $HOME '.dev-workflows')
 
     if (Test-PathWithin -Path $main.Path -Folder $devWorkflowsHome) {
         throw "$($main.Path) is in the machine's Dev-Workflows home, whose checkouts the cleanup never touches."
@@ -966,20 +1262,20 @@ function Remove-Leftover {
     # Why a thing stays whatever its rule finds: it holds another worktree or the session's location. Nothing where
     # neither holds.
     $heldBy = {
-        param([string] $Full)
-        $resolved = Resolve-LinkPath $Full
-        $worktree = @($registered | Where-Object { -not [string]::Equals($_.Resolved, $resolved, $pathComparison) -and (Test-PathWithin -Path $_.Resolved -Folder $resolved) } | Select-Object -First 1)
-        if ($worktree) { return "it holds the worktree $(& $shownName $worktree[0].Path), which its own rule decides" }
-        if (Test-PathWithin -Path $location -Folder $resolved) { return 'this session works in it' }
+        param([string] $Full, [string] $Resolved = '')
+        if (-not $Resolved) { $Resolved = Resolve-LinkPath $Full }
+        foreach ($worktree in $registered) {
+            if (-not [string]::Equals($worktree.Resolved, $Resolved, $pathComparison) -and (Test-PathWithin -Path $worktree.Resolved -Folder $Resolved)) { return "it holds the worktree $(& $shownName $worktree.Path), which its own rule decides" }
+        }
+        if (Test-PathWithin -Path $location -Folder $Resolved) { return 'this session works in it' }
     }
 
-    # Whether a folder is a registered worktree, which the worktree rule decides.
-    $isRegistered = {
-        param([System.IO.FileSystemInfo] $Entry)
-        $resolved = Resolve-LinkPath $Entry.FullName
-        @($registered | Where-Object { [string]::Equals($_.Resolved, $resolved, $pathComparison) }).Count -gt 0
-    }
     $registeredPaths = @($registered | ForEach-Object { $_.Resolved })
+    # The worktrees found as entries of a .sandbox, by their resolved paths, each with the .sandbox and its path there,
+    # whose registry can hold them.
+    $worktreeItems = @{}
+    # The registry files this run wrote, which a worktree's check after its move passes over.
+    $registryWritten = [System.Collections.Generic.List[string]]::new()
 
     # Moves a thing aside, reads it again, and removes it. The check gives why it stays where it changed after the run
     # started, and the thing is moved back. Returns why it stays, and whether that's a fault, where the move is refused
@@ -1020,7 +1316,7 @@ function Remove-Leftover {
     # The .sandbox of each working tree there is.
     $sandboxes = @(foreach ($worktree in $worktrees) {
             $sandbox = Join-Path $worktree.Path '.sandbox'
-            if ([System.IO.Directory]::Exists($sandbox)) { [pscustomobject]@{ Worktree = $worktree.Path; Path = $sandbox } }
+            if ([System.IO.Directory]::Exists($sandbox)) { [pscustomobject]@{ Worktree = $worktree.Path; Path = $sandbox; Registry = $null; Relatives = $null } }
         })
 
     # One run at a time works on a project, so no run removes what another moved aside and is moving back.
@@ -1089,82 +1385,73 @@ function Remove-Leftover {
             }
         }
 
-        # Each item's verdict, read before anything is removed.
+        # Each item's verdict, read before anything is removed. The registry decides first where it keeps an item, and
+        # the walk of its content only where its window could have passed.
         $toolingResults = [System.Collections.Generic.List[object]]::new()
         $items = [System.Collections.Generic.List[object]]::new()
+        $now = [datetime]::UtcNow
+        $observer = Get-HoldObserver
 
         foreach ($sandbox in $sandboxes) {
-            $entries = [System.Collections.Generic.List[System.IO.FileSystemInfo]]::new()
-            # The pre-test package folders, by their full paths, each with the consumer and the tool its consumer file
-            # names, and when that file was written.
-            $preTests = @{}
+            $listing = Get-SandboxEntry -Sandbox $sandbox.Path -IsMain:($sandbox.Worktree -ceq $main.Path)
+            $sandbox.Relatives = [System.Collections.Generic.HashSet[string]]::new([string[]] @($listing.Items | ForEach-Object { $_.Relative }), [System.StringComparer]::Ordinal)
+            $resolvedSandbox = Resolve-LinkPath $sandbox.Path
+            $resolvedFolders = @{}
 
-            foreach ($entry in Get-ChildItem -LiteralPath $sandbox.Path -Force) {
-                if ($entry.Name -ceq $removingFolder) {
-                    continue
-                }
+            foreach ($tooling in $listing.Tooling) {
+                $toolingResults.Add((New-LeftoverResult -Kind 'Item' -Name (& $shownName $tooling.Path) -Leftover $false -Reason "the tooling writes it and reads it again: $($toolingFolders[$tooling.Folder])"))
+            }
 
-                # In the main working tree's packages folder, a folder holding a consumer file is a pre-test's, an item of
-                # its own, and every other entry is kept whole.
-                if ($entry.PSIsContainer -and $entry.Name -ceq $preTestFolder -and $sandbox.Worktree -ceq $main.Path -and ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) {
-                    foreach ($inner in Get-ChildItem -LiteralPath $entry.FullName -Force) {
-                        $marker = Join-Path $inner.FullName $consumerFile
-
-                        if ($inner.PSIsContainer -and ($inner.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -and [System.IO.File]::Exists($marker)) {
-                            $lines = [System.IO.File]::ReadAllLines($marker)
-                            $preTests[(ConvertTo-FullPath $inner.FullName)] = [pscustomobject]@{
-                                Consumer = if ($lines.Count -gt 0) { $lines[0].Trim() } else { '' }
-                                Tool     = if ($lines.Count -gt 1) { $lines[1].Trim() } else { '' }
-                                Written  = [System.IO.File]::GetLastWriteTimeUtc($marker)
-                            }
-                            $entries.Add($inner)
-                        }
-                        else {
-                            $toolingResults.Add((New-LeftoverResult -Kind 'Item' -Name (& $shownName $inner.FullName) -Leftover $false -Reason "the tooling writes it and reads it again: $($toolingFolders[$entry.Name])"))
-                        }
-                    }
-                }
-                elseif ($entry.PSIsContainer -and $toolingFolders.Contains($entry.Name)) {
-                    $toolingResults.Add((New-LeftoverResult -Kind 'Item' -Name (& $shownName $entry.FullName) -Leftover $false -Reason "the tooling writes it and reads it again: $($toolingFolders[$entry.Name])"))
-                }
-                elseif ($entry.PSIsContainer -and $entryFolders -ccontains $entry.Name) {
-                    foreach ($inner in Get-ChildItem -LiteralPath $entry.FullName -Force) { $entries.Add($inner) }
-                }
-                else {
-                    $entries.Add($entry)
-                }
+            try {
+                $sandbox.Registry = Read-WorkRegistry -Sandbox $sandbox.Path
+                $registryProblem = ''
+            }
+            catch {
+                $registryProblem = "its registry, $(& $shownName (Join-Path $sandbox.Path $registryFolder)), can't be read: $($_.Exception.Message)"
             }
 
             # When the newest consumer file of each consumer and tool was written: a later pre-test of the consumer
             # restores into a folder of its own, which the consumer reads from then on.
-            $newestPreTest = [System.Collections.Generic.Dictionary[string, datetime]]::new([System.StringComparer]::FromComparison($pathComparison))
+            $newestPreTest = [System.Collections.Generic.Dictionary[string, datetime]]::new([System.StringComparer]::Ordinal)
 
-            foreach ($preTest in $preTests.Values) {
+            foreach ($preTest in @($listing.Items | Where-Object { $_.PreTest } | ForEach-Object { $_.PreTest })) {
                 $group = "$($preTest.Consumer)`n$($preTest.Tool)"
                 if (-not $newestPreTest.ContainsKey($group) -or $preTest.Written -gt $newestPreTest[$group]) { $newestPreTest[$group] = $preTest.Written }
             }
 
-            foreach ($entry in $entries) {
-                $full = ConvertTo-FullPath $entry.FullName
-                if (& $isRegistered $entry) {
+            # The items the registry judges, whose identities are read together.
+            $judged = [System.Collections.Generic.List[object]]::new()
+
+            foreach ($listed in $listing.Items) {
+                $full = $listed.Path
+                # A link is read through to what it links to; any other entry is where its folder lists it.
+                $folder = if ($listed.Relative.Contains('/')) { $listed.Relative.Substring(0, $listed.Relative.IndexOf('/')) } else { '' }
+                if ($folder -and -not $resolvedFolders.ContainsKey($folder)) { $resolvedFolders[$folder] = Resolve-LinkPath (Join-Path $sandbox.Path $folder) }
+                $resolved = if ($listed.IsLink) { Resolve-LinkPath $full } elseif ($folder) { [System.IO.Path]::Join($resolvedFolders[$folder], $listed.Entry.Name) } else { [System.IO.Path]::Join($resolvedSandbox, $listed.Entry.Name) }
+
+                if ($registeredPaths -ccontains $resolved) {
+                    $worktreeItems[$resolved] = [pscustomobject]@{ Sandbox = $sandbox; Relative = $listed.Relative }
                     continue
                 }
 
-                $verdict = [pscustomobject]@{ Sandbox = $sandbox; Path = $full; Name = (& $shownName $full); Leftover = $false; Gone = $false; Reported = $false; Reason = ''; Sensitive = @(); Fault = $false }
+                $verdict = [pscustomobject]@{ Sandbox = $sandbox; Path = $full; Relative = $listed.Relative; Key = Get-WorkItemKey -Relative $listed.Relative; Guid = ''; IsLink = $listed.IsLink; Name = (& $shownName $full); Leftover = $false; Gone = $false; Reported = $false; Reason = ''; Sensitive = @(); Fault = $false }
                 $items.Add($verdict)
-                $keep = Join-Path $full $keepFile
 
-                if ($entry.PSIsContainer -and [System.IO.File]::Exists($keep)) {
-                    $need = "$([System.IO.File]::ReadAllLines($keep) | Select-Object -First 1)".Trim()
-                    $verdict.Reason = "it's kept: $(if ($need) { $need } else { "its $keepFile file doesn't say what needs it" })"
-                    if ($isListing) { $verdict.Sensitive = @((Read-ItemContent -Path $full).Sensitive | ForEach-Object { & $shownName $_ }) }
+                if ($listed.Keep) {
+                    $need = if ($listed.Keep.Line) { $listed.Keep.Line } else { "its $keepFile file doesn't say what needs it" }
+                    $verdict.Reason = switch -CaseSensitive ($listed.Keep.How) {
+                        'Beside' { "it's kept: $need; it's a link to $($listed.Entry.LinkTarget), kept by $(& $shownName $listed.Keep.File) beside it" }
+                        'Folder' { "it's kept: $need; the $keepFile file at the top of $(& $shownName (Split-Path -Parent $full)) keeps its entries" }
+                        default { "it's kept: $need" }
+                    }
+                    if ($isListing -and -not $listed.IsLink) { $verdict.Sensitive = @((Read-ItemContent -Path $full).Sensitive | ForEach-Object { & $shownName $_ }) }
                     continue
                 }
 
                 # A pre-test's package folder stays while the folder its consumer file names is there, in one of the
                 # repository's working trees, and no later pre-test of that consumer and tool replaced it.
-                if ($preTests.ContainsKey($full) -and $preTests[$full].Written -ge $newestPreTest["$($preTests[$full].Consumer)`n$($preTests[$full].Tool)"]) {
-                    $consumer = $preTests[$full].Consumer
+                if ($listed.PreTest -and $listed.PreTest.Written -ge $newestPreTest["$($listed.PreTest.Consumer)`n$($listed.PreTest.Tool)"]) {
+                    $consumer = $listed.PreTest.Consumer
                     $resolvedConsumer = if ($consumer -and [System.IO.Path]::IsPathFullyQualified($consumer) -and [System.IO.Directory]::Exists($consumer)) { Resolve-LinkPath $consumer } else { '' }
                     # The working tree named is the innermost that holds the folder, as a snapshot worktree sits in the
                     # main working tree's .sandbox.
@@ -1176,15 +1463,63 @@ function Remove-Leftover {
                     }
                 }
 
-                $held = & $heldBy $full
+                $held = & $heldBy $full $resolved
 
                 if ($held) {
                     $verdict.Reason = $held
                     continue
                 }
 
+                if ($registryProblem) {
+                    $verdict.Reason = "it's uncertain, since $registryProblem"
+                    continue
+                }
+
+                $judged.Add($verdict)
+            }
+
+            $identities = @(Get-ItemIdentity -Path @($judged | ForEach-Object { $_.Path }))
+
+            for ($index = 0; $index -lt $judged.Count; $index++) {
+                $verdict = $judged[$index]
+                $identity = $identities[$index]
+                $state = Get-RegistryVerdict -Registry $sandbox.Registry -Relative $verdict.Relative -Identity $identity -Observer $observer -Now $now -FormatDate $formatDate
+                $verdict.Guid = $state.Guid
+
+                # A run without -WhatIf writes what the registry's verdict needs: it registers a new item, replacing a
+                # damaged or earlier item's record, adds this system's first reading of an identity, and ends each hold
+                # whose process has ended or whose time has passed, writing its end first.
+                if (-not $isListing) {
+                    try {
+                        if ($state.Replace) { Remove-WorkItemRecord -Sandbox $sandbox.Path -Key $state.Key }
+                        if ($state.Register) { $verdict.Guid = "$(Get-RegistryValue (Add-WorkItemRecord -Sandbox $sandbox.Path -Relative $verdict.Relative -Identity $identity -Origin found -Time $now -Written $registryWritten).Record 'guid')" }
+                        if ($state.AddIdentity) { $null = Add-WorkItemIdentity -Sandbox $sandbox.Path -Key $state.Key -Guid $state.Guid -Identity $identity -Time $now -Written $registryWritten }
+                        foreach ($ending in $state.EndHolds) { Stop-WorkItemHold -Sandbox $sandbox.Path -Key $state.Key -Hold $ending.Hold -Ended $ending.Ended -By cleanup -Written $registryWritten }
+                    }
+                    catch {
+                        $verdict.Reason = "it's uncertain, since the run couldn't write its registry: $($_.Exception.Message)"
+                        continue
+                    }
+                }
+
+                if ($state.Reason) {
+                    $verdict.Reason = $state.Reason
+                    continue
+                }
+
+                if ($state.Floor -gt $since) {
+                    $verdict.Reason = "it's $($state.State.ToLowerInvariant()), and its window counts from when $($state.FloorWhat), on $(& $formatDate $state.Floor), so it can become eligible on $(& $formatDate ($state.Floor + $leftoverWindow))"
+                    continue
+                }
+
+                # On Linux and macOS, the status-change time of its top, which no extraction sets back.
+                if ($identity.StatusChanged -and $identity.StatusChanged -gt $since) {
+                    $verdict.Reason = "its top's status changed within $windowText, on $(& $formatDate $identity.StatusChanged)"
+                    continue
+                }
+
                 try {
-                    $content = Read-ItemContent -Path $full
+                    $content = Read-ItemContent -Path $verdict.Path
                 }
                 catch {
                     $verdict.Reason = "it can't be read whole: $($_.Exception.Message)"
@@ -1198,19 +1533,25 @@ function Remove-Leftover {
                     continue
                 }
 
-                $verdict.Reason = "$(Get-HeldWork -Content $content -ShownName $shownName -Registered $registeredPaths)"
+                $tips = @(Get-RegistryValue (Get-RegistryValue $state.Record 'reference') 'tips')
+                $verdict.Reason = "$(Get-HeldWork -Content $content -ShownName $shownName -Registered $registeredPaths -Reference $(if ($state.Record -and (Get-RegistryValue $state.Record 'origin') -ceq 'made' -and $tips) { [pscustomobject]@{ Path = $verdict.Path; Tips = $tips } }))"
 
                 if (-not $verdict.Reason) {
                     $verdict.Leftover = $true
-                    $verdict.Reason = "nothing in it was written within $windowText, and nothing keeps it"
+                    $verdict.Reason = "it's $($state.State.ToLowerInvariant()), nothing in it was written within $windowText, and nothing keeps it"
                 }
             }
         }
 
-        # Why an item moved aside stays: a .keep file now at its top, or something in it written after the run started.
+        # Why an item moved aside stays: a .keep file now at its top or beside it, a hold of it read again once it's
+        # moved, or something in it written after the run started.
         $checkItem = {
             param([string] $Aside)
-            if ([System.IO.File]::Exists((Join-Path $Aside $keepFile))) { return "a $keepFile file was put at its top as the run removed it" }
+            if ([System.IO.File]::Exists((Join-Path $Aside $keepFile)) -or ($item.IsLink -and [System.IO.File]::Exists("$($item.Path)$keepFile"))) { return "a $keepFile file was put at its top as the run removed it" }
+            $holds = (Read-WorkRegistry -Sandbox $item.Sandbox.Path -Key $item.Key).Entries[$item.Key].Holds
+            & $removalSteps.AfterHoldRead $item.Path $Aside
+            $taken = @($holds | Where-Object { $_.Problem -or (Get-RegistryValue $_.Data 'guid') -ceq $item.Guid } | Select-Object -First 1)
+            if ($taken) { return "a session held it as the run removed it, through the hold $($taken[0].Id)" }
             if ((Read-ItemContent -Path $Aside -InsideOnly).Newest -gt $changedSince) { return 'something in it was written as the run removed it' }
         }
 
@@ -1228,6 +1569,7 @@ function Remove-Leftover {
                 if (-not $touchedFolders.ContainsKey($item.Sandbox.Path)) { $touchedFolders[$item.Sandbox.Path] = [System.Collections.Generic.HashSet[string]]::new() }
                 $parent = Split-Path -Parent $item.Path
                 $null = $touchedFolders[$item.Sandbox.Path].Add('')
+                $null = $touchedFolders[$item.Sandbox.Path].Add($registryFolder)
                 if (-not [string]::Equals($parent, $item.Sandbox.Path, $pathComparison)) { $null = $touchedFolders[$item.Sandbox.Path].Add((Split-Path -Leaf $parent)) }
                 $refused = & $remove $item.Path (Join-Path $item.Sandbox.Path $removingFolder) $checkItem
 
@@ -1238,6 +1580,9 @@ function Remove-Leftover {
                 }
                 else {
                     $removed = $true
+                    # Its record goes in the step that removes it.
+                    try { Remove-WorkItemRecord -Sandbox $item.Sandbox.Path -Key $item.Key }
+                    catch { Write-Warning "$($item.Name) was removed, and its record stays for the next run: $($_.Exception.Message)" }
                 }
             }
 
@@ -1248,6 +1593,16 @@ function Remove-Leftover {
 
         foreach ($item in @($items | Where-Object { -not $_.Reported })) {
             New-LeftoverResult -Kind 'Item' -Name $item.Name -Leftover $false -Reason $item.Reason -Sensitive $item.Sensitive
+        }
+
+        # What the registry holds that no item needs goes, under the one-run lock, each file written before the run
+        # started: the record of an item that's gone, and everything filed under it, and what names no record's GUID or
+        # is older than its item's newest end and completion, and what an interrupted write left.
+        if (-not $isListing) {
+            foreach ($sandbox in @($sandboxes | Where-Object { $_.Registry })) {
+                try { Clear-WorkRegistry -Registry $sandbox.Registry -Relatives $sandbox.Relatives -Before $changedSince }
+                catch { Write-Warning "The registry of $(& $shownName $sandbox.Path) couldn't be cleared of what no item needs; the next run tries again: $($_.Exception.Message)" }
+            }
         }
 
         $toolingResults
@@ -1436,9 +1791,34 @@ function Remove-Leftover {
             $removing = Join-Path $worktree.Path '.sandbox' $removingFolder
             $heldBack = @(if ([System.IO.Directory]::Exists($removing)) { Get-ChildItem -LiteralPath $removing -Force | Where-Object { $_.Name.EndsWith($heldBackSuffix, [System.StringComparison]::Ordinal) } })
             if ($heldBack) { return "its .sandbox holds $(& $shownName $heldBack[0].FullName), which waits for the maintainer" }
-            # The entries at its .sandbox's top, whose items are gone by now, which its check after the move reads again.
+            # A hold keeps it: one of the worktree itself, as an item of the .sandbox it's in, and any hold written in
+            # its own .sandbox's registry.
+            $asItem = $worktreeItems[(Resolve-LinkPath $worktree.Path)]
+            $Verdict.AsItem = $asItem
+
+            if ($asItem -and $asItem.Sandbox.Registry) {
+                $key = Get-WorkItemKey -Relative $asItem.Relative
+                $entry = if ($asItem.Sandbox.Registry.Entries.ContainsKey($key)) { $asItem.Sandbox.Registry.Entries[$key] }
+
+                foreach ($hold in @(if ($entry -and $entry.Record) { $entry.Holds | Where-Object { $_.Problem -or (Get-RegistryValue $_.Data 'guid') -ceq (Get-RegistryValue $entry.Record 'guid') } })) {
+                    $judged = Test-WorkItemHold -Hold $hold -Observer $observer -Now $now
+                    if ($judged.State -ceq 'Held') { return "it's held: $($judged.Reason)" }
+                    if ($judged.State -ceq 'Uncertain') { return "it's uncertain, since $($judged.Reason)" }
+                }
+            }
+
             $sandboxFolder = Join-Path $worktree.Path '.sandbox'
+            $ownHolds = Join-Path $sandboxFolder $registryFolder 'holds'
+            $ownHold = @(if ([System.IO.Directory]::Exists($ownHolds)) { [System.IO.Directory]::GetFiles($ownHolds, '*.json', [System.IO.SearchOption]::AllDirectories) })
+            if ($ownHold) { return "its .sandbox's registry holds the hold $(& $shownName $ownHold[0])" }
+            # The entries at its .sandbox's top, whose items are gone by now, each with its identity, which its check
+            # after the move reads again.
             $Verdict.SandboxEntries = @(if ([System.IO.Directory]::Exists($sandboxFolder)) { [System.IO.Directory]::GetFileSystemEntries($sandboxFolder) | ForEach-Object { [System.IO.Path]::GetFileName($_) } })
+            $Verdict.SandboxIdentities = @{}
+
+            foreach ($identity in @(Get-ItemIdentity -Path @($Verdict.SandboxEntries | Where-Object { $_ -cne $removingFolder } | ForEach-Object { Join-Path $sandboxFolder $_ }))) {
+                $Verdict.SandboxIdentities[[System.IO.Path]::GetFileName($identity.Path)] = $identity
+            }
 
             try {
                 $content = Read-ItemContent -Path $worktree.Path -Exclude '.sandbox'
@@ -1500,7 +1880,7 @@ function Remove-Leftover {
         }
 
         $worktreeVerdicts = @(foreach ($worktree in @($worktrees | Select-Object -Skip 1 | Where-Object { $records -notcontains $_ })) {
-                $verdict = [pscustomobject]@{ Worktree = $worktree; Name = (& $shownName $worktree.Path); Reason = ''; Sensitive = @(); GitDirectory = ''; SandboxEntries = @() }
+                $verdict = [pscustomobject]@{ Worktree = $worktree; Name = (& $shownName $worktree.Path); Reason = ''; Sensitive = @(); GitDirectory = ''; SandboxEntries = @(); SandboxIdentities = @{}; AsItem = $null }
                 $verdict.Reason = "$(& $judgeWorktree $verdict)"
                 $verdict
             })
@@ -1526,6 +1906,13 @@ function Remove-Leftover {
                     $checkWorktree = {
                         param([string] $Aside)
                         if ([System.IO.File]::Exists((Join-Path $gitDirectory 'locked'))) { return 'it was locked as the run removed it' }
+                        # A hold of it as an item, read once it's moved, as Enter-WorkItem checks it's there once its hold
+                        # is written.
+                        if ($verdict.AsItem) {
+                            $key = Get-WorkItemKey -Relative $verdict.AsItem.Relative
+                            $holds = @((Read-WorkRegistry -Sandbox $verdict.AsItem.Sandbox.Path -Key $key).Entries[$key].Holds)
+                            if ($holds) { return "a session held it as the run removed it, through the hold $($holds[0].Id)" }
+                        }
                         foreach ($file in 'index', 'HEAD') {
                             $state = Join-Path $gitDirectory $file
                             if ([System.IO.File]::Exists($state) -and [System.IO.File]::GetLastWriteTimeUtc($state) -gt $changedSince) { return 'something was staged or checked out in it as the run removed it' }
@@ -1533,7 +1920,8 @@ function Remove-Leftover {
                         if ((Read-ItemContent -Path $Aside -Exclude '.sandbox' -InsideOnly).Newest -gt $changedSince) { return 'something in it was written as the run removed it' }
                         $sandbox = Join-Path $worktree.Path '.sandbox'
                         $touched = if ($touchedFolders.ContainsKey($sandbox)) { @($touchedFolders[$sandbox]) } else { @() }
-                        Find-SandboxChange -Sandbox (Join-Path $Aside '.sandbox') -Since $changedSince -Touched $touched -Entries $verdict.SandboxEntries -ShownSandbox (& $shownName $sandbox)
+                        $written = @($registryWritten | Where-Object { Test-PathWithin -Path $_ -Folder $sandbox } | ForEach-Object { [System.IO.Path]::GetRelativePath($sandbox, $_).Replace('\', '/') })
+                        Find-SandboxChange -Sandbox (Join-Path $Aside '.sandbox') -Since $changedSince -Touched $touched -Entries $verdict.SandboxEntries -Identities $verdict.SandboxIdentities -Written $written -ShownSandbox (& $shownName $sandbox)
                     }
                     $refused = & $remove $worktree.Path (Join-Path $main.Path '.sandbox' $removingFolder) $checkWorktree
                     if ($refused) {
@@ -1832,4 +2220,119 @@ function Remove-Leftover {
     }
 }
 
-Export-ModuleMember -Function Remove-Leftover
+function Get-WorkItem {
+    <#
+    .SYNOPSIS
+    Lists each work item of a .sandbox with its state, purpose, holders, times, and the date it can become eligible.
+
+    .DESCRIPTION
+    Reads the .sandbox the path is in, or the one of the working tree that holds the path, and its work registry. Each
+    item is an entry at the .sandbox's top, or in one of its entry folders, tmp, logs, probes, clones and worktrees,
+    that no keep file at the folder's top keeps whole. It changes nothing: it registers nothing and ends no hold.
+
+    An item's state comes from its record, its holds, its .keep file and the file system:
+    - Held: a hold whose process runs, or whose end is ahead.
+    - Persistent: a .keep file is at its top, or beside it where it's a link.
+    - New: no record, or a record whose identity isn't the item's. Remove-Leftover registers it, and its window counts
+      from then.
+    - Completed: its newest completion is later than every hold's start, and nothing holds it.
+    - Released: nothing holds it, and no completion is later than every hold's start.
+    - Uncertain: a record or a hold can't be read, a hold can't be judged, or its identity can't be confirmed.
+    - Worktree: a linked worktree, which keeps its own rules, read from git.
+
+    A Completed or Released item can become eligible once the window, seven days, has passed since the latest of when it
+    was registered or first read by this kind of system, when its last hold ended, when its work was last completed,
+    the newest write or creation time in it, and on Linux and macOS the status-change time of its top. It walks each such
+    item for its newest write, as Remove-Leftover does. It reads no git state and no remote, so the guards for unsaved
+    work and the other guards Remove-Leftover -WhatIf names can keep an eligible item.
+
+    .PARAMETER Path
+    A path in the .sandbox, or in the working tree whose .sandbox is read.
+
+    .OUTPUTS
+    One result for each item: its Name and Path, its State, its Purpose, its Holders, each with its Id, Session, Taken,
+    Until, Process, State and Reason, when it was Registered and its work Completed, when its last hold Ended, its Newest
+    write where it was walked, the date it can become Eligible where it can, and the Reason for its state.
+
+    .EXAMPLE
+    Get-WorkItem | Format-Table Name, State, Eligible, Purpose
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([string] $Path = (Get-Location).Path)
+
+    $full = Resolve-PathSpelling -Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
+    $sandbox = ''
+
+    # The nearest of the .sandbox the path is in and the one of the working tree that holds it: a folder named .sandbox,
+    # or one that holds a .git folder or file.
+    for ($folder = $full; -not $sandbox -and $folder; $folder = [System.IO.Path]::GetDirectoryName($folder)) {
+        $git = Join-Path $folder '.git'
+        if ([System.IO.Path]::GetFileName($folder) -ceq '.sandbox') { $sandbox = $folder }
+        elseif ([System.IO.Directory]::Exists($git) -or [System.IO.File]::Exists($git)) { $sandbox = Join-Path $folder '.sandbox' }
+    }
+
+    if (-not $sandbox) { throw "$full is in no working tree and no .sandbox." }
+    if (-not [System.IO.Directory]::Exists($sandbox)) { return }
+
+    $tree = Split-Path -Parent $sandbox
+    $isMain = [System.IO.Directory]::Exists((Join-Path $tree '.git'))
+    $listing = Get-SandboxEntry -Sandbox $sandbox -IsMain:$isMain
+    $registry = Read-WorkRegistry -Sandbox $sandbox
+    $observer = Get-HoldObserver
+    $now = [datetime]::UtcNow
+    $formatDate = { param([datetime] $Time) $Time.ToLocalTime().ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) }
+    $judged = @($listing.Items | Where-Object { -not $_.Keep -and -not [System.IO.File]::Exists((Join-Path $_.Path '.git')) })
+    $identities = @{}
+    foreach ($identity in @(Get-ItemIdentity -Path @($judged | ForEach-Object { $_.Path }))) { $identities[$identity.Path] = $identity }
+
+    foreach ($listed in $listing.Items) {
+        $result = [pscustomobject]@{
+            Name = ".sandbox/$($listed.Relative)"; Path = $listed.Path; State = ''; Purpose = ''; Holders = @(); Registered = $null; Completed = $null; Ended = $null
+            Newest = $null; Eligible = $null; Reason = ''
+        }
+
+        if ($listed.Keep) {
+            $result.State = 'Persistent'
+            $result.Reason = "its $keepFile file keeps it: $(if ($listed.Keep.Line) { $listed.Keep.Line } else { "it doesn't say what needs it" })"
+        }
+        elseif (-not $identities.ContainsKey($listed.Path)) {
+            $result.State = 'Worktree'
+            $result.Reason = 'a linked worktree keeps its own rules, read from git'
+        }
+        else {
+            $identity = $identities[$listed.Path]
+            $verdict = Get-RegistryVerdict -Registry $registry -Relative $listed.Relative -Identity $identity -Observer $observer -Now $now -FormatDate $formatDate
+            $result.State = $verdict.State
+            $result.Purpose = $verdict.Purpose
+            $result.Holders = @($verdict.Holds)
+            $result.Registered = $verdict.Registered
+            $result.Completed = $verdict.Completed
+            $result.Ended = $verdict.Ended
+            $result.Reason = $verdict.Reason
+
+            if ($verdict.State -cin 'Completed', 'Released') {
+                $content = $null
+                $readProblem = ''
+                try { $content = Read-ItemContent -Path $listed.Path } catch { $readProblem = $_.Exception.Message }
+
+                if (-not $content) {
+                    $result.Reason = "it can't be read whole, so when it was last written can't be read: $readProblem"
+                }
+                else {
+                    $result.Newest = $content.Newest
+                    $latest = Get-LatestTime @($verdict.Floor, $content.Newest, $(if ($identity.StatusChanged) { $identity.StatusChanged } else { [datetime]::MinValue }))
+                    $result.Eligible = $latest + $leftoverWindow
+                    $result.Reason = "its window counts from $(& $formatDate $latest)"
+                }
+            }
+            elseif ($verdict.State -ceq 'New') {
+                $result.Eligible = $now + $leftoverWindow
+            }
+        }
+
+        $result
+    }
+}
+
+Export-ModuleMember -Function Remove-Leftover, Get-WorkItem
