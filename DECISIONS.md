@@ -94,8 +94,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
     ◐ Implementing, ◐ Verifying, ☐ Next and ☐ Later, with " · Blocked" after work not done.
   - **A project's history before the roadmap takes one row to a release,** named for its changelog entry's main
     effect and measured between release tags.
-  - **`Measure-WorkTime` sums the intervals between consecutive commits,** an interval over an hour counting as a
-    fresh start of 15 minutes, so the time it gives is a lower bound.
+  - **`Measure-WorkTime` sums the intervals between consecutive commits by their author times,** the first commit and
+    each that follows an interval over an hour counting as a fresh start of 15 minutes, so the time it gives is a lower
+    bound.
   - **Deferred and proposed work stay out of the progress table:** a deferred row moves to Deferred, its number left
     unused, and a proposal stays under Proposed until it's agreed.
   - **The sixth advisory finding is an explanation in The work over 100 words.**
@@ -113,8 +114,10 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
     checked out, and the command already makes a worktree for the documents check.
   - The statuses keep the features status's stages and the roadmap's Next and Later, so a migration maps each row one
     to one.
-  - Dev-Workflows' 31 releases read as 31 rows, 87.4 hours by the rounded rows.
-  - A gap over an hour is a break, and the commit after it shows work since a fresh start.
+  - Dev-Workflows' 31 releases read as 31 rows, 92.2 hours by the rounded rows.
+  - A gap over an hour is a break, and the commit after it shows work since a fresh start, as the first commit does.
+  - A commit's author time stays through a rebase, a cherry-pick and an amend, where its committer time moves to when
+    the history was rewritten.
   - Dev-Workflows' lines wrap at 120 characters, so a line that couldn't wrap would overrun them.
   - A count of each area's decisions in the index would drift, and no check reads it.
 - **Turned down:**

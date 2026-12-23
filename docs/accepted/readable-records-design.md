@@ -109,10 +109,11 @@ the changelog entry gives it. A row that's done loses its heading in the change 
 
 ### Measuring model time
 
-`Measure-WorkTime` reads the commit times of a revision range or a list of commits and returns the active time: the
-sum of the intervals between consecutive commits, where an interval of more than an hour counts as a fresh start of 15
-minutes. It reads only what the history holds, so time spent before a piece of work's first commit and agents working
-side by side both make it a lower bound. It's the measure every row uses, so rows compare with each other.
+`Measure-WorkTime` reads the author times of a revision range or a list of commits, which a rebase, a cherry-pick and an
+amend keep, and returns the active time. The first commit, and each that follows an interval of more than an hour, is a
+fresh start and counts as 15 minutes; every other commit adds its interval since the one before. It reads only what the
+history holds, so time spent before a piece of work's first commit and agents working side by side both make it a lower
+bound. It's the measure every row uses, so rows compare with each other.
 
 The session that finishes a piece of work measures it, over the commits it knows the work made, and writes the result
 in the change that marks the row done. A project that adopts the table measures its history by release, between its

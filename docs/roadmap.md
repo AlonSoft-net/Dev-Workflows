@@ -10,7 +10,7 @@ makes the work as fast as it can be. In focus are
 ## Progress
 
 Model time is the active time a model took, measured from the work's commits by `Measure-WorkTime`, a range where
-it's an estimate. The releases before this table took 87.4 hours in all.
+it's an estimate. The releases before this table took 92.2 hours in all.
 
 | # | Work | Release | Model time | Status |
 | --- | --- | --- | --- | --- |
@@ -20,8 +20,8 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 | 4 | [A promotion from `candidate`](../CHANGELOG.md#100-preview4) | `1.0.0-preview.4` | 0.3 h | ☑ Released |
 | 5 | [The release command](../CHANGELOG.md#100-preview5) | `1.0.0-preview.5` | 0.6 h | ☑ Released |
 | 6 | [Dev-Workflows: the rules, the instructions and the tooling](../CHANGELOG.md#100-preview6) | `1.0.0-preview.6` | 1.7 h | ☑ Released |
-| 7 | [The CI watcher across several owners](../CHANGELOG.md#100-preview7) | `1.0.0-preview.7` | 0.5 h | ☑ Released |
-| 8 | [The shared API limits](../CHANGELOG.md#100-preview8) | `1.0.0-preview.8` | 1.3 h | ☑ Released |
+| 7 | [The CI watcher across several owners](../CHANGELOG.md#100-preview7) | `1.0.0-preview.7` | 0.6 h | ☑ Released |
+| 8 | [The shared API limits](../CHANGELOG.md#100-preview8) | `1.0.0-preview.8` | 1.5 h | ☑ Released |
 | 9 | [Rulesets that name their branches](../CHANGELOG.md#100-preview9) | `1.0.0-preview.9` | 1.4 h | ☑ Released |
 | 10 | [The kinds of release, and long-term lines](../CHANGELOG.md#100-preview10) | `1.0.0-preview.10` | 1.6 h | ☑ Released |
 | 11 | [Resource efficiency](../CHANGELOG.md#100-preview11) | `1.0.0-preview.11` | 0.8 h | ☑ Released |
@@ -41,12 +41,12 @@ it's an estimate. The releases before this table took 87.4 hours in all.
 | 25 | [The decision record](../CHANGELOG.md#100-preview25) | `1.0.0-preview.25` | 0.8 h | ☑ Released |
 | 26 | [When CI runs each gate, and the fast gate on every commit](../CHANGELOG.md#100-preview26) | `1.0.0-preview.26` | 8.3 h | ☑ Released |
 | 27 | [A release taken whole](../CHANGELOG.md#100-preview27) | `1.0.0-preview.27` | 3.8 h | ☑ Released |
-| **The previews** | | | **42.8 h** | |
+| **The previews** | | | **43.1 h** | |
 | 28 | [The first release candidate](../CHANGELOG.md#100-rc1) | `1.0.0-rc.1` | 0.3 h | ☑ Released |
-| 29 | [The license, the security policy and hookless release commands](../CHANGELOG.md#100-rc2) | `1.0.0-rc.2` | 3.0 h | ☑ Released |
-| 30 | [Request 16, publishing destinations and PowerShell 7.6](../CHANGELOG.md#100-rc3) | `1.0.0-rc.3` | 20.6 h | ☑ Released |
+| 29 | [The license, the security policy and hookless release commands](../CHANGELOG.md#100-rc2) | `1.0.0-rc.2` | 2.9 h | ☑ Released |
+| 30 | [Request 16, publishing destinations and PowerShell 7.6](../CHANGELOG.md#100-rc3) | `1.0.0-rc.3` | 25.2 h | ☑ Released |
 | 31 | [The documentation standard, the roles and capacity, and the cleanup](../CHANGELOG.md#100-rc4) | `1.0.0-rc.4` | 20.7 h | ☑ Released |
-| **The release candidates so far** | | | **44.6 h** | |
+| **The release candidates so far** | | | **49.1 h** | |
 | 32 | Records readable at size, with this roadmap | `1.0.0-rc.5` | ~5–8 h | ◐ Verifying |
 | 33 | The affected set | `1.0.0-rc.5` | ~5–9 h | ◐ Implementing |
 | 34 | Requests 26 and 28 | `1.0.0-rc.5` | ~2–3 h | ◐ Verifying |

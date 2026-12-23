@@ -1621,9 +1621,10 @@ function Measure-WorkTime {
     its hours to one decimal.
 
     .DESCRIPTION
-    Reads the committer time of each commit of a revision range, or of each commit given, and sums the intervals
-    between consecutive commits, in the order of their times. An interval of more than an hour is a fresh start, and
-    counts as 15 minutes. The time before the first commit isn't counted, so a single commit measures nothing.
+    Reads the author time of each commit of a revision range, or of each commit given, which a rebase, a cherry-pick
+    and an amend keep, and sums the intervals between consecutive commits, in the order of their times. The first
+    commit, and each that follows an interval of more than an hour, is a fresh start, and counts as 15 minutes, so a
+    single commit measures 15 minutes.
 
     The history holds only the commits' times, so time spent before a piece of work's first commit, and agents working
     side by side, both make the result a lower bound. It's the measure every row of the roadmap's progress table uses,
@@ -1659,7 +1660,7 @@ function Measure-WorkTime {
     }
 
     $walk = if ($PSCmdlet.ParameterSetName -ceq 'Range') { @() } else { @('--no-walk=unsorted') }
-    $read = Invoke-GitCommand -Path $Path -Arguments (@('log', '--format=%H %ct') + $walk + $revisions + @('--'))
+    $read = Invoke-GitCommand -Path $Path -Arguments (@('log', '--format=%H %at') + $walk + $revisions + @('--'))
 
     if ($read.Code -ne 0) {
         throw "git couldn't read the commits of $($revisions -join ', ') in ${Path}, exiting with $($read.Code): $($read.Text -replace '\s+', ' ')"
@@ -1673,8 +1674,8 @@ function Measure-WorkTime {
     }
 
     $ordered = @($times.Values | Sort-Object)
-    $active = [TimeSpan]::Zero
     $freshStart = [TimeSpan]::FromMinutes(15)
+    $active = if ($ordered.Count -gt 0) { $freshStart } else { [TimeSpan]::Zero }
 
     for ($index = 1; $index -lt $ordered.Count; $index++) {
         $interval = [TimeSpan]::FromSeconds($ordered[$index] - $ordered[$index - 1])

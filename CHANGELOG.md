@@ -49,8 +49,8 @@ a project one document that tracks progress, and a decision record whose every e
 
 ### Added features
 
-- **`Measure-WorkTime`** returns the active time a revision range or a list of commits took, counting a gap of more
-  than an hour as a fresh start of 15 minutes, as
+- **`Measure-WorkTime`** returns the active time a revision range or a list of commits took, by their author times,
+  counting the first commit and each after a gap of more than an hour as a fresh start of 15 minutes, as
   [Measuring model time](docs/accepted/readable-records-design.md#measuring-model-time) sets out. The roadmap's Model
   time column records it.
 - **The documents check reports advisory findings** where a reader may struggle: a long table cell, a large document
