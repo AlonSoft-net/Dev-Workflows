@@ -179,6 +179,11 @@ a project one document that tracks progress, and a decision record whose every e
   [The full gate in CI](docs/verification.md#the-full-gate-in-ci) sets out. Answers request 29.
 - **A file a probe swaps or puts back takes the current time,** so an incremental build compiles it rather than run
   the earlier build's code, as [A failure](docs/verification.md#a-failure) sets out. Answers request 31.
+- **Every CI job stops at a time limit,** about twice its longest passing run and at least ten minutes, as
+  [Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit) sets out. The release
+  workflow's jobs take 120 minutes where `dev-workflows.json`'s `release` leaves `timeoutMinutes` out, where they ran
+  for GitHub's six hours. A project whose release job runs longer gives `timeoutMinutes`. Answers request 33 in part:
+  its watchdog is planned for `1.1.0`.
 - **A visible run keeps each window it opens within the screen's work area,** maximizing each Chromium window as its
   page opens, as [The browser walk](docs/verification.md#the-browser-walk) sets out. Answers request 30.
 - **A consumer restores a package candidate outside its snapshot worktree,** into a package cache in the `.sandbox` of

@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 34. A CI run caches what it downloads, keyed by what pins it
 
-*Open: its release waits for the maintainer's word*
+*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110) sets out*
 
 - **Needed:** a rule, with the action or template a project uses for it, that a run caches each download its inputs
   pin, keyed by what pins it: NuGet's packages by the lock files, npm's by its lock file, Playwright's browsers and
@@ -20,7 +20,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 33. A watchdog finds work that stopped progressing
 
-*Open: its release waits for the maintainer's word*
+*Open: its time limit on every CI job is answered in `1.0.0-rc.5`, as
+[Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit) sets out, and its watchdog is
+planned for `1.1.0`, as [the decision](DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110) sets out*
 
 - **Needed:** a watchdog for the machine that checks, every five minutes or so, that each piece of work in flight is
   progressing: each CI run of a watched project, its job's current step and log; each run slot's holder, alive, with

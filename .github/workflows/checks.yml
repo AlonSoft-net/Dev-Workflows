@@ -25,6 +25,7 @@ jobs:
     name: Documents
     if: inputs.jobs == '' || fromJSON(inputs.jobs).documents
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       # The check reads each link at a tag or a commit from the history, so the checkout holds all of it, tags included.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,6 +41,7 @@ jobs:
     name: Modules, actions, commands and the build
     if: inputs.jobs == '' || fromJSON(inputs.jobs).module
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,6 +66,7 @@ jobs:
     name: Watcher
     if: inputs.jobs == '' || fromJSON(inputs.jobs).watcher
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,6 +80,7 @@ jobs:
     name: Taker
     if: inputs.jobs == '' || fromJSON(inputs.jobs).taker
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,6 +95,7 @@ jobs:
     needs: [documents, module, watcher, taker]
     if: ${{ !cancelled() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       issues: write

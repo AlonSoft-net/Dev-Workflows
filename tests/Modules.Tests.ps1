@@ -942,6 +942,27 @@ function Get-AffectedCheck {
 }
 
 $cases = [ordered]@{
+    'every job a workflow runs on a runner stops at a time limit' = {
+        $checked = 0
+
+        foreach ($folder in @((Join-Path $root '.github' 'workflows'), (Join-Path $root 'automation' 'workflows'), (Join-Path $root 'templates'))) {
+            foreach ($file in @(Get-ChildItem -LiteralPath $folder -File -Filter '*.yml')) {
+                $relative = [System.IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')
+                $text = [System.IO.File]::ReadAllText($file.FullName).Replace("`r`n", "`n")
+                $start = $text.IndexOf("`njobs:`n")
+                if ($start -lt 0) { "$relative holds no jobs"; continue }
+
+                foreach ($job in [regex]::Matches($text.Substring($start), '(?ms)^  ([A-Za-z0-9_-]+):\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\z)')) {
+                    if ($job.Groups[2].Value -cnotmatch '(?m)^    runs-on: ') { continue }
+                    $checked++
+                    if ($job.Groups[2].Value -cnotmatch '(?m)^    timeout-minutes: (\d+|\{\{timeout-minutes\}\})$') { "$relative's job $($job.Groups[1].Value) runs on a runner without a time limit" }
+                }
+            }
+        }
+
+        if ($checked -lt 10) { "only $checked jobs that run on a runner were read" }
+    }
+
     'every script requires the PowerShell the module''s manifest names' = {
         $required = (Import-PowerShellDataFile -LiteralPath $module).PowerShellVersion
         $files = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -notin '.sandbox', '.git', 'node_modules' } | ForEach-Object {
@@ -3516,7 +3537,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         if ((& $read $full) -cne 'full.yml|(Get-Content VERSION -Raw).Trim()|ubuntu-24.04|packages|Sample''s|release|sample-owner|sample-owner|90') { "a full release read as $(& $read $full)" }
         if ($hour.Release.TimeoutMinutes -ne 60) { "an hour's timeout for a project that publishes packages read as $($hour.Release.TimeoutMinutes)" }
         if ($short.Release.TimeoutMinutes -ne 10) { "a ten-minute timeout for a project that publishes no packages read as $($short.Release.TimeoutMinutes)" }
-        if ((& $read $labels) -cne 'ci.yaml|1|self-hosted,trial||||||0') { "a release without packages read as $(& $read $labels)" }
+        if ((& $read $labels) -cne 'ci.yaml|1|self-hosted,trial||||||120') { "a release without packages read as $(& $read $labels)" }
         if (@($oneLabel.Release.Runner).Count -ne 1 -or $oneLabel.Release.Runner[0] -cne 'self-hosted') { "a list of one label read as $($oneLabel.Release.Runner | ConvertTo-Json -Compress)" }
         if ($null -ne $none.Release -or $none.Publishing.NuGetUser -cne '') { "a file without release read as $($none.Release | ConvertTo-Json -Compress)" }
 
@@ -3675,7 +3696,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         }
 
         # A timeout the project gives is rendered on each job, beneath its runner, and nothing else changes; a project that
-        # gives none keeps GitHub's own.
+        # gives none takes 120 minutes.
         $timed = & $render "{ ""release"": { $release, ""nugetUser"": ""sample-owner"", ""timeoutMinutes"": 90 } }"
         $checkAlone = '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04"%s } }'
         $timedCheck = & $render ($checkAlone.Replace('%s', ', "timeoutMinutes": 10'))
@@ -3686,7 +3707,8 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             'beneath the runner of a check alone'                 = @((& $beneath $timedCheck '10'), 1)
             'in the release job and the fill'                     = @((& $anywhere $timed), 2)
             'in a check alone'                                    = @((& $anywhere $timedCheck), 1)
-            'in the workflows of projects that give none'         = @(@($workflows.Values | ForEach-Object { & $anywhere $_ } | Measure-Object -Sum).Sum, 0)
+            'beneath the runners of the public defaults'          = @((& $beneath $workflows['the public defaults'] '120'), 2)
+            'beneath the runner of Dev-Workflows itself'          = @((& $beneath $workflows['Dev-Workflows itself'] '120'), 1)
         }
 
         foreach ($case in $timeouts.Keys) {
@@ -3694,8 +3716,8 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             if ($actual -ne $wantedCount) { "$actual timeouts were rendered $case, not $wantedCount" }
         }
 
-        if ($timed.Replace("    timeout-minutes: 90`n", '') -cne $workflows['the public defaults']) { 'a timeout changed more of the workflow than its lines' }
-        if ($timedCheck.Replace("    timeout-minutes: 10`n", '') -cne (& $render ($checkAlone.Replace('%s', '')))) { 'a check alone''s timeout changed more of the workflow than its line' }
+        if ($timed.Replace('timeout-minutes: 90', 'timeout-minutes: 120') -cne $workflows['the public defaults']) { 'a timeout changed more of the workflow than its lines' }
+        if ($timedCheck.Replace('timeout-minutes: 10', 'timeout-minutes: 120') -cne (& $render ($checkAlone.Replace('%s', '')))) { 'a check alone''s timeout changed more of the workflow than its line' }
 
         $exact = [ordered]@{
             'Dev-Workflows'' own actions'  = @($workflows['Dev-Workflows itself'], '        uses: ./actions/release-check')

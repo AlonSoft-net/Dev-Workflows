@@ -39,6 +39,7 @@ jobs:
     name: Plan
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     env:
       COUNTED: ${{ github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/candidate') }}
     outputs:
@@ -138,6 +139,7 @@ jobs:
     needs: plan
     if: github.event_name == 'push' && (github.ref == 'refs/heads/candidate' || startsWith(github.ref, 'refs/heads/release/'))
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -152,6 +154,7 @@ jobs:
     needs: [plan, checks, checks-of-dev, record]
     if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Hold the run to its jobs' results
         shell: pwsh

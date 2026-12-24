@@ -23,6 +23,23 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`
+
+*December 24, 2026, by the maintainer · In force*
+
+- **Decided:**
+  - `1.0.0-rc.5` takes request 33's backstop: every CI job stops at a time limit, about twice its longest passing run
+    and at least ten minutes, as [Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit)
+    sets out. A test fails a workflow job of Dev-Workflows' own that runs on a runner without one.
+  - The release workflow's jobs take 120 minutes where a project leaves `timeoutMinutes` out, the session's choice.
+  - `1.1.0` takes request 33's watchdog and request 34's cache rule, each from a design the maintainer approves.
+- **Why:** the time limit is small, and ends a stalled job's six hours. The watchdog and the cache rule each bring
+  concepts of their own, which need a design. 120 minutes gives a release that publishes a few packages the hour of
+  registry listing its job needs beyond its pushes.
+- **Turned down:** both requests whole in `1.0.0-rc.5`; requiring `timeoutMinutes` in every project's
+  `dev-workflows.json`, which every project would then have to change; and leaving a release's limit to GitHub where
+  it's left out.
+
 ## A pre-test's NuGet configuration names the pre-test's own package folder
 
 *December 24, 2026, by the session, answering request 32 · In force*
@@ -4310,6 +4327,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
 - [The affected set's tooling follows the choices of the session that built it](#the-affected-sets-tooling-follows-the-choices-of-the-session-that-built-it)
 - [A candidate's gate runs only what its change reaches, for every project](#a-candidates-gate-runs-only-what-its-change-reaches-for-every-project)
 - [Landing an integration branch moves the local `dev` too](#landing-an-integration-branch-moves-the-local-dev-too)

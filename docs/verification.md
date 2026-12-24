@@ -477,6 +477,13 @@ says why each one ran.
 A failure is reproduced on the machine before CI is dispatched for it, in a [probe](#a-failure): the probe shows its
 cause in seconds, where a dispatch spends a whole run to show the failure again.
 
+### Each job stops at a time limit
+
+Each job a workflow runs on a runner sets `timeout-minutes`, about twice its longest passing run and at least ten
+minutes, so a job that stalls fails within that time rather than at GitHub's default of six hours. A job that calls a
+reusable workflow takes the limits that workflow's jobs set. The release workflow's jobs take the project's
+[`timeoutMinutes`](../README.md#the-release-workflow), 120 where it's left out.
+
 ### A private project's minutes
 
 A private repository's runs on GitHub's hosted runners are billed by the minute. Each job's time is rounded up to the

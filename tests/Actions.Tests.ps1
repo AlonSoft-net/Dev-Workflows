@@ -1189,7 +1189,7 @@ function global:gh {
             $workflows = [ordered]@{}
             $workflows['the rendered workflow'] = @((& $workflowLine (& $check)), "holds The release workflow is Dev-Workflows v$version's release workflow template, rendered from dev-workflows.json")
             [System.IO.File]::WriteAllText($workflow, $rendered.Replace('        with:', "        continue-on-error: true`n        with:").Replace("`n", "`r`n"))
-            $workflows['a step let fail quietly, with line endings of another platform'] = @((& $workflowLine (& $check)), "FAILS line 20 of the release workflow reads ``        continue-on-error: true``, where Dev-Workflows v$version's release workflow template gives ``        with:``; the install command writes the file from the template")
+            $workflows['a step let fail quietly, with line endings of another platform'] = @((& $workflowLine (& $check)), "FAILS line 21 of the release workflow reads ``        continue-on-error: true``, where Dev-Workflows v$version's release workflow template gives ``        with:``; the install command writes the file from the template")
             [System.IO.File]::WriteAllText($workflow, $rendered.Replace("`n", "`r`n"))
             $workflows['the rendered workflow, with line endings of another platform'] = @((& $workflowLine (& $check)), "holds The release workflow is Dev-Workflows v$version's release workflow template, rendered from dev-workflows.json")
             $workflows['actions called at a branch'] = @((& $workflowLine (& $check -ActionCommit 'main')), "FAILS A release workflow calls Dev-Workflows' actions at a full commit SHA, where it was given 'main'.")

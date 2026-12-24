@@ -59,19 +59,20 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 47 | Requests 30 and 31 | `1.0.0-rc.5` | 0.2 h | ☑ On dev |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | 2.3 h | ☑ On dev |
 | 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | 1.1 h | ☑ On dev |
+| 49 | A time limit on every CI job | `1.0.0-rc.5` | ~0.5 h | ☑ On dev |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ◐ Implementing |
-| **`1.0.0-rc.5`** | | | **~16–18 h** | |
+| **`1.0.0-rc.5`** | | | **~17–19 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
 | 44 | The pre-test configuration built through NuGet's own implementation | `1.1.0` | ~2–4 h | ☐ Later |
-| **`1.1.0`** | | | **~6–13 h** | |
+| 50 | Request 33's watchdog | `1.1.0` | ~3–5 h | ☐ Later |
+| 51 | Request 34: CI caches its pinned downloads | `1.1.0` | ~1–3 h | ☐ Later |
+| **`1.1.0`** | | | **~10–21 h** | |
 
 ## Needs a decision
 
-| Question | Recommendation | What it affects |
-| --- | --- | --- |
-| Which release answers requests 33 and 34 | `1.0.0-rc.5` takes the time limit on every CI job, and `1.1.0` takes the watchdog and the cache rule, each from a design the maintainer approves, since each brings concepts of its own | [Request 33](../REQUESTS.md#33-a-watchdog-finds-work-that-stopped-progressing), a watchdog that finds stalled work, and [request 34](../REQUESTS.md#34-a-ci-run-caches-what-it-downloads-keyed-by-what-pins-it), a CI run's cache of its pinned downloads |
+None.
 
 ## The work
 
@@ -83,6 +84,16 @@ Dev-Workflows' gate passes within its two-minute aim while another project's hea
 the aim. Its next step is a paired measurement on a Dev Drive, as
 [the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions), which waits for an
 administrator to make the volume.
+
+### 50. Request 33's watchdog
+
+Planned for `1.1.0`, from a design the maintainer approves, as [the decision](../DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
+sets out.
+
+### 51. Request 34: CI caches its pinned downloads
+
+Planned for `1.1.0`, from a design the maintainer approves, as [the decision](../DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
+sets out.
 
 ### 41. Requests 17 to 20
 
