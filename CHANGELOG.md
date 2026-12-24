@@ -27,10 +27,12 @@ a project one document that tracks progress, and a decision record whose every e
 - **The README gives four links,** Roadmap, Changelog, Decisions and Requests, where it gave five.
   **Migration:** remove the README's Features status link.
 - **Each entry of the decision record states its force** at the end of the line under its heading: *In force*,
-  *Superseded by* its replacement, or *Superseded in part by* each replacement with the part it replaced. The check
-  fails where an entry states none or more than one, or reads in force while another entry supersedes it.
+  *Superseded by* its replacement, or *Superseded in part by* each replacement with the part it replaced. Every
+  second-level heading but the Index and Decisions by area is an entry. The check fails where an entry has no line,
+  states no force or more than one, or reads in force while another entry supersedes it.
   **Migration:** end each entry's line with its force, as
-  [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
+  [What outlives a session](docs/records.md#what-outlives-a-session) sets out. Move an entry kept under a grouping
+  heading, such as a year's, to the second level, and rename or remove any other second-level section.
 - **A supersession links both ways:** the superseded entry's line links its replacement, and the replacement's
   **Supersedes:** links it back, with *in part* and the part where it replaces only a part. The check fails on a pair
   that links one way. **Migration:** add the missing half of each pair, and rewrite a `- **Supersedes** —` bullet as

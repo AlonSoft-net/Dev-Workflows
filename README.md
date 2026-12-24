@@ -306,8 +306,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
   decide, since the check never reads a folder as an approval. Either fails `actions/documents`. A finding marks where
   a reader may struggle, such as a long summary cell or a large record without an index, and fails nothing, since
   whether text reads well is a reviewer's judgment. `actions/documents` and the gate list each one.
-- **The decision record's checks read its entries:** each second-level heading whose first paragraph is wholly
-  emphasized, its line. The line ends with the entry's force: `In force`, `Superseded by` the entry that replaced it,
+- **The decision record's checks read its entries:** every second-level heading but the Index and Decisions by area
+  is an entry, and its first paragraph, wholly emphasized in single asterisks, is its line. The line ends with the
+  entry's force: `In force`, `Superseded by` the entry that replaced it,
   or `Superseded in part by` each entry that replaced a part, naming the part. Each supersession is linked both ways,
   through the replacement's `**Supersedes:**` bullet. The index, where the record has one, lists each entry not
   superseded in full once. `Get-Help Test-DocumentStandard -Full` gives the grammar.
