@@ -93,7 +93,7 @@ a project one document that tracks progress, and a decision record whose every e
   roadmap alone, it rebases the integration branch onto `dev` in a worktree of its own, and lands the rebased tip on
   the run that passed once its documents pass the links' check there, and the standard's where it's asked for, as
   [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. The primary session commits
-  each change of the work's state to `dev`'s roadmap as it happens, and agents never change the roadmap.
+  each row's start and end to `dev`'s roadmap as it happens, and agents never change the roadmap.
 - **A feature built in stages** runs the stages that build on no other side by side, each agent writing its code and
   tests first, and verifies them once: the stages run together in the integration run, one independent review covers
   the combined change, and the records are written last, as
@@ -101,10 +101,18 @@ a project one document that tracks progress, and a decision record whose every e
 
 ### Changed behavior
 
+- **Risky changes get one independent review for each batch,** on the integration branch while its run goes, where
+  each risky change got its own before it landed. A risky change landed on `dev` on its own joins the next batch,
+  reviewed before the candidate is cut, and a change that deletes data or touches security keeps its own review, as
+  [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
+- **The records are written where a reader needs them:** a decision entry records a choice that had a real
+  alternative, and a roadmap row's status changes when its work starts and when it ends, as
+  [What outlives a session](docs/records.md#what-outlives-a-session) and
+  [How the records change together](docs/records.md#how-the-records-change-together) set out.
 - **An agent landing on an integration branch proves each forced failure once,** before it lands, and runs the
   whole-tree checks that take seconds, such as a format check, before it lands, as
   [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. A session starts agents only as
-  far as the run slots carry them, and an open item of a report that isn't a defect in the approved work goes to the
+  far as the machine carries them, and an open item of a report that isn't a defect in the approved work goes to the
   maintainer's list. Answers request 28, but for the point the project that asked withdrew.
 - **A consumer restores a package candidate outside its snapshot worktree,** into a package cache in the `.sandbox` of
   its main working tree, one for each worktree and each build of the candidate, removed once the round ends, as
