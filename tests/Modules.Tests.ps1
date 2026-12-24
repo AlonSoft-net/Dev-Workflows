@@ -7350,6 +7350,33 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (Test-Path -LiteralPath (Join-Path $trees 'finished')) { "the finished worktree's folder stayed" }
     }
 
+    'Get-WorkItem gives a worktree New-WorkItem made its record, and each time in local time' = {
+        $repository = New-TestRepository -Name 'work-item-worktree'
+        $sandbox = Join-Path $repository.Clone '.sandbox'
+        $slot = New-WorkItem -Path (Join-Path $sandbox 'worktrees' 'slot') -Purpose 'the gate slot of the case'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', $slot.Path
+        $null = Complete-WorkItem -Path $slot.Path
+        $done = New-WorkItem -Path (Join-Path $sandbox 'probes' 'done') -Purpose 'work that ends'
+        $null = Complete-WorkItem -Path $done.Path
+        $null = New-WorkItem -Path (Join-Path $sandbox 'probes' 'held') -Purpose 'work under way'
+
+        $listed = @(Get-WorkItem -Path $repository.Clone)
+        $listedSlot = @($listed | Where-Object Name -ceq '.sandbox/worktrees/slot')[0]
+        if (-not $listedSlot -or $listedSlot.State -cne 'Worktree' -or $listedSlot.Purpose -cne 'the gate slot of the case' -or -not $listedSlot.Registered -or -not $listedSlot.Completed) { "Get-WorkItem gave the worktree New-WorkItem made as: $($listedSlot | ConvertTo-Json -Compress -Depth 3)" }
+        if (-not @($listed | Where-Object Name -ceq '.sandbox/probes/done')[0].Eligible -or -not @(@($listed | Where-Object Name -ceq '.sandbox/probes/held')[0].Holders).Count) { "Get-WorkItem gave no eligible date or no holder: $($listed | ConvertTo-Json -Compress -Depth 3)" }
+
+        foreach ($item in $listed) {
+            foreach ($field in 'Registered', 'Completed', 'Ended', 'Newest', 'Eligible') {
+                if ($item.$field -is [datetime] -and $item.$field.Kind -ne [System.DateTimeKind]::Local) { "Get-WorkItem gave $($item.Name)'s $field in $($item.$field.Kind) time" }
+            }
+            foreach ($holder in $item.Holders) {
+                foreach ($field in 'Taken', 'Until') {
+                    if ($holder.$field -is [datetime] -and $holder.$field.Kind -ne [System.DateTimeKind]::Local) { "Get-WorkItem gave a holder's $field of $($item.Name) in $($holder.$field.Kind) time" }
+                }
+            }
+        }
+    }
+
     'New-WorkItem, Enter-WorkItem, Exit-WorkItem and Complete-WorkItem register and hold an item, and Get-WorkItem gives each item''s state, changing nothing' = {
         $sandbox = Join-Path $scratch 'work-items' '.sandbox'
         $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'

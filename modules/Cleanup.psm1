@@ -2588,8 +2588,8 @@ function Get-WorkItem {
     - Completed: its newest completion is later than every hold's start, and nothing holds it.
     - Released: nothing holds it, and no completion is later than every hold's start.
     - Uncertain: a record or a hold can't be read, a hold can't be judged, or its identity can't be confirmed.
-    - Worktree: a linked worktree the project's git lists, which keeps its own rules, read from git. Its holds are
-      given as an item's are.
+    - Worktree: a linked worktree the project's git lists, which keeps its own rules, read from git. Its holds, and
+      the purpose and times of the record at its path, are given as an item's are.
 
     A Completed or Released item can become eligible once the window, seven days, has passed since the latest of when it
     was registered or first read by this kind of system, when its last hold ended, when its work was last completed,
@@ -2603,7 +2603,8 @@ function Get-WorkItem {
     .OUTPUTS
     One result for each item: its Name and Path, its State, its Purpose, its Holders, each with its Id, Session, Taken,
     Until, Process, State and Reason, when it was Registered and its work Completed, when its last hold Ended, its Newest
-    write where it was walked, the date it can become Eligible where it can, and the Reason for its state.
+    write where it was walked, the date it can become Eligible where it can, and the Reason for its state. Each time is
+    in local time, as the reasons' dates are.
 
     .EXAMPLE
     Get-WorkItem | Format-Table Name, State, Eligible, Purpose
@@ -2667,6 +2668,11 @@ function Get-WorkItem {
             $result.State = 'Worktree'
             $result.Holders = @($judged.Holds)
             $result.Ended = $judged.Ended
+            if ($entry -and $entry.Record) {
+                $result.Purpose = "$(Get-RegistryValue $entry.Record 'purpose')"
+                $result.Registered = ConvertFrom-RegistryTime (Get-RegistryValue $entry.Record 'registered')
+            }
+            if ($entry) { $result.Completed = Get-NewestRegistryTime -Listed $entry.Completions -Guid $guid -Field 'completed' }
             $result.Reason = 'a linked worktree keeps its own rules, read from git'
             if ($judged.Held) { $result.Reason += "; it's held: $($judged.Held)" }
             elseif ($judged.Uncertain) { $result.Reason += "; it's uncertain, since $($judged.Uncertain)" }
@@ -2702,6 +2708,17 @@ function Get-WorkItem {
             }
         }
 
+        # Each time in local time, as the reasons give their dates.
+        foreach ($field in 'Registered', 'Completed', 'Ended', 'Newest', 'Eligible') {
+            if ($result.$field -is [datetime]) { $result.$field = $result.$field.ToLocalTime() }
+        }
+        $result.Holders = @($result.Holders | ForEach-Object {
+                $holder = $_.PSObject.Copy()
+                foreach ($field in 'Taken', 'Until') {
+                    if ($holder.PSObject.Properties[$field] -and $holder.$field -is [datetime]) { $holder.$field = $holder.$field.ToLocalTime() }
+                }
+                $holder
+            })
         $result
     }
 }
