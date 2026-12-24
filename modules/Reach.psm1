@@ -102,7 +102,7 @@ function Find-LandingBase {
         return
     }
 
-    $listed = Invoke-GitCommand -Path $Path -Arguments 'notes', "--ref=$($record.Ref)", 'list'
+    $listed = Invoke-GitCommand -Path $Path -Arguments 'notes', "--ref=$($record.Into)", 'list'
 
     if ($listed.Code -ne 0) {
         throw "Listing the notes in $($record.Ref) failed with exit code $($listed.Code): $($listed.Text)"

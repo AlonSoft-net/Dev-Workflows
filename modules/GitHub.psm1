@@ -288,28 +288,29 @@ function Read-RemoteRef {
 # the integration run passed on and the run, as verified <commit> and run <id> lines.
 $landingRecordRef = 'refs/notes/landings'
 
-# Makes the local landings' record the remote's: fetched where the remote has one, and removed where it has none.
-# Returns the ref and the commit it's at, empty where the remote has none.
+# Makes a local ref the remote's landings' record: fetched into -Into, the local record by default, where the remote has
+# one, and -Into removed where it has none. Returns the record's ref and the commit -Into is at, empty where the remote
+# has none, and -Into.
 function Sync-LandingRecord {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Remote)
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Remote, [string] $Into = $landingRecordRef)
 
     if (-not (Read-RemoteRef -Path $Path -Remote $Remote -Ref $landingRecordRef)) {
-        $removed = Invoke-GitCommand -Path $Path -Arguments 'update-ref', '-d', $landingRecordRef
+        $removed = Invoke-GitCommand -Path $Path -Arguments 'update-ref', '-d', $Into
 
         if ($removed.Code -ne 0) {
-            throw "Removing the local $landingRecordRef, which $Remote doesn't have, failed: $($removed.Text)"
+            throw "Removing the local $Into, as $Remote has no $landingRecordRef, failed: $($removed.Text)"
         }
 
-        return [pscustomobject]@{ Ref = $landingRecordRef; Commit = '' }
+        return [pscustomobject]@{ Ref = $landingRecordRef; Commit = ''; Into = $Into }
     }
 
-    $fetched = Invoke-GitCommand -Path $Path -Arguments 'fetch', '--quiet', '--no-tags', $Remote, "+${landingRecordRef}:$landingRecordRef"
+    $fetched = Invoke-GitCommand -Path $Path -Arguments 'fetch', '--quiet', '--no-tags', $Remote, "+${landingRecordRef}:$Into"
 
     if ($fetched.Code -ne 0) {
         throw "Fetching $landingRecordRef from $Remote failed with exit code $($fetched.Code): $($fetched.Text)"
     }
 
-    [pscustomobject]@{ Ref = $landingRecordRef; Commit = (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', $landingRecordRef).Text }
+    [pscustomobject]@{ Ref = $landingRecordRef; Commit = (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', $Into).Text; Into = $Into }
 }
 
 # Runs a project's PowerShell command in a PowerShell of its own, as a workflow's pwsh step runs its script: it stops at

@@ -168,11 +168,12 @@ function Complete-IntegrationBranch {
            verified <the verified tip's full SHA>
            run <the run's id>
 
-       It first makes the local refs/notes/landings the remote's, fetched, or removed where the remote has none, and
-       adds the note on top.
-    7. It pushes the rebased tip to the remote's dev, and refs/notes/landings, in one atomic push. dev moves by
-       fast-forward alone, and so does the notes ref, so where another landing moved the ref meanwhile, neither moves,
-       and the command refuses, saying so; the landing is run again. The rebased branch itself is never pushed.
+       It fetches the remote's refs/notes/landings into a notes ref of the landing's own, adds the note on top there,
+       and removes that ref however the landing ends, so the local refs/notes/landings, and another landing from the
+       same repository, never change the note it pushes.
+    7. It pushes the rebased tip to the remote's dev, and the note's commit to refs/notes/landings, in one atomic
+       push. dev moves by fast-forward alone, and so does the notes ref, so where another landing moved the ref
+       meanwhile, neither moves, and the command refuses, saying so; the landing is run again. The rebased branch itself is never pushed.
 
     A landing that needs no rebase writes no note, since dev holds the commit the run passed on.
 
@@ -376,15 +377,33 @@ function Complete-IntegrationBranch {
         else {
             # The record of a rebased landing, which a later run counts its reach from: a note on the landed commit
             # naming the commit the run passed on and the run, added on top of the remote's notes and pushed with dev in
-            # one atomic push, so a record that moved meanwhile moves neither.
-            $record = Sync-LandingRecord -Path $Path -Remote $Remote
-            $noted = Invoke-GitCommand -Path $Path -Arguments 'notes', "--ref=$($record.Ref)", 'add', '-m', "verified $($tip.Text)`nrun $($run.id)", $landing
+            # one atomic push, so a record that moved meanwhile moves neither. The note is made in a notes ref of this
+            # landing's own and pushed by its commit, so another landing from the same repository can't change it.
+            $own = "refs/notes/landing-$([guid]::NewGuid().ToString('N'))"
 
-            if ($noted.Code -ne 0) {
-                throw "Noting the landing of $landing in $($record.Ref) failed, so dev stays at ${dev}: $($noted.Text)"
+            try {
+                $record = Sync-LandingRecord -Path $Path -Remote $Remote -Into $own
+                $noted = Invoke-GitCommand -Path $Path -Arguments 'notes', "--ref=$own", 'add', '-m', "verified $($tip.Text)`nrun $($run.id)", $landing
+
+                if ($noted.Code -ne 0) {
+                    throw "Noting the landing of $landing for $($record.Ref) failed, so dev stays at ${dev}: $($noted.Text)"
+                }
+
+                $notes = Invoke-GitCommand -Path $Path -Arguments 'rev-parse', '--verify', "$own^{commit}"
+
+                if ($notes.Code -ne 0) {
+                    throw "Reading the note's commit for $($record.Ref) failed, so dev stays at ${dev}: $($notes.Text)"
+                }
+
+                $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', '--atomic', $Remote, "${landing}:refs/heads/dev", "$($notes.Text):$($record.Ref)"
             }
+            finally {
+                $removedOwn = Invoke-GitCommand -Path $Path -Arguments 'update-ref', '-d', $own
 
-            $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', '--atomic', $Remote, "${landing}:refs/heads/dev", "$($record.Ref):$($record.Ref)"
+                if ($removedOwn.Code -ne 0) {
+                    Write-Warning "The notes ref the landing made its note in stays at ${own}: $($removedOwn.Text)"
+                }
+            }
 
             if ($moved.Code -ne 0) {
                 $now = try { Read-RemoteRef -Path $Path -Remote $Remote -Ref $record.Ref } catch { throw "Pushing dev with $($record.Ref) failed, so neither moved, and dev stays at ${dev}: $($moved.Text); and then $($_.Exception.Message)" }

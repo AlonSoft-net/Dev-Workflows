@@ -5565,6 +5565,66 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($recordParent -cne $otherRecord -or $note -cne "verified $verified`nrun 7" -or $otherNote -cne "verified $($repository.First)`nrun 3") { "landing again put its note '$note' on a record whose parent is $recordParent, where the other landing's, $otherRecord, reads '$otherNote'" }
     }
 
+    'a rebased landing pushes the note it made, whatever another landing from the same repository makes the local record meanwhile' = {
+        $repository = New-TestRepository -Name 'integration-own-note'
+        $other = Join-Path $repository.Directory 'other'
+        $null = New-Item -ItemType Directory -Path (Join-Path $repository.Clone 'docs')
+        [System.IO.File]::WriteAllText((Join-Path $repository.Clone 'docs' 'roadmap.md'), "# Roadmap`n`nNothing is open.`n")
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'add', '--', 'docs/roadmap.md'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'commit', '--quiet', '-m', 'roadmap'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'dev'
+        $null = Start-IntegrationBranch -Name 'work' -Path $repository.Clone
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', 'integration/work'
+        $verified = New-TestCommit -Path $repository.Clone -Name 'item'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'push', '--quiet', 'origin', 'integration/work'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '--detach'
+
+        # Another clone commits the roadmap on dev and an earlier landing's note to the remote's record.
+        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
+        [System.IO.File]::WriteAllText((Join-Path $other 'docs' 'roadmap.md'), "# Roadmap`n`nThe item is under way.`n")
+        $null = Invoke-TestGit -Path $other -Arguments 'commit', '--quiet', '-am', 'docs: update the roadmap'
+        $roadmapCommit = Invoke-TestGit -Path $other -Arguments 'rev-parse', 'HEAD'
+        $null = Invoke-TestGit -Path $other -Arguments 'notes', '--ref=landings', 'add', '-m', "verified $($repository.First)`nrun 3", $roadmapCommit
+        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev', 'refs/notes/landings:refs/notes/landings'
+        $earlierRecord = Invoke-TestGit -Path $other -Arguments 'rev-parse', 'refs/notes/landings'
+
+        # Each time the landing changes a notes ref of the landings, the hook resets the clone's own record to the
+        # remote's, as another landing from the clone would on fetching it.
+        $hooks = Join-Path $repository.Directory 'hooks'
+        $null = New-Item -ItemType Directory -Path $hooks
+        $hook = Join-Path $hooks 'reference-transaction'
+        [System.IO.File]::WriteAllText($hook, "#!/bin/sh`nif [ `"`$1`" != committed ] || [ -n `"`$LANDING_RESET`" ]; then cat > /dev/null; exit 0; fi`nif grep -q ' refs/notes/landing'; then LANDING_RESET=1 git update-ref refs/notes/landings $earlierRecord; fi`n")
+
+        if (-not $IsWindows) {
+            [System.IO.File]::SetUnixFileMode($hook, [System.IO.UnixFileMode] 'UserRead, UserWrite, UserExecute')
+        }
+
+        try {
+            . $useIntegrationGh
+            $global:IntegrationPassed = @($verified)
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', 'core.hooksPath', $hooks
+
+            try {
+                $landed = Complete-IntegrationBranch -Name 'work' -Workflow 'full.yml' -Repository 'sample-org/sample' -Path $repository.Clone
+            }
+            finally {
+                $null = Invoke-TestGit -Path $repository.Clone -Arguments 'config', '--unset', 'core.hooksPath'
+            }
+
+            $note = (& git -C $repository.Remote notes --ref=landings show $landed.Commit 2>&1) -join "`n"
+            $recordParent = (& git -C $repository.Remote rev-parse --verify --quiet 'refs/notes/landings~1') -join ''
+            $ownLeft = Invoke-TestGit -Path $repository.Clone -Arguments 'for-each-ref', '--format=%(refname)', 'refs/notes/landing-*'
+        }
+        finally {
+            $global:IntegrationPassed = @()
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+        }
+
+        if ($note.Trim() -cne "verified $verified`nrun 7") { "the landing's note on $($landed.Commit), with the local record reset meanwhile, reads '$note'" }
+        if ($recordParent -cne $earlierRecord) { "the landing's record has the parent $recordParent, where the remote's was $earlierRecord" }
+        if ($ownLeft) { "the landing left its own notes ref: $ownLeft" }
+    }
+
     'Remove-Leftover lists and removes the items untouched for the window, and keeps a recent item, a kept one and the tooling''s folders' = {
         $repository = New-LeftoverRepository -Name 'leftover-items'
         $sandbox = Join-Path $repository.Clone '.sandbox'

@@ -41,10 +41,11 @@ verified <the verified commit's full SHA>
 run <the run's id>
 ```
 
-- **It fetches the remote's notes ref first,** where the remote has one, then adds the note.
-- **It pushes `dev` and the notes ref in one `git push --atomic`.** The notes ref moves only by fast-forward, so where
-  another landing moved it meanwhile, the push fails and nothing moves. The command refuses, saying the record moved,
-  and the landing is run again.
+- **It fetches the remote's notes ref first,** where the remote has one, into a notes ref of the landing's own, and
+  adds the note there. Another landing from the same repository then can't change the note it pushes.
+- **It pushes `dev`, and the note's commit to the notes ref, in one `git push --atomic`.** The notes ref moves only by
+  fast-forward, so where another landing moved it meanwhile, the push fails and nothing moves. The command refuses,
+  saying the record moved, and the landing is run again.
 - **A landing that needs no rebase writes no note,** since `dev` holds the commit the run passed on.
 
 ### The reach reads it
