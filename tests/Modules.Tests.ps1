@@ -5851,14 +5851,30 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (-not (Test-Path -LiteralPath $elsewhere)) { 'the removal removed the folder a consumer file named' }
     }
 
-    'Remove-Leftover leaves an item a process holds, one the session works in and one holding a worktree, and finishes a stopped removal' = {
+    'Remove-Leftover leaves an item a process holds, one the session works in and one holding a worktree, and finishes a stopped removal unless something wrote into it since its run started' = {
         $repository = New-LeftoverRepository -Name 'leftover-held'
         $sandbox = Join-Path $repository.Clone '.sandbox'
+        # What removals that stopped partway left, each named for its run's start: one whose content is older than that
+        # start, with a folder the removal emptied since, one written into since, and one whose name gives no start.
+        $stamp = [datetime]::UtcNow.AddMinutes(-5).ToString('yyyyMMdd\THHmmssfffffff\Z', [cultureinfo]::InvariantCulture)
+        $finished = "$stamp-$('a' * 32)"
+        $written = "$stamp-$('b' * 32)"
+        $unnamed = '0123'
 
-        foreach ($file in 'held/file.txt', 'here/file.txt', '.removing/0123/file.txt') {
+        foreach ($file in 'held/file.txt', 'here/file.txt', ".removing/$finished/file.txt", ".removing/$finished/emptied/gone.txt", ".removing/$written/file.txt", ".removing/$unnamed/file.txt") {
             $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $sandbox $file))
             [System.IO.File]::WriteAllText((Join-Path $sandbox $file), 'x')
         }
+
+        foreach ($remnant in $finished, $written) {
+            foreach ($entry in @(Get-Item -LiteralPath (Join-Path $sandbox '.removing' $remnant) -Force) + @(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing' $remnant) -Recurse -Force)) {
+                $entry.CreationTimeUtc = $leftoverAge
+                $entry.LastWriteTimeUtc = $leftoverAge
+            }
+        }
+
+        Remove-Item -LiteralPath (Join-Path $sandbox '.removing' $finished 'emptied' 'gone.txt')
+        [System.IO.File]::WriteAllText((Join-Path $sandbox '.removing' $written 'file.txt'), 'written since')
 
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'tree' 'inside'), 'dev'
         Set-LeftoverAge -Path (Join-Path $sandbox 'held'), (Join-Path $sandbox 'here'), (Join-Path $sandbox 'tree')
@@ -5881,9 +5897,19 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             if ($stream) { $stream.Dispose() }
         }
 
-        $expected = @('Item .sandbox/here: kept', 'Item .sandbox/tree: kept', 'Item .sandbox/.removing/0123: leftover, removed')
+        $expected = @('Item .sandbox/here: kept', 'Item .sandbox/tree: kept', "Item .sandbox/.removing/${finished}: leftover, removed", "Item .sandbox/.removing/${written}: kept", "Item .sandbox/.removing/${unnamed}: kept")
         if ($IsWindows) { $expected += 'Item .sandbox/held: kept' }
         Test-LeftoverResult -Result $results -Run 'The removal' -Expected $expected
+
+        $faults = [ordered]@{
+            $written = 'a removal that stopped partway left it, and something in it was written since the run that moved it aside started, at *: file.txt, so the maintainer decides where it goes'
+            $unnamed = 'a removal that stopped partway left it, and its name gives no start of the run that moved it aside, so the run can''t tell whether something wrote into it since, so the maintainer decides where it goes'
+        }
+
+        foreach ($remnant in $faults.Keys) {
+            $result = @($results | Where-Object { $_.Name -ceq ".sandbox/.removing/$remnant" })
+            if ($result.Count -ne 1 -or -not $result[0].Fault -or $result[0].Reason -cnotlike $faults[$remnant]) { "the remnant $remnant stayed as: $($result | ConvertTo-Json -Compress)" }
+        }
 
         $reasons = @{ here = 'this session works in it'; tree = 'it holds the worktree .sandbox/tree/inside, which its own rule decides' }
         if ($IsWindows) { $reasons['held'] = 'it stays, since the system refused to move it aside*' }
@@ -5894,7 +5920,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             if (-not (Test-Path -LiteralPath (Join-Path $sandbox $name))) { "the item $name was moved" }
         }
 
-        if (@(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Force | Where-Object { $_.Name -cne '.lock' }).Count -ne 0) { 'what a stopped removal left stayed' }
+        $left = @(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Force | Where-Object { $_.Name -cne '.lock' } | ForEach-Object Name | Sort-Object)
+        if (($left -join ', ') -cne (@($unnamed, $written | Sort-Object) -join ', ')) { "what stopped removals left is now: $($left -join ', ')" }
     }
 
     'Remove-Leftover removes a local branch whose commits are on dev and that hasn''t moved, at the commit it was judged at, and keeps the rest' = {

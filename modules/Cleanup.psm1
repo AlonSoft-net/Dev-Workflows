@@ -675,13 +675,17 @@ function Test-CommitSaved {
     @($commits | Where-Object { $unmatchedCommits -ccontains $_ }).Count -eq 0
 }
 
-# Moves a thing aside, into a .sandbox's removing folder, in one rename, and returns where it went. Throws where the
-# system refuses the rename, as Windows does while a process holds a file in it or works in it.
+# The format of the run's start in the name of a thing moved aside, in UTC.
+$asideTimeFormat = 'yyyyMMdd\THHmmssfffffff\Z'
+
+# Moves a thing aside, into a .sandbox's removing folder, in one rename, under a name that gives the run's start, and
+# returns where it went. Throws where the system refuses the rename, as Windows does while a process holds a file in it
+# or works in it.
 function Move-Aside {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Removing)
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Removing, [Parameter(Mandatory)] [datetime] $Since)
 
     $null = New-Item -ItemType Directory -Force -Path $Removing -WhatIf:$false
-    $target = Join-Path $Removing ([guid]::NewGuid().ToString('N'))
+    $target = Join-Path $Removing "$($Since.ToUniversalTime().ToString($asideTimeFormat, [cultureinfo]::InvariantCulture))-$([guid]::NewGuid().ToString('N'))"
 
     if ([System.IO.Directory]::Exists($Path)) {
         [System.IO.Directory]::Move($Path, $target)
@@ -691,6 +695,33 @@ function Move-Aside {
     }
 
     $target
+}
+
+# Why a remnant of a removal that stopped partway can't be finished, or nothing where it can: its name gives no run's
+# start, or a file in it was written or made, or a folder in it made, after that start. A folder's write time is passed
+# over, since the removal's own deletions change it. A link counts by its own times, and isn't followed.
+function Get-RemnantWrite {
+    param([Parameter(Mandatory)] [System.IO.FileSystemInfo] $Remnant)
+
+    $since = [datetime]::MinValue
+    $stamp = if ($Remnant.Name -match '^(\d{8}T\d{13}Z)-[0-9a-f]{32}$') { $Matches[1] }
+
+    if (-not $stamp -or -not [datetime]::TryParseExact($stamp, $asideTimeFormat, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref] $since)) {
+        return 'its name gives no start of the run that moved it aside, so the run can''t tell whether something wrote into it since'
+    }
+
+    $options = [System.IO.EnumerationOptions]::new()
+    $options.AttributesToSkip = [System.IO.FileAttributes]0
+    $options.IgnoreInaccessible = $false
+    $options.RecurseSubdirectories = $true
+    $entries = if ($Remnant -is [System.IO.DirectoryInfo] -and ($Remnant.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) { $Remnant.EnumerateFileSystemInfos('*', $options) } else { @($Remnant) }
+
+    foreach ($entry in $entries) {
+        $isFolder = $entry -is [System.IO.DirectoryInfo] -and ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0
+        if ($entry.CreationTimeUtc -gt $since -or (-not $isFolder -and $entry.LastWriteTimeUtc -gt $since)) {
+            return "something in it was written since the run that moved it aside started, at $($since.ToString('u', [cultureinfo]::InvariantCulture)): $([System.IO.Path]::GetRelativePath($Remnant.FullName, $entry.FullName).Replace('\', '/'))"
+        }
+    }
 }
 
 # Deletes a file, or a link as the link, that has the read-only attribute, leaving the attribute as it is, so a file
@@ -1148,12 +1179,13 @@ function Remove-Leftover {
     through its git folder, so a scratch bare remote stays, as does one git refuses to read. A thing that holds the
     session's location stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's
     removed, so on Windows a thing a process holds a file in, or works in, stays. A removal that stops partway leaves
-    its remnant there, and the next run removes it. A thing moved aside is read again,
-    and moved back where something in it was written after the run started, a .keep file is now at its top or a worktree
-    is now locked. The run's start is the earlier of its own clock's and the file system's, less a minute. A worktree is
-    read again with its .sandbox, past the run's own changes there, and stays where another process put or wrote
-    anything in it. One whose path was made again meanwhile waits there as a .kept folder for the maintainer. One run at
-    a time works on a project, and a second one started meanwhile stops.
+    its remnant there, and the next run removes it, unless a file in it was written, or a folder made, after the run's
+    start its name gives, which keeps it as a fault, as a name that gives no start does. A thing moved aside is read
+    again, and moved back where something in it was written after the run started, a .keep file is now at its top or a
+    worktree is now locked. The run's start is the earlier of its own clock's and the file system's, less a minute. A
+    worktree is read again with its .sandbox, past the run's own changes there, and stays where another process put or
+    wrote anything in it. One whose path was made again meanwhile waits there as a .kept folder for the maintainer. One
+    run at a time works on a project, and a second one started meanwhile stops.
 
     A leftover that holds a secret by its kind, a certificate or key file, a package registry's credential file, an
     environment file or a browser's profile, is removed first and names each one. A thing kept once it was read whole
@@ -1310,7 +1342,7 @@ function Remove-Leftover {
         param([string] $Full, [string] $Removing, [scriptblock] $Check)
         & $removalSteps.BeforeMove $Full
         try {
-            $aside = Move-Aside -Path $Full -Removing $Removing
+            $aside = Move-Aside -Path $Full -Removing $Removing -Since $changedSince
         }
         catch {
             $cause = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
@@ -1420,6 +1452,13 @@ function Remove-Leftover {
 
                 # What a held-back file marks waits for the maintainer, as that file's result says.
                 if ([System.IO.File]::Exists("$($remnant.FullName)$heldBackSuffix")) { continue }
+
+                $remnantWrite = try { Get-RemnantWrite -Remnant $remnant } catch { "it couldn't be read for what was written into it: $($_.Exception.Message)" }
+
+                if ($remnantWrite) {
+                    New-LeftoverResult -Kind 'Item' -Name $name -Leftover $false -Fault $true -Reason "a removal that stopped partway left it, and $remnantWrite, so the maintainer decides where it goes"
+                    continue
+                }
 
                 $removed = $false
 

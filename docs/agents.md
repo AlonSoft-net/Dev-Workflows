@@ -448,9 +448,11 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   includes, names a `filter.<name>.clean` or `filter.<name>.process` command, git status would run it, so the thing
   stays. Every repository's configuration is read before any status runs, since a status runs its submodules' filters
   too. The system's and the user's configuration are left out.
-- **A thing is moved aside before it's removed,** into its `.sandbox`'s `.removing` folder, in one rename. On
-  Windows, the rename fails while any process holds a file in it or works in it, so that thing stays. A removal that
-  stops partway leaves its remnant there, and the next run removes it.
+- **A thing is moved aside before it's removed,** into its `.sandbox`'s `.removing` folder, in one rename, under a
+  name that gives the run's start. On Windows, the rename fails while any process holds a file in it or works in it,
+  so that thing stays. A removal that stops partway leaves its remnant there, and the next run removes it, unless a
+  file in it was written, or a folder made, after the start its name gives: then it stays as a fault for the
+  maintainer, as does a remnant whose name gives no start.
 - **A thing is read again once it's moved aside.** Where something in it was written after the run started, a `.keep`
   file is now at its top, a session now holds it, or a worktree is now locked, it's moved back and stays. A hold
   taken as it's moved finds it gone and fails, so a session never holds what the run removes. A worktree is read
