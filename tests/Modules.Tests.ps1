@@ -749,6 +749,8 @@ $upgradeMoves = {
             if ($sources -cne "extras=$extras, old=$old, dev-workflows-candidate=$feed") { "against a candidate's feed, the restore's sources were $sources" }
             $mapping = @($config.configuration.packageSourceMapping.packageSource | ForEach-Object { "$($_.key): $(@($_.package | ForEach-Object pattern) -join ' ')" }) -join '; '
             if ($mapping -cne 'extras: Product.Extras; old: Product.*; dev-workflows-candidate: Product.Core Product.Localization Product.Maps') { "against a candidate's feed, the restore's mapping was $mapping" }
+            $globalFolder = @($config.SelectNodes("/configuration/config/add[@key='globalPackagesFolder']") | ForEach-Object value) -join ', '
+            if ($globalFolder -cne (& $packagesOf $pretest $feed)) { "against a candidate's feed, the restore's configuration gave the global packages folder '$globalFolder'" }
             if (-not $config.SelectSingleNode('/configuration/packageSourceCredentials/extras')) { "against a candidate's feed, the restore's configuration lost the extras feed's credentials" }
             if ($config.SelectSingleNode('/configuration/apikeys')) { "against a candidate's feed, the restore's configuration kept the consumer's API keys" }
             if (-not $IsWindows -and [System.IO.File]::GetUnixFileMode((Join-Path $pretest '.sandbox' 'upgrade' '1.2.1' $key 'nuget.config')) -ne ([System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite)) { "against a candidate's feed, the restore's configuration, which holds credentials, can be read by others" }
@@ -2762,7 +2764,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
                 'credentials' = @($config.configuration.packageSourceCredentials.ChildNodes | ForEach-Object LocalName) -join ', '
                 'client certificates' = @($config.configuration.clientCertificates.ChildNodes | ForEach-Object { "$($_.GetAttribute('packageSource'))=$($_.GetAttribute('path'))" }) -join ', '
                 'fallback folders' = @($config.configuration.fallbackPackageFolders.add | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
-                'settings' = @($config.configuration.config.add | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
+                'settings' = @($config.configuration.config.add | Where-Object key -NE 'globalPackagesFolder' | ForEach-Object { "$($_.key)=$($_.value)" }) -join ', '
             }
             $expected = [ordered]@{
                 'sources' = "published=$published, sample tools=$tools, unmapped=$old, dev-workflows-candidate=$feed"
@@ -2774,6 +2776,8 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
                 'fallback folders' = "fallback=$(Join-Path $consumer 'fallback')"
                 'settings' = "repositoryPath=$(Join-Path $consumer 'repository')"
             }
+            $globalFolder = @($config.SelectNodes("/configuration/config/add[@key='globalPackagesFolder']") | ForEach-Object value)
+            if ($globalFolder.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $globalFolder[0] 'product.core' '1.2.0'))) { "against a candidate's feed, the restore's configuration gave the global packages folder '$($globalFolder -join ', ')', which holds no Product.Core the restore took" }
             foreach ($name in $expected.Keys) {
                 if ($read[$name] -cne $expected[$name]) { "against a candidate's feed, the restore's configuration gave the $name $($read[$name])" }
             }

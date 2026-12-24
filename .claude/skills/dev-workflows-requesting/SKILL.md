@@ -90,7 +90,9 @@ Before the producer releases a candidate, each known consumer that uses what it 
        release will publish, and a cached copy would stand in for the published one afterwards. The folder is in the
        `.sandbox` of the consumer's main working tree, one for each worktree and each build of the candidate, such as
        `--packages <main working tree>/.sandbox/packages/<worktree>-1.0.0-preview.28-<build>`, so the snapshot
-       worktree's depth stays out of its paths. The consumer removes it once the round ends.
+       worktree's depth stays out of its paths. The NuGet configuration that adds the feed names that folder as its
+       `globalPackagesFolder`, so every restore that reads it takes the folder, unless the machine sets
+       `NUGET_PACKAGES`, which NuGet reads first. The consumer removes the folder once the round ends.
      - The consumer runs its fast gate and walks the screens the change touches.
    - **A .NET tool,** installed from the feed through Dev-Workflows' `Install-CandidateTool` into a folder of its own
      for each build, and run by the path it returns, never through the tool manifest, whose tool resolver cache can

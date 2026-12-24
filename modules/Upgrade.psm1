@@ -889,13 +889,15 @@ function Get-ApproximatePackage {
 # package on each source the restore takes, one its configuration gives or one MSBuild adds. The file holds the sources
 # the restore reads, the enabled sources its mapping names and the sources NuGet Audit reads, with their credentials and
 # client certificates, so it's created its owner's alone: on Windows by an access list that holds the owner alone, and
-# elsewhere by its mode.
+# elsewhere by its mode. Its global packages folder is the pre-test's own, so whatever restores with it keeps the
+# candidate out of the machine's shared cache.
 function New-PreTestNuGetConfig {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $ConfigFile,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Source,
         [Parameter(Mandatory)] [string] $Feed,
         [Parameter(Mandatory)] [string[]] $Id,
+        [Parameter(Mandatory)] [string] $PackagesFolder,
         [Parameter(Mandatory)] [string] $Target
     )
 
@@ -1049,6 +1051,19 @@ function New-PreTestNuGetConfig {
         $pattern.SetAttribute('pattern', $item)
     }
 
+    $settings = $configuration.SelectSingleNode('config')
+
+    if (-not $settings) {
+        $settings = $configuration.AppendChild($document.CreateElement('config'))
+    }
+
+    foreach ($item in @($settings.SelectNodes('add') | Where-Object { $_.GetAttribute('key') -ieq 'globalPackagesFolder' })) {
+        $null = $settings.RemoveChild($item)
+    }
+
+    $packages = $settings.AppendChild($document.CreateElement('add'))
+    $packages.SetAttribute('key', 'globalPackagesFolder')
+    $packages.SetAttribute('value', $PackagesFolder)
     $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Target)
     $stream = New-CredentialFile -Path $Target
 
@@ -1889,7 +1904,7 @@ function Update-ProductRelease {
 
                 if (-not $configs.ContainsKey($reads)) {
                     $config = Join-Path $feedWork $(if ($configs.Count -eq 0) { 'nuget.config' } else { "nuget-$($configs.Count + 1).config" })
-                    New-PreTestNuGetConfig -ConfigFile $files -Source $sources -Feed $Feed -Id $nugetIds -Target $config
+                    New-PreTestNuGetConfig -ConfigFile $files -Source $sources -Feed $Feed -Id $nugetIds -PackagesFolder $packagesFolder -Target $config
                     $configs[$reads] = $config
                 }
 
@@ -2262,7 +2277,7 @@ function Install-CandidateTool {
         try {
             $files = @(Get-NuGetConfigFile -Path $Path)
             $nugetIds = @($feedPackages | Where-Object Ecosystem -ceq 'NuGet' | ForEach-Object Id)
-            New-PreTestNuGetConfig -ConfigFile $files -Source @() -Feed $Feed -Id $nugetIds -Target $config
+            New-PreTestNuGetConfig -ConfigFile $files -Source @() -Feed $Feed -Id $nugetIds -PackagesFolder $folder -Target $config
             Push-Location -LiteralPath $Path
 
             try {

@@ -620,7 +620,9 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
   ```
 
   The restores take a package folder in the `.sandbox` of the consumer's main working tree, one for each consumer,
-  worktree and build of the candidate, so a snapshot worktree's depth stays out of its paths. On Windows, a restore
+  worktree and build of the candidate, so a snapshot worktree's depth stays out of its paths. The configuration
+  names that folder as NuGet's global packages folder, so a build that restores with it outside the tooling takes it
+  too, unless the machine sets `NUGET_PACKAGES`, which NuGet reads first. On Windows, a restore
   that leaves a path past 259 characters, the limit Windows' build tools take, fails, naming the package, the path
   and its length.
 - **A pre-test of a .NET tool runs the candidate's own build.** The consumer installs it into a folder of its own and

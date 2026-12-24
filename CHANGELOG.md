@@ -191,6 +191,10 @@ a project one document that tracks progress, and a decision record whose every e
 
 ### Fixed issues
 
+- **A pre-test's NuGet configuration keeps the candidate out of the machine's shared cache:** the configuration
+  `Update-ProductRelease` and `Install-CandidateTool` write for a pre-test names the pre-test's own package folder as
+  NuGet's global packages folder. A build that restores with it outside the tooling then takes that folder too, so no
+  later restore of the release finds the candidate under its version. Answers request 32.
 - **A remnant something wrote into after its move stays:** `Remove-Leftover` names what it moves aside for its run's
   start, and keeps a remnant of a removal that stopped partway as a fault where something wrote into it after that
   start, as it keeps one whose name gives no start. Windows shows such a write by a file's write time or a folder's

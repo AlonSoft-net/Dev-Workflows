@@ -3,6 +3,22 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 32. A pre-test's NuGet configuration keeps the candidate out of the machine's shared cache
+
+*Answered in `1.0.0-rc.5`, as [Individual package versions](README.md#individual-package-versions) and the requesting skill set out*
+
+- **Needed:** the NuGet configuration a pre-test writes names the candidate's feed and no package folder. The
+  tooling's own restore passes its package folder, but a build that restores with that configuration outside the
+  tooling uses the machine's shared cache, where the candidate then stands under its release's version. The
+  configuration names the pre-test's package folder as its `globalPackagesFolder`.
+  - The case: a pre-test's build restored five candidate packages into the shared cache. A later take of the
+    release, which kept one of them at that version, restored the cached candidate, so its lock files recorded the
+    candidate's hash, and CI's restore from nuget.org failed with NU1403. The two builds differed only in their build
+    stamps.
+  - Meanwhile the project that asked restored its lock files into a clean folder.
+  - Done when the configuration names the pre-test's package folder. A probe showed a restore with it put the
+    package there, where without it the package went to the shared cache.
+
 ## 31. A file a probe puts in place takes the current time, so an incremental build compiles it
 
 *Answered in `1.0.0-rc.5`, as [A failure](docs/verification.md#a-failure) sets out*

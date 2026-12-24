@@ -23,6 +23,21 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A pre-test's NuGet configuration names the pre-test's own package folder
+
+*December 24, 2026, by the session, answering request 32 · In force*
+
+- **Decided:** the NuGet configuration a pre-test writes, for `Update-ProductRelease`'s restores and
+  `Install-CandidateTool`'s install, names the pre-test's package folder as its `globalPackagesFolder`, in place of any
+  the consumer's files give. `1.0.0-rc.5` takes it.
+- **Why:** a build that restores with that configuration outside the tooling then takes the pre-test's folder, so the
+  shared cache never holds a candidate under its release's version. The tooling's own restores pass `--packages`,
+  which NuGet reads first. A machine that sets `NUGET_PACKAGES` still restores there, since NuGet reads it before the
+  file too.
+- **Turned down:** a warning from a take's restore wherever a cached package came from a source its configuration
+  doesn't name, since naming the folder removes the cause, and the warning would read every package's metadata on
+  each take.
+
 ## The home's first listing is confirmed, and its removal runs from `1.0.0-rc.5`'s checkout
 
 *December 24, 2026, by the maintainer · In force*
@@ -4187,6 +4202,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Packages and pre-tests
 
+- [A pre-test's NuGet configuration names the pre-test's own package folder](#a-pre-tests-nuget-configuration-names-the-pre-tests-own-package-folder)
 - [A producer's session pre-tests each consumer on the machine, in a clone](#a-producers-session-pre-tests-each-consumer-on-the-machine-in-a-clone)
 - [A candidate's tool folder takes any depth, and a pre-test's package folder stays within 259 characters](#a-candidates-tool-folder-takes-any-depth-and-a-pre-tests-package-folder-stays-within-259-characters)
 - [A candidate's tool installs from a plain pack's folder under single versioning](#a-candidates-tool-installs-from-a-plain-packs-folder-under-single-versioning)
