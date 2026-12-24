@@ -83,6 +83,10 @@ a project one document that tracks progress, and a decision record whose every e
 
 ### Added features
 
+- **`Invoke-PreTest`** pre-tests a candidate from the producer's session, in a clone of a consumer whose `dev` tip
+  holds a check map: it takes the candidate there the way the consumer takes releases, runs the consumer's affected
+  set of that take, and returns the answer, so a candidate's round waits on no consumer's session, as
+  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
 - **`Measure-WorkTime`** returns the active time a revision range or a list of commits took, by their author times,
   counting the first commit and each after a gap of more than an hour as a fresh start of 15 minutes, as
   [Measuring model time](docs/accepted/readable-records-design.md#measuring-model-time) sets out. The roadmap's Model

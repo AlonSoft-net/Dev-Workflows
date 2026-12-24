@@ -47,7 +47,7 @@
         'Get-PackageDecision', 'Test-PackageDecision', 'Read-PackageDecision', 'Test-ReleaseManifest', 'Read-ReleaseManifest',
         'Read-BaselineManifest', 'Test-ReleaseBaseline', 'Read-RecordedBaseline', 'New-CandidateFeed',
         'Update-ProductRelease', 'Test-PackageResolution', 'Write-PackageVersionFile', 'Set-PackageJsonVersion',
-        'Remove-CarriedForwardPackage', 'New-ReleaseManifest', 'Install-CandidateTool'
+        'Remove-CarriedForwardPackage', 'New-ReleaseManifest', 'Install-CandidateTool', 'Invoke-PreTest'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

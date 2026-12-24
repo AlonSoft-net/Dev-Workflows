@@ -2394,6 +2394,96 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         }
     }
 
+    'a pre-test clones a consumer''s dev tip, takes the candidate there and passes or fails on the consumer''s affected set of the take, changing nothing of the consumer''s, and refuses a consumer without a check map' = {
+        $directory = Join-Path $scratch 'pretest'
+        $framework = "net$(([version]((dotnet --version) -replace '-.*$', '')).Major).0"
+        $put = { param([string] $Folder, [string] $Name, [string[]] $Line) $file = Join-Path $Folder $Name; $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file); [System.IO.File]::WriteAllText($file, ($Line -join "`n") + "`n") }
+        $pack = {
+            param([string] $Folder, [string] $Version)
+            $null = New-Item -ItemType Directory -Force -Path $Folder
+            $archive = [System.IO.Compression.ZipFile]::Open((Join-Path $Folder "P.Core.$Version.nupkg"), 'Create')
+            try {
+                $writer = [System.IO.StreamWriter]::new($archive.CreateEntry('P.Core.nuspec').Open())
+                $writer.Write("<?xml version=`"1.0`" encoding=`"utf-8`"?><package xmlns=`"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd`"><metadata><id>P.Core</id><version>$Version</version><authors>sample</authors><description>sample</description></metadata></package>")
+                $writer.Dispose()
+            }
+            finally {
+                $archive.Dispose()
+            }
+        }
+        $saved = @{ NUGET_PACKAGES = $env:NUGET_PACKAGES; DOTNET_CLI_TELEMETRY_OPTOUT = $env:DOTNET_CLI_TELEMETRY_OPTOUT }
+        $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+        $env:NUGET_PACKAGES = Join-Path $directory 'packages'
+
+        try {
+            # The product released Core at 1.0.0, in the old feed, and its candidate 1.2.0 holds Core at 1.2.0. The
+            # case's names are short, so the clone's package folder stays within Windows' limit.
+            $old = Join-Path $directory 'old'
+            & $pack $old '1.0.0'
+            $feed = Join-Path $directory 'feed'
+            & $pack $feed '1.2.0'
+            $release = [ordered]@{ manifest = 1; repository = 'sample-org/product'; version = '1.2.0'; baseline = $null; packages = [ordered]@{ 'P.Core' = '1.2.0' }; fingerprints = [ordered]@{ algorithm = 1; packages = [ordered]@{ 'P.Core' = "sha256:$('a' * 64)" } } } | ConvertTo-Json -Depth 5
+            & $put $feed 'release-manifest.json' $release
+            New-DigestFile -Directory $feed -Path (Join-Path $feed 'SHA256SUMS')
+
+            # The consumer references Core at 1.0.0 in App, and its check map runs Versions where src changes, which
+            # notes the version App references and fails where .config/fail exists, and Docs where docs changes. Its
+            # dev is on its origin, and its own dev holds a commit its origin doesn't.
+            $consumer = (New-TestRepository -Name 'pc').Clone
+            $check = 'param([string] $Name)', '$sandbox = Join-Path $PSScriptRoot ''.sandbox''', '$null = New-Item -ItemType Directory -Force -Path $sandbox', '$version = if ((Get-Content -LiteralPath (Join-Path $PSScriptRoot ''src/App/App.csproj'') -Raw) -match ''P.Core" Version="([^"]+)"'') { $Matches[1] } else { ''none'' }', '[System.IO.File]::AppendAllText((Join-Path $sandbox ''ran.txt''), "$Name $version`n")', 'if (Test-Path -LiteralPath (Join-Path $PSScriptRoot ''.config/fail'')) { exit 1 }'
+            & $put $consumer 'check.ps1' $check
+            & $put $consumer '.gitignore' '.sandbox/'
+            & $put $consumer '.config/checks.json' '{ "checks": [', '  { "name": "Versions", "runs": "reached", "paths": ["src/**"], "script": "check.ps1", "arguments": { "Name": "Versions" } },', '  { "name": "Docs", "runs": "reached", "paths": ["docs/**"], "script": "check.ps1", "arguments": { "Name": "Docs" } }', '] }'
+            & $put $consumer 'nuget.config' '<?xml version="1.0" encoding="utf-8"?>', '<configuration>', '  <packageSources>', '    <clear />', "    <add key=`"product`" value=`"$old`" />", '  </packageSources>', '</configuration>'
+            & $put $consumer 'Consumer.slnx' '<Solution>', '  <Project Path="src/App/App.csproj" />', '</Solution>'
+            & $put $consumer 'src/App/App.csproj' '<Project Sdk="Microsoft.NET.Sdk">', '  <PropertyGroup>', "    <TargetFramework>$framework</TargetFramework>", '  </PropertyGroup>', '  <ItemGroup>', '    <PackageReference Include="P.Core" Version="1.0.0" />', '  </ItemGroup>', '</Project>'
+            & $put $consumer 'docs/notes.md' 'notes'
+            $null = Invoke-TestGit -Path $consumer -Arguments 'add', '--all'
+            $null = Invoke-TestGit -Path $consumer -Arguments 'commit', '--quiet', '-m', 'consumer'
+            $null = Invoke-TestGit -Path $consumer -Arguments 'push', '--quiet', 'origin', 'dev'
+            $tip = Invoke-TestGit -Path $consumer -Arguments 'rev-parse', 'HEAD'
+            $null = New-TestCommit -Path $consumer -Name 'unpushed'
+            $producer = (New-TestRepository -Name 'pp').Clone
+            $clone = Join-Path $producer '.sandbox' 'pretests' 'clone'
+            $ran = { param([string] $Folder) $file = Join-Path $Folder '.sandbox' 'ran.txt'; if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file) -join '; ' } else { 'nothing' } }
+            $consumerState = { "$(Invoke-TestGit -Path $consumer -Arguments 'status', '--porcelain') $(Invoke-TestGit -Path $consumer -Arguments 'rev-parse', 'HEAD')" }
+            $before = & $consumerState
+
+            $answer = Invoke-PreTest -Consumer $consumer -Repository sample-org/product -Version 1.2.0 -Feed $feed -Path $producer 6>$null
+            if (-not $answer.Passed) { "the pre-test failed: $($answer.Failure)" }
+            if ($answer.Clone -cne $clone -or $answer.Base -cne $tip) { "the pre-test cloned $($answer.Base) into $($answer.Clone)" }
+            if (Test-Path -LiteralPath (Join-Path $clone 'unpushed.txt')) { 'the pre-test cloned the consumer''s own dev rather than its origin''s' }
+            $changes = @($answer.Changes | ForEach-Object { "$(Split-Path -Leaf $_.File): $($_.Change)" }) -join '; '
+            if ($changes -cne 'App.csproj: sets P.Core to 1.2.0') { "the pre-test's take made the changes: $changes" }
+            $checks = @($answer.Checks | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', '
+            if ($checks -cne 'Versions passed') { "the pre-test ran the checks: $checks" }
+            if ((& $ran $clone) -cne 'Versions 1.2.0') { "the consumer's checks ran in the clone as: $(& $ran $clone)" }
+            if ((& $consumerState) -cne $before -or (& $ran $consumer) -cne 'nothing') { 'the pre-test changed the consumer''s checkout' }
+
+            # A check that fails fails the pre-test, naming it, and the next pre-test replaces the clone.
+            & $put $consumer '.config/fail' 'fail'
+            $null = Invoke-TestGit -Path $consumer -Arguments 'add', '--', '.config/fail'
+            $null = Invoke-TestGit -Path $consumer -Arguments 'commit', '--quiet', '-m', 'fail'
+            $null = Invoke-TestGit -Path $consumer -Arguments 'push', '--quiet', 'origin', 'dev'
+            $failed = Invoke-PreTest -Consumer $consumer -Repository sample-org/product -Version 1.2.0 -Feed $feed -Path $producer 6>$null
+            if ($failed.Passed -or $failed.Failure -notlike "Running the consumer's affected set failed: *Versions*") { "a failing check gave the answer: passed $($failed.Passed), $($failed.Failure)" }
+            if ((& $ran $clone) -cne 'Versions 1.2.0') { "the second pre-test's clone holds the runs: $(& $ran $clone)" }
+
+            # A consumer whose dev tip holds no check map, and a folder that isn't a repository, are refused before the
+            # earlier clone is touched.
+            $bare = (New-TestRepository -Name 'pb').Clone
+            $refused = try { $null = Invoke-PreTest -Consumer $bare -Repository sample-org/product -Version 1.2.0 -Feed $feed -Path $producer; 'nothing' } catch { $_.Exception.Message }
+            if ($refused -notlike "*holds no check map, .config/checks.json, so its own session pre-tests it.") { "a consumer without a check map was refused as: $refused" }
+            if (-not (Test-Path -LiteralPath (Join-Path $clone '.config' 'fail'))) { 'a refused pre-test removed the earlier clone' }
+            $plain = Join-Path $directory 'plain'
+            $null = New-Item -ItemType Directory -Force -Path $plain
+            $refused = try { $null = Invoke-PreTest -Consumer $plain -Repository sample-org/product -Version 1.2.0 -Feed $feed -Path $producer; 'nothing' } catch { $_.Exception.Message }
+            if ($refused -notlike "$plain isn't a git repository, so it has no dev tip to pre-test:*") { "a folder outside any repository was refused as: $refused" }
+        }
+        finally {
+            foreach ($name in $saved.Keys) { Set-Item -Path "env:$name" -Value $saved[$name] }
+        }
+    }
     'the upgrade command restores every project and npm folder that resolves the product, refuses one of its packages taken as an MSBuild SDK, and gives a pre-test the configuration of the sources it reads, its owner''s alone' = {
         # A pre-test's package folder sits in its consumer, so the case's folders take short names: its paths stay within
         # Windows' limit from a checkout of up to 90 characters.

@@ -45,6 +45,12 @@ The round runs in three steps:
 3. Each answers before the producer releases the candidate, since a fix found after the release's tag is the next
    version.
 
+**A consumer whose `dev` tip holds a check map is pre-tested by the producer's session,** in a clone of the consumer
+in the producer's `.sandbox`, through Dev-Workflows' [`Invoke-PreTest`](../README.md#individual-package-versions), so
+the round waits on no consumer's session, as [the session-free pre-test design](accepted/session-free-pretest-design.md)
+sets out. What only the consumer's repository can test, a GitHub Action or a reusable workflow run in its CI and a
+walk of screens its checks hold none of, still waits for its session.
+
 **Whatever a consumer finds is fixed on the producer's `dev`,** in the same release, whether the candidate caused it
 or not. The consumer tests the corrected candidate again, until a round finds nothing new.
 

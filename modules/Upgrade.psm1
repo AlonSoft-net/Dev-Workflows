@@ -10,6 +10,7 @@ Import-Module (Join-Path $PSScriptRoot 'Packages.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Checks.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+Import-Module (Join-Path $PSScriptRoot 'AffectedSet.psm1')
 
 # The file at the top of a pre-test's package folder whose first line names the consumer that reads it, by which the
 # cleanup keeps the newest folder of each consumer and tool while that consumer's working tree is there.
@@ -2306,5 +2307,151 @@ function Install-CandidateTool {
     [pscustomobject]@{ Id = $package.Id; Version = $toolVersion; Folder = $folder; Executable = $executable }
 }
 
-Export-ModuleMember -Function Update-ProductRelease, Test-PackageResolution, Install-CandidateTool, Find-ConsumerFile,
-    Read-ConsumerFile, Write-ConsumerFile, Find-JsonMember, Set-JsonMember
+function Invoke-PreTest {
+    <#
+    .SYNOPSIS
+    Pre-tests a candidate in a clone of a consumer: takes the candidate there the way the consumer takes releases, runs
+    the consumer's affected set of that take, and returns the answer.
+
+    .DESCRIPTION
+    Runs a consumer's pre-test from the producer's session, so a candidate's round waits on no consumer's session, as
+    the session-free pre-test design, docs/accepted/session-free-pretest-design.md, sets out:
+    1. Clones the consumer's dev tip into .sandbox/pretests/<consumer> of the producer's repository, replacing an
+       earlier clone of the same consumer. The tip is the consumer's origin's dev where its repository tracks one, and
+       else its own dev. Nothing in the consumer's checkout changes.
+    2. Takes the candidate's packages in the clone through Update-ProductRelease against the candidate's feed, and
+       installs each tool named through Install-CandidateTool.
+    3. Runs the clone's affected set of that take through Invoke-AffectedSet, from the consumer's check map,
+       .config/checks.json, counted from the dev tip. A take changes what the build reads, such as
+       Directory.Packages.props, so the map reaches the checks that read it.
+    It refuses a consumer that isn't a git repository, that has no dev, or whose dev tip holds no check map, before it
+    clones: such a consumer is pre-tested by its own session. A take or a check that fails ends the run, and the answer
+    names it with its error.
+    The clone, with the packages and tools taken into it, stays, so the session can run the commands and read the rules
+    the candidate changes against it. Remove the clone once the round ends.
+
+    .PARAMETER Consumer
+    The consumer's repository on the machine: its main working tree or a worktree of it.
+
+    .PARAMETER Repository
+    The producer's repository, as owner/name.
+
+    .PARAMETER Version
+    The candidate's release.
+
+    .PARAMETER Feed
+    The candidate's feed, as Update-ProductRelease and Install-CandidateTool read it.
+
+    .PARAMETER Tool
+    The package id of each of the candidate's .NET tools the consumer uses, installed into the clone.
+
+    .PARAMETER Solution
+    The consumer's solution, relative to its root, where Update-ProductRelease needs it named.
+
+    .PARAMETER Path
+    A folder of the producer's repository, the current one unless given.
+
+    .OUTPUTS
+    The Consumer, the Version, the Clone and the Base commit it was counted from, whether it Passed, the Changes the
+    take made, the Tools installed, each with the Executable that runs it, the Checks Invoke-AffectedSet returned, and
+    the Failure: the step that failed, with its error.
+
+    .EXAMPLE
+    $answer = Invoke-PreTest -Consumer ../consumer -Repository sample-org/product -Version 1.2.0-rc.1 -Feed .sandbox/feed/1.2.0-rc.1
+    if (-not $answer.Passed) { $answer.Failure }
+    Remove-Item -LiteralPath $answer.Clone -Recurse -Force
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $Consumer,
+        [Parameter(Mandatory)] [ValidatePattern('^[\w.-]+/[\w.-]+$')] [string] $Repository,
+        [Parameter(Mandatory)] [string] $Version,
+        [Parameter(Mandatory)] [string] $Feed,
+        [string[]] $Tool = @(),
+        [string] $Solution,
+        [string] $Path = (Get-Location).Path
+    )
+
+    $resolve = { param([string] $Item) $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Item).TrimEnd('\', '/') }
+    $Consumer = & $resolve $Consumer
+    $Feed = & $resolve $Feed
+    $producer = Invoke-GitCommand -Path (& $resolve $Path) -Arguments 'rev-parse', '--show-toplevel'
+
+    if ($producer.Code -ne 0) {
+        throw "$Path isn't in a git repository, so the pre-test has no producer's .sandbox to clone the consumer into: $($producer.Text)"
+    }
+
+    $consumerRoot = Invoke-GitCommand -Path $Consumer -Arguments 'rev-parse', '--show-toplevel'
+
+    if ($consumerRoot.Code -ne 0) {
+        throw "$Consumer isn't a git repository, so it has no dev tip to pre-test: $($consumerRoot.Text)"
+    }
+
+    # The consumer's dev tip: its origin's, where its repository tracks one, and else its own.
+    $tip = $null
+
+    foreach ($reference in 'refs/remotes/origin/dev', 'refs/heads/dev') {
+        $read = Invoke-GitCommand -Path $Consumer -Arguments 'rev-parse', '--verify', '--quiet', "$reference^{commit}"
+
+        if ($read.Code -eq 0) {
+            $tip = [pscustomobject]@{ Reference = $reference; Commit = $read.Text.Trim() }
+            break
+        }
+    }
+
+    if (-not $tip) {
+        throw "$Consumer has no dev, neither its own nor its origin's, so it has no dev tip to pre-test."
+    }
+
+    if ((Invoke-GitCommand -Path $Consumer -Arguments 'cat-file', '-e', "$($tip.Commit):.config/checks.json").Code -ne 0) {
+        throw "$Consumer's dev tip, $($tip.Commit), holds no check map, .config/checks.json, so its own session pre-tests it."
+    }
+
+    $clone = Join-Path $producer.Text.Trim() '.sandbox' 'pretests' (Split-Path -Leaf $consumerRoot.Text.Trim())
+
+    if (Test-Path -LiteralPath $clone) {
+        Remove-Item -LiteralPath $clone -Recurse -Force
+    }
+
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $clone)
+
+    foreach ($step in @(
+            @('clone', '--quiet', '--no-checkout', '--', $Consumer, $clone),
+            @('-C', $clone, 'fetch', '--quiet', '--no-tags', '--', $Consumer, "+$($tip.Reference):refs/pretest/dev"),
+            @('-C', $clone, 'checkout', '--quiet', '--detach', $tip.Commit))) {
+        $ran = Invoke-NativeCommand -Command git -Arguments $step
+
+        if ($ran.Code -ne 0) {
+            throw "git $($step -join ' ') failed, exiting with $($ran.Code), so the pre-test of $Consumer has no clone: $($ran.Text)"
+        }
+    }
+
+    $answer = [ordered]@{ Consumer = $Consumer; Version = $Version; Clone = $clone; Base = $tip.Commit; Passed = $false; Changes = @(); Tools = @(); Checks = @(); Failure = $null }
+    $step = 'Taking the candidate''s packages'
+
+    try {
+        $take = @{ Repository = $Repository; Version = $Version; Feed = $Feed; Path = $clone }
+
+        if ($Solution) {
+            $take.Solution = $Solution
+        }
+
+        $answer.Changes = @(Update-ProductRelease @take)
+
+        foreach ($id in $Tool) {
+            $step = "Installing the candidate's tool $id"
+            $answer.Tools += Install-CandidateTool -Repository $Repository -Version $Version -Feed $Feed -Id $id -Path $clone
+        }
+
+        $step = 'Running the consumer''s affected set'
+        $answer.Checks = @(Invoke-AffectedSet -Path $clone -Base $tip.Commit)
+        $answer.Passed = $true
+    }
+    catch {
+        $answer.Failure = "$step failed: $($_.Exception.Message)"
+    }
+
+    [pscustomobject]$answer
+}
+
+Export-ModuleMember -Function Update-ProductRelease, Test-PackageResolution, Install-CandidateTool, Invoke-PreTest,
+    Find-ConsumerFile, Read-ConsumerFile, Write-ConsumerFile, Find-JsonMember, Set-JsonMember

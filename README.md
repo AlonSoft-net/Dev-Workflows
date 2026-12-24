@@ -571,6 +571,7 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
 | `Update-ProductRelease` | Moves a consumer to a release: each reference to the product's packages to the version the release manifest lists, and each package of the product the consumer reaches only through another pinned there, then restores |
 | `Test-PackageResolution` | Checks what a consumer's restore resolved: each package of the product each project and npm folder resolves, directly or through another package, at the version the release manifest lists, changing nothing |
 | `Install-CandidateTool` | Installs a candidate's .NET tool from its feed into a folder of its own for each build, through `dotnet tool install --tool-path`, checks it's the feed's package, and returns the path to run it by, leaving the consumer's tool manifest and the machine's tool caches as they were |
+| `Invoke-PreTest` | Pre-tests a candidate in a clone of a consumer whose `dev` tip holds a check map, from the producer's session: takes the candidate there the way the consumer takes releases, runs the consumer's affected set of that take, and returns the answer |
 | `New-CandidateFeed` | Fills an empty folder as a candidate's feed: the candidate's packages, each package it carries forward, taken from the release that published it and checked by that release's digests, the release manifest, and a SHA256SUMS of them all |
 | `Read-ReleaseManifest` | Reads a release's release manifest from its GitHub release, checked against the digests attached there |
 
@@ -607,6 +608,17 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
   Remove-Item -LiteralPath $tool.Folder -Recurse
   ```
 
+- **A producer pre-tests a consumer itself** where the consumer's `dev` tip holds a check map. It clones that tip
+  into its own `.sandbox`, takes the candidate there, and runs the consumer's affected set of the take, changing
+  nothing in the consumer's checkout, as [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets
+  out. It removes the clone once the round ends:
+
+  ```powershell
+  $answer = Invoke-PreTest -Consumer ../consumer -Repository sample-org/product -Version 1.2.0-rc.1 -Feed .sandbox/feed/1.2.0-rc.1
+  if (-not $answer.Passed) { $answer.Failure }
+  Remove-Item -LiteralPath $answer.Clone -Recurse -Force
+  ```
+
 - **A consumer checks what its restore resolved** against a release, or a candidate's feed, without changing anything.
   `-Complete` also fails where no project or npm folder resolves a package the release manifest lists, as a check of
   the product's whole set does:
@@ -615,9 +627,9 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
   Write-CheckResult -Title 'Product 1.2.0' -Result (Test-PackageResolution -Repository sample-org/product -Version 1.2.0)
   ```
 
-- **`Update-ProductRelease`'s, `Test-PackageResolution`'s and `Install-CandidateTool`'s help** give what each reads,
-  refuses and returns: `Get-Help Update-ProductRelease -Full`, `Get-Help Test-PackageResolution -Full` and
-  `Get-Help Install-CandidateTool -Full`.
+- **`Update-ProductRelease`'s, `Test-PackageResolution`'s, `Install-CandidateTool`'s and `Invoke-PreTest`'s help**
+  give what each reads, refuses and returns: `Get-Help Update-ProductRelease -Full`,
+  `Get-Help Test-PackageResolution -Full`, `Get-Help Install-CandidateTool -Full` and `Get-Help Invoke-PreTest -Full`.
 
 ## The candidate command
 

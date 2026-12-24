@@ -21,8 +21,8 @@ consumer, in five steps:
    - a .NET tool through `Install-CandidateTool`;
    - a command or a rule from the candidate's checkout.
 3. **It runs the consumer's affected set of that take** through `Invoke-AffectedSet`, against the consumer's
-   [check map](../accepted/affected-set-design.md#the-check-map), counted from the consumer's `dev` tip, in one run
-   slot. A take changes what the build reads, such as `Directory.Packages.props`, so the map reaches the checks that
+   [check map](../accepted/affected-set-design.md#the-check-map), counted from the consumer's `dev` tip, as one heavy
+   run. A take changes what the build reads, such as `Directory.Packages.props`, so the map reaches the checks that
    read it.
 4. **It reads each changed rule and runs each changed command against the clone,** in a mode that only reads, as the
    consumer would.
