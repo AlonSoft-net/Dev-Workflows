@@ -7935,9 +7935,13 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (-not $IsWindows) { return }
         $sandbox = Join-Path $scratch 'work-items-case' '.sandbox'
         $null = New-Item -ItemType Directory -Force -Path $sandbox
+        # ReFS, which a Dev Drive takes, holds no case-sensitive folder.
+        if ([System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($sandbox)).DriveFormat -ceq 'ReFS') { return }
         $set = @(& fsutil.exe file setCaseSensitiveInfo $sandbox enable 2>&1)
-        if ($LASTEXITCODE -ne 0) { "fsutil couldn't make the .sandbox case-sensitive: $($set -join ' ')"; return }
-        foreach ($name in 'probe', 'PROBE') { $null = New-Item -ItemType Directory -Path (Join-Path $sandbox $name) }
+        $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'probe')
+        # fsutil can exit 0 where it failed, so the folder is read.
+        if ($LASTEXITCODE -ne 0 -or [System.IO.Directory]::Exists((Join-Path $sandbox 'PROBE'))) { "fsutil couldn't make the .sandbox case-sensitive: $($set -join ' ')"; return }
+        $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'PROBE')
         $hour = [datetime]::UtcNow.AddHours(1)
 
         $lower = Enter-WorkItem -Path (Join-Path $sandbox 'probe') -Until $hour
