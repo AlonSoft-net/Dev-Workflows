@@ -6713,8 +6713,48 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $second = @(Remove-Leftover -Path $clone)
         $kept = @(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Recurse -Force -Filter 'old.txt')
         if ($kept.Count -ne 1) { "the next run removed the item that waits for the maintainer, leaving $($kept.Count) of its files" }
-        $named = @($second | Where-Object { $_.Fault -and $_.Reason -clike 'it changed as a run removed it, and moving it back failed, so the maintainer decides where it goes*' })
+        $named = @($second | Where-Object { $_.Fault -and $_.Reason -clike 'it changed as a run removed it, and moving it back*failed, so the maintainer decides where it goes*' })
         if ($named.Count -ne 1) { "the next run named, for the maintainer: $(@($second | ForEach-Object { "$($_.Name): $($_.Reason)" }) -join '; ')" }
+        # Where the rename failed too, as on Windows while a file in it is held open, the run names the item a file marks.
+        elseif ($IsWindows -and ($named[0].Name -cnotlike '.sandbox/.removing/*' -or $named[0].Name -clike '*.kept' -or $named[0].Reason -cnotlike '*.kept keeps it there, and once that file goes, a run removes it')) { "the next run named the item a file marks as: $($named[0].Name): $($named[0].Reason)" }
+    }
+
+    'Remove-Leftover keeps an item a session holds under the record it registered afresh as the run removed it' = {
+        $repository = New-LeftoverRepository -Name 'leftover-reheld'
+        $clone = $repository.Clone
+        $item = Join-Path $clone '.sandbox' 'raced'
+        $null = New-Item -ItemType Directory -Path $item
+        [System.IO.File]::WriteAllText((Join-Path $item 'old.txt'), 'old')
+        Set-LeftoverAge -Path $item
+        $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
+        $saved = & $cleanup { $removalSteps.Clone() }
+        $state = @{ Hold = '' }
+        $age = $leftoverAge
+        # Between the verdict and the move, a session puts other work at the path with old times, as an extraction does,
+        # and holds it, so its record is registered afresh under another GUID.
+        $replace = {
+            param([string] $Path)
+            if ((Split-Path -Leaf $Path) -ceq 'raced') {
+                Remove-Item -LiteralPath $Path -Recurse -Force
+                $null = New-Item -ItemType Directory -Path $Path
+                [System.IO.File]::WriteAllText((Join-Path $Path 'work.txt'), 'a session''s work')
+                foreach ($entry in @(Get-Item -LiteralPath $Path -Force) + @(Get-ChildItem -LiteralPath $Path -Force)) { $entry.CreationTimeUtc = $age; $entry.LastWriteTimeUtc = $age }
+                $state.Hold = (Enter-WorkItem -Path $Path -Until ([datetime]::UtcNow.AddHours(1))).Hold
+            }
+        }.GetNewClosure()
+
+        try {
+            & $cleanup { param($Before) $removalSteps.BeforeMove = $Before } $replace
+            $results = @(Remove-Leftover -Path $clone)
+        }
+        finally {
+            & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
+        }
+
+        $raced = @($results | Where-Object { $_.Name -ceq '.sandbox/raced' })
+        if (-not $state.Hold) { 'the session''s hold wasn''t taken' }
+        if (-not $raced -or $raced[0].Removed -or $raced[0].Reason -cne "it stays, since a session held it as the run removed it, through the hold $($state.Hold)") { "the item a session held stayed for: $(@($raced | ForEach-Object { "$($_.Removed) $($_.Reason)" }))" }
+        if (-not (Test-Path -LiteralPath (Join-Path $item 'work.txt'))) { 'the work the session held was removed' }
     }
 
     'Remove-Leftover sees a write made as it removes, by the file system''s clock where this process''s runs ahead' = {
@@ -7428,6 +7468,23 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         if ($refused -cne 'a step that fails') { "New-WorkItem across a failing step gave: $refused" }
         if (Test-Path -LiteralPath $failed) { 'New-WorkItem left the folder of an item it failed to make' }
+
+        # Another session makes the path, holding nothing, once it's found free and before the folder is made, so the
+        # folder and the clone fail on it and leave it as it is.
+        foreach ($clone in '', (Join-Path $scratch 'none.git')) {
+            $taken = Join-Path $sandbox 'probes' "taken$(if ($clone) { '-clone' })"
+
+            try {
+                & $registry { param($Step) $registrySteps.BeforeFolder = $Step } { param([string] $Path) $null = New-Item -ItemType Directory -Path $Path; [System.IO.File]::WriteAllText((Join-Path $Path 'theirs.txt'), 'another session''s work') }
+                $outcome = try { $null = New-WorkItem -Path $taken -Purpose 'a race' -Until $hour -Clone $clone; 'made' } catch { $_.Exception.Message }
+            }
+            finally {
+                & $registry { param($Saved) $registrySteps.BeforeFolder = $Saved.BeforeFolder } $saved
+            }
+
+            if ($outcome -ceq 'made') { "New-WorkItem$(if ($clone) { ' -Clone' }) made an item at a path another session made as it ran" }
+            if (-not (Test-Path -LiteralPath (Join-Path $taken 'theirs.txt'))) { "New-WorkItem$(if ($clone) { ' -Clone' }) removed what another session made at its path, failing with: $outcome" }
+        }
     }
 
     'New-WorkItem names a clone that failed without the user''s part of its address' = {

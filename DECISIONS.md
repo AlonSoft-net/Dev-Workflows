@@ -60,10 +60,11 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - the registry's housekeeping deletes only files written before the run started, so a write during the run stays;
   - a record written afresh for a damaged or lost one takes the GUID its newest readable hold names, so the item's
     holds stay its own, whether the cleanup or a command writes it;
-  - `New-WorkItem` and `Enter-WorkItem` replace a stale or damaged record and register the item afresh. Each deletes
-    the record only while it's still the one it read;
+  - the cleanup, `New-WorkItem` and `Enter-WorkItem` each replace a stale or damaged record and register the item
+    afresh. Each deletes the record only while it's still the one it read, by its GUID, and the cleanup's check after
+    a move counts a hold of the record now as well as one of the record its verdict read;
   - `New-WorkItem` removes the folder it made where a later step fails, unless a hold of the item stands, and leaves a
-    record it wrote to the housekeeping;
+    record it wrote to the housekeeping. A folder another made at the path as it ran stays;
   - a worktree's holds are judged as an item's are, even on a file system whose identities aren't confirmed;
   - `Get-WorkItem` reads git's list of worktrees, so it names a worktree only where git lists it;
   - on macOS, a process's start is read through `ps` in the C locale and UTC;
@@ -80,7 +81,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - keeping an item Uncertain where its record is damaged or lost, which still loses a live hold once a command
     registers the item afresh;
   - copying a lost record's holds under a new GUID, which rewrites holds while their holders run;
-  - a time filter on the commands' replacement of a record, which a clock that differs between systems defeats;
+  - a time filter on the replacement of a record, which a clock that differs between systems defeats;
   - an identity check before `New-WorkItem` removes its folder, where a standing hold already decides it;
   - reading git's own files for its worktrees, rather than its list;
   - a process's start as an epoch time on macOS, which its `ps` doesn't give without native calls;

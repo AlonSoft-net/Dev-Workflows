@@ -1333,9 +1333,11 @@ function Remove-Leftover {
                     return [pscustomobject]@{ Reason = "$changed, and moving it back failed, so it waits in $(& $shownName $kept) for the maintainer: $failure"; Fault = $true }
                 }
                 catch {
+                    $renameFailure = $_.Exception.Message
                     # A file of the held-back name beside it keeps it from a later run's removal of what a removal left.
-                    [System.IO.File]::WriteAllText($kept, "$changed`n")
-                    return [pscustomobject]@{ Reason = "$changed, and moving it back failed, so it waits in $(& $shownName $aside) for the maintainer, which $(& $shownName $kept) marks, since renaming it failed too: $failure; $($_.Exception.Message)"; Fault = $true }
+                    try { [System.IO.File]::WriteAllText($kept, "$changed`n") }
+                    catch { throw "$(& $shownName $Full) changed as the run removed it, and it can neither go back from $(& $shownName $aside), be renamed there, nor be marked: move it out of $(& $shownName $Removing) before the next run, which removes what a removal left there. $failure; $renameFailure; $($_.Exception.Message)" }
+                    return [pscustomobject]@{ Reason = "$changed, and moving it back failed, so it waits in $(& $shownName $aside) for the maintainer, which $(& $shownName $kept) marks, since renaming it failed too: $failure; $renameFailure"; Fault = $true }
                 }
             }
         }
@@ -1404,7 +1406,15 @@ function Remove-Leftover {
                 $name = & $shownName $remnant.FullName
 
                 if ($remnant.Name.EndsWith($heldBackSuffix, [System.StringComparison]::Ordinal)) {
-                    New-LeftoverResult -Kind 'Item' -Name $name -Leftover $false -Fault $true -Reason 'it changed as a run removed it, and moving it back failed, so the maintainer decides where it goes'
+                    $marked = $remnant.FullName.Substring(0, $remnant.FullName.Length - $heldBackSuffix.Length)
+
+                    if (-not $remnant.PSIsContainer -and ([System.IO.Directory]::Exists($marked) -or [System.IO.File]::Exists($marked))) {
+                        New-LeftoverResult -Kind 'Item' -Name (& $shownName $marked) -Leftover $false -Fault $true -Reason "it changed as a run removed it, and moving it back and renaming it failed, so the maintainer decides where it goes; $name keeps it there, and once that file goes, a run removes it"
+                    }
+                    else {
+                        New-LeftoverResult -Kind 'Item' -Name $name -Leftover $false -Fault $true -Reason 'it changed as a run removed it, and moving it back failed, so the maintainer decides where it goes'
+                    }
+
                     continue
                 }
 
@@ -1588,10 +1598,16 @@ function Remove-Leftover {
         $checkItem = {
             param([string] $Aside)
             if ([System.IO.File]::Exists((Join-Path $Aside $keepFile)) -or ($item.IsLink -and [System.IO.File]::Exists("$($item.Path)$keepFile"))) { return "a $keepFile file was put at its top as the run removed it" }
-            $holds = (Read-WorkRegistry -Sandbox $item.Sandbox.Path -Key $item.Key).Entries[$item.Key].Holds
+            $entry = (Read-WorkRegistry -Sandbox $item.Sandbox.Path -Key $item.Key).Entries[$item.Key]
             & $removalSteps.AfterHoldRead $item.Path $Aside
-            $taken = @($holds | Where-Object { $_.Problem -or (Get-RegistryValue $_.Data 'guid') -ceq $item.Guid } | Select-Object -First 1)
-            if ($taken) { return "a session held it as the run removed it, through the hold $($taken[0].Id)" }
+
+            if ($entry) {
+                # A hold that names the GUID its verdict read, or that of its record now, as a command that replaced a
+                # stale record holds it under, or one that can't be parsed.
+                $guids = @($item.Guid, $(if ($entry.Record) { "$(Get-RegistryValue $entry.Record 'guid')" } else { Get-CarriedGuid -Entry $entry })) | Where-Object { $_ }
+                $taken = @($entry.Holds | Where-Object { $_.Problem -or $guids -ccontains "$(Get-RegistryValue $_.Data 'guid')" } | Select-Object -First 1)
+                if ($taken) { return "a session held it as the run removed it, through the hold $($taken[0].Id)" }
+            }
             if ((Read-ItemContent -Path $Aside -InsideOnly).Newest -gt $changedSince) { return 'something in it was written as the run removed it' }
         }
 

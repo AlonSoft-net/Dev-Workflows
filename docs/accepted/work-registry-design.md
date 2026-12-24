@@ -147,7 +147,7 @@ never removes anything by itself.
 
 | Command | What it does |
 | --- | --- |
-| `New-WorkItem` | Makes a folder in `.sandbox`, registers it with its purpose, and holds it for the calling session. `-Until` gives the hold an end time in place of a process. `-Persistent` writes its `.keep` file instead. Where a step fails once the folder is made, the folder goes, unless a hold of it stands |
+| `New-WorkItem` | Makes a folder in `.sandbox`, registers it with its purpose, and holds it for the calling session. `-Until` gives the hold an end time in place of a process. `-Persistent` writes its `.keep` file instead. Where a step fails once it made the folder, the folder goes, unless a hold of it stands. A folder another made at the path as it ran stays, and the call fails |
 | `Enter-WorkItem` | Holds an existing item for the calling session, registering it first where it's new, or registering it afresh where its record is damaged, lost or an earlier item's, as the cleanup would. `-Until` gives the hold an end time in place of a process |
 | `Exit-WorkItem` | Releases the calling session's hold. `-Hold` ends the hold it names instead, writing its end, as the cleanup ends a hold whose process ended. It refuses a hold whose process it sees running, naming the process. Since that hold is another session's, a session runs it only on the maintainer's word |
 | `Complete-WorkItem` | Records the work as completed, and releases the calling session's hold |
@@ -201,7 +201,9 @@ operation, rule that race out:
 1. `Enter-WorkItem` reads the item's record and its identity, writes its hold naming the record's GUID, then checks
    that the item at the path still has that record, by its GUID, and that identity, where its kind of system
    confirms identities on that file system. Where either changed, it deletes its hold and fails, naming why.
-2. The cleanup moves the item aside, then reads its holds again, and moves it back where one names the item's GUID.
+2. The cleanup moves the item aside, then reads its holds again, and moves it back where one names the GUID its
+   verdict read or the GUID of the item's record now, as a command that replaced a stale record holds it under, or
+   where one can't be read.
 
 If the cleanup's second read finds no hold, the hold was written after the move, so the session's check finds the
 item gone, and `Enter-WorkItem` fails, naming it. An item removed and made again at the path between the session's

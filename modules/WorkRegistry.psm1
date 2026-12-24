@@ -42,6 +42,8 @@ $retryWindow = [timespan]::FromSeconds(5)
 $registrySteps = @{
     # Between a registry file's temporary write and its move to its own name.
     BeforeFileMove = { param([string] $Path) }
+    # In New-WorkItem, between finding the path free and making the folder.
+    BeforeFolder   = { param([string] $Path) }
     # In New-WorkItem, between making the folder and registering it.
     AfterFolder    = { param([string] $Path) }
     # In Enter-WorkItem, between reading the record and the identity and writing the hold.
@@ -1178,7 +1180,8 @@ function New-WorkItem {
     probes, clones or worktrees, and fails where the path exists. It registers the folder with its purpose, then holds
     it for the calling session, in that order, so a registration Remove-Leftover makes first is read and held rather
     than replaced. A record left by an earlier item at the path, as one deleted by hand, is replaced. Where a step fails
-    once the folder is made, the folder goes with the failure, unless a hold of the item stands.
+    once it made the folder, the folder goes with the failure, unless a hold of the item stands. A folder another made
+    at the path as it ran stays, and the call fails.
 
     The hold binds to the calling session's process: in Claude Code, the host process CLAUDE_PID names, and elsewhere the
     calling PowerShell process. It ends when that process ends, however it ends, or when Exit-WorkItem or
@@ -1247,19 +1250,30 @@ function New-WorkItem {
     $reference = $null
     $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($item.Path))
 
-    # Where a step after the folder is made fails, the folder goes with the failure, unless a hold of the item stands,
-    # as one another session took meanwhile.
+    # Where a step after this call made the folder fails, the folder goes with the failure, unless a hold of the item
+    # stands, as one another session took meanwhile. A folder another session made at the path stays.
+    $made = $false
+
     try {
+        & $registrySteps.BeforeFolder $item.Path
+
         if ($Clone) {
             $cloned = Invoke-GitCommand -Path ([System.IO.Path]::GetDirectoryName($item.Path)) -Arguments (@('clone', '--quiet') + $CloneArgument + @('--', $Clone, $item.Path))
             if ($cloned.Code -ne 0) { throw "git couldn't clone $(Hide-UrlUserInfo -Text $Clone) into $($item.Path): $(Hide-UrlUserInfo -Text ($cloned.ErrorOutput -join ' ').Trim())" }
+            $made = $true
             $tips = Invoke-GitCommand -Path $item.Path -Arguments 'for-each-ref', '--format=%(objectname)'
             if ($tips.Code -ne 0) { throw "git couldn't read the references of the clone in $($item.Path): $(Hide-UrlUserInfo -Text ($tips.ErrorOutput -join ' ').Trim())" }
             $head = Invoke-GitCommand -Path $item.Path -Arguments 'rev-parse', '--verify', '--quiet', 'HEAD'
             $reference = [ordered]@{ remote = Hide-UrlUserInfo -Text $Clone; tips = @(@($tips.Text -split "`n") + @(if ($head.Code -eq 0) { $head.Text }) | Where-Object { $_ } | Sort-Object -Unique) }
         }
         else {
-            $null = [System.IO.Directory]::CreateDirectory($item.Path)
+            # New-Item refuses a path that exists, as one another session made since it was found free.
+            try { $null = New-Item -ItemType Directory -Path $item.Path -ErrorAction Stop }
+            catch {
+                if ([System.IO.Directory]::Exists($item.Path) -or [System.IO.File]::Exists($item.Path)) { throw "$($item.Path) was made by another as this call made it; hold it through Enter-WorkItem." }
+                throw
+            }
+            $made = $true
         }
 
         & $registrySteps.AfterFolder $item.Path
@@ -1280,7 +1294,7 @@ function New-WorkItem {
         $holds = [System.IO.Path]::Join($item.Sandbox, $registryFolder, $holdFolder, $item.Key)
         $isHeld = [System.IO.Directory]::Exists($holds) -and [System.IO.Directory]::GetFiles($holds, '*.json').Count -gt 0
 
-        if (-not $isHeld -and ([System.IO.Directory]::Exists($item.Path) -or [System.IO.File]::Exists($item.Path))) {
+        if ($made -and -not $isHeld -and ([System.IO.Directory]::Exists($item.Path) -or [System.IO.File]::Exists($item.Path))) {
             try { Remove-Item -LiteralPath $item.Path -Recurse -Force -ErrorAction Stop }
             catch { throw "$($failure.Exception.Message) The folder it made, $($item.Path), couldn't be removed: $($_.Exception.Message)" }
         }
