@@ -126,7 +126,8 @@ a project one document that tracks progress, and a decision record whose every e
   install command writes a pin record for each folder it installs instructions in, and the automation sync command
   one for the releases it reads, through `Set-ReleasePin`. A checkout no record names, untouched for the window and
   holding nothing its release doesn't, goes once the home's first listing is confirmed, as
-  [Release checkouts](docs/agents.md#release-checkouts) sets out. An install from before this release wrote no record,
+  [Release checkouts](docs/agents.md#release-checkouts) sets out. The machine rules' standing permission covers that
+  removal once the home's first listing is confirmed. An install from before this release wrote no record,
   so the first listing shows each release a project still pins as a leftover: install that project's release again
   from this release's checkout, which writes its record, before the maintainer confirms the listing. Register the
   automation sync's daily run again from this release's checkout, with `-Register`, so its record follows the releases

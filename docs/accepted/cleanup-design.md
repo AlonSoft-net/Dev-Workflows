@@ -269,9 +269,10 @@ time.
 
 The machine rules gain one standing permission, an addition to what a session does on its own:
 
-- remove what the tooling's `Remove-Leftover` finds no longer needed in the project you work in, where the project's
-  release has it, remote branches included, and the release checkouts it finds no install pins in the machine's
-  Dev-Workflows home.
+- remove what the tooling's `Remove-Leftover` finds no longer needed, where the project's release has it: in the
+  project you work in, remote branches included, once the project's decision record holds the maintainer's word on
+  its first run, listed with `-WhatIf`, and the release checkouts no install pins in the machine's Dev-Workflows home,
+  once the home's first listing is confirmed.
 
 The rule that removing a resource a session didn't create waits for the maintainer's word stays as it is. The new
 permission covers only what the command finds under the guards. Anything else a session didn't make, and anything

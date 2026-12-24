@@ -13,10 +13,10 @@ On your own, you:
 - commit an approved task's changes once their checks pass and you've reviewed them;
 - land approved work, following the project's rules for landing it;
 - keep temporary files in `.sandbox`;
-- remove what the tooling's `Remove-Leftover` finds no longer needed in the project you work in, remote branches
-  included, and the release checkouts it finds no install pins in the machine's Dev-Workflows home, where the
-  project's release has it, once the project's decision record holds the maintainer's word on its first run, listed
-  with `-WhatIf`;
+- remove what the tooling's `Remove-Leftover` finds no longer needed, where the project's release has it: in the
+  project you work in, remote branches included, once the project's decision record holds the maintainer's word on
+  its first run, listed with `-WhatIf`, and the release checkouts no install pins in the machine's Dev-Workflows home,
+  once the home's first listing is confirmed;
 - fix what your own work broke;
 - read another project's files.
 
