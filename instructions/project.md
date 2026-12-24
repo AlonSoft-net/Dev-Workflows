@@ -105,7 +105,8 @@ in full.
 ## Commits
 
 - **One purpose to a commit,** which one honest title covers. The commit carries what the change makes false: the
-  documents, the changelog line and the status.
+  documents and the changelog line. The roadmap's status changes as its work starts and ends, by the primary session
+  alone while agents work.
 - **The message describes the change,** the repository after the commit, never the session. Use Conventional Commits,
   a title under 50 characters in the imperative, and a body only where the title isn't enough.
 
