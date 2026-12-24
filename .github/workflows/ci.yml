@@ -77,7 +77,7 @@ jobs:
         shell: pwsh
         env:
           BASE: ${{ steps.reach.outputs.base }}
-          GATE: ${{ fromJSON(steps.reach.outputs.parts).gate }}
+          PARTS: ${{ steps.reach.outputs.parts }}
           COMMIT: ${{ steps.commit.outputs.commit }}
         run: |
           $every = 'Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build'
@@ -88,7 +88,7 @@ jobs:
               if ($changed -ccontains '.github/workflows/checks.yml') { $every }
               else { (./.config/select-parts.ps1 -Path $changed | ConvertFrom-Json).selection }
           }
-          elseif ($env:GATE -ceq 'true') {
+          elseif (($env:PARTS | ConvertFrom-Json).gate) {
               $every
           }
 
