@@ -167,8 +167,8 @@ those the change reaches.
   A run that skips every check doesn't wait. A check that runs heavy runs of its own, in the run's PowerShell or in a
   process it starts, starts them at once, nested in the run.
 - **It runs where it's called,** on a snapshot worktree as the rules ask, on the build that worktree holds.
-- **A wide change runs the checks that run always,** and every reached check without a limit. The checks that made it
-  wide are left to the integration run, and the run says so.
+- **A wide change runs the checks that run always,** and every reached check but those that made it wide, a limited
+  check under its limit included. The checks that made it wide are left to the integration run, and the run says so.
 - **A failure is reported where it starts.** A command the map names that doesn't exist, a `select` command that fails
   or prints something other than its JSON, and a configuration command that fails each stop the run, naming the
   command.

@@ -325,7 +325,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 15. The tooling computes a change's affected set, and the gate skips a check whose inputs are unchanged
 
-*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#the-affected-sets-design-is-approved-for-110) and [the design](docs/accepted/affected-set-design.md) set out*
+*Answered in `1.0.0-rc.5`, as [the design](docs/accepted/affected-set-design.md) sets out*
 
 - **Needed:** two commands in the tooling.
   - One maps the files a change touches, through the project references, to the test projects and test classes they
@@ -338,10 +338,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - The case: a project chose by hand the test classes each change reaches. Two of its integration runs failed on test
     classes its narrow runs hadn't chosen, each found after a round trip of 15 to 20 minutes through CI. The affected
     set would have run those classes on the machine in minutes.
+- **Answer:** `Get-AffectedSet` maps a change's files to the checks they reach, through `everyCheck`, a check's paths,
+  .NET project references narrowed to module folders, or a select command. `Invoke-AffectedSet` runs the fixed checks
+  and that set, records each pass against a SHA-256 hash of what the check reads and its configuration, and skips a
+  check whose inputs match a recorded pass.
 
 ## 14. A change set too wide for one machine lands through an integration branch
 
-*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#the-affected-sets-design-is-approved-for-110) and [the design](docs/accepted/affected-set-design.md) set out*
+*Answered in `1.0.0-rc.5`, as [the design](docs/accepted/affected-set-design.md) sets out*
 
 - **Needed:** a session working alone lands a change on `dev` once its
   [affected set](docs/verification.md#the-affected-set) passes on the machine, and a change that reaches everything
@@ -355,6 +359,12 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     proves its fix, and the fast gate. It then lands as commits on an integration branch. That branch's
     [integration run](docs/verification.md#the-integration-run) is its broad run, and `dev` moves only once that run
     passes.
+- **Answer:** a project's check map names a `limit` for a check, and an `integration` check for one the machine can't
+  run. A change that reaches a limited check whole or past its limit, or reaches an integration check, is wide, and
+  `Get-AffectedSet` names the check that made it so and why. A wide change runs its targeted checks, its probe and the
+  fast gate where it's made, then lands on an integration branch, whose integration run is its broad run, as
+  [A wide change lands through an integration branch](docs/verification.md#a-wide-change-lands-through-an-integration-branch)
+  sets out.
 
 ## 13. The rulesets command finds a ruleset its `-Apply` made holding
 

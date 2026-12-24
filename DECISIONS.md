@@ -23,6 +23,30 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The affected set's tooling follows the choices of the session that built it
+
+*December 23, 2026, by the session building [the affected set](docs/accepted/affected-set-design.md) · In force*
+
+- **Supersedes:** in part, [A check's pass on an earlier commit counts where nothing changed since
+  reaches it](#a-checks-pass-on-an-earlier-commit-counts-where-nothing-changed-since-reaches-it): its application
+  through `./build.ps1 -Since`.
+- **Decided:**
+  - **Dev-Workflows' check map holds one selected check, `Gate`,** whose items are the gate's parts, the documents'
+    check among them, so the parts a change reaches run side by side in one run of the gate.
+  - **Its select command is a script of its own, `.config/select-parts.ps1`,** which holds which paths reach which
+    part, and runs in the caller's PowerShell without importing the module.
+  - **`build.ps1 -Part` takes the alias `-Selection`,** the parameter a selected check is given.
+  - **A select command is given every changed path but those `noCheck` names and the map itself,** and a check's own
+    paths win over `noCheck`.
+  - **A wide change leaves out only the checks that made it wide,** so a limited check under its limit still runs.
+  - **The passes go in a new file, `.sandbox/gate/check-passes.txt`,** since the old record's lines would read as
+    malformed.
+- **Why:** a documents check run always would run before the parts rather than beside them, and a check for each part
+  would take about three times as long. A select command that imported the module would replace the session's copy of
+  it. A second parameter would give the gate two names for one list.
+- **Turned down:** a documents check run always; a check for each part; a `-Path` mode on `build.ps1` for the select
+  command; a second parameter beside `-Part`; and leaving out every reached check of a wide change.
+
 ## Heavy runs wait only while the machine is short, and no slot counts them
 
 *December 24, 2026, by the maintainer, on the session's proposal · In force*
@@ -3112,7 +3136,9 @@ takes `1.0.0-rc.1` in its place](#a-project-not-yet-on-100-preview27-takes-100-r
 
 ## A check's pass on an earlier commit counts where nothing changed since reaches it
 
-*December 14, 2026, by a session, and approved by the maintainer the same day · In force*
+*December 14, 2026, by a session, and approved by the maintainer the same day · Superseded in part by
+[The affected set's tooling follows the choices of the session that built it](#the-affected-sets-tooling-follows-the-choices-of-the-session-that-built-it):
+its application through `./build.ps1 -Since`*
 
 - **Decided:** a check's pass on an earlier commit counts for a later one, under the same configuration, where no
   file changed between them reaches that check. A map of what each check reads decides what a change reaches, and a
@@ -4125,6 +4151,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [The affected set's tooling follows the choices of the session that built it](#the-affected-sets-tooling-follows-the-choices-of-the-session-that-built-it)
 - [A candidate's gate runs only what its change reaches, for every project](#a-candidates-gate-runs-only-what-its-change-reaches-for-every-project)
 - [Landing an integration branch moves the local `dev` too](#landing-an-integration-branch-moves-the-local-dev-too)
 - [The lowest runtime a project declares is tested in CI, from `1.1.0`](#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110)

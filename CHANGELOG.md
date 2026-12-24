@@ -98,6 +98,16 @@ a project one document that tracks progress, and a decision record whose every e
   tests first, and verifies them once: the stages run together in the integration run, one independent review covers
   the combined change, and the records are written last, as
   [A feature built in stages](docs/agents.md#a-feature-built-in-stages) sets out. Answers request 26.
+- **`Get-AffectedSet` and `Invoke-AffectedSet`** work out and run a change's
+  [affected set](docs/verification.md#the-affected-set) from the project's check map, `.config/checks.json`: the
+  checks that run always and those the change reaches. A check whose inputs match a pass recorded on the machine is
+  skipped, and what a wide change can't run on the machine is left to its integration run, as
+  [the affected set's design](docs/accepted/affected-set-design.md) sets out. Answers request 15.
+- **A wide change lands through an integration branch:** one that reaches a check past its limit, or a check only the
+  integration run can run, runs its targeted checks, its probe and the fast gate where it's made, and its integration
+  run is its broad run, as
+  [A wide change lands through an integration branch](docs/verification.md#a-wide-change-lands-through-an-integration-branch)
+  sets out. Answers request 14.
 
 ### Changed behavior
 
