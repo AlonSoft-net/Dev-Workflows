@@ -358,3 +358,8 @@ with `-WhatIf` for the maintainer.
   and finding them means reading every folder.
 - **Removing a release checkout by its age alone:** a project reads its checkout without writing to it, so a checkout
   in use looks as old as one no project needs.
+- **Leaving the automation sync's pin record as it was after a run that couldn't read every repository's release:**
+  a run that never reads them all would record nothing, while keeping the record's releases beside those read fails
+  safe.
+- **Judging a remnant on macOS by when its files were made:** a back-dated write sets a file's making back there, so
+  a copy keeping its source's times would go unnoticed.
