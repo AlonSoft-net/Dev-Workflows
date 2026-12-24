@@ -749,7 +749,8 @@ $script:RecordDatePattern = '(?:January|February|March|April|May|June|July|Augus
 function ConvertTo-HeadingSlug {
     param([Parameter(Mandatory)] [string] $Title)
 
-    $heading = $Title -replace '\[([^\]]*)\]\([^)]*\)', '$1' -replace '<[^>]+>', ''
+    # An HTML tag is dropped outside inline code alone, so a code span's angle brackets keep the text between them.
+    $heading = -join @(($Title -replace '\[([^\]]*)\]\([^)]*\)', '$1') -split '(`[^`]*`)' | ForEach-Object { if ($_ -match '^`') { $_ } else { $_ -replace '<[^>]+>', '' } })
     ($heading.ToLowerInvariant() -replace '[^\p{L}\p{Mn}\p{Nd}\p{Pc} -]', '') -replace ' ', '-'
 }
 
