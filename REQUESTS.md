@@ -3,6 +3,43 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 34. A CI run caches what it downloads, keyed by what pins it
+
+*Open: its release waits for the maintainer's word*
+
+- **Needed:** a rule, with the action or template a project uses for it, that a run caches each download its inputs
+  pin, keyed by what pins it: NuGet's packages by the lock files, npm's by its lock file, Playwright's browsers and
+  the system packages its `install --with-deps` takes by Playwright's version and the runner's image, and the .NET
+  workloads by their manifest's version. A cache never holds build output or anything that could stand in for a
+  change, and a miss downloads as a run does now.
+  - The case: every Linux browser job, three to each full run, downloads WebKit's system packages from Ubuntu's
+    mirror, so a slow mirror holds every one of them.
+  - Meanwhile the project that asked downloads them on each run.
+  - Done when [Verification](docs/verification.md) or the CI templates state the rule, with the action that carries
+    it.
+
+## 33. A watchdog finds work that stopped progressing
+
+*Open: its release waits for the maintainer's word*
+
+- **Needed:** a watchdog for the machine that checks, every five minutes or so, that each piece of work in flight is
+  progressing: each CI run of a watched project, its job's current step and log; each run slot's holder, alive, with
+  its visible run's log growing; each background command a session started; each agent, its output growing; and each
+  session waiting on a peer's answer.
+  - Work that hasn't moved within the window its kind sets is a stall. The watchdog tells the owning session and the
+    maintainer once for each stall, with where it stopped and what it was doing: for a CI job, its current step and
+    the tail of its log, read while it runs. It stops nothing itself.
+  - The reading is mechanical, so a tooling command does it, and whichever session is alive runs it where the
+    schedule didn't, as the CI watcher catches up through its window.
+  - Its backstop is a time limit on every CI job, for the hours nothing watches.
+  - The case: an integration run's Linux browser job stalled for an hour in Playwright's
+    `install --with-deps webkit`, downloading Ubuntu's packages at a few KB/s. No check failed it, GitHub's default
+    limit is six hours, and the CI watcher reads only runs that failed or didn't start. Its log could be read only
+    after the run was cancelled.
+  - Meanwhile the project that asked stops every CI job at 45 minutes and its canary at 90, and a session watches its
+    own runs.
+  - Done when the tooling has the watchdog and the documents state it, the time limit on every CI job among it.
+
 ## 32. A pre-test's NuGet configuration keeps the candidate out of the machine's shared cache
 
 *Answered in `1.0.0-rc.5`, as [Individual package versions](README.md#individual-package-versions) and the requesting skill set out*

@@ -69,7 +69,9 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 
 ## Needs a decision
 
-None.
+| Question | Recommendation | What it affects |
+| --- | --- | --- |
+| Which release answers requests 33 and 34 | `1.0.0-rc.5` takes the time limit on every CI job, and `1.1.0` takes the watchdog and the cache rule, each from a design the maintainer approves, since each brings concepts of its own | [Request 33](../REQUESTS.md#33-a-watchdog-finds-work-that-stopped-progressing), a watchdog that finds stalled work, and [request 34](../REQUESTS.md#34-a-ci-run-caches-what-it-downloads-keyed-by-what-pins-it), a CI run's cache of its pinned downloads |
 
 ## The work
 
