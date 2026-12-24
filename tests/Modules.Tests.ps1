@@ -34,6 +34,7 @@ $roomReads = @{ Count = 0 }
 & ((Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine') {
     param($Reads)
     $roomReadings.Pause = {}
+    $roomReadings.Stagger = {}
     $roomReadings.Load = { $Reads.Count++; [pscustomobject]@{ ProcessorIdle = $Reads.Count * 50.0; ProcessorTotal = $Reads.Count * 100.0; MemoryAvailable = 500; MemoryTotal = 1000 } }.GetNewClosure()
 } $roomReads
 
@@ -4939,6 +4940,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
                 $state.Pauses++
                 if (-not $state.Still) { $state.Total += 100; $state.Idle += 100 * (1 - $load.Busy) }
             }.GetNewClosure()
+            Stagger = { $state.Staggers++ }.GetNewClosure()
         }
         $roomy = @{ Busy = 0.5; Available = 0.5 }
         # The case runs outside the heavy run a session may have started the suite in, so every run reads the load.
@@ -4948,8 +4950,9 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $cases = [ordered]@{
             'with room'                                   = @{ Loads = @($roomy); Pauses = 1 }
             'at the edge of room'                         = @{ Loads = @(@{ Busy = 0.74; Available = 0.25 }); Pauses = 1 }
-            'with the processors three-quarters busy'     = @{ Loads = @(@{ Busy = 0.75; Available = 0.5 }, @{ Busy = 0.9; Available = 0.5 }, $roomy); Pauses = 3; Said = 'its processors were 75% busy, where a run starts under 75%, and 50% of its memory is available, where a run starts at 25%' }
-            'with less than a quarter of the memory free' = @{ Loads = @(@{ Busy = 0.5; Available = 0.24 }, $roomy); Pauses = 2; Said = 'its processors were 50% busy, where a run starts under 75%, and 24% of its memory is available, where a run starts at 25%' }
+            'with the processors three-quarters busy'     = @{ Loads = @(@{ Busy = 0.75; Available = 0.5 }, @{ Busy = 0.9; Available = 0.5 }, $roomy); Pauses = 4; Staggers = 1; Said = 'its processors were 75% busy, where a run starts under 75%, and 50% of its memory is available, where a run starts at 25%' }
+            'with less than a quarter of the memory free' = @{ Loads = @(@{ Busy = 0.5; Available = 0.24 }, $roomy); Pauses = 3; Staggers = 1; Said = 'its processors were 50% busy, where a run starts under 75%, and 24% of its memory is available, where a run starts at 25%' }
+            'where the room is gone again once it waited' = @{ Loads = @(@{ Busy = 0.9; Available = 0.5 }, $roomy, @{ Busy = 0.9; Available = 0.5 }, $roomy); Pauses = 5; Staggers = 2; Said = 'its processors were 90% busy, where a run starts under 75%, and 50% of its memory is available, where a run starts at 25%' }
             'where the load can''t be read'               = @{ Loads = @($roomy); Fails = $true; Pauses = 0; Unread = 'the stand-in reading failed' }
             'where the processors'' time doesn''t move'   = @{ Loads = @($roomy); Still = $true; Pauses = 1; Unread = 'gives no load' }
         }
@@ -4966,6 +4969,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
                 $state.Fails = $case['Fails']
                 $state.Still = $case['Still']
                 $state.Pauses = 0
+                $state.Staggers = 0
                 $state.Reads = 0
                 $state.Idle = 0.0
                 $state.Total = 0.0
@@ -4975,6 +4979,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
                 if (($output -join ',') -cne 'it ran') { "$name, the run gave '$($output -join ',')'" }
                 if ($state.Pauses -ne $case.Pauses) { "$name, the run started after $($state.Pauses) pauses, where it starts after $($case.Pauses)" }
+                if ($state.Staggers -ne [int] $case['Staggers']) { "$name, the run read the machine again from $($state.Staggers) random moments, where it reads from $([int] $case['Staggers'])" }
 
                 if ($case['Said']) {
                     if ($waiting.Count -ne 1 -or $waiting[0] -cne "The machine is short, so this run waits for room: $($case.Said).") { "$name, the run said '$($said -join ' | ')', where it says once why it waits" }

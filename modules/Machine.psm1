@@ -16,8 +16,9 @@ $roomMemoryAvailable = 0.25
 # What a heavy run reads of the machine: its load, and the pause between two readings of it. A test replaces them in
 # the module's scope, so no case depends on the machine's load.
 $roomReadings = @{
-    Pause = { Start-Sleep -Seconds 5 }
-    Load  = { Read-MachineLoad }
+    Pause   = { Start-Sleep -Seconds 5 }
+    Load    = { Read-MachineLoad }
+    Stagger = { Start-Sleep -Milliseconds (Get-Random -Minimum 0 -Maximum 10000) }
 }
 
 # The environment variable a heavy run sets while it runs, so a heavy run nested in it, in its process or in a process
@@ -327,10 +328,12 @@ function Measure-MachineRoom {
 }
 
 # Waits until the machine has room for a heavy run, reading its load across each pause, and says once why it waits.
-# Where the load can't be read, it says why and waits no more.
+# A run that waited reads the machine again from a random moment up to ten seconds on, and starts where it still has
+# room, so runs that waited together start apart. Where the load can't be read, it says why and waits no more.
 function Wait-MachineRoom {
     $waited = [System.Diagnostics.Stopwatch]::StartNew()
     $hasSaidWaiting = $false
+    $confirming = $false
 
     try {
         $earlier = & $roomReadings.Load
@@ -340,13 +343,23 @@ function Wait-MachineRoom {
             $later = & $roomReadings.Load
             $room = Measure-MachineRoom -Earlier $earlier -Later $later
 
-            if ($room.HasRoom) {
-                if ($hasSaidWaiting) {
-                    Write-Host "The machine has room after $([int]$waited.Elapsed.TotalSeconds) seconds, so the run starts."
-                }
-
+            if ($room.HasRoom -and -not $hasSaidWaiting) {
                 return
             }
+
+            if ($room.HasRoom -and $confirming) {
+                Write-Host "The machine has room after $([int]$waited.Elapsed.TotalSeconds) seconds, so the run starts."
+                return
+            }
+
+            if ($room.HasRoom) {
+                & $roomReadings.Stagger
+                $confirming = $true
+                $earlier = & $roomReadings.Load
+                continue
+            }
+
+            $confirming = $false
 
             if (-not $hasSaidWaiting) {
                 Write-Host ([string]::Format([cultureinfo]::InvariantCulture, 'The machine is short, so this run waits for room: its processors were {0:0%} busy, where a run starts under {1:0%}, and {2:0%} of its memory is available, where a run starts at {3:0%}.', $room.ProcessorBusy, $roomProcessorBusy, $room.MemoryAvailable, $roomMemoryAvailable))
@@ -370,7 +383,9 @@ function Invoke-HeavyRun {
     A heavy run is one that loads the machine: a gate, a whole test project, a browser suite, or anything that starts
     database servers, browsers or an emulator. The run starts once the machine has room: its processors busy under
     three-quarters of a five-second reading, and at least a quarter of its memory available. While the machine is
-    short, the run waits, and says once why. Where the load can't be read, the run starts at once and says why.
+    short, the run waits, and says once why. A run that waited reads the machine again from a random moment up to ten
+    seconds after it finds room, and starts where it still has room, so runs that waited together start apart. Where
+    the load can't be read, the run starts at once and says why.
 
     A heavy run nested in another, in its process or in a process it starts, starts at once, since the load it would
     wait on is the outer run's. The outer run marks itself through the environment variable DEV_WORKFLOWS_HEAVY_RUN

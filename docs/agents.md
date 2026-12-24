@@ -253,13 +253,17 @@ and reads it again, so each run starts as soon as the machine has room for it, a
 for.
 
 - **The wait shows it,** in the line the tooling writes once while a run waits, which gives the processors' and the
-  memory's shares.
+  memory's shares. The wait lasts while the machine is short, however long that is.
+- **A run that waited reads the machine again before it starts,** from a random moment up to ten seconds after it
+  finds room, and starts where it still has room. Runs that waited together then start apart, each reading the load
+  of those that started before it.
 - **The tooling reads the load on Windows and Linux.** On any other system, or where a reading fails, the run starts
   at once and says why.
 - **A heavy run nested in another starts at once,** such as a script that runs its own heavy runs, run through
   `Invoke-HeavyRun { ./build.ps1 }`, since the load it would wait on is the outer run's. The outer run sets the
   environment variable `DEV_WORKFLOWS_HEAVY_RUN` while it runs, so a run nested in its PowerShell, or in a process it
-  starts, finds it.
+  starts, finds it. A process started inside the block that outlives it keeps the mark, so a host that starts heavy
+  runs of its own is started outside the block.
 - **A run of a few filtered checks against warm hosts goes without the wait.**
 - **A host kept running to serve,** such as a development server, waits for room while it starts: its build, its
   database servers and its migration run inside `Invoke-HeavyRun`, and it serves once they're done. A heavy run that
