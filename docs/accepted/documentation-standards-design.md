@@ -15,7 +15,7 @@ roadmap and the decision record hold in place of this design.
 ## The standard
 
 The standard is Part I of the proposal, as the maintainer wrote it, apart from the departures
-[listed below](#departures-from-the-proposal). A repository that adopts it keeps these records:
+[listed below](#departures-from-the-proposal). Every repository keeps these records:
 
 | Record | What the standard sets |
 | --- | --- |
@@ -62,9 +62,10 @@ them at the release it pins, as [the structure](documentation-structure-design.m
 
 ## The check
 
-`actions/documents` gains one input, `standard`, which turns on the standard's checks: the structure's and the
-records'. [The structure's checks](documentation-structure-design.md#the-documents-check) hold each document's place,
-filename and links. The records' checks read actual Markdown elements, so a fenced example never counts:
+`actions/documents` holds every repository to the standard's checks, the structure's and the records', with no
+input to turn them off. [The structure's checks](documentation-structure-design.md#the-documents-check) hold each
+document's place, filename and links. The records' checks read actual Markdown elements, so a fenced example never
+counts:
 
 - **The README** gives a link under each of the five labels.
 - **The features status** holds its five sections at the second level, in order, and nothing else at that level. Each
@@ -88,39 +89,37 @@ recommendation useful or a trigger real is a review's question, as the proposal 
 
 ## Adoption
 
-The standard is an addition. A repository following an earlier release stays in compliance, and one that takes
-`1.0.0-rc.4` adopts the standard in one change, when it chooses:
+Every repository meets the standard, and adopts it in one change, the commit that takes its first release from
+`1.0.0-rc.5` on:
 
 1. It moves its documents, by [the structure's procedure](documentation-structure-design.md#the-procedure).
 2. It rewrites its features status and roadmap to the standard. Every item goes to its new home, and a state the
    records don't settle is marked unknown for the maintainer, never inferred.
 3. It writes its unreleased changelog entry in categories, and leaves its published entries as they are.
-4. It gives its README the five links.
-5. It turns the `standard` input on, and passes the check.
+4. It gives its README the four links, as [The README](../records.md#the-readme) sets out.
+5. It removes the `standard` input from its workflows, and passes the check.
 
 Reformatting published records is never needed. Where a repository wants it, it's a change of its own, reviewed for
 lost meaning, as the proposal asks.
 
 Dev-Workflows adopts first, in `1.0.0-rc.4`. Its own records follow the standard, with a roadmap of its own, and its
-`1.0.0-rc.4` entry is the first written in categories. The candidate's pre-tests try the templates on a small project
-and a large one before any consumer adopts them, as the proposal asks.
+`1.0.0-rc.4` entry is the first written in categories. The templates are tried on a large project and a small one
+before the check holds any consumer, as the proposal asks: Dev-Workflows' own documents, and a small consumer's
+migration in `1.0.0-rc.5`'s pre-test, which checks the changelog's dating and the release notes taken from it too.
 
 ## What changes in Dev-Workflows
 
 - [Records](../records.md) states the standard, and the `dev-workflows-documenting` skill its short form.
 - `docs/templates/` and `docs/examples/` hold the shared set, from the proposal's folder.
-- `modules/Documents.psm1` gains the records' checks, and `actions/documents` the `standard` input.
-- `build.ps1` turns the standard on for Dev-Workflows' own documents.
-- The README gives the five links, the action's new input and where the templates are.
+- `modules/Documents.psm1` gains the records' checks, which `actions/documents` runs on every repository.
+- `build.ps1` holds Dev-Workflows' own documents to the standard.
+- The README gives the five links, the action's standard check and where the templates are.
 - Dev-Workflows' features status, its new roadmap and its `1.0.0-rc.4` changelog entry follow the standard.
 
 ## Departures from the proposal
 
 - **The record is the features status,** under the label Features status, rather than Feature status. It's the name
   the file, the records and every repository already use, and a concept keeps one name.
-- **A repository turns the check on,** rather than its being required, since a release candidate keeps each piece an
-  addition.
-  The proposal asks the same of enforcement.
 - **Published changelog entries keep their form.** The check reads only the unreleased entry and the entries that use
   a category.
 - **The templates sit flat in `docs/templates/`,** with the README's template renamed, so they follow the structure's
@@ -128,8 +127,9 @@ and a large one before any consumer adopts them, as the proposal asks.
 
 ## Turned down
 
-- **A switch for the structure and another for the records:** a repository adopts both in one change, so a second
-  switch only adds a state where one holds without the other.
+- **A switch to turn the structure's or the records' check off:** every repository meets both, as
+  [the decision](../../DECISIONS.md#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)
+  sets out.
 - **Checking the form of the decision record and the requests:** their earlier entries keep their form, as
   [Records](../records.md#what-outlives-a-session) sets out, so a check would have to know where each record's new
   form starts, for little over what review finds.

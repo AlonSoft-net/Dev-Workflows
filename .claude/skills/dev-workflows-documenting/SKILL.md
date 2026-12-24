@@ -213,8 +213,7 @@ who consumes the project, what may or may not happen, internals the reader didn'
 
 ## The documentation standard
 
-A project that adopted the standard, as its documents action's `standard` input shows, keeps its documents and
-records as
+A project keeps its documents and records as
 [The documentation standard](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/records.md#the-documentation-standard)
 sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/templates/README.md):
 

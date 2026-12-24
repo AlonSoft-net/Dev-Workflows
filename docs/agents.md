@@ -338,9 +338,9 @@ branches from `dev` and names for the work it merges.
    Where `dev` moved meanwhile:
    - by the roadmap's commits alone, the landing rebases the branch onto `dev` and lands the rebased tip on the run
      that passed, once the rebased tree differs from the passed one in the roadmap alone and its documents pass the
-     links' check there, and the standard's where it's asked for. It records the landing in a note on the rebased
-     tip, naming the commit the run passed on and the run, and pushes the note with `dev` in one push, so a later
-     candidate [counts its reach](verification.md#a-candidate-runs-what-its-change-reaches) from that commit;
+     links' and the standard's checks there. It records the landing in a note on the rebased tip, naming the commit
+     the run passed on and the run, and pushes the note with `dev` in one push, so a later candidate
+     [counts its reach](verification.md#a-candidate-runs-what-its-change-reaches) from that commit;
    - by anything else, the integration branch is rebased onto it and pushed again, and the run repeats.
 6. The primary session marks the work done in the roadmap in the commit that follows the landing, with its model
    time.

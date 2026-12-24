@@ -23,6 +23,27 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Every project meets the documentation standard, with no switch to turn it off
+
+*December 25, 2026, by the maintainer · In force*
+
+- **Supersedes:** in part, [`1.0.0-rc.4`'s other new rules are compatible
+  additions](#100-rc4s-other-new-rules-are-compatible-additions): the documentation standard, which a project adopted
+  when it chose.
+- **Supersedes:** in part, [The readable records' details follow the session's
+  choices](#the-readable-records-details-follow-the-sessions-choices): `Complete-IntegrationBranch`'s `-Standard`.
+- **Decided:**
+  - `actions/documents` always holds a repository to the documentation standard, with no `standard` input, and
+    `Complete-IntegrationBranch` a rebased tip, with no `-Standard`, as [The check](docs/records.md#the-check) sets
+    out.
+  - It's a breaking change in `1.0.0-rc.5`, on the maintainer's word for it. A project adopts the standard in the
+    commit that takes the release, as [Adopting it](docs/records.md#adopting-it) sets out.
+- **Why:** Dev-Workflows brings every project to the same standard, in its documents as in its process, and
+  [the defaults decision](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason) adds a
+  switch only for a genuine difference in requirements. No project's requirements differ here.
+- **Turned down:** keeping the switch in `1.0.0-rc.5` and removing it in `1.1.0`, each project adopting the standard
+  after it takes `1.0.0-rc.5`, which the session recommended so that taking the release needs no move of documents.
+
 ## The `1.0.0-rc.5` pre-tests' fixes follow the session's choices
 
 *December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate · In force*
@@ -377,7 +398,9 @@ a file named for a secret by a key beside the word public*
 
 ## The readable records' details follow the session's choices
 
-*December 23, 2026, by a session · In force*
+*December 23, 2026, by a session · Superseded in part on December 25, 2026, by
+[Every project meets the documentation standard, with no switch to turn it off](#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off):
+`Complete-IntegrationBranch`'s `-Standard`*
 
 - **Decided,** in building
   [readable records](#readable-records-index-by-area-state-each-entrys-force-and-fail-on-their-objective-checks-at-once)
@@ -1153,7 +1176,10 @@ In force*
 
 ## `1.0.0-rc.4`'s other new rules are compatible additions
 
-*December 22, 2026, by Dev-Workflows' session, on the independent review of the compatibility rule · In force*
+*December 22, 2026, by Dev-Workflows' session, on the independent review of the compatibility rule · Superseded in part
+on December 25, 2026, by
+[Every project meets the documentation standard, with no switch to turn it off](#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off):
+the documentation standard's opt-in*
 
 - **Decided:** each new rule `1.0.0-rc.4` carries beside [its three breaking ones](#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory) is a
   compatible addition:
@@ -4187,6 +4213,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [Every project meets the documentation standard, with no switch to turn it off](#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)
 - [The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records)
 - [The readable records' details follow the session's choices](#the-readable-records-details-follow-the-sessions-choices)
 - [One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes)

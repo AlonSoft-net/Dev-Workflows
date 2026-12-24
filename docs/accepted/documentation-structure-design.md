@@ -68,7 +68,7 @@ A document that changes directory has every link to it updated in the same chang
 
 ## The Documents check
 
-The Documents check validates the structure once a repository turns on the documents action's `standard` input, as
+The Documents check validates every repository's structure, as
 [the standards' check](documentation-standards-design.md#the-check) sets out. It reads each document's place, name and
 links, and never reads a directory as approval.
 
@@ -97,8 +97,8 @@ as [the standards design](documentation-standards-design.md#the-templates-and-th
 
 ## Adoption and migration
 
-A repository moves its documents and turns the check on in one change, once it takes `1.0.0-rc.4`, with the rest of
-[the standards' adoption](documentation-standards-design.md#adoption). Nothing changes before then.
+A repository moves its documents in one change, the commit that takes its first release from `1.0.0-rc.5` on, with
+the rest of [the standards' adoption](documentation-standards-design.md#adoption).
 
 Dev-Workflows migrates first, in `1.0.0-rc.4`, and serves as the reference: its own documents follow the structure,
 and its release notes give the procedure every repository follows.
@@ -114,7 +114,7 @@ and its release notes give the procedure every repository follows.
 5. **Update every reference** to a moved document: links in documents, instructions, skills, scripts, workflows and
    checks.
 6. **Run the Documents check,** and fix what it names until it passes.
-7. **Commit the move in the change that turns the check on.**
+7. **Commit the move in the commit that takes the release.**
 
 Links into a repository at a release tag keep working, since a tag doesn't change. A link to a branch from outside
 the repository can break, and the release notes say so.

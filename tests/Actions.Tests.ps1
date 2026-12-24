@@ -468,6 +468,36 @@ function Invoke-NightlyIssue {
 
     $global:NightlyCalls
 }
+
+# The roadmap the documentation standard gives, its seven sections under an introduction of the text given.
+function Get-TestRoadmap {
+    param([string] $Introduction = 'Nothing is open.')
+
+    $sections = 'Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals'
+    (@('# Roadmap', '', $Introduction, '') + @($sections | ForEach-Object { "## $_", '', 'None.', '' })) -join "`n"
+}
+
+# Writes the documents the documentation standard asks of a repository into the folder given, the roadmap under the
+# introduction given, and returns their paths, relative to the folder.
+function Write-TestStandardDocuments {
+    param([Parameter(Mandatory)] [string] $Path, [string] $Introduction = 'Nothing is open.', [string] $Readme = '')
+
+    $documents = [ordered]@{
+        'README.md' = "# Sample`n`n[Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)`n$Readme"
+        'CHANGELOG.md' = "# Changelog`n`n## ``1.0.0```n"
+        'DECISIONS.md' = "# Decisions`n"
+        'REQUESTS.md' = "# Requests`n"
+        'docs/roadmap.md' = Get-TestRoadmap -Introduction $Introduction
+    }
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs')
+
+    foreach ($name in $documents.Keys) {
+        [System.IO.File]::WriteAllText((Join-Path $Path $name), $documents[$name])
+    }
+
+    @($documents.Keys)
+}
+
 # Reads an action's step as the runner reads it from action.yml: the action's lines, the inputs' defaults, and the
 # step's id, working-directory, environment and folded run line.
 function Read-TestActionStep {
@@ -1009,7 +1039,7 @@ function global:npm {
         $directory = Join-Path $scratch 'documents-check'
         $fence = '`' * 3
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory '.sandbox')
-        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@('# Sample', '', '[broken](missing.md)', '', "${fence}mermaid", 'notADiagram', $fence) -join "`n"))
+        $null = Write-TestStandardDocuments -Path $directory -Readme (@('', '[broken](missing.md)', '', "${fence}mermaid", 'notADiagram', $fence) -join "`n")
 
         # The root's tools folder is the repository's own, so the parser installed for the gate is reused.
         $shared = Join-Path $root '.sandbox' 'tools'
@@ -1029,9 +1059,9 @@ function global:npm {
         }
 
         $expected = @(
-            'Checked 1 document, the 1 link it gives and the 1 Mermaid diagram it holds.'
+            'Checked 5 documents, the 5 links they give and the 1 Mermaid diagram they hold.'
             '  README.md links to missing.md, and missing.md doesn''t exist'
-            '  README.md holds a Mermaid diagram that doesn''t parse, at line 6: No diagram type detected matching given configuration for text: notADiagram'
+            '  README.md holds a Mermaid diagram that doesn''t parse, at line 8: No diagram type detected matching given configuration for text: notADiagram'
             'The documents'' check failed: 2 problems.'
         )
 
@@ -1039,22 +1069,20 @@ function global:npm {
         if (($output -join ' | ') -cne ($expected -join ' | ')) { "the check wrote: $($output -join ' | ')" }
     }
 
-    'the documents'' action holds the documents to the standard only where standard is true, and names an unrecorded document apart' = {
+    'the documents'' action holds the documents to the standard, with no input to turn it off, and names an unrecorded document apart' = {
         $directory = Join-Path $scratch 'documents-standard'
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        $null = Write-TestStandardDocuments -Path $directory
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted')
-        $sections = { param([string[]] $titles) $titles | ForEach-Object { "## $_", '', 'None.', '' } }
 
-        & $write 'README.md' '[Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
         & $write 'DECISIONS.md' '# Decisions', '', '- **Decided:** [the design](https://github.com/sample-org/sample/blob/main/docs/accepted/linked-design.md).'
-        & $write 'REQUESTS.md' '# Requests'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.0.0`', '', '*Unreleased*', '', '- A change outside the categories.'
         & $write 'docs/accepted/area-design.md' '# Area'
         & $write 'docs/accepted/linked-design.md' '# Linked'
-        & $write 'docs/roadmap.md' (@('# Roadmap', '') + (& $sections 'Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals'))
         $step = Read-TestActionStep -Action 'documents' -Step 'Check the documents'
 
         if (-not $step.Command -or $step.Environment.Count -eq 0) { "the step's run line or environment wasn't found in action.yml: $($step.Command)" }
+        if ($step.Defaults.ContainsKey('standard')) { 'action.yml gives a standard input, which could turn the standard off' }
 
         # The step's run line, run as the runner runs it, with the inputs given and the defaults of the rest.
         $runStep = {
@@ -1074,28 +1102,22 @@ function global:npm {
         }
 
         $run = & $runStep @{}
-        $summary = 'Checked 7 documents, the 5 links they give and the 0 Mermaid diagrams they hold.'
-
-        if ($run.Code -ne 0 -or ($run.Output -join ' | ') -cne $summary) { "the check without standard exited with $($run.Code) and wrote: $($run.Output -join ' | ')" }
-
-        $run = & $runStep @{ standard = 'true' }
         $expected = @(
-            $summary
+            'Checked 7 documents, the 5 links they give and the 0 Mermaid diagrams they hold.'
             '  CHANGELOG.md''s unreleased entry, 1.0.0, gives its changes outside the standard''s categories'
             '  Unrecorded: docs/accepted/area-design.md is in docs/accepted, and no decision in DECISIONS.md links it'
             'The documents'' check failed: 1 problem and 1 unrecorded document.'
         )
 
-        if ($run.Code -ne 1) { "the check with standard true exited with $($run.Code), where its problem and its unrecorded document fail it" }
-        if (($run.Output -join ' | ') -cne ($expected -join ' | ')) { "the check with standard true wrote: $($run.Output -join ' | ')" }
+        if ($run.Code -ne 1) { "the check exited with $($run.Code), where its problem and its unrecorded document fail it" }
+        if (($run.Output -join ' | ') -cne ($expected -join ' | ')) { "the check wrote: $($run.Output -join ' | ')" }
     }
 
-    'the documents'' check lists each advisory finding with standard true, and a finding fails nothing' = {
+    'the documents'' check lists each advisory finding, and a finding fails nothing' = {
         $directory = Join-Path $scratch 'documents-findings'
-        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
-        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '# Sample')
+        $null = Write-TestStandardDocuments -Path $directory
         $script = Join-Path $root 'actions' 'documents' 'Test-Document.ps1'
-        $check = { @(& $pwsh -NoProfile -NonInteractive -File $script -Root $directory -Standard 2>&1 | ForEach-Object { "$_" }); $LASTEXITCODE }
+        $check = { @(& $pwsh -NoProfile -NonInteractive -File $script -Root $directory 2>&1 | ForEach-Object { "$_" }); $LASTEXITCODE }
 
         # The same documents, without and with one a finding marks: a document over 32 KB with one heading.
         $without = & $check
@@ -1106,7 +1128,7 @@ function global:npm {
         $before = @($without | Select-Object -SkipLast 1 | Where-Object { $_ -notlike 'Checked *' })
 
         if (@($with) -cnotcontains $finding) { "the check with a large document wrote: $(@($with) -join ' | ')" }
-        if ($with[-1] -ne $without[-1]) { "the finding changed the exit code from $($without[-1]) to $($with[-1])" }
+        if ($without[-1] -ne 0 -or $with[-1] -ne 0) { "the check exited with $($without[-1]) without the finding and $($with[-1]) with it, where documents that meet the standard pass" }
         if (($kept -join "`n") -cne ($before -join "`n")) { "the finding changed what else the check wrote: $($kept -join ' | ')" }
     }
 

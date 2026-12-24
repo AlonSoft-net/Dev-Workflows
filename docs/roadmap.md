@@ -5,7 +5,8 @@
 Dev-Workflows' latest release is [`1.0.0-rc.4`](#progress), row 31, and `1.0.0-rc.5` on `dev` closes every loose end and
 makes the work as fast as it can be. The work registry, the gate's shares and requests 30 and 31 are on `dev`. A
 candidate's reach after a rebased landing, the cleanup's last two gaps, a time limit on every CI job and the gate's
-balanced shares are on `dev` too, and `1.1.0` takes the gate's two-minute aim.
+balanced shares are on `dev` too, with every project held to the documentation standard, and `1.1.0` takes the
+gate's two-minute aim.
 
 ## Progress
 
@@ -61,7 +62,8 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | 1.1 h | ☑ On dev |
 | 49 | A time limit on every CI job | `1.0.0-rc.5` | 1.1 h | ☑ On dev |
 | 35 | The gate's shares balanced, and a Dev Drive measured | `1.0.0-rc.5` | 1.5 h | ☑ On dev |
-| **`1.0.0-rc.5`** | | | **17.7 h** | |
+| 53 | Every project held to the documentation standard | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
+| **`1.0.0-rc.5`** | | | **18.0 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |

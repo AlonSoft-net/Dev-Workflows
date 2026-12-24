@@ -110,8 +110,8 @@ pins rather than copying them. It keeps a template of its own only for what's pa
 
 ### Adopting it
 
-**A project adopts the standard in one change, when it chooses.** The standard is an addition, so a project that
-hasn't adopted it keeps its documents and records in their form, and stays in compliance. The change:
+**Every project meets the standard, and adopts it in one change:** the commit that takes its first release from
+`1.0.0-rc.5` on. The change:
 
 1. moves the project's documents to [their places](#where-each-document-lives), with every link to them;
 2. writes the roadmap to the standard, as
@@ -119,7 +119,7 @@ hasn't adopted it keeps its documents and records in their form, and stays in co
    new home, and a state the records don't settle is marked unknown for the maintainer, never inferred;
 3. writes the unreleased changelog entry in categories, and leaves the published entries as they are;
 4. gives the README [the four links](#the-readme);
-5. turns on the documents action's `standard` input, and passes [the check](#the-check).
+5. passes [the check](#the-check) wherever its documents are checked, with no `standard` input left in its workflows.
 
 Reformatting a published record is never needed. A project that wants it does it in a change of its own, reviewed for
 lost meaning.
@@ -305,9 +305,11 @@ The decision record and the requests keep their earlier entries in their form, a
 
 ### The check
 
-The documents action's `standard` input holds a repository's documents to the standard, through the module's
-`Test-DocumentStandard`. It reads actual Markdown elements, outside code and comments, so a fenced example never
-counts:
+The documents action holds every repository's documents to the standard, with no input to turn it off, through the
+module's `Test-DocumentStandard`. A project's own documents check, on the machine or in CI, runs the action's
+`Test-Document.ps1` or calls `Test-DocumentStandard` beside `Test-DocumentLink`, with the repository's `-Repository`
+either way, so a decision's link by the repository's address counts. The check reads actual Markdown elements, outside
+code and comments, so a fenced example never counts:
 
 - each document's place and filename, and that a plan has a design of its subject;
 - the README's four links, and that `docs/features-status.md` is gone where the roadmap holds what it held;

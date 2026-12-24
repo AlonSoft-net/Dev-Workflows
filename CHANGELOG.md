@@ -11,11 +11,20 @@ is cut, and reads *Unreleased* until then.
 
 #### The records
 
-Taking this release, a project whose documents action runs with `standard: true` holds its records to their readable
-form, and meets it once it migrates as each change says. A project with `standard` off is unaffected. The changes give
-a project one document that tracks progress, and a decision record whose every entry says whether it holds, as
+Taking this release, every project holds its documents and records to the documentation standard, in their readable
+form, and meets it once it migrates as each change says. The changes give a project one document that tracks progress,
+and a decision record whose every entry says whether it holds, as
 [the readable records design](docs/accepted/readable-records-design.md#compatibility) sets out.
 
+- **The documents check always holds a repository to the documentation standard,** as
+  [The check](docs/records.md#the-check) sets out. `actions/documents`, its `Test-Document.ps1` and
+  `Complete-IntegrationBranch` always run the standard's check, with no `standard` input or `-Standard` to turn it
+  off.
+  **Migration:** adopt the standard in the commit that takes this release, as
+  [Adopting it](docs/records.md#adopting-it) sets out. Remove the action's `standard` input from the project's
+  workflows, and `-Standard` from each call of `Test-Document.ps1` and `Complete-IntegrationBranch`. A documents check
+  of the project's own, on the machine or in CI, runs `Test-Document.ps1` with `-Repository`, or calls
+  `Test-DocumentStandard` beside `Test-DocumentLink`.
 - **One roadmap holds where a project stands and what comes next,** `docs/roadmap.md`, in seven sections: Progress,
   Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals, as
   [The roadmap](docs/records.md#the-roadmap) sets out. It replaces the features status, `docs/features-status.md`, and
@@ -110,7 +119,7 @@ a project one document that tracks progress, and a decision record whose every e
   sets out.
 - **`Complete-IntegrationBranch` lands past the roadmap's commits:** where `dev` gained commits that change the
   roadmap alone, it rebases the integration branch onto `dev` in a worktree of its own, and lands the rebased tip on
-  the run that passed once its documents pass the links' check there, and the standard's where it's asked for, as
+  the run that passed once its documents pass the links' and the standard's checks there, as
   [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. The primary session commits
   each row's start and end to `dev`'s roadmap as it happens, and agents never change the roadmap.
 - **A feature built in stages** runs the stages that build on no other side by side, each agent writing its code and

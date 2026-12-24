@@ -157,11 +157,10 @@ Each project states, in its own documentation:
 - the jobs of the [automation](#the-automation) it takes, in its [`dev-workflows.json`](#a-projects-dev-workflowsjson);
 - where it keeps its other records: its decision record, its requests and its roadmap.
 
-A project that adopts [the documentation standard](docs/records.md#the-documentation-standard) keeps its documents and
-records in the standard's places and shapes: its designs and plans in `docs/proposals/`, `docs/accepted/` and
+A project keeps its documents and records to [the documentation standard](docs/records.md#the-documentation-standard),
+in the standard's places and shapes: its designs and plans in `docs/proposals/`, `docs/accepted/` and
 `docs/rejected/` by their recorded approval, and the five records the standard sets. It starts each from
-[the shared templates](docs/templates/README.md), at the release it pins, and turns on `actions/documents`'
-`standard` input to hold them to it.
+[the shared templates](docs/templates/README.md), at the release it pins, and `actions/documents` holds them to it.
 
 ## The instructions
 
@@ -265,7 +264,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 | `Invoke-AffectedSet` | Runs a change's affected set as one heavy run, in the map's order, stopping at the first check that fails; skips a check whose inputs match a recorded pass, records each pass, and leaves what a wide change can't run to the integration run |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
-| `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true`, and gives the advisory findings apart |
+| `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it, and gives the advisory findings apart |
 | `Measure-WorkTime` | Measures the active time a piece of work took, from the author times of a revision range or a list of commits, as the [roadmap's progress table](docs/accepted/readable-records-design.md#measuring-model-time) records it |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
@@ -326,7 +325,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
   from CI. Where `dev` moved since the branch's base, and every commit it gained changes the roadmap alone, the command
   rebases the branch onto `dev` itself, in a worktree of its own under `.sandbox`. It lands the rebased tip where the
   rebase has no conflict, its tree differs from the verified one in the roadmap alone, and its documents pass the
-  links' check there, and the standard's with `-Standard`. It removes the worktree however the landing ends. Any other
+  links' and the standard's checks there. It removes the worktree however the landing ends. Any other
   change on `dev` needs a rebase by hand and a run of its own.
 - **`Measure-WorkTime` sums the intervals between a piece of work's commits,** in the order of their author times, and
   counts the first commit, and each after an interval over an hour, as a fresh start of 15 minutes. It gives the commits
@@ -411,7 +410,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
 | [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, git access to `origin`, as the checkout's persisted credentials give it, and `actions: read` | Works out which of the workflow's parts the change reaches, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it) |
-| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links, anchors and links into the repository resolve, and that each Mermaid diagram the documents hold parses. Where `standard` is `true`, it holds the documents to the documentation standard too |
+| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links, anchors and links into the repository resolve, and that each Mermaid diagram the documents hold parses. It holds the documents to the documentation standard too |
 | [`actions/tip-build`](actions/tip-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, and publishes it to the owner's GitHub feed alone |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it |
 | [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, once the SDK is installed and before the locked restore | Restores out of locked mode, evaluating every package afresh, and fails the run where the restore moves a lock file the repository tracks |

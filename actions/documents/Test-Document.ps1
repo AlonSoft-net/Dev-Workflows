@@ -3,7 +3,8 @@
 
 <#
 .SYNOPSIS
-Checks that every Markdown document's links and anchors resolve, and that every Mermaid diagram it holds parses.
+Checks that every Markdown document's links and anchors resolve, that every Mermaid diagram it holds parses, and that
+the documents meet the documentation standard.
 
 .DESCRIPTION
 Checks each Markdown document under the root, as Test-DocumentLink sets out: each relative link names a file that
@@ -16,7 +17,7 @@ fails a root that holds none.
 Each Mermaid diagram the documents hold is parsed by Mermaid's own parser, as Test-DocumentDiagram sets out, which
 Node.js runs, installed into the root's .sandbox/tools only where a document holds a diagram.
 
-With -Standard, the documents are held to the documentation standard too, as Test-DocumentStandard sets out: the
+The documents are held to the documentation standard too, as Test-DocumentStandard sets out: the
 structure's places and filenames, and the shape of the README's links, the roadmap and the changelog, and the
 decision record's entries and index. A document in docs/accepted or docs/rejected that no decision links is listed
 apart, as unrecorded.
@@ -43,14 +44,11 @@ The folders, relative to the root, whose documents link into the repository at t
 .PARAMETER Exclude
 The folders whose documents aren't checked, at any depth.
 
-.PARAMETER Standard
-Holds the documents to the documentation standard too.
-
 .EXAMPLE
 ./Test-Document.ps1 -Root . -Repository <owner>/<repository> -Release v1.0.0-preview.1 -PinnedPath instructions
 
 .EXAMPLE
-./Test-Document.ps1 -Root . -Standard
+./Test-Document.ps1 -Root .
 #>
 
 [CmdletBinding()]
@@ -60,8 +58,7 @@ param(
     [string] $Release = '',
     [string[]] $Branch = @('main'),
     [string[]] $PinnedPath = @(),
-    [string[]] $Exclude = @('.git', '.sandbox', 'node_modules'),
-    [switch] $Standard
+    [string[]] $Exclude = @('.git', '.sandbox', 'node_modules')
 )
 
 Set-StrictMode -Version Latest
@@ -70,16 +67,10 @@ Import-Module (Join-Path $PSScriptRoot '..' '..' 'modules' 'Dev-Workflows.psd1')
 
 $links = Test-DocumentLink -Root $Root -Repository $Repository -Release $Release -Branch $Branch -PinnedPath $PinnedPath -Exclude $Exclude
 $diagrams = Test-DocumentDiagram -Root $Root -Exclude $Exclude
-$problems = @($links.Problems) + @($diagrams.Problems)
-$unrecorded = @()
-$findings = @()
-
-if ($Standard) {
-    $standardResult = Test-DocumentStandard -Root $Root -Repository $Repository -Exclude $Exclude
-    $problems += @($standardResult.Problems)
-    $unrecorded = @($standardResult.Unrecorded)
-    $findings = @($standardResult.Findings)
-}
+$standard = Test-DocumentStandard -Root $Root -Repository $Repository -Exclude $Exclude
+$problems = @($links.Problems) + @($diagrams.Problems) + @($standard.Problems)
+$unrecorded = @($standard.Unrecorded)
+$findings = @($standard.Findings)
 
 $isOneDocument = $links.Documents -eq 1
 Write-Host "Checked $($links.Documents) $(if ($isOneDocument) { 'document' } else { 'documents' }), the $($links.Links) $(if ($links.Links -eq 1) { 'link' } else { 'links' }) $(if ($isOneDocument) { 'it gives' } else { 'they give' }) and the $($diagrams.Diagrams) Mermaid $(if ($diagrams.Diagrams -eq 1) { 'diagram' } else { 'diagrams' }) $(if ($isOneDocument) { 'it holds' } else { 'they hold' })."

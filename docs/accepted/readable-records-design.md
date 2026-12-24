@@ -228,8 +228,8 @@ The decision record's checks read entries that have headings, at the record's en
 ## Compatibility
 
 `1.0.0-rc.5` takes these breaks on [the maintainer's decision](../../DECISIONS.md#records-stay-readable-at-size-in-the-release-after-100-rc4),
-each with its migration. They affect every project that turns on the `standard` input of `actions/documents`, or calls
-`Test-DocumentStandard`.
+each with its migration. They affect every project, since `actions/documents` holds every repository to the
+standard, and every caller of `Test-DocumentStandard`.
 
 | Break | Migration |
 | --- | --- |
@@ -238,6 +238,7 @@ each with its migration. They affect every project that turns on the `standard` 
 | Each decision entry states its lifecycle | Add the line to every entry, generated and reviewed |
 | Supersession links both ways, in one form | Fix each one-way pair the check names, and move each mark to the one form |
 | The new objective checks fail | Fix what they find, in the commit that takes the release |
+| The documents check always holds the standard, on [a later decision](../../DECISIONS.md#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off) | Adopt the standard, as [Adopting it](../records.md#adopting-it) sets out, and remove the `standard` input |
 
 ### Moving to one roadmap
 

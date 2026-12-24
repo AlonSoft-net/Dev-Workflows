@@ -159,8 +159,8 @@ function Complete-IntegrationBranch {
     2. It rebases onto the remote's dev there, moving no branch, which needs git 2.38 or later. A conflict refuses the
        landing, naming the files it's in.
     3. It checks that the rebased tree differs from the verified tip's in the roadmap alone.
-    4. It runs the documents check there: Test-DocumentLink, and Test-DocumentStandard with -Standard, given what the
-       repository's own documents check gives them.
+    4. It runs the documents check there, Test-DocumentLink and Test-DocumentStandard, given what the repository's
+       own documents check gives them.
     5. It removes the worktree, however the landing ends.
     6. It records the landing as a git note on the rebased tip, under refs/notes/landings, which a later run's
        actions/reach counts its change from. The note names the verified commit and the run, a line each:
@@ -221,12 +221,8 @@ function Complete-IntegrationBranch {
     .PARAMETER Exclude
     The folders whose documents the documents check leaves out, at any depth.
 
-    .PARAMETER Standard
-    Holds the rebased tip's documents to the documentation standard too, as the repository's documents check does
-    where its standard input is true.
-
     .EXAMPLE
-    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml -Standard
+    Complete-IntegrationBranch -Name preview-28 -Workflow full.yml
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -239,8 +235,7 @@ function Complete-IntegrationBranch {
         [string] $Release = '',
         [string[]] $LinkBranch = @('main'),
         [string[]] $PinnedPath = @(),
-        [string[]] $Exclude = @('.git', '.sandbox', 'node_modules'),
-        [switch] $Standard
+        [string[]] $Exclude = @('.git', '.sandbox', 'node_modules')
     )
 
     $branch = "integration/$Name"
@@ -343,12 +338,8 @@ function Complete-IntegrationBranch {
                 throw "$branch rebased onto dev at $landing differs from the verified tip, $($tip.Text), in $($others -join ', ') beside the roadmap; $remedy."
             }
 
-            $problems = @((Test-DocumentLink -Root $worktree -Repository $Repository -Release $Release -Branch $LinkBranch -PinnedPath $PinnedPath -Exclude $Exclude).Problems)
-
-            if ($Standard) {
-                $standardResult = Test-DocumentStandard -Root $worktree -Repository $Repository -Exclude $Exclude
-                $problems += @($standardResult.Problems) + @($standardResult.Unrecorded)
-            }
+            $standard = Test-DocumentStandard -Root $worktree -Repository $Repository -Exclude $Exclude
+            $problems = @((Test-DocumentLink -Root $worktree -Repository $Repository -Release $Release -Branch $LinkBranch -PinnedPath $PinnedPath -Exclude $Exclude).Problems) + @($standard.Problems) + @($standard.Unrecorded)
 
             if ($problems.Count -gt 0) {
                 throw "The documents check fails on $branch rebased onto dev, at ${landing}: $($problems -join '; '); fix the roadmap on dev, or $remedy."

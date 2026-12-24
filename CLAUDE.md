@@ -16,7 +16,7 @@ Dev-Workflows follows its own rules from this working tree, rather than from a r
   the links and the standard as the gate does:
 
   ```powershell
-  Complete-IntegrationBranch -Name <name> -Workflow ci.yml -Release "v$((Get-Content VERSION -Raw).Trim())" -PinnedPath instructions, .claude/skills, .claude/agents -Exclude .git, .sandbox, node_modules, templates -Standard
+  Complete-IntegrationBranch -Name <name> -Workflow ci.yml -Release "v$((Get-Content VERSION -Raw).Trim())" -PinnedPath instructions, .claude/skills, .claude/agents -Exclude .git, .sandbox, node_modules, templates
   ```
 
 - **The candidate, release, install and cleanup commands run from a released checkout** in the machine's

@@ -1,5 +1,5 @@
 name: Documents
-description: Checks every Markdown document, in folders whose names start with a dot too, reading in a git working tree the documents git doesn't ignore and failing a root that holds none. Each relative link and anchor resolves, and each link into the repository, at the release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it, which a checkout with fetch-depth 0 gives. Each Mermaid diagram parses, by Mermaid's own parser at the version Dev-Workflows pins, which the runner's Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later runs, installed only where a document holds a diagram. With standard, the documents are held to the documentation standard too.
+description: Checks every Markdown document, in folders whose names start with a dot too, reading in a git working tree the documents git doesn't ignore and failing a root that holds none. Each relative link and anchor resolves, and each link into the repository, at the release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it, which a checkout with fetch-depth 0 gives. Each Mermaid diagram parses, by Mermaid's own parser at the version Dev-Workflows pins, which the runner's Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later runs, installed only where a document holds a diagram. The documents are held to the documentation standard too: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, and a document in docs/accepted or docs/rejected that no decision links fails as unrecorded. Each advisory finding, where a reader may struggle, is listed and fails nothing.
 
 inputs:
   release:
@@ -14,9 +14,6 @@ inputs:
   exclude:
     description: The folders, separated by spaces, whose documents aren't checked, at any depth.
     default: .git .sandbox node_modules
-  standard:
-    description: Whether the documents are held to the documentation standard too, true or false. The structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, are checked, and a document in docs/accepted or docs/rejected that no decision links fails as unrecorded. Each advisory finding, where a reader may struggle, is listed and fails nothing.
-    default: 'false'
 
 runs:
   using: composite
@@ -29,11 +26,9 @@ runs:
         DOCUMENTS_BRANCHES: ${{ inputs.branches }}
         DOCUMENTS_PINNED: ${{ inputs.pinned }}
         DOCUMENTS_EXCLUDE: ${{ inputs.exclude }}
-        DOCUMENTS_STANDARD: ${{ inputs.standard }}
       run: >-
         & (Join-Path $env:GITHUB_ACTION_PATH 'Test-Document.ps1') -Root $env:GITHUB_WORKSPACE
         -Repository $env:GITHUB_REPOSITORY -Release $env:DOCUMENTS_RELEASE
         -Branch @($env:DOCUMENTS_BRANCHES -split '\s+' | Where-Object { $_ })
         -PinnedPath @($env:DOCUMENTS_PINNED -split '\s+' | Where-Object { $_ })
         -Exclude @($env:DOCUMENTS_EXCLUDE -split '\s+' | Where-Object { $_ })
-        -Standard:($env:DOCUMENTS_STANDARD -eq 'true')
