@@ -13,9 +13,12 @@ A project keeps its decision record, its requests and its roadmap, and states wh
 requests are among [the documents](#the-documents) below.
 
 - **Every decision a later session must keep is written into the decision record** in the session where it's taken.
-  Each entry says what was decided, who decided it, why, and what was turned down. Such a decision is one of these:
+  Each entry says what was decided, who decided it, why, and what was turned down. Such a decision is a choice that
+  had a real alternative, and one of these:
   - a rule, a design, a policy or a trade-off the maintainer set;
   - a session's own choice between approaches that the code and the documents don't explain.
+
+  A step that follows a rule or a design, with nothing else it could have done, takes no entry.
 
   An entry for a decision taken before the record was kept says which of its parts no record shows, such as who took
   it or what was turned down.
@@ -222,8 +225,8 @@ A status is a mark and a word:
   Rejected closes the proposal. A new decision can reopen a rejected one, linking back to it. Only a declined proposal
   a maintainer might look for is indexed: an alternative to an accepted feature stays in its decision's entry.
 - **A large product links its catalog from the header,** which keeps the detailed inventory of what's available.
-- **`dev` shows each change of state as it happens,** while several agents' work waits on an integration branch: the
-  primary session commits it to `dev`, and agents never change the roadmap, as
+- **`dev` shows each row's start and end as it happens,** while several agents' work waits on an integration branch:
+  the primary session commits it to `dev`, and agents never change the roadmap, as
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
 
 [The readable records design](accepted/readable-records-design.md#the-roadmap) sets out the roadmap in full.
@@ -268,7 +271,8 @@ Each event changes the records it reaches in the same change:
 | Work is agreed, before it starts | It takes a row in Progress, as ☐ Next or ☐ Later, with its explanation under The work, and a decision a later session must keep is recorded |
 | Design begins | Its row reads ◐ Designing, then ◐ Awaiting approval once its question is under Needs a decision |
 | A design is approved | The decision is recorded, and the design and its plan are written before building. Work scheduled for later reads ☐ Later, its explanation linking the design |
-| A step lands | The plan marks it, the row's explanation says where it stands, and a change a consumer can notice joins the unreleased entry |
+| Work starts | Its row reads ◐ Implementing |
+| A step lands | The plan marks it, and a change a consumer can notice joins the unreleased entry. The row's status stays until the work ends |
 | Building and its checks finish | The row reads ☑ On dev, with its measured model time, and loses its explanation. A finished plan retires, its reasoning and its open gaps moved first |
 | A candidate enters the release | The release command dates the changelog's entry. A date alone doesn't prove publication |
 | A release is published | Its rows read ☑ Released, linking its changelog entry, the requests it answers are closed, and the header names it. An application's deployment is recorded when it happens |

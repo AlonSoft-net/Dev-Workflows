@@ -310,13 +310,12 @@ Several agents' work reaches `dev` through an integration branch, `integration/<
 branches from `dev` and names for the work it merges.
 
 1. Each agent works on a branch of its own, from the integration branch. Agents never change the roadmap: the primary
-   session commits each change of state straight to `dev`'s roadmap as it happens, such as an item started, an
-   agent's work on the integration branch, a block or a block cleared, so `dev` shows where the work stands. That
-   commit changes the roadmap alone and passes the documents check before it's pushed.
-2. Each agent reviews its own diff before each commit. Where an item is risky, the primary session starts
-   [the independent reviewer](#the-independent-reviewer) on the agent's branch once its checks pass, or once on the
-   combined change of [a feature built in stages](#a-feature-built-in-stages), and the review's loop runs to its end,
-   as [Reviewing a change](verification.md#reviewing-a-change) sets out. The reviewer counts toward the agents that
+   session commits a row's start and its end straight to `dev`'s roadmap as each happens, so `dev` shows where the
+   work stands. That commit changes the roadmap alone and passes the documents check before it's pushed.
+2. Each agent reviews its own diff before each commit. An item that deletes data or touches security gets
+   [the independent reviewer](#the-independent-reviewer) on the agent's branch once its checks pass. The rest of the
+   batch's risky work is reviewed once, on the integration branch, and the review's loop runs to its end, as
+   [Reviewing a change](verification.md#reviewing-a-change) sets out. The reviewer counts toward the agents that
    [run at once](#resource-efficiency).
 3. Once its items are done, their affected set passes and their review is done, the agent puts its work on the
    integration branch, before it reports:
@@ -327,8 +326,10 @@ branches from `dev` and names for the work it merges.
    4. It fast-forwards the integration branch to its head.
 4. Once every agent's branch is on it, the integration branch is pushed. The
    [integration run](verification.md#the-integration-run) then builds, tests and checks everything at once: the
-   project's full workflow on the branch, in CI, sharded.
-5. `dev` fast-forwards to the commit that run passed on, the branch's tip, only once it passes. Where `dev` moved
+   project's full workflow on the branch, in CI, sharded. The independent reviewer reads the batch's risky work
+   meanwhile. Its fixes join the branch, and the run repeats on the new tip.
+5. `dev` fast-forwards to the commit that run passed on, the branch's tip, once it passes and the review is done.
+   Where `dev` moved
    meanwhile:
    - by the roadmap's commits alone, the landing rebases the branch onto `dev` and lands the rebased tip on the run
      that passed, once the rebased tree differs from the passed one in the roadmap alone and its documents pass the

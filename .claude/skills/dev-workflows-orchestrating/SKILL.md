@@ -138,12 +138,12 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    ```
 
 2. **Each agent works on a branch of its own** from `integration/<name>`, and reviews its own diff before each
-   commit. Agents never change the roadmap. You commit each change of state to `dev`'s roadmap as it happens, in a
-   commit that changes the roadmap alone and passes the documents check, so `dev` shows where the work stands.
+   commit. Agents never change the roadmap. You commit a row's start and its end to `dev`'s roadmap as each happens, in
+   a commit that changes the roadmap alone and passes the documents check, so `dev` shows where the work stands.
 
-   Where an item is risky, the primary session starts the independent reviewer on the agent's branch once its checks
-   pass, or once on the combined change of a feature built in stages. Brief it as `dev-workflows-verifying` says, and
-   count it toward your agents at once. Run the review's loop to its end: the agent fixes the findings you accept,
+   Start the independent reviewer once for the batch, on the integration branch while its run goes, and on an
+   agent's branch only for an item that deletes data or touches security. Brief it as `dev-workflows-verifying` says,
+   and count it toward your agents at once. Run the review's loop to its end: the agent fixes the findings you accept,
    and the reviewer verifies each fix.
 
    Once its items pass their affected set and their review, the agent runs the project's whole-tree checks that take

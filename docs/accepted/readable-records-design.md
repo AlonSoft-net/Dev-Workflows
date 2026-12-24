@@ -121,11 +121,11 @@ release tags.
 
 ### The status on `dev` while agents work
 
-`dev` shows each change of state as it happens, while several agents' work waits on an integration branch:
+`dev` shows each row's start and end as it happens, while several agents' work waits on an integration branch:
 
-1. **The primary session commits each change of state straight to `dev`:** an item started, an agent's work on the
-   integration branch, a block, a block cleared. The commit changes the roadmap alone, and passes the documents check
-   before it's pushed.
+1. **The primary session commits a row's start straight to `dev`,** and marks its end in the commit that follows the
+   landing. A step between leaves the row as it is. The commit changes the roadmap alone, and passes the documents
+   check before it's pushed.
 2. **Agents never change the roadmap.** Their commits carry every other record their change makes false, the
    changelog line and the design included.
 3. **`Complete-IntegrationBranch` rebases the integration branch onto `dev` where `dev` gained roadmap commits

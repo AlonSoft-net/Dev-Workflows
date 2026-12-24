@@ -82,7 +82,7 @@ full.
 - **Verify a claim before stating it:** read it from the code, the file or the run. Where a document disagrees with
   the source, the source wins and the document is corrected. State what you observed, as far as what you checked.
 - **Write each decision a later session must keep into the project's decision record** as it's taken, the
-  maintainer's or your own. Record what was decided, who decided it, why, and what was turned down. Never leave it in
+  maintainer's or your own: a choice that had a real alternative. Record what was decided, who decided it, why, and what was turned down. Never leave it in
   a conversation or a session's memory.
   - Read the decisions recorded for an area before you change it.
   - Supersede a decision that changes, rather than rewriting it.
@@ -125,11 +125,13 @@ in full.
   shows nothing changed since reaches it.
   On an integration branch, each agent passes its changes' affected set, and the integration run verifies the combined
   result. Every commit still builds on its own.
-- **Review a change before it lands:** your own diff before each commit, and an independent reviewer for a
-  [risky change](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/verification.md#reviewing-a-change).
-  A risky change adds a feature, changes a public contract, touches security, migrates data or changes how an area is
-  built.
-- **Run the review's loop to its end** before the change lands: weigh each finding on its evidence, fix what you
+- **Review a change before it lands:** your own diff before each commit, and an independent reviewer once for each
+  batch of
+  [risky changes](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/verification.md#reviewing-a-change),
+  on the integration branch while its run goes. A change that deletes data or touches security gets its own review
+  before it lands. A risky change adds a feature, changes a public contract, touches security, migrates data or
+  changes how an area is built.
+- **Run the review's loop to its end** before what it reviews lands: weigh each finding on its evidence, fix what you
   accept, give a dismissal its reason and evidence, and have the reviewer verify each fix, as
   [The review loop](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/verification.md#the-review-loop)
   sets out. Fix a finding in work you built directly unless delegating brings a material benefit. Take a

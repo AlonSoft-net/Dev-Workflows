@@ -175,8 +175,9 @@ How to read the diagrams:
   [The affected set](verification.md#the-affected-set) sets out.
 - **A change is reviewed before it lands,** as [Reviewing a change](verification.md#reviewing-a-change) sets out.
   - The session reviews its own diff before each commit.
-  - A risky change also gets an independent reviewer. The reviewer sees the diff, the task, the rules, the documents
-    the change touches and the recorded decisions, and never the session's reasoning.
+  - Risky changes get one independent reviewer for each batch, and a change that deletes data or touches security
+    gets its own. The reviewer sees the diff, the task, the rules, the documents the change touches and the recorded
+    decisions, and never the session's reasoning.
 - **A change to what a browser runs is walked before it's pushed:** the pages it touched, in a visible browser,
   slowly enough for the maintainer to follow, as [The browser walk](verification.md#the-browser-walk) sets out.
 - **`dev` fast-forwards to the change.** A push to `dev` runs nothing in CI, as

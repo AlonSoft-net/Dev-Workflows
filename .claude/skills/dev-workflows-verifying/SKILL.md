@@ -1,6 +1,6 @@
 ---
 name: dev-workflows-verifying
-description: How to verify a change so a failure means a bug or a change and nothing else. Choosing what a change runs (the inner loop, its affected set, the integration run, the full gate) and in what order; running it on a snapshot, in a visible window, on a machine checked first and with room for it; reviewing a change before it lands, your own diff always and an independent reviewer for a risky change; writing tests that wait on signals rather than the clock, force a race, pin what they read from the machine and leave nothing behind; isolating a failure in a small probe; proving a fix, or a check, by the failure it removes; and measuring a change made for speed or memory in paired runs. Use when building, testing, writing or changing a test or a build script, reviewing a change before it lands, running a gate, checking a change in a browser, hunting a failure, or measuring a change made for speed or memory.
+description: How to verify a change so a failure means a bug or a change and nothing else. Choosing what a change runs (the inner loop, its affected set, the integration run, the full gate) and in what order; running it on a snapshot, in a visible window, on a machine checked first and with room for it; reviewing a change before it lands, your own diff always and an independent reviewer once for each batch of risky changes; writing tests that wait on signals rather than the clock, force a race, pin what they read from the machine and leave nothing behind; isolating a failure in a small probe; proving a fix, or a check, by the failure it removes; and measuring a change made for speed or memory in paired runs. Use when building, testing, writing or changing a test or a build script, reviewing a change before it lands, running a gate, checking a change in a browser, hunting a failure, or measuring a change made for speed or memory.
 ---
 
 # Verifying
@@ -56,7 +56,9 @@ sets out who reads a change before it lands. This is how.
   - Do its tests wait on signals, force their races, pin what they read and leave nothing behind?
   - Does each name say what its thing is, and does each concept keep one name?
   - Does it carry the documents, the changelog line and the status it makes false?
-- **Start the independent reviewer for a risky change** once its checks pass, before it lands, through the
+- **Start the independent reviewer once for each batch of risky changes:** on the integration branch while its run
+  goes, before the candidate is cut for those that landed on `dev` on their own, and before it lands for a change that
+  deletes data or touches security. Start it through the
   `dev-workflows-independent-reviewer` definition, fresh and never as a fork. Only the primary session starts it. It
   runs on the definition's model and effort, and at extra high effort where the review's risk calls for it. Name
   Fable for it only once the maintainer approved it for the task. Brief it with:

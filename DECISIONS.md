@@ -55,6 +55,33 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
     shows in the next run's reading;
   - waiting on a run nested in another, which would wait on the load the outer run makes, for as long as it runs.
 
+## The work goes faster: speed first, one review for each batch, and lighter records
+
+*December 24, 2026, by the maintainer, on the session's proposal · In force*
+
+- **Supersedes:** in part, [A change is reviewed before it lands, by its
+  risk](#a-change-is-reviewed-before-it-lands-by-its-risk): a risky change's own independent review before it lands;
+  [One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes):
+  each change of state committed to `dev`; and
+  [Every decision is written into the decision record, for the maintainer to review](#every-decision-is-written-into-the-decision-record-for-the-maintainer-to-review):
+  which choices are decisions.
+- **Decided,** in `1.0.0-rc.5`, and applied from now on:
+  - **The work that makes the rest faster comes first:** heavy runs that wait only for room, the affected set and the
+    gate within two minutes, then the release's other work.
+  - **Risky changes get one independent review for each batch,** on the integration branch while its run goes. One
+    that lands on `dev` on its own joins the next batch, reviewed before the candidate is cut. A change that deletes
+    data or touches security keeps its own review before it lands, as
+    [Reviewing a change](docs/verification.md#reviewing-a-change) sets out.
+  - **A decision entry records a choice that had a real alternative,** as
+    [What outlives a session](docs/records.md#what-outlives-a-session) sets out. A step that follows a rule or a
+    design takes none.
+  - **A roadmap row's status changes when its work starts and when it ends,** and a step between leaves it.
+  - **The session lands each fix as it makes it,** rather than holding fixes for a round.
+- **Why:** the maintainer found work taking hours to days where a model's step takes seconds. The time went to slow
+  checks every later step waits on, a review and a record for each change, and fixes held for a round. Faster checks
+  shorten every later step, and a review of a batch reads the same risk once.
+- **Turned down:** a review of every risky change, and a status update for every step.
+
 ## A candidate's gate runs only what its change reaches, for every project
 
 *December 23, 2026, by the maintainer · In force*
@@ -237,7 +264,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes
 
-*December 23, 2026, by the maintainer, on the session's proposal · In force*
+*December 23, 2026, by the maintainer, on the session's proposal · Superseded in part by
+[The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records):
+each change of state committed to `dev`*
 
 - **Supersedes:** in part, [`1.0.0-rc.4`'s four designs are approved, with the session's
   recommendations](#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations): the record keeping the
@@ -3405,7 +3434,9 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## A change is reviewed before it lands, by its risk
 
-*December 13, 2026, by the maintainer · In force*
+*December 13, 2026, by the maintainer · Superseded in part by
+[The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records):
+a risky change's own independent review before it lands*
 
 - **Decided:** the session reviews its own diff before each commit. A risky change also gets an independent reviewer
   that sees the diff, the task, the rules, the documents it touches and the recorded decisions, and never the
@@ -3429,7 +3460,9 @@ branch](#every-commit-passes-the-fast-gate-before-its-pushed-except-one-that-lan
 
 ## Every decision is written into the decision record, for the maintainer to review
 
-*December 13, 2026, by the maintainer · In force*
+*December 13, 2026, by the maintainer · Superseded in part by
+[The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records):
+which choices are decisions*
 
 - **Decided:** a decision is written into the project's decision record in the session where it's taken, with why and
   what was turned down, and the task's report names it, so the maintainer reviews it as written. A session reads the
@@ -3908,6 +3941,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records)
 - [The readable records' details follow the session's choices](#the-readable-records-details-follow-the-sessions-choices)
 - [One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes)
 - [Readable records index by area, state each entry's force, and fail on their objective checks at once](#readable-records-index-by-area-state-each-entrys-force-and-fail-on-their-objective-checks-at-once)

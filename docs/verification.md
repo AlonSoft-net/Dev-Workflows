@@ -162,8 +162,13 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   - its tests keep the rules of [Determinism](#determinism);
   - its names keep the project's naming rules;
   - it carries the documents and the changelog line it makes false.
-- **A risky change also gets an independent reviewer before it lands.** A risky change is one that adds a feature,
-  changes a public contract, touches security, migrates data, or changes how an area is built.
+- **Risky changes get one independent review for each batch,** rather than one for each change. A risky change is
+  one that adds a feature, changes a public contract, touches security, migrates data, or changes how an area is
+  built.
+  - A batch on an integration branch is reviewed there while its integration run goes, and lands once both pass.
+  - A risky change that lands on `dev` on its own joins the next batch: the changes landed since the last review are
+    reviewed together before the release's candidate is cut.
+  - A change that deletes data or touches security gets its own review before it lands.
 - **The independent reviewer is an agent that never gets the session's reasoning or the conclusion it expects,** so
   its reading isn't anchored on the session's. It works in the reviewer's role, under the restrictions
   [The independent reviewer](agents.md#the-independent-reviewer) sets out, and only the primary session starts it. It
@@ -181,9 +186,11 @@ A change is reviewed before it lands, once its checks pass, and its risk decides
   - the work it adds, and for whom;
   - how that work grows as the project does;
   - whether less complexity reaches the same outcome.
-- **The review runs as a loop, to its end, before the change lands,** as [The review loop](#the-review-loop) sets out.
-- **Several agents' work is reviewed before it reaches the integration branch.** Each agent reviews its own diff
-  before each commit. The primary session starts the independent reviewer for a risky item, as
+- **The review runs as a loop, to its end,** before what it reviews lands, or before the candidate is cut for
+  changes already on `dev`, as [The review loop](#the-review-loop) sets out.
+- **Several agents' work is reviewed once, on the integration branch.** Each agent reviews its own diff before each
+  commit. The primary session starts the independent reviewer on the integration branch while its run goes, and on
+  an agent's branch for an item that deletes data or touches security, as
   [Landing several agents' work](agents.md#landing-several-agents-work) sets out.
 - **A change no session makes gets a check of its own where it lands:**
   - An outside contributor's pull request gets the independent review a risky change gets, and lands only on the
