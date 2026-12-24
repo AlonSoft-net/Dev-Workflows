@@ -19,8 +19,8 @@ This skill says how to carry them out with the tooling.
    every agent needs beyond the instructions every session reads:
    - what to read first: the project's skills and design documents for the work, the baseline and the audit, and that
      an audit item may already be fixed;
-   - how to work: the checks each kind of change runs, filtered, the probe that proves a fix, and the review of the
-     agent's own diff before each commit;
+   - how to work: the command that computes and runs the affected set, such as `Invoke-AffectedSet`, never a list of
+     checks, the probe that proves a fix, and the review of the agent's own diff before each commit;
    - commits and the repository: commit by pathspec on the agent's own branch, never push or touch `dev`, `candidate`
      or `main`, stay in its worktree, stop every process it starts and none it didn't;
    - the report: each item with its commits and the forced failure before and after it, the runs, the items found
@@ -146,10 +146,10 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
    and count it toward your agents at once. Run the review's loop to its end: the agent fixes the findings you accept,
    and the reviewer verifies each fix.
 
-   Once its items pass their affected set and their review, the agent runs the project's whole-tree checks that take
-   seconds, such as a format check, then rebases onto the integration branch's tip and resolves its own conflicts.
-   It runs its checks again where the rebase changed what they read, and fast-forwards the integration branch to its
-   head:
+   Once its items pass their whole affected set, integration tests included, and their review, the agent runs the
+   project's whole-tree checks that take seconds, such as a format check, then rebases onto the integration branch's
+   tip and resolves its own conflicts. It passes its affected set again wherever the rebase brought in anything that
+   set reads, and fast-forwards the integration branch to its head:
 
    ```powershell
    git rebase integration/preview-28
@@ -158,10 +158,14 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 
    A push to the repository itself moves the branch only by fast-forward, so an agent that finds it moved rebases
    again. The integration branch is never checked out, so every agent can move it.
-3. **Push the integration branch** once every agent's branch is on it. The integration run builds, tests and checks
-   everything at once: the project's full workflow on the branch, in CI, sharded. Nothing broad runs on the machine.
+3. **Pass the combined result's affected set, then push the integration branch once** every agent's branch is on
+   it. Run the affected set on the machine, counted from the commit the batch started from, and fix its failures
+   there. The agents have finished, so the run holds nothing they need. Push once, since a newer push cancels the run
+   in progress. The integration run builds, tests and checks everything at once: the project's full workflow on the
+   branch, in CI, sharded.
 
    ```powershell
+   Invoke-AffectedSet -Base <the commit the batch started from>
    git push origin integration/preview-28
    ```
 
@@ -196,6 +200,10 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
   of its own.
 - **A failure in the integration run goes back to the agent whose change it reaches,** reproduced in a probe, and is
   never studied by running the run again.
+- **A failure that shows only in CI is explained:** why the machine can't reproduce it, the diagnostics added, and a
+  deterministic reproduction wherever one can be made. One that can't be reproduced stays open, whatever later runs
+  show.
+- **A constraint is reported,** such as disk, time or the machine's load, never answered by narrowing a check.
 - **An open item of a report that isn't a defect in the approved work** goes to the maintainer's list, never into
   another round of agents.
 

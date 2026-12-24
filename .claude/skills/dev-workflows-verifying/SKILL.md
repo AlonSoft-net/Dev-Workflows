@@ -16,7 +16,8 @@ the commands that run them.
   the build already on disk, in one configuration, against hosts kept running. It takes seconds, not minutes.
 - **Work out the affected set before the change lands:** what it changed and everything that depends on it,
   transitively, shared foundations included. Where you can't tell what it reaches, widen the set until you can trust
-  it, and say why each check was chosen.
+  it, and say why each check was chosen. Run it whole, integration tests included. Report a constraint, such as disk,
+  time or the machine's load, rather than narrowing a check.
 - **Run the set in stages the work chooses, the cheapest and nearest first.** Run unit tests, then integration tests,
   then the host, engine or platform the work is about, the one a bug was found in, before any other. Stop at the first
   failure, fix it, pass that stage, and go on from there.
@@ -26,7 +27,8 @@ the commands that run them.
   previous pass on the same commit, inputs and configuration counts, and so does a broader run that includes every
   fast-gate check. A check's pass on an earlier commit counts too, under the same configuration, where a map of what
   each check reads shows nothing changed since reaches it. On an integration branch, each agent passes its changes'
-  affected set, and the integration run verifies the combined result. Every commit still builds on its own.
+  affected set, the orchestrator passes the combined result's affected set on the machine before the one push, and
+  the integration run verifies it in CI. Every commit still builds on its own.
 - **Count an earlier pass only where it ran on the same inputs:** the same built artifacts and configuration. A check
   whose own code is unchanged still reads what may have moved beneath it.
 - **Read a verdict from the exit code and the summary line,** never from the tail of the output.
@@ -35,7 +37,8 @@ the commands that run them.
   advances from an integration branch, that branch's integration run is its check.
 - **Write a workflow that runs each gate on its triggers alone,** as
   [When CI runs each gate](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/verification.md#when-ci-runs-each-gate)
-  lists them.
+  lists them. Run its independent checks apart, each going on after another fails, skip a check whose prerequisite
+  failed, and have a check that nears its time limit warn.
 - **Dispatch CI for a failure only once you've reproduced it on the machine.** Dispatch again only for an
   intermittent failure, measuring how often it fails, or for a failure in the infrastructure.
 - **Cut a workflow's minutes from their measure.** Read its billable minutes for each run, job and trigger. Make a run
@@ -199,6 +202,8 @@ sets out.
 - **Prove the fix by the failure it removes:** the forced check fails before the fix and passes after it. Then repeat
   the project while something else loads the machine, as confirmation, never as the proof.
 - **Never call a failure intermittent** and close it because a later run passed.
+- **Explain a failure that shows only in CI:** why the machine can't reproduce it, the diagnostics you added, and a
+  deterministic reproduction wherever one can be made. One that can't be reproduced stays open.
 
 ## A check, and the scripts that run it
 

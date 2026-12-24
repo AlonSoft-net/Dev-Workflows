@@ -50,6 +50,9 @@ Anything else includes the machine's load, its clock, its language and what an e
   failure under load is proven by repeating the test while something else loads the machine.
 - **A change to a check proves the check still fails where it must:** the failure it exists to catch is planted,
   and the check is seen to catch it.
+- **A failure that shows only in CI is explained:** why the machine can't reproduce it, the diagnostics added so the
+  next run shows its cause, and a deterministic reproduction wherever one can be made. An intermittent failure that
+  can't be reproduced stays open, whatever later runs show.
 
 ## The gates
 
@@ -131,6 +134,8 @@ Before a change lands on `dev`, the checks of everything it reaches pass, in min
   being edited, so the next change is made while it runs.
 - **Its checks run in stages, the cheapest first, and stop at the first failure.** The failure is fixed, the fix
   passes that stage, and the stages go on from there.
+- **The set runs whole,** integration tests included, never a list of checks chosen in its place. A constraint, such
+  as disk, time or the machine's load, is reported, never answered by narrowing a check.
 - **A change split into commits runs its wider checks once, on its final state.** These are the browser checks for
   what it touches, the format check, and the full gate where its reach calls for it. Each of its commits passes the
   [fast gate](#the-gates), unless it lands through an integration branch.
@@ -158,8 +163,11 @@ a check with a limit whole or past its limit, or a check that runs only in the i
 
 Once every agent's branch is on the integration branch, everything is built, tested and checked at once, in one run.
 
-- **Where it runs:** the integration branch is pushed, and the project's full workflow runs on it in CI, sharded
-  across runners. A broad run on the machine would hold the machine every agent needs.
+- **Before it's pushed:** the orchestrator passes the affected set of the combined result on the machine, counted
+  from the commit the batch started from, and fixes its failures there. The agents have finished by then, so the run
+  holds no machine an agent needs. The branch is then pushed once, since a newer push cancels the run in progress.
+- **Where it runs:** the project's full workflow runs on the pushed branch in CI, sharded across runners. It checks
+  what the affected sets miss: the interactions between changes, and the faults that show only under CI's load.
 - **When `dev` moves:** only once that run passes on the branch's tip, by fast-forward to that exact commit, as
   [Agents](agents.md#landing-several-agents-work) sets out. A tip that changes, by a rebase or otherwise, passes an
   integration run of its own before `dev` moves to it.
@@ -173,6 +181,11 @@ A session working alone has an integration run only for a
 
 The full gate runs everything, on every platform, in CI, sharded across runners so it takes as long as its longest
 shard. It runs on the triggers [When CI runs each gate](#when-ci-runs-each-gate) lists for it.
+
+- **Independent checks run apart:** each goes on after another fails, and a check whose prerequisite failed is
+  skipped, so one run shows every defect it can reach.
+- **A run's budget holds its time:** a check that nears its time limit warns, so a slow runner shows before the limit
+  fails the run.
 
 ## Reviewing a change
 

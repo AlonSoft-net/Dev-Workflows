@@ -124,8 +124,9 @@ in full.
   same commit, inputs and configuration counts, and so does a broader run that includes every fast-gate check. A
   check's pass on an earlier commit counts too, under the same configuration, where a map of what each check reads
   shows nothing changed since reaches it.
-  On an integration branch, each agent passes its changes' affected set, and the integration run verifies the combined
-  result. Every commit still builds on its own.
+  On an integration branch, each agent passes its changes' affected set, the orchestrator passes the combined result's
+  affected set on the machine before the one push, and the integration run verifies it in CI. Every commit still
+  builds on its own.
 - **Review a change before it lands:** your own diff before each commit, and an independent reviewer once for each
   batch of risky changes, on the integration branch while its run goes. A risky change that lands on `dev` on its own
   joins the next batch, reviewed before the release's candidate is cut. A change that deletes data or touches security

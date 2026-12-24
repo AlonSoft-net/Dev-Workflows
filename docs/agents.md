@@ -204,9 +204,10 @@ minutes for a typical fix.
 
 ## An agent does only its part
 
-- **It fixes its items and nothing else,** and runs only the checks they touch: its
-  [inner loop](verification.md#the-inner-loop) and the [affected set](verification.md#the-affected-set) of its
-  items, never the whole gate.
+- **It fixes its items and nothing else,** and runs the checks they reach: its
+  [inner loop](verification.md#the-inner-loop) while it works, and the whole computed
+  [affected set](verification.md#the-affected-set) of its items before it lands, integration tests included, never a
+  list of checks chosen in its place.
 - **It proves each fix by a forced failure,** the failure seen before the fix and gone after it, as
   [Verification](verification.md#a-failure) sets out. It proves each once, before it lands, and never again after a
   rebase.
@@ -326,15 +327,15 @@ branches from `dev` and names for the work it merges.
    1. It runs the project's whole-tree checks that take seconds, such as a format check, since the integration run
       starts with them.
    2. It rebases its branch onto the integration branch's tip and resolves its own conflicts.
-   3. It runs its checks again where the rebase changed what they read.
+   3. It passes its affected set again wherever the rebase brought in anything that set reads.
    4. It fast-forwards the integration branch to its head.
-4. Once every agent's branch is on it, the integration branch is pushed. The
-   [integration run](verification.md#the-integration-run) then builds, tests and checks everything at once: the
-   project's full workflow on the branch, in CI, sharded. The independent reviewer reads the batch's risky work
-   meanwhile. Its fixes join the branch, and the run repeats on the new tip.
+4. Once every agent's branch is on it, the orchestrator passes the affected set of the combined result on the
+   machine, counted from the commit the batch started from, and fixes its failures there. The integration branch is
+   then pushed once. The [integration run](verification.md#the-integration-run) builds, tests and checks everything
+   at once: the project's full workflow on the branch, in CI, sharded. The independent reviewer reads the batch's
+   risky work meanwhile. Its fixes join the branch, and the run repeats on the new tip.
 5. `dev` fast-forwards to the commit that run passed on, the branch's tip, once it passes and the review is done.
-   Where `dev` moved
-   meanwhile:
+   Where `dev` moved meanwhile:
    - by the roadmap's commits alone, the landing rebases the branch onto `dev` and lands the rebased tip on the run
      that passed, once the rebased tree differs from the passed one in the roadmap alone and its documents pass the
      links' check there, and the standard's where it's asked for;

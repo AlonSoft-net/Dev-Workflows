@@ -126,6 +126,12 @@ a project one document that tracks progress, and a decision record whose every e
   [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. A session starts agents only as
   far as the machine carries them, and an open item of a report that isn't a defect in the approved work goes to the
   maintainer's list. Answers request 28, but for the point the project that asked withdrew.
+- **Each change and each batch pass their computed affected set before CI:** an agent passes its whole set before it
+  lands and again wherever its rebase brought anything in, and the orchestrator passes the combined result's set on
+  the machine before it pushes the integration branch once, as
+  [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. A failure that shows only in CI
+  is explained, and CI's gates run their independent checks apart, as
+  [The full gate in CI](docs/verification.md#the-full-gate-in-ci) sets out. Answers request 29.
 - **A consumer restores a package candidate outside its snapshot worktree,** into a package cache in the `.sandbox` of
   its main working tree, one for each worktree and each build of the candidate, removed once the round ends, as
   [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out, so a snapshot
