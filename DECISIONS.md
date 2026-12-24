@@ -23,6 +23,23 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The home's first listing is confirmed, and its removal runs from `1.0.0-rc.5`'s checkout
+
+*December 24, 2026, by the maintainer · In force*
+
+- **Decided:**
+  - The maintainer confirmed the home's first `-WhatIf` listing, of December 24, 2026. Its 22 release checkouts,
+    `1.0.0-preview.6` to `1.0.0-preview.27`, go. `1.0.0-rc.1`, `1.0.0-rc.3` and `1.0.0-rc.4` stay, since an install
+    pins each, and so does `1.0.0-rc.2`, written within the window.
+  - The pins folder's `.confirmed` records that word, so each later run removes the release checkouts the home's step
+    finds, as [the cleanup's design](docs/accepted/cleanup-design.md#release-checkouts) sets out.
+  - The first removal runs from `1.0.0-rc.5`'s released checkout, the first release that carries the home's step, as
+    [Dev-Workflows runs its cleanup from a released checkout](#dev-workflows-runs-its-cleanup-from-a-released-checkout)
+    keeps. It lists again first, and removes only what that listing names.
+- **Why:** none of the 22 has a pin record or holds anything its release doesn't, and every project takes a release
+  candidate or later.
+- **Turned down:** running the removal now, from the working tree.
+
 ## `1.0.0-rc.5` takes the session's recommendations on its six open questions
 
 *December 24, 2026, by the maintainer · In force*
@@ -4134,6 +4151,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Cleanup
 
+- [The home's first listing is confirmed, and its removal runs from `1.0.0-rc.5`'s checkout](#the-homes-first-listing-is-confirmed-and-its-removal-runs-from-100-rc5s-checkout)
 - [The work registry follows the choices of the session that built it](#the-work-registry-follows-the-choices-of-the-session-that-built-it)
 - [Dev-Workflows' first removal took the approved list and the run logs that became eligible](#dev-workflows-first-removal-took-the-approved-list-and-the-run-logs-that-became-eligible)
 - [The review of the cleanup's git fixes settles what the run's read of the remote holds](#the-review-of-the-cleanups-git-fixes-settles-what-the-runs-read-of-the-remote-holds)
