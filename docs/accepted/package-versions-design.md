@@ -352,7 +352,7 @@ A project can pack its packages in more than one job, such as one for each opera
 The candidate's gate shows the release correct, and the release check shows that what's released is exactly what
 passed:
 
-| Check | Holds when | Full gate | Release check |
+| Check | Holds when | Candidate's gate | Release check |
 | --- | --- | --- | --- |
 | Reproducible | Each package's two comparison builds fingerprint alike | Yes | No |
 | Reasons | Each package published has one of the three reasons, and each carried-forward package has none | Yes | No |
