@@ -3,9 +3,9 @@
 **Latest release** [`1.0.0-rc.4`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.4) · **On dev** [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 
 Dev-Workflows' latest release is [`1.0.0-rc.4`](#progress), row 31, and `1.0.0-rc.5` on `dev` closes every loose end and
-makes the work as fast as it can be. The work that makes the rest faster comes first:
-[heavy runs that wait only for room](#45-heavy-runs-that-wait-only-for-room), [the affected set](#33-the-affected-set)
-and [the gate within two minutes](#35-the-gate-within-two-minutes). The rest of the release follows.
+makes the work as fast as it can be. Heavy runs that wait only for room and the affected set are on `dev`, and
+[the gate within two minutes](#35-the-gate-within-two-minutes) is next, since it makes the rest faster. The rest of
+the release follows.
 
 ## Progress
 
@@ -47,17 +47,18 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 30 | [Request 16, publishing destinations and PowerShell 7.6](../CHANGELOG.md#100-rc3) | `1.0.0-rc.3` | 25.2 h | ☑ Released |
 | 31 | [The documentation standard, the roles and capacity, and the cleanup](../CHANGELOG.md#100-rc4) | `1.0.0-rc.4` | 20.7 h | ☑ Released |
 | **The release candidates so far** | | | **49.1 h** | |
-| 45 | Heavy runs that wait only for room | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
-| 33 | The affected set | `1.0.0-rc.5` | ~5–9 h | ◐ Implementing |
-| 35 | The gate within two minutes | `1.0.0-rc.5` | ~2–5 h | ☐ Next |
-| 32 | Records readable at size, with this roadmap | `1.0.0-rc.5` | ~5–8 h | ◐ Verifying |
-| 34 | Requests 26 and 28 | `1.0.0-rc.5` | ~2–3 h | ◐ Verifying |
-| 36 | Request 21 | `1.0.0-rc.5` | ~2–4 h | ☐ Next |
-| 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~3–6 h | ☐ Next |
-| 38 | A work registry | `1.0.0-rc.5` | ~4–8 h | ◐ Implementing |
-| 39 | The remaining gaps closed | `1.0.0-rc.5` | ~3–6 h | ◐ Implementing |
-| 40 | Request 29 | `1.0.0-rc.5` | ~4–8 h | ☐ Next |
-| **`1.0.0-rc.5`** | | | **~31–59 h** | |
+| 45 | Heavy runs that wait only for room | `1.0.0-rc.5` | 1.3 h | ☑ On dev |
+| 33 | The affected set | `1.0.0-rc.5` | 1.1 h | ☑ On dev |
+| 32 | Records readable at size, with this roadmap | `1.0.0-rc.5` | 3.5 h | ☑ On dev |
+| 34 | Requests 26 and 28 | `1.0.0-rc.5` | 0.6 h | ☑ On dev |
+| 36 | Request 21 | `1.0.0-rc.5` | 1.2 h | ☑ On dev |
+| 46 | One review for each batch, and lighter records | `1.0.0-rc.5` | 1.2 h | ☑ On dev |
+| 38 | A work registry | `1.0.0-rc.5` | ~1–2 h | ◐ Verifying |
+| 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ☐ Next |
+| 39 | The remaining gaps closed | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
+| 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~1–3 h | ☐ Next |
+| 40 | Request 29 | `1.0.0-rc.5` | ~1–3 h | ☐ Next |
+| **`1.0.0-rc.5`** | | | **~14–22 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
@@ -66,23 +67,13 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 
 ## Needs a decision
 
-None.
+| Question | Recommendation | What it affects |
+| --- | --- | --- |
+| Which release answers [request 30](../REQUESTS.md#30-a-visible-run-keeps-the-windows-it-opens-within-the-screens-work-area), a visible run's windows kept within the screen? | `1.0.0-rc.5`: it's one rule in verification and the verifying skill, and the release closes every loose end | The verification document and the verifying skill |
+| Should a candidate count its reach from the integration run that passed where the landing rebased it over roadmap commits? Today it counts from an earlier pass, as [verification](verification.md#a-candidate-runs-what-its-change-reaches) states, so its gate runs more than changed | Yes, in `1.0.0-rc.5`: compare the candidate's tree with the commit that passed, found through the landing's record, rather than requiring the candidate to hold it | [Request 21's design](accepted/candidate-reach-design.md) and each candidate's run time |
+| Should the cleanup remove a release checkout in the machine's Dev-Workflows home that no project pins? | Yes, in `1.0.0-rc.5`: the install command records each project's pin, the cleanup removes a checkout no record and not the machine rules pin, and the maintainer confirms the first `-WhatIf` listing. The machine rules grant that removal | [The cleanup's design](accepted/cleanup-design.md) and the machine rules' permissions |
 
 ## The work
-
-### 45. Heavy runs that wait only for room
-
-Each heavy run starts once the machine has room, and nothing counts the runs, as
-[the decision](../DECISIONS.md#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them) sets out.
-`Invoke-HeavyRun`, its tests and the documents are written, and land with the release's first batch.
-
-### 33. The affected set
-
-The tooling computes a change's affected set, and the gate skips a check whose inputs are unchanged, answering requests
-[14](../REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
-[15](../REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged).
-It's being built from [its approved design](accepted/affected-set-design.md), and Dev-Workflows' gate takes it up
-in place of `build.ps1`'s `-Since`.
 
 ### 35. The gate within two minutes
 
@@ -90,29 +81,6 @@ Dev-Workflows' gate passes within its two-minute aim while another project's hea
 about 210 seconds under that load, as [Outstanding work](#outstanding-work) measures and
 [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) keeps as
 the aim.
-
-### 32. Records readable at size, with this roadmap
-
-This roadmap takes the place of the features status and the roadmap before it, each piece of work measured by
-`Measure-WorkTime`. Each decision states its force, the decision record gains an index by area, and the documents check
-fails on what's objectively wrong in either. They're built from [their design](accepted/readable-records-design.md),
-Dev-Workflows' own records first, and their independent review and integration run are next.
-
-### 34. Requests 26 and 28
-
-A feature's independent stages are built side by side and verified once, and agents landing on a moving integration
-branch prove their forced failures once, as requests
-[26](../REQUESTS.md#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once) and
-[28](../REQUESTS.md#28-agents-landing-on-a-moving-integration-branch-verify-their-own-work-once) ask, but for the point
-[request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) withdrew. Agents
-and the orchestrating skill say both, and their independent review is next.
-
-### 36. Request 21
-
-A candidate's gate runs what its change reaches, in every project, as
-[request 21](../REQUESTS.md#21-a-candidates-gate-runs-what-its-change-reaches) asks, counted from the newest commit the
-workflow passed on, while its packages and its record are built on every candidate. It's built from
-[its approved design](accepted/candidate-reach-design.md).
 
 ### 37. Pre-tests without a session in each repository
 
@@ -141,7 +109,8 @@ check's timeout, the requesting skill's restore folder and the 259-character che
 Each change and each batch pass their computed affected set before CI, the orchestrator's on the combined result on
 the machine, and CI's gates run their independent checks apart, as
 [request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) asks, whole, as
-[the decision](../DECISIONS.md#100-rc5-takes-request-29-whole) sets out. Its guidance names the affected set's command once row 33 lands.
+[the decision](../DECISIONS.md#100-rc5-takes-request-29-whole) sets out. Its guidance names `Invoke-AffectedSet`, the
+affected set's command.
 
 ### 41. Requests 17 to 20
 
