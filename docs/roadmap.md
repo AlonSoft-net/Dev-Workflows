@@ -54,11 +54,11 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 36 | Request 21 | `1.0.0-rc.5` | 1.2 h | ☑ On dev |
 | 46 | One review for each batch, and lighter records | `1.0.0-rc.5` | 1.2 h | ☑ On dev |
 | 40 | Request 29 | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
+| 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
 | 38 | A work registry | `1.0.0-rc.5` | ~1–2 h | ◐ Verifying |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ☐ Next |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
-| 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~1–3 h | ☐ Next |
-| **`1.0.0-rc.5`** | | | **~13–19 h** | |
+| **`1.0.0-rc.5`** | | | **~13–17 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
@@ -81,14 +81,6 @@ Dev-Workflows' gate passes within its two-minute aim while another project's hea
 about 210 seconds under that load, as [Outstanding work](#outstanding-work) measures and
 [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) keeps as
 the aim.
-
-### 37. Pre-tests without a session in each repository
-
-A consumer's pre-test of a candidate runs without a session of its own, so a candidate's tests don't wait on each
-repository's session, as
-[the decision](../DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
-sets out. The producer's session runs the consumer's check map in a clone of the consumer, on the machine, as
-[its approved design](accepted/session-free-pretest-design.md) sets out.
 
 ### 38. A work registry
 
