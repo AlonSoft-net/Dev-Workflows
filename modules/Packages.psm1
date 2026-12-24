@@ -1645,7 +1645,7 @@ function Test-ReleaseBaseline {
     if ($recordedVersion -cne "$($current.Version)" -or $recordedDigest -cne "$($current.Digest)") {
         $recorded = Format-Baseline -Version $recordedVersion -Digest $recordedDigest
         $now = Format-Baseline -Version "$($current.Version)" -Digest "$($current.Digest)"
-        $decide = "so the candidate's full gate runs again to decide against it"
+        $decide = "so the candidate's gate runs again to decide against it"
         "$($Manifest.version)'s release manifest was decided against $recorded, where its baseline is now $now, $decide"
     }
 }

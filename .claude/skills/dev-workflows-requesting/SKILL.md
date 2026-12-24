@@ -55,7 +55,7 @@ Before the producer releases a candidate, each known consumer that uses what it 
 - each whose use it breaks;
 - each other that uses what it changes.
 
-1. **The producer readies the candidate** once its full gate passes, the way each consumer takes its releases:
+1. **The producer readies the candidate** once its gate passes, the way each consumer takes its releases:
    - a package, packed into a local feed, a folder in its `.sandbox`:
 
      ```shell

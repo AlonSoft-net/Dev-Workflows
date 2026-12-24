@@ -117,7 +117,7 @@ How to read the diagrams:
   - a request;
   - a decision the work raises;
   - what a task's report leaves open;
-  - a candidate whose full gate fails or whose pre-test finds a problem. The problem is fixed on `dev`, and a new
+  - a candidate whose gate fails or whose pre-test finds a problem. The problem is fixed on `dev`, and a new
     candidate replaces the old one and is verified again.
 
 ## Who acts
@@ -206,8 +206,10 @@ How to read the diagrams:
 - **The release's version and its changelog entry are set on `dev`.** The candidate command dates the entry in
   a commit of its own on `dev`, and moves `dev` and `candidate` to that commit in one push, as
   [The candidate command](../README.md#the-candidate-command) sets out.
-- **The full gate runs on the candidate's exact commit,** and records the commit, the version and each package's
-  digest, as [Releasing a candidate](releases.md#releasing-a-candidate) sets out.
+- **The gate runs on the candidate's exact commit,** the jobs its change reaches since the workflow last passed on a
+  commit it holds, as
+  [A candidate runs what its change reaches](verification.md#a-candidate-runs-what-its-change-reaches) sets out. It records the commit, the version and each package's digest, as
+  [Releasing a candidate](releases.md#releasing-a-candidate) sets out.
 
 ## 5. Pre-testing it
 

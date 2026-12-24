@@ -343,6 +343,8 @@ A push to `candidate` counts its change from the newest commit the candidate hol
 the jobs that change reaches, in every project. That pass is any passing run of the workflow on a commit the candidate
 holds: the integration run whose branch landed, an earlier candidate, the nightly run or a dispatched run. A candidate
 cut at the tip an integration run passed on, with only the roadmap's commits since, runs the documents' check alone.
+Where the landing rebased the integration branch onto roadmap commits, the candidate holds the rebased commits rather
+than the one the integration run passed on, so it counts from an earlier pass.
 
 - **The full gate runs where no reliable base or reach can be found:** where the workflow never passed on a commit the
   candidate holds, and where the change changes the workflow itself. A run dispatched on `candidate` reaches every job,

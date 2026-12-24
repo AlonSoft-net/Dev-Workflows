@@ -1319,7 +1319,7 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('1.0.0') } }
             if ($result.Code -ne 0 -or $result.Line -cne "holds Baseline 1.1.0's release manifest was decided against 1.0.0, its baseline still" -or -not $result.Pushes) { "the release decided against its baseline ended with $($result.Code), and read: $($result.Output)" }
 
             # Each release refused, with its Baseline line.
-            $rerun = "so the candidate's full gate runs again to decide against it"
+            $rerun = "so the candidate's gate runs again to decide against it"
             $replaced = & $releaseOf 'v1.0.0-replaced' ('d' * 40)
             $replacedDigest = & $digestOf $replaced
             $refusals = [ordered]@{}

@@ -1495,7 +1495,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             $expectations['the baseline''s digest'] = @("$($found.Digest)", $digest32)
             $found = Read-BaselineManifest -Repository sample-org/sample -Version '1.0.1' -Directory (Join-Path $directory ([guid]::NewGuid().ToString('N')))
             $expectations['the digest of a baseline holding no release manifest'] = @("$($found.Version)|$($null -eq $found.Digest)", '1.0.0|True')
-            $decide = "so the candidate's full gate runs again to decide against it"
+            $decide = "so the candidate's gate runs again to decide against it"
             $expectations['the baseline it was decided against'] = @((& $holds (& $decidedAgainst '1.0.0-preview.33' '1.0.0-preview.32' $digest32)), 'holds')
             $expectations['a baseline holding no release manifest, as decided'] = @((& $holds (& $decidedAgainst '1.0.1' '1.0.0' $null)), 'holds')
             $expectations['a baseline a release came above'] = @((& $holds (& $decidedAgainst '1.0.0-preview.33' '1.0.0-preview.31' $digest31)), "1.0.0-preview.33's release manifest was decided against 1.0.0-preview.31, whose release manifest is $digest31, where its baseline is now 1.0.0-preview.32, whose release manifest is $digest32, $decide")

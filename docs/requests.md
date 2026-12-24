@@ -39,7 +39,7 @@ is the producer.
 
 The round runs in three steps:
 
-1. Once the candidate's full gate passes, the producer readies it the way each such consumer takes its releases. It
+1. Once the candidate's gate passes, the producer readies it the way each such consumer takes its releases. It
    gives each the candidate and a time to answer by.
 2. Each such consumer tests what the candidate changes, the way it takes the producer's releases.
 3. Each answers before the producer releases the candidate, since a fix found after the release's tag is the next

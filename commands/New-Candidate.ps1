@@ -3,8 +3,8 @@
 
 <#
 .SYNOPSIS
-Makes dev's tip a project's release candidate: dates its changelog entry and moves candidate to it, for the full gate
-to check and the known consumers to test.
+Makes dev's tip a project's release candidate: dates its changelog entry and moves candidate to it, for its gate to
+check and the known consumers to test.
 
 .DESCRIPTION
 The maintainer runs it once they've decided to release dev's tip, in a clone of the project on dev with nothing
@@ -16,13 +16,13 @@ The version's declaration is the project's own edit, made on dev before this run
 names the version. Then, from where dev and candidate stand:
 
 - An entry reading Unreleased is dated, in a signed commit on dev of the changelog alone.
-- candidate fast-forwards to dev's tip, pushed with dev in one atomic push, and the project's full gate runs on it.
+- candidate fast-forwards to dev's tip, pushed with dev in one atomic push, and the project's gate runs on it.
   Where the remote has no candidate yet, as before a project's first release, the push creates it there.
 - A candidate cut already, a commit main hasn't taken, is under its consumers' tests, and dev goes on moving
   meanwhile. Replacing it shows what landed on dev since, and moves candidate only to the dev tip the maintainer
   selects with -Replace.
 
-The full gate takes its time, so the command stops once candidate has moved and says so; run again, it says whether
+The gate takes its time, so the command stops once candidate has moved and says so; run again, it says whether
 the gate has passed. Once it has, the known consumers test the candidate's commit, and New-Release.ps1 releases that
 commit.
 

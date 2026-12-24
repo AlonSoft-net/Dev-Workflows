@@ -72,12 +72,12 @@ The rules are the documents below. A change reaches a release this way:
 flowchart TD
     work["feature/*, fix/* or integration/*"] -->|"its checks pass · fast-forward"| dev["dev"]
     dev -->|"select tip · fast-forward"| candidate["candidate"]
-    candidate -->|"full gate and consumers' tests pass · release command"| main["main"]
+    candidate -->|"gate and consumers' tests pass · release command"| main["main"]
     main --> tag["Signed release tag"]
     tag -->|"release checks pass"| publish["Publish packages, or deploy"]
 ```
 
-A fix for a candidate lands on `dev` first, and `dev`'s tip replaces the candidate, running the full gate and the
+A fix for a candidate lands on `dev` first, and `dev`'s tip replaces the candidate, running its gate and the
 consumers' tests again. Failed publication retries the same tag.
 
 | Document | What it sets out |
@@ -146,7 +146,7 @@ Each project states, in its own documentation:
 - the Dev-Workflows release it follows, in its `CLAUDE.md`;
 - its public contract, which the stages' promises cover;
 - the declaration of each of its versions;
-- its fast gate and its full gate, and the workflow that runs the full gate on a candidate;
+- its fast gate and its full gate, and the workflow that runs its gate on a candidate;
 - how it computes a change's affected set, the platforms it runs on and how each one's tier is run, and what its runs
   take;
 - its packages: each one's id, the files it holds, the targets it supports, its feeds, the packages of its own it
@@ -630,14 +630,14 @@ pwsh -NoProfile -File <checkout>/commands/New-Candidate.ps1 -Repository <owner>/
 
 - **It dates the version's changelog entry** where it reads *Unreleased*, in a signed commit on `dev` of the changelog
   alone.
-- **It moves `candidate` to `dev`'s tip,** pushed with `dev` in one atomic push, and stops there while the full gate
-  runs on it. Where the remote has no `candidate` yet, as before a project's first release, that push creates it.
-- **Run again, it says whether the full gate has passed** on `candidate`. Once it has, the known consumers test that
+- **It moves `candidate` to `dev`'s tip,** pushed with `dev` in one atomic push, and stops there while the gate runs
+  on it. Where the remote has no `candidate` yet, as before a project's first release, that push creates it.
+- **Run again, it says whether the gate has passed** on `candidate`. Once it has, the known consumers test that
   commit, and [the release command](#the-release-command) releases it.
 - **A candidate cut already is replaced only at the maintainer's selection.** `dev` keeps moving while the consumers
   test. Given a candidate `main` hasn't taken, and a `dev` that moved past it, the command lists what landed on `dev`
   since and moves nothing. Run again with `-Replace` and `dev`'s tip, it moves `candidate` there. The replacement runs
-  its own full gate and its own round of consumers' tests.
+  its own gate and its own round of consumers' tests.
 - **Its git commands run none of the hooks the clone configures,** its fsmonitor hook included. They use the rest of
   the clone's git configuration as the maintainer set it, such as its signing program and its credential helper.
 - **A session runs it only when the maintainer started the release,** since moving `candidate` is theirs to start, as

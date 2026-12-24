@@ -2,7 +2,7 @@
 
 A release is either of:
 
-- a candidate that passed its full gate and its consumers' tests, released to `main` and tagged there;
+- a candidate that passed its gate and its consumers' tests, released to `main` and tagged there;
 - a long-term line's patch, tagged at its line's branch.
 
 What follows the tag is the project's own step:
@@ -43,7 +43,7 @@ The [release command](../README.md#the-release-command) releases the commit the 
 `main` to that commit and pushes the signed [tag](#the-tag) with it, in one atomic push, so `main` holds the
 candidate's exact commit, and every commit `main` has advanced to is a release.
 
-- **The full gate records what it checked.** Its run on a push to `candidate` keeps a record beside the packages it
+- **The gate records what it checked.** Its run on a push to `candidate` keeps a record beside the packages it
   built, through Dev-Workflows' `actions/gate-record`. The record names:
   - the commit it checked;
   - the version that commit declares;

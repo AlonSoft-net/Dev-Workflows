@@ -3074,7 +3074,7 @@ function global:Get-Date { $global:CheckNow }
             New-DigestFile -Directory $replaced -Path (Join-Path $replaced 'SHA256SUMS')
             $replacedDigest = & $digestOf (Join-Path $replaced 'release-manifest.json')
             $env:CHECK_BEFORE = $replaced
-            $rerun = "so the candidate's full gate runs again to decide against it"
+            $rerun = "so the candidate's gate runs again to decide against it"
             $refusals['a baseline whose release manifest was replaced'] = @((& $check), "FAILS  Release manifest 1.2.0's release manifest was decided against 1.1.0, whose release manifest is $baselineDigest, where its baseline is now 1.1.0, whose release manifest is $replacedDigest, $rerun")
             $env:CHECK_BEFORE = $before
             $env:CHECK_PACKAGES = & $variant 'decided-against-1.0.0' { param($Folder) [System.IO.File]::WriteAllText((Join-Path $Folder 'release-manifest.json'), (& $manifestOf '1.2.0' $commit $listed ([ordered]@{ version = '1.0.0'; manifest = "sha256:$('c' * 64)" }))) }
