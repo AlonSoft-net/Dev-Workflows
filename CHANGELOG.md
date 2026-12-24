@@ -5,7 +5,7 @@ is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-rc.5`
 
-*Unreleased*
+*December 24, 2026*
 
 ### Breaking changes
 
