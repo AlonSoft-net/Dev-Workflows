@@ -81,8 +81,20 @@ a project one document that tracks progress, and a decision record whose every e
   reached. Give the jobs that pack the release's packages and record the gate a condition on the event and the branch,
   never on the reach.
 
+### Security
+
+- **`Remove-Leftover` names a secret by its kind, its content or its name,** and removes it first: a small data file
+  whose name says it holds a password, a token or a key, and a `nuget.config` that holds `packageSourceCredentials`.
+  A certificate counts only with its private key, and an environment template, such as `.env.example`, doesn't count,
+  as [Sensitive data](docs/agents.md#sensitive-data) sets out.
+
 ### Added features
 
+- **The work registry,** `.sandbox/.registry`, records each `.sandbox` item's registration, identity, holds and
+  completions. `New-WorkItem`, `Enter-WorkItem`, `Exit-WorkItem`, `Complete-WorkItem` and `Get-WorkItem` make, hold,
+  release, complete and list items, as [Work items](docs/agents.md#work-items) and
+  [the work registry design](docs/accepted/work-registry-design.md) set out. `New-WorkItem -Clone` makes a reference
+  clone the cleanup removes while it reaches no commit beyond the ones it was made with.
 - **`Invoke-PreTest`** pre-tests a candidate from the producer's session, in a clone of a consumer whose `dev` tip
   holds a check map: it takes the candidate there the way the consumer takes releases, runs the consumer's affected
   set of that take, and returns the answer, so a candidate's round waits on no consumer's session, as
@@ -117,6 +129,16 @@ a project one document that tracks progress, and a decision record whose every e
 
 ### Changed behavior
 
+- **`Remove-Leftover` registers each item it finds,** and an item's window counts from the latest of its
+  registration, its last hold's end, its completion and its newest write, and on Linux and macOS its top's status
+  change. The first run registers every item, so nothing in `.sandbox` is removed for the window after it.
+- **`probes` and `clones` are entry folders,** each of whose entries is an item, and a `.keep` file at an entry
+  folder's top keeps the folder whole. A list approved before shows each entry in place of its folder.
+- **A link is kept by a `.keep` file beside it,** named for the link, whose reason names where the link leads. A
+  `.keep` inside what it links to still keeps it.
+- **`Remove-Leftover` compares paths in the spelling the file system gives,** case-sensitively on Windows too, and
+  gives each date in a reason as the local day.
+- **The project rules ask a session to make and hold its items through the work registry's commands.**
 - **Risky changes get one independent review for each batch,** on the integration branch while its run goes, where
   each risky change got its own before it landed. A risky change landed on `dev` on its own joins the next batch,
   reviewed before the candidate is cut, and a change that deletes data or touches security keeps its own review, as
@@ -143,6 +165,12 @@ a project one document that tracks progress, and a decision record whose every e
 - **`Install-CandidateTool` installs a tool however deep its folder,** since the .NET host and runtime read a tool's
   files past Windows' 259 characters with long paths off. A pre-test's package folder is still held to 259
   characters: past them, MSBuild fails a package's assembly, and skips a package's import without an error.
+
+### Fixed issues
+
+- **A worktree whose `.sandbox` changed between its verdict and its move stays:** `Remove-Leftover` reads the
+  identities of its `.sandbox`'s entries and its holds again after the move, so a tooling folder replaced under its
+  own name, or a hold taken on it meanwhile, keeps it.
 
 ### Performance improvements
 

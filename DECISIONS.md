@@ -41,6 +41,32 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - starting the shares longest first by their recorded times, which keeps each share's time between runs;
   - a bound of ten.
 
+## The work registry follows the choices of the session that built it
+
+*December 23, 2026, by the session building [the work registry](docs/accepted/work-registry-design.md) · In force*
+
+- **Decided,** where [the design](docs/accepted/work-registry-design.md) left the choice to its build:
+  - the registry is a module of its own, and `Get-WorkItem` sits in the cleanup's module, beside the walk it reads;
+  - the native calls that read an item's identity are defined through the runtime's own emitter, which compiles
+    nothing;
+  - an identity names its file system by the file system's type and its ID or volume serial, so a mount replaced
+    under the same path reads as a first read;
+  - on a file system whose identities aren't confirmed, a registered item is Uncertain and nothing is written for it.
+    A new item gets its record without an identity, and a worktree whose `.sandbox` holds entries stays;
+  - the cleanup registers no worktree. A hold on one is honored, and `Get-WorkItem` gives it the state Worktree;
+  - `New-WorkItem -Clone` records the clone's references and `HEAD`, and the cleanup counts the commits beyond them;
+  - a file is named for a secret by whole words of its name, among data file types alone, up to 64 KB;
+  - a reason's date is the local day;
+  - the registry's housekeeping deletes only files written before the run started, so a write during the run stays.
+- **Why:** each keeps the design's guarantees at the least cost. The emitter defines the calls in milliseconds, where
+  compiling them took about two seconds a run under load. A replaced mount, an unconfirmed identity and a worktree
+  each read as new or kept, so an uncertain reading never removes an item.
+- **Turned down:**
+  - one module for the registry and the listing, which would hold the walk twice;
+  - compiling the native calls through `Add-Type`;
+  - a reason's date labeled UTC, which leaves the reader to convert it;
+  - registering worktrees, whose own rule decides them.
+
 ## A heavy run that waited reads the machine again after a random wait before it starts
 
 *December 24, 2026, by the session, on the batch review of `1.0.0-rc.5`'s first work · In force*
@@ -909,7 +935,7 @@ force*
   - Every known consumer verifies the candidate against its pinned release, since the release changes the machine
     rules, and uses the new capabilities as consumer verification asks. Forma verifies request 22 and the release's
     departure from it.
-  - The [work registry](docs/proposals/work-registry-design.md) is approved as option C, built in two steps after
+  - The [work registry](docs/accepted/work-registry-design.md) is approved as option C, built in two steps after
     `1.0.0-rc.4`: the registration records first, then the holds and the commands. `.keep` stays, and an item's state
     is derived, never stored. Before it's built, its design:
     - tells an identity it confirmed from one it can't, and keeps an item, with a fresh window, where a file system
@@ -4055,6 +4081,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Cleanup
 
+- [The work registry follows the choices of the session that built it](#the-work-registry-follows-the-choices-of-the-session-that-built-it)
 - [Dev-Workflows' first removal took the approved list and the run logs that became eligible](#dev-workflows-first-removal-took-the-approved-list-and-the-run-logs-that-became-eligible)
 - [The review of the cleanup's git fixes settles what the run's read of the remote holds](#the-review-of-the-cleanups-git-fixes-settles-what-the-runs-read-of-the-remote-holds)
 - [A repository inside a `.sandbox` item stays where it holds a commit](#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit)

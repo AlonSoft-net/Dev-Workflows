@@ -89,8 +89,7 @@ the aim.
 
 A registry records each `.sandbox` item's lifecycle, and the cleanup compares paths in the spelling the file system
 gives, closing three gaps under [Outstanding work](#outstanding-work). It's being built in two steps, registration and
-then the holds and their commands, from [its approved design](proposals/work-registry-design.md), which moves to the
-accepted designs as it lands.
+then the holds and their commands, from [its design](accepted/work-registry-design.md).
 
 ### 39. The remaining gaps closed
 
@@ -126,13 +125,7 @@ Its design is proposed once `1.1.0` opens, as
 | Dev-Workflows' gate takes 360 to 420 seconds beside other projects' runs, past its five-minute budget and its two-minute aim | The gate passing within two minutes under that load | None |
 | Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins | A record of which projects pin which release |
 | An item a run moved aside is removed by the next run as what a removal left, even where a process wrote into it after the move, as one can on Linux and macOS: where the run stopped before its check, or where it could neither move the item back, rename it nor mark it | A later run reading a remnant for a write after its move, and keeping it as a fault where it finds one | The maintainer's decision under [Needs a decision](#needs-a-decision) |
-| A tooling folder in a worktree's `.sandbox`, replaced under its own name by another old folder between the worktree's verdict and its move, escapes the check after the move | The verdict recording the identity of each entry at the `.sandbox`'s top, as the work registry's records do | The work registry's design |
-| A `.sandbox` item that holds a repository with a commit stays until someone removes it, a reference clone included | The work registry's design for a disposable reference clone, which shows that the clone holds no work of its own, as [the decision](../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out | The work registry's design |
-| `Remove-Leftover` names a file sensitive by its type alone. An environment template such as `.env.example`, a public certificate and a `nuget.config` that holds no credentials are named, and a file whose name says it holds a password, a token or a key, in a type no secret has, isn't | A file named sensitive where its kind or its name says it holds a secret: a template and a public certificate aside, a `nuget.config` only with `packageSourceCredentials`, and a small file whose name says it holds a secret | None |
-| A reason's date in `Remove-Leftover`'s listing is the UTC day, unlabeled, so a write within the local offset of midnight reads as the local day before or after | The date shown as the local day, or labeled UTC | None |
 | `Remove-Leftover` lists a `.sandbox` of about 2,900 items in about 500 seconds, as a session starts | A listing measured faster in paired runs, or the rules letting a session list in its own window as it starts work | None |
-| A link in a `.sandbox` is kept only by a `.keep` written through it, into what it links to | A link kept by a file beside it, its reason naming the link and where it leads | None |
-| On Linux, an item's time is its newest write time alone | The work registry's first step, for an item as it arrives. An extraction into an item already registered, while nothing holds it, stays a stated limit | The work registry's first step |
 
 The gate's parts run side by side, at most six shares of their cases at once, the shares starting in rounds across
 the parts. Two full runs took 360 and 417 seconds beside other projects' runs, past the five-minute budget
@@ -145,12 +138,6 @@ command keeps. The two-minute aim stays the goal the gate's speed is improved to
 [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) sets
 out. Release checkouts stay as
 [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out.
-
-On Linux, .NET reads no creation time, so an extraction that keeps the archive's write times, as `tar` does, can make
-a folder another session is using read as untouched for the window. On Windows and macOS the creation time is read, as
-[the window](accepted/cleanup-design.md#leftovers) states. The status-change time, which no extraction sets back,
-waits for the work registry's design, as
-[the decision](../DECISIONS.md#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list) sets out.
 
 ## Proposed
 

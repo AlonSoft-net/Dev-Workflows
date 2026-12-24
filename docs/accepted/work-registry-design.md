@@ -2,7 +2,7 @@
 
 *Approved by the maintainer on December 22, 2026, as option C, built in two steps after `1.0.0-rc.4`, as
 [the decision](../../DECISIONS.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
-sets out. It moves to the accepted designs as its first step starts.*
+sets out, and built in `1.0.0-rc.5`.*
 
 The cleanup decides whether a `.sandbox` item is still needed by one measure, the window: seven days in which nothing
 wrote to it. That measure fails in two ways:

@@ -27,7 +27,7 @@ the main working tree's `.sandbox` and each linked worktree's.
 - **An item is a leftover once the window has passed since the latest of its registration, its last hold's end, its
   work's completion, anything in it written, and on Linux and macOS its top's status change,** unless a session holds
   it or it's kept. The work registry in `.sandbox/.registry` records the registration, the holds and the completions,
-  as [the work registry design](../proposals/work-registry-design.md) sets out. A finished review folder, a probe, a
+  as [the work registry design](work-registry-design.md) sets out. A finished review folder, a probe, a
   pre-test folder, a design draft, a clone of another repository and a loose note are all items under the same rule.
 - **An item is kept when a `.keep` file sits at its top.** The file's first line says what needs the item, such as
   "the clone the release commands use". A session that makes an item meant to outlive its task, such as a clone the
