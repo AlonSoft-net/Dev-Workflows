@@ -189,8 +189,9 @@ a project one document that tracks progress, and a decision record whose every e
 ### Fixed issues
 
 - **A remnant something wrote into after its move stays:** `Remove-Leftover` names what it moves aside for its run's
-  start, and keeps a remnant of a removal that stopped partway as a fault where a file in it was written, or a folder
-  made, after that start, as it keeps one whose name gives no start.
+  start, and keeps a remnant of a removal that stopped partway as a fault where something wrote into it after that
+  start, as it keeps one whose name gives no start. Windows shows such a write by a file's write time or a folder's
+  making, and Linux and macOS by a file's last status change.
 - **A worktree whose `.sandbox` changed between its verdict and its move stays:** `Remove-Leftover` reads the
   identities of its `.sandbox`'s entries and its holds again after the move, so a tooling folder replaced under its
   own name, or a hold taken on it meanwhile, keeps it.

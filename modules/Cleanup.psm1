@@ -707,8 +707,11 @@ function Move-Aside {
 }
 
 # Why a remnant of a removal that stopped partway can't be finished, or nothing where it can: its name gives no run's
-# start, or a file in it was written or made, or a folder in it made, after that start. A folder's write time is passed
-# over, since the removal's own deletions change it. A link counts by its own times, and isn't followed.
+# start, or something in it was written or made after that start. On Windows, a file counts by when it was made and
+# last written, and a folder by when it was made, since the removal's own deletions change its write time. On Linux and
+# macOS, a file counts by when its status last changed, which a copy keeping its source's times can't set back, and a
+# folder doesn't count, since the removal's deletions change every time it has. A remnant that's one file counts there
+# by its last write, since its move changed its status. A link counts by its own times, and isn't followed.
 function Get-RemnantWrite {
     param([Parameter(Mandatory)] [System.IO.FileSystemInfo] $Remnant)
 
@@ -719,17 +722,30 @@ function Get-RemnantWrite {
         return 'its name gives no start of the run that moved it aside, so the run can''t tell whether something wrote into it since'
     }
 
+    $written = { param([string] $Full) "something in it was written since the run that moved it aside started, at $($since.ToString('u', [cultureinfo]::InvariantCulture)): $([System.IO.Path]::GetRelativePath($Remnant.FullName, $Full).Replace('\', '/'))" }
+    $isFolder = { param([System.IO.FileSystemInfo] $Entry) $Entry -is [System.IO.DirectoryInfo] -and ($Entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 }
     $options = [System.IO.EnumerationOptions]::new()
     $options.AttributesToSkip = [System.IO.FileAttributes]0
     $options.IgnoreInaccessible = $false
     $options.RecurseSubdirectories = $true
-    $entries = if ($Remnant -is [System.IO.DirectoryInfo] -and ($Remnant.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0) { $Remnant.EnumerateFileSystemInfos('*', $options) } else { @($Remnant) }
+    $entries = if (& $isFolder $Remnant) { @($Remnant.EnumerateFileSystemInfos('*', $options)) } else { @($Remnant) }
 
-    foreach ($entry in $entries) {
-        $isFolder = $entry -is [System.IO.DirectoryInfo] -and ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0
-        if ($entry.CreationTimeUtc -gt $since -or (-not $isFolder -and $entry.LastWriteTimeUtc -gt $since)) {
-            return "something in it was written since the run that moved it aside started, at $($since.ToString('u', [cultureinfo]::InvariantCulture)): $([System.IO.Path]::GetRelativePath($Remnant.FullName, $entry.FullName).Replace('\', '/'))"
+    if ($IsWindows) {
+        foreach ($entry in $entries) {
+            if ($entry.CreationTimeUtc -gt $since -or (-not (& $isFolder $entry) -and $entry.LastWriteTimeUtc -gt $since)) { return & $written $entry.FullName }
         }
+
+        return
+    }
+
+    if (-not (& $isFolder $Remnant)) {
+        if ($Remnant.LastWriteTimeUtc -gt $since) { return & $written $Remnant.FullName }
+        return
+    }
+
+    foreach ($identity in @(Get-ItemIdentity -Path @($entries | Where-Object { -not (& $isFolder $_) } | ForEach-Object FullName))) {
+        if ($identity.Problem) { return "$([System.IO.Path]::GetRelativePath($Remnant.FullName, $identity.Path).Replace('\', '/')) in it can't be read for when its status last changed: $($identity.Problem)" }
+        if ($identity.StatusChanged -gt $since) { return & $written $identity.Path }
     }
 }
 

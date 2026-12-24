@@ -5859,26 +5859,40 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $repository = New-LeftoverRepository -Name 'leftover-held'
         $sandbox = Join-Path $repository.Clone '.sandbox'
         # What removals that stopped partway left, each named for its run's start: one whose content is older than that
-        # start, with a folder the removal emptied since, one written into since, and one whose name gives no start.
+        # start, with a folder the removal emptied since, one written into since, one a file was copied into since with
+        # its source's older times, and one whose name gives no start.
         $stamp = [datetime]::UtcNow.AddMinutes(-5).ToString('yyyyMMdd\THHmmssfffffff\Z', [cultureinfo]::InvariantCulture)
         $finished = "$stamp-$('a' * 32)"
         $written = "$stamp-$('b' * 32)"
+        $copied = "$stamp-$('c' * 32)"
         $unnamed = '0123'
 
-        foreach ($file in 'held/file.txt', 'here/file.txt', ".removing/$finished/file.txt", ".removing/$finished/emptied/gone.txt", ".removing/$written/file.txt", ".removing/$unnamed/file.txt") {
+        foreach ($file in 'held/file.txt', 'here/file.txt', ".removing/$finished/file.txt", ".removing/$finished/emptied/gone.txt", ".removing/$written/file.txt", ".removing/$copied/file.txt", ".removing/$unnamed/file.txt") {
             $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $sandbox $file))
             [System.IO.File]::WriteAllText((Join-Path $sandbox $file), 'x')
         }
 
-        foreach ($remnant in $finished, $written) {
+        foreach ($remnant in $finished, $written, $copied) {
             foreach ($entry in @(Get-Item -LiteralPath (Join-Path $sandbox '.removing' $remnant) -Force) + @(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing' $remnant) -Recurse -Force)) {
                 $entry.CreationTimeUtc = $leftoverAge
                 $entry.LastWriteTimeUtc = $leftoverAge
             }
         }
 
+        # Linux and macOS read a remnant's files by their status change, which nothing sets back, so the finished
+        # remnant's files are pinned there past the window.
+        if (-not $IsWindows) {
+            & ((Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry') {
+                param([string[]] $Files, [datetime] $Time)
+                foreach ($file in $Files) { $pinnedStatusChange[(Resolve-PathSpelling -Path $file)] = $Time }
+            } @(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing' $finished) -Recurse -File -Force | ForEach-Object FullName) $leftoverAge
+        }
+
         Remove-Item -LiteralPath (Join-Path $sandbox '.removing' $finished 'emptied' 'gone.txt')
         [System.IO.File]::WriteAllText((Join-Path $sandbox '.removing' $written 'file.txt'), 'written since')
+        $copy = Join-Path $sandbox '.removing' $copied 'copy.txt'
+        [System.IO.File]::WriteAllText($copy, 'copied')
+        [System.IO.File]::SetLastWriteTimeUtc($copy, $leftoverAge)
 
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'tree' 'inside'), 'dev'
         Set-LeftoverAge -Path (Join-Path $sandbox 'held'), (Join-Path $sandbox 'here'), (Join-Path $sandbox 'tree')
@@ -5901,12 +5915,13 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             if ($stream) { $stream.Dispose() }
         }
 
-        $expected = @('Item .sandbox/here: kept', 'Item .sandbox/tree: kept', "Item .sandbox/.removing/${finished}: leftover, removed", "Item .sandbox/.removing/${written}: kept", "Item .sandbox/.removing/${unnamed}: kept")
+        $expected = @('Item .sandbox/here: kept', 'Item .sandbox/tree: kept', "Item .sandbox/.removing/${finished}: leftover, removed", "Item .sandbox/.removing/${written}: kept", "Item .sandbox/.removing/${copied}: kept", "Item .sandbox/.removing/${unnamed}: kept")
         if ($IsWindows) { $expected += 'Item .sandbox/held: kept' }
         Test-LeftoverResult -Result $results -Run 'The removal' -Expected $expected
 
         $faults = [ordered]@{
             $written = 'a removal that stopped partway left it, and something in it was written since the run that moved it aside started, at *: file.txt, so the maintainer decides where it goes'
+            $copied = 'a removal that stopped partway left it, and something in it was written since the run that moved it aside started, at *: copy.txt, so the maintainer decides where it goes'
             $unnamed = 'a removal that stopped partway left it, and its name gives no start of the run that moved it aside, so the run can''t tell whether something wrote into it since, so the maintainer decides where it goes'
         }
 
@@ -5925,7 +5940,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
 
         $left = @(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Force | Where-Object { $_.Name -cne '.lock' } | ForEach-Object Name | Sort-Object)
-        if (($left -join ', ') -cne (@($unnamed, $written | Sort-Object) -join ', ')) { "what stopped removals left is now: $($left -join ', ')" }
+        if (($left -join ', ') -cne (@($unnamed, $written, $copied | Sort-Object) -join ', ')) { "what stopped removals left is now: $($left -join ', ')" }
     }
 
     'Remove-Leftover removes a release checkout no install pins once the home''s first listing is confirmed, and keeps one pinned, recent, worked in or holding work' = {
