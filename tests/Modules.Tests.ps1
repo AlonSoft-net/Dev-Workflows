@@ -5853,8 +5853,9 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
 
         # A certificate holds a secret where it holds a private key, a NuGet configuration where it gives credentials,
-        # and a small data file where its name says so. A template, a public certificate, a configuration without
-        # credentials, a script or a large file named for a secret holds none.
+        # and a small data file where its name says so, though not by a key beside the word public. A template, a public
+        # certificate, a public key, a configuration without credentials, a script or a large file named for a secret
+        # holds none.
         $contents = @{
             'secrets/cert.pem'            = "-----BEGIN PRIVATE KEY-----`nAAAA`n-----END PRIVATE KEY-----`n"
             'secrets/public.pem'          = "-----BEGIN CERTIFICATE-----`nAAAA`n-----END CERTIFICATE-----`n"
@@ -5863,6 +5864,11 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'aaa-plain/nuget.config'      = '<configuration><packageSources><add key="feed" value="https://example.com/feed" /></packageSources></configuration>'
             'secrets/api-token.txt'       = 'x'
             'secrets/token-parser.ps1'    = 'x'
+            'secrets/browser-tools-key.public.json' = 'x'
+            'secrets/public-api-key.json' = 'x'
+            'secrets/signing-key-for-public-site.json' = 'x'
+            'secrets/private-key.public.json' = 'x'
+            'secrets/deploy-key-public-repo.txt' = 'x'
             'secrets/large-secret.txt'    = 'x' * 70KB
         }
         foreach ($file in $contents.Keys) { [System.IO.File]::WriteAllText((Join-Path $sandbox $file), $contents[$file]) }
@@ -5889,7 +5895,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $secrets = & $sensitive $removed '.sandbox/secrets'
         $browser = & $sensitive $removed '.sandbox/browser'
         $keptAfter = & $sensitive $removed '.sandbox/kept'
-        if ($secrets -cne '.sandbox/secrets/.env, .sandbox/secrets/api-token.txt, .sandbox/secrets/cert.pem, .sandbox/secrets/nested/deploy.key, .sandbox/secrets/nuget.config') { "the secrets were named as: $secrets" }
+        if ($secrets -cne '.sandbox/secrets/.env, .sandbox/secrets/api-token.txt, .sandbox/secrets/cert.pem, .sandbox/secrets/deploy-key-public-repo.txt, .sandbox/secrets/nested/deploy.key, .sandbox/secrets/nuget.config, .sandbox/secrets/private-key.public.json, .sandbox/secrets/public-api-key.json, .sandbox/secrets/signing-key-for-public-site.json') { "the secrets were named as: $secrets" }
         $plain = & $sensitive $removed '.sandbox/aaa-plain'
         if ($plain) { "a NuGet configuration without credentials was named a secret: $plain" }
         if ($browser -cne '.sandbox/browser/profile') { "the browser's profile was named as: $browser" }

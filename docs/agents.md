@@ -547,5 +547,7 @@ Sensitive data is a credential, a private key, a certificate, or a browser's pro
   secret was found. It recognizes them by their kind, their content or their name: a key file or a key store, a
   package registry's credential file, an environment file but not its template, a certificate that holds a private
   key, a `nuget.config` that gives `packageSourceCredentials`, a small data file whose name says it holds a secret,
-  such as `api-token.txt`, and a folder that holds a browser's profile. A thing it keeps once it has read it
-  whole names its secrets too, and with `-WhatIf` so does an item a `.keep` file keeps.
+  such as `api-token.txt`, and a folder that holds a browser's profile. A public key's name doesn't count: public
+  just before its key, or public just after it at the name's end, as in `browser-tools-key.public.json`, where the
+  key isn't an API, private, access or secret key. A thing it keeps once it has read it whole
+  names its secrets too, and with `-WhatIf` so does an item a `.keep` file keeps.

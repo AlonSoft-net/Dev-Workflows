@@ -162,8 +162,10 @@ It's handled before anything else.
   secret was found. It recognizes them by their kind, their content or their name: a key file or a key store, a
   package registry's credential file, an environment file but not its template, a certificate that holds a private
   key, a `nuget.config` that gives `packageSourceCredentials`, a data file of 64 KB or less whose name's words say it
-  holds a secret, and a folder that holds a browser's profile. A thing it keeps once it has read it whole names its
-  secrets too, and with `-WhatIf` so does an item a `.keep` file keeps.
+  holds a secret, and a folder that holds a browser's profile. A public key's name doesn't count: public
+  just before its key, or public just after it at the name's end, as in `browser-tools-key.public.json`, where the
+  key isn't an API, private, access or secret key. A thing it keeps once it has read it whole
+  names its secrets too, and with `-WhatIf` so does an item a `.keep` file keeps.
 
 ## The guards
 

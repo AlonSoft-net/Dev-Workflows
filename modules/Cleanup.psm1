@@ -79,8 +79,11 @@ $nugetConfigurationName = 'nuget.config'
 
 # A small file whose name says it holds a secret, in a type that holds data rather than code or prose, holds one. Its
 # name's words are read apart, so a password.txt or a github-token holds one, and a token-parser.ps1 or a keyboard.md
-# doesn't.
-$secretNameWords = [regex]::new('(^|[^a-z0-9])(passwords?|passwd|secrets?|tokens?|credentials?|creds|api[-_]?keys?|private[-_]?keys?|access[-_]?keys?|secret[-_]?keys?|keys?)([^a-z0-9]|$)', 'IgnoreCase, CultureInvariant')
+# doesn't. A public key's name, a public-key or a key.public at the name's end as in browser-tools-key.public.json,
+# holds none, where its key is no api-key's, private-key's, access-key's or secret-key's.
+$secretKeyKinds = 'api|private|access|secret'
+$secretNameWords = [regex]::new("(^|[^a-z0-9])(passwords?|passwd|secrets?|tokens?|credentials?|creds|($secretKeyKinds)[-_]?keys?|keys?)([^a-z0-9]|$)", 'IgnoreCase, CultureInvariant')
+$publicKeyWords = [regex]::new("(^|[^a-z0-9])(?<!($secretKeyKinds)[-_]?)(public[-_.]?keys?(?=[^a-z0-9]|$)|keys?[-_.]public$)", 'IgnoreCase, CultureInvariant')
 $secretDataExtensions = [System.Collections.Generic.HashSet[string]]::new([string[]] @('', '.txt', '.json', '.xml', '.yml', '.yaml', '.ini', '.conf', '.cfg', '.config', '.properties', '.toml', '.dat', '.bin', '.secret', '.secrets', '.token', '.cred', '.creds', '.pass'), [System.StringComparer]::OrdinalIgnoreCase)
 $secretFileSize = 64KB
 
@@ -124,7 +127,8 @@ function Test-SecretFile {
         return $null -eq $text -or $text -match '(?i)<packageSourceCredentials'
     }
 
-    $File -is [System.IO.FileInfo] -and $File.Length -le $secretFileSize -and $secretDataExtensions.Contains($File.Extension) -and $secretNameWords.IsMatch([System.IO.Path]::GetFileNameWithoutExtension($name))
+    $stem = $publicKeyWords.Replace([System.IO.Path]::GetFileNameWithoutExtension($name), '$1')
+    $File -is [System.IO.FileInfo] -and $File.Length -le $secretFileSize -and $secretDataExtensions.Contains($File.Extension) -and $secretNameWords.IsMatch($stem)
 }
 
 # The permanent branches, which nothing removes and no linked worktree checks out.

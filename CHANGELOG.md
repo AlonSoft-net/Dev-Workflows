@@ -85,8 +85,9 @@ a project one document that tracks progress, and a decision record whose every e
 
 - **`Remove-Leftover` names a secret by its kind, its content or its name,** and removes it first: a small data file
   whose name says it holds a password, a token or a key, and a `nuget.config` that holds `packageSourceCredentials`.
-  A certificate counts only with its private key, and an environment template, such as `.env.example`, doesn't count,
-  as [Sensitive data](docs/agents.md#sensitive-data) sets out.
+  A certificate counts only with its private key. A public key's name, such as `browser-tools-key.public.json`, and an
+  environment template, such as `.env.example`, don't count, as [Sensitive data](docs/agents.md#sensitive-data) sets
+  out.
 
 ### Added features
 
