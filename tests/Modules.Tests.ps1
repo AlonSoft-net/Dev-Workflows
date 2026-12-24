@@ -4943,6 +4943,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $roomy = @{ Busy = 0.5; Available = 0.5 }
         # The case runs outside the heavy run a session may have started the suite in, so every run reads the load.
         $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        # The culture whose percentages differ from the message's, so the message is shown to read none.
+        $culture = [cultureinfo]::CurrentCulture
         $cases = [ordered]@{
             'with room'                                   = @{ Loads = @($roomy); Pauses = 1 }
             'at the edge of room'                         = @{ Loads = @(@{ Busy = 0.74; Available = 0.25 }); Pauses = 1 }
@@ -4954,6 +4956,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         try {
             $env:DEV_WORKFLOWS_HEAVY_RUN = $null
+            [cultureinfo]::CurrentCulture = [cultureinfo]::InvariantCulture
             & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $readings
 
             foreach ($name in $cases.Keys) {
@@ -4985,6 +4988,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
         finally {
             $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun
+            [cultureinfo]::CurrentCulture = $culture
             & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $saved
         }
     }

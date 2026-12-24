@@ -349,7 +349,7 @@ function Wait-MachineRoom {
             }
 
             if (-not $hasSaidWaiting) {
-                Write-Host ("The machine is short, so this run waits for room: its processors were {0:P0} busy, where a run starts under {1:P0}, and {2:P0} of its memory is available, where a run starts at {3:P0}." -f $room.ProcessorBusy, $roomProcessorBusy, $room.MemoryAvailable, $roomMemoryAvailable)
+                Write-Host ([string]::Format([cultureinfo]::InvariantCulture, 'The machine is short, so this run waits for room: its processors were {0:0%} busy, where a run starts under {1:0%}, and {2:0%} of its memory is available, where a run starts at {3:0%}.', $room.ProcessorBusy, $roomProcessorBusy, $room.MemoryAvailable, $roomMemoryAvailable))
                 $hasSaidWaiting = $true
             }
 
