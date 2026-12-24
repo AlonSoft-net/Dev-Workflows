@@ -271,7 +271,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, or to that tip rebased onto `dev`'s roadmap commits, and the local `dev` with it where nothing local is lost, and removes the branch |
 | `Remove-Leftover` | Finds what a project's sessions left behind and no longer need, in `.sandbox`, among the branches and among the worktrees, and removes it under [the guards](docs/agents.md#the-guards), as a session starts; `-WhatIf` lists each thing with its reason |
 | `New-WorkItem` | Makes a [work item](docs/agents.md#work-items) in `.sandbox`, registers it with its purpose and holds it for the calling session; `-Persistent` keeps it for good through its `.keep` file, and `-Clone` clones a repository into it as a disposable reference copy |
-| `Enter-WorkItem` | Holds an existing work item for the calling session, registering it first where it's new |
+| `Enter-WorkItem` | Holds an existing work item for the calling session, registering it first where it's new, or afresh where its record is damaged, lost or an earlier item's |
 | `Exit-WorkItem` | Releases the calling session's hold of a work item; `-Hold` ends the hold it names, of a process that ended |
 | `Complete-WorkItem` | Records a work item's work as completed, and releases the calling session's hold of it |
 | `Get-WorkItem` | Lists each work item of a `.sandbox` with its state, purpose, holders, times and the date it can become eligible, changing nothing |

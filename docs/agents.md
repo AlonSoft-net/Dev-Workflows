@@ -396,9 +396,10 @@ it a write time in the past.
 - **A linked worktree** is a leftover when it isn't locked, it holds no change and no file git doesn't ignore, every
   commit its `HEAD` reaches is on the remote, or on its `dev` as an equivalent patch, nothing was committed, checked
   out or staged in it within the window, nothing in it was written within the window, no repository nested in it
-  holds unsaved work, and its `.sandbox` holds nothing that stays. The tooling's folders in its `.sandbox` are read as
-  its content is, for their times, their repositories and their secrets. Its secrets are named as an item's are. One
-  whose `HEAD` names no commit stays. The main working tree is never removed.
+  holds unsaved work, its `.sandbox` holds nothing that stays, no session holds it, and its last hold didn't end
+  within the window. The tooling's folders in its `.sandbox` are read as its content is, for their times, their
+  repositories and their secrets. Its secrets are named as an item's are. One whose `HEAD` names no commit stays. The
+  main working tree is never removed.
 - **A worktree's record whose folder is gone** is removed on its own where every commit its `HEAD` reaches is on the
   remote and its record shows nothing committed, checked out or staged within the window, since the folder may have
   been moved by hand. A record that a worktree in a `.sandbox` still uses stays as a fault, naming
@@ -481,8 +482,9 @@ can't make a new item look finished.
 - **`Remove-Leftover` registers each item it finds,** so an item the registry doesn't know gets a full window from
   then, whatever times its files hold. It records the item's identity where the system confirms one: on NTFS and ReFS
   on Windows, and on Linux and macOS where the file system records a birth time. An item made again at a registered
-  path, and one whose record is damaged or lost, is registered again with a new window. On a file system where no
-  identity is confirmed, a registered item is uncertain and stays.
+  path, and one whose record is damaged or lost, is registered again with a new window, by the cleanup or by the
+  command that holds it. A damaged or lost record's holds carry to the new record and stay in force. On a file system
+  where no identity is confirmed, a registered item is uncertain and stays.
 - **A reference clone `New-WorkItem -Clone` makes** holds no work of its own while its references and their reflogs
   reach no commit beyond those its record lists, and it holds no change, no file git doesn't ignore and no stash.
 - **Paths are compared in the spelling the file system gives,** so two spellings of one item name one item, and two

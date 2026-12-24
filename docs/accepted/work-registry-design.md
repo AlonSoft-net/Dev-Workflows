@@ -53,8 +53,9 @@ with the same ID by its start time.
   50,000 extracted files is one item. The cleanup counts `probes` and `clones` as entry folders, beside `tmp` and
   `logs`. A `.keep` file at the top of an entry folder keeps that folder whole, as one at an item's top does, and
   at the top of `worktrees` it keeps the folder's other entries, each worktree keeping its own rule. A
-  worktree in `worktrees` is an item too, and keeps its own rules, read from git. The cleanup registers none, and a
-  hold a session takes on one keeps it. The tooling's folders and the
+  worktree in `worktrees` is an item too, and keeps its own rules, read from git. The registry and the cleanup name an
+  item by this one rule. The cleanup registers no worktree, and a hold a session takes on one keeps it. The cleanup
+  ends a worktree's holds as an item's, and its window counts from its last hold's end. The tooling's folders and the
   registry aren't items, and branches aren't either.
 - **A record** describes one item, in a file of its own: `.sandbox/.registry/items/<key>.json`, where the key is
   derived from the item's path. It's written once, as the item is registered, and holds:
@@ -72,9 +73,9 @@ with the same ID by its start time.
   process and the place it runs in, or the time the hold ends. Several sessions can hold one item at once, each
   through its own file.
   - **Its process** is the process's ID and start, read so that setting the clock can't move them. On Windows the
-    start is the process's creation time, and on macOS its start time. On Linux it's the start in clock ticks since
-    boot, from `/proc/<pid>/stat`, with the kernel's boot ID and the process's PID namespace, from
-    `/proc/<pid>/ns/pid`.
+    start is the process's creation time, and on macOS its start time, as `ps` gives it in the C locale and UTC. On
+    Linux it's the start in clock ticks since boot, from `/proc/<pid>/stat`, with the kernel's boot ID and the process's
+    PID namespace, from `/proc/<pid>/ns/pid`.
   - **Its place** is the machine ID every process there reads, with the host name. The machine ID is the
     `MachineGuid` Windows keeps under its cryptography key, read from the registry's 64-bit view, `/etc/machine-id`
     on Linux, and the platform UUID on macOS. Each WSL distribution installed on its own has a machine ID of its
@@ -103,7 +104,9 @@ with the same ID by its start time.
   work was completed and the session that completed it. Work completed, held again and completed again leaves two,
   and the newer one counts.
 - **A hold, an end, a completion and an added identity each name the GUID of the record they belong to.** One whose
-  GUID isn't its record's belongs to an earlier item at the path: it's passed over, and the next run removes it.
+  GUID isn't its record's belongs to an earlier item at the path: it's passed over, and the next run removes it. A
+  record written afresh where its record is damaged or lost takes the GUID its newest hold that can be parsed names, so
+  the holds that record left stay in force.
 - **A `.keep` file** keeps an item for good, as now. Persistence stays in the item itself, so it survives a lost
   registry and moves with the item. `New-WorkItem -Persistent` writes it.
 
@@ -144,15 +147,16 @@ never removes anything by itself.
 
 | Command | What it does |
 | --- | --- |
-| `New-WorkItem` | Makes a folder in `.sandbox`, registers it with its purpose, and holds it for the calling session. `-Until` gives the hold an end time in place of a process. `-Persistent` writes its `.keep` file instead |
-| `Enter-WorkItem` | Holds an existing item for the calling session, registering it first where it's new. `-Until` gives the hold an end time in place of a process |
+| `New-WorkItem` | Makes a folder in `.sandbox`, registers it with its purpose, and holds it for the calling session. `-Until` gives the hold an end time in place of a process. `-Persistent` writes its `.keep` file instead. Where a step fails once the folder is made, the folder goes, unless a hold of it stands |
+| `Enter-WorkItem` | Holds an existing item for the calling session, registering it first where it's new, or registering it afresh where its record is damaged, lost or an earlier item's, as the cleanup would. `-Until` gives the hold an end time in place of a process |
 | `Exit-WorkItem` | Releases the calling session's hold. `-Hold` ends the hold it names instead, writing its end, as the cleanup ends a hold whose process ended. It refuses a hold whose process it sees running, naming the process. Since that hold is another session's, a session runs it only on the maintainer's word |
 | `Complete-WorkItem` | Records the work as completed, and releases the calling session's hold |
 | `Get-WorkItem` | Lists each item with its state, purpose, holders, times, and the date it can become eligible |
 | `Remove-Leftover` | Registers new items, ends the holds whose process has ended, and judges and removes as now |
 
 `Get-WorkItem` reads the registry and the file system: it walks each item it judges for its newest write, as the
-cleanup does, and reads no git state and no remote. Its time is that walk's, measured as
+cleanup does, and reads git's list of worktrees, to name a worktree only where git lists it, and no other git
+state and no remote. Its time is that walk's, measured as
 [Measuring it](#measuring-it) sets out. `Remove-Leftover -WhatIf` adds git's state and the remote, and names the
 guard that keeps each thing. With `-WhatIf` the cleanup changes
 nothing: it reports what it would register, the holds it would end, and what it would remove.
@@ -172,9 +176,13 @@ Every change to the registry is one atomic step, so nothing needs a registry-wid
   the second reads its record.
 - **A hold is its holder's own file,** made and deleted by its holder, and deleted by the cleanup once its process
   has ended or its time has passed, each after writing the hold's end.
-- **The cleanup alone deletes a record, an end or a completion,** with its item, under the one-run lock. It keeps
-  only the newest end and the newest completion of each item, so the registry holds no history of removed items,
-  ended holds or earlier completions.
+- **The cleanup alone deletes an end or a completion, and a record with its item,** under the one-run lock, each file
+  written before the run started, so a hold taken as the item is removed stays for the next run. It keeps only the
+  newest end and the newest completion of each item, so the registry holds no history of removed items, ended holds or
+  earlier completions.
+- **A record that's damaged, lost or an earlier item's is replaced by whichever registers the item afresh,** the
+  cleanup or a command that holds it. It deletes the record, and the identities beside it that name no GUID the item
+  keeps, only while the record is still the one it judged, so a record another writer made since stays.
 - **A reader opens a registry file letting others delete or rename it,** as `FileShare.Delete` does on Windows, so
   a reader never holds up a writer. Where the system still refuses a delete or a move, as while a virus scanner holds
   the file, the writer tries again for a few seconds, then names the file and stops.
@@ -234,7 +242,8 @@ identity.
     GUID and its holds stay as they are, since nothing shows the item was made again.
   - **A run whose identity matches the one recorded** judges the item by its record.
   - **A run whose identity differs from the one recorded,** on the same file system, finds an item made again: the
-    cleanup replaces the record, and the old record's holds, ends and completions are passed over.
+    cleanup, or a command that holds the item, replaces the record, and the old record's holds, ends and completions are
+    passed over.
 - **A path is compared in the spelling the file system gives.** Each component is resolved to the name its folder
   lists, and links and junctions as the cleanup resolves them now, and the two paths are then compared exactly. So two
   spellings of one item give one record, on a volume of either case rule, and two items whose names differ in case
@@ -248,7 +257,8 @@ identity.
 | Failure | What happens |
 | --- | --- |
 | The registry is missing | Every item is new: registered at the next run and kept for the window |
-| A record can't be parsed | Its item is new, and the run names the record it replaced |
+| A record can't be parsed | Its item is new, and the run names the record it replaced. The new record takes the GUID the record's holds name, so each hold that can be parsed stays in force |
+| A record is lost and its holds stay | Its item is new, and its new record takes the GUID its holds name, so they stay in force |
 | A hold can't be parsed | Its item stays, as Uncertain, and the run names the hold |
 | A hold's process ended without releasing it | The cleanup ends the hold, and the window counts from then |
 | A session forgets to release its hold | The hold ends with the session's process, or at its end time |

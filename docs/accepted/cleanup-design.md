@@ -98,7 +98,9 @@ A linked worktree is a leftover when every one of these holds:
   are;
 - nothing committed, checked out or staged in it within the window;
 - nothing in it, ignored files included, was written within the window, and no repository nested in it holds unsaved
-  work.
+  work;
+- no session holds it, and its last hold didn't end within the window, as the
+  [work registry](work-registry-design.md#concepts) judges an item's holds.
 
 Its content is read as an item's is, past its `.sandbox`, whose items have their own rule. The tooling's folders in its
 `.sandbox`, which no item rule reads, are read as its content is: for their times, for unsaved work in the

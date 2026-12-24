@@ -251,7 +251,8 @@ function Set-LeftoverAge {
 }
 
 # Registers, at the time given, the .sandbox item each path is or is in, and the items of each .sandbox under it, with
-# the status-change time of each item's top pinned to that time. An item registered already is registered again.
+# the status-change time of each item's top and the registry files written pinned to that time. An item registered
+# already is registered again.
 function Register-LeftoverItem {
     param([Parameter(Mandatory)] [string[]] $Path, [Parameter(Mandatory)] [datetime] $Time)
 
@@ -288,16 +289,18 @@ function Register-LeftoverItem {
                 $key = Get-WorkItemKey -Relative $Item.Relative
                 $pinnedStatusChange[$Item.Path] = $Time
                 $identity = @(Get-ItemIdentity -Path $Item.Path)[0]
-                Remove-WorkItemRecord -Sandbox $Item.Sandbox -Key $key
-                $null = Add-WorkItemRecord -Sandbox $Item.Sandbox -Relative $Item.Relative -Identity $identity -Origin found -Time $Time
+                Remove-WorkItemRecord -Sandbox $Item.Sandbox -Key $key -Before ([datetime]::MaxValue)
+                $written = [System.Collections.Generic.List[string]]::new()
+                $null = Add-WorkItemRecord -Sandbox $Item.Sandbox -Relative $Item.Relative -Identity $identity -Origin found -Time $Time -Written $written
+                foreach ($file in $written) { [System.IO.File]::SetLastWriteTimeUtc($file, $Time) }
             } $item $Time
         }
     }
 }
 
 # Sets the times everything at an item's path was made and last written to one past the cleanup's window, pins its
-# top's status-change time there, and moves its record's registration and identities there, its holds, ends and
-# completions removed, so an item a command made reads as registered and released past the window.
+# top's status-change time there, and moves its record's registration and identities there, with their files' times,
+# its holds, ends and completions removed, so an item a command made reads as registered and released past the window.
 function Set-WorkItemAge {
     param([Parameter(Mandatory)] [string] $Path)
 
@@ -319,6 +322,7 @@ function Set-WorkItemAge {
             $data = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($file)) -AsHashtable -DateKind String
             foreach ($field in 'registered', 'read') { if ($data.Contains($field)) { $data[$field] = ConvertTo-RegistryTime $Time } }
             [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $data -Compress -Depth 5))
+            [System.IO.File]::SetLastWriteTimeUtc($file, $Time)
         }
     } $Path $leftoverAge
 }
@@ -7266,6 +7270,242 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($reason -cne 'the repository .sandbox/clones/moved may hold work saved nowhere else: it holds commits beyond those its record lists from its clone, which the cleanup can''t show are on a remote') { "the reference clone with a commit of its own stayed for: $reason" }
         $reason = "$(@($results | Where-Object { $_.Name -ceq '.sandbox/clones/plain' } | ForEach-Object Reason))"
         if ($reason -notlike '*it holds commits, which the cleanup can''t show are on a remote*') { "the clone no record lists stayed for: $reason" }
+    }
+
+    'Remove-Leftover keeps a worktree a session holds, under a worktrees folder a .keep file keeps too, and ends the hold of one whose process ended, its window counting from then' = {
+        $repository = New-LeftoverRepository -Name 'leftover-worktree-holds'
+        $clone = $repository.Clone
+        $sandbox = Join-Path $clone '.sandbox'
+        $trees = Join-Path $sandbox 'worktrees'
+        $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'
+        $entryOf = { param([string] $Relative) & $registry { param($Sandbox, $Relative) $key = Get-WorkItemKey -Relative $Relative; (Read-WorkRegistry -Sandbox $Sandbox -Key $key).Entries[$key] } $sandbox $Relative }
+        Set-LeftoverGitAge
+
+        try {
+            foreach ($name in 'held', 'ended') { $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $trees $name), 'dev' }
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        # A .keep file at the top of worktrees keeps its other entries, and each worktree stays an item of its own.
+        [System.IO.File]::WriteAllText((Join-Path $trees '.keep'), "the worktree slots`n")
+        Set-LeftoverAge -Path (Join-Path $clone '.git' 'worktrees'), (Join-Path $trees 'held'), (Join-Path $trees 'ended')
+        $held = Enter-WorkItem -Path (Join-Path $trees 'held') -Until ([datetime]::UtcNow.AddHours(1))
+        if ($held.Relative -cne 'worktrees/held') { "the hold of a worktree was filed under $($held.Relative)" }
+        # A hold whose process ended: a PowerShell of its own takes it and ends.
+        $child = Start-PowerShell -Command "Remove-Item -Path env:CLAUDE_CODE_SESSION_ID, env:CLAUDE_PID -ErrorAction SilentlyContinue; Import-Module '$module'; (Enter-WorkItem -Path '$(Join-Path $trees 'ended')').Hold"
+        $endedHold = $child.StandardOutput.ReadToEnd().Trim()
+        $child.WaitForExit()
+        $child.Dispose()
+        if (-not $endedHold) { 'the PowerShell that holds a worktree and ends gave no hold' }
+
+        # The first run ends the hold whose process ended, and neither run moves a worktree back for it.
+        $runs = [ordered]@{ 'The first run' = @(Remove-Leftover -Path $clone); 'The second run' = @(Remove-Leftover -Path $clone) }
+
+        foreach ($run in $runs.Keys) {
+            Test-LeftoverResult -Result $runs[$run] -Run $run -Expected 'Worktree .sandbox/worktrees/held: kept', 'Worktree .sandbox/worktrees/ended: kept'
+            $reason = "$(@($runs[$run] | Where-Object Name -ceq '.sandbox/worktrees/held' | ForEach-Object Reason))"
+            if ($reason -notlike "it's held: * holds it until *") { "$run kept the held worktree for: $reason" }
+            $reason = "$(@($runs[$run] | Where-Object Name -ceq '.sandbox/worktrees/ended' | ForEach-Object Reason))"
+            if ($reason -notlike 'its last hold ended within the last 7 days, on *') { "$run kept the worktree whose hold's process ended for: $reason" }
+        }
+
+        $entry = & $entryOf 'worktrees/ended'
+        if (@($entry.Holds).Count -or @($entry.Ends | Where-Object { $_.Id -ceq $endedHold -and $_.Data.by -ceq 'cleanup' }).Count -ne 1) { "the hold whose process ended left the holds $(@($entry.Holds | ForEach-Object Id) -join ', ') and the ends $(@($entry.Ends | ForEach-Object Id) -join ', ')" }
+        if (@((& $entryOf 'worktrees/held').Holds | Where-Object Id -ceq $held.Hold).Count -ne 1) { 'the held worktree lost its hold' }
+    }
+
+    'Remove-Leftover and Enter-WorkItem keep the holds a damaged or lost record leaves, the record written afresh taking the GUID they name' = {
+        $repository = New-LeftoverRepository -Name 'leftover-carried-holds'
+        $sandbox = Join-Path $repository.Clone '.sandbox'
+        $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'
+        $entryOf = { param([string] $Relative) & $registry { param($Sandbox, $Relative) $key = Get-WorkItemKey -Relative $Relative; (Read-WorkRegistry -Sandbox $Sandbox -Key $key).Entries[$key] } $sandbox $Relative }
+        $recordFile = { param([string] $Relative) & $registry { param($Sandbox, $Relative) [System.IO.Path]::Join($Sandbox, '.registry', 'items', "$(Get-WorkItemKey -Relative $Relative).json") } $sandbox $Relative }
+
+        foreach ($name in 'damaged', 'lost') {
+            $null = New-Item -ItemType Directory -Path (Join-Path $sandbox $name)
+            [System.IO.File]::WriteAllText((Join-Path $sandbox $name 'file.txt'), 'x')
+        }
+
+        Set-LeftoverAge -Path (Join-Path $sandbox 'damaged'), (Join-Path $sandbox 'lost')
+        # Each hold binds to the process this case runs in, which runs throughout it.
+        $holds = @{}
+        foreach ($name in 'damaged', 'lost') { $holds[$name] = Enter-WorkItem -Path (Join-Path $sandbox $name) }
+        [System.IO.File]::WriteAllText((& $recordFile 'damaged'), '{"path":')
+        Remove-Item -LiteralPath (& $recordFile 'lost')
+
+        $results = @(Remove-Leftover -Path $repository.Clone)
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected 'Item .sandbox/damaged: kept', 'Item .sandbox/lost: kept'
+
+        foreach ($name in 'damaged', 'lost') {
+            $reason = "$(@($results | Where-Object Name -ceq ".sandbox/$name" | ForEach-Object Reason))"
+            if ($reason -notlike "it's held: * holds it while process * runs") { "the item whose record is $name stayed for: $reason" }
+            $entry = & $entryOf $name
+            if (-not $entry.Record -or $entry.Record.guid -cne $holds[$name].Guid -or @($entry.Holds | Where-Object Id -ceq $holds[$name].Hold).Count -ne 1) { "the run left the record of the item whose record is $name as $($entry.Record | ConvertTo-Json -Compress), with the holds $(@($entry.Holds | ForEach-Object Id) -join ', ')" }
+        }
+
+        # A session that holds an item whose record is lost registers it with the GUID its other hold names.
+        Remove-Item -LiteralPath (& $recordFile 'lost')
+        $again = Enter-WorkItem -Path (Join-Path $sandbox 'lost') -Until ([datetime]::UtcNow.AddHours(1))
+        if ($again.Guid -cne $holds['lost'].Guid) { "Enter-WorkItem registered the item whose record was lost as $($again.Guid), apart from its hold's $($holds['lost'].Guid)" }
+        $null = @(Remove-Leftover -Path $repository.Clone)
+        $kept = @((& $entryOf 'lost').Holds | ForEach-Object Id | Sort-Object)
+        if (($kept -join ', ') -cne ((@($holds['lost'].Hold, $again.Hold) | Sort-Object) -join ', ')) { "the item whose record was lost kept the holds $($kept -join ', ')" }
+    }
+
+    'New-WorkItem and Enter-WorkItem register afresh an item whose record is an earlier item''s, and New-WorkItem leaves nothing behind where it fails' = {
+        $sandbox = Join-Path $scratch 'work-items-again' '.sandbox'
+        $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'
+        $path = Join-Path $sandbox 'probes' 'again'
+        $hour = [datetime]::UtcNow.AddHours(1)
+
+        # An item made, deleted by hand and made again, then held.
+        $first = New-WorkItem -Path $path -Purpose 'the first' -Until $hour
+        Remove-Item -LiteralPath $path -Recurse -Force
+        try { $second = New-WorkItem -Path $path -Purpose 'the second' -Until $hour } catch { "New-WorkItem at the path of an item deleted by hand gave: $($_.Exception.Message)"; return }
+        try { $entered = Enter-WorkItem -Path $path -Until $hour } catch { "Enter-WorkItem on the item made again gave: $($_.Exception.Message)"; return }
+        if ($second.Guid -ceq $first.Guid -or $entered.Guid -cne $second.Guid) { "the item made again was registered as $($second.Guid) and held as $($entered.Guid), its first record being $($first.Guid)" }
+
+        # An item deleted by hand and made again without the commands, then held.
+        Remove-Item -LiteralPath $path -Recurse -Force
+        $null = New-Item -ItemType Directory -Path $path
+        try { $found = Enter-WorkItem -Path $path -Until $hour } catch { "Enter-WorkItem on an item made again by hand gave: $($_.Exception.Message)"; return }
+        if ($found.Guid -ceq $second.Guid) { "Enter-WorkItem held the item made again by hand under its earlier record, $($found.Guid)" }
+
+        # A step that fails once the folder is made.
+        $failed = Join-Path $sandbox 'probes' 'failed'
+        $saved = & $registry { $registrySteps.Clone() }
+
+        try {
+            & $registry { param($Step) $registrySteps.AfterFolder = $Step } { param([string] $Path) throw 'a step that fails' }
+            $refused = try { $null = New-WorkItem -Path $failed -Purpose 'a failure' -Until $hour; '' } catch { $_.Exception.Message }
+        }
+        finally {
+            & $registry { param($Saved) $registrySteps.AfterFolder = $Saved.AfterFolder } $saved
+        }
+
+        if ($refused -cne 'a step that fails') { "New-WorkItem across a failing step gave: $refused" }
+        if (Test-Path -LiteralPath $failed) { 'New-WorkItem left the folder of an item it failed to make' }
+    }
+
+    'New-WorkItem names a clone that failed without the user''s part of its address' = {
+        $sandbox = Join-Path $scratch 'work-items-clone' '.sandbox'
+        $target = Join-Path $sandbox 'clones' 'failed'
+        # The address names no repository, so the clone fails at once, and its error names the repository.
+        $address = "file://cases:secret-token@localhost/$((Join-Path $scratch 'none.git') -replace '\\', '/' -replace '^/', '')"
+        $savedPrompt = $env:GIT_TERMINAL_PROMPT
+        $env:GIT_TERMINAL_PROMPT = '0'
+
+        try {
+            $refused = try { $null = New-WorkItem -Path $target -Purpose 'a clone that fails' -Clone $address -Until ([datetime]::UtcNow.AddHours(1)); '' } catch { $_.Exception.Message }
+        }
+        finally {
+            $env:GIT_TERMINAL_PROMPT = $savedPrompt
+        }
+
+        if ($refused -notlike "git couldn't clone *") { "the failed clone gave: $refused" }
+        if ($refused -match 'secret-token|cases:') { "the failed clone's error printed the address's user and token: $refused" }
+        if ($refused -notmatch 'none\.git') { "the failed clone wasn't named with its address: $refused" }
+        if (Test-Path -LiteralPath $target) { 'the failed clone left its folder' }
+    }
+
+    'a hold''s process start on macOS is read through ps in the C locale and UTC, so it reads alike in every locale and time zone' = {
+        $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'
+        $call = & $registry { param($Id) Get-ProcessStartCall -Id $Id } $PID
+        if ($call.Command -cne 'env' -or ($call.Arguments -join ' ') -cne "LC_ALL=C TZ=UTC0 ps -o lstart= -p $PID") { "the process start is read through $($call.Command) $($call.Arguments -join ' ')" }
+
+        # Where ps runs, as on Linux, the start reads alike under a locale and a time zone of the caller's.
+        if (-not $IsWindows) {
+            $savedZone = $env:TZ
+            $savedLocale = $env:LC_ALL
+
+            try {
+                $read = @(foreach ($zone in 'America/New_York', 'Asia/Tokyo') {
+                        $env:TZ = $zone
+                        $env:LC_ALL = 'de_DE.UTF-8'
+                        & $registry { param($Call) (Invoke-NativeCommand @Call).Text } $call
+                    })
+            }
+            finally {
+                $env:TZ = $savedZone
+                $env:LC_ALL = $savedLocale
+            }
+
+            if (-not $read[0] -or $read[0] -cne $read[1]) { "the process start read $($read -join ' and ') in two time zones" }
+        }
+    }
+
+    'Remove-WorkItemRecord deletes only the registry files written before the run started, so a hold taken as its item is removed stays' = {
+        $sandbox = Join-Path $scratch 'work-items-removed' '.sandbox'
+        $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'
+
+        $left = & $registry {
+            param($Sandbox)
+            $key = Get-WorkItemKey -Relative 'gone'
+            $root = [System.IO.Path]::Join($Sandbox, '.registry')
+            $record = [System.IO.Path]::Join($root, 'items', "$key.json")
+            $earlier = [System.IO.Path]::Join($root, 'holds', $key, 'earlier.json')
+            $late = [System.IO.Path]::Join($root, 'holds', $key, 'late.json')
+            $null = New-RegistryFile -Path $record -Content ([ordered]@{ path = 'gone'; guid = 'g'; registered = ConvertTo-RegistryTime ([datetime]::UtcNow) })
+            $null = New-RegistryFile -Path $earlier -Content ([ordered]@{ guid = 'g' })
+            foreach ($file in $record, $earlier) { [System.IO.File]::SetLastWriteTimeUtc($file, [datetime]::UtcNow.AddDays(-1)) }
+            $started = [datetime]::UtcNow.AddHours(-1)
+            # A hold a session writes as the run removes the item.
+            $null = New-RegistryFile -Path $late -Content ([ordered]@{ guid = 'g' })
+            Remove-WorkItemRecord -Sandbox $Sandbox -Key $key -Before $started
+            @($record, $earlier, $late | Where-Object { [System.IO.File]::Exists($_) } | ForEach-Object { [System.IO.Path]::GetFileName($_) })
+        } $sandbox
+
+        if (($left -join ', ') -cne 'late.json') { "Remove-WorkItemRecord left $($left -join ', ')" }
+    }
+
+    'Exit-WorkItem -Hold ends only the hold its ID names exactly' = {
+        $sandbox = Join-Path $scratch 'work-items-exact' '.sandbox'
+        $registry = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry'
+        $made = New-WorkItem -Path (Join-Path $sandbox 'probes' 'exact') -Purpose 'a hold named by a pattern' -Until ([datetime]::UtcNow.AddHours(1))
+        $refused = try { $null = Exit-WorkItem -Path $sandbox -Hold '*'; '' } catch { $_.Exception.Message }
+        if ($refused -notlike 'The registry of * holds no hold `*.') { "Exit-WorkItem -Hold given a pattern gave: $refused" }
+        $holds = @(& $registry { param($Sandbox) $key = Get-WorkItemKey -Relative 'probes/exact'; (Read-WorkRegistry -Sandbox $Sandbox -Key $key).Entries[$key].Holds | ForEach-Object Id } $sandbox)
+        if (($holds -join ', ') -cne $made.Hold) { "the hold a pattern named left the holds $($holds -join ', ')" }
+    }
+
+    'Get-WorkItem names an item a worktree only where the project''s git lists it as one, and gives a worktree''s holds' = {
+        $repository = New-LeftoverRepository -Name 'work-items-worktrees'
+        $sandbox = Join-Path $repository.Clone '.sandbox'
+        $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'worktrees' 'listed'), 'dev'
+        # A folder whose .git file names another repository's git folder, as another repository's worktree does.
+        $other = Join-Path $sandbox 'other'
+        $null = New-Item -ItemType Directory -Path $other
+        [System.IO.File]::WriteAllText((Join-Path $other '.git'), "gitdir: $((Join-Path $repository.Directory 'elsewhere' '.git' 'worktrees' 'other') -replace '\\', '/')`n")
+        $held = Enter-WorkItem -Path (Join-Path $sandbox 'worktrees' 'listed') -Until ([datetime]::UtcNow.AddHours(1))
+
+        $listed = @(Get-WorkItem -Path $sandbox)
+        $tree = @($listed | Where-Object Name -ceq '.sandbox/worktrees/listed')
+        if ($tree.Count -ne 1 -or $tree[0].State -cne 'Worktree') { "Get-WorkItem gave the listed worktree as $($tree | ForEach-Object State)" }
+        $holders = @($tree | ForEach-Object Holders)
+        if ($holders.Count -ne 1 -or $holders[0].Id -cne $held.Hold -or $holders[0].State -cne 'Held') { "Get-WorkItem gave the worktree's holders as $(@($holders | ForEach-Object { "$($_.Id) $($_.State)" }) -join ', ')" }
+        $item = @($listed | Where-Object Name -ceq '.sandbox/other' | ForEach-Object State)
+        if ("$item" -cne 'New') { "Get-WorkItem gave the folder another repository's .git file is in as $item" }
+    }
+
+    'the work registry keeps two items whose names differ in case alone apart, in a case-sensitive folder on Windows' = {
+        if (-not $IsWindows) { return }
+        $sandbox = Join-Path $scratch 'work-items-case' '.sandbox'
+        $null = New-Item -ItemType Directory -Force -Path $sandbox
+        $set = @(& fsutil.exe file setCaseSensitiveInfo $sandbox enable 2>&1)
+        if ($LASTEXITCODE -ne 0) { "fsutil couldn't make the .sandbox case-sensitive: $($set -join ' ')"; return }
+        foreach ($name in 'probe', 'PROBE') { $null = New-Item -ItemType Directory -Path (Join-Path $sandbox $name) }
+        $hour = [datetime]::UtcNow.AddHours(1)
+
+        $lower = Enter-WorkItem -Path (Join-Path $sandbox 'probe') -Until $hour
+        $upper = Enter-WorkItem -Path (Join-Path $sandbox 'PROBE') -Until $hour
+        if ($lower.Relative -cne 'probe' -or $upper.Relative -cne 'PROBE' -or $lower.Guid -ceq $upper.Guid) { "the two items were held as $($lower.Relative), $($lower.Guid) and $($upper.Relative), $($upper.Guid)" }
+        $listed = @(Get-WorkItem -Path $sandbox | ForEach-Object { "$($_.Name) $($_.State)" } | Sort-Object -CaseSensitive)
+        if (($listed -join ', ') -cne '.sandbox/probe Held, .sandbox/PROBE Held') { "Get-WorkItem gave: $($listed -join ', ')" }
+        # A spelling that matches neither name names no item there.
+        $refused = try { $null = Enter-WorkItem -Path (Join-Path $sandbox 'Probe') -Until $hour; '' } catch { $_.Exception.Message }
+        if ($refused -notlike "*doesn't exist; make it through New-WorkItem.") { "a spelling that matches neither item gave: $refused" }
     }
 
     'the machine check finds a process left running and a volume short of space, and passes a clear machine' = {

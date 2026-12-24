@@ -234,7 +234,7 @@ function Get-ItemIdentity {
 
     $native = Get-NativeMethod
     # The file system of each folder that holds a top, read once, since statfs follows a link at the top.
-    $fileSystems = @{}
+    $fileSystems = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
 
     foreach ($each in $Path) {
         try {
@@ -323,6 +323,14 @@ function Get-WorkItemKey {
     param([Parameter(Mandatory)] [string] $Relative)
 
     [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Relative)), 0, 16).ToLowerInvariant()
+}
+
+# Text with the user's part of each URL in it left out, such as the token in https://user:token@host/. git prints some
+# URLs without their scheme, so the part is found after the two slashes alone.
+function Hide-UrlUserInfo {
+    param([AllowEmptyString()] [string] $Text)
+
+    $Text -replace '(?<=//)[^/@\s''"]+@', ''
 }
 
 # A time as the registry writes it: UTC, in the round-trip form.
@@ -595,8 +603,9 @@ function Compare-WorkItemIdentity {
 }
 
 # Registers an item: writes its record, unless another writer's is there already, and the identity this kind of system
-# reads, where it can confirm one. Returns the record that holds, the one written or the one found, and whether this
-# call wrote it. Each file it writes is added to the list given.
+# reads, where it can confirm one. The record takes the GUID given, as one its holds carry, or a new one. Returns the
+# record that holds, the one written or the one found, and whether this call wrote it. Each file it writes is added to
+# the list given.
 function Add-WorkItemRecord {
     param(
         [Parameter(Mandatory)] [string] $Sandbox,
@@ -606,6 +615,7 @@ function Add-WorkItemRecord {
         [string] $Purpose = '',
         [string] $Session = '',
         [object] $Reference = $null,
+        [string] $Guid = '',
         [datetime] $Time = [datetime]::UtcNow,
         [System.Collections.Generic.List[string]] $Written
     )
@@ -614,7 +624,7 @@ function Add-WorkItemRecord {
     $file = [System.IO.Path]::Join($Sandbox, $registryFolder, $recordFolder, "$key.json")
     $record = [ordered]@{
         path       = $Relative
-        guid       = [guid]::NewGuid().ToString()
+        guid       = if ($Guid) { $Guid } else { [guid]::NewGuid().ToString() }
         registered = ConvertTo-RegistryTime $Time
         origin     = $Origin
         purpose    = $Purpose
@@ -660,16 +670,77 @@ function Add-WorkItemIdentity {
 }
 
 # Deletes an item's record with everything filed under its key: its identities, its holds, its ends and its
-# completions, the record first, so a reader that finds none takes the item for new. The cleanup alone calls it, under
-# its one-run lock, as it removes the item or finds it gone.
+# completions, the record first, so a reader that finds none takes the item for new. It deletes only a file last
+# written before the time given, the run's start, so a hold another writer made as the item was removed stays for the
+# next run, and a folder only once it's empty. The cleanup alone calls it, under its one-run lock, as it removes the
+# item.
 function Remove-WorkItemRecord {
-    param([Parameter(Mandatory)] [string] $Sandbox, [Parameter(Mandatory)] [string] $Key)
+    param([Parameter(Mandatory)] [string] $Sandbox, [Parameter(Mandatory)] [string] $Key, [Parameter(Mandatory)] [datetime] $Before)
 
     $root = [System.IO.Path]::Join($Sandbox, $registryFolder)
     $items = [System.IO.Path]::Join($root, $recordFolder)
-    Remove-RegistryEntry -Path ([System.IO.Path]::Join($items, "$Key.json"))
-    if ([System.IO.Directory]::Exists($items)) { foreach ($identity in [System.IO.Directory]::GetFiles($items, "$Key.*.json")) { Remove-RegistryEntry -Path $identity } }
-    foreach ($folder in $holdFolder, $endFolder, $completionFolder) { Remove-RegistryEntry -Path ([System.IO.Path]::Join($root, $folder, $Key)) }
+    $remove = {
+        param([string] $File)
+        if ([System.IO.File]::GetLastWriteTimeUtc($File) -lt $Before) { Remove-RegistryEntry -Path $File }
+    }
+
+    $record = [System.IO.Path]::Join($items, "$Key.json")
+    if ([System.IO.File]::Exists($record)) { & $remove $record }
+    if ([System.IO.Directory]::Exists($items)) { foreach ($identity in [System.IO.Directory]::GetFiles($items, "$Key.*.json")) { & $remove $identity } }
+
+    foreach ($folder in $holdFolder, $endFolder, $completionFolder) {
+        $inner = [System.IO.Path]::Join($root, $folder, $Key)
+        if (-not [System.IO.Directory]::Exists($inner)) { continue }
+        foreach ($file in [System.IO.Directory]::GetFiles($inner)) { & $remove $file }
+        if ([System.IO.Directory]::GetFileSystemEntries($inner).Count -eq 0) { Remove-RegistryEntry -Path $inner }
+    }
+}
+
+# The GUID a record registered afresh takes where its key has none that can be read, as where it was lost or damaged:
+# the one the newest hold that can be parsed names, so that hold, and every other of the record it replaces, stays in
+# force. Nothing where no hold names one.
+function Get-CarriedGuid {
+    param([AllowNull()] [object] $Entry)
+
+    if (-not $Entry -or $Entry.Record) { return '' }
+    $newest = $null
+    $carried = ''
+
+    foreach ($hold in $Entry.Holds) {
+        $guid = Get-RegistryValue $hold.Data 'guid'
+        if ($hold.Problem -or -not $guid) { continue }
+        $taken = ConvertFrom-RegistryTime (Get-RegistryValue $hold.Data 'taken')
+        if (-not $carried -or ($taken -and (-not $newest -or $taken -gt $newest))) { $carried = "$guid"; $newest = $taken }
+    }
+
+    $carried
+}
+
+# Deletes the record an item is registered afresh in place of, as it's found damaged, lost or an earlier item's, and the
+# identities beside it that name no GUID the item keeps. The record goes only where it's still the one judged: one that
+# can't be read where the GUID given is empty, or one that names the GUID given, so a record another writer made since
+# stays. An identity stays where it names the GUID carried, or that of a record another writer made since. What the
+# replaced record's holds, ends and completions name is passed over by its GUID, and the cleanup removes them later.
+function Remove-StaleWorkItemRecord {
+    param([Parameter(Mandatory)] [string] $Sandbox, [Parameter(Mandatory)] [string] $Key, [string] $Guid = '', [string] $Carried = '')
+
+    $items = [System.IO.Path]::Join($Sandbox, $registryFolder, $recordFolder)
+    if (-not [System.IO.Directory]::Exists($items)) { return }
+    $kept = [System.Collections.Generic.List[string]]::new()
+    if ($Carried) { $kept.Add($Carried) }
+    $record = @(Read-RegistryFile -Path ([System.IO.Path]::Join($items, "$Key.json")))
+
+    if ($record) {
+        $recordGuid = "$(Get-RegistryValue $record[0].Data 'guid')"
+        $isRecord = -not $record[0].Problem -and $recordGuid -and (Get-RegistryValue $record[0].Data 'path') -and (ConvertFrom-RegistryTime (Get-RegistryValue $record[0].Data 'registered'))
+
+        if (($isRecord -and $Guid -and $recordGuid -ceq $Guid) -or (-not $isRecord -and -not $Guid)) { Remove-RegistryEntry -Path $record[0].File }
+        elseif ($isRecord) { $kept.Add($recordGuid) }
+    }
+
+    foreach ($identity in @(Read-RegistryFile -Path @([System.IO.Directory]::GetFiles($items, "$Key.*.json")))) {
+        if ($identity.Problem -or $kept -cnotcontains "$(Get-RegistryValue $identity.Data 'guid')") { Remove-RegistryEntry -Path $identity.File }
+    }
 }
 
 # Removes what a .sandbox's registry holds that no item needs, as the cleanup reads it once its items are judged and
@@ -763,7 +834,7 @@ function Read-SystemPlace {
 #
 # - On Windows the start is the process's creation time, as the system recorded it.
 # - On Linux it's the start in clock ticks since boot, from /proc/<pid>/stat, with the boot ID and /proc/<pid>/ns/pid.
-# - On macOS it's the start time ps gives.
+# - On macOS it's the start time ps gives, read in the C locale and UTC.
 function Get-ProcessStamp {
     param([Parameter(Mandatory)] [int] $Id)
 
@@ -805,9 +876,18 @@ function Get-ProcessStamp {
         return [pscustomobject]@{ Id = $Id; Start = $fields[19]; Boot = [System.IO.File]::ReadAllText('/proc/sys/kernel/random/boot_id').Trim(); Namespace = $namespace }
     }
 
-    $read = Invoke-NativeCommand -Command 'ps' -Arguments '-o', 'lstart=', '-p', "$Id"
+    $call = Get-ProcessStartCall -Id $Id
+    $read = Invoke-NativeCommand @call
     if ($read.Code -ne 0 -or -not $read.Text.Trim()) { return }
     [pscustomobject]@{ Id = $Id; Start = $read.Text.Trim(); Boot = ''; Namespace = '' }
+}
+
+# The call that reads a process's start time through ps, as macOS reads it: ps formats it through the locale and the
+# time zone, so the call fixes both, the C locale and UTC, and every reader gives one start the same text.
+function Get-ProcessStartCall {
+    param([Parameter(Mandatory)] [int] $Id)
+
+    @{ Command = 'env'; Arguments = @('LC_ALL=C', 'TZ=UTC0', 'ps', '-o', 'lstart=', '-p', "$Id") }
 }
 
 # The session a command runs for, and the process a hold it takes binds to: in Claude Code, the conversation's ID and
@@ -968,9 +1048,18 @@ function Find-Sandbox {
     [pscustomobject]@{ Path = $full; Sandbox = [System.IO.Path]::TrimEndingDirectorySeparator($sandbox); Inner = @(if ($at + 1 -lt $parts.Count) { $parts[($at + 1)..($parts.Count - 1)] }) }
 }
 
+# Whether each entry of a folder at a .sandbox's top is an item of its own: it's one of the entry folders, and no keep
+# file at its top keeps it whole. A keep file at the top of worktrees keeps the folder's other entries instead, so each
+# of its entries stays an item of its own. The registry and the cleanup name an item by this one rule.
+function Test-EntryFolder {
+    param([Parameter(Mandatory)] [string] $Sandbox, [Parameter(Mandatory)] [string] $Name)
+
+    $entryFolders -ccontains $Name -and ($Name -ceq 'worktrees' -or -not [System.IO.File]::Exists([System.IO.Path]::Join($Sandbox, $Name, $keepFile)))
+}
+
 # The .sandbox a path is in, and the item it names there: the entry at the .sandbox's top, or in one of its entry folders
-# that no keep file keeps whole, as the file system spells it. Throws where the path is in no .sandbox, or names the
-# .sandbox, an entry folder, a tooling folder or the registry.
+# whose entries are items of their own, as Test-EntryFolder decides, as the file system spells it. Throws where the
+# path is in no .sandbox, or names the .sandbox, an entry folder, a tooling folder or the registry.
 function Find-SandboxItem {
     param([Parameter(Mandatory)] [string] $Path)
 
@@ -982,8 +1071,7 @@ function Find-SandboxItem {
     if ($inner[0] -ceq $registryFolder -or $inner[0] -ceq $removingFolder) { throw "$($found.Path) is in the .sandbox's $($inner[0]) folder, which holds no work item." }
     if ($toolingFolders.Contains($inner[0])) { throw "$($found.Path) is in the tooling's $($inner[0]) folder, which the module keeps whole, so it holds no work item." }
 
-    $isEntryFolder = $entryFolders -ccontains $inner[0] -and -not [System.IO.File]::Exists([System.IO.Path]::Join($sandbox, $inner[0], $keepFile))
-    $depth = if ($isEntryFolder) { 2 } else { 1 }
+    $depth = if (Test-EntryFolder -Sandbox $sandbox -Name $inner[0]) { 2 } else { 1 }
 
     if ($inner.Count -lt $depth) {
         throw "$($found.Path) is the .sandbox's entry folder $($inner[0]), each of whose entries is a work item of its own."
@@ -996,7 +1084,8 @@ function Find-SandboxItem {
 }
 
 # The registry's entry for an item and the identity this kind of system reads for it, with the record checked against
-# it: Problem says why the record can't be used, as where it's an earlier item's at the same path.
+# it: Stale where the record is an earlier item's at the same path, and Problem saying why the record can't be used,
+# where it's damaged or stale.
 function Read-WorkItemRecord {
     param([Parameter(Mandatory)] [object] $Item)
 
@@ -1005,30 +1094,35 @@ function Read-WorkItemRecord {
     $registry = Read-WorkRegistry -Sandbox $Item.Sandbox -Key $Item.Key
     $entry = if ($registry.Entries.ContainsKey($Item.Key)) { $registry.Entries[$Item.Key] } else { New-RegistryEntry -Key $Item.Key }
     $problem = ''
+    $stale = $false
 
     if ($registry.Damaged.Count) {
-        $problem = "its record $($registry.Damaged[0].File) $($registry.Damaged[0].Problem), and Remove-Leftover replaces it on its next run"
+        $problem = "its record $($registry.Damaged[0].File) $($registry.Damaged[0].Problem)"
     }
     elseif ($entry.Record -and (Compare-WorkItemIdentity -Entry $entry -Identity $identity).State -ceq 'Replaced') {
-        $problem = "the registry's record of $($Item.Path) is an earlier item's, made at the same path, which Remove-Leftover replaces on its next run"
+        $stale = $true
+        $problem = "the registry's record of $($Item.Path) is an earlier item's, made at the same path"
     }
 
-    [pscustomobject]@{ Entry = $entry; Identity = $identity; Problem = $problem }
+    [pscustomobject]@{ Entry = $entry; Identity = $identity; Stale = $stale; Problem = $problem }
 }
 
 # Holds an item for the calling session, in the order that rules out a race with a removal: reads its record and its
 # identity, registering it where it's new, writes the hold naming the record's GUID, then checks that the item at the
 # path still has that record and, where this kind of system confirms identities there, that identity. Where either
-# changed, it deletes the hold and fails, naming why.
+# changed, it deletes the hold and fails, naming why. A record that's lost, damaged or an earlier item's is replaced
+# as the cleanup replaces it: the item is registered afresh, and where its record was lost or damaged, the new record
+# takes the GUID its holds name, so they stay in force.
 function Add-WorkItemHold {
     param([Parameter(Mandatory)] [object] $Item, [Parameter(Mandatory)] [object] $Binding, [ValidateSet('found', 'made')] [string] $Origin = 'found', [string] $Purpose = '', [object] $Reference = $null)
 
     $read = Read-WorkItemRecord -Item $Item
-    if ($read.Problem) { throw "$($Item.Relative) can't be held, since $($read.Problem)." }
     $record = $read.Entry.Record
 
-    if (-not $record) {
-        $record = (Add-WorkItemRecord -Sandbox $Item.Sandbox -Relative $Item.Relative -Identity $read.Identity -Origin $Origin -Purpose $Purpose -Session $Binding.Session -Reference $Reference).Record
+    if (-not $record -or $read.Stale) {
+        $carried = Get-CarriedGuid -Entry $read.Entry
+        Remove-StaleWorkItemRecord -Sandbox $Item.Sandbox -Key $Item.Key -Guid $(if ($record) { "$(Get-RegistryValue $record 'guid')" } else { '' }) -Carried $carried
+        $record = (Add-WorkItemRecord -Sandbox $Item.Sandbox -Relative $Item.Relative -Identity $read.Identity -Origin $Origin -Purpose $Purpose -Session $Binding.Session -Reference $Reference -Guid $carried).Record
     }
 
     $guid = Get-RegistryValue $record 'guid'
@@ -1046,6 +1140,7 @@ function Add-WorkItemHold {
             $again = Read-WorkItemRecord -Item $Item
             if (-not $again.Entry.Record -or (Get-RegistryValue $again.Entry.Record 'guid') -cne $guid) { 'its record changed as it was held, as where the item was made again' }
             elseif ($read.Identity.Confirmed -and $again.Identity.Value -cne $read.Identity.Value) { 'its identity changed as it was held, so the item at the path was made again' }
+            elseif ($again.Stale) { "its record is an earlier item's, made at the same path" }
         }
         catch {
             "its identity can't be read again: $($_.Exception.Message)"
@@ -1082,7 +1177,8 @@ function New-WorkItem {
     Makes the folder the path names, an entry at the top of a .sandbox or in one of its entry folders, tmp, logs,
     probes, clones or worktrees, and fails where the path exists. It registers the folder with its purpose, then holds
     it for the calling session, in that order, so a registration Remove-Leftover makes first is read and held rather
-    than replaced.
+    than replaced. A record left by an earlier item at the path, as one deleted by hand, is replaced. Where a step fails
+    once the folder is made, the folder goes with the failure, unless a hold of the item stands.
 
     The hold binds to the calling session's process: in Claude Code, the host process CLAUDE_PID names, and elsewhere the
     calling PowerShell process. It ends when that process ends, however it ends, or when Exit-WorkItem or
@@ -1151,30 +1247,46 @@ function New-WorkItem {
     $reference = $null
     $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($item.Path))
 
-    if ($Clone) {
-        $cloned = Invoke-GitCommand -Path ([System.IO.Path]::GetDirectoryName($item.Path)) -Arguments (@('clone', '--quiet') + $CloneArgument + @('--', $Clone, $item.Path))
-        if ($cloned.Code -ne 0) { throw "git couldn't clone $Clone into $($item.Path): $(($cloned.ErrorOutput -join ' ').Trim())" }
-        $tips = Invoke-GitCommand -Path $item.Path -Arguments 'for-each-ref', '--format=%(objectname)'
-        if ($tips.Code -ne 0) { throw "git couldn't read the references of the clone in $($item.Path): $(($tips.ErrorOutput -join ' ').Trim())" }
-        $head = Invoke-GitCommand -Path $item.Path -Arguments 'rev-parse', '--verify', '--quiet', 'HEAD'
-        $reference = [ordered]@{ remote = ($Clone -replace '(?<=//)[^/@\s]+@', ''); tips = @(@($tips.Text -split "`n") + @(if ($head.Code -eq 0) { $head.Text }) | Where-Object { $_ } | Sort-Object -Unique) }
-    }
-    else {
-        $null = [System.IO.Directory]::CreateDirectory($item.Path)
-    }
+    # Where a step after the folder is made fails, the folder goes with the failure, unless a hold of the item stands,
+    # as one another session took meanwhile.
+    try {
+        if ($Clone) {
+            $cloned = Invoke-GitCommand -Path ([System.IO.Path]::GetDirectoryName($item.Path)) -Arguments (@('clone', '--quiet') + $CloneArgument + @('--', $Clone, $item.Path))
+            if ($cloned.Code -ne 0) { throw "git couldn't clone $(Hide-UrlUserInfo -Text $Clone) into $($item.Path): $(Hide-UrlUserInfo -Text ($cloned.ErrorOutput -join ' ').Trim())" }
+            $tips = Invoke-GitCommand -Path $item.Path -Arguments 'for-each-ref', '--format=%(objectname)'
+            if ($tips.Code -ne 0) { throw "git couldn't read the references of the clone in $($item.Path): $(Hide-UrlUserInfo -Text ($tips.ErrorOutput -join ' ').Trim())" }
+            $head = Invoke-GitCommand -Path $item.Path -Arguments 'rev-parse', '--verify', '--quiet', 'HEAD'
+            $reference = [ordered]@{ remote = Hide-UrlUserInfo -Text $Clone; tips = @(@($tips.Text -split "`n") + @(if ($head.Code -eq 0) { $head.Text }) | Where-Object { $_ } | Sort-Object -Unique) }
+        }
+        else {
+            $null = [System.IO.Directory]::CreateDirectory($item.Path)
+        }
 
-    & $registrySteps.AfterFolder $item.Path
+        & $registrySteps.AfterFolder $item.Path
 
-    if ($Persistent) {
-        $keep = [System.IO.Path]::Join($item.Path, $keepFile)
-        [System.IO.File]::WriteAllText($keep, "$Purpose`n")
-        $identity = @(Get-ItemIdentity -Path $item.Path)[0]
-        if ($identity.Problem) { throw "The identity of $($item.Path) can't be read: $($identity.Problem)" }
-        $registered = Add-WorkItemRecord -Sandbox $item.Sandbox -Relative $item.Relative -Identity $identity -Origin made -Purpose $Purpose -Session $session.Id -Reference $reference
-        return [pscustomobject]@{ Path = $item.Path; Relative = $item.Relative; Guid = Get-RegistryValue $registered.Record 'guid'; Hold = ''; Session = $session.Id; Until = $null; Process = $null; Keep = $keep }
+        if ($Persistent) {
+            $keep = [System.IO.Path]::Join($item.Path, $keepFile)
+            [System.IO.File]::WriteAllText($keep, "$Purpose`n")
+            $identity = @(Get-ItemIdentity -Path $item.Path)[0]
+            if ($identity.Problem) { throw "The identity of $($item.Path) can't be read: $($identity.Problem)" }
+            $registered = Add-WorkItemRecord -Sandbox $item.Sandbox -Relative $item.Relative -Identity $identity -Origin made -Purpose $Purpose -Session $session.Id -Reference $reference
+            return [pscustomobject]@{ Path = $item.Path; Relative = $item.Relative; Guid = Get-RegistryValue $registered.Record 'guid'; Hold = ''; Session = $session.Id; Until = $null; Process = $null; Keep = $keep }
+        }
+
+        Add-WorkItemHold -Item $item -Binding $binding -Origin made -Purpose $Purpose -Reference $reference
     }
+    catch {
+        $failure = $_
+        $holds = [System.IO.Path]::Join($item.Sandbox, $registryFolder, $holdFolder, $item.Key)
+        $isHeld = [System.IO.Directory]::Exists($holds) -and [System.IO.Directory]::GetFiles($holds, '*.json').Count -gt 0
 
-    Add-WorkItemHold -Item $item -Binding $binding -Origin made -Purpose $Purpose -Reference $reference
+        if (-not $isHeld -and ([System.IO.Directory]::Exists($item.Path) -or [System.IO.File]::Exists($item.Path))) {
+            try { Remove-Item -LiteralPath $item.Path -Recurse -Force -ErrorAction Stop }
+            catch { throw "$($failure.Exception.Message) The folder it made, $($item.Path), couldn't be removed: $($_.Exception.Message)" }
+        }
+
+        throw $failure
+    }
 }
 
 function Enter-WorkItem {
@@ -1188,7 +1300,8 @@ function Enter-WorkItem {
     GUID, then checks that the item at the path still has that record and, where the system confirms identities on its
     file system, that identity. Where either changed, as where Remove-Leftover moved the item aside or it was made
     again, it deletes its hold and fails, naming why. Several sessions can hold one item at once, each through its own
-    hold.
+    hold. A record that's damaged, lost or an earlier item's is replaced, as Remove-Leftover replaces it, and where it
+    was damaged or lost, the new record takes the GUID its holds name, so they stay in force.
 
     The hold binds to the calling session's process: in Claude Code, the host process CLAUDE_PID names, and elsewhere the
     calling PowerShell process. It ends when that process ends, however it ends, or when Exit-WorkItem or
@@ -1241,7 +1354,7 @@ function Exit-WorkItem {
     The item, or any path inside it; with -Hold, any path in the item's .sandbox.
 
     .PARAMETER Hold
-    The ID of the hold to end, as Get-WorkItem gives it.
+    The ID of the hold to end, as Get-WorkItem gives it, matched exactly.
 
     .OUTPUTS
     The ID of each hold ended.
@@ -1267,7 +1380,8 @@ function Exit-WorkItem {
 
     $sandbox = (Find-Sandbox -Path $full).Sandbox
     $holds = [System.IO.Path]::Join($sandbox, $registryFolder, $holdFolder)
-    $file = @(if ([System.IO.Directory]::Exists($holds)) { [System.IO.Directory]::GetFiles($holds, "$Hold.json", [System.IO.SearchOption]::AllDirectories) })
+    # The ID is matched exactly, never as a pattern.
+    $file = @(if ([System.IO.Directory]::Exists($holds)) { [System.IO.Directory]::GetFiles($holds, '*.json', [System.IO.SearchOption]::AllDirectories) | Where-Object { [System.IO.Path]::GetFileName($_) -ceq "$Hold.json" } })
     if ($file.Count -ne 1) { throw "The registry of $sandbox holds no hold $Hold." }
     $key = [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($file[0]))
     $listed = @(Read-RegistryFile -Path $file[0])
@@ -1307,7 +1421,7 @@ function Complete-WorkItem {
     $item = Find-SandboxItem -Path ($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path))
     if (-not ([System.IO.Directory]::Exists($item.Path) -or [System.IO.File]::Exists($item.Path))) { throw "$($item.Path) doesn't exist, so its work can't be completed." }
     $read = Read-WorkItemRecord -Item $item
-    if ($read.Problem) { throw "$($item.Relative)'s work can't be completed, since $($read.Problem)." }
+    if ($read.Problem) { throw "$($item.Relative)'s work can't be completed, since $($read.Problem); hold it through Enter-WorkItem first, which registers it afresh." }
     if (-not $read.Entry.Record) { throw "$($item.Relative) isn't registered, so its work can't be completed; hold it through Enter-WorkItem first." }
     $session = (Get-WorkSession).Id
     $guid = Get-RegistryValue $read.Entry.Record 'guid'
@@ -1319,5 +1433,6 @@ function Complete-WorkItem {
 
 Export-ModuleMember -Function Get-SandboxLayout, Resolve-PathSpelling, Resolve-LinkPath, Get-SystemKind, Get-ItemIdentity, Get-WorkItemKey,
 ConvertTo-RegistryTime, ConvertFrom-RegistryTime, Read-WorkRegistry, Compare-WorkItemIdentity, Add-WorkItemRecord, Add-WorkItemIdentity,
-Remove-WorkItemRecord, Remove-RegistryEntry, Get-RegistryValue, Get-HoldObserver, Test-WorkItemHold, Stop-WorkItemHold, Get-NewestRegistryTime,
-Get-WorkSession, Find-Sandbox, Clear-WorkRegistry, New-WorkItem, Enter-WorkItem, Exit-WorkItem, Complete-WorkItem
+Remove-WorkItemRecord, Remove-StaleWorkItemRecord, Get-CarriedGuid, Remove-RegistryEntry, Get-RegistryValue, Get-HoldObserver, Test-WorkItemHold,
+Stop-WorkItemHold, Get-NewestRegistryTime, Get-WorkSession, Find-Sandbox, Test-EntryFolder, Hide-UrlUserInfo, Clear-WorkRegistry, New-WorkItem,
+Enter-WorkItem, Exit-WorkItem, Complete-WorkItem

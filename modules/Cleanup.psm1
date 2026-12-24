@@ -142,14 +142,6 @@ function Test-PathWithin {
         $Path.StartsWith($Folder + [System.IO.Path]::DirectorySeparatorChar, $pathComparison))
 }
 
-# Text with the user's part of each URL in it left out, such as the token in https://user:token@host/. git prints some
-# URLs without their scheme, so the part is found after the two slashes alone.
-function Hide-UrlUserInfo {
-    param([AllowEmptyString()] [string] $Text)
-
-    $Text -replace '(?<=//)[^/@\s''"]+@', ''
-}
-
 # Runs git through Invoke-GitCommand, without the optional locks, so a read never writes the index, and without the file
 # system monitor, so git starts no command a repository configures for it. Any lines given reach git on its input.
 # Returns its exit code, all it wrote, and what it wrote to its error stream on one line, with the user's part of each
@@ -446,7 +438,7 @@ function Find-SandboxChange {
         [Parameter(Mandatory)] [datetime] $Since,
         [AllowEmptyCollection()] [string[]] $Touched = @(),
         [AllowEmptyCollection()] [string[]] $Entries = @(),
-        [hashtable] $Identities = @{},
+        [System.Collections.IDictionary] $Identities = @{},
         [AllowEmptyCollection()] [string[]] $Written = @(),
         [Parameter(Mandatory)] [string] $ShownSandbox
     )
@@ -909,8 +901,8 @@ function Get-SandboxEntry {
             $folderKeep = [System.IO.Path]::Join($entry.FullName, $keepFile)
 
             # A keep file at an entry folder's top keeps it whole, and at the top of worktrees it keeps the folder's
-            # other entries, each worktree keeping its own rule.
-            if ([System.IO.File]::Exists($folderKeep) -and $entry.Name -cne 'worktrees') {
+            # other entries, each worktree keeping its own rule, as the registry names its items.
+            if (-not (Test-EntryFolder -Sandbox $Sandbox -Name $entry.Name)) {
                 & $newItem $entry $entry.Name $null $null
                 continue
             }
@@ -935,7 +927,8 @@ function Get-SandboxEntry {
 # What the work registry says of an item, as the cleanup or Get-WorkItem reads it, changing nothing: its State, New,
 # Held, Uncertain, Completed or Released; the Reason it stays, where its state keeps it; the Floor its window counts
 # from, and what that is; the holds, as this run judges them; and what a run without -WhatIf writes: a record to
-# Register, one to Replace first, an identity to add, and the holds to end, each with when it ended.
+# Register, with the GUID Carried from the holds of a record lost or damaged, one to Replace first, an identity to add,
+# and the holds to end, each with when it ended.
 function Get-RegistryVerdict {
     param(
         [Parameter(Mandatory)] [object] $Registry,
@@ -949,7 +942,7 @@ function Get-RegistryVerdict {
     $key = Get-WorkItemKey -Relative $Relative
     $entry = if ($Registry.Entries.ContainsKey($key)) { $Registry.Entries[$key] } else { $null }
     $verdict = [pscustomobject]@{
-        Key = $key; Relative = $Relative; State = ''; Reason = ''; Floor = [datetime]::MinValue; FloorWhat = ''; Record = $null; Guid = ''; Purpose = ''
+        Key = $key; Relative = $Relative; State = ''; Reason = ''; Floor = [datetime]::MinValue; FloorWhat = ''; Record = $null; Guid = ''; Carried = ''; Purpose = ''
         Registered = $null; Completed = $null; Ended = $null; Register = $false; Replace = $false; AddIdentity = $false
         Holds = [System.Collections.Generic.List[object]]::new(); EndHolds = [System.Collections.Generic.List[object]]::new()
     }
@@ -963,24 +956,37 @@ function Get-RegistryVerdict {
 
     $record = if ($entry) { $entry.Record }
 
+    # An item whose record is lost or damaged is registered afresh. Its new record takes the GUID its holds name, so
+    # each hold stays in force and is judged as any other.
     if (-not $record) {
         $damaged = @($Registry.Damaged | Where-Object { $_.Key -ceq $key } | Select-Object -First 1)
-        $verdict.State = 'New'
         $verdict.Register = $true
         $verdict.Replace = $damaged.Count -gt 0
+        $verdict.Carried = Get-CarriedGuid -Entry $entry
+        $verdict.Guid = $verdict.Carried
         $verdict.Floor = $Now
         $verdict.FloorWhat = 'it was registered'
-        $verdict.Reason = if ($damaged) { "it's new, since its record $($damaged[0].File) $($damaged[0].Problem), and the run replaces that record; $(& $eligible)" } else { "it's new, since the registry has no record of it, so its window counts from now; $(& $eligible)" }
-        return $verdict
+        $newReason = { if ($damaged) { "it's new, since its record $($damaged[0].File) $($damaged[0].Problem), and the run replaces that record; $(& $eligible)" } else { "it's new, since the registry has no record of it, so its window counts from now; $(& $eligible)" } }
+
+        if (-not $verdict.Carried) {
+            $verdict.State = 'New'
+            $verdict.Reason = & $newReason
+            return $verdict
+        }
     }
 
     $verdict.Record = $record
-    $verdict.Guid = "$(Get-RegistryValue $record 'guid')"
-    $verdict.Purpose = "$(Get-RegistryValue $record 'purpose')"
-    $verdict.Registered = ConvertFrom-RegistryTime (Get-RegistryValue $record 'registered')
-    $compared = Compare-WorkItemIdentity -Entry $entry -Identity $Identity
+    $compared = [pscustomobject]@{ State = 'Carried'; Read = $null }
+
+    if ($record) {
+        $verdict.Guid = "$(Get-RegistryValue $record 'guid')"
+        $verdict.Purpose = "$(Get-RegistryValue $record 'purpose')"
+        $verdict.Registered = ConvertFrom-RegistryTime (Get-RegistryValue $record 'registered')
+        $compared = Compare-WorkItemIdentity -Entry $entry -Identity $Identity
+    }
 
     switch -CaseSensitive ($compared.State) {
+        'Carried' { }
         'Unconfirmed' {
             $verdict.State = 'Uncertain'
             $verdict.Reason = "it's uncertain, since its identity can't be confirmed on its file system, $($Identity.FileSystem), where $($Identity.Kind) reads none that an item made again can't repeat; a run on a system that confirms it there judges it"
@@ -1006,53 +1012,73 @@ function Get-RegistryVerdict {
         }
     }
 
-    $starts = [System.Collections.Generic.List[datetime]]::new()
-    $held = ''
-    $uncertain = ''
-
-    foreach ($hold in $entry.Holds) {
-        # A hold that names another GUID is an earlier item's at the path, passed over.
-        if (-not $hold.Problem -and (Get-RegistryValue $hold.Data 'guid') -cne $verdict.Guid) { continue }
-        $judged = Test-WorkItemHold -Hold $hold -Observer $Observer -Now $Now
-        $taken = ConvertFrom-RegistryTime (Get-RegistryValue $hold.Data 'taken')
-        if ($taken) { $starts.Add($taken) }
-        $process = Get-RegistryValue $hold.Data 'process'
-        $verdict.Holds.Add([pscustomobject]@{ Id = $hold.Id; Session = "$(Get-RegistryValue $hold.Data 'session')"; Taken = $taken; Until = ConvertFrom-RegistryTime (Get-RegistryValue $hold.Data 'until'); Process = Get-RegistryValue $process 'id'; State = $judged.State; Reason = $judged.Reason })
-
-        switch -CaseSensitive ($judged.State) {
-            'Held' { if (-not $held) { $held = $judged.Reason } }
-            'Uncertain' { if (-not $uncertain) { $uncertain = $judged.Reason } }
-            'Ended' { $verdict.EndHolds.Add([pscustomobject]@{ Hold = $hold; Ended = $judged.Ended }) }
-        }
-    }
-
-    foreach ($end in $entry.Ends) {
-        if (-not $end.Problem -and (Get-RegistryValue $end.Data 'guid') -ceq $verdict.Guid) {
-            $taken = ConvertFrom-RegistryTime (Get-RegistryValue $end.Data 'taken')
-            if ($taken) { $starts.Add($taken) }
-        }
-    }
-
-    $verdict.Ended = Get-NewestRegistryTime -Listed $entry.Ends -Guid $verdict.Guid -Field 'ended'
-    foreach ($ending in $verdict.EndHolds) { if (-not $verdict.Ended -or $ending.Ended -gt $verdict.Ended) { $verdict.Ended = $ending.Ended } }
+    $judged = Get-HoldVerdict -Entry $entry -Guid $verdict.Guid -Observer $Observer -Now $Now
+    $verdict.Holds = $judged.Holds
+    $verdict.EndHolds = $judged.EndHolds
+    $verdict.Ended = $judged.Ended
     $verdict.Completed = Get-NewestRegistryTime -Listed $entry.Completions -Guid $verdict.Guid -Field 'completed'
 
     if ($verdict.Ended -and $verdict.Ended -gt $verdict.Floor) { $verdict.Floor = $verdict.Ended; $verdict.FloorWhat = 'its last hold ended' }
     if ($verdict.Completed -and $verdict.Completed -gt $verdict.Floor) { $verdict.Floor = $verdict.Completed; $verdict.FloorWhat = 'its work was completed' }
 
-    if ($held) {
+    if ($judged.Held) {
         $verdict.State = 'Held'
-        $verdict.Reason = "it's held: $held"
+        $verdict.Reason = "it's held: $($judged.Held)"
     }
-    elseif ($uncertain) {
+    elseif ($judged.Uncertain) {
         $verdict.State = 'Uncertain'
-        $verdict.Reason = "it's uncertain, since $uncertain"
+        $verdict.Reason = "it's uncertain, since $($judged.Uncertain)"
+    }
+    elseif ($verdict.Register) {
+        # The holds a lost or damaged record left, carried to the record the run writes, hold it no longer.
+        $verdict.State = 'New'
+        $verdict.Reason = & $newReason
     }
     else {
         # The newest event decides: a completion later than every hold's start, or work held again since.
-        $verdict.State = if ($verdict.Completed -and @($starts | Where-Object { $_ -ge $verdict.Completed }).Count -eq 0) { 'Completed' } else { 'Released' }
+        $verdict.State = if ($verdict.Completed -and @($judged.Starts | Where-Object { $_ -ge $verdict.Completed }).Count -eq 0) { 'Completed' } else { 'Released' }
     }
 
+    $verdict
+}
+
+# What an item's holds say, as this run judges them, for the record's GUID: each hold, with its State and Reason; the
+# holds that ended, to end with when each ended; why the item is Held or Uncertain, where a hold says so; when each hold
+# started, its ended ones' included; and when its last hold Ended, from the ends recorded and the holds that ended. A
+# hold that names another GUID is an earlier item's at the path, passed over. A hold that can't be parsed counts.
+function Get-HoldVerdict {
+    param([AllowNull()] [object] $Entry, [AllowEmptyString()] [string] $Guid, [Parameter(Mandatory)] [object] $Observer, [Parameter(Mandatory)] [datetime] $Now)
+
+    $verdict = [pscustomobject]@{
+        Holds = [System.Collections.Generic.List[object]]::new(); EndHolds = [System.Collections.Generic.List[object]]::new()
+        Held = ''; Uncertain = ''; Starts = [System.Collections.Generic.List[datetime]]::new(); Ended = $null
+    }
+    if (-not $Entry) { return $verdict }
+
+    foreach ($hold in $Entry.Holds) {
+        if (-not $hold.Problem -and (Get-RegistryValue $hold.Data 'guid') -cne $Guid) { continue }
+        $judged = Test-WorkItemHold -Hold $hold -Observer $Observer -Now $Now
+        $taken = ConvertFrom-RegistryTime (Get-RegistryValue $hold.Data 'taken')
+        if ($taken) { $verdict.Starts.Add($taken) }
+        $process = Get-RegistryValue $hold.Data 'process'
+        $verdict.Holds.Add([pscustomobject]@{ Id = $hold.Id; Session = "$(Get-RegistryValue $hold.Data 'session')"; Taken = $taken; Until = ConvertFrom-RegistryTime (Get-RegistryValue $hold.Data 'until'); Process = Get-RegistryValue $process 'id'; State = $judged.State; Reason = $judged.Reason })
+
+        switch -CaseSensitive ($judged.State) {
+            'Held' { if (-not $verdict.Held) { $verdict.Held = $judged.Reason } }
+            'Uncertain' { if (-not $verdict.Uncertain) { $verdict.Uncertain = $judged.Reason } }
+            'Ended' { $verdict.EndHolds.Add([pscustomobject]@{ Hold = $hold; Ended = $judged.Ended }) }
+        }
+    }
+
+    foreach ($end in $Entry.Ends) {
+        if (-not $end.Problem -and (Get-RegistryValue $end.Data 'guid') -ceq $Guid) {
+            $taken = ConvertFrom-RegistryTime (Get-RegistryValue $end.Data 'taken')
+            if ($taken) { $verdict.Starts.Add($taken) }
+        }
+    }
+
+    $verdict.Ended = if ($Guid) { Get-NewestRegistryTime -Listed $Entry.Ends -Guid $Guid -Field 'ended' }
+    foreach ($ending in $verdict.EndHolds) { if (-not $verdict.Ended -or $ending.Ended -gt $verdict.Ended) { $verdict.Ended = $ending.Ended } }
     $verdict
 }
 
@@ -1273,7 +1299,7 @@ function Remove-Leftover {
     $registeredPaths = @($registered | ForEach-Object { $_.Resolved })
     # The worktrees found as entries of a .sandbox, by their resolved paths, each with the .sandbox and its path there,
     # whose registry can hold them.
-    $worktreeItems = @{}
+    $worktreeItems = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::FromComparison($pathComparison))
     # The registry files this run wrote, which a worktree's check after its move passes over.
     $registryWritten = [System.Collections.Generic.List[string]]::new()
 
@@ -1396,7 +1422,7 @@ function Remove-Leftover {
             $listing = Get-SandboxEntry -Sandbox $sandbox.Path -IsMain:($sandbox.Worktree -ceq $main.Path)
             $sandbox.Relatives = [System.Collections.Generic.HashSet[string]]::new([string[]] @($listing.Items | ForEach-Object { $_.Relative }), [System.StringComparer]::Ordinal)
             $resolvedSandbox = Resolve-LinkPath $sandbox.Path
-            $resolvedFolders = @{}
+            $resolvedFolders = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::FromComparison($pathComparison))
 
             foreach ($tooling in $listing.Tooling) {
                 $toolingResults.Add((New-LeftoverResult -Kind 'Item' -Name (& $shownName $tooling.Path) -Leftover $false -Reason "the tooling writes it and reads it again: $($toolingFolders[$tooling.Folder])"))
@@ -1430,7 +1456,7 @@ function Remove-Leftover {
                 $resolved = if ($listed.IsLink) { Resolve-LinkPath $full } elseif ($folder) { [System.IO.Path]::Join($resolvedFolders[$folder], $listed.Entry.Name) } else { [System.IO.Path]::Join($resolvedSandbox, $listed.Entry.Name) }
 
                 if ($registeredPaths -ccontains $resolved) {
-                    $worktreeItems[$resolved] = [pscustomobject]@{ Sandbox = $sandbox; Relative = $listed.Relative }
+                    $worktreeItems[$resolved] = [pscustomobject]@{ Sandbox = $sandbox; Relative = $listed.Relative; Key = Get-WorkItemKey -Relative $listed.Relative; Guid = '' }
                     continue
                 }
 
@@ -1487,12 +1513,15 @@ function Remove-Leftover {
                 $verdict.Guid = $state.Guid
 
                 # A run without -WhatIf writes what the registry's verdict needs: it registers a new item, replacing a
-                # damaged or earlier item's record, adds this system's first reading of an identity, and ends each hold
-                # whose process has ended or whose time has passed, writing its end first.
+                # damaged or earlier item's record, with the GUID the holds of a lost or damaged one carry, adds this
+                # system's first reading of an identity, and ends each hold whose process has ended or whose time has
+                # passed, writing its end first.
                 if (-not $isListing) {
                     try {
-                        if ($state.Replace) { Remove-WorkItemRecord -Sandbox $sandbox.Path -Key $state.Key }
-                        if ($state.Register) { $verdict.Guid = "$(Get-RegistryValue (Add-WorkItemRecord -Sandbox $sandbox.Path -Relative $verdict.Relative -Identity $identity -Origin found -Time $now -Written $registryWritten).Record 'guid')" }
+                        if ($state.Register) {
+                            Remove-StaleWorkItemRecord -Sandbox $sandbox.Path -Key $state.Key -Guid $(if ($state.Record) { $state.Guid } else { '' }) -Carried $state.Carried
+                            $verdict.Guid = "$(Get-RegistryValue (Add-WorkItemRecord -Sandbox $sandbox.Path -Relative $verdict.Relative -Identity $identity -Origin found -Guid $state.Carried -Time $now -Written $registryWritten).Record 'guid')"
+                        }
                         if ($state.AddIdentity) { $null = Add-WorkItemIdentity -Sandbox $sandbox.Path -Key $state.Key -Guid $state.Guid -Identity $identity -Time $now -Written $registryWritten }
                         foreach ($ending in $state.EndHolds) { Stop-WorkItemHold -Sandbox $sandbox.Path -Key $state.Key -Hold $ending.Hold -Ended $ending.Ended -By cleanup -Written $registryWritten }
                     }
@@ -1581,7 +1610,7 @@ function Remove-Leftover {
                 else {
                     $removed = $true
                     # Its record goes in the step that removes it.
-                    try { Remove-WorkItemRecord -Sandbox $item.Sandbox.Path -Key $item.Key }
+                    try { Remove-WorkItemRecord -Sandbox $item.Sandbox.Path -Key $item.Key -Before $changedSince }
                     catch { Write-Warning "$($item.Name) was removed, and its record stays for the next run: $($_.Exception.Message)" }
                 }
             }
@@ -1792,19 +1821,28 @@ function Remove-Leftover {
             $heldBack = @(if ([System.IO.Directory]::Exists($removing)) { Get-ChildItem -LiteralPath $removing -Force | Where-Object { $_.Name.EndsWith($heldBackSuffix, [System.StringComparison]::Ordinal) } })
             if ($heldBack) { return "its .sandbox holds $(& $shownName $heldBack[0].FullName), which waits for the maintainer" }
             # A hold keeps it: one of the worktree itself, as an item of the .sandbox it's in, and any hold written in
-            # its own .sandbox's registry.
+            # its own .sandbox's registry. Its holds are judged as an item's are: one that ended has its end written
+            # and goes, without -WhatIf, and its window counts from its last hold's end.
             $asItem = $worktreeItems[(Resolve-LinkPath $worktree.Path)]
             $Verdict.AsItem = $asItem
 
             if ($asItem -and $asItem.Sandbox.Registry) {
-                $key = Get-WorkItemKey -Relative $asItem.Relative
-                $entry = if ($asItem.Sandbox.Registry.Entries.ContainsKey($key)) { $asItem.Sandbox.Registry.Entries[$key] }
+                $entry = if ($asItem.Sandbox.Registry.Entries.ContainsKey($asItem.Key)) { $asItem.Sandbox.Registry.Entries[$asItem.Key] }
+                $asItem.Guid = if ($entry -and $entry.Record) { "$(Get-RegistryValue $entry.Record 'guid')" } else { Get-CarriedGuid -Entry $entry }
+                $judged = Get-HoldVerdict -Entry $entry -Guid $asItem.Guid -Observer $observer -Now $now
 
-                foreach ($hold in @(if ($entry -and $entry.Record) { $entry.Holds | Where-Object { $_.Problem -or (Get-RegistryValue $_.Data 'guid') -ceq (Get-RegistryValue $entry.Record 'guid') } })) {
-                    $judged = Test-WorkItemHold -Hold $hold -Observer $observer -Now $now
-                    if ($judged.State -ceq 'Held') { return "it's held: $($judged.Reason)" }
-                    if ($judged.State -ceq 'Uncertain') { return "it's uncertain, since $($judged.Reason)" }
+                if (-not $isListing) {
+                    try {
+                        foreach ($ending in $judged.EndHolds) { Stop-WorkItemHold -Sandbox $asItem.Sandbox.Path -Key $asItem.Key -Hold $ending.Hold -Ended $ending.Ended -By cleanup -Written $registryWritten }
+                    }
+                    catch {
+                        return "it's uncertain, since the run couldn't write its registry: $($_.Exception.Message)"
+                    }
                 }
+
+                if ($judged.Held) { return "it's held: $($judged.Held)" }
+                if ($judged.Uncertain) { return "it's uncertain, since $($judged.Uncertain)" }
+                if ($judged.Ended -and $judged.Ended -gt $since) { return "its last hold ended within $windowText, on $(& $formatDate $judged.Ended)" }
             }
 
             $sandboxFolder = Join-Path $worktree.Path '.sandbox'
@@ -1814,7 +1852,7 @@ function Remove-Leftover {
             # The entries at its .sandbox's top, whose items are gone by now, each with its identity, which its check
             # after the move reads again.
             $Verdict.SandboxEntries = @(if ([System.IO.Directory]::Exists($sandboxFolder)) { [System.IO.Directory]::GetFileSystemEntries($sandboxFolder) | ForEach-Object { [System.IO.Path]::GetFileName($_) } })
-            $Verdict.SandboxIdentities = @{}
+            $Verdict.SandboxIdentities = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::FromComparison($pathComparison))
 
             foreach ($identity in @(Get-ItemIdentity -Path @($Verdict.SandboxEntries | Where-Object { $_ -cne $removingFolder } | ForEach-Object { Join-Path $sandboxFolder $_ }))) {
                 $Verdict.SandboxIdentities[[System.IO.Path]::GetFileName($identity.Path)] = $identity
@@ -1907,11 +1945,15 @@ function Remove-Leftover {
                         param([string] $Aside)
                         if ([System.IO.File]::Exists((Join-Path $gitDirectory 'locked'))) { return 'it was locked as the run removed it' }
                         # A hold of it as an item, read once it's moved, as Enter-WorkItem checks it's there once its hold
-                        # is written.
-                        if ($verdict.AsItem) {
-                            $key = Get-WorkItemKey -Relative $verdict.AsItem.Relative
-                            $holds = @((Read-WorkRegistry -Sandbox $verdict.AsItem.Sandbox.Path -Key $key).Entries[$key].Holds)
-                            if ($holds) { return "a session held it as the run removed it, through the hold $($holds[0].Id)" }
+                        # is written: one that names the GUID its verdict read, or that of its record now, or one that
+                        # can't be parsed, as an item's check counts them.
+                        $key = if ($verdict.AsItem) { $verdict.AsItem.Key }
+                        $entry = if ($key) { (Read-WorkRegistry -Sandbox $verdict.AsItem.Sandbox.Path -Key $key).Entries[$key] }
+
+                        if ($entry) {
+                            $guids = @($verdict.AsItem.Guid, $(if ($entry.Record) { "$(Get-RegistryValue $entry.Record 'guid')" } else { Get-CarriedGuid -Entry $entry })) | Where-Object { $_ }
+                            $taken = @($entry.Holds | Where-Object { $_.Problem -or $guids -ccontains "$(Get-RegistryValue $_.Data 'guid')" } | Select-Object -First 1)
+                            if ($taken) { return "a session held it as the run removed it, through the hold $($taken[0].Id)" }
                         }
                         foreach ($file in 'index', 'HEAD') {
                             $state = Join-Path $gitDirectory $file
@@ -2238,13 +2280,14 @@ function Get-WorkItem {
     - Completed: its newest completion is later than every hold's start, and nothing holds it.
     - Released: nothing holds it, and no completion is later than every hold's start.
     - Uncertain: a record or a hold can't be read, a hold can't be judged, or its identity can't be confirmed.
-    - Worktree: a linked worktree, which keeps its own rules, read from git.
+    - Worktree: a linked worktree the project's git lists, which keeps its own rules, read from git. Its holds are
+      given as an item's are.
 
     A Completed or Released item can become eligible once the window, seven days, has passed since the latest of when it
     was registered or first read by this kind of system, when its last hold ended, when its work was last completed,
     the newest write or creation time in it, and on Linux and macOS the status-change time of its top. It walks each such
-    item for its newest write, as Remove-Leftover does. It reads no git state and no remote, so the guards for unsaved
-    work and the other guards Remove-Leftover -WhatIf names can keep an eligible item.
+    item for its newest write, as Remove-Leftover does. It reads git's list of worktrees and no other git state, and no
+    remote, so the guards for unsaved work and the other guards Remove-Leftover -WhatIf names can keep an eligible item.
 
     .PARAMETER Path
     A path in the .sandbox, or in the working tree whose .sandbox is read.
@@ -2282,9 +2325,20 @@ function Get-WorkItem {
     $observer = Get-HoldObserver
     $now = [datetime]::UtcNow
     $formatDate = { param([datetime] $Time) $Time.ToLocalTime().ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) }
-    $judged = @($listing.Items | Where-Object { -not $_.Keep -and -not [System.IO.File]::Exists((Join-Path $_.Path '.git')) })
-    $identities = @{}
-    foreach ($identity in @(Get-ItemIdentity -Path @($judged | ForEach-Object { $_.Path }))) { $identities[$identity.Path] = $identity }
+    # The worktrees the project's git lists, by their paths with links resolved: an item is a worktree only where git
+    # lists it as one, so another repository's worktree, whose .git file is alike, is an item.
+    $worktreePaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::FromComparison($pathComparison))
+
+    if ([System.IO.Directory]::Exists((Join-Path $tree '.git')) -or [System.IO.File]::Exists((Join-Path $tree '.git'))) {
+        $listedTrees = Invoke-LeftoverGit -Path $tree -Arguments 'worktree', 'list', '--porcelain'
+        if ($listedTrees.Code -ne 0) { throw "git couldn't list the worktrees of $tree`: $(Get-GitErrorText $listedTrees)" }
+        foreach ($line in $listedTrees.Text -split "`n") { if ($line -match '^worktree (?<path>.+)$') { $null = $worktreePaths.Add((Resolve-LinkPath $Matches['path'])) } }
+    }
+
+    $isWorktree = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::FromComparison($pathComparison))
+    foreach ($listed in $listing.Items) { $isWorktree[$listed.Path] = $worktreePaths.Contains((Resolve-LinkPath $listed.Path)) }
+    $identities = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::FromComparison($pathComparison))
+    foreach ($identity in @(Get-ItemIdentity -Path @($listing.Items | Where-Object { -not $_.Keep -and -not $isWorktree[$_.Path] } | ForEach-Object { $_.Path }))) { $identities[$identity.Path] = $identity }
 
     foreach ($listed in $listing.Items) {
         $result = [pscustomobject]@{
@@ -2296,9 +2350,18 @@ function Get-WorkItem {
             $result.State = 'Persistent'
             $result.Reason = "its $keepFile file keeps it: $(if ($listed.Keep.Line) { $listed.Keep.Line } else { "it doesn't say what needs it" })"
         }
-        elseif (-not $identities.ContainsKey($listed.Path)) {
+        elseif ($isWorktree[$listed.Path]) {
+            # A worktree's holds are judged as an item's are, though its own rules decide it.
+            $key = Get-WorkItemKey -Relative $listed.Relative
+            $entry = if ($registry.Entries.ContainsKey($key)) { $registry.Entries[$key] }
+            $guid = if ($entry -and $entry.Record) { "$(Get-RegistryValue $entry.Record 'guid')" } else { Get-CarriedGuid -Entry $entry }
+            $judged = Get-HoldVerdict -Entry $entry -Guid $guid -Observer $observer -Now $now
             $result.State = 'Worktree'
+            $result.Holders = @($judged.Holds)
+            $result.Ended = $judged.Ended
             $result.Reason = 'a linked worktree keeps its own rules, read from git'
+            if ($judged.Held) { $result.Reason += "; it's held: $($judged.Held)" }
+            elseif ($judged.Uncertain) { $result.Reason += "; it's uncertain, since $($judged.Uncertain)" }
         }
         else {
             $identity = $identities[$listed.Path]
