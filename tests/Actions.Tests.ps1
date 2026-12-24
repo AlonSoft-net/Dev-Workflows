@@ -550,7 +550,7 @@ $cases = [ordered]@{
         if ($candidate.Base -cne $failed -or $candidate.Parts['code'] -or -not $candidate.Parts['documents']) { "a candidate past its integration run read as $($candidate.Parts | ConvertTo-Json -Compress), from $($candidate.Base)" }
     }
 
-    'a push counts from the commit an integration run passed on where the landing it holds rebased it, comparing trees, and passes over a note that doesn''t count' = {
+    'a push counts from the commit an integration run passed on where the landing it holds rebased it, comparing trees, passes over a note that doesn''t count, and fails where the record can''t be read' = {
         $repository = New-TestRepository -Name 'reach-landing'
         $clone = $repository.Clone
         $other = Join-Path $repository.Directory 'other'
@@ -569,10 +569,12 @@ $cases = [ordered]@{
         $null = New-TestCommit -Path $clone -Name 'docs/roadmap'
         $landed = New-TestCommit -Path $clone -Name 'src/code'
         $later = New-TestCommit -Path $clone -Name 'build/later'
+        # Makes the remote's record one note of a text, on the landed commit unless another is given.
         $noteOn = {
-            param([string] $Text)
-            $null = Invoke-TestGit -Path $clone -Arguments 'notes', '--ref=landings', 'add', '--force', '-m', $Text, $landed
-            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', 'refs/notes/landings:refs/notes/landings'
+            param([string] $Text, [string] $On = $landed)
+            $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', '-d', 'refs/notes/landings'
+            $null = Invoke-TestGit -Path $clone -Arguments 'notes', '--ref=landings', 'add', '-m', $Text, $On
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', '+refs/notes/landings:refs/notes/landings'
         }
         $at = { param($Minutes) [datetimeoffset]::new(2026, 12, 24, 12, 0, 0, [timespan]::Zero).AddMinutes($Minutes).ToString('o') }
         $run = { param($Id, $Commit, $Conclusion) [pscustomobject]@{ id = $Id; head_sha = $Commit; conclusion = $Conclusion; event = 'push'; created_at = (& $at $Id) } }
@@ -586,10 +588,12 @@ $cases = [ordered]@{
             @{ Name = 'a note whose run passed on another commit'; Note = "verified $verified`nrun 60"; Runs = @((& $run 60 $passed 'success'), $earlier) }
             @{ Name = 'a note whose run isn''t listed'; Note = "verified $verified`nrun 60"; Runs = @($earlier) }
             @{ Name = 'a note whose commit no remote holds'; Note = "verified $missing`nrun 61"; Runs = @((& $run 61 $missing 'success'), $earlier) }
+            @{ Name = 'a note that isn''t a landing''s'; Note = "verified by hand`nrun 60"; Runs = @((& $run 60 $verified 'success'), $earlier) }
+            @{ Name = 'a note on a commit the base holds'; Note = "verified $verified`nrun 60"; On = $repository.First; Runs = @((& $run 60 $verified 'success'), $earlier) }
         )
 
         foreach ($case in $cases) {
-            & $noteOn $case.Note
+            & $noteOn $case.Note $(if ($case.ContainsKey('On')) { $case.On } else { $landed })
             $global:ReachRuns = $case.Runs
             $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $later
 
@@ -598,6 +602,28 @@ $cases = [ordered]@{
 
         $null = & git -C $clone cat-file -e "$verified^{commit}" 2>$null
         if ($LASTEXITCODE -eq 0) { 'the clone held the verified commit before the reach could fetch it' }
+
+        # A record the reach can't read, where origin can't be listed or its record can't be fetched, fails the reach.
+        & $noteOn "verified $verified`nrun 60"
+        $global:ReachRuns = @((& $run 60 $verified 'success'), $earlier)
+        $unreadable = @(
+            @{ Name = 'origin can''t be listed'; Setting = 'remote.origin.url'; Value = (Join-Path $repository.Directory 'missing.git'); Expected = 'Reading refs/notes/landings on origin failed with exit code *' }
+            @{ Name = 'the record can''t be fetched'; Setting = 'fetch.negotiationAlgorithm'; Value = 'unknown'; Expected = 'Fetching refs/notes/landings from origin failed with exit code *' }
+        )
+
+        foreach ($case in $unreadable) {
+            $saved = (& git -C $clone config --get $case.Setting) -join ''
+            $null = Invoke-TestGit -Path $clone -Arguments 'config', $case.Setting, $case.Value
+
+            try {
+                $failed = try { $null = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $later; $null } catch { $_.Exception.Message }
+            }
+            finally {
+                if ($saved) { $null = Invoke-TestGit -Path $clone -Arguments 'config', $case.Setting, $saved } else { $null = Invoke-TestGit -Path $clone -Arguments 'config', '--unset', $case.Setting }
+            }
+
+            if ($failed -notlike $case.Expected) { "a reach where $($case.Name) gave: $failed" }
+        }
 
         # GitHub serves a commit by its SHA after its branch is gone, as git's protocol version 2 serves any commit the
         # remote holds.
