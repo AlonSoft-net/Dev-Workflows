@@ -2450,7 +2450,7 @@ function Remove-Leftover {
                                 if ($pinnedNow.ContainsKey($tag)) { return "a pin record written as the run removed it keeps it: $($pinnedNow[$tag])" }
                                 Get-CheckoutWork -Path $Aside -Tag $tag
                             }
-                            $refused = & $remove $checkout.FullName $homeRemoving $checkAside
+                            $refused = try { & $remove $checkout.FullName $homeRemoving $checkAside } catch { [pscustomobject]@{ Reason = $_.Exception.Message; Fault = $true } }
                             if ($refused) { $reason = $refused.Reason; $fault = $refused.Fault } else { $removed = $true }
                         }
 
