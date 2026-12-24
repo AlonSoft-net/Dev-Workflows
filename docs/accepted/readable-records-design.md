@@ -132,8 +132,9 @@ release tags.
    alone,** in a temporary worktree of its own, so the primary session never rebases a branch no worktree checks out.
    The rebase brings in the roadmap's commits alone, so it has no conflict.
 4. **It lands the rebased tip on the run that passed before the rebase,** where the rebased tree differs from the
-   passed one in the roadmap alone and the documents check passes on the rebased tip. Any other difference needs a
-   run of its own, as it does today.
+   passed one in the roadmap alone and the links' and the standard's checks pass on the rebased tip. A diagram parses
+   on its own, and each roadmap commit passed the whole documents check before it was pushed. Any other difference
+   needs a run of its own, as it does today.
 5. **The primary session marks the work done** in the commit that follows the landing, with its model time.
 
 ## Decision records

@@ -172,7 +172,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   from [their design](docs/accepted/readable-records-design.md):
   - **`Complete-IntegrationBranch` rebases the integration branch itself** where `dev` gained commits that change only
     the roadmap, in a temporary detached worktree. It lands the rebased tip on the run that passed once the rebased
-    tree differs from the passed one in `docs/roadmap.md` alone and the documents check passes there.
+    tree differs from the passed one in `docs/roadmap.md` alone and the links' and the standard's checks pass there.
   - **The roadmap's statuses are a mark and a word:** ☑ Released, ☑ On dev, ◐ Designing, ◐ Awaiting approval,
     ◐ Implementing, ◐ Verifying, ☐ Next and ☐ Later, with " · Blocked" after work not done.
   - **A project's history before the roadmap takes one row to a release,** named for its changelog entry's main
@@ -203,13 +203,17 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - A commit's author time stays through a rebase, a cherry-pick and an amend, where its committer time moves to when
     the history was rewritten.
   - Dev-Workflows' lines wrap at 120 characters, so a line that couldn't wrap would overrun them.
+  - A diagram parses on its own, and each roadmap commit passed the whole documents check before it was pushed, so
+    only the links and the standard can break where the commits combine. The diagrams' check also needs Node.js and
+    npm, which a project's machine may lack.
   - A count of each area's decisions in the index would drift, and no check reads it.
 - **Turned down:**
   - the primary session rebasing by hand before the command, the design's first wording, and the integration run
     repeated after a rebase that brought in roadmap commits alone;
   - the three marks alone, ☑ ◐ ☐, which lose the stage;
   - a count of the decisions in force in the index's table;
-  - reading the documents check's settings from the project's workflow, which would parse its YAML.
+  - reading the documents check's settings from the project's workflow, which would parse its YAML;
+  - the diagrams' check on the rebased tip, which the design's wording, the documents check, took in.
 
 ## An agent runs its checks again where a rebase changed what they read, and passes its computed affected set
 
