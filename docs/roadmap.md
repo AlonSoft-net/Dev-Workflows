@@ -71,7 +71,8 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 50 | Request 33's watchdog | `1.1.0` | ~3–5 h | ☐ Later |
 | 51 | Request 34: CI caches its pinned downloads | `1.1.0` | ~1–3 h | ☐ Later |
 | 52 | The gate within two minutes | `1.1.0` | ~1–3 h | ☐ Later |
-| **`1.1.0`** | | | **~11–24 h** | |
+| 54 | Per-package versioning for every project | `1.1.0` | ~1–3 h | ☐ Later |
+| **`1.1.0`** | | | **~12–27 h** | |
 
 ## Needs a decision
 
@@ -95,6 +96,13 @@ Dev-Workflows' gate passes within its two-minute aim while another project's hea
 takes 300 to 420 seconds. `1.1.0` tries the two levers left, one PowerShell for a case's release checks and one
 MSBuild node for the upgrade command's restores, and keeps each only where paired runs show it helps, as
 [the decision](../DECISIONS.md#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim)
+sets out.
+
+### 54. Per-package versioning for every project
+
+Planned for `1.1.0`: once each project that publishes several packages says nothing relies on every package carrying
+the product version, individual package versions become the only way, with no `packageVersioning` setting, as
+[the decision](../DECISIONS.md#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
 sets out.
 
 ### 41. Requests 17 to 20

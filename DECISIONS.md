@@ -23,6 +23,21 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it
+
+*December 25, 2026, by the maintainer · In force*
+
+- **Decided:** Dev-Workflows asks each project that publishes several packages whether anything relies on every
+  package carrying the product version. Where nothing does, `1.1.0` makes
+  [individual package versions](docs/versions.md#individual-package-versions) the only way a project versions its
+  packages, with no `packageVersioning` setting, as a breaking change with its migration.
+- **Why:** [the defaults decision](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
+  adds a setting only for a genuine difference in requirements, and
+  [request 16's opt-in](#request-16-goes-into-100-rc3-as-an-opt-in) was kept because a release candidate couldn't
+  change every project's releases at once.
+- **Turned down:** keeping the setting, as a difference between a project whose packages change at different paces
+  and one whose packages don't.
+
 ## A workflow's jobs may share one time limit, and the other `1.0.0-rc.5` pre-test points stay as designed
 
 *December 25, 2026, by the maintainer, on the session's recommendations · In force*
@@ -4321,6 +4336,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Packages and pre-tests
 
+- [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
 - [A pre-test's NuGet configuration names the pre-test's own package folder](#a-pre-tests-nuget-configuration-names-the-pre-tests-own-package-folder)
 - [A producer's session pre-tests each consumer on the machine, in a clone](#a-producers-session-pre-tests-each-consumer-on-the-machine-in-a-clone)
 - [A candidate's tool folder takes any depth, and a pre-test's package folder stays within 259 characters](#a-candidates-tool-folder-takes-any-depth-and-a-pre-tests-package-folder-stays-within-259-characters)
