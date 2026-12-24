@@ -27,11 +27,17 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 24, 2026, by the maintainer · In force*
 
+- **Supersedes:** in part, [release.timeoutMinutes keeps a project's job
+  timeout](#releasetimeoutminutes-keeps-a-projects-job-timeout) and [Request 27 goes into `1.0.0-rc.4`, as a
+  correctness defect](#request-27-goes-into-100-rc4-as-a-correctness-defect): GitHub's own limit for a release job
+  whose project leaves `timeoutMinutes` out.
 - **Decided:**
   - `1.0.0-rc.5` takes request 33's backstop: every CI job stops at a time limit, about twice its longest passing run
     and at least ten minutes, as [Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit)
     sets out. A test fails a workflow job of Dev-Workflows' own that runs on a runner without one.
   - The release workflow's jobs take 120 minutes where a project leaves `timeoutMinutes` out, the session's choice.
+    A template from before `1.0.0-rc.5` still renders a job's limit only where the project gives one, so the release
+    command holds a project that follows that release to that release's rendering.
   - `1.1.0` takes request 33's watchdog and request 34's cache rule, each from a design the maintainer approves.
 - **Why:** the time limit is small, and ends a stalled job's six hours. The watchdog and the cache rule each bring
   concepts of their own, which need a design. 120 minutes gives a release that publishes a few packages the hour of
@@ -614,7 +620,9 @@ characters*
 
 ## Request 27 goes into `1.0.0-rc.4`, as a correctness defect
 
-*December 23, 2026, by a session · In force*
+*December 23, 2026, by a session · Superseded in part by
+[Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110): a
+`release.timeoutMinutes` left out, which gives 120 minutes rather than GitHub's own limit*
 
 - **Decided:**
   - [Request 27](REQUESTS.md#27-a-release-whose-packages-a-registry-accepted-passes-however-long-the-registry-takes-to-list-them) is answered in `1.0.0-rc.4`, under the
@@ -1494,7 +1502,9 @@ release: it's built in `1.0.0-rc.4`*
 *December 20, 2026, by the maintainer · Superseded in part on December 23, 2026, by [A release's timeout under an hour
 is refused only where the project publishes
 packages](#a-releases-timeout-under-an-hour-is-refused-only-where-the-project-publishes-packages): its whole number of
-1 or more, where the project publishes packages*
+1 or more, where the project publishes packages · Superseded in part on December 24, 2026, by
+[Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110): GitHub's
+own limit where it's left out, which gives 120 minutes from that release's template*
 
 - **Decided:** `release.timeoutMinutes`, optional, a whole number of 1 or more, is rendered as `timeout-minutes` on
   each job of the release workflow, as [The release workflow](README.md#the-release-workflow) sets out. Left out,

@@ -145,7 +145,7 @@ holds the file to the template, so:
 | `name` | The project's name on its GitHub releases | One line, required with `packagesArtifact` |
 | `environment` | The GitHub environment the publishing jobs run in | An environment's name, required with `packagesArtifact` |
 | `nugetUser` | The nuget.org account whose trusted-publishing policy names the workflow, which `publish-packages` reads | Letters, digits, `.`, `_` and `-` |
-| `timeoutMinutes` | The minutes each job runs before GitHub cancels it, absent for GitHub's own limit | A whole number from 1 to 2147483647, and at least 60 where the project publishes packages |
+| `timeoutMinutes` | The minutes each job runs before GitHub cancels it, 120 where it's absent | A whole number from 1 to 2147483647, and at least 60 where the project publishes packages |
 
 Each value but `timeoutMinutes` is rendered as a single-quoted YAML scalar, and `timeoutMinutes` as a number, so no
 value adds YAML of its own. A value holding `${{` is refused, since GitHub Actions evaluates an expression even inside
@@ -153,8 +153,10 @@ a quoted scalar.
 
 ### What the configuration switches
 
-Five parts of the template are rendered only where the project needs them. The configuration is `publishing`, or its
-defaults where it's absent.
+Four parts of the template are rendered only where the project needs them. The configuration is `publishing`, or its
+defaults where it's absent. Each job's `timeout-minutes` is rendered wherever the job is, as the configuration's
+`timeoutMinutes` or 120. A template from before `1.0.0-rc.5` renders it only where `timeoutMinutes` is given, and a
+project that follows such a release is held to that rendering.
 
 | Part | Rendered where |
 | --- | --- |
@@ -162,7 +164,6 @@ defaults where it's absent.
 | The publishing job's `id-token: write` | nuget.org or the npm registry is listed |
 | The publishing job's `packages: write` | GitHub Packages is listed |
 | The publishing job's registry credentials, the environment's secret `DEV_WORKFLOWS_REGISTRY_CREDENTIALS` | A NuGet server or another npm registry is listed |
-| Each job's `timeout-minutes` | `timeoutMinutes` is given |
 
 A project's publishing job then holds only the permissions and the credentials its destinations use.
 

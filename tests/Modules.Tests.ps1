@@ -3537,7 +3537,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         if ((& $read $full) -cne 'full.yml|(Get-Content VERSION -Raw).Trim()|ubuntu-24.04|packages|Sample''s|release|sample-owner|sample-owner|90') { "a full release read as $(& $read $full)" }
         if ($hour.Release.TimeoutMinutes -ne 60) { "an hour's timeout for a project that publishes packages read as $($hour.Release.TimeoutMinutes)" }
         if ($short.Release.TimeoutMinutes -ne 10) { "a ten-minute timeout for a project that publishes no packages read as $($short.Release.TimeoutMinutes)" }
-        if ((& $read $labels) -cne 'ci.yaml|1|self-hosted,trial||||||120') { "a release without packages read as $(& $read $labels)" }
+        if ((& $read $labels) -cne 'ci.yaml|1|self-hosted,trial||||||0') { "a release without packages read as $(& $read $labels)" }
         if (@($oneLabel.Release.Runner).Count -ne 1 -or $oneLabel.Release.Runner[0] -cne 'self-hosted') { "a list of one label read as $($oneLabel.Release.Runner | ConvertTo-Json -Compress)" }
         if ($null -ne $none.Release -or $none.Publishing.NuGetUser -cne '') { "a file without release read as $($none.Release | ConvertTo-Json -Compress)" }
 
@@ -3717,6 +3717,13 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         }
 
         if ($timed.Replace('timeout-minutes: 90', 'timeout-minutes: 120') -cne $workflows['the public defaults']) { 'a timeout changed more of the workflow than its lines' }
+        # A template from before 1.0.0-rc.5 renders each job's timeout only where the project gives one, and gives it.
+        $earlier = @('jobs:', '  release:', '    runs-on: {{runner}}', '#if timeout', '    timeout-minutes: {{timeout-minutes}}', '#endif', '#if packages', '  fill:', '    runs-on: {{runner}}', '#endif', '#if fill-timeout', '    timeout-minutes: {{timeout-minutes}}', '#endif') -join "`n"
+        $renderEarlier = { param([string] $Text) Get-ReleaseWorkflowText -Template $earlier -Project (ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text $Text) -Version '1.0.0-rc.4' -Commit $sha }
+        $earlierNone = & $renderEarlier "{ ""release"": { $release, ""nugetUser"": ""sample-owner"" } }"
+        $earlierTimed = & $renderEarlier "{ ""release"": { $release, ""nugetUser"": ""sample-owner"", ""timeoutMinutes"": 90 } }"
+        if ((& $anywhere $earlierNone) -ne 0) { "a template from before 1.0.0-rc.5 rendered a timeout the project doesn't give:`n$earlierNone" }
+        if ((& $beneath $earlierTimed '90') -ne 2) { "a template from before 1.0.0-rc.5 rendered the project's timeout as:`n$earlierTimed" }
         if ($timedCheck.Replace('timeout-minutes: 10', 'timeout-minutes: 120') -cne (& $render ($checkAlone.Replace('%s', '')))) { 'a check alone''s timeout changed more of the workflow than its line' }
 
         $exact = [ordered]@{

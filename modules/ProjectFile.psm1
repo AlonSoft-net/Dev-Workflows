@@ -42,8 +42,8 @@ function ConvertFrom-ProjectFile {
     environment its publishing jobs run in; nugetUser, the nuget.org account whose trusted-publishing policy names the
     workflow, which the result's Publishing holds as NuGetUser; and timeoutMinutes, the minutes each of the workflow's
     jobs runs before GitHub cancels it, a whole number from 1 to 2147483647, and at least 60 where the project
-    publishes packages, the hour a registry can take to list a package it accepted. The result holds it as 120 where
-    the file leaves it out. The result's Release holds them, or nothing where the file has no release.
+    publishes packages, the hour a registry can take to list a package it accepted. The result holds it as 0 where the
+    file leaves it out. The result's Release holds them, or nothing where the file has no release.
 
     The result's Enrolled holds where the file enables a job the App runs, the watcher or the SDK taker, so the
     App's installation is to reach the repository.
@@ -223,7 +223,7 @@ function ConvertFrom-ProjectFile {
         }
 
         $nugetUser = if ($settings.Contains('nugetUser')) { & $value 'nugetUser' $label "a nuget.org account's name, of letters, digits, '.', '_' and '-'" } else { '' }
-        $timeoutMinutes = 120
+        $timeoutMinutes = 0
 
         if ($settings.Contains('timeoutMinutes')) {
             $given = $settings['timeoutMinutes']

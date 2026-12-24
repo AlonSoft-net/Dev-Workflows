@@ -422,6 +422,10 @@ function Get-ReleaseWorkflowText {
         'trusted'         = $packages -and @($destinations | Where-Object { $_.Kind -cin 'NuGetOrg', 'NpmRegistry' }).Count -gt 0
         'github-packages' = $packages -and @($destinations | Where-Object { $_.Kind -ceq 'GitHubPackages' }).Count -gt 0
         'servers'         = $packages -and @($destinations | Where-Object { $_.Kind -cin 'NuGetServer', 'NpmServer' }).Count -gt 0
+        # A template from before 1.0.0-rc.5, which a project that follows that release is held to, renders each job's
+        # timeout only where the project gives one.
+        'timeout'         = $release.TimeoutMinutes -gt 0
+        'fill-timeout'    = $packages -and $release.TimeoutMinutes -gt 0
     }
     $runner = if (@($release.Runner).Count -eq 1) { & $quote @($release.Runner)[0] } else { "[$((@($release.Runner) | ForEach-Object { & $quote $_ }) -join ', ')]" }
     $values = @{
@@ -435,7 +439,7 @@ function Get-ReleaseWorkflowText {
         'name'              = & $quote $release.Name
         'environment'       = & $quote $release.Environment
         'destinations'      = & $quote (@($destinations | ForEach-Object Address) -join ' ')
-        'timeout-minutes'   = "$($release.TimeoutMinutes)"
+        'timeout-minutes'   = "$(if ($release.TimeoutMinutes -gt 0) { $release.TimeoutMinutes } else { 120 })"
     }
 
     $lines = [System.Collections.Generic.List[string]]::new()
