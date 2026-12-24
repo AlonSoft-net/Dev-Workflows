@@ -1256,24 +1256,22 @@ function New-WorkItem {
 
     try {
         & $registrySteps.BeforeFolder $item.Path
+        # New-Item refuses a path that exists, as one another session made since it was found free. A clone goes into
+        # the folder this call made, since git clones into an empty folder that exists.
+        try { $null = New-Item -ItemType Directory -Path $item.Path -ErrorAction Stop }
+        catch {
+            if ([System.IO.Directory]::Exists($item.Path) -or [System.IO.File]::Exists($item.Path)) { throw "$($item.Path) was made by another as this call made it; hold it through Enter-WorkItem." }
+            throw
+        }
+        $made = $true
 
         if ($Clone) {
             $cloned = Invoke-GitCommand -Path ([System.IO.Path]::GetDirectoryName($item.Path)) -Arguments (@('clone', '--quiet') + $CloneArgument + @('--', $Clone, $item.Path))
             if ($cloned.Code -ne 0) { throw "git couldn't clone $(Hide-UrlUserInfo -Text $Clone) into $($item.Path): $(Hide-UrlUserInfo -Text ($cloned.ErrorOutput -join ' ').Trim())" }
-            $made = $true
             $tips = Invoke-GitCommand -Path $item.Path -Arguments 'for-each-ref', '--format=%(objectname)'
             if ($tips.Code -ne 0) { throw "git couldn't read the references of the clone in $($item.Path): $(Hide-UrlUserInfo -Text ($tips.ErrorOutput -join ' ').Trim())" }
             $head = Invoke-GitCommand -Path $item.Path -Arguments 'rev-parse', '--verify', '--quiet', 'HEAD'
             $reference = [ordered]@{ remote = Hide-UrlUserInfo -Text $Clone; tips = @(@($tips.Text -split "`n") + @(if ($head.Code -eq 0) { $head.Text }) | Where-Object { $_ } | Sort-Object -Unique) }
-        }
-        else {
-            # New-Item refuses a path that exists, as one another session made since it was found free.
-            try { $null = New-Item -ItemType Directory -Path $item.Path -ErrorAction Stop }
-            catch {
-                if ([System.IO.Directory]::Exists($item.Path) -or [System.IO.File]::Exists($item.Path)) { throw "$($item.Path) was made by another as this call made it; hold it through Enter-WorkItem." }
-                throw
-            }
-            $made = $true
         }
 
         & $registrySteps.AfterFolder $item.Path

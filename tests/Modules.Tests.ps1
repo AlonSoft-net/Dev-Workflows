@@ -7469,21 +7469,28 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($refused -cne 'a step that fails') { "New-WorkItem across a failing step gave: $refused" }
         if (Test-Path -LiteralPath $failed) { 'New-WorkItem left the folder of an item it failed to make' }
 
-        # Another session makes the path, holding nothing, once it's found free and before the folder is made, so the
-        # folder and the clone fail on it and leave it as it is.
-        foreach ($clone in '', (Join-Path $scratch 'none.git')) {
-            $taken = Join-Path $sandbox 'probes' "taken$(if ($clone) { '-clone' })"
+        # Another session makes the path, holding nothing, once it's found free and before the folder is made: a folder
+        # with its work, or an empty one, which git would clone into. The call fails on it and leaves it as it is, and
+        # what that session writes there later stays.
+        $other = Join-Path $scratch 'work-items-other.git'
+        $null = Invoke-TestGit -Path $scratch -Arguments 'init', '--quiet', '--bare', $other
+
+        foreach ($case in @{ Clone = ''; Empty = $false }, @{ Clone = $other; Empty = $false }, @{ Clone = $other; Empty = $true }) {
+            $taken = Join-Path $sandbox 'probes' "taken-$([guid]::NewGuid().ToString('N').Substring(0, 6))"
+            $named = "New-WorkItem$(if ($case.Clone) { ' -Clone' }) at a path another session made$(if ($case.Empty) { ' empty' })"
 
             try {
-                & $registry { param($Step) $registrySteps.BeforeFolder = $Step } { param([string] $Path) $null = New-Item -ItemType Directory -Path $Path; [System.IO.File]::WriteAllText((Join-Path $Path 'theirs.txt'), 'another session''s work') }
-                $outcome = try { $null = New-WorkItem -Path $taken -Purpose 'a race' -Until $hour -Clone $clone; 'made' } catch { $_.Exception.Message }
+                & $registry { param($Step) $registrySteps.BeforeFolder = $Step } { param([string] $Path) $null = New-Item -ItemType Directory -Path $Path; if (-not $case.Empty) { [System.IO.File]::WriteAllText((Join-Path $Path 'theirs.txt'), 'another session''s work') } }.GetNewClosure()
+                & $registry { param($Step) $registrySteps.AfterFolder = $Step } { param([string] $Path) [System.IO.File]::WriteAllText((Join-Path $Path 'theirs.txt'), 'another session''s work'); throw 'a step that fails' }
+                $outcome = try { $null = New-WorkItem -Path $taken -Purpose 'a race' -Until $hour -Clone $case.Clone; 'made' } catch { $_.Exception.Message }
             }
             finally {
-                & $registry { param($Saved) $registrySteps.BeforeFolder = $Saved.BeforeFolder } $saved
+                & $registry { param($Saved) $registrySteps.BeforeFolder = $Saved.BeforeFolder; $registrySteps.AfterFolder = $Saved.AfterFolder } $saved
             }
 
-            if ($outcome -ceq 'made') { "New-WorkItem$(if ($clone) { ' -Clone' }) made an item at a path another session made as it ran" }
-            if (-not (Test-Path -LiteralPath (Join-Path $taken 'theirs.txt'))) { "New-WorkItem$(if ($clone) { ' -Clone' }) removed what another session made at its path, failing with: $outcome" }
+            if ($outcome -cnotlike "*$(Split-Path -Leaf $taken) was made by another as this call made it; hold it through Enter-WorkItem.") { "$named gave: $outcome" }
+            if ($case.Empty) { if (-not (Test-Path -LiteralPath $taken)) { "$named removed that folder" } }
+            elseif (-not (Test-Path -LiteralPath (Join-Path $taken 'theirs.txt'))) { "$named removed what that session made there" }
         }
     }
 
