@@ -3,6 +3,26 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 30. A visible run keeps the windows it opens within the screen's work area
+
+*Open: its release waits for the maintainer's word*
+
+- **Needed:** [Verification](docs/verification.md) and the verifying skill ask for a change's walk and a check loop
+  in a visible browser, and say nothing of where its windows stand. A run that opens a browser context for each
+  check, as a Playwright suite does, opens a window for each. Chromium places each new window a step below and to the
+  right of the last, so a run of a few dozen checks carries its windows off the screen, where the person watching
+  can't see them. Windows' own placement, which WebKit's windows on Windows take, wraps within the screen. A visible
+  run keeps each window it opens within the screen's work area: as each Chromium page opens, it maximizes the page's
+  window through the DevTools protocol, `Browser.getWindowForTarget` and then `Browser.setWindowBounds` with the
+  window state maximized. The page keeps the viewport its context emulates, and the system, which knows the work
+  area, sizes the window. The page's `screen.avail*` reports the emulated viewport, so it can't size the window.
+  - The case: a project's check loop, run visible, opened dozens of windows cascading off a 3440 by 1392 work area. A
+    probe of 12 contexts measured the windows' tops at 10, 20 and on to 120 pixels, one step further each. After the
+    fix, every window stands within the work area, maximized.
+  - Meanwhile the project that asked keeps its own fix.
+  - Done when [Verification](docs/verification.md) or the verifying skill states that a visible run keeps its
+    windows within the screen, with that mechanism or its rule.
+
 ## 29. Each change and each batch pass their computed affected set before CI
 
 *Open: planned for `1.0.0-rc.5`, as [the decision](DECISIONS.md#100-rc5-takes-request-29-whole) sets out*
