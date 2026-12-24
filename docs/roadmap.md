@@ -4,8 +4,8 @@
 
 Dev-Workflows' latest release is [`1.0.0-rc.4`](#progress), row 31, and `1.0.0-rc.5` on `dev` closes every loose end and
 makes the work as fast as it can be. The work registry, the gate's shares and requests 30 and 31 are on `dev`. A
-candidate's reach after a rebased landing, the cleanup's last two gaps and a time limit on every CI job are on `dev`
-too, and the gate's two-minute aim waits for the maintainer's word on where it goes.
+candidate's reach after a rebased landing, the cleanup's last two gaps, a time limit on every CI job and the gate's
+balanced shares are on `dev` too, and `1.1.0` takes the gate's two-minute aim.
 
 ## Progress
 
@@ -59,35 +59,23 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 47 | Requests 30 and 31 | `1.0.0-rc.5` | 0.2 h | ☑ On dev |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | 2.3 h | ☑ On dev |
 | 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | 1.1 h | ☑ On dev |
-| 49 | A time limit on every CI job | `1.0.0-rc.5` | ~0.5 h | ☑ On dev |
-| 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ◐ Implementing |
-| **`1.0.0-rc.5`** | | | **~17–19 h** | |
+| 49 | A time limit on every CI job | `1.0.0-rc.5` | 1.1 h | ☑ On dev |
+| 35 | The gate's shares balanced, and a Dev Drive measured | `1.0.0-rc.5` | 1.5 h | ☑ On dev |
+| **`1.0.0-rc.5`** | | | **17.7 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
 | 44 | The pre-test configuration built through NuGet's own implementation | `1.1.0` | ~2–4 h | ☐ Later |
 | 50 | Request 33's watchdog | `1.1.0` | ~3–5 h | ☐ Later |
 | 51 | Request 34: CI caches its pinned downloads | `1.1.0` | ~1–3 h | ☐ Later |
-| **`1.1.0`** | | | **~10–21 h** | |
+| 52 | The gate within two minutes | `1.1.0` | ~1–3 h | ☐ Later |
+| **`1.1.0`** | | | **~11–24 h** | |
 
 ## Needs a decision
 
-| Question | Recommendation | What it affects |
-| --- | --- | --- |
-| Where the gate's two-minute aim goes, now that a Dev Drive takes about 9% off | `1.0.0-rc.5` closes row 35 at what landed, and `1.1.0` takes the aim with the levers left, each measured: one PowerShell for a case's release checks, and one MSBuild node for the upgrade command's restores. The projects stay where they are, since moving every project onto a Dev Drive moves each path the machine records for its 9% | [Row 35](#35-the-gate-within-two-minutes), `1.0.0-rc.5`'s release, and the Dev Drive the measurement made |
+None.
 
 ## The work
-
-### 35. The gate within two minutes
-
-Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine. It takes
-300 to 420 seconds under that load, as [Outstanding work](#outstanding-work) measures and
-[the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) keeps as
-the aim. A paired measurement on a Dev Drive, as
-[the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions), took
-about 9% off: over four pairs of runs beside other projects' runs, the gate took 268 to 352 seconds there and 308 to
-359 on C:, the Dev Drive the faster in three pairs. Where the aim goes next waits for the maintainer, as
-[Needs a decision](#needs-a-decision) asks.
 
 ### 50. Request 33's watchdog
 
@@ -97,6 +85,14 @@ sets out.
 ### 51. Request 34: CI caches its pinned downloads
 
 Planned for `1.1.0`, from a design the maintainer approves, as [the decision](../DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
+sets out.
+
+### 52. The gate within two minutes
+
+Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine, where it
+takes 300 to 420 seconds. `1.1.0` tries the two levers left, one PowerShell for a case's release checks and one
+MSBuild node for the upgrade command's restores, and keeps each only where paired runs show it helps, as
+[the decision](../DECISIONS.md#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim)
 sets out.
 
 ### 41. Requests 17 to 20
@@ -123,7 +119,7 @@ Its design is proposed once `1.1.0` opens, as
 
 | Gap | What closes it | Dependency |
 | --- | --- | --- |
-| Dev-Workflows' gate takes 300 to 420 seconds beside other projects' runs, past its five-minute budget and its two-minute aim | The gate passing within two minutes under that load | None |
+| Dev-Workflows' gate takes 300 to 420 seconds beside other projects' runs, past its five-minute budget and its two-minute aim | [Row 52](#52-the-gate-within-two-minutes): the gate passing within two minutes under that load | None |
 
 The gate's parts run side by side, at most six shares of their cases at once, the shares starting in rounds across
 the parts. Two full runs took 360 and 417 seconds beside other projects' runs, past the five-minute budget

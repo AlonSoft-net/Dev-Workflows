@@ -23,6 +23,22 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## `1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim
+
+*December 24, 2026, by the maintainer · In force*
+
+- **Decided:**
+  - `1.0.0-rc.5` closes its work on the gate's speed at what landed: the shares balanced across the gate's parts, and
+    the paired measurement on a Dev Drive.
+  - `1.1.0` takes the two-minute aim with the two levers left: one PowerShell for a case's release checks, and one
+    MSBuild node for the upgrade command's restores. Each is kept only where paired runs show it helps.
+  - The projects stay where they are, off a Dev Drive, and the session removes the Dev Drive the measurement made.
+- **Why:** the Dev Drive took about 25 seconds, or 9%, off a gate of 268 to 359 seconds, faster in three of four
+  pairs. Moving every project onto one would move each path the machine records, its pins, worktrees, automation and
+  editor settings, for that. Each lever left takes under 30 seconds off, and the release needn't wait for them.
+- **Turned down:** holding `1.0.0-rc.5` for the aim; moving the projects onto a Dev Drive; and keeping the Dev Drive
+  for later measurements.
+
 ## Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`
 
 *December 24, 2026, by the maintainer · In force*
@@ -112,7 +128,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The gate starts its shares in rounds across its parts, six at once
 
-*December 24, 2026, by the session, building [the gate within two minutes](docs/roadmap.md#35-the-gate-within-two-minutes) · In force*
+*December 24, 2026, by the session, building [the gate within two minutes](docs/roadmap.md#52-the-gate-within-two-minutes) · In force*
 
 - **Decided:** Modules divides three more shares, of `Remove-Leftover`'s cases and of the integration branch's and
   the release's, and Actions two more, of the release's and a publication's cases and of the documents', the gate's
@@ -4337,6 +4353,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [`1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim](#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim)
 - [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
 - [The affected set's tooling follows the choices of the session that built it](#the-affected-sets-tooling-follows-the-choices-of-the-session-that-built-it)
 - [A candidate's gate runs only what its change reaches, for every project](#a-candidates-gate-runs-only-what-its-change-reaches-for-every-project)
