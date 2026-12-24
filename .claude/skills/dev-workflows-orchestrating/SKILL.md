@@ -209,7 +209,8 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
 
 ## As an agent
 
-- Do your items and nothing else, and run only the checks they touch.
+- Do your items and nothing else: run the checks they reach while you work, and pass their whole computed affected
+  set, integration tests included, before you land.
 - Take each fix through the loop that runs it in minutes, within your brief's time budget: a branch for the one fix,
   the smallest probe that shows the bug, the fix proven by it, and the checks the change reaches.
 - Prove each fix by the failure it removes, once, before you land, and never again after a rebase.
