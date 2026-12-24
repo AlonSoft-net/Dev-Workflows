@@ -156,7 +156,7 @@ through the runs, issues and comments it reads.
 ## Releases
 
 `dev`, `candidate` and `main` keep the roles [Branches](../branches.md) gives them. The candidate command moves
-`candidate` once. The full gate on the candidate records, beside the packages it keeps:
+`candidate` once. The gate on the candidate records, beside the packages it keeps:
 
 - the commit it checked;
 - the version that commit declares;

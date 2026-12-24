@@ -208,7 +208,8 @@ How to read the diagrams:
   [The candidate command](../README.md#the-candidate-command) sets out.
 - **The gate runs on the candidate's exact commit,** the jobs its change reaches since the workflow last passed on a
   commit it holds, as
-  [A candidate runs what its change reaches](verification.md#a-candidate-runs-what-its-change-reaches) sets out. It records the commit, the version and each package's digest, as
+  [A candidate runs what its change reaches](verification.md#a-candidate-runs-what-its-change-reaches) sets out. It
+  records the commit, the version and each package's digest, as
   [Releasing a candidate](releases.md#releasing-a-candidate) sets out.
 
 ## 5. Pre-testing it

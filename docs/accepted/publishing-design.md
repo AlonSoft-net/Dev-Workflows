@@ -240,7 +240,7 @@ inputs:
 | Input | What it is | What's checked |
 | --- | --- | --- |
 | `version` | The released version that supplies the packages | Its tag and GitHub release exist, and no upload is left unfinished |
-| `configuration-commit` | The full SHA of the candidate commit that supplies the configuration | It's on `candidate`, its `dev-workflows.json` gives `publishing`, and its full gate passed, found the way the release check finds a tag's |
+| `configuration-commit` | The full SHA of the candidate commit that supplies the configuration | It's on `candidate`, its `dev-workflows.json` gives `publishing`, and its gate passed, found the way the release check finds a tag's |
 | `destination` | The address to fill | The commit's configuration lists it, for its ecosystem, and the release holds a package of that ecosystem |
 
 **It runs only from the default branch.** GitHub lets a dispatched workflow run on any branch or tag that holds it.

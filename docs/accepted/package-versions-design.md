@@ -96,7 +96,7 @@ Every other package is carried forward at its version. A package published raise
 
 ### Fingerprints
 
-The candidate's full gate packs every package a second time, at the comparison version `0.0.0-fingerprint`, with no
+The candidate's gate packs every package a second time, at the comparison version `0.0.0-fingerprint`, with no
 commit stamped. Everything in the package that names a release is then the same for every release, so what's left to
 differ is what the package ships.
 
@@ -257,14 +257,14 @@ included.
 - **Artifact digests stay out of it.** They stay in the gate's record and beside each package on the GitHub release
   that published it.
 
-**Where it comes from.** The candidate's full gate writes it beside the packages it built and records it in the gate's
+**Where it comes from.** The candidate's gate writes it beside the packages it built and records it in the gate's
 record. The release check holds it to that record. The release workflow attaches it to the tag's GitHub release with
 the packages, before publishing any. Each package keeps declaring its dependencies in its own metadata, so the
 release manifest is never needed to install a package, only to take a release's whole set.
 
 ## Building with individual versions
 
-The candidate's full gate builds in two passes:
+The candidate's gate builds in two passes:
 
 1. **The comparison pass** packs every package at `0.0.0-fingerprint`, twice at one fixed path, as
    [Fingerprints](#fingerprints) sets out, takes the fingerprints, reads the baseline's release manifest from its
@@ -349,7 +349,7 @@ A project can pack its packages in more than one job, such as one for each opera
 
 ## Verification
 
-The candidate's full gate shows the release correct, and the release check shows that what's released is exactly what
+The candidate's gate shows the release correct, and the release check shows that what's released is exactly what
 passed:
 
 | Check | Holds when | Full gate | Release check |
@@ -370,7 +370,7 @@ passed:
 command before it signs, promotes or pushes the tag, by the release check, and by the release workflow again just
 before it attaches the packages, which starts their publication. A rerun after that goes on from what was attached. A
 baseline that changed since the candidate, as where a long-term patch is released during the pre-test, refuses the
-release until the candidate's full gate runs again, which compares afresh.
+release until the candidate's gate runs again, which compares afresh.
 
 **Trusted copies.** nuget.org repository-signs each package it accepts, so a package downloaded from it differs from
 the file the gate built. A carried-forward package is therefore checked against the file attached to the GitHub

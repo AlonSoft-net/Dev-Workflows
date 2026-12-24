@@ -251,12 +251,12 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   has a push to `candidate` reach every job.
   - The case: a one-line fix to a deployment's setting, landed after a candidate's full gate passed, ran the whole
     gate again before the tag, about 44 minutes, though it reached few of the project's checks.
-- **Answer:** `actions/reach`'s `full-branches` defaults to `integration/** release/**`, so a push to `candidate`
-  counts from the newest commit the candidate holds that the workflow passed on, such as the integration run that
-  landed it where the landing didn't rebase it, and runs the jobs that change reaches. The full gate runs where the
-  workflow never passed on a commit the candidate holds, and where the change changes the workflow. The jobs that pack a release's packages and record the
-  gate run on every push to `candidate`, and where a project publishes packages, the release refuses a run that kept
-  none.
+- **Answer:** `actions/reach`'s `full-branches` defaults to `integration/** release/**`, so a push to `candidate` counts
+  from the newest commit the candidate holds that the workflow passed on, such as the integration run that landed it
+  where the landing didn't rebase it, and runs the jobs that change reaches. The full gate runs where the workflow never
+  passed on a commit the candidate holds, and where the change changes the workflow. The jobs that pack a release's
+  packages and record the gate run on every push to `candidate`, and where a project publishes packages, the release
+  refuses a run that kept none.
 
 ## 20. A follow-up goes to the agent that did the work
 

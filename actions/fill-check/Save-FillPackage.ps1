@@ -107,7 +107,7 @@ if ($environmentProblem) {
     throw $environmentProblem
 }
 
-# The configuration commit is on candidate, with its full gate passed there, and lists the destination.
+# The configuration commit is on candidate, with its gate passed there, and lists the destination.
 if ($ConfigurationCommit -cnotmatch '^[0-9a-f]{40}$') {
     throw "The configuration commit $ConfigurationCommit isn't a full commit SHA."
 }
