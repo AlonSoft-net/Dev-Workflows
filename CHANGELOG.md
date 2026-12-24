@@ -127,6 +127,10 @@ a project one document that tracks progress, and a decision record whose every e
   as [Release checkouts](docs/agents.md#release-checkouts) sets out. An install from before this release wrote no
   record, so the first listing shows each release a project still pins as a leftover: install that project's release
   again from this release's checkout, which writes its record, before the maintainer confirms the listing.
+- **`Complete-IntegrationBranch` records a landing it rebased** as a git note on the landed commit, under
+  `refs/notes/landings`, naming the commit the integration run passed on and that run. It pushes the note with `dev`
+  in one atomic push, and refuses where the record moved meanwhile, as
+  [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out.
 - **A wide change lands through an integration branch:** one that reaches a check past its limit, or a check only the
   integration run can run, runs its targeted checks, its probe and the fast gate where it's made, and its integration
   run is its broad run, as
@@ -135,6 +139,12 @@ a project one document that tracks progress, and a decision record whose every e
 
 ### Changed behavior
 
+- **`actions/reach` counts a push past a rebased landing from the commit its integration run passed on,** comparing
+  that commit's tree with the checked commit's, so a candidate after the landing runs only what changed since, as
+  [A candidate runs what its change reaches](docs/verification.md#a-candidate-runs-what-its-change-reaches) sets out.
+  Its `base` output can then name a commit the checked commit doesn't hold, which the action fetches, so a step that
+  reads `base` diffs against it rather than walking the history between the two. A push's reach reads
+  `refs/notes/landings` from `origin`, so the checkout keeps the credentials it fetches with.
 - **`Remove-Leftover` registers each item it finds,** and an item's window counts from the latest of its
   registration, its last hold's end, its completion and its newest write, and on Linux and macOS its top's status
   change. The first run registers every item, so nothing in `.sandbox` is removed for the window after it.
