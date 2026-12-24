@@ -550,6 +550,75 @@ $cases = [ordered]@{
         if ($candidate.Base -cne $failed -or $candidate.Parts['code'] -or -not $candidate.Parts['documents']) { "a candidate past its integration run read as $($candidate.Parts | ConvertTo-Json -Compress), from $($candidate.Base)" }
     }
 
+    'a push counts from the commit an integration run passed on where the landing it holds rebased it, comparing trees, and passes over a note that doesn''t count' = {
+        $repository = New-TestRepository -Name 'reach-landing'
+        $clone = $repository.Clone
+        $other = Join-Path $repository.Directory 'other'
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone 'docs'), (Join-Path $clone 'src'), (Join-Path $clone 'build')
+        $passed = New-TestCommit -Path $clone -Name 'src/old'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+
+        # The integration branch's tip, which its run passed on, made in another clone and gone from the remote's branches
+        # once it landed, so the clone holds it only where it fetches it by its SHA.
+        $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', '--branch', 'dev', $repository.Remote, $other
+        $verified = New-TestCommit -Path $other -Name 'src/code'
+        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'HEAD:refs/heads/integration/work'
+        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', '--delete', 'integration/work'
+
+        # dev gained a roadmap commit, the landing put the same work on top of it with its note, and a later commit followed.
+        $null = New-TestCommit -Path $clone -Name 'docs/roadmap'
+        $landed = New-TestCommit -Path $clone -Name 'src/code'
+        $later = New-TestCommit -Path $clone -Name 'build/later'
+        $noteOn = {
+            param([string] $Text)
+            $null = Invoke-TestGit -Path $clone -Arguments 'notes', '--ref=landings', 'add', '--force', '-m', $Text, $landed
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev', 'refs/notes/landings:refs/notes/landings'
+        }
+        $at = { param($Minutes) [datetimeoffset]::new(2026, 12, 24, 12, 0, 0, [timespan]::Zero).AddMinutes($Minutes).ToString('o') }
+        $run = { param($Id, $Commit, $Conclusion) [pscustomobject]@{ id = $Id; head_sha = $Commit; conclusion = $Conclusion; event = 'push'; created_at = (& $at $Id) } }
+        $reached = { param($Answer) ($Answer.Parts.Keys | ForEach-Object { "${_}:$($Answer.Parts[$_])" }) -join ',' }
+        $earlier = & $run 10 $passed 'success'
+        $fromEarlier = 'documents:True,code:True,build:True'
+        $missing = 'e' * 40
+
+        $cases = @(
+            @{ Name = 'a note whose run failed'; Note = "verified $verified`nrun 60"; Runs = @((& $run 60 $verified 'failure'), $earlier) }
+            @{ Name = 'a note whose run passed on another commit'; Note = "verified $verified`nrun 60"; Runs = @((& $run 60 $passed 'success'), $earlier) }
+            @{ Name = 'a note whose run isn''t listed'; Note = "verified $verified`nrun 60"; Runs = @($earlier) }
+            @{ Name = 'a note whose commit no remote holds'; Note = "verified $missing`nrun 61"; Runs = @((& $run 61 $missing 'success'), $earlier) }
+        )
+
+        foreach ($case in $cases) {
+            & $noteOn $case.Note
+            $global:ReachRuns = $case.Runs
+            $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $later
+
+            if ($answer.Base -cne $passed -or (& $reached $answer) -cne $fromEarlier) { "$($case.Name) counted from $($answer.Base), reaching $(& $reached $answer), where it's passed over for $passed" }
+        }
+
+        $null = & git -C $clone cat-file -e "$verified^{commit}" 2>$null
+        if ($LASTEXITCODE -eq 0) { 'the clone held the verified commit before the reach could fetch it' }
+
+        # GitHub serves a commit by its SHA after its branch is gone, as git's protocol version 2 serves any commit the
+        # remote holds.
+        $null = Invoke-TestGit -Path $clone -Arguments 'config', 'protocol.version', '2'
+        & $noteOn "verified $verified`nrun 60"
+        $global:ReachRuns = @((& $run 60 $verified 'success'), $earlier)
+        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $later
+
+        if ($answer.Base -cne $verified -or (& $reached $answer) -cne 'documents:True,code:False,build:True') { "a candidate holding the landed commit counted from $($answer.Base), reaching $(& $reached $answer), where it counts from $verified, reaching the roadmap and what followed it" }
+
+        # The workflow's own file still reaches every part.
+        $null = New-Item -ItemType Directory -Path (Join-Path $clone '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $clone '.github' 'workflows' 'ci.yml'), 'name: CI')
+        $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', '.github/workflows/ci.yml'
+        $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'workflow'
+        $workflowChange = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
+        $answer = Invoke-Reach -Clone $clone -EventName 'push' -Ref 'refs/heads/candidate' -Commit $workflowChange
+
+        if ($answer.Base -or @($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0) { "a change to the workflow's own file past a landing reached $(& $reached $answer), counted from $($answer.Base)" }
+    }
+
     'a scheduled run checking dev counts from the commit the last passing run checked, and records the one it checks' = {
         $repository = New-TestRepository -Name 'reach-schedule'
         $clone = $repository.Clone

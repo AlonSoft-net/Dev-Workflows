@@ -12,6 +12,12 @@ removes matches one of the part's patterns. A run reaches every part where the w
 repository holds, where the change changes the workflow's own file, where a person dispatched it, and on a push of a
 tag or of a branch -FullBranches matches. A scheduled run on a commit the workflow passed on reaches none.
 
+A push counts from the commit a passing run checked where a landing the commit holds rebased it, too, as
+Find-LandingBase reads it from the landings' record, refs/notes/landings, which Complete-IntegrationBranch writes on
+the remote origin. It reads the notes on the commits newer than the base found above, or on every commit held where
+there's none. The newest note whose run passed on the commit it names, and whose commit origin serves by its SHA, gives
+the base, and the change is what differs between that commit's tree and the checked commit's.
+
 A scheduled run also reaches none on a commit earlier scheduled runs checked without passing on it, as
 Find-EarlierCheck tells: one failed on it, or two ended without a verdict, the second as the first's retry. A run
 failed in the infrastructure where Test-InfrastructureFailure finds it so in the run's jobs.
@@ -24,7 +30,8 @@ run reads from that artifact the commit an earlier run checked, where the run ha
 skipping run recorded as passed, never from the commit it skipped.
 
 The answer is written to the step's outputs, parts as a JSON object of each part's name and whether the change reaches
-it, base as the commit counted from, and record as the file holding the commit checked, where the run records it; and
+it, base as the commit counted from, which the checked commit need not hold after a rebased landing, and which the
+repository holds once the script ends, and record as the file holding the commit checked, where the run records it; and
 to the job's summary. The repository is the one checked out in the working directory, with the history back to that
 commit, as a checkout with fetch-depth 0 holds it.
 
@@ -91,6 +98,7 @@ elseif ($EventName -ceq 'push' -and $fullBranch) {
 $base = $null
 $skipped = $null
 $passed = $null
+$landing = $null
 
 # The commit an earlier run checked, the one its reach artifact records or its own; whether it skipped that commit; and
 # where it did, the newest commit the workflow passed on that it held, where there was one.
@@ -139,6 +147,15 @@ if (-not $everything) {
     $runs = @((Invoke-GitHubApi -Path "repos/$Repository/actions/workflows/$Workflow/runs?status=success&per_page=50").workflow_runs)
     $base = Find-ReachBase -Path (Get-Location).Path -Commit $Commit -Runs $runs -CheckedCommit $checkedCommit
 
+    # A push counts from the commit a passing run checked where a landing the commit holds rebased it, comparing trees.
+    if ($EventName -ceq 'push') {
+        $landing = Find-LandingBase -Path (Get-Location).Path -Commit $Commit -Base "$base" -Runs $runs -CheckedCommit $checkedCommit
+
+        if ($landing) {
+            $base = $landing.Verified
+        }
+    }
+
     if ($skipped) {
         $passed = $base
         $base = $null
@@ -172,6 +189,9 @@ $counted = if ($everything) {
 }
 elseif ($skipped) {
     "No part, as scheduled runs checked $Commit already: $skipped."
+}
+elseif ($landing) {
+    "What changed since $base, which run $($landing.Run) of $Workflow passed on, and the landing of $($landing.Landed) that $Commit holds rebased."
 }
 else {
     "What changed since $base, the newest commit $Workflow passed on that $Commit holds."

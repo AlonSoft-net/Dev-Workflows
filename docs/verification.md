@@ -319,7 +319,7 @@ it, because:
 | Trigger | Verification |
 | --- | --- |
 | A push to an integration branch, `integration/<name>`, once its agents' work is on it | The full gate, sharded: [the integration run](#the-integration-run), after which `dev` moves |
-| A push to `candidate` | The jobs its change reaches since the newest commit it holds that the workflow passed on, and on every push the jobs that build what a release publishes, as [A candidate runs what its change reaches](#a-candidate-runs-what-its-change-reaches) sets out |
+| A push to `candidate` | The jobs its change reaches since the newest commit it holds that the workflow passed on, or since the commit an integration run passed on where its landing rebased it, and on every push the jobs that build what a release publishes, as [A candidate runs what its change reaches](#a-candidate-runs-what-its-change-reaches) sets out |
 | A push to a [long-term line's branch](branches.md#long-term-lines), `release/X.Y` | The full gate, which the line's patch requires on the exact commit it releases |
 | The schedule, nightly unless the project sets another period, where `dev` moved to a commit not yet checked | The full gate, under [the schedule's rules](#a-schedule-runs-where-its-branch-moved) and [the job filter](#within-a-run-each-job-runs-where-its-change-reaches-it): [the nightly run](#the-nightly-run) |
 | A dispatch by hand | What it's dispatched for, such as the full gate at the end of a phase of work, with [its reason](#a-dispatched-run-states-its-reason) |
@@ -348,7 +348,8 @@ formatting. A project with documents has such a check.
   3. A last job gives the workflow's one status: every job the change reaches passed.
 - **A change is counted from the newest commit the workflow passed on** that the commit being checked holds, never
   from the push before it. A check that a failed or a cancelled run didn't finish then runs again when the next commit
-  is checked.
+  is checked. A push counts from the commit an integration run passed on where its landing rebased it, as
+  [A candidate runs what its change reaches](#a-candidate-runs-what-its-change-reaches) sets out.
 - **Some runs reach every job:** the integration run, a push to a long-term line's branch, a run a person dispatches,
   a change to the workflow itself, and a run whose workflow never passed on a commit it holds.
 - **Dev-Workflows' [`actions/reach`](../README.md#the-checks) works it out,** from the job's patterns, and gives each
@@ -360,9 +361,14 @@ A push to `candidate` counts its change from the newest commit the candidate hol
 the jobs that change reaches, in every project. That pass is any passing run of the workflow on a commit the candidate
 holds: the integration run whose branch landed, an earlier candidate, the nightly run or a dispatched run. A candidate
 cut at the tip an integration run passed on, with only the roadmap's commits since, runs the documents' check alone.
-Where the landing rebased the integration branch onto roadmap commits, the candidate holds the rebased commits rather
-than the one the integration run passed on, so it counts from an earlier pass.
 
+- **A candidate past a rebased landing counts from the commit its integration run passed on,** comparing that
+  commit's tree with its own. A landing that rebased its branch onto roadmap commits lands commits no run passed on,
+  so it records the commit that run passed on and the run in a note on the landed commit, as
+  [Landing several agents' work](agents.md#landing-several-agents-work) sets out. The note counts where its run is a
+  passing run of the workflow on that commit, and the remote serves that commit by its SHA. Otherwise the candidate
+  counts from the newest pass it holds.
+  [The candidate reach design](accepted/candidate-reach-design.md#after-a-rebased-landing) sets out how.
 - **The full gate runs where no reliable base or reach can be found:** where the workflow never passed on a commit the
   candidate holds, and where the change changes the workflow itself. A run dispatched on `candidate` reaches every job,
   so the full gate stays a dispatch away.

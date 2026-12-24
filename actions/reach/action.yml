@@ -1,5 +1,5 @@
 name: Reach
-description: Works out which of a workflow's parts a change reaches, counting from the newest commit the workflow passed on that the change holds, so each job runs only where the change reaches it. A scheduled run skips a commit earlier scheduled runs checked without passing on it, giving one retry to a run that ended without a verdict. A run that checks a commit other than its own records it, for a later run to count from, and a run that skips its commit records it as skipped, with the newest commit the workflow passed on for a later run to count from.
+description: Works out which of a workflow's parts a change reaches, counting from the newest commit the workflow passed on that the change holds, or on a push from the commit an integration run passed on where the landing the change holds rebased it, so each job runs only where the change reaches it. A scheduled run skips a commit earlier scheduled runs checked without passing on it, giving one retry to a run that ended without a verdict. A run that checks a commit other than its own records it, for a later run to count from, and a run that skips its commit records it as skipped, with the newest commit the workflow passed on for a later run to count from.
 
 inputs:
   parts:
@@ -23,7 +23,7 @@ outputs:
     description: Each part's name, and whether the change reaches it, as a JSON object.
     value: ${{ steps.reach.outputs.parts }}
   base:
-    description: The commit the change is counted from; empty where the change reaches every part, or where a scheduled run skips its commit as checked already.
+    description: The commit the change is counted from, which the checked commit need not hold after a rebased landing, though the repository does once the action ends; empty where the change reaches every part, or where a scheduled run skips its commit as checked already.
     value: ${{ steps.reach.outputs.base }}
 
 runs:
