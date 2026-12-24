@@ -89,6 +89,8 @@ packages, so both refuse it, naming what's missing.
 - **A check whose input changes outside the repository** keeps its own schedule, as
   [A schedule runs where its branch moved](../verification.md#a-schedule-runs-where-its-branch-moved) sets out, so a
   candidate never stands in for it.
+- **A landing's note can stop counting:** once no ref reaches its verified commit, GitHub may collect that commit, and
+  a later push then counts from its newest pass, running more than changed. Nothing keeps the commit reachable.
 
 ## Taking it up
 
