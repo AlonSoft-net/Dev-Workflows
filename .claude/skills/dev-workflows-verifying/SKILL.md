@@ -198,6 +198,10 @@ sets out.
 
 - **Reproduce it in a small probe:** the one test, a loop, or a small program in `.sandbox` that exercises the one
   mechanism. Never study it by rerunning a whole suite on a loaded machine, where each run says something different.
+- **Give a file a probe swaps or puts back the current time,** by setting its time after the copy or through a copy
+  that doesn't keep the source's. A copy that keeps it, as `Copy-Item` and `cp -p` do, leaves the file older than the
+  last build, so an incremental build runs the earlier code. Where a tool finds changes by their time and builds
+  incrementally, give each changed file dated before its last build the current time first.
 - **Name the two events that raced,** force the losing order in a check, and fix the cause.
 - **Prove the fix by the failure it removes:** the forced check fails before the fix and passes after it. Then repeat
   the project while something else loads the machine, as confirmation, never as the proof.
@@ -228,6 +232,11 @@ sets out.
   before closing, so whoever watches sees a check exercising the wrong page. The gate's own browser checks run
   headless.
 - **Walk a change to what a browser runs** once per change set, before it's pushed: the pages it touched.
+- **Keep each window a visible run opens within the screen's work area.** Chromium places each new window a step
+  below and to the right of the last, so a run that opens a context for each check, as a Playwright suite does,
+  carries its windows off the screen. As each Chromium page opens, maximize its window through the DevTools protocol:
+  `Browser.getWindowForTarget`, then `Browser.setWindowBounds` with the window state `maximized`. The page keeps the
+  viewport its context emulates, and the system sizes the window to the work area.
 - **While iterating, probe a running host** with a small script in `.sandbox`, in seconds, and run the formal check
   once at the end, one runtime first and then all.
 - **Confirm the running host holds the change** before reading anything in the browser: a stale process serves the old

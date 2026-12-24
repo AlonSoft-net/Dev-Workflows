@@ -48,6 +48,10 @@ Anything else includes the machine's load, its clock, its language and what an e
   run says something different.
 - **A fix is proven by the failure it removes:** the probe fails before the fix and passes after it. A fix for a
   failure under load is proven by repeating the test while something else loads the machine.
+- **A file a probe swaps or puts back takes the current time.** An incremental build, as MSBuild's, compiles an input
+  only where it's newer than its outputs, so a file copied in with its source's older time leaves the run on the
+  earlier build's code, passing or failing for the wrong code. A tool that finds changed files by their time and builds
+  incrementally gives a changed file dated before its last build the current time first.
 - **A change to a check proves the check still fails where it must:** the failure it exists to catch is planted,
   and the check is seen to catch it.
 - **A failure that shows only in CI is explained:** why the machine can't reproduce it, the diagnostics added so the
@@ -518,6 +522,10 @@ it, and reports it otherwise, so it's never hunted as a bug.
 A change to what a browser runs is walked in a visible browser before it's pushed. The walk covers the pages it
 touched, slowly enough for the maintainer to follow. It's made once per change set, the changes pushed together. The
 walk finds what the checks miss.
+
+A visible run keeps each window it opens within the screen's work area, so whoever watches sees every check. A browser
+that places each new window a step from the last, as Chromium does, carries the windows of a run that opens one for
+each check off the screen, so the run maximizes each window as its page opens.
 
 ## Watching CI
 

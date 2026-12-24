@@ -3,8 +3,8 @@
 **Latest release** [`1.0.0-rc.4`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.4) · **On dev** [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 
 Dev-Workflows' latest release is [`1.0.0-rc.4`](#progress), row 31, and `1.0.0-rc.5` on `dev` closes every loose end and
-makes the work as fast as it can be. The work registry and the gate's shares are on `dev`. Requests 30 and 31, a
-candidate's reach after a rebased landing, and the cleanup's last two gaps follow, and the gate's next measurement
+makes the work as fast as it can be. The work registry, the gate's shares and requests 30 and 31 are on `dev`. A
+candidate's reach after a rebased landing and the cleanup's last two gaps follow, and the gate's next measurement
 waits for a Dev Drive.
 
 ## Progress
@@ -56,9 +56,9 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 40 | Request 29 | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
 | 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
 | 38 | A work registry | `1.0.0-rc.5` | 2.0 h | ☑ On dev |
+| 47 | Requests 30 and 31 | `1.0.0-rc.5` | 0.2 h | ☑ On dev |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ◐ Implementing |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
-| 47 | Requests 30 and 31 | `1.0.0-rc.5` | ~0.2 h | ☐ Next |
 | 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | ~0.5–1 h | ☐ Next |
 | **`1.0.0-rc.5`** | | | **~14–18 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
@@ -90,14 +90,6 @@ remnant written into after its move is kept as a fault, and a release checkout n
 [the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions). The release check's
 timeout, the requesting skill's restore folder, the 259-character check, and the cleanup's sensitive names, dates,
 links and listing's speed are closed.
-
-### 47. Requests 30 and 31
-
-A visible run keeps the windows it opens within the screen's work area, and a file a probe puts in place takes the
-current time, each a rule in verification and the verifying skill, as
-[request 30](../REQUESTS.md#30-a-visible-run-keeps-the-windows-it-opens-within-the-screens-work-area) and
-[request 31](../REQUESTS.md#31-a-file-a-probe-puts-in-place-takes-the-current-time-so-an-incremental-build-compiles-it)
-ask.
 
 ### 48. A candidate's reach after a rebased landing
 

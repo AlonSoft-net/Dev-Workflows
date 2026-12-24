@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 31. A file a probe puts in place takes the current time, so an incremental build compiles it
 
-*Open: its release waits for the maintainer's word*
+*Answered in `1.0.0-rc.5`, as [A failure](docs/verification.md#a-failure) sets out*
 
 - **Needed:** [Verification](docs/verification.md) and the verifying skill ask for a fix proven in a small probe, and
   say nothing of a file's time. An incremental build, as MSBuild's, compiles an input only where it's newer than its
@@ -25,7 +25,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 30. A visible run keeps the windows it opens within the screen's work area
 
-*Open: its release waits for the maintainer's word*
+*Answered in `1.0.0-rc.5`, as [The browser walk](docs/verification.md#the-browser-walk) sets out*
 
 - **Needed:** [Verification](docs/verification.md) and the verifying skill ask for a change's walk and a check loop
   in a visible browser, and say nothing of where its windows stand. A run that opens a browser context for each

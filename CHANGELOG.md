@@ -158,6 +158,10 @@ a project one document that tracks progress, and a decision record whose every e
   [Landing several agents' work](docs/agents.md#landing-several-agents-work) sets out. A failure that shows only in CI
   is explained, and CI's gates run their independent checks apart, as
   [The full gate in CI](docs/verification.md#the-full-gate-in-ci) sets out. Answers request 29.
+- **A file a probe swaps or puts back takes the current time,** so an incremental build compiles it rather than run
+  the earlier build's code, as [A failure](docs/verification.md#a-failure) sets out. Answers request 31.
+- **A visible run keeps each window it opens within the screen's work area,** maximizing each Chromium window as its
+  page opens, as [The browser walk](docs/verification.md#the-browser-walk) sets out. Answers request 30.
 - **A consumer restores a package candidate outside its snapshot worktree,** into a package cache in the `.sandbox` of
   its main working tree, one for each worktree and each build of the candidate, removed once the round ends, as
   [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out, so a snapshot
