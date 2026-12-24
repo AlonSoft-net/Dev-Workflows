@@ -460,8 +460,8 @@ A run's resources are budgeted, since CI's runner is smaller than a developer's 
   that budget, so a run that outgrows CI's runner fails on the developer's machine first.
 - **A test releases what it takes as it ends,** not when its suite does, so what a run holds at once is what its
   running tests need.
-- **The machine's heavy runs are capped,** three at once across every project, and a fourth where the machine has
-  room, as [Agents](agents.md#the-machines-budget) sets out.
+- **A heavy run starts once the machine has room,** across every project on it, as
+  [Agents](agents.md#the-machines-budget) sets out.
 
 ## The machine, before a gate
 
@@ -523,7 +523,7 @@ where `dev` moved to a commit not yet checked, as [a schedule](#a-schedule-runs-
 A change made for speed or memory is measured in paired runs against the commit before it:
 
 - The two run in turn, on the same machine and the same inputs.
-- The machine is checked first, and each run holds a run slot.
+- The machine is checked first, and each run starts once the machine has room.
 - They run often enough that the difference stands clear of the runs' spread.
 
 The change is kept only where the runs show it helps. A change that doesn't help is reverted, however sound it looks.

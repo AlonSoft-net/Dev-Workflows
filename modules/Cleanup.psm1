@@ -824,10 +824,10 @@ function Remove-Leftover {
     commit that any of its references or their reflogs holds, HEAD and its own tracking references included, since the
     cleanup reads no remote but the project's and so can't show the commit saved, a warning git gives as it reads those
     commits, or a filter command its own configuration names, which git status would run. A bare repository counts, read
-    through its git folder, so a scratch bare remote stays, as does one git refuses to read. A thing a run slot is held
-    from inside, or that holds the session's location, stays. A thing is moved aside into its .sandbox's .removing
-    folder in one rename before it's removed, so on Windows a thing a process holds a file in, or works in, stays. A
-    removal that stops partway leaves its remnant there, and the next run removes it. A thing moved aside is read again,
+    through its git folder, so a scratch bare remote stays, as does one git refuses to read. A thing that holds the
+    session's location stays. A thing is moved aside into its .sandbox's .removing folder in one rename before it's
+    removed, so on Windows a thing a process holds a file in, or works in, stays. A removal that stops partway leaves
+    its remnant there, and the next run removes it. A thing moved aside is read again,
     and moved back where something in it was written after the run started, a .keep file is now at its top or a worktree
     is now locked. The run's start is the earlier of its own clock's and the file system's, less a minute. A worktree is
     read again with its .sandbox, past the run's own changes there, and stays where another process put or wrote
@@ -865,9 +865,6 @@ function Remove-Leftover {
     .PARAMETER Repository
     The repository on GitHub, as owner/name, whose open pull requests are read: the remote's by default.
 
-    .PARAMETER RunSlotDirectory
-    The folder the machine's run slots are in.
-
     .OUTPUTS
     One result for each thing found: its Kind (Item, Worktree, WorktreeRecord, Branch, RemoteBranch or
     TrackingReference), its Name, whether it's a Leftover and was Removed, the Reason, the Sensitive files and folders
@@ -884,8 +881,7 @@ function Remove-Leftover {
     param(
         [string] $Path = (Get-Location).Path,
         [string] $Remote = '',
-        [string] $Repository = '',
-        [string] $RunSlotDirectory = (Join-Path $HOME '.dev-workflows' 'slots')
+        [string] $Repository = ''
     )
 
     # git's version is read before anything else, so a git too old for the listing's dry run reads and changes nothing.
@@ -958,8 +954,6 @@ function Remove-Leftover {
     }
     # The paths a thing is compared with are read with their links resolved, so a linked folder can't hide a match.
     $location = Resolve-LinkPath (Get-Location).ProviderPath
-    $slotHolders = @(Get-RunSlot -Count 64 -Directory $RunSlotDirectory | Where-Object { $_.Held -and $_.Directory } |
-            ForEach-Object { [pscustomobject]@{ Slot = $_.Slot; Directory = Resolve-LinkPath $_.Directory } })
     $registered = @($worktrees | ForEach-Object { [pscustomobject]@{ Path = $_.Path; Resolved = Resolve-LinkPath $_.Path } })
     $commonDirectory = Invoke-LeftoverGit -Path $main.Path -Arguments 'rev-parse', '--path-format=absolute', '--git-common-dir'
 
@@ -969,16 +963,14 @@ function Remove-Leftover {
 
     $commonDirectory = Resolve-LinkPath $commonDirectory.Text
 
-    # Why a thing stays whatever its rule finds: it holds another worktree, the session's location, or where a run slot
-    # is held from. Nothing where none of these holds.
+    # Why a thing stays whatever its rule finds: it holds another worktree or the session's location. Nothing where
+    # neither holds.
     $heldBy = {
         param([string] $Full)
         $resolved = Resolve-LinkPath $Full
         $worktree = @($registered | Where-Object { -not [string]::Equals($_.Resolved, $resolved, $pathComparison) -and (Test-PathWithin -Path $_.Resolved -Folder $resolved) } | Select-Object -First 1)
         if ($worktree) { return "it holds the worktree $(& $shownName $worktree[0].Path), which its own rule decides" }
         if (Test-PathWithin -Path $location -Folder $resolved) { return 'this session works in it' }
-        $slot = @($slotHolders | Where-Object { Test-PathWithin -Path $_.Directory -Folder $resolved } | Select-Object -First 1)
-        if ($slot) { return "run slot $($slot[0].Slot) is held from inside it" }
     }
 
     # Whether a folder is a registered worktree, which the worktree rule decides.

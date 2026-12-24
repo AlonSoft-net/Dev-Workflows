@@ -258,10 +258,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 | Command | What it does |
 | --- | --- |
 | `Start-VisibleRun` | Runs a long command in a window of its own, titled with its project and what it is, showing its output as it comes, and keeps the output in a log |
-| `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once one of the machine's run slots is free, holding the slot until the run ends; `-Count` gives an approved number of slots |
-| `Enter-RunSlot` | Takes one of the machine's run slots once one is free, and holds it until `Exit-RunSlot` frees it, for a heavy run that holds its slot across steps of its own, such as a container's; `-Count` gives an approved number of slots |
-| `Exit-RunSlot` | Frees a run slot `Enter-RunSlot` took |
-| `Get-RunSlot` | Lists the machine's run slots, the fourth included, and the process, directory and start of what holds each |
+| `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once the machine has room for it, and at once where it's nested in another |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it where `standard` is `true`, and gives the advisory findings apart |
@@ -294,8 +291,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 - **`Start-VisibleRun` names the project in each window,** so a machine that several projects share shows whose run
   each window is. The title reads `<project>: <title>`, and the window's opening line adds the time the run started,
   with its offset from UTC, and its directory. The project is the folder of the repository's main working tree, so a
-  run in a linked worktree names it too, and outside a repository it's the directory's own name. `Get-RunSlot` gives a
-  holder's start with its offset too.
+  run in a linked worktree names it too, and outside a repository it's the directory's own name.
 - **`Test-DocumentLink` checks relative links, anchors and links into the repository:** each relative link names a
   file that exists, and each anchor a heading or an id its document holds. Each link into the repository resolves: at
   a release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it.
@@ -336,22 +332,15 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
   Remove-Leftover | Where-Object { ($_.Removed -and $_.Sensitive) -or $_.Fault }
   ```
 
-- **The machine's run slots** are three lock files in `~/.dev-workflows/slots`, in the machine's
-  [Dev-Workflows home](#the-dev-workflows-home), which every project on the machine shares, and a fourth beside them.
-  A run holds its slot's file open, and the system frees it however the run ends.
-- **A run on the default count takes the fourth slot** once the three are held, it has waited 60 seconds, and the
-  machine has room: over the last 60 seconds of the wait, its processors were under three-quarters busy on average,
-  and at least a quarter of its physical memory is available. The tooling reads both on Windows and Linux, and each
-  time a run would take the fourth slot. Elsewhere, or where a reading fails, the run waits for a regular slot, as
-  [The fourth run slot](docs/agents.md#the-fourth-run-slot) sets out.
-- **A run given `-Count`,** the number of slots the maintainer approved, takes the lowest free slot up to it, and no
-  automatic fourth.
-- **A heavy run nested in another in the same PowerShell runspace runs in the other's slot,** as a script that takes
-  its own slot does when a session runs it through `Invoke-HeavyRun { ./build.ps1 }`. The runspace's global variable
-  `DevWorkflowsHeldRunSlots` lists the slots it holds, so a script that imports the module again finds them. A run in
-  another runspace, such as a thread job's, or in a process of its own, such as a window's, takes a slot of its own. A
-  script that takes its own slot therefore runs in the outer run's PowerShell, never in a `pwsh` of its own.
-- **A run in a window imports the module,** so the two compose, and a heavy run shows its wait for a slot in its
+- **A heavy run starts once the machine has room:** over a five-second reading, its processors were under
+  three-quarters busy on average, and at least a quarter of its physical memory is available. While the machine is
+  short, the run reads it again every five seconds, and says once why it waits. The tooling reads the load on Windows
+  and Linux. Elsewhere, or where a reading fails, the run starts at once and says why, as
+  [The machine's budget](docs/agents.md#the-machines-budget) sets out.
+- **A heavy run nested in another starts at once,** in the outer run's PowerShell or in a process it starts, as a
+  script that runs its own heavy runs does when a session runs it through `Invoke-HeavyRun { ./build.ps1 }`. The outer
+  run sets the environment variable `DEV_WORKFLOWS_HEAVY_RUN` while it runs, and the processes it starts inherit it.
+- **A run in a window imports the module,** so the two compose, and a heavy run shows its wait for room in its
   window:
 
   ```powershell
@@ -369,8 +358,6 @@ A machine keeps what Dev-Workflows needs beside its projects in one folder under
 - **A checkout of each release its projects follow,** as `~/.dev-workflows/<tag>`. The install command, the release
   command and the projects' scripts and sessions run from it. The automation sync command holds each project to the
   rulesets of its release's checkout.
-- **The machine's run slots,** in `~/.dev-workflows/slots`, which every session of every project on the machine
-  counts, as [Agents](docs/agents.md#the-machines-budget) sets out.
 
 ## The checks
 
@@ -1008,8 +995,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   changelog. An addition, such as [individual package versions](#individual-package-versions), changes nothing for a
   project that leaves it off. A project reads its own release's rules, skills and tooling, so a later release changes
   nothing in it until it takes that release, when it needs something in it, and then adapts as the release's
-  migration says. What every project on a machine shares, the machine rules, the run slots and what the automation
-  asks of a project, stays compatible with every release a project on the machine follows. A machine therefore
+  migration says. What every project on a machine shares, the machine rules and what the automation asks of a
+  project, stays compatible with every release a project on the machine follows. A machine therefore
   installs the machine rules of the newest of them.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
 - **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
@@ -1041,7 +1028,7 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher`, `Taker` and `Build`, each run
   alone with `-Part`. `ci.yml` runs them all on each trigger that runs it, through `checks.yml`. The nightly run
   runs them only where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
-- **The gate runs its parts side by side, inside the one run slot it takes.** The documents' check runs in the gate's
+- **The gate runs its parts side by side, as one heavy run.** The documents' check runs in the gate's
   own PowerShell. Each other part runs its cases in a PowerShell of its own, from the repository's top, started in the
   parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. A part
   whose cases would be the longest path is divided into shares, each a PowerShell of its own: `build.ps1` names the

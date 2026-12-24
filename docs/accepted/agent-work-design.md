@@ -158,7 +158,6 @@ loop runs to its end before the change lands:
 | Resource | Default | Automatic exception | Beyond that |
 | --- | ---: | ---: | --- |
 | Agents to a session | 2 | 3 | The total the maintainer approves |
-| Run slots on the machine | 3 | 4 | The total the maintainer approves |
 | Fable instances to a primary session | None | None | 1, for a task the maintainer approves it for |
 
 A session plans around the defaults. Free capacity is never itself a reason to start an agent or a heavy run, and a
@@ -171,32 +170,19 @@ usage: an independent review that would otherwise hold the work, an unrelated fa
 independent task that shortens the work materially. The third agent keeps every rule, the Fable limit included.
 Nothing records or counts it but the session.
 
-### The fourth run slot
+### Heavy runs
 
-The fourth slot is a fourth lock file in `~/.dev-workflows/slots`, beside the three, so every session of every project
-shares it. A run on the tooling's default count takes it only when all three hold:
-
-- the three regular slots are held;
-- the run has waited at least 60 seconds;
-- the machine has room.
-
-The machine has room when, over the run's last 60 seconds of waiting, its processors were under three-quarters busy on
-average, and at least a quarter of its physical memory is available. The tooling reads both on Windows and Linux.
-On any other system, or where a reading fails, the machine has no room, and the run waits for a regular slot,
-reading the machine no more while that wait lasts.
-
-- **Each run that would take the fourth slot reads the machine first,** so the slot's availability is reassessed each
-  time it's freed.
-- **The wait shows it,** in the line the tooling already writes once while a run waits, and `Get-RunSlot` lists the
-  fourth slot with the three.
-- **A run given an approved count takes no automatic slot,** so an approval never compounds with the exception.
+A heavy run starts once the machine has room for it: over a five-second reading, its processors were under
+three-quarters busy on average, and at least a quarter of its physical memory is available. While the machine is
+short, the run waits and reads it again, and says once why it waits. The tooling reads both on Windows and Linux. On
+any other system, or where a reading fails, the run starts at once and says why. Nothing counts the runs, so none
+holds a place another waits for, as [The machine's budget](../agents.md#the-machines-budget) sets out.
 
 ### Capacity beyond the exceptions
 
 A session that would gain materially from more capacity asks the maintainer, with the work's other open questions,
 and goes on with what it has while it waits. The request says:
 
-- whether it's for agents, run slots or both;
 - the total it asks for, and how much that adds;
 - why the capacity it has isn't enough, and what it gains;
 - how long it needs it.
@@ -204,18 +190,13 @@ and goes on with what it has while it waits. The request says:
 The maintainer's answer sets a total for a task, a session or a time:
 
 - **An approved total is the whole capacity,** never added to an automatic exception.
-- **Agents and run slots are approved apart.** More of one never brings more of the other, nor Fable.
+- **More agents never bring Fable.**
 - **More capacity grants no permission.** Every other rule holds.
-- **It ends with its task, session or time,** and changes no standing rule. Runs holding the extra capacity then
-  finish, and new runs wait for the default capacity.
+- **It ends with its task, session or time,** and changes no standing rule. Agents working under it then finish,
+  and new ones keep to the default.
 - **The session keeps the approval with the work,** in the work's rules file in `.sandbox` where agents share it. An
   approval for one piece of work needs no decision record entry, as [Records](../records.md#what-outlives-a-session)
   sets out.
-
-An approved run-slot total reaches the tooling as the count `Invoke-HeavyRun` and `Enter-RunSlot` already take,
-`-Count`. Every run takes the lowest free slot up to its own count, so the machine never holds more runs at once than
-the highest count in use. Concurrent approvals never add up, and the highest one decides the machine's capacity, as the
-proposal asks.
 
 ## Compatibility
 
@@ -225,22 +206,19 @@ once it takes `1.0.0-rc.4`.
 - **What a project takes with its release is a project rule:** the roles, the reviewer's restrictions, the context, the
   review loop and the request for capacity. They're in `1.0.0-rc.4`'s project rules, skills and agent definitions, so
   a project on an earlier release keeps its own.
-- **The machine rules carry only the limits the machine shares,** the agents to a session and the run slots, and they
-  reach every project on the machine. A session on an earlier release keeps that release's lower limits, in one note
-  that takes in the two-slot note. The machine rules' bullets read:
+- **The machine rules carry only what the machine shares,** the agents to a session and the heavy runs, and they
+  reach every project on the machine. A session on an earlier release keeps that release's lower limits, in one note.
+  The machine rules' bullets read:
 
+  > - **Take every heavy run through the tooling's `Invoke-HeavyRun`,** which starts it once the machine has room,
+  >   across every project. A heavy run is …
   > - **Run at most two agents of your own at once,** and a third where its benefit justifies it, as Agents sets out.
-  >   More waits for the maintainer's word. Every session's agents share the machine's run slots.
-  > - **Take every heavy run through one of the tooling's run slots,** such as through `Invoke-HeavyRun`, so no more
-  >   than three share the machine across every project, and a fourth only where the tooling finds the machine has
-  >   room. More waits for the maintainer's word. A heavy run is …
-  > - **A session on an earlier release keeps its lower limits:** one whose rules or skills name two run slots takes
-  >   only the first two, as its tooling counts two, and one whose rules name no third agent runs at most two.
+  >   More waits for the maintainer's word. Every session's agents share the machine.
+  > - **A session on an earlier release keeps its lower limits:** one whose tooling takes run slots takes them as its
+  >   release says, and one whose rules name no third agent runs at most two.
 
-- **The run slots stay compatible with every earlier tooling.** Tooling from `1.0.0-preview.26` on counts slots one to
-  three, and earlier tooling one and two. Neither opens the fourth slot's file, nor any file an approved count reaches.
-  A session on an earlier release therefore never takes more than its release allows, and the machine never holds more
-  runs at once than the newest tooling's limit. Only its `Get-RunSlot` leaves the fourth slot out of its list.
+- **Tooling on an earlier release keeps its run slots,** which it counts among the sessions on earlier releases.
+  Tooling from `1.0.0-rc.5` on reads no slot, so its runs wait only for room.
 - **The agent definitions reach a project as the skills do,** installed by `Install-Instructions.ps1 -Project` into the
   project's `.claude/agents/`, with the same outcomes and digests. Claude Code prefers a project's definition to a
   user-level one of the same name, so none is installed at the user level.
@@ -256,7 +234,7 @@ Each rule is stated in full once, and every other place states it in a sentence 
 | Context | Agents | The orchestrating skill's brief, the verifying skill's reviewer brief |
 | The review loop and weighing findings | [Reviewing a change](../verification.md#reviewing-a-change) | The project rules' Verifying, the verifying skill, the reviewer's definition |
 | Capacity: limits, exceptions, requests, approvals | Agents, in Resource efficiency and The machine's budget | The machine rules, the project rules, [Reporting](../reporting.md#asking), Permissions, the orchestrating skill |
-| The fourth slot's conditions | The machine's budget | The tooling's help, the README's tooling section |
+| The machine's room for a heavy run | The machine's budget | The tooling's help, the README's tooling section |
 
 ## What changes in Dev-Workflows
 
@@ -300,7 +278,7 @@ Each rule is stated in full once, and every other place states it in a sentence 
   sets out. The proposal gave every independent review to Fable.
 - **Sensitive code is named:** credentials and permissions, releases and publishing, and data migrations. The proposal
   leaves it open, and the reviewer's cases need it.
-- **The fourth slot's room is a stated threshold,** under three-quarters busy and a quarter of memory free, read on
+- **The machine's room is a stated threshold,** under three-quarters busy and a quarter of memory free, read on
   Windows and Linux. The proposal leaves "sufficient" open, and the tooling needs a number to read against.
 - **The primary session fixes a finding in work it built directly,** unless delegating brings a material benefit,
   since working directly stays the default. The proposal gives every accepted fix to a delegated agent.
@@ -318,10 +296,7 @@ Each rule is stated in full once, and every other place states it in a sentence 
   the reviewer.
 - **Shipping the primary session's model and effort as a project setting:** a project's settings are its own, and the
   maintainer chooses the primary session's model as they start it.
-- **A setting or an environment variable for an approved run-slot total:** the slot commands already take a count, and
-  a setting would outlast the approval it carries.
-- **A record of the third agent or the fourth slot:** each lasts a run or a task, and the session or the slot's file
-  already knows it.
+- **A record of the third agent:** it lasts a task, and the session already knows it.
 - **A user-level copy of the agent definitions:** it would reach projects on earlier releases, which a project's own
   copy doesn't.
 - **A check that the documents' role table and the definitions agree:** they change together in one commit, which

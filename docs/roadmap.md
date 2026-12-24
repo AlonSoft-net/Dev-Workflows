@@ -3,9 +3,9 @@
 **Latest release** [`1.0.0-rc.4`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.4) · **On dev** [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 
 Dev-Workflows' latest release is [`1.0.0-rc.4`](#progress), row 31, and `1.0.0-rc.5` on `dev` closes every loose end and
-makes the work as fast as it can be. In focus are
-[readable records with this roadmap](#32-records-readable-at-size-with-this-roadmap) and
-[the affected set](#33-the-affected-set) after them.
+makes the work as fast as it can be. The work that makes the rest faster comes first:
+[heavy runs that wait only for room](#45-heavy-runs-that-wait-only-for-room), [the affected set](#33-the-affected-set)
+and [the gate within two minutes](#35-the-gate-within-two-minutes). The rest of the release follows.
 
 ## Progress
 
@@ -47,16 +47,17 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 30 | [Request 16, publishing destinations and PowerShell 7.6](../CHANGELOG.md#100-rc3) | `1.0.0-rc.3` | 25.2 h | ☑ Released |
 | 31 | [The documentation standard, the roles and capacity, and the cleanup](../CHANGELOG.md#100-rc4) | `1.0.0-rc.4` | 20.7 h | ☑ Released |
 | **The release candidates so far** | | | **49.1 h** | |
-| 32 | Records readable at size, with this roadmap | `1.0.0-rc.5` | ~5–8 h | ◐ Verifying |
+| 45 | Heavy runs that wait only for room | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
 | 33 | The affected set | `1.0.0-rc.5` | ~5–9 h | ◐ Implementing |
-| 34 | Requests 26 and 28 | `1.0.0-rc.5` | ~2–3 h | ◐ Verifying |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~2–5 h | ☐ Next |
+| 32 | Records readable at size, with this roadmap | `1.0.0-rc.5` | ~5–8 h | ◐ Verifying |
+| 34 | Requests 26 and 28 | `1.0.0-rc.5` | ~2–3 h | ◐ Verifying |
 | 36 | Request 21 | `1.0.0-rc.5` | ~2–4 h | ☐ Next |
 | 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~3–6 h | ☐ Next |
 | 38 | A work registry | `1.0.0-rc.5` | ~4–8 h | ◐ Implementing |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~3–6 h | ◐ Implementing |
 | 40 | Request 29 | `1.0.0-rc.5` | ~4–8 h | ☐ Next |
-| **`1.0.0-rc.5`** | | | **~30–57 h** | |
+| **`1.0.0-rc.5`** | | | **~31–59 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
@@ -69,12 +70,11 @@ None.
 
 ## The work
 
-### 32. Records readable at size, with this roadmap
+### 45. Heavy runs that wait only for room
 
-This roadmap takes the place of the features status and the roadmap before it, each piece of work measured by
-`Measure-WorkTime`. Each decision states its force, the decision record gains an index by area, and the documents check
-fails on what's objectively wrong in either. They're built from [their design](accepted/readable-records-design.md),
-Dev-Workflows' own records first, and their independent review and integration run are next.
+Each heavy run starts once the machine has room, and nothing counts the runs, as
+[the decision](../DECISIONS.md#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them) sets out.
+`Invoke-HeavyRun`, its tests and the documents are written, and land with the release's first batch.
 
 ### 33. The affected set
 
@@ -84,6 +84,20 @@ The tooling computes a change's affected set, and the gate skips a check whose i
 It's being built from [its approved design](accepted/affected-set-design.md), and Dev-Workflows' gate takes it up
 in place of `build.ps1`'s `-Since`.
 
+### 35. The gate within two minutes
+
+Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine. It takes
+about 210 seconds under that load, as [Outstanding work](#outstanding-work) measures and
+[the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) keeps as
+the aim.
+
+### 32. Records readable at size, with this roadmap
+
+This roadmap takes the place of the features status and the roadmap before it, each piece of work measured by
+`Measure-WorkTime`. Each decision states its force, the decision record gains an index by area, and the documents check
+fails on what's objectively wrong in either. They're built from [their design](accepted/readable-records-design.md),
+Dev-Workflows' own records first, and their independent review and integration run are next.
+
 ### 34. Requests 26 and 28
 
 A feature's independent stages are built side by side and verified once, and agents landing on a moving integration
@@ -92,13 +106,6 @@ branch prove their forced failures once, as requests
 [28](../REQUESTS.md#28-agents-landing-on-a-moving-integration-branch-verify-their-own-work-once) ask, but for the point
 [request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) withdrew. Agents
 and the orchestrating skill say both, and their independent review is next.
-
-### 35. The gate within two minutes
-
-Dev-Workflows' gate passes within its two-minute aim while another project's run holds a run slot. It takes about 210
-seconds under that load, as [Outstanding work](#outstanding-work) measures and
-[the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) keeps as
-the aim.
 
 ### 36. Request 21
 

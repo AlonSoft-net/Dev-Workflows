@@ -1,5 +1,5 @@
-# The machine a session works on: its check, the runs shown in windows of their own, and the run slots heavy runs
-# share.
+# The machine a session works on: its check, the runs shown in windows of their own, and the heavy runs that wait
+# for room on it.
 
 Set-StrictMode -Version Latest
 
@@ -8,29 +8,21 @@ Import-Module (Join-Path $PSScriptRoot 'Checks.psm1')
 
 $manifestFile = Join-Path $PSScriptRoot 'Dev-Workflows.psd1'
 
-# The machine's number of regular run slots, and the automatic slot after them, which a run on that count takes once
-# the regular ones are held, it has waited the automatic slot's wait, and the machine has room.
-$runSlotCount = 3
-$automaticSlot = 4
-$automaticSlotWait = [timespan]::FromSeconds(60)
-
-# The machine has room while its processors were busy less than this share of the wait, on average, and at least this
-# share of its physical memory is available.
+# The machine has room while its processors were busy less than this share of a reading's pause, on average, and at
+# least this share of its physical memory is available.
 $roomProcessorBusy = 0.75
 $roomMemoryAvailable = 0.25
 
-# What the run slots read of the machine: the time, the pause between a waiting run's attempts, and the machine's load.
-# A test replaces them in the module's scope, so no case depends on the machine's clock or load.
-$slotReadings = @{
-    Now   = { [datetime]::UtcNow }
-    Pause = { Start-Sleep -Seconds 1 }
+# What a heavy run reads of the machine: its load, and the pause between two readings of it. A test replaces them in
+# the module's scope, so no case depends on the machine's load.
+$roomReadings = @{
+    Pause = { Start-Sleep -Seconds 5 }
     Load  = { Read-MachineLoad }
 }
 
-# The global variable that lists the run slots a runspace holds, each with the lock it holds open, so a run nested in
-# one, as a script the holder calls, runs in that slot rather than take a second one. The runspace's global scope keeps
-# it while a script imports the module again, and each runspace has its own.
-$heldSlotsVariable = 'DevWorkflowsHeldRunSlots'
+# The environment variable a heavy run sets while it runs, so a heavy run nested in it, in its process or in a process
+# it starts, starts at once rather than wait on the load it makes itself.
+$heavyRunVariable = 'DEV_WORKFLOWS_HEAVY_RUN'
 
 # Text quoted as a PowerShell string literal.
 function ConvertTo-QuotedLiteral {
@@ -94,8 +86,8 @@ function Start-VisibleRun {
     or throws, to fail the run. Where the command sets $ErrorActionPreference to Stop, a non-terminating error stops
     the command and fails the run, as an error that stops a statement does.
 
-    The command runs in a PowerShell of its own with the Dev-Workflows module imported, so it can hold one of the
-    machine's run slots through Invoke-HeavyRun. Starting a run removes the log and the exit file an earlier run left.
+    The command runs in a PowerShell of its own with the Dev-Workflows module imported, so it can wait for room on the
+    machine through Invoke-HeavyRun. Starting a run removes the log and the exit file an earlier run left.
     On a platform without console windows, and with -Hidden, the run goes on in the background, its output in the log
     alone.
 
@@ -210,23 +202,6 @@ Move-Item -LiteralPath $exitPartLiteral -Destination $(ConvertTo-QuotedLiteral $
     [pscustomobject]@{ Log = $logPath; ExitPath = $exitPath; ProcessId = $process.Id }
 }
 
-# A run slots' folder in full, read from PowerShell's location, since .NET reads a relative path from the process's
-# directory.
-function Resolve-RunSlotDirectory {
-    param([Parameter(Mandatory)] [string] $Directory)
-
-    [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Directory)))
-}
-
-# The run slots this runspace holds, as its global variable lists them: each slot's folder, its number and its lock.
-function Get-HeldRunSlot {
-    $variable = Get-Variable -Name $heldSlotsVariable -Scope Global -ErrorAction Ignore
-
-    if ($variable) {
-        @($variable.Value)
-    }
-}
-
 # The machine's load: its processors' idle and total time since it started, in ticks, and its physical memory
 # available and in all, in bytes. Fails, naming why, on a system other than Windows and Linux or where a reading fails.
 function Read-MachineLoad {
@@ -324,10 +299,10 @@ namespace DevWorkflows
     throw "The tooling reads the machine's load on Windows and Linux alone, and this system is $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription)."
 }
 
-# Whether the machine has room for the automatic slot, from a load read at least the wait before and one read now:
-# its processors were busy less than three-quarters of the time between them, and a quarter of its memory is available
-# now. Fails, naming why, where the readings can't tell.
-function Test-MachineRoom {
+# The machine's room between a load read before a pause and one read after it: the share of the pause its processors
+# were busy, the share of its memory available after it, and whether it has room for a heavy run. Fails, naming why,
+# where the readings can't tell.
+function Measure-MachineRoom {
     param([Parameter(Mandatory)] [psobject] $Earlier, [Parameter(Mandatory)] [psobject] $Later)
 
     $total = $Later.ProcessorTotal - $Earlier.ProcessorTotal
@@ -341,359 +316,92 @@ function Test-MachineRoom {
         throw "The memory read as $($Later.MemoryAvailable) available of $($Later.MemoryTotal), which gives no share."
     }
 
-    (1 - $idle / $total) -lt $roomProcessorBusy -and ($Later.MemoryAvailable / $Later.MemoryTotal) -ge $roomMemoryAvailable
-}
+    $processorBusy = 1 - $idle / $total
+    $memoryAvailable = $Later.MemoryAvailable / $Later.MemoryTotal
 
-# Takes the run slot of a number in a folder where it's free, holding its lock open and naming its holder beside it.
-# Nothing where another holds it.
-function Lock-RunSlot {
-    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [int] $Number)
-
-    try {
-        $lock = [System.IO.FileStream]::new((Join-Path $Directory "slot-$Number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-    }
-    catch [System.IO.IOException] {
-        return
-    }
-
-    $holderPath = Join-Path $Directory "slot-$Number.json"
-    $holder = [ordered]@{ ProcessId = $PID; Directory = (Get-Location).Path; Started = [datetime]::UtcNow.ToString('o') }
-
-    try {
-        [System.IO.File]::WriteAllText($holderPath, ($holder | ConvertTo-Json -Compress))
-    }
-    catch {
-        $lock.Dispose()
-        throw
-    }
-
-    $held = @(Get-HeldRunSlot | Where-Object { $_.Lock.CanRead }) + [pscustomobject]@{ Directory = $Directory; Number = $Number; Lock = $lock }
-    Set-Variable -Name $heldSlotsVariable -Scope Global -Value $held
-
-    [pscustomobject]@{ Number = $Number; Nested = $false; Lock = $lock; HolderPath = $holderPath }
-}
-
-# The number of a slot this runspace holds in a folder, through a lock it holds open. Nothing otherwise.
-function Find-HeldRunSlot {
-    param([Parameter(Mandatory)] [string] $Directory)
-
-    $comparison = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
-
-    foreach ($holding in Get-HeldRunSlot) {
-        # A lock opened to read and write reads only while it's open, so a lock closed without Exit-RunSlot is skipped.
-        if ($holding.Lock.CanRead -and [string]::Equals($holding.Directory, $Directory, $comparison)) {
-            return $holding.Number
-        }
+    [pscustomobject]@{
+        ProcessorBusy   = $processorBusy
+        MemoryAvailable = $memoryAvailable
+        HasRoom         = $processorBusy -lt $roomProcessorBusy -and $memoryAvailable -ge $roomMemoryAvailable
     }
 }
 
-function Enter-RunSlot {
-    <#
-    .SYNOPSIS
-    Takes one of the machine's run slots once one is free, and holds it until Exit-RunSlot frees it.
-
-    .DESCRIPTION
-    Every project on the machine takes its slots in one folder, so no more heavy runs go at once than the machine has
-    slots. A slot is a lock file held open, which the system frees however its holder ends, beside a file that names
-    the holder: its process, its directory and when it took the slot. While every slot is held, the call waits, and says
-    once what holds them.
-
-    On the default count, the call takes one of the machine's three regular slots, or the fourth once all three hold:
-    the three are held, the call has waited 60 seconds, and the machine has room. The machine has room where, over the
-    last 60 seconds of the wait, its processors were less than three-quarters busy on average, and at least a quarter
-    of its physical memory is available. The call reads both on Windows and Linux, and each time it would take the
-    fourth slot. On any other system, or where a reading fails, the machine has no room, and the call says so once and
-    waits for a regular slot.
-
-    A run nested in one that holds a slot in the same runspace, as a script the holder calls, runs in that slot and
-    takes no second one, and Exit-RunSlot leaves the slot held for the run it's nested in. The runspace's global
-    variable DevWorkflowsHeldRunSlots lists the slots it holds, with the lock each holds open, so a script that imports
-    the module again finds them, and a slot whose object a script drops can stay held until its process ends. A run in
-    another runspace, as a thread job's, or in a process of its own, takes a slot of its own.
-
-    .PARAMETER Count
-    The number of run slots the maintainer approved, of which the call takes the lowest free one, and never the fourth
-    under its conditions. When omitted, the call takes one of the machine's three, or the fourth under its conditions.
-
-    .PARAMETER Directory
-    The folder the machine's run slots are in.
-
-    .OUTPUTS
-    The slot taken, which Exit-RunSlot frees. Its Number is the slot's number, and Nested holds where it's the slot of
-    the run this one is nested in.
-
-    .EXAMPLE
-    $ErrorActionPreference = 'Stop'
-    $PSNativeCommandUseErrorActionPreference = $true
-    $slot = Enter-RunSlot
-    try {
-        docker compose up --detach
-        docker compose run --rm tests
-    }
-    finally {
-        try { docker compose down }
-        finally { Exit-RunSlot $slot }
-    }
-    #>
-    [CmdletBinding()]
-    [OutputType([pscustomobject])]
-    param(
-        [ValidateRange(1, 64)] [int] $Count = $runSlotCount,
-        [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
-    )
-
-    $Directory = Resolve-RunSlotDirectory $Directory
-    $null = New-Item -ItemType Directory -Force -Path $Directory -ErrorAction Stop
-
-    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
-        throw "The run slots' folder $Directory isn't a folder, so no run slot can be taken there."
-    }
-
-    $nestedIn = Find-HeldRunSlot -Directory $Directory
-
-    if ($nestedIn) {
-        Write-Host "Running in run slot $nestedIn, which the run this one is nested in holds."
-
-        return [pscustomobject]@{ Number = $nestedIn; Nested = $true; Lock = $null; HolderPath = $null }
-    }
-
-    # A run given a count takes the lowest free slot up to it. One on the default count takes the automatic slot
-    # once the regular ones are held, it has waited the automatic slot's wait, and the machine has room.
-    $takesAutomaticSlot = -not $PSBoundParameters.ContainsKey('Count')
-    # Whether the run still reads the machine's load, which it stops for the rest of its wait once a reading fails.
-    $readsLoad = $takesAutomaticSlot
-    # The loads read while the run waits, each with its time, from the newest read at least the wait before the latest.
-    $loads = [System.Collections.Generic.List[object]]::new()
+# Waits until the machine has room for a heavy run, reading its load across each pause, and says once why it waits.
+# Where the load can't be read, it says why and waits no more.
+function Wait-MachineRoom {
+    $waited = [System.Diagnostics.Stopwatch]::StartNew()
     $hasSaidWaiting = $false
 
-    # The lowest free slot up to the count, which the run takes and holds. Nothing where every one is held.
-    $lockRegularSlot = {
-        for ($number = 1; $number -le $Count; $number++) {
-            $slot = Lock-RunSlot -Directory $Directory -Number $number
+    try {
+        $earlier = & $roomReadings.Load
 
-            if ($slot) {
-                Write-Host "Holding run slot $number."
+        while ($true) {
+            & $roomReadings.Pause
+            $later = & $roomReadings.Load
+            $room = Measure-MachineRoom -Earlier $earlier -Later $later
 
-                return $slot
-            }
-        }
-    }
-
-    while ($true) {
-        $slot = & $lockRegularSlot
-
-        if ($slot) {
-            return $slot
-        }
-
-        if ($readsLoad) {
-            $now = & $slotReadings.Now
-            $hasRoom = $false
-
-            try {
-                $loads.Add([pscustomobject]@{ At = $now; Load = (& $slotReadings.Load) })
-
-                while ($loads.Count -gt 2 -and ($now - $loads[1].At) -ge $automaticSlotWait) {
-                    $loads.RemoveAt(0)
+            if ($room.HasRoom) {
+                if ($hasSaidWaiting) {
+                    Write-Host "The machine has room after $([int]$waited.Elapsed.TotalSeconds) seconds, so the run starts."
                 }
 
-                $hasRoom = $loads.Count -ge 2 -and ($now - $loads[0].At) -ge $automaticSlotWait -and (Test-MachineRoom -Earlier $loads[0].Load -Later $loads[$loads.Count - 1].Load)
-            }
-            catch {
-                # The machine has no room where its load can't be read, so the run reads it no more and waits for a
-                # regular slot.
-                $readsLoad = $false
-                Write-Host "The machine's load can't be read, so this run waits for a regular slot: $($_.Exception.Message)"
+                return
             }
 
-            if ($hasRoom) {
-                # A regular slot freed while the load was read goes before the automatic slot.
-                $slot = & $lockRegularSlot
-
-                if ($slot) {
-                    return $slot
-                }
-
-                $slot = Lock-RunSlot -Directory $Directory -Number $automaticSlot
-
-                if ($slot) {
-                    Write-Host "Holding run slot $automaticSlot, since the regular slots are held, this run has waited $($automaticSlotWait.TotalSeconds) seconds, and the machine has room."
-
-                    return $slot
-                }
+            if (-not $hasSaidWaiting) {
+                Write-Host ("The machine is short, so this run waits for room: its processors were {0:P0} busy, where a run starts under {1:P0}, and {2:P0} of its memory is available, where a run starts at {3:P0}." -f $room.ProcessorBusy, $roomProcessorBusy, $room.MemoryAvailable, $roomMemoryAvailable)
+                $hasSaidWaiting = $true
             }
+
+            $earlier = $later
         }
-
-        if (-not $hasSaidWaiting) {
-            $listed = if ($takesAutomaticSlot) { $automaticSlot } else { $Count }
-            $holders = foreach ($held in Get-RunSlot -Count $listed -Directory $Directory | Where-Object Held) {
-                if ($held.ProcessId) { "slot $($held.Slot) by process $($held.ProcessId) in $($held.Directory)" } else { "slot $($held.Slot)" }
-            }
-
-            $automatic = if ($readsLoad) { " It takes slot $automaticSlot once it has waited $($automaticSlotWait.TotalSeconds) seconds, where the machine has room." } else { '' }
-            Write-Host "Every $(if ($takesAutomaticSlot) { 'regular ' })run slot is held, so this run waits for one: $($holders -join '; ').$automatic"
-            $hasSaidWaiting = $true
-        }
-
-        & $slotReadings.Pause
     }
-}
-
-function Exit-RunSlot {
-    <#
-    .SYNOPSIS
-    Frees a run slot Enter-RunSlot took.
-
-    .DESCRIPTION
-    A slot of the run this one is nested in stays held, for that run to free.
-
-    .PARAMETER Slot
-    The slot, as Enter-RunSlot gave it.
-
-    .EXAMPLE
-    Exit-RunSlot $slot
-    #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory, Position = 0)] [psobject] $Slot)
-
-    # A slot an earlier release's Enter-RunSlot took carries no Nested, and is freed as one taken.
-    if ($Slot.PSObject.Properties['Nested'] -and $Slot.Nested) {
-        return
-    }
-
-    $remaining = @(Get-HeldRunSlot | Where-Object { $_.Lock.CanRead -and -not [object]::ReferenceEquals($_.Lock, $Slot.Lock) })
-
-    if ($remaining.Count -gt 0) {
-        Set-Variable -Name $heldSlotsVariable -Scope Global -Value $remaining
-    }
-    else {
-        Remove-Variable -Name $heldSlotsVariable -Scope Global -ErrorAction Ignore
-    }
-
-    Remove-Item -LiteralPath $Slot.HolderPath -Force -ErrorAction SilentlyContinue
-    $Slot.Lock.Dispose()
-}
-
-function Get-RunSlot {
-    <#
-    .SYNOPSIS
-    Lists the machine's run slots: whether each is held, and by which process, from which directory, since when.
-
-    .DESCRIPTION
-    A holder's start is given in the machine's time, with its offset from UTC, as a visible run's opening line gives
-    it.
-
-    .PARAMETER Count
-    The number of run slots listed, such as the number the maintainer approved. When omitted, the machine's three and
-    the fourth a run takes where the machine has room are listed.
-
-    .PARAMETER Directory
-    The folder the machine's run slots are in.
-
-    .EXAMPLE
-    Get-RunSlot
-    #>
-    [CmdletBinding()]
-    param(
-        [ValidateRange(1, 64)] [int] $Count = $automaticSlot,
-        [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
-    )
-
-    $Directory = Resolve-RunSlotDirectory $Directory
-
-    for ($number = 1; $number -le $Count; $number++) {
-        $lockPath = Join-Path $Directory "slot-$number.lock"
-        $isHeld = $false
-
-        if (Test-Path -LiteralPath $lockPath) {
-            try {
-                [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None).Dispose()
-            }
-            catch [System.IO.IOException] {
-                $isHeld = $true
-            }
-        }
-
-        # A slot's holder file is read only while its lock is held, since a holder that ended without freeing it
-        # leaves the file behind. A held slot whose file can't be read, or lacks a field, has no holder named.
-        $holder = $null
-
-        if ($isHeld) {
-            try {
-                $file = [System.IO.File]::ReadAllText((Join-Path $Directory "slot-$number.json")) | ConvertFrom-Json
-                $holder = [pscustomobject]@{
-                    ProcessId = $file.ProcessId
-                    Directory = $file.Directory
-                    Started   = ([DateTimeOffset]$file.Started).ToLocalTime()
-                }
-            }
-            catch {
-                $holder = $null
-            }
-        }
-
-        [pscustomobject]@{
-            Slot      = $number
-            Held      = $isHeld
-            ProcessId = if ($holder) { $holder.ProcessId } else { $null }
-            Directory = if ($holder) { $holder.Directory } else { $null }
-            Started   = if ($holder) { $holder.Started } else { $null }
-        }
+    catch {
+        Write-Host "The machine's load can't be read, so the run starts without waiting for room: $($_.Exception.Message)"
     }
 }
 
 function Invoke-HeavyRun {
     <#
     .SYNOPSIS
-    Runs a heavy run once one of the machine's run slots is free, holding the slot until the run ends.
+    Runs a heavy run once the machine has room for it.
 
     .DESCRIPTION
     A heavy run is one that loads the machine: a gate, a whole test project, a browser suite, or anything that starts
-    database servers, browsers or an emulator. Every project on the machine takes its slots in one folder, so no more
-    heavy runs go at once than the machine has slots. A slot is a lock file the run holds open, which the system frees
-    however the run ends. While every slot is held, the run waits, and says once what holds them. On the default count,
-    the run takes the fourth slot under its conditions, as Enter-RunSlot sets out. A heavy run nested in another in the
-    same runspace runs in the other's slot.
+    database servers, browsers or an emulator. The run starts once the machine has room: its processors busy under
+    three-quarters of a five-second reading, and at least a quarter of its memory available. While the machine is
+    short, the run waits, and says once why. Where the load can't be read, the run starts at once and says why.
+
+    A heavy run nested in another, in its process or in a process it starts, starts at once, since the load it would
+    wait on is the outer run's. The outer run marks itself through the environment variable DEV_WORKFLOWS_HEAVY_RUN
+    while it runs.
 
     The run's output is the command's, and $LASTEXITCODE is left as the command left it.
 
     .PARAMETER Command
     The run.
 
-    .PARAMETER Count
-    The number of run slots the maintainer approved, of which the run takes the lowest free one, and never the fourth
-    under its conditions. When omitted, the run takes one of the machine's three, or the fourth under its conditions.
-
-    .PARAMETER Directory
-    The folder the machine's run slots are in.
-
     .EXAMPLE
     Invoke-HeavyRun { ./build.ps1 }
-
-    .EXAMPLE
-    Invoke-HeavyRun -Count 5 { ./build.ps1 }
     #>
     [CmdletBinding()]
-    param(
-        [Parameter(Mandatory, Position = 0)] [scriptblock] $Command,
-        [ValidateRange(1, 64)] [int] $Count = $runSlotCount,
-        [string] $Directory = (Join-Path $HOME '.dev-workflows' 'slots')
-    )
+    param([Parameter(Mandatory, Position = 0)] [scriptblock] $Command)
 
-    # The count reaches Enter-RunSlot only where it was given, so a run on the default count can take the fourth slot.
-    $slotArguments = @{ Directory = $Directory }
+    $outer = [Environment]::GetEnvironmentVariable($heavyRunVariable)
 
-    if ($PSBoundParameters.ContainsKey('Count')) {
-        $slotArguments.Count = $Count
+    if (-not $outer) {
+        Wait-MachineRoom
     }
 
-    $slot = Enter-RunSlot @slotArguments
+    Set-Item -LiteralPath "Env:$heavyRunVariable" -Value '1'
 
     try {
         & $Command
     }
     finally {
-        Exit-RunSlot -Slot $slot
+        # PowerShell passes $null to .NET as an empty string, so an unset mark is removed rather than set again.
+        if ($null -eq $outer) { Remove-Item -LiteralPath "Env:$heavyRunVariable" -ErrorAction Ignore }
+        else { Set-Item -LiteralPath "Env:$heavyRunVariable" -Value $outer }
     }
 }
 
@@ -874,4 +582,4 @@ function Test-Machine {
     }
 }
 
-Export-ModuleMember -Function Start-VisibleRun, Enter-RunSlot, Exit-RunSlot, Get-RunSlot, Invoke-HeavyRun, Test-Machine
+Export-ModuleMember -Function Start-VisibleRun, Invoke-HeavyRun, Test-Machine

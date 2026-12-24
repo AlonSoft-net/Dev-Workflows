@@ -125,7 +125,7 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 | Guard | What it protects | How it's read |
 | --- | --- | --- |
 | Unsaved git work | Changes, files git doesn't ignore, whatever the repository's configuration hides, and stashes. Any commit that any reference of a repository an item holds reaches, or any reference's reflog, `HEAD` and its own tracking references included, since the cleanup reads no remote but the project's, so those tracking references can't show a commit saved. A warning git gives as it reads those commits counts as one. A worktree's commits that no tracking reference the run read holds | git, in each repository the item holds, and in each worktree |
-| A running process | A run, a server or an editor using the thing | No run slot is held from inside it, and the system lets it be moved aside in one rename |
+| A running process | A run, a server or an editor using the thing | The system lets it be moved aside in one rename |
 | Another session's work | Work in progress the command can't otherwise see | The window; a branch checked out anywhere; a locked worktree; an open pull request |
 | What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
 | What a session keeps | Anything meant to outlive its task | A `.keep` file, or a worktree's lock |
@@ -159,8 +159,7 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 - **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
   and a second run started meanwhile stops, naming it. Off Windows, a run denied access to the lock, as where a run
   on Windows holds it beside WSL, stops and says that a run on another system may hold it.
-- **On Linux and macOS a rename succeeds while a process holds the folder,** so the window and the run slots guard
-  alone.
+- **On Linux and macOS a rename succeeds while a process holds the folder,** so the window guards alone.
 - **Who made a thing doesn't decide whether it goes.** Its maker's session has usually ended by the time the thing is
   found, and the guards protect what any session still uses.
 

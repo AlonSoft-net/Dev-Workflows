@@ -1,6 +1,6 @@
 ---
 name: dev-workflows-orchestrating
-description: How to split a piece of work among agents and land it together, and how to work as one of them. The shared work done once before the agents start; one rules file every brief points to; briefs that give each agent its items and nothing to retype; the machine's run slots and how many agents they allow; long-lived worktree slots that keep builds incremental; the integration branch each agent fast-forwards and the one integration run before dev moves; and small probes rather than reruns when something fails. Use when starting agents, writing a brief, working as an agent another session started, or landing several agents' work.
+description: How to split a piece of work among agents and land it together, and how to work as one of them. The shared work done once before the agents start; one rules file every brief points to; briefs that give each agent its items and nothing to retype; how heavy runs share the machine; long-lived worktree slots that keep builds incremental; the integration branch each agent fast-forwards and the one integration run before dev moves; and small probes rather than reruns when something fails. Use when starting agents, writing a brief, working as an agent another session started, or landing several agents' work.
 ---
 
 # Orchestrating
@@ -30,9 +30,8 @@ This skill says how to carry them out with the tooling.
    unrelated failure to investigate, or another independent task that shortens the work materially. More waits for
    the maintainer's word, as
    [Capacity](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#capacity) sets out.
-   Every session's agents share the machine's run slots, so start agents only as far as the slots carry them: more
-   wait for a slot rather than speeding anything up, and each reads its context afresh. The integration run goes
-   alone.
+   Every session's agents share the machine, so start agents only as far as it carries them: more wait for room
+   rather than speeding anything up, and each reads its context afresh. The integration run goes alone.
 4. **Start each role through its agent definition,** never by naming a model, so the role decides the model and the
    effort, as [The roles](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#the-roles)
    sets out:
@@ -40,7 +39,7 @@ This skill says how to carry them out with the tooling.
    - the independent reviewer through `dev-workflows-independent-reviewer`, started fresh, never as a fork, and only
      by the primary session. Name Fable for that one agent only once the maintainer approved it for the task.
 5. **Keep an approval for more capacity in the rules file,** with its total and when it ends, so every agent reads the
-   same one. Pass an approved run-slot total to the slot commands as their `-Count`.
+   same one.
 
 ## A feature built in stages
 
@@ -71,55 +70,42 @@ A brief is the agent's only context, so it's complete and short:
 
 Write the brief for a peer: the problem and the files to read, never the conclusion you expect it to confirm.
 
-## The machine's run slots
+## Heavy runs
 
-Every heavy run takes one of the machine's three run slots, in `~/.dev-workflows/slots`, through the tooling's
-`Invoke-HeavyRun`, or through `Enter-RunSlot` and `Exit-RunSlot` as below, so every session of every project counts the
-same three. `Get-RunSlot` lists which process holds each. A slot whose holder ended is free again however it ended.
-
-A run on the default count takes a fourth slot once the three are held, it has waited 60 seconds and the machine has
-room, as
-[The fourth run slot](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#the-fourth-run-slot)
-sets out. A run given an approved count takes the lowest free slot up to it, and no fourth automatic one.
+Every heavy run goes through the tooling's `Invoke-HeavyRun`, which starts it once the machine has room, across every
+session of every project, as
+[The machine's budget](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#the-machines-budget)
+sets out. A heavy run nested in another starts at once.
 
 ```powershell
 Invoke-HeavyRun { ./build.ps1 }
-Invoke-HeavyRun -Count 5 { ./build.ps1 }   # an approved total of five
-Get-RunSlot
 ```
 
-A run that holds its slot across steps of its own, such as a container's, takes it with `Enter-RunSlot` and frees it
-with `Exit-RunSlot` in a `finally`, rather than counting the slots itself. A failed step throws, so nothing goes on
-past it:
+A run of several steps, such as a container's, runs them all inside it, its cleanup in a `finally`. A failed step
+throws, so nothing goes on past it:
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$slot = Enter-RunSlot
-try {
-    docker compose up --detach
-    docker compose run --rm tests
-}
-finally {
-    try { docker compose down }
-    finally { Exit-RunSlot $slot }
+Invoke-HeavyRun {
+    try {
+        docker compose up --detach
+        docker compose run --rm tests
+    }
+    finally { docker compose down }
 }
 ```
 
-A host kept running to serve, such as a development server, holds its slot only while it starts, and frees it before
-it serves. A failed step stops it before it serves, so it never serves an earlier build:
+A host kept running to serve, such as a development server, runs its start inside it and serves after. A failed step
+stops it before it serves, so it never serves an earlier build:
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$slot = Enter-RunSlot
-try {
+Invoke-HeavyRun {
     docker compose up --detach --wait
     dotnet build
     ./migrate.ps1
-}
-finally {
-    Exit-RunSlot $slot
 }
 dotnet run --no-build
 ```

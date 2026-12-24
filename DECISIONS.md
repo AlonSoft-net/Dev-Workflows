@@ -23,6 +23,38 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Heavy runs wait only while the machine is short, and no slot counts them
+
+*December 24, 2026, by the maintainer, on the session's proposal · In force*
+
+- **Supersedes:** [Heavy runs share three run slots across the
+  machine](#heavy-runs-share-three-run-slots-across-the-machine),
+  [A heavy run nested in another runs in the other's run slot](#a-heavy-run-nested-in-another-runs-in-the-others-run-slot),
+  [A host holds a run slot while it starts](#a-host-holds-a-run-slot-while-it-starts) and
+  [`1.0.0-preview.27` exports `Enter-RunSlot` and `Exit-RunSlot`](#100-preview27-exports-enter-runslot-and-exit-runslot).
+- **Supersedes:** in part, [`1.0.0-rc.4`'s four designs are approved, with the session's
+  recommendations](#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations): the fourth run slot; and
+  [The gate runs its parts side by side, in shares, inside its one run slot](#the-gate-runs-its-parts-side-by-side-in-shares-inside-its-one-run-slot):
+  the one run slot it takes.
+- **Decided,** in `1.0.0-rc.5`, as [The machine's budget](docs/agents.md#the-machines-budget) sets out:
+  - a heavy run starts once the machine has room: over a five-second reading, its processors were under three-quarters
+    busy, and at least a quarter of its memory is available. While the machine is short, the run waits and says once
+    why;
+  - nothing counts the runs, and nothing is held between sessions, so `Enter-RunSlot`, `Exit-RunSlot`, `Get-RunSlot`,
+    `-Count` and the slots' folder go;
+  - a heavy run nested in another starts at once. The outer run sets `DEV_WORKFLOWS_HEAVY_RUN` while it runs, which
+    its processes inherit;
+  - where the load can't be read, the run starts at once and says why;
+  - a host's start and a run of several steps run inside `Invoke-HeavyRun`, and the changelog gives the migration.
+- **Why:** on December 24, 2026, all four slots were held by other projects' runs while the machine stood at 54% of its
+  processors, so a run waited with the machine half idle. A slot caps the runs whatever the machine can take, and holds
+  its place while its run sits idle. The machine's own load is what a run waits on.
+- **Turned down:**
+  - keeping a count beside the load, which keeps the wait the count makes;
+  - spacing the starts through a shared file, which is a hold between sessions again. A run that starts beside another
+    shows in the next run's reading;
+  - waiting on a run nested in another, which would wait on the load the outer run makes, for as long as it runs.
+
 ## A candidate's gate runs only what its change reaches, for every project
 
 *December 23, 2026, by the maintainer · In force*
@@ -1092,7 +1124,9 @@ what each holds](#the-changelogs-categories-name-what-each-holds): its names for
 Superseded in part on December 23, 2026, by [One roadmap holds where the project stands and what comes next, its
 status reaching `dev` as it
 changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes): the
-record keeping the name features status*
+record keeping the name features status · Superseded in part by
+[Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them):
+the fourth run slot*
 
 - **Decided:** the four designs `1.0.0-rc.4` builds are approved:
   [the documentation structure](docs/accepted/documentation-structure-design.md),
@@ -1844,7 +1878,9 @@ owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-
 
 *December 19, 2026, by Dev-Workflows' session, building [the gate's parts run in
 parallel](#dev-workflows-gate-runs-its-independent-parts-in-parallel). Confirmed by the maintainer on December 19, 2026.
-· In force*
+· Superseded in part by
+[Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them):
+the one run slot it takes*
 
 - **Decided:** `build.ps1` runs the documents' check in the gate's own PowerShell, and each other part's cases in a
   PowerShell of their own beside it, at most six at once, inside the one run slot the gate takes, as
@@ -2669,7 +2705,8 @@ the affected set is built in `1.0.0-rc.5`*
 
 ## A heavy run nested in another runs in the other's run slot
 
-*December 17, 2026, by a session · In force*
+*December 17, 2026, by a session · Superseded by
+[Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)*
 
 - **Decided:** `Enter-RunSlot`, and so `Invoke-HeavyRun`, runs a heavy run nested in one that holds a slot in the
   same PowerShell runspace in that slot. The runspace's global variable `DevWorkflowsHeldRunSlots` lists each slot it
@@ -2888,7 +2925,8 @@ it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releas
 
 ## A host holds a run slot while it starts
 
-*December 15, 2026, by the session making `1.0.0-preview.27`, from a consumer's pre-test · In force*
+*December 15, 2026, by the session making `1.0.0-preview.27`, from a consumer's pre-test · Superseded by
+[Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)*
 
 - **Decided:** a host kept running to serve, such as a development server, holds a run slot while it starts: while it
   builds, starts its database servers and migrates, and frees it before the host serves. A heavy run that drives the
@@ -2945,7 +2983,8 @@ it](#a-release-candidate-takes-compatible-additions-and-dev-workflows-own-releas
 
 ## `1.0.0-preview.27` exports `Enter-RunSlot` and `Exit-RunSlot`
 
-*December 15, 2026, by the maintainer · In force*
+*December 15, 2026, by the maintainer · Superseded by
+[Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)*
 
 - **Decided:** the tooling exports `Enter-RunSlot` and `Exit-RunSlot`, which take one of the machine's run slots and
   free it, in `1.0.0-preview.27`, for a heavy run that holds its slot across steps of its own, such as a container's.
@@ -3030,7 +3069,8 @@ takes `1.0.0-rc.1` in its place](#a-project-not-yet-on-100-preview27-takes-100-r
 
 ## Heavy runs share three run slots across the machine
 
-*December 14, 2026, by the maintainer · In force*
+*December 14, 2026, by the maintainer · Superseded by
+[Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)*
 
 - **Supersedes:** [Heavy runs share two run slots across the
   machine](#heavy-runs-share-two-run-slots-across-the-machine).
@@ -3925,6 +3965,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
+- [Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)
 - [An agent runs its checks again where a rebase changed what they read, and passes its computed affected set](#an-agent-runs-its-checks-again-where-a-rebase-changed-what-they-read-and-passes-its-computed-affected-set)
 - [The modules whose functions take no `-WhatIf` keep a command's `-WhatIf` out](#the-modules-whose-functions-take-no--whatif-keep-a-commands--whatif-out)
 - [The tooling runs its native commands through one runner, `Invoke-NativeCommand`](#the-tooling-runs-its-native-commands-through-one-runner-invoke-nativecommand)
@@ -3934,10 +3975,7 @@ maintainer on December 13, 2026. · In force*
 - [The fill holds every permission and credential a destination can take](#the-fill-holds-every-permission-and-credential-a-destination-can-take)
 - [A `Start-VisibleRun` command runs inside a try, so an error that stops a statement fails the run](#a-start-visiblerun-command-runs-inside-a-try-so-an-error-that-stops-a-statement-fails-the-run)
 - [The gate runs its parts side by side, in shares, inside its one run slot](#the-gate-runs-its-parts-side-by-side-in-shares-inside-its-one-run-slot)
-- [A heavy run nested in another runs in the other's run slot](#a-heavy-run-nested-in-another-runs-in-the-others-run-slot)
-- [A host holds a run slot while it starts](#a-host-holds-a-run-slot-while-it-starts)
 - [A session runs at most two agents of its own at once](#a-session-runs-at-most-two-agents-of-its-own-at-once)
-- [Heavy runs share three run slots across the machine](#heavy-runs-share-three-run-slots-across-the-machine)
 - [Every known consumer checks a candidate that changes the machine rules](#every-known-consumer-checks-a-candidate-that-changes-the-machine-rules)
 - [A session carries out its own recommendations within the approved work](#a-session-carries-out-its-own-recommendations-within-the-approved-work)
 - [A change no session makes gets a check of its own where it lands](#a-change-no-session-makes-gets-a-check-of-its-own-where-it-lands)
@@ -4012,7 +4050,6 @@ maintainer on December 13, 2026. · In force*
 - [A take moves every link but one to what its release did](#a-take-moves-every-link-but-one-to-what-its-release-did)
 - [A version can be an alpha or a beta](#a-version-can-be-an-alpha-or-a-beta)
 - [An alpha's release is checked as any release, and never moves the automation](#an-alphas-release-is-checked-as-any-release-and-never-moves-the-automation)
-- [`1.0.0-preview.27` exports `Enter-RunSlot` and `Exit-RunSlot`](#100-preview27-exports-enter-runslot-and-exit-runslot)
 - [A project takes a release whole](#a-project-takes-a-release-whole)
 - [A release is ready once its planned work lands, and the maintainer starts it](#a-release-is-ready-once-its-planned-work-lands-and-the-maintainer-starts-it)
 - [Each project's rules and skills come from the release it pins](#each-projects-rules-and-skills-come-from-the-release-it-pins)

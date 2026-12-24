@@ -51,13 +51,13 @@ gate would, and guesses nothing. A consumer without one is pre-tested by its own
 **The maintainer's approval of this design lets a producer's session clone a consumer and run its check map's checks
 in that clone.** Reading another project's files needs no word already. The clone changes no file of the consumer's.
 Pushing to the consumer's repository, or changing its checkout, waits for the maintainer's word, as now. The checks
-run through the producer's run slots, and the producer stops every process they start.
+run as the producer's heavy runs, and the producer stops every process they start.
 
 ## Where it runs
 
 **The pre-test runs on the machine, in the producer's session.** It needs no new infrastructure and no CI minutes,
-and reuses the pre-test tooling consumers run today. It loads the machine with each consumer's checks, one run slot at
-a time.
+and reuses the pre-test tooling consumers run today. It loads the machine with each consumer's checks, each as a heavy run
+once the machine has room.
 
 ## What changes
 

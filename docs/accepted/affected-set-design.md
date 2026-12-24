@@ -163,10 +163,9 @@ those the change reaches.
 - **It stops between checks, never inside one.** A check runs its whole selection and reports every failure it finds.
   The run stops at the first check that fails, and names it.
 - **It skips a check whose inputs match a recorded pass,** as the next section sets out, and names the pass it counted.
-- **It takes a run slot through `Invoke-HeavyRun` where a check runs,** and holds it until the last check ends. A run
-  that skips every check takes no slot. A check that takes a slot of its own runs in the run's slot, since the tooling
-  calls it in the PowerShell the run uses, and a heavy run nested in another there runs in the other's slot. A check
-  that starts a heavy run in a process of its own holds a second slot for it.
+- **It runs as one heavy run through `Invoke-HeavyRun` where a check runs,** so it starts once the machine has room.
+  A run that skips every check doesn't wait. A check that runs heavy runs of its own, in the run's PowerShell or in a
+  process it starts, starts them at once, nested in the run.
 - **It runs where it's called,** on a snapshot worktree as the rules ask, on the build that worktree holds.
 - **A wide change runs the checks that run always,** and every reached check without a limit. The checks that made it
   wide are left to the integration run, and the run says so.

@@ -173,7 +173,7 @@ $partShares = @{
     )
 }
 
-# The most PowerShells that run a part's cases at once, inside the one run slot the gate takes.
+# The most PowerShells that run a part's cases at once, inside the one heavy run the gate is.
 $partsAtOnce = 6
 
 $invariant = [System.Globalization.CultureInfo]::InvariantCulture

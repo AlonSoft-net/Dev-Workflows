@@ -190,10 +190,10 @@ sets this out in full, and `dev-workflows-documenting` says how.
   sets out.
 - **Brief each role with the context its assignment needs,** and the reviewer with a fresh context and a brief that
   never suggests its conclusion.
-- **Plan around the default capacity:** two agents to a session, a third where its benefit justifies it, and the
-  machine's three run slots, with a fourth the tooling takes where the machine has room. Ask for more with the work's
-  other questions, saying what, how much, why and for how long. An approved total is the whole capacity, ends with
-  its task, session or time, and grants no permission, as
+- **Plan around the default capacity:** two agents to a session, and a third where its benefit justifies it. Heavy
+  runs start once the machine has room. Ask for more with the work's other questions, saying what, how much, why and
+  for how long. An approved total is the whole capacity, ends with its task, session or time, and grants no
+  permission, as
   [Capacity](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#capacity) sets out.
 - **Read what the task needs:** the documents and code it touches and every mandatory rule, never a whole document set
   to be safe.

@@ -17,8 +17,8 @@ It's written for whoever changes Dev-Workflows' instructions, tooling, automatio
   take it. A project takes a release when it needs something in it. It takes the release whole, in a commit of its
   own, as [Requests](../requests.md#taking-a-release) sets out.
 - **A fix to the automation reaches every project without a release,** and without a change in any project.
-- **What every project on a machine shares stays compatible across releases:** the machine rules, the run slots, and
-  what the automation asks of a project.
+- **What every project on a machine shares stays compatible across releases:** the machine rules and what the
+  automation asks of a project.
 - **The command that signs a release never runs the candidate's code.**
 
 ## The instructions
@@ -43,7 +43,7 @@ Every other rule is a project rule. These are all machine rules:
 - committing by pathspec;
 - keeping temporary files in `.sandbox`;
 - stopping the processes a session starts;
-- the run slots;
+- the heavy runs, which wait for room on the machine;
 - the limits of agents to a session;
 - the shared API limits;
 - leaving out attribution trailers;

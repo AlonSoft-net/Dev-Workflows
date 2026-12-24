@@ -44,7 +44,7 @@ organization's included minutes.
 - **Each runner serves the trial alone:**
   - it's registered to the trial repository, under a label only the trial's workflows name;
   - it's ephemeral: it takes one job, and is registered afresh, from a clean folder, for the next.
-- **They run only while a series runs.** The scenario runner starts them, holds a run slot for each while they run,
+- **They run only while a series runs.** The scenario runner starts them, runs each as a heavy run,
   and stops them when the series ends.
 - **Its workflows run on its own branches, tags and dispatches,** never on a pull request.
 

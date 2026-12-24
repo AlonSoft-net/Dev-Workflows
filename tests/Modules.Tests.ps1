@@ -4471,35 +4471,41 @@ jobs:
 
     'a visible run''s exit code is its command''s own: an exit''s or a native command''s, inside a heavy run too, or 1 for an error that stops a statement, however nested' = {
         $directory = Join-Path $scratch 'visible-codes'
-        $slots = Join-Path $directory 'slots'
         $null = New-Item -ItemType Directory -Path $directory
         $pwshLiteral = "'" + ($pwsh -replace "'", "''") + "'"
         $native = "& $pwshLiteral -NoProfile -NonInteractive -Command 'exit 3'"
         $cases = [ordered]@{
             'a native command last'                      = @{ Command = $native; Code = '3' }
-            'a native command in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }"; Code = '3' }
-            'a heavy run that exits with its code'       = @{ Command = "Invoke-HeavyRun -Directory '$slots' { $native }; exit `$LASTEXITCODE"; Code = '3' }
-            'an exit in a heavy run'                     = @{ Command = "Invoke-HeavyRun -Directory '$slots' { exit 4 }"; Code = '4' }
+            'a native command in a heavy run'            = @{ Command = "Invoke-HeavyRun { $native }"; Code = '3' }
+            'a heavy run that exits with its code'       = @{ Command = "Invoke-HeavyRun { $native }; exit `$LASTEXITCODE"; Code = '3' }
+            'an exit in a heavy run'                     = @{ Command = "Invoke-HeavyRun { exit 4 }"; Code = '4' }
             'a terminating error'                        = @{ Command = "throw 'stopped'"; Code = '1' }
             'a failing statement after a native pass'    = @{ Command = "& $pwshLiteral -NoProfile -NonInteractive -Command 'exit 0'; Write-Error 'failed'"; Code = '1' }
             'an error the last statement silences'       = @{ Command = 'Get-Item ./missing -ErrorAction SilentlyContinue'; Code = '1' }
-            'a missing script in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { & ./missing.ps1 }"; Code = '1' }
+            'a missing script in a heavy run'            = @{ Command = "Invoke-HeavyRun { & ./missing.ps1 }"; Code = '1' }
             'a missing script, then a passing statement' = @{ Command = "& { & ./missing.ps1 }; Write-Output 'went on'"; Code = '1' }
-            'an error handled in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { Get-Item ./missing -ErrorAction SilentlyContinue }"; Code = '0' }
+            'an error handled in a heavy run'            = @{ Command = "Invoke-HeavyRun { Get-Item ./missing -ErrorAction SilentlyContinue }"; Code = '0' }
             'a missing script the command silences'      = @{ Command = "`$ErrorActionPreference = 'SilentlyContinue'; & { & ./missing.ps1 }; Write-Output 'went on'"; Code = '1' }
-            'an error written in a heavy run'            = @{ Command = "Invoke-HeavyRun -Directory '$slots' { Write-Error 'written' }"; Code = '0' }
+            'an error written in a heavy run'            = @{ Command = "Invoke-HeavyRun { Write-Error 'written' }"; Code = '0' }
             'a native command that stops the command'    = @{ Command = "`$ErrorActionPreference = 'Stop'; `$PSNativeCommandUseErrorActionPreference = `$true; & $pwshLiteral -NoProfile -NonInteractive -Command 'exit 5'"; Code = '5' }
             # The log holds, in order, what the script wrote, the error, and the script's line that raised it.
-            'a script that runs a missing one'           = @{ Command = "Invoke-HeavyRun -Directory '$slots' { ./nested.ps1 }"; Code = '1'; Log = 'before the error', "The term './missing.ps1' is not recognized", "nested.ps1: line 2" }
+            'a script that runs a missing one'           = @{ Command = "Invoke-HeavyRun { ./nested.ps1 }"; Code = '1'; Log = 'before the error', "The term './missing.ps1' is not recognized", "nested.ps1: line 2" }
         }
 
         [System.IO.File]::WriteAllText((Join-Path $directory 'nested.ps1'), "Write-Output 'before the error'`n& ./missing.ps1`nWrite-Output 'went on'`n")
 
         $number = 0
-        $runs = foreach ($name in $cases.Keys) {
-            $number++
-            [pscustomobject]@{ Name = $name; Run = (Start-VisibleRun -Hidden -Title $name -Command $cases[$name].Command -Log (Join-Path $directory "$number.log") -WorkingDirectory $directory) }
+        # The runs start nested in a heavy run, so none waits on the load the gate puts on the machine.
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+
+        try {
+            $runs = foreach ($name in $cases.Keys) {
+                $number++
+                [pscustomobject]@{ Name = $name; Run = (Start-VisibleRun -Hidden -Title $name -Command $cases[$name].Command -Log (Join-Path $directory "$number.log") -WorkingDirectory $directory) }
+            }
         }
+        finally { $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun }
 
         try { Wait-State -What 'The runs ending' -Minutes 2 -Condition { @($runs | Where-Object { -not (Test-Path -LiteralPath $_.Run.ExitPath) }).Count -eq 0 } }
         finally { Stop-UnfinishedRun -Runs $runs.Run }
@@ -4550,497 +4556,113 @@ jobs:
         if (-not $logText.Contains("with $manifest and Dev-Workflows")) { "the visible run didn't import the release's manifest: $logText" }
     }
 
-    'a heavy run holds a run slot while it runs, naming its holder, and frees it when it ends' = {
-        Invoke-InTimeZone {
-            $slots = Join-Path $scratch 'slots'
-            $beforeRun = [DateTimeOffset]::UtcNow
-            $during = @(Invoke-HeavyRun -Directory $slots { Get-RunSlot -Directory $slots } 6>$null)
-            $afterRun = [DateTimeOffset]::UtcNow
-            $after = @(Get-RunSlot -Directory $slots)
-
-            if ($during.Count -ne 4) { "$($during.Count) slots were listed, where the machine has 3 and the fourth" }
-            elseif (-not $during[0].Held -or $during[0].ProcessId -ne $PID -or $during[0].Directory -cne (Get-Location).Path) { "slot 1 read as $($during[0] | ConvertTo-Json -Compress) while the run held it" }
-            elseif ($during[0].Started -isnot [DateTimeOffset] -or $during[0].Started -lt $beforeRun -or $during[0].Started -gt $afterRun -or $during[0].Started.Offset -ne [TimeZoneInfo]::Local.GetUtcOffset($during[0].Started.UtcDateTime)) { "slot 1's start read as '$($during[0].Started)', where it's when the run took it, in the machine's time" }
-            elseif (@($during | Select-Object -Skip 1 | Where-Object Held).Count -gt 0) { 'another slot was held as well' }
-            if (@($after | Where-Object Held).Count -ne 0) { 'a slot stayed held after the run' }
-        }
-    }
-
-    'Enter-RunSlot takes a free one of the machine''s three run slots, waits while all are held, and takes the one freed, which Exit-RunSlot frees' = {
-        $slots = Join-Path $scratch 'entered-slots'
-        $null = New-Item -ItemType Directory -Path $slots
-        $locks = foreach ($number in 1, 2) {
-            [System.IO.FileStream]::new((Join-Path $slots "slot-$number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-        }
-
-        $takers = [System.Collections.Generic.List[object]]::new()
-        $taken = [System.Collections.Generic.List[object]]::new()
-        $startTaker = {
-            $job = Start-ThreadJob -ArgumentList $module, $slots -ScriptBlock { param($Module, $Slots) Import-Module $Module; Enter-RunSlot -Directory $Slots }
-            $takers.Add($job)
-            $job
-        }
-        $isWaiting = { param($Job) @($Job.Information | Where-Object { "$_" -like 'Every regular run slot is held*' }).Count -gt 0 }
-
-        try {
-            $third = & $startTaker
-            Wait-State -What 'The taker taking slot 3, or saying it waits' -Condition { (& $isWaiting $third) -or $third.State -in 'Completed', 'Failed', 'Stopped' }
-
-            if (& $isWaiting $third) { return 'with two of the machine''s run slots held, Enter-RunSlot waited, so it counts fewer than three' }
-
-            $slot = @(Receive-Job -Job $third -Keep 6>$null)[0]
-            $taken.Add($slot)
-
-            if ($slot.Number -ne 3) { return "the taker took slot $($slot.Number), where the free one is 3" }
-
-            $fourth = & $startTaker
-            Wait-State -What 'The fourth taker saying it waits, or ending' -Condition { (& $isWaiting $fourth) -or $fourth.State -in 'Completed', 'Failed', 'Stopped' }
-
-            if (-not (& $isWaiting $fourth)) { return 'a fourth slot was taken while the machine''s three were held' }
-
-            $locks[1].Dispose()
-            $null = Wait-Job -Job $fourth -Timeout 60
-            $slot = @(Receive-Job -Job $fourth -Keep 6>$null)[0]
-            $taken.Add($slot)
-
-            if ($slot.Number -ne 2) { "the fourth taker took slot $($slot.Number) once slot 2 was freed" }
-        }
-        finally {
-            foreach ($slot in $taken) { if ($slot) { Exit-RunSlot $slot } }
-            $locks | ForEach-Object { $_.Dispose() }
-            $takers | ForEach-Object { Remove-Job -Job $_ -Force }
-        }
-
-        if (@(Get-RunSlot -Directory $slots | Where-Object Held).Count -ne 0) { 'a slot stayed held after Exit-RunSlot freed it' }
-        if (@(Get-ChildItem -LiteralPath $slots -Filter 'slot-*.json').Count -ne 0) { 'a holder file stayed after Exit-RunSlot freed its slot' }
-    }
-
-    'Enter-RunSlot fails, naming why, and holds nothing, where its folder isn''t one or a holder file can''t be written' = {
-        $file = Join-Path $scratch 'slots-file'
-        Set-Content -LiteralPath $file -Value 'not a folder'
-
-        foreach ($folder in $file, (Join-Path $file 'slots')) {
-            $job = Start-ThreadJob -ArgumentList $module, $folder -ScriptBlock {
-                param($Module, $Folder)
-                Import-Module $Module
-                Enter-RunSlot -Directory $Folder 6>$null
-            }
-
-            try {
-                $null = Wait-Job -Job $job -Timeout 60
-                $failure = try { $null = Receive-Job -Job $job -ErrorAction Stop; '' } catch { $_.Exception.Message }
-
-                if ($job.State -notin 'Completed', 'Failed') { "a slots folder at $folder, which isn't one, kept the taker waiting" }
-                elseif (-not $failure.Contains($folder)) { "a slots folder at $folder, which isn't one, gave '$failure', where it's named" }
-            }
-            finally {
-                Remove-Job -Job $job -Force
-            }
-        }
-
-        $slots = Join-Path $scratch 'unwritable-slots'
-        $null = New-Item -ItemType Directory -Path (Join-Path $slots 'slot-1.json')
-        $job = Start-ThreadJob -ArgumentList $module, $slots -ScriptBlock {
-            param($Module, $Slots)
-            Import-Module $Module
-            Enter-RunSlot -Directory $Slots -Count 1 6>$null
-        }
-
-        try {
-            $null = Wait-Job -Job $job -Timeout 60
-            $failure = try { $null = Receive-Job -Job $job -ErrorAction Stop; '' } catch { $_.Exception.Message }
-
-            if ($job.State -notin 'Completed', 'Failed') { 'a holder file that can''t be written kept the taker waiting' }
-            elseif (-not $failure) { 'a holder file that can''t be written gave a slot' }
-            if (@(Get-RunSlot -Directory $slots -Count 1)[0].Held) { 'the slot whose holder file couldn''t be written stayed held' }
-        }
-        finally {
-            Remove-Job -Job $job -Force
-        }
-    }
-
-    'a held run slot whose holder file can''t be read, or lacks a field, is listed held with no holder named' = {
-        $slots = Join-Path $scratch 'unread-slots'
-        $null = New-Item -ItemType Directory -Path $slots
-        $lock = [System.IO.FileStream]::new((Join-Path $slots 'slot-1.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-
-        try {
-            foreach ($text in '{"ProcessId":1,"Directory":"x","Started":null}', '{"ProcessId":1,"Directory":"x","Started":"soon"}', '{"ProcessId":1,"Directory":"x"}', '{}', 'not JSON') {
-                [System.IO.File]::WriteAllText((Join-Path $slots 'slot-1.json'), $text)
-                $listed = @(try { Get-RunSlot -Directory $slots } catch { "it threw: $($_.Exception.Message)" })
-
-                if ($listed.Count -ne 4 -or $listed[0] -is [string]) { "the holder file '$text' gave: $($listed -join ' | ')" }
-                elseif (-not $listed[0].Held -or $null -ne $listed[0].ProcessId -or $null -ne $listed[0].Directory -or $null -ne $listed[0].Started) { "the holder file '$text' gave slot 1 as $($listed[0] | ConvertTo-Json -Compress)" }
-            }
-        }
-        finally {
-            $lock.Dispose()
-        }
-    }
-
-    'a heavy run waits while every run slot is held, and takes the first one freed' = {
-        $slots = Join-Path $scratch 'busy-slots'
-        $null = New-Item -ItemType Directory -Path $slots
-        $locks = foreach ($number in 1, 2, 3) {
-            [System.IO.FileStream]::new((Join-Path $slots "slot-$number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-        }
-
-        $job = Start-ThreadJob -ArgumentList $module, $slots -ScriptBlock {
-            param($Module, $Slots)
-            Import-Module $Module
-            Invoke-HeavyRun -Directory $Slots { 'it ran' }
-        }
-
-        try {
-            $isWaiting = { @($job.Information | Where-Object { "$_" -like 'Every regular run slot is held*' }).Count -gt 0 }
-            Wait-State -What 'The run saying it waits, or ending' -Condition { (& $isWaiting) -or $job.State -in 'Completed', 'Failed', 'Stopped' }
-
-            if (@($job.Output).Count -gt 0 -or -not (& $isWaiting)) {
-                return 'the run went on while every slot was held'
-            }
-
-            $locks[1].Dispose()
-            $null = Wait-Job -Job $job -Timeout 60
-            $output = @(Receive-Job -Job $job -Keep 6>$null)
-
-            if (($output -join ',') -cne 'it ran') { "the run gave '$($output -join ',')' once slot 2 was freed" }
-            if (-not ($job.Information | Where-Object { "$_" -ceq 'Holding run slot 2.' })) { 'the run didn''t take slot 2, the one freed' }
-        }
-        finally {
-            $locks | ForEach-Object { $_.Dispose() }
-            Remove-Job -Job $job -Force
-        }
-    }
-
-    'a run on the default count takes the fourth run slot only once the three are held, it has waited 60 seconds and the machine has room' = {
+    'a heavy run starts once the machine has room, waiting while its processors or its memory are short and saying why once, and starts at once where its load can''t be read' = {
         $machine = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine'
-        $saved = & $machine { $slotReadings.Clone() }
-        # The readings the slots take, pinned: the clock moves 20 seconds at each reading of it, the processors are
-        # busy the case's share of each 20 seconds, or of its phase's where its load changes, and the case's share of
-        # the memory is available. A pause frees slot 2 once the case's number of pauses has passed, so a run that
-        # waits for a regular slot ends, and a case can free it as the load is read instead.
+        $saved = & $machine { $roomReadings.Clone() }
+        # The readings a heavy run takes, pinned: each pause moves the processors' time on by 100 ticks, busy the share
+        # of the case's next load, whose share of the memory is available after it.
         $state = @{}
         $readings = @{
-            Now   = { $state.Clock = $state.Clock.AddSeconds(20); $state.Clock }.GetNewClosure()
             Load  = {
-                $state.Reads.Add($state.Clock)
-
+                $state.Reads++
                 if ($state.Fails) { throw 'the stand-in reading failed' }
-
-                if (-not $state.Still) {
-                    $elapsed = ($state.Clock - $state.Start).TotalSeconds
-                    $busy = if ($state.Phases) { @($state.Phases | Where-Object { $elapsed -le $_.Until })[0].Busy } else { $state.Busy }
-                    $state.Total += 20
-                    $state.Idle += 20 * (1 - $busy)
-                }
-
-                if ($state.Reads.Count -eq $state.FreeOnRead) { $state.Locks[1].Dispose() }
-
-                [pscustomobject]@{ ProcessorIdle = $state.Idle; ProcessorTotal = $state.Total; MemoryAvailable = $state.Available * 1000; MemoryTotal = 1000 }
+                $load = $state.Loads[[Math]::Min([Math]::Max($state.Pauses - 1, 0), $state.Loads.Count - 1)]
+                [pscustomobject]@{ ProcessorIdle = $state.Idle; ProcessorTotal = $state.Total; MemoryAvailable = $load.Available * 1000; MemoryTotal = 1000 }
             }.GetNewClosure()
             Pause = {
+                $load = $state.Loads[[Math]::Min($state.Pauses, $state.Loads.Count - 1)]
                 $state.Pauses++
-                if ($state.Pauses -eq $state.FreeAfter) { $state.Locks[1].Dispose() }
+                if (-not $state.Still) { $state.Total += 100; $state.Idle += 100 * (1 - $load.Busy) }
             }.GetNewClosure()
         }
+        $roomy = @{ Busy = 0.5; Available = 0.5 }
         $cases = [ordered]@{
-            'with room'                                   = @{ Busy = 0.5; Available = 0.5; Slot = 4; Reads = 4 }
-            'at the edge of room'                         = @{ Busy = 0.74; Available = 0.25; Slot = 4; Reads = 4 }
-            'with the processors three-quarters busy'     = @{ Busy = 0.75; Available = 0.5; Slot = 2 }
-            'with less than a quarter of the memory free' = @{ Busy = 0.5; Available = 0.24; Slot = 2 }
-            'busy for three minutes, then idle'           = @{ Phases = @(@{ Until = 180; Busy = 0.95 }, @{ Until = [double]::MaxValue; Busy = 0.1 }); Available = 0.5; Slot = 4; TakenAt = 200; FreeAfter = 30 }
-            'where a regular slot frees as the load is read' = @{ Busy = 0.5; Available = 0.5; Slot = 2; FreeOnRead = 4 }
-            'where the load can''t be read'               = @{ Busy = 0.5; Available = 0.5; Slot = 2; Fails = $true; Unread = $true; Reads = 1 }
-            'where the processors'' time doesn''t move'   = @{ Busy = 0.5; Available = 0.5; Slot = 2; Still = $true; Unread = $true; Reads = 4 }
-            'where the fourth slot is held'               = @{ Busy = 0.5; Available = 0.5; Slot = 2; Held = 4 }
-            'given an approved count'                     = @{ Busy = 0.5; Available = 0.5; Slot = 2; Count = 3; Reads = 0 }
-            'in a heavy run with room'                    = @{ Busy = 0.5; Available = 0.5; Slot = 4; Heavy = $true }
-            'in a heavy run given an approved count'      = @{ Busy = 0.5; Available = 0.5; Slot = 2; Heavy = $true; Count = 3 }
+            'with room'                                   = @{ Loads = @($roomy); Pauses = 1 }
+            'at the edge of room'                         = @{ Loads = @(@{ Busy = 0.74; Available = 0.25 }); Pauses = 1 }
+            'with the processors three-quarters busy'     = @{ Loads = @(@{ Busy = 0.75; Available = 0.5 }, @{ Busy = 0.9; Available = 0.5 }, $roomy); Pauses = 3; Said = 'its processors were 75% busy, where a run starts under 75%, and 50% of its memory is available, where a run starts at 25%' }
+            'with less than a quarter of the memory free' = @{ Loads = @(@{ Busy = 0.5; Available = 0.24 }, $roomy); Pauses = 2; Said = 'its processors were 50% busy, where a run starts under 75%, and 24% of its memory is available, where a run starts at 25%' }
+            'where the load can''t be read'               = @{ Loads = @($roomy); Fails = $true; Pauses = 0; Unread = 'the stand-in reading failed' }
+            'where the processors'' time doesn''t move'   = @{ Loads = @($roomy); Still = $true; Pauses = 1; Unread = 'gives no load' }
         }
 
         try {
-            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $slotReadings[$name] = $Readings[$name] } } $readings
+            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $readings
 
             foreach ($name in $cases.Keys) {
                 $case = $cases[$name]
-                $slots = Join-Path $scratch "automatic-slots-$($cases.Keys.IndexOf($name))"
-                $null = New-Item -ItemType Directory -Path $slots
-                $held = @(1, 2, 3) + @($case['Held'] | Where-Object { $_ })
                 $state.Clear()
-                $state.Clock = [datetime]::new(2026, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)
-                $state.Start = $state.Clock
-                $state.Phases = $case['Phases']
-                $state.FreeOnRead = if ($case['FreeOnRead']) { $case.FreeOnRead } else { -1 }
+                $state.Loads = $case.Loads
+                $state.Fails = $case['Fails']
+                $state.Still = $case['Still']
+                $state.Pauses = 0
+                $state.Reads = 0
                 $state.Idle = 0.0
                 $state.Total = 0.0
-                $state.Busy = $case['Busy']
-                $state.Available = $case.Available
-                $state.Fails = [bool] $case['Fails']
-                $state.Still = [bool] $case['Still']
-                $state.Reads = [System.Collections.Generic.List[datetime]]::new()
-                $state.Pauses = 0
-                $state.FreeAfter = if ($case['FreeAfter']) { $case.FreeAfter } else { 6 }
-                $state.Locks = @(foreach ($number in $held) {
-                        [System.IO.FileStream]::new((Join-Path $slots "slot-$number.lock"), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-                    })
-                $counted = if ($case['Count']) { @{ Count = $case.Count } } else { @{} }
-                $info = @()
+                $said = @()
+                $output = @(Invoke-HeavyRun { 'it ran' } 6>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.InformationRecord]) { $said += "$_" } else { $_ } })
+                $waiting = @($said | Where-Object { $_ -like 'The machine is short, so this run waits for room: *' })
 
-                try {
-                    $number = if ($case['Heavy']) {
-                        Invoke-HeavyRun -Directory $slots @counted -InformationVariable info { @(Get-RunSlot -Directory $slots | Where-Object { $_.Held -and $_.ProcessId -eq $PID }).Slot } 6>$null
-                    }
-                    else {
-                        $slot = Enter-RunSlot -Directory $slots @counted -InformationVariable info 6>$null
-                        Exit-RunSlot $slot
-                        $slot.Number
-                    }
+                if (($output -join ',') -cne 'it ran') { "$name, the run gave '$($output -join ',')'" }
+                if ($state.Pauses -ne $case.Pauses) { "$name, the run started after $($state.Pauses) pauses, where it starts after $($case.Pauses)" }
+
+                if ($case['Said']) {
+                    if ($waiting.Count -ne 1 -or $waiting[0] -cne "The machine is short, so this run waits for room: $($case.Said).") { "$name, the run said '$($said -join ' | ')', where it says once why it waits" }
+                    if (@($said | Where-Object { $_ -like 'The machine has room after * seconds, so the run starts.' }).Count -ne 1) { "$name, the run didn't say it started: $($said -join ' | ')" }
                 }
-                finally {
-                    $state.Locks | ForEach-Object { $_.Dispose() }
+                elseif ($case['Unread']) {
+                    if (@($said | Where-Object { $_ -like "The machine's load can't be read, so the run starts without waiting for room: *$($case.Unread)*" }).Count -ne 1) { "$name, the run said '$($said -join ' | ')', where it says the load can't be read" }
                 }
-
-                $lines = @($info | ForEach-Object { "$_" })
-                $unread = @($lines | Where-Object { $_ -like "The machine's load can't be read, so this run waits for a regular slot: *" })
-
-                if ($number -ne $case.Slot) { "$name, the run took slot $number, where it takes $($case.Slot)" }
-                if ($case.ContainsKey('Reads') -and $state.Reads.Count -ne $case.Reads) { "$name, the run read the machine's load $($state.Reads.Count) times, where it reads it $($case.Reads)" }
-                if ($case['TakenAt'] -and ($state.Reads[-1] - $state.Start).TotalSeconds -ne $case.TakenAt) { "$name, the run took slot $number at $(($state.Reads[-1] - $state.Start).TotalSeconds) seconds, where it takes slot 4 at $($case.TakenAt)" }
-                if ($case.Slot -eq 4 -and ($state.Reads[-1] - $state.Reads[0]).TotalSeconds -lt 60) { "$name, the run took the fourth slot after a wait of $(($state.Reads[-1] - $state.Reads[0]).TotalSeconds) seconds" }
-                if ($case.Slot -eq 4 -and -not ($lines -ceq 'Holding run slot 4, since the regular slots are held, this run has waited 60 seconds, and the machine has room.')) { "$name, the run didn't say why it holds slot 4: $($lines -join ' | ')" }
-                if ($case['Unread'] -and $unread.Count -ne 1) { "$name, the run said $($unread.Count) times that the load can't be read: $($lines -join ' | ')" }
-                if (-not $case['Unread'] -and $unread.Count -gt 0) { "$name, the run said the load can't be read: $($unread -join ' | ')" }
-
-                $waiting = @($lines | Where-Object { $_ -like 'Every*run slot is held, so this run waits for one:*' })
-                $automatic = 'It takes slot 4 once it has waited 60 seconds, where the machine has room.'
-
-                if ($waiting.Count -ne 1) { "$name, the run said it waits $($waiting.Count) times: $($lines -join ' | ')" }
-                elseif ($case['Count'] -and ($waiting[0].Contains($automatic) -or -not $waiting[0].StartsWith('Every run slot is held'))) { "$name, the waiting line read '$($waiting[0])'" }
-                elseif (-not $case['Count'] -and -not $waiting[0].StartsWith('Every regular run slot is held')) { "$name, the waiting line read '$($waiting[0])'" }
-                elseif (-not $case['Count'] -and $waiting[0].EndsWith($automatic) -eq [bool] $case['Fails']) { "$name, the waiting line read '$($waiting[0])', where a run whose load $(if ($case['Fails']) { "can't be read takes no fourth slot" } else { 'can be read takes the fourth slot' })" }
+                elseif ($said.Count -ne 0) { "$name, the run said '$($said -join ' | ')' with room" }
             }
         }
         finally {
-            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $slotReadings[$name] = $Readings[$name] } } $saved
+            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $saved
         }
     }
 
-    'the machine''s load reads on Windows and Linux, and fails naming why on any other system' = {
+    'a heavy run marks itself while it runs, so one nested in it, in its process or in one it starts, starts at once, and clears the mark however it ends' = {
         $machine = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine'
-
-        if ($IsWindows -or $IsLinux) {
-            $first = & $machine { Read-MachineLoad }
-            $second = & $machine { Read-MachineLoad }
-
-            foreach ($load in $first, $second) {
-                if (-not ($load.ProcessorTotal -gt 0 -and $load.ProcessorIdle -ge 0 -and $load.ProcessorIdle -le $load.ProcessorTotal)) { "the processors read as $($load.ProcessorIdle) idle of $($load.ProcessorTotal)" }
-                if (-not ($load.MemoryTotal -gt 0 -and $load.MemoryAvailable -gt 0 -and $load.MemoryAvailable -le $load.MemoryTotal)) { "the memory read as $($load.MemoryAvailable) available of $($load.MemoryTotal)" }
-            }
-
-            if ($second.ProcessorTotal -lt $first.ProcessorTotal -or $second.ProcessorIdle -lt $first.ProcessorIdle) { "the processors' time went back between two readings: $($first | ConvertTo-Json -Compress), then $($second | ConvertTo-Json -Compress)" }
+        $saved = & $machine { $roomReadings.Clone() }
+        $outer = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $state = @{ Reads = 0; Total = 0.0 }
+        $readings = @{
+            Load  = { $state.Reads++; [pscustomobject]@{ ProcessorIdle = $state.Total / 2; ProcessorTotal = $state.Total; MemoryAvailable = 500; MemoryTotal = 1000 } }.GetNewClosure()
+            Pause = { $state.Total += 100 }.GetNewClosure()
         }
-        else {
-            $failure = try { $null = & $machine { Read-MachineLoad }; '' } catch { $_.Exception.Message }
-
-            if (-not $failure.Contains('Windows and Linux alone')) { "the load on another system read as '$failure'" }
-        }
-    }
-
-    'a run slot whose holder ended without freeing it is free' = {
-        $slots = Join-Path $scratch 'abandoned-slots'
-        $ready = Join-Path $scratch 'abandoned-ready'
-        $holder = Start-PowerShell "Import-Module '$module'; Invoke-HeavyRun -Directory '$slots' { Set-Content -LiteralPath '$ready' -Value 'held'; Start-Sleep -Seconds 600 }"
 
         try {
-            Wait-State -What 'The holder taking its slot' -Condition { Test-Path -LiteralPath $ready }
-            $held = @(Get-RunSlot -Directory $slots)[0]
-
-            if (-not $held.Held -or $held.ProcessId -ne $holder.Id) { "slot 1 read as $($held | ConvertTo-Json -Compress) while its holder ran" }
-        }
-        finally {
-            $holder.Kill()
-            $holder.WaitForExit()
-        }
-
-        $freed = @(Get-RunSlot -Directory $slots)[0]
-        $taken = Invoke-HeavyRun -Directory $slots { @(Get-RunSlot -Directory $slots)[0].ProcessId } 6>$null
-
-        if ($freed.Held) { 'slot 1 stayed held after its holder ended' }
-        if ($taken -ne $PID) { "the next run didn't take slot 1: its holder read as $taken" }
-    }
-
-    'a heavy run nested in another in its runspace runs in the other''s slot, past a module imported again, and one in another runspace or process takes its own' = {
-        $slots = Join-Path $scratch 'nested-slots'
-        $otherSlots = Join-Path $scratch 'nested-other-slots'
-        $ready = Join-Path $scratch 'nested-thread-ready'
-        $release = Join-Path $scratch 'nested-thread-release'
-        $quote = { param($Text) "'" + ($Text -replace "'", "''") + "'" }
-        $countHeld = { @(Get-RunSlot -Directory $slots | Where-Object Held).Count }
-        $child = "Import-Module $(& $quote $module); Invoke-HeavyRun -Directory $(& $quote $slots) { @(Get-RunSlot -Directory $(& $quote $slots) | Where-Object Held).Count } 6>`$null"
-        $heldBefore = @(Get-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -ValueOnly -ErrorAction Ignore | ForEach-Object { "$($_.Directory)|$($_.Number)" })
-        $isNested = { param($Directory) $slot = Enter-RunSlot -Directory $Directory 6>$null; $slot.Nested; Exit-RunSlot $slot }
-        $threads = [System.Collections.Generic.List[object]]::new()
-
-        try {
-            $seen = Invoke-HeavyRun -Directory $slots {
-                [ordered]@{
-                    Nested      = Invoke-HeavyRun -Directory $slots { & $countHeld } 6>$null
-                    Reimported  = & { Import-Module $module -Force; Invoke-HeavyRun -Directory $slots { & $countHeld } 6>$null }
-                    AfterThem   = & $countHeld
-                    InAProcess  = @(& $pwsh -NoProfile -NonInteractive -Command $child) -join ','
-                    PastAnother = $(
-                        $null = Invoke-HeavyRun -Directory $otherSlots { 'another folder' } 6>$null
-                        & $isNested $slots
-                    )
-                    # The process's directory holds a folder of the same name with every slot free, so a relative
-                    # folder read from there, rather than from PowerShell's location, finds another folder's slots.
-                    Relative    = $(
-                        $elsewhere = Join-Path $scratch 'nested-elsewhere'
-                        $null = New-Item -ItemType Directory -Force -Path (Join-Path $elsewhere 'nested-slots')
-                        $processDirectory = [System.Environment]::CurrentDirectory
-                        Push-Location -LiteralPath $scratch
-                        [System.Environment]::CurrentDirectory = $elsewhere
-
-                        try {
-                            [pscustomobject]@{
-                                Nested = & $isNested 'nested-slots'
-                                Held   = @(Get-RunSlot -Directory 'nested-slots' | ForEach-Object Held) -join ','
-                            }
-                        }
-                        finally {
-                            [System.Environment]::CurrentDirectory = $processDirectory
-                            Pop-Location
-                        }
-                    )
-                    TrailingSeparator = & $isNested ($slots + [System.IO.Path]::DirectorySeparatorChar)
-                    OtherCase   = if (-not $IsWindows) { $true } else { & $isNested $slots.ToUpperInvariant() }
-                    BesideThread = $(
-                        $thread = Start-ThreadJob -ArgumentList $module, $slots, $ready, $release -ScriptBlock {
-                            param($Module, $Slots, $Ready, $Release)
-                            Import-Module $Module
-                            Invoke-HeavyRun -Directory $Slots {
-                                Set-Content -LiteralPath $Ready -Value 'held'
-                                $deadline = [datetime]::UtcNow.AddMinutes(1)
-                                while (-not (Test-Path -LiteralPath $Release) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
-                            } 6>$null
-                        }
-                        $threads.Add($thread)
-                        Wait-State -What 'The thread job taking its slot' -Condition { (Test-Path -LiteralPath $ready) -or $thread.State -in 'Completed', 'Failed', 'Stopped' }
-                        Invoke-HeavyRun -Directory $slots { & $countHeld } 6>$null
-                        Set-Content -LiteralPath $release -Value 'go'
-                        $null = Wait-Job -Job $thread -Timeout 60
-                    )
-                    AfterThread = Invoke-HeavyRun -Directory $slots { & $countHeld } 6>$null
+            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $readings
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $null
+            $nested = Invoke-HeavyRun {
+                $readsBefore = $state.Reads
+                [pscustomobject]@{
+                    Mark    = $env:DEV_WORKFLOWS_HEAVY_RUN
+                    Inner   = Invoke-HeavyRun { 'nested' }
+                    Reads   = $state.Reads - $readsBefore
+                    Child   = & $pwsh -NoProfile -NonInteractive -Command '$env:DEV_WORKFLOWS_HEAVY_RUN'
+                    InnerAfter = $env:DEV_WORKFLOWS_HEAVY_RUN
                 }
-            } 6>$null
-        }
-        finally {
-            if (-not (Test-Path -LiteralPath $release)) { Set-Content -LiteralPath $release -Value 'go' }
-            foreach ($thread in $threads) { $null = Wait-Job -Job $thread -Timeout 60; Remove-Job -Job $thread -Force }
-        }
-
-        $heldAfter = @(Get-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -ValueOnly -ErrorAction Ignore | ForEach-Object { "$($_.Directory)|$($_.Number)" })
-
-        if ($seen.Nested -ne 1) { "a heavy run nested in another held $($seen.Nested) slots, where the two share one" }
-        if ($seen.Reimported -ne 1) { "a heavy run nested in another, past the module imported again, held $($seen.Reimported) slots, where the two share one" }
-        if ($seen.AfterThem -ne 1) { "once the nested runs ended, $($seen.AfterThem) slots were held, where the outer run holds its own still" }
-        if ($seen.InAProcess -cne '2') { "a heavy run in a process the outer run started read '$($seen.InAProcess)' slots held, where it takes one of its own" }
-        if ($seen.PastAnother -ne $true) { 'once a run in another folder ended inside the outer run, a nested run took a slot of its own' }
-        if ($seen.Relative.Nested -ne $true) { 'a nested run naming the folder by a relative path took a slot of its own' }
-        if ($seen.Relative.Held -cne 'True,False,False,False') { "Get-RunSlot, given the folder by a relative path, read the slots held as '$($seen.Relative.Held)', where only the outer run's slot 1 is held" }
-        if ($seen.TrailingSeparator -ne $true) { 'a nested run naming the folder with a trailing separator took a slot of its own' }
-        if ($seen.OtherCase -ne $true) { 'a nested run naming the folder in other letter case took a slot of its own, on Windows, whose folders ignore case' }
-        if ($seen.BesideThread -ne 2) { "with a thread job holding a slot beside the outer run, a nested run read $($seen.BesideThread) slots held, where the thread job's and the outer run's are 2" }
-        if ($seen.AfterThread -ne 1) { "once the thread job ended, a nested run read $($seen.AfterThread) slots held, where the two share one" }
-        if (& $countHeld) { 'a slot stayed held after the outer run ended' }
-        if (($heldAfter -join ',') -cne ($heldBefore -join ',')) { "the runspace's held slots read '$($heldAfter -join ',')' after the outer run, where they read '$($heldBefore -join ',')' before it" }
-    }
-
-    'Enter-RunSlot counts a holding its runspace lists only while the runspace holds its lock open, and Exit-RunSlot frees each holding apart' = {
-        $slots = Join-Path $scratch 'stale-slots'
-        $otherSlots = Join-Path $scratch 'stale-other-slots'
-        $droppedSlots = Join-Path $scratch 'stale-dropped-slots'
-        $ready = Join-Path $scratch 'stale-thread-ready'
-        $release = Join-Path $scratch 'stale-thread-release'
-        $saved = Get-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -ErrorAction Ignore
-        $thread = $null
-        $droppedLock = $null
-        $earlierLock = $null
-        $taken = [System.Collections.Generic.List[object]]::new()
-
-        try {
-            # A holding whose lock was freed without Exit-RunSlot stays listed, and another holder takes its slot.
-            $ended = Enter-RunSlot -Directory $slots 6>$null
-            $ended.Lock.Dispose()
-            $thread = Start-ThreadJob -ArgumentList $module, $slots, $ready, $release -ScriptBlock {
-                param($Module, $Slots, $Ready, $Release)
-                Import-Module $Module
-                Invoke-HeavyRun -Directory $Slots {
-                    Set-Content -LiteralPath $Ready -Value 'held'
-                    $deadline = [datetime]::UtcNow.AddMinutes(1)
-                    while (-not (Test-Path -LiteralPath $Release) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
-                } 6>$null
             }
-            Wait-State -What 'The thread job taking slot 1' -Condition { (Test-Path -LiteralPath $ready) -or $thread.State -in 'Completed', 'Failed', 'Stopped' }
-            $slot = Enter-RunSlot -Directory $slots 6>$null
-            $taken.Add($slot)
 
-            if ($slot.Nested -or $slot.Number -ne 2) { return "where the listed holding had ended and another holder had its slot, Enter-RunSlot gave $($slot | Select-Object Number, Nested | ConvertTo-Json -Compress)" }
+            if ($state.Reads -ne 2) { "the outer run read the load $($state.Reads) times, where it reads it before and after one pause" }
+            if ($nested.Mark -cne '1' -or $nested.InnerAfter -cne '1') { "the run's mark read '$($nested.Mark)', then '$($nested.InnerAfter)' after a nested run, where it's 1 throughout" }
+            if ($nested.Inner -cne 'nested' -or $nested.Reads -ne 0) { "the nested run gave '$($nested.Inner)' after $($nested.Reads) readings, where it starts at once" }
+            if ("$($nested.Child)" -cne '1') { "a process the run started read the mark as '$($nested.Child)'" }
+            if ($null -ne $env:DEV_WORKFLOWS_HEAVY_RUN) { "the mark read '$env:DEV_WORKFLOWS_HEAVY_RUN' after the run" }
 
-            Exit-RunSlot $slot
-            $null = $taken.Remove($slot)
+            $failed = try { Invoke-HeavyRun { throw 'the run failed' }; $null } catch { $_.Exception.Message }
+            if ($failed -cne 'the run failed') { "a failing run threw '$failed'" }
+            if ($null -ne $env:DEV_WORKFLOWS_HEAVY_RUN) { "the mark read '$env:DEV_WORKFLOWS_HEAVY_RUN' after a failing run" }
 
-            # A slot whose object was dropped without Exit-RunSlot stays held past a collection, for a run nested in it.
-            # The test keeps only a weak reference to its lock, so the collection frees the lock unless the module
-            # holds it.
-            $dropped = Enter-RunSlot -Directory $droppedSlots 6>$null
-            $droppedLock = [System.WeakReference]::new($dropped.Lock)
-            $dropped = $null
-            [System.GC]::Collect()
-            [System.GC]::WaitForPendingFinalizers()
-            $nested = Enter-RunSlot -Directory $droppedSlots 6>$null
-            $taken.Add($nested)
-            [System.GC]::Collect()
-            [System.GC]::WaitForPendingFinalizers()
-            $isStillHeld = @(Get-RunSlot -Directory $droppedSlots)[0].Held
-
-            if (-not $nested.Nested) { return 'once a slot''s object was dropped and a collection ran, a run nested in it took a slot of its own' }
-            if (-not $isStillHeld) { return 'a collection freed a slot whose object was dropped, while a run nested in it went on' }
-
-            Exit-RunSlot $nested
-            $null = $taken.Remove($nested)
-
-            # Two holdings, freed in the order they were taken.
-            $first = Enter-RunSlot -Directory $otherSlots 6>$null
-            $taken.Add($first)
-            $second = Enter-RunSlot -Directory $slots 6>$null
-            $taken.Add($second)
-            Exit-RunSlot $first
-            $null = $taken.Remove($first)
-            $nested = Enter-RunSlot -Directory $slots 6>$null
-            Exit-RunSlot $nested
-
-            if (-not $nested.Nested) { return 'once the first of two holdings was freed, a run nested in the second took a slot of its own' }
-
-            Exit-RunSlot $second
-            $null = $taken.Remove($second)
-
-            # A slot an earlier release's Enter-RunSlot gave carries only its number, its lock and its holder file.
-            $lockPath = Join-Path $otherSlots 'slot-3.lock'
-            $holderPath = Join-Path $otherSlots 'slot-3.json'
-            $earlierLock = [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-            [System.IO.File]::WriteAllText($holderPath, '{"ProcessId":1,"Directory":"elsewhere","Started":"2026-12-17T00:00:00Z"}')
-            Exit-RunSlot ([pscustomobject]@{ Number = 3; Lock = $earlierLock; HolderPath = $holderPath })
-
-            if (@(Get-RunSlot -Directory $otherSlots)[2].Held -or (Test-Path -LiteralPath $holderPath)) { 'a slot an earlier release gave stayed held after Exit-RunSlot' }
+            $env:DEV_WORKFLOWS_HEAVY_RUN = '1'
+            $readsBefore = $state.Reads
+            $null = Invoke-HeavyRun { 'nested' }
+            if ($state.Reads -ne $readsBefore) { 'a run started under a mark it inherited read the load' }
+            if ($env:DEV_WORKFLOWS_HEAVY_RUN -cne '1') { "the inherited mark read '$env:DEV_WORKFLOWS_HEAVY_RUN' after the run" }
         }
         finally {
-            foreach ($slot in $taken) { Exit-RunSlot $slot }
-            if ($droppedLock -and $droppedLock.Target) { $droppedLock.Target.Dispose() }
-            if ($earlierLock) { $earlierLock.Dispose() }
-            if (-not (Test-Path -LiteralPath $release)) { Set-Content -LiteralPath $release -Value 'go' }
-            if ($thread) { $null = Wait-Job -Job $thread -Timeout 60; Remove-Job -Job $thread -Force }
-            if ($saved) { Set-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -Value $saved.Value } else { Remove-Variable -Name 'DevWorkflowsHeldRunSlots' -Scope Global -ErrorAction Ignore }
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $outer
+            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $saved
         }
     }
 
@@ -5593,49 +5215,41 @@ jobs:
         if (-not (Test-Path -LiteralPath $elsewhere)) { 'the removal removed the folder a consumer file named' }
     }
 
-    'Remove-Leftover leaves an item a process holds, one a run slot is held from, one the session works in and one holding a worktree, and finishes a stopped removal' = {
+    'Remove-Leftover leaves an item a process holds, one the session works in and one holding a worktree, and finishes a stopped removal' = {
         $repository = New-LeftoverRepository -Name 'leftover-held'
         $sandbox = Join-Path $repository.Clone '.sandbox'
-        $slots = Join-Path $repository.Directory 'slots'
 
-        foreach ($file in 'held/file.txt', 'slot/file.txt', 'here/file.txt', '.removing/0123/file.txt') {
+        foreach ($file in 'held/file.txt', 'here/file.txt', '.removing/0123/file.txt') {
             $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $sandbox $file))
             [System.IO.File]::WriteAllText((Join-Path $sandbox $file), 'x')
         }
 
         $null = Invoke-TestGit -Path $repository.Clone -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $sandbox 'tree' 'inside'), 'dev'
-        Set-LeftoverAge -Path (Join-Path $sandbox 'held'), (Join-Path $sandbox 'slot'), (Join-Path $sandbox 'here'), (Join-Path $sandbox 'tree')
+        Set-LeftoverAge -Path (Join-Path $sandbox 'held'), (Join-Path $sandbox 'here'), (Join-Path $sandbox 'tree')
         $stream = $null
-        $slot = $null
         $isHere = $false
 
         try {
             # A file held open with every sharing allowed, delete included, still keeps its folder from being renamed on
-            # Windows. Elsewhere a rename succeeds, so the window and the run slots guard alone.
+            # Windows. Elsewhere a rename succeeds, so the window guards alone.
             if ($IsWindows) {
                 $stream = [System.IO.FileStream]::new((Join-Path $sandbox 'held' 'file.txt'), 'Open', 'Read', [System.IO.FileShare] 'ReadWrite, Delete')
             }
 
-            Push-Location -LiteralPath (Join-Path $sandbox 'slot')
-
-            try { $slot = Enter-RunSlot -Directory $slots }
-            finally { Pop-Location }
-
             Push-Location -LiteralPath (Join-Path $sandbox 'here')
             $isHere = $true
-            $results = @(Remove-Leftover -Path $repository.Clone -RunSlotDirectory $slots)
+            $results = @(Remove-Leftover -Path $repository.Clone)
         }
         finally {
             if ($isHere) { Pop-Location }
-            if ($slot) { Exit-RunSlot $slot }
             if ($stream) { $stream.Dispose() }
         }
 
-        $expected = @('Item .sandbox/slot: kept', 'Item .sandbox/here: kept', 'Item .sandbox/tree: kept', 'Item .sandbox/.removing/0123: leftover, removed')
+        $expected = @('Item .sandbox/here: kept', 'Item .sandbox/tree: kept', 'Item .sandbox/.removing/0123: leftover, removed')
         if ($IsWindows) { $expected += 'Item .sandbox/held: kept' }
         Test-LeftoverResult -Result $results -Run 'The removal' -Expected $expected
 
-        $reasons = @{ slot = 'run slot 1 is held from inside it'; here = 'this session works in it'; tree = 'it holds the worktree .sandbox/tree/inside, which its own rule decides' }
+        $reasons = @{ here = 'this session works in it'; tree = 'it holds the worktree .sandbox/tree/inside, which its own rule decides' }
         if ($IsWindows) { $reasons['held'] = 'it stays, since the system refused to move it aside*' }
 
         foreach ($name in $reasons.Keys) {

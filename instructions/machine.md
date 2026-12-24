@@ -48,15 +48,14 @@ full.
 - **Remove a secret you write to disk once the step that needs it ends,** in the command that wrote it where you can,
   unless a kept item holds it between tasks, its `.keep` saying it holds one. Give a browser you start a profile of
   its own, and remove it the same way.
-- **Take every heavy run through one of the tooling's run slots,** such as through `Invoke-HeavyRun`, so no more than
-  three share the machine across every project, and a fourth only where the tooling finds the machine has room. More
-  waits for the maintainer's word. A heavy run is a gate, a whole test project, a browser suite, or anything that
-  starts database servers, browsers or an emulator.
+- **Take every heavy run through the tooling's `Invoke-HeavyRun`,** which starts it once the machine has room, across
+  every project. A heavy run is a gate, a whole test project, a browser suite, or anything that starts database
+  servers, browsers or an emulator.
 - **Run at most two agents of your own at once,** and a third where its benefit justifies it, as
   [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#capacity) sets out. More
-  waits for the maintainer's word. Every session's agents share the machine's run slots.
-- **A session on an earlier release keeps its lower limits:** one whose rules or skills name two run slots takes only
-  the first two, as its tooling counts two, and one whose rules name no third agent runs at most two.
+  waits for the maintainer's word. Every session's agents share the machine.
+- **A session on an earlier release keeps its lower limits:** one whose tooling takes run slots takes them as its
+  release says, and one whose rules name no third agent runs at most two.
 - **Share the API limits:** every session and agent on the machine calls outside services under the same accounts, as
   [Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#shared-api-limits) sets
   out.

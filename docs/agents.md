@@ -117,15 +117,15 @@ Each role receives the context its assignment needs, and nothing it would have t
 ## Resource efficiency
 
 A session weighs development time, the credit its model calls consume, and quality together. Parallel agents are a
-tool for independent work, never the default. Each agent reads its context afresh, and every run it adds queues for
-the [machine's run slots](#the-machines-budget).
+tool for independent work, never the default. Each agent reads its context afresh, and every run it adds loads
+[the machine](#the-machines-budget).
 
 - **A session works directly by default.** It starts an agent only where the agent brings a clear, material benefit,
   such as:
   - a large feature independent of the rest of the work;
   - a review that must not be anchored on the session's own reading.
 - **A session runs at most two agents of its own at once,** and a third where [Capacity](#capacity) allows it. The
-  agents of every session on the machine share its run slots.
+  agents of every session on the machine share it.
 - **The role fixes the model and the effort,** as [The roles](#the-roles) sets out. The task's complexity and risk
   decide who does the work and how it's verified:
 
@@ -151,13 +151,11 @@ the [machine's run slots](#the-machines-budget).
 | Resource | Default | Automatic exception | Beyond that |
 | --- | ---: | ---: | --- |
 | Agents to a session | 2 | 3 | The total the maintainer approves |
-| Run slots on the machine | 3 | 4 | The total the maintainer approves |
 | Fable instances to a primary session | None | None | 1, for a task the maintainer approves it for |
 
 A session plans around the defaults. Free capacity is never itself a reason to start an agent or a heavy run, and a
-session releases an exception's capacity once it's done with it. It starts agents only as far as the machine's run
-slots carry them, since an agent beyond them waits for a slot rather than shortening the work. The fourth run slot's
-conditions are in [The machine's budget](#the-fourth-run-slot).
+session releases an exception's capacity once it's done with it. It starts agents only as far as the machine carries
+them, since an agent's heavy runs wait while the machine is short rather than shortening the work.
 
 ### The third agent
 
@@ -175,7 +173,6 @@ The third agent keeps every rule, the Fable limit included. Nothing records or c
 A session that would gain materially from more capacity asks the maintainer, with the work's other open questions,
 and goes on with what it has while it waits. The request says:
 
-- whether it's for agents, run slots or both;
 - the total it asks for, and how much that adds;
 - why the capacity it has isn't enough, and what it gains;
 - how long it needs it.
@@ -183,16 +180,13 @@ and goes on with what it has while it waits. The request says:
 The maintainer's answer sets a total for a task, a session or a time:
 
 - **An approved total is the whole capacity,** never added to an automatic exception.
-- **Agents and run slots are approved apart.** More of one never brings more of the other, nor Fable.
+- **More agents never bring Fable.**
 - **More capacity grants no permission.** Every other rule holds.
-- **It ends with its task, session or time,** and changes no standing rule. Runs holding the extra capacity then
-  finish, and new runs wait for the default capacity.
+- **It ends with its task, session or time,** and changes no standing rule. Agents working under it then finish,
+  and new ones keep to the default.
 - **The session keeps the approval with the work,** in the work's rules file in `.sandbox` where agents share it. An
   approval for one piece of work needs no decision record entry, as
   [Records](records.md#what-outlives-a-session) sets out.
-
-An approved run-slot total reaches the tooling as the count its slot commands take, as
-[An approved count](#an-approved-count) sets out.
 
 ## The shared work happens once
 
@@ -245,69 +239,38 @@ padded guess for each stage.
 
 ## The machine's budget
 
-At most three heavy runs share the machine at once, across every project on it, and a fourth where
-[the machine has room](#the-fourth-run-slot). A heavy run is any of:
+A heavy run starts once the machine has room for it, across every project on it. A heavy run is any of:
 
 - a gate;
 - a whole test project;
 - a browser suite;
 - anything that starts database servers, browsers or an emulator.
 
-A heavy run takes a slot through the [tooling's](../README.md#the-tooling) `Invoke-HeavyRun`, or, where it holds the
-slot across steps of its own, such as a container's, through `Enter-RunSlot` and `Exit-RunSlot`. The tooling holds the
-machine's slots in `~/.dev-workflows/slots`, in the machine's [Dev-Workflows home](../README.md#the-dev-workflows-home),
-so the sessions of every project share the same slots.
+A heavy run goes through the [tooling's](../README.md#the-tooling) `Invoke-HeavyRun`, which reads the machine's load
+before the run starts. The machine has room when, over a five-second reading, its processors were under three-quarters
+busy on average, and at least a quarter of its physical memory is available. While the machine is short, the run waits
+and reads it again, so each run starts as soon as the machine has room for it, and none holds a place another waits
+for.
 
-- A session on an earlier release keeps its lower limits. One whose rules or skills name two run slots takes only the
-  first two, as its tooling counts two, and one whose rules name no third agent runs at most two.
-- A run that finds every slot taken waits for one to free.
-- A heavy run nested in another in the same PowerShell, such as a script that takes its own slot run through
-  `Invoke-HeavyRun { ./build.ps1 }`, runs in the other's slot. One in a process of its own or in a thread job takes a
-  slot of its own, so a heavy run that waits on one holds two.
-- A run of a few filtered checks against warm hosts takes no slot.
-- A host kept running to serve, such as a development server, holds a slot while it starts: while it builds, starts
-  its database servers and migrates. It takes the slot through `Enter-RunSlot` and frees it through `Exit-RunSlot`
-  before it serves. A heavy run that drives the host, such as a browser suite, takes a slot of its own.
-
-### The fourth run slot
-
-The fourth slot is a fourth lock file in `~/.dev-workflows/slots`, beside the three, so every session of every project
-shares it. A run on the tooling's default count takes it only when all three hold:
-
-- the three regular slots are held;
-- the run has waited at least 60 seconds;
-- the machine has room.
-
-The machine has room when, over the run's last 60 seconds of waiting, its processors were under three-quarters busy on
-average, and at least a quarter of its physical memory is available. The tooling reads both on Windows and Linux.
-On any other system, or where a reading fails, the machine has no room, and the run waits for a regular slot.
-
-- **Each run that would take the fourth slot reads the machine first,** so the slot's availability is reassessed each
-  time it's freed.
-- **The wait shows it,** in the line the tooling writes once while a run waits, and `Get-RunSlot` lists the fourth
-  slot with the three.
-- **A run given an approved count takes no automatic slot,** so an approval never compounds with the exception.
-
-### An approved count
-
-An approved run-slot total reaches the tooling as the count `Invoke-HeavyRun`, `Enter-RunSlot` and `Get-RunSlot`
-take, `-Count`:
-
-```powershell
-Invoke-HeavyRun -Count 5 { ./build.ps1 }
-```
-
-Every run takes the lowest free slot up to its own count, so the machine never holds more runs at once than the
-highest count in use. Concurrent approvals never add up, and the highest one decides the machine's capacity.
+- **The wait shows it,** in the line the tooling writes once while a run waits, which gives the processors' and the
+  memory's shares.
+- **The tooling reads the load on Windows and Linux.** On any other system, or where a reading fails, the run starts
+  at once and says why.
+- **A heavy run nested in another starts at once,** such as a script that runs its own heavy runs, run through
+  `Invoke-HeavyRun { ./build.ps1 }`, since the load it would wait on is the outer run's. The outer run sets the
+  environment variable `DEV_WORKFLOWS_HEAVY_RUN` while it runs, so a run nested in its PowerShell, or in a process it
+  starts, finds it.
+- **A run of a few filtered checks against warm hosts goes without the wait.**
+- **A host kept running to serve,** such as a development server, waits for room while it starts: its build, its
+  database servers and its migration run inside `Invoke-HeavyRun`, and it serves once they're done. A heavy run that
+  drives the host, such as a browser suite, waits for room of its own.
 
 ### Earlier tooling
 
-The run slots stay compatible with every earlier tooling. On its default count, tooling from `1.0.0-preview.26` on
-counts slots one to three, and earlier tooling one and two, so neither opens the fourth slot's file. Under an
-approved count, earlier tooling takes the lowest free slot up to that count, as the newest does. A session on an
-earlier release therefore never takes more than its release and its approval allow, and the machine never holds
-more runs at once than the newest tooling's limit or the highest approved count in use. Only its `Get-RunSlot`
-leaves the fourth slot out of its list.
+Tooling before `1.0.0-rc.5` takes one of the machine's run slots in `~/.dev-workflows/slots` for each heavy run, and
+waits while every slot is held. A session on such a release keeps that limit among the sessions on earlier releases,
+and one whose rules name no third agent runs at most two. Tooling from `1.0.0-rc.5` on reads no slot, so its runs wait
+only for room.
 
 ### Shared API limits
 
@@ -456,7 +419,7 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 | Guard | What it protects | How it's read |
 | --- | --- | --- |
 | Unsaved git work | Changes, files git doesn't ignore, whatever the repository's configuration hides, and stashes. Any commit that any reference of a repository an item holds reaches, or any reference's reflog, `HEAD` and its own tracking references included, since the cleanup reads no remote but the project's, so those tracking references can't show a commit saved. A warning git gives as it reads those commits counts as one. A worktree's commits that no tracking reference the run read holds | git, in each repository an item holds, and in each worktree |
-| A running process | A run, a server or an editor using the thing | No run slot is held from inside it, the session doesn't work in it, and the system lets it be moved aside in one rename |
+| A running process | A run, a server or an editor using the thing | The session doesn't work in it, and the system lets it be moved aside in one rename |
 | Another session's work | Work in progress the command can't otherwise see | The window; a branch checked out anywhere; a locked worktree; an open pull request |
 | What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
 | What a session keeps | Anything meant to outlive its task | A `.keep` file, or a worktree's lock |
@@ -483,8 +446,7 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 - **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
   and a second run started meanwhile stops, naming it. Off Windows, a run denied access to the lock, as where a run
   on Windows holds it beside WSL, stops and says that a run on another system may hold it.
-- **On Linux and macOS a rename succeeds while a process holds the folder,** so the window and the run slots guard
-  alone.
+- **On Linux and macOS a rename succeeds while a process holds the folder,** so the window guards alone.
 - **Who made a thing doesn't decide whether it goes.** Its maker's session has usually ended by the time the thing is
   found, and the guards protect what any session still uses.
 

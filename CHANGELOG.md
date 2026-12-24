@@ -48,6 +48,23 @@ a project one document that tracks progress, and a decision record whose every e
   **Migration:** raise `release.timeoutMinutes` to 60 or more, or remove it, before the automation is synced from this
   release.
 
+#### The tooling
+
+- **A heavy run waits only while the machine is short,** where it waited for one of three run slots, and took a
+  fourth where the machine had room. `Invoke-HeavyRun` starts a run once the machine has room: its processors under
+  three-quarters busy over a five-second reading, and at least a quarter of its memory available. A heavy run nested
+  in another starts at once, in its PowerShell or in a process it starts, as
+  [The machine's budget](docs/agents.md#the-machines-budget) sets out. A slot capped the runs while the machine had
+  room for more, and held its place while its run sat idle.
+  - `Enter-RunSlot`, `Exit-RunSlot` and `Get-RunSlot` are removed, with `Invoke-HeavyRun`'s `-Count` and `-Directory`
+    and `Remove-Leftover`'s `-RunSlotDirectory`.
+  - `Remove-Leftover` no longer keeps an item because a run slot is held from inside it.
+  - The machine rules ask for every heavy run through `Invoke-HeavyRun`, where they asked for one of the run slots.
+
+  **Migration:** run the steps between an `Enter-RunSlot` and its `Exit-RunSlot` inside `Invoke-HeavyRun { … }`, and
+  remove `-Count`, `-Directory` and `-RunSlotDirectory` from each call. A project whose start scripts take a slot
+  around a gate or a host's start makes that change. One that calls `Invoke-HeavyRun` alone needs none.
+
 #### CI
 
 - **A push to `candidate` runs the jobs its change reaches,** counted from the newest commit the candidate holds that
@@ -163,7 +180,9 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **Two agent definitions,** `dev-workflows-delegated-agent` and `dev-workflows-independent-reviewer`, which the
   install command installs into a project's `.claude/agents/` with its skills.
 - **A fourth run slot,** which a run on the default count takes once the three are held, it has waited 60 seconds and
-  the machine has room, as [The fourth run slot](docs/agents.md#the-fourth-run-slot) sets out. `Get-RunSlot` lists it.
+  the machine has room, as
+  [The fourth run slot](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.4/docs/agents.md#the-fourth-run-slot)
+  sets out. `Get-RunSlot` lists it.
 - **`Remove-Leftover`,** which finds what a project's sessions left behind and no longer need, in `.sandbox`, among the
   local and remote branches and among the worktrees, and removes it under the guards
   [Leftovers](docs/agents.md#leftovers) sets out. Sensitive leftovers go first and are named. `-WhatIf` lists each
