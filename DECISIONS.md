@@ -23,20 +23,22 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
-## A heavy run that waited reads the machine again from a random moment before it starts
+## A heavy run that waited reads the machine again after a random wait before it starts
 
 *December 24, 2026, by the session, on the batch review of `1.0.0-rc.5`'s first work · In force*
 
 - **Decided,** as [The machine's budget](docs/agents.md#the-machines-budget) sets out:
-  - a heavy run that waited for room reads the machine again from a random moment up to ten seconds after it finds
+  - a heavy run that waited for room reads the machine again after a random 0, 5, 10 or 15 seconds once it finds
     room, and starts where it still has room. A run that finds room at once starts at once;
   - the wait lasts while the machine is short, however long that is, with its one line saying why;
   - a process started inside `Invoke-HeavyRun` that outlives it keeps the mark, so a host that starts heavy runs of its
-    own is started outside the block;
+    own is started outside the block. Heavy runs in two runspaces of one process share the mark, since the environment
+    is the process's, so a session starts its heavy runs from one runspace;
   - `Remove-Leftover` keeps no folder for the heavy run working in it, as no slot names that folder. A leftover's own
     rules keep a folder a run writes to.
 - **Why:** runs that wait together read the machine on the same schedule, so they find room in the same five seconds
-  and all start, each before the others' load shows. A random moment spaces them without a hold between sessions.
+  and all start, each before the others' load shows. A wait of whole five-second steps lets a later run's reading
+  start after an earlier run started, without a hold between sessions.
 - **Turned down:**
   - a limit on the wait, which would start a run on a machine that's still short and slow every run on it;
   - repeating the waiting line, since the window keeps the one line, and the start says how long the run waited.
@@ -4047,7 +4049,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
-- [A heavy run that waited reads the machine again from a random moment before it starts](#a-heavy-run-that-waited-reads-the-machine-again-from-a-random-moment-before-it-starts)
+- [A heavy run that waited reads the machine again after a random wait before it starts](#a-heavy-run-that-waited-reads-the-machine-again-after-a-random-wait-before-it-starts)
 - [Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)
 - [An agent runs its checks again where a rebase changed what they read, and passes its computed affected set](#an-agent-runs-its-checks-again-where-a-rebase-changed-what-they-read-and-passes-its-computed-affected-set)
 - [The modules whose functions take no `-WhatIf` keep a command's `-WhatIf` out](#the-modules-whose-functions-take-no--whatif-keep-a-commands--whatif-out)

@@ -18,7 +18,7 @@ $roomMemoryAvailable = 0.25
 $roomReadings = @{
     Pause   = { Start-Sleep -Seconds 5 }
     Load    = { Read-MachineLoad }
-    Stagger = { Start-Sleep -Milliseconds (Get-Random -Minimum 0 -Maximum 10000) }
+    Stagger = { Start-Sleep -Seconds (5 * (Get-Random -Minimum 0 -Maximum 4)) }
 }
 
 # The environment variable a heavy run sets while it runs, so a heavy run nested in it, in its process or in a process
@@ -328,8 +328,8 @@ function Measure-MachineRoom {
 }
 
 # Waits until the machine has room for a heavy run, reading its load across each pause, and says once why it waits.
-# A run that waited reads the machine again from a random moment up to ten seconds on, and starts where it still has
-# room, so runs that waited together start apart. Where the load can't be read, it says why and waits no more.
+# A run that waited reads the machine again after a random 0, 5, 10 or 15 seconds, and starts where it still has room,
+# so runs that waited together mostly start apart. Where the load can't be read, it says why and waits no more.
 function Wait-MachineRoom {
     $waited = [System.Diagnostics.Stopwatch]::StartNew()
     $hasSaidWaiting = $false
@@ -383,9 +383,9 @@ function Invoke-HeavyRun {
     A heavy run is one that loads the machine: a gate, a whole test project, a browser suite, or anything that starts
     database servers, browsers or an emulator. The run starts once the machine has room: its processors busy under
     three-quarters of a five-second reading, and at least a quarter of its memory available. While the machine is
-    short, the run waits, and says once why. A run that waited reads the machine again from a random moment up to ten
-    seconds after it finds room, and starts where it still has room, so runs that waited together start apart. Where
-    the load can't be read, the run starts at once and says why.
+    short, the run waits, and says once why. A run that waited reads the machine again after a random 0, 5, 10 or 15
+    seconds once it finds room, and starts where it still has room, so runs that waited together mostly start apart.
+    Where the load can't be read, the run starts at once and says why.
 
     A heavy run nested in another, in its process or in a process it starts, starts at once, since the load it would
     wait on is the outer run's. The outer run marks itself through the environment variable DEV_WORKFLOWS_HEAVY_RUN

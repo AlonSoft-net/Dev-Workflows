@@ -254,9 +254,9 @@ for.
 
 - **The wait shows it,** in the line the tooling writes once while a run waits, which gives the processors' and the
   memory's shares. The wait lasts while the machine is short, however long that is.
-- **A run that waited reads the machine again before it starts,** from a random moment up to ten seconds after it
-  finds room, and starts where it still has room. Runs that waited together then start apart, each reading the load
-  of those that started before it.
+- **A run that waited reads the machine again before it starts,** after a random 0, 5, 10 or 15 seconds once it
+  finds room, and starts where it still has room. A run whose reading starts after another run started reads that
+  run's load, so runs that waited together mostly start apart.
 - **The tooling reads the load on Windows and Linux.** On any other system, or where a reading fails, the run starts
   at once and says why.
 - **A heavy run nested in another starts at once,** such as a script that runs its own heavy runs, run through

@@ -173,11 +173,11 @@ Nothing records or counts it but the session.
 ### Heavy runs
 
 A heavy run starts once the machine has room for it: over a five-second reading, its processors were under
-three-quarters busy on average, and at least a quarter of its physical memory is available. While the machine is
-short, the run waits and reads it again, and says once why it waits. A run that waited reads the machine again from a
-random moment up to ten seconds after it finds room, and starts where it still has room. The tooling reads both on
-Windows and Linux. On any other system, or where a reading fails, the run starts at once and says why. Nothing counts
-the runs, so none holds a place another waits for, as [The machine's budget](../agents.md#the-machines-budget) sets out.
+three-quarters busy on average, and at least a quarter of its physical memory is available. While the machine is short,
+the run waits and reads it again, and says once why it waits. A run that waited reads the machine again after a random
+0, 5, 10 or 15 seconds once it finds room, and starts where it still has room. The tooling reads both on Windows and
+Linux. On any other system, or where a reading fails, the run starts at once and says why. Nothing counts the runs, so
+none holds a place another waits for, as [The machine's budget](../agents.md#the-machines-budget) sets out.
 
 ### Capacity beyond the exceptions
 
