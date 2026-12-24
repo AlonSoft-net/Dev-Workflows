@@ -53,12 +53,12 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 34 | Requests 26 and 28 | `1.0.0-rc.5` | 0.6 h | ☑ On dev |
 | 36 | Request 21 | `1.0.0-rc.5` | 1.2 h | ☑ On dev |
 | 46 | One review for each batch, and lighter records | `1.0.0-rc.5` | 1.2 h | ☑ On dev |
+| 40 | Request 29 | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
 | 38 | A work registry | `1.0.0-rc.5` | ~1–2 h | ◐ Verifying |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ☐ Next |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
 | 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | ~1–3 h | ☐ Next |
-| 40 | Request 29 | `1.0.0-rc.5` | ~1–3 h | ☐ Next |
-| **`1.0.0-rc.5`** | | | **~14–22 h** | |
+| **`1.0.0-rc.5`** | | | **~13–19 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
@@ -103,14 +103,6 @@ Each gap under [Outstanding work](#outstanding-work) that rows 35 and 38 don't c
 [the decision](../DECISIONS.md#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be) sets out: the
 cleanup's sensitive names, its dates, its links, its listing's speed and the release checkouts it keeps. The release
 check's timeout, the requesting skill's restore folder and the 259-character check are closed.
-
-### 40. Request 29
-
-Each change and each batch pass their computed affected set before CI, the orchestrator's on the combined result on
-the machine, and CI's gates run their independent checks apart, as
-[request 29](../REQUESTS.md#29-each-change-and-each-batch-pass-their-computed-affected-set-before-ci) asks, whole, as
-[the decision](../DECISIONS.md#100-rc5-takes-request-29-whole) sets out. Its guidance names `Invoke-AffectedSet`, the
-affected set's command.
 
 ### 41. Requests 17 to 20
 
