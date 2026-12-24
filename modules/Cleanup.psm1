@@ -1265,7 +1265,8 @@ function Set-ReleasePin {
 
 # Why a release checkout holds something its release doesn't, or nothing where it holds nothing else: a filter command
 # its configuration names, which git status would run, a change, a file its release didn't ship, ignored or not, a
-# branch, a stash or a note, a commit only a reflog holds, another worktree, or a HEAD other than its tag's commit.
+# branch, a stash or a note, a commit in a reflog that neither its tag nor its remote's branches hold, another
+# worktree, or a HEAD other than its tag's commit.
 function Get-CheckoutWork {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Tag)
 
@@ -1280,8 +1281,9 @@ function Get-CheckoutWork {
     if ($references.Code -ne 0) { return "git couldn't read its references: $(Get-GitErrorText $references)" }
     if ($references.Text) { return "it holds $(($references.Text -split "`n")[0]), which its release doesn't" }
 
-    # A commit its tags and its remote's branches don't hold, which a reflog alone holds, was made in it.
-    $logged = Invoke-LeftoverGit -Path $Path -Arguments 'rev-list', '--reflog', '--max-count=1', '--not', '--tags', '--remotes'
+    # A commit its own tag and its remote's branches don't hold, which a reflog holds, was made in it, even where a tag
+    # made there holds it too.
+    $logged = Invoke-LeftoverGit -Path $Path -Arguments 'rev-list', '--reflog', '--max-count=1', '--not', "refs/tags/$Tag", '--remotes'
     if ($logged.Code -ne 0) { return "git couldn't read its reflogs: $(Get-GitErrorText $logged)" }
     if ($logged.Text) { return "a reflog holds the commit $($logged.Text), which its release doesn't" }
 

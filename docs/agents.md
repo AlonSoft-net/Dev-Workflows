@@ -452,8 +452,9 @@ as its rules say.
   Nothing else in the home is read, and a link is never followed.
 - **A checkout is a leftover where no pin record names its release,** nothing was made or written at its top within
   the window, and it holds nothing its release doesn't: no change, no file its release didn't ship, ignored or not, no
-  branch, stash or note, no commit only a reflog holds, no other worktree, and a `HEAD` at its tag's commit. One
-  whose own configuration names a filter command, which `git status` would run, stays without its status being read.
+  branch, stash or note, no commit in a reflog that neither its tag nor its remote's branches hold, no other
+  worktree, and a `HEAD` at its tag's commit. One whose own configuration names a filter command, which `git status`
+  would run, stays without its status being read.
 - **A checkout the running `Remove-Leftover` comes from, or that holds the session's location, stays.**
 - **A pin record that can't be read keeps every checkout,** and so does any other failure reading the home. The run
   warns, naming it, and goes on with the project's own steps.
