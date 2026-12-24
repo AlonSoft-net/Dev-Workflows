@@ -142,6 +142,7 @@ $cases = [ordered]@{
         $path = New-BuildRepository -Name 'select'
         $cases = [ordered]@{
             'docs/guide.md'           = 'Documents'
+            'docs/examples/roadmap.md' = 'Documents,Modules'
             '.github/workflows/ci.yml' = 'Documents'
             'tests/Watcher.Tests.ps1' = 'Documents,Watcher'
             'tests/Modules.Tests.ps1' = 'Documents,Modules,Build'
