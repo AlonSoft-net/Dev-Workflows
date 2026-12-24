@@ -3,6 +3,26 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 31. A file a probe puts in place takes the current time, so an incremental build compiles it
+
+*Open: its release waits for the maintainer's word*
+
+- **Needed:** [Verification](docs/verification.md) and the verifying skill ask for a fix proven in a small probe, and
+  say nothing of a file's time. An incremental build, as MSBuild's, compiles an input only where it's newer than its
+  outputs. A probe that compares two versions of a file by copying each into place, through a copy that keeps the
+  source's time, as `Copy-Item` and `cp -p` do, leaves the second version older than the build, so the run uses the
+  earlier build and passes or fails for the wrong code. A tool that finds changed files by time and size, then builds
+  incrementally, reports such a file as changed and leaves it uncompiled. A probe that swaps a file or puts one back
+  gives it the current time, through a copy that doesn't keep the source's time or by setting its time afterwards. A
+  tool that finds changes by time and builds incrementally gives a changed file dated before its last build the
+  current time first.
+  - The case: four runs of a probe that swapped a file's versions were invalid before it was noticed. In a minimal
+    app, `Program.cs` changed to print "second", with a one-hour-old time put on it, built and printed "first". Given
+    the current time, it printed "second".
+  - Meanwhile the project that asked keeps its own fix: its check loop records when its build ended, and gives each
+    changed file dated before then the current time.
+  - Done when [Verification](docs/verification.md) or the verifying skill states the rule.
+
 ## 30. A visible run keeps the windows it opens within the screen's work area
 
 *Open: its release waits for the maintainer's word*
