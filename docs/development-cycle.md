@@ -26,7 +26,7 @@ flowchart TD
     subgraph building ["Build and review · §2–3#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;#nbsp;"]
         change["A session, or agents, make the change"]:::session
         decision{{"👤 Takes a decision, or reviews the session's own, for the decision record"}}:::maintainer
-        review["Each diff reviewed; a risky one by a reviewer"]:::session
+        review["Each diff reviewed; a batch of risky ones by a reviewer"]:::session
     end
 
     subgraph integrating ["Integrate · §3"]

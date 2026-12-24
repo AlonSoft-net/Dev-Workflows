@@ -55,7 +55,7 @@ sets out who reads a change before it lands. This is how.
   - Does each fix have the probe that fails before it and passes after it?
   - Do its tests wait on signals, force their races, pin what they read and leave nothing behind?
   - Does each name say what its thing is, and does each concept keep one name?
-  - Does it carry the documents, the changelog line and the status it makes false?
+  - Does it carry the documents and the changelog line it makes false?
 - **Start the independent reviewer once for each batch of risky changes:** on the integration branch while its run
   goes, before the candidate is cut for those that landed on `dev` on their own, and before it lands for a change that
   deletes data or touches security. Start it through the

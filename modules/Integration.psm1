@@ -152,8 +152,8 @@ function Complete-IntegrationBranch {
     which moves by fast-forward alone.
 
     Where the remote's dev moved since the branch's base, and every commit it gained since changes the roadmap alone,
-    the command makes the rebase itself, since the primary session commits each change of the roadmap's state straight
-    to dev while the branch waits:
+    the command makes the rebase itself, since the primary session commits the roadmap's status straight to dev as
+    work starts and ends, while the branch waits:
 
     1. It makes a detached worktree at the branch's tip, under the repository's .sandbox.
     2. It rebases onto the remote's dev there, moving no branch, which needs git 2.38 or later. A conflict refuses the
