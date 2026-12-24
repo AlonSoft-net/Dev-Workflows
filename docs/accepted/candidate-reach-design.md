@@ -23,6 +23,52 @@ already sets out how the jobs are filtered. A push to `candidate` stops being a 
 - **A push to a long-term line's branch, `release/X.Y`, keeps reaching every job.** A patch is rare, and its line's
   branch has no integration run to count from.
 
+## After a rebased landing
+
+**A push counts from the integration run that passed where the landing rebased its branch over roadmap commits,
+comparing its tree with the commit that run passed on,** as
+[the decision](../../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions) sets out.
+`Complete-IntegrationBranch` lands such a branch as its verified tip rebased onto `dev`, so neither `dev` nor a later
+`candidate` holds the commit the run passed on. The landing's record gives it.
+
+### The landing's record
+
+**A landing that rebases records itself as a git note on the commit it lands,** under the notes ref
+`refs/notes/landings`. The note names the verified commit and the run that passed on it, a line each:
+
+```text
+verified <the verified commit's full SHA>
+run <the run's id>
+```
+
+- **It fetches the remote's notes ref first,** where the remote has one, then adds the note.
+- **It pushes `dev` and the notes ref in one `git push --atomic`.** The notes ref moves only by fast-forward, so where
+  another landing moved it meanwhile, the push fails and nothing moves. The command refuses, saying the record moved,
+  and the landing is run again.
+- **A landing that needs no rebase writes no note,** since `dev` holds the commit the run passed on.
+
+### The reach reads it
+
+On a push the reach counts, `actions/reach` fetches `refs/notes/landings` from the checkout's remote, `origin`, where
+the remote has it. It reads a landing note on each commit the checked commit holds that's newer than the base it found
+as before, or on every commit it holds where it found none, newest first. A note counts only where:
+
+- its run is among the workflow's passing runs the reach lists, and that run passed on the commit the note names;
+- the named commit is in the repository, or can be fetched from the remote by its SHA. GitHub serves a commit by its
+  SHA after its branch is gone.
+
+The newest commit with a note that counts gives the base: the verified commit. The change is what differs between
+the verified commit's tree and the checked commit's tree, so only the roadmap's commits and what landed after them are
+reached. A note that doesn't count is passed over, and the reach counts as it did. A change to the workflow's own file
+still reaches every part.
+
+- **The base can be a commit the checked commit doesn't hold.** The reach fetched it into the job's repository, so a
+  later step of the same job compares trees from it, as `Get-ChangedFile` does.
+- **The rule is a push's, never the candidate's alone:** a push counts from a passing run's commit. `full-branches`,
+  a dispatch, a tag and a schedule keep their rules.
+- **A failure to read the record fails the reach,** naming the git command and what it said, rather than counting
+  from an earlier pass that hides it. A remote without the notes ref holds no record, and the reach counts as before.
+
 ## What runs on every candidate
 
 **The jobs that build what a release publishes run on every push to `candidate`, whatever the change reaches:** the
@@ -63,3 +109,9 @@ every push.
   nothing but still packs and records; and the release command and the release check accepting the filtered run and
   refusing one that holds no packages.
 - Dev-Workflows' `ci.yml`, which today runs every check on a push to `candidate`.
+- For [a rebased landing](#after-a-rebased-landing): `Complete-IntegrationBranch`'s note and atomic push, and
+  `actions/reach`'s reading of it, with their help; [Verification](../verification.md)'s candidate section and
+  [Agents](../agents.md#landing-several-agents-work)' landing. Cases: a rebased landing writes its note and pushes it
+  with `dev`; one whose notes ref moved refuses and moves nothing; a candidate holding the landed commit counts from
+  the verified commit's tree; and the reach passes over a note whose run isn't a pass on its commit, and one whose
+  commit can't be fetched.
