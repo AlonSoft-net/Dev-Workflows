@@ -59,7 +59,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 47 | Requests 30 and 31 | `1.0.0-rc.5` | 0.2 h | ☑ On dev |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ◐ Implementing |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
-| 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | ~0.5–1 h | ☐ Next |
+| 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | ~0.5–1 h | ◐ Implementing |
 | **`1.0.0-rc.5`** | | | **~14–18 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
