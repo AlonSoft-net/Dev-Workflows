@@ -40,7 +40,7 @@ $root = Split-Path -Parent $PSScriptRoot
 # folders. A path no part names reaches every part.
 $partReach = [ordered]@{
     Documents = 'docs/*.md', '.github/*.yml', 'README.md', 'CHANGELOG.md', 'DECISIONS.md', 'REQUESTS.md', 'CLAUDE.md'
-    Modules   = 'tests/Modules.Tests.ps1', 'docs/examples/*'
+    Modules   = 'tests/Modules.Tests.ps1', 'docs/examples/*', '.github/workflows/release.yml'
     Actions   = @('tests/Actions.Tests.ps1')
     Commands  = 'tests/Commands.Tests.ps1', '.claude/skills/*.md', '.claude/agents/*.md', 'instructions/*.md'
     Watcher   = @('tests/Watcher.Tests.ps1')
