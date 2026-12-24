@@ -61,9 +61,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - a record written afresh for a damaged or lost one takes the GUID its newest readable hold names, so the item's
     holds stay its own, whether the cleanup or a command writes it;
   - the cleanup, `New-WorkItem` and `Enter-WorkItem` each replace a stale or damaged record and register the item
-    afresh. Each deletes the record only while it's still the one it read, by its GUID or, where it's damaged, while it still
-    can't be read, and the cleanup's check after
-    a move counts a hold of the record now as well as one of the record its verdict read;
+    afresh. Each deletes the record only while it's still the one it read, by its GUID or, where it's damaged, while
+    it still can't be read, and the cleanup's check after a move counts a hold of the record now as well as one of
+    the record its verdict read;
   - `New-WorkItem` removes the folder it made where a later step fails, unless a hold of the item stands, and leaves a
     record it wrote to the housekeeping. A folder another made at the path as it ran stays;
   - a worktree's holds are judged as an item's are, even on a file system whose identities aren't confirmed;
