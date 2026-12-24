@@ -743,7 +743,7 @@ function Get-RemnantWrite {
         return
     }
 
-    foreach ($identity in @(Get-ItemIdentity -Path @($entries | Where-Object { -not (& $isFolder $_) } | ForEach-Object FullName))) {
+    foreach ($identity in @(Get-ItemIdentity -Path @($entries | Where-Object { -not (& $isFolder $_) } | ForEach-Object { $_.FullName }))) {
         if ($identity.Problem) { return "$([System.IO.Path]::GetRelativePath($Remnant.FullName, $identity.Path).Replace('\', '/')) in it can't be read for when its status last changed: $($identity.Problem)" }
         if ($identity.StatusChanged -gt $since) { return & $written $identity.Path }
     }
