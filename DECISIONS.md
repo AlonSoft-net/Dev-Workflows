@@ -23,6 +23,38 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## `1.0.0-rc.5` takes the session's recommendations on its six open questions
+
+*December 24, 2026, by the maintainer · In force*
+
+- **Decided:**
+  - requests 30 and 31 are answered in `1.0.0-rc.5`, each by a rule in verification and the verifying skill;
+  - a candidate counts its reach from the integration run that passed where the landing rebased it over roadmap
+    commits, comparing its tree with the commit that passed, found through the landing's record;
+  - the work registry lands though its commands take 0.2 to 0.4 seconds a call on the Windows drive read from WSL,
+    past the tenth of a second [its design](docs/accepted/work-registry-design.md#measuring-it) allows before the
+    maintainer sees the measurement;
+  - a later run keeps a remnant in `.removing` that something wrote into after its move, as a fault for the
+    maintainer, rather than finish its removal;
+  - the gate is measured next on a Dev Drive, where the antivirus scans a file after it's opened, once an
+    administrator makes the volume;
+  - the cleanup removes a release checkout in the machine's Dev-Workflows home that no project pins: the install
+    command records each project's pin, the cleanup removes a checkout that no record and not the machine rules pin,
+    the maintainer confirms its first `-WhatIf` listing, and the machine rules grant the removal.
+- **Why:** each was the session's recommendation:
+  - comparing trees runs only what changed, where requiring the candidate to hold the commit that passed runs more
+    after a rebased landing;
+  - the registry's time on that drive is the mount's, about 80 ms of it reading a path's spelling folder by folder,
+    while a session on Windows or on ext4 takes under 0.1 s and the cleanup's listing is three to four times faster;
+  - a remnant written into since its move holds what a process put there, which finishing the removal would lose;
+  - a Dev Drive reaches every project's runs, where each lever within the recorded decisions takes under 30 seconds
+    off the gate;
+  - a checkout no project pins serves no project, and a record of the pins tells it apart.
+- **Turned down:** answering requests 30 and 31 in `1.1.0`; counting a candidate's reach from an earlier pass;
+  holding the registry until its commands take under 0.1 s on that drive; finishing a remnant's removal whatever was
+  written into it; one MSBuild node for the upgrade command's restores and one PowerShell for a case's release checks,
+  ahead of the Dev Drive's measurement; and keeping every release checkout.
+
 ## The gate starts its shares in rounds across its parts, six at once
 
 *December 24, 2026, by the session, building [the gate within two minutes](docs/roadmap.md#35-the-gate-within-two-minutes) · In force*
@@ -4115,6 +4147,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
+- [`1.0.0-rc.5` takes the session's recommendations on its six open questions](#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions)
 - [The gate starts its shares in rounds across its parts, six at once](#the-gate-starts-its-shares-in-rounds-across-its-parts-six-at-once)
 - [A heavy run that waited reads the machine again after a random wait before it starts](#a-heavy-run-that-waited-reads-the-machine-again-after-a-random-wait-before-it-starts)
 - [Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)

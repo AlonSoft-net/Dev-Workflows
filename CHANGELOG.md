@@ -177,6 +177,9 @@ a project one document that tracks progress, and a decision record whose every e
 - **The documents check reads a long document faster,** since a line without an HTML comment is no longer scanned
   for one. `Test-DocumentStandard` on Dev-Workflows' own documents took 4 to 6 seconds in three paired runs, against
   42 to 66 seconds before.
+- **`Remove-Leftover` lists a `.sandbox` three to four times faster.** On a `.sandbox` of 200 items, among them a
+  clone, a folder of 50,000 files and 1,000 logs, its listing took 6 to 15 seconds on NTFS against 20 to 39 before,
+  and 6 to 8 on ext4 against 16 to 20.
 
 ## `1.0.0-rc.4`
 

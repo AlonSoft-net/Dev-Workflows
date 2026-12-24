@@ -3,9 +3,9 @@
 **Latest release** [`1.0.0-rc.4`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.4) · **On dev** [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 
 Dev-Workflows' latest release is [`1.0.0-rc.4`](#progress), row 31, and `1.0.0-rc.5` on `dev` closes every loose end and
-makes the work as fast as it can be. Heavy runs that wait only for room and the affected set are on `dev`, and
-[the gate within two minutes](#35-the-gate-within-two-minutes) is next, since it makes the rest faster. The rest of
-the release follows.
+makes the work as fast as it can be. The work registry and the gate's shares are on `dev`. Requests 30 and 31, a
+candidate's reach after a rebased landing, and the cleanup's last two gaps follow, and the gate's next measurement
+waits for a Dev Drive.
 
 ## Progress
 
@@ -55,10 +55,12 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 46 | One review for each batch, and lighter records | `1.0.0-rc.5` | 1.2 h | ☑ On dev |
 | 40 | Request 29 | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
 | 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
-| 38 | A work registry | `1.0.0-rc.5` | ~1–2 h | ◐ Verifying |
+| 38 | A work registry | `1.0.0-rc.5` | 2.0 h | ☑ On dev |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ◐ Implementing |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
-| **`1.0.0-rc.5`** | | | **~13–17 h** | |
+| 47 | Requests 30 and 31 | `1.0.0-rc.5` | ~0.2 h | ☐ Next |
+| 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | ~0.5–1 h | ☐ Next |
+| **`1.0.0-rc.5`** | | | **~14–18 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
@@ -67,14 +69,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 
 ## Needs a decision
 
-| Question | Recommendation | What it affects |
-| --- | --- | --- |
-| Which release answers [request 30](../REQUESTS.md#30-a-visible-run-keeps-the-windows-it-opens-within-the-screens-work-area), a visible run's windows kept within the screen, and [request 31](../REQUESTS.md#31-a-file-a-probe-puts-in-place-takes-the-current-time-so-an-incremental-build-compiles-it), a file a probe puts in place given the current time? | `1.0.0-rc.5`: each is one rule in verification and the verifying skill, and the release closes every loose end | The verification document and the verifying skill |
-| Should a candidate count its reach from the integration run that passed where the landing rebased it over roadmap commits? Today it counts from an earlier pass, as [verification](verification.md#a-candidate-runs-what-its-change-reaches) states, so its gate runs more than changed | Yes, in `1.0.0-rc.5`: compare the candidate's tree with the commit that passed, found through the landing's record, rather than requiring the candidate to hold it | [Request 21's design](accepted/candidate-reach-design.md) and each candidate's run time |
-| Should the work registry land though its commands take 0.2 to 0.4 seconds a call on the Windows drive read from WSL, past the tenth of a second [its design](#38-a-work-registry) allows before the maintainer sees the measurement? On NTFS and ext4 each takes under 0.1 s, and the cleanup's listing is three to four times faster on all three | Yes, in `1.0.0-rc.5`: the time is the mount's, about 80 ms of it reading a path's spelling folder by folder and the rest the registry's own reads and writes, so no small change brings it under, and a session on Windows or on ext4 takes under 0.1 s. Reading the spelling from the `.sandbox` down waits for a project that works from that drive | The work registry's design and its commands' speed |
-| Should a later run keep a remnant in `.removing` that something wrote into after its move, rather than finish its removal, as [the cleanup's design](accepted/cleanup-design.md) has it? | Yes, in `1.0.0-rc.5`: the run reads the remnant's writes against its move, and keeps one written since as a fault for the maintainer | The cleanup's design and its removal of remnants |
-| Which lever brings [the gate](#35-the-gate-within-two-minutes) under its five-minute budget next? It takes 360 to 420 seconds under another project's load, and most of its cases' work is the processes they start: the upgrade command's restores and MSBuild reads, git, and a PowerShell for each run of an action's script | Measure the gate on a Dev Drive, where the antivirus scans a file after it's opened: an administrator makes the volume, and it reaches each project's runs. Each lever within the decisions takes under 30 seconds off the gate: one MSBuild node for the upgrade command's restores, which changes a consumer's restores, and one PowerShell for a case's release checks. .NET's runtime settings saved nothing | The gate's budget, the machine's setup, and the upgrade command's restores |
-| Should the cleanup remove a release checkout in the machine's Dev-Workflows home that no project pins? | Yes, in `1.0.0-rc.5`: the install command records each project's pin, the cleanup removes a checkout no record and not the machine rules pin, and the maintainer confirms the first `-WhatIf` listing. The machine rules grant that removal | [The cleanup's design](accepted/cleanup-design.md) and the machine rules' permissions |
+None.
 
 ## The work
 
@@ -83,20 +78,33 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine. It takes
 360 to 420 seconds under that load, as [Outstanding work](#outstanding-work) measures and
 [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) keeps as
-the aim.
-
-### 38. A work registry
-
-A registry records each `.sandbox` item's lifecycle, and the cleanup compares paths in the spelling the file system
-gives, closing three gaps under [Outstanding work](#outstanding-work). It's being built in two steps, registration and
-then the holds and their commands, from [its design](accepted/work-registry-design.md).
+the aim. Its next step is a paired measurement on a Dev Drive, as
+[the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions), which waits for an
+administrator to make the volume.
 
 ### 39. The remaining gaps closed
 
-Each gap under [Outstanding work](#outstanding-work) that rows 35 and 38 don't close is closed, as
-[the decision](../DECISIONS.md#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be) sets out: the
-cleanup's sensitive names, its dates, its links, its listing's speed and the release checkouts it keeps. The release
-check's timeout, the requesting skill's restore folder and the 259-character check are closed.
+Each gap under [Outstanding work](#outstanding-work) that row 35 doesn't close is closed, as
+[the decision](../DECISIONS.md#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be) sets out: a
+remnant written into after its move is kept as a fault, and a release checkout no project pins is removed, as
+[the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions). The release check's
+timeout, the requesting skill's restore folder, the 259-character check, and the cleanup's sensitive names, dates,
+links and listing's speed are closed.
+
+### 47. Requests 30 and 31
+
+A visible run keeps the windows it opens within the screen's work area, and a file a probe puts in place takes the
+current time, each a rule in verification and the verifying skill, as
+[request 30](../REQUESTS.md#30-a-visible-run-keeps-the-windows-it-opens-within-the-screens-work-area) and
+[request 31](../REQUESTS.md#31-a-file-a-probe-puts-in-place-takes-the-current-time-so-an-incremental-build-compiles-it)
+ask.
+
+### 48. A candidate's reach after a rebased landing
+
+A candidate counts its reach from the integration run that passed where the landing rebased it over roadmap commits,
+comparing its tree with the commit that passed, found through the landing's record, as
+[the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions).
+[Request 21's design](accepted/candidate-reach-design.md) states it before the change that builds it.
 
 ### 41. Requests 17 to 20
 
@@ -123,9 +131,8 @@ Its design is proposed once `1.1.0` opens, as
 | Gap | What closes it | Dependency |
 | --- | --- | --- |
 | Dev-Workflows' gate takes 360 to 420 seconds beside other projects' runs, past its five-minute budget and its two-minute aim | The gate passing within two minutes under that load | None |
-| Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins | A record of which projects pin which release |
-| An item a run moved aside is removed by the next run as what a removal left, even where a process wrote into it after the move, as one can on Linux and macOS: where the run stopped before its check, or where it could neither move the item back, rename it nor mark it | A later run reading a remnant for a write after its move, and keeping it as a fault where it finds one | The maintainer's decision under [Needs a decision](#needs-a-decision) |
-| `Remove-Leftover` lists a `.sandbox` of about 2,900 items in about 500 seconds, as a session starts | A listing measured faster in paired runs, or the rules letting a session list in its own window as it starts work | None |
+| Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins, from a record of which projects pin which release | None |
+| An item a run moved aside is removed by the next run as what a removal left, even where a process wrote into it after the move, as one can on Linux and macOS: where the run stopped before its check, or where it could neither move the item back, rename it nor mark it | A later run reading a remnant for a write after its move, and keeping it as a fault where it finds one | None |
 
 The gate's parts run side by side, at most six shares of their cases at once, the shares starting in rounds across
 the parts. Two full runs took 360 and 417 seconds beside other projects' runs, past the five-minute budget
@@ -136,8 +143,7 @@ run in the upgrade cases takes one to two seconds: a restore graph for each proj
 restore of every target again once the command pins a package or restores against a candidate's feed, which the
 command keeps. The two-minute aim stays the goal the gate's speed is improved toward, as
 [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) sets
-out. Release checkouts stay as
-[the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out.
+out.
 
 ## Proposed
 
