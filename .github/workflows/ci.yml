@@ -31,10 +31,10 @@ concurrency:
 
 # Each action is pinned to the commit of the release named in its comment.
 jobs:
-  # What the run checks, and which of its jobs run: every job, except on the schedule and on a push to candidate, which
-  # run the jobs the change reaches since the newest commit the workflow passed on that it holds. A scheduled run where
-  # dev hasn't moved since then runs nothing. A pull request from the repository's own branches runs nothing, their
-  # gate having run before their push.
+  # What the run checks, and which of its jobs run: every job, except on a push to candidate, which runs the jobs the
+  # change reaches since the newest commit the workflow passed on that it holds, and on the schedule, which runs nothing
+  # where dev hasn't moved since then. A pull request from the repository's own branches runs nothing, their gate having
+  # run before their push.
   plan:
     name: Plan
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -67,9 +67,10 @@ jobs:
           commit: ${{ steps.commit.outputs.commit }}
           ref: ${{ github.event_name == 'schedule' && 'refs/heads/dev' || github.ref }}
 
-      # The gate's own map of the paths each part reads gives the parts the change reaches, and each job runs where it
-      # holds one of them. A change to checks.yml, the jobs' own file, reaches every job, as one to ci.yml does. A change
-      # counted from no commit reaches every job, or none where the run skips its commit.
+      # On a push to candidate, the gate's own map of the paths each part reads gives the parts the change reaches, and
+      # each job runs where it holds one of them. A change to checks.yml, the jobs' own file, reaches every job, as one
+      # to ci.yml does. A change counted from no commit, and on the schedule one where dev moved, reaches every job, and
+      # none reaches a run that skips its commit.
       - name: Work out the jobs the change reaches
         id: jobs
         if: env.COUNTED == 'true'
@@ -80,7 +81,7 @@ jobs:
           COMMIT: ${{ steps.commit.outputs.commit }}
         run: |
           $every = 'Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build'
-          $parts = if ($env:BASE) {
+          $parts = if ($env:BASE -and $env:GITHUB_EVENT_NAME -cne 'schedule') {
               Import-Module ./modules/Dev-Workflows.psd1
               $changed = @(Get-ChangedFile -Path . -Base $env:BASE -Commit $env:COMMIT)
 
@@ -129,7 +130,6 @@ jobs:
     uses: AlonSoft-net/Dev-Workflows/.github/workflows/checks.yml@dev
     with:
       commit: ${{ needs.plan.outputs.commit }}
-      jobs: ${{ needs.plan.outputs.jobs }}
 
   # The record of a candidate's commit and the version it declares, which the release command and the release check
   # read: on every push to candidate or to a long-term line's branch, whatever jobs its change reaches.
