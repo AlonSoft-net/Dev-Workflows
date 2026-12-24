@@ -4820,44 +4820,51 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
     }
 
     'the affected set runs its checks in the map''s order, stops at the first that fails, naming it, and runs as a heavy run only where a check runs' = {
-        $map = "{ `"configuration`": [`"'configured'`"], `"checks`": [$(Get-AffectedCheck -Name First -Runs always -More '"paths": ["**"]'), $(Get-AffectedCheck -Name Second -Runs reached -More '"paths": ["second/**"]'), $(Get-AffectedCheck -Name Third -Runs reached -More '"paths": ["third/**"], "builds": true'), $(Get-AffectedCheck -Name Limited -Runs reached -More '"paths": ["limited/**"], "limit": 1')] }"
-        $path = New-AffectedRepository -Name 'run' -Map $map -File @{ 'second/a.txt' = 'a'; 'third/a.txt' = 'a'; 'limited/a.txt' = 'a' }
-        Set-AffectedFile -Path $path -File @{ 'second/a.txt' = 'changed'; 'third/a.txt' = 'changed'; '.sandbox/fail-Second' = '' }
-        $refused = try { $null = Invoke-AffectedSet -Path $path -Base HEAD 6>$null; 'nothing' } catch { "$($_.Exception.Message)" }
-        $ran = @(Read-AffectedRun -Path $path)
-        if ($refused -cne 'The affected set stopped at Second, whose script check.ps1 ended with exit code 1.') { "the failing check was named as: $refused" }
-        if (($ran -join ' | ') -cne 'First|| | Second||') { "the run that failed ran $($ran -join ' | ')" }
-        if ($null -ne $env:DEV_WORKFLOWS_HEAVY_RUN) { 'the run that failed left its heavy run marked' }
+        # The case runs outside the heavy run a session may have started the suite in, so its runs read the room.
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+        $env:DEV_WORKFLOWS_HEAVY_RUN = $null
 
-        Remove-Item -LiteralPath (Join-Path $path '.sandbox' 'fail-Second')
-        $readsBefore = $roomReads.Count
-        $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
-        $ran = @(Read-AffectedRun -Path $path)
-        # First passed in the run that failed, and its inputs are as they were.
-        if (($ran -join ' | ') -cne 'Second|| | Third||') { "the run ran $($ran -join ' | ')" }
-        if ((@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First skipped, Second passed, Third passed') { "the run's outcomes read $($outcomes | ConvertTo-Json -Compress)" }
-        if ($roomReads.Count -eq $readsBefore) { 'the run that ran checks read no room on the machine' }
+        try {
+            $map = "{ `"configuration`": [`"'configured'`"], `"checks`": [$(Get-AffectedCheck -Name First -Runs always -More '"paths": ["**"]'), $(Get-AffectedCheck -Name Second -Runs reached -More '"paths": ["second/**"]'), $(Get-AffectedCheck -Name Third -Runs reached -More '"paths": ["third/**"], "builds": true'), $(Get-AffectedCheck -Name Limited -Runs reached -More '"paths": ["limited/**"], "limit": 1')] }"
+            $path = New-AffectedRepository -Name 'run' -Map $map -File @{ 'second/a.txt' = 'a'; 'third/a.txt' = 'a'; 'limited/a.txt' = 'a' }
+            Set-AffectedFile -Path $path -File @{ 'second/a.txt' = 'changed'; 'third/a.txt' = 'changed'; '.sandbox/fail-Second' = '' }
+            $refused = try { $null = Invoke-AffectedSet -Path $path -Base HEAD 6>$null; 'nothing' } catch { "$($_.Exception.Message)" }
+            $ran = @(Read-AffectedRun -Path $path)
+            if ($refused -cne 'The affected set stopped at Second, whose script check.ps1 ended with exit code 1.') { "the failing check was named as: $refused" }
+            if (($ran -join ' | ') -cne 'First|| | Second||') { "the run that failed ran $($ran -join ' | ')" }
+            if ($null -ne $env:DEV_WORKFLOWS_HEAVY_RUN) { 'the run that failed left its heavy run marked' }
 
-        # A second run skips each check its record covers, and runs the one that builds.
-        $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
-        $ran = @(Read-AffectedRun -Path $path)
-        if (($ran -join ' | ') -cne 'Third||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First skipped, Second skipped, Third passed') { "the second run ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
-        if (-not ($said | Where-Object { "$_" -like 'First skips: its inputs match the pass recorded on *' })) { "the second run didn't name the pass it counted: $($said -join ' | ')" }
+            Remove-Item -LiteralPath (Join-Path $path '.sandbox' 'fail-Second')
+            $readsBefore = $roomReads.Count
+            $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
+            $ran = @(Read-AffectedRun -Path $path)
+            # First passed in the run that failed, and its inputs are as they were.
+            if (($ran -join ' | ') -cne 'Second|| | Third||') { "the run ran $($ran -join ' | ')" }
+            if ((@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First skipped, Second passed, Third passed') { "the run's outcomes read $($outcomes | ConvertTo-Json -Compress)" }
+            if ($roomReads.Count -eq $readsBefore) { 'the run that ran checks read no room on the machine' }
 
-        # A wide change leaves the check that made it wide to the integration run, and says so; a run that skips every
-        # check reads no room on the machine.
-        Set-AffectedFile -Path $path -File @{ 'third/a.txt' = 'a'; 'limited/a.txt' = 'changed' }
-        $null = Invoke-TestGit -Path $path -Arguments 'add', '--all'
-        $null = Invoke-TestGit -Path $path -Arguments 'commit', '--quiet', '-m', 'second'
-        Set-AffectedFile -Path $path -File @{ 'limited/a.txt' = 'changed again' }
-        $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
-        $ran = @(Read-AffectedRun -Path $path)
-        if (($ran -join ' | ') -cne 'First||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First passed, Limited left') { "the wide change ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
-        if (-not ($said | Where-Object { "$_" -ceq 'The change is wide: it reaches Limited whole, which has a limit of 1. Limited is left to the integration run, so the change lands through an integration branch.' })) { "the wide change wasn't said: $($said -join ' | ')" }
-        $readsBefore = $roomReads.Count
-        $null = Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null
-        if (-not ($said | Where-Object { "$_" -ceq 'No check runs, so the run doesn''t wait for room.' }) -or $roomReads.Count -ne $readsBefore) { "the run that skipped every check read the machine: $($said -join ' | ')" }
-        if ((Get-Content -LiteralPath (Join-Path $path '.sandbox' 'gate' 'check-passes.txt') | Where-Object { $_.Split("`t")[1] -cin 'Limited', 'Third' })) { 'a check that builds, or one a wide change left, was recorded' }
+            # A second run skips each check its record covers, and runs the one that builds.
+            $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
+            $ran = @(Read-AffectedRun -Path $path)
+            if (($ran -join ' | ') -cne 'Third||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First skipped, Second skipped, Third passed') { "the second run ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
+            if (-not ($said | Where-Object { "$_" -like 'First skips: its inputs match the pass recorded on *' })) { "the second run didn't name the pass it counted: $($said -join ' | ')" }
+
+            # A wide change leaves the check that made it wide to the integration run, and says so; a run that skips every
+            # check reads no room on the machine.
+            Set-AffectedFile -Path $path -File @{ 'third/a.txt' = 'a'; 'limited/a.txt' = 'changed' }
+            $null = Invoke-TestGit -Path $path -Arguments 'add', '--all'
+            $null = Invoke-TestGit -Path $path -Arguments 'commit', '--quiet', '-m', 'second'
+            Set-AffectedFile -Path $path -File @{ 'limited/a.txt' = 'changed again' }
+            $outcomes = @(Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null)
+            $ran = @(Read-AffectedRun -Path $path)
+            if (($ran -join ' | ') -cne 'First||' -or (@($outcomes | ForEach-Object { "$($_.Name) $($_.Outcome)" }) -join ', ') -cne 'First passed, Limited left') { "the wide change ran $($ran -join ' | '): $($outcomes | ConvertTo-Json -Compress)" }
+            if (-not ($said | Where-Object { "$_" -ceq 'The change is wide: it reaches Limited whole, which has a limit of 1. Limited is left to the integration run, so the change lands through an integration branch.' })) { "the wide change wasn't said: $($said -join ' | ')" }
+            $readsBefore = $roomReads.Count
+            $null = Invoke-AffectedSet -Path $path -Base HEAD -InformationVariable said 6>$null
+            if (-not ($said | Where-Object { "$_" -ceq 'No check runs, so the run doesn''t wait for room.' }) -or $roomReads.Count -ne $readsBefore) { "the run that skipped every check read the machine: $($said -join ' | ')" }
+            if ((Get-Content -LiteralPath (Join-Path $path '.sandbox' 'gate' 'check-passes.txt') | Where-Object { $_.Split("`t")[1] -cin 'Limited', 'Third' })) { 'a check that builds, or one a wide change left, was recorded' }
+        }
+        finally { $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun }
     }
 
     'a pass is recorded against the hash of its inputs and configuration in the main working tree''s .sandbox, read from every worktree, and released 14 days on when a run next writes it' = {
@@ -4934,6 +4941,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             }.GetNewClosure()
         }
         $roomy = @{ Busy = 0.5; Available = 0.5 }
+        # The case runs outside the heavy run a session may have started the suite in, so every run reads the load.
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
         $cases = [ordered]@{
             'with room'                                   = @{ Loads = @($roomy); Pauses = 1 }
             'at the edge of room'                         = @{ Loads = @(@{ Busy = 0.74; Available = 0.25 }); Pauses = 1 }
@@ -4944,6 +4953,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
 
         try {
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $null
             & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $readings
 
             foreach ($name in $cases.Keys) {
@@ -4974,6 +4984,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             }
         }
         finally {
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun
             & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $saved
         }
     }
