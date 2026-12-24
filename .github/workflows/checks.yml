@@ -11,6 +11,11 @@ on:
         description: The commit the checks check
         required: true
         type: string
+      jobs:
+        description: Each job's name and whether it runs, as a JSON object; every job runs where it's empty
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -18,6 +23,7 @@ permissions:
 jobs:
   documents:
     name: Documents
+    if: inputs.jobs == '' || fromJSON(inputs.jobs).documents
     runs-on: ubuntu-24.04
     steps:
       # The check reads each link at a tag or a commit from the history, so the checkout holds all of it, tags included.
@@ -32,6 +38,7 @@ jobs:
 
   module:
     name: Modules, actions, commands and the build
+    if: inputs.jobs == '' || fromJSON(inputs.jobs).module
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +62,7 @@ jobs:
 
   watcher:
     name: Watcher
+    if: inputs.jobs == '' || fromJSON(inputs.jobs).watcher
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,6 +75,7 @@ jobs:
 
   taker:
     name: Taker
+    if: inputs.jobs == '' || fromJSON(inputs.jobs).taker
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

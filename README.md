@@ -1041,8 +1041,11 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **A link into Dev-Workflows at the release being made is checked as a relative one is.** The instructions link into
   Dev-Workflows at that release alone, since they're read where they're installed.
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher`, `Taker` and `Build`, each run
-  alone with `-Part`. `ci.yml` runs them all on each trigger that runs it, through `checks.yml`. The nightly run
-  runs them only where `dev` moved since they last passed on it, and with `dev`'s own `checks.yml`.
+  alone with `-Part`. `ci.yml` runs them through `checks.yml`, in four jobs: the documents, the module's parts
+  (`Modules`, `Actions`, `Commands` and `Build`), the watcher and the taker. A push to `candidate` and the nightly
+  run run the jobs whose parts the change reaches since the workflow last passed on a commit it holds, as
+  [`.config/select-parts.ps1`](.config/select-parts.ps1) maps them, and every other trigger runs every job. The
+  nightly run runs only where `dev` moved since then, and with `dev`'s own `checks.yml`.
 - **The gate runs its parts side by side, as one heavy run.** The documents' check runs in the gate's
   own PowerShell. Each other part runs its cases in a PowerShell of its own, from the repository's top, started in the
   parts' order, with at most as many at once as `build.ps1` sets, a number chosen by measuring the whole gate. A part

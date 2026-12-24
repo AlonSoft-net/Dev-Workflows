@@ -31,22 +31,26 @@ concurrency:
 
 # Each action is pinned to the commit of the release named in its comment.
 jobs:
-  # What the run checks, and whether it runs: everything, except a scheduled run where dev hasn't moved since the gate
-  # last passed on it. A pull request from the repository's own branches runs nothing, their gate having run before
-  # their push.
+  # What the run checks, and which of its jobs run: every job, except on the schedule and on a push to candidate, which
+  # run the jobs the change reaches since the newest commit the workflow passed on that it holds. A scheduled run where
+  # dev hasn't moved since then runs nothing. A pull request from the repository's own branches runs nothing, their
+  # gate having run before their push.
   plan:
     name: Plan
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
+    env:
+      COUNTED: ${{ github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/candidate') }}
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
-      runs: ${{ github.event_name != 'schedule' || (steps.reach.outputs.parts && fromJSON(steps.reach.outputs.parts).gate) }}
+      runs: ${{ steps.jobs.outputs.runs || 'true' }}
+      jobs: ${{ steps.jobs.outputs.jobs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
-          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
-          filter: ${{ github.event_name == 'schedule' && 'blob:none' || '' }}
+          fetch-depth: ${{ env.COUNTED == 'true' && '0' || '1' }}
+          filter: ${{ env.COUNTED == 'true' && 'blob:none' || '' }}
 
       - name: Read the commit the run checks
         id: commit
@@ -54,14 +58,51 @@ jobs:
         run: Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "commit=$(git rev-parse HEAD)"
 
       # The schedule runs main's workflow, so it names the dev commit it checks, and counts from the last one it passed.
-      - name: Work out whether dev moved
+      - name: Work out what changed
         id: reach
-        if: github.event_name == 'schedule'
+        if: env.COUNTED == 'true'
         uses: ./actions/reach
         with:
           parts: 'gate: *'
           commit: ${{ steps.commit.outputs.commit }}
-          ref: refs/heads/dev
+          ref: ${{ github.event_name == 'schedule' && 'refs/heads/dev' || github.ref }}
+
+      # The gate's own map of the paths each part reads gives the parts the change reaches, and each job runs where it
+      # holds one of them. A change to checks.yml, the jobs' own file, reaches every job, as one to ci.yml does. A change
+      # counted from no commit reaches every job, or none where the run skips its commit.
+      - name: Work out the jobs the change reaches
+        id: jobs
+        if: env.COUNTED == 'true'
+        shell: pwsh
+        env:
+          BASE: ${{ steps.reach.outputs.base }}
+          GATE: ${{ fromJSON(steps.reach.outputs.parts).gate }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
+        run: |
+          $every = 'Documents', 'Modules', 'Actions', 'Commands', 'Watcher', 'Taker', 'Build'
+          $parts = if ($env:BASE) {
+              Import-Module ./modules/Dev-Workflows.psd1
+              $changed = @(Get-ChangedFile -Path . -Base $env:BASE -Commit $env:COMMIT)
+
+              if ($changed -ccontains '.github/workflows/checks.yml') { $every }
+              else { (./.config/select-parts.ps1 -Path $changed | ConvertFrom-Json).selection }
+          }
+          elseif ($env:GATE -ceq 'true') {
+              $every
+          }
+
+          $jobs = [ordered]@{
+              documents = $parts -ccontains 'Documents'
+              module    = @($parts | Where-Object { $_ -cin 'Modules', 'Actions', 'Commands', 'Build' }).Count -gt 0
+              watcher   = $parts -ccontains 'Watcher'
+              taker     = $parts -ccontains 'Taker'
+          }
+
+          foreach ($job in $jobs.Keys) {
+              Write-Host ('  {0,-8} {1}' -f $(if ($jobs[$job]) { 'runs' } else { 'skipped' }), $job)
+          }
+
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "jobs=$($jobs | ConvertTo-Json -Compress)", "runs=$(([bool[]] $jobs.Values) -contains $true ? 'true' : 'false')"
 
   # The checks of the commit the run checks: from this commit, or on the nightly run from dev, so the jobs that check
   # dev are dev's own and a change to them reaches the nightly run before its release. A schedule runs the default
@@ -76,6 +117,7 @@ jobs:
     uses: ./.github/workflows/checks.yml
     with:
       commit: ${{ needs.plan.outputs.commit }}
+      jobs: ${{ needs.plan.outputs.jobs }}
 
   checks-of-dev:
     name: Checks of dev
@@ -87,13 +129,14 @@ jobs:
     uses: AlonSoft-net/Dev-Workflows/.github/workflows/checks.yml@dev
     with:
       commit: ${{ needs.plan.outputs.commit }}
+      jobs: ${{ needs.plan.outputs.jobs }}
 
   # The record of a candidate's commit and the version it declares, which the release command and the release check
-  # read: on a push to candidate or to a long-term line's branch alone.
+  # read: on every push to candidate or to a long-term line's branch, whatever jobs its change reaches.
   record:
     name: Record
     needs: plan
-    if: needs.plan.outputs.runs == 'true' && github.event_name == 'push' && (github.ref == 'refs/heads/candidate' || startsWith(github.ref, 'refs/heads/release/'))
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/candidate' || startsWith(github.ref, 'refs/heads/release/'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
