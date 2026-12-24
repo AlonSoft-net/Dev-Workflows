@@ -56,7 +56,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 40 | Request 29 | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
 | 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
 | 38 | A work registry | `1.0.0-rc.5` | ~1–2 h | ◐ Verifying |
-| 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ☐ Next |
+| 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ◐ Implementing |
 | 39 | The remaining gaps closed | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
 | **`1.0.0-rc.5`** | | | **~13–17 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
