@@ -23,6 +23,28 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A workflow's jobs may share one time limit, and the other `1.0.0-rc.5` pre-test points stay as designed
+
+*December 25, 2026, by the maintainer, on the session's recommendations · In force*
+
+- **Supersedes:** in part, [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into
+  `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110): a limit of about
+  twice each job's own longest passing run.
+- **Decided:**
+  - A job's time limit is at least ten minutes, and about twice its longest passing run, or one limit every job of
+    its workflow shares, about twice the longest passing run of the workflow's longest job, as
+    [Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit) sets out.
+  - The other points the consumers' pre-tests raised stay as designed: the cleanup's listing shown as a table, which
+    can hide a verdict its default list shows; how the cleanup names a secret inside a new work item; where
+    `Measure-WorkTime` starts a piece of work and how it counts a gap; and the run slots a project's scripts take
+    while they move to `Invoke-HeavyRun`.
+  - `1.0.0-rc.5` is released before a consumer has used `Invoke-PreTest`, the landing notes or the advisory findings
+    for real. Each project tries them once it takes the release.
+- **Why:** one limit for a workflow's jobs is simpler to keep than one for each job, and still ends a stalled job
+  long before GitHub's six hours. Each other point works as its design intends.
+- **Turned down:** a limit of at least twice the longest passing run, which bounds nothing from above; and a change
+  to any of the other points.
+
 ## Every project meets the documentation standard, with no switch to turn it off
 
 *December 25, 2026, by the maintainer · In force*
@@ -83,7 +105,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`
 
-*December 24, 2026, by the maintainer · In force*
+*December 24, 2026, by the maintainer · Superseded in part on December 25, 2026, by
+[A workflow's jobs may share one time limit, and the other `1.0.0-rc.5` pre-test points stay as designed](#a-workflows-jobs-may-share-one-time-limit-and-the-other-100-rc5-pre-test-points-stay-as-designed):
+a limit of about twice each job's own longest passing run*
 
 - **Supersedes:** in part, [release.timeoutMinutes keeps a project's job
   timeout](#releasetimeoutminutes-keeps-a-projects-job-timeout) and [Request 27 goes into `1.0.0-rc.4`, as a
@@ -4405,6 +4429,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [A workflow's jobs may share one time limit, and the other `1.0.0-rc.5` pre-test points stay as designed](#a-workflows-jobs-may-share-one-time-limit-and-the-other-100-rc5-pre-test-points-stay-as-designed)
 - [`1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim](#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim)
 - [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
 - [The affected set's tooling follows the choices of the session that built it](#the-affected-sets-tooling-follows-the-choices-of-the-session-that-built-it)

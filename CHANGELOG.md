@@ -190,7 +190,8 @@ and a decision record whose every entry says whether it holds, as
   [The full gate in CI](docs/verification.md#the-full-gate-in-ci) sets out. Answers request 29.
 - **A file a probe swaps or puts back takes the current time,** so an incremental build compiles it rather than run
   the earlier build's code, as [A failure](docs/verification.md#a-failure) sets out. Answers request 31.
-- **Every CI job stops at a time limit,** about twice its longest passing run and at least ten minutes, as
+- **Every CI job stops at a time limit** of at least ten minutes: about twice its longest passing run, or one limit
+  its workflow's jobs share, about twice the longest one's, as
   [Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit) sets out. The release
   workflow's jobs take 120 minutes where `dev-workflows.json`'s `release` leaves `timeoutMinutes` out, where they ran
   for GitHub's six hours. A project whose release job runs longer gives `timeoutMinutes`. Answers request 33 in part:

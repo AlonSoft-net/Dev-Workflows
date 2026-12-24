@@ -479,10 +479,11 @@ cause in seconds, where a dispatch spends a whole run to show the failure again.
 
 ### Each job stops at a time limit
 
-Each job a workflow runs on a runner sets `timeout-minutes`, about twice its longest passing run and at least ten
-minutes, so a job that stalls fails within that time rather than at GitHub's default of six hours. A job that calls a
-reusable workflow takes the limits that workflow's jobs set. The release workflow's jobs take the project's
-[`timeoutMinutes`](../README.md#the-release-workflow), 120 where it's left out.
+Each job a workflow runs on a runner sets `timeout-minutes`, so a job that stalls fails within that time rather than
+at GitHub's default of six hours. The limit is at least ten minutes, and about twice the job's longest passing run, or
+one limit every job of the workflow shares, about twice the longest passing run of the workflow's longest job. A job
+that calls a reusable workflow takes the limits that workflow's jobs set. The release workflow's jobs take the
+project's [`timeoutMinutes`](../README.md#the-release-workflow), 120 where it's left out.
 
 ### A private project's minutes
 

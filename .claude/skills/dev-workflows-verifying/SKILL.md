@@ -39,7 +39,8 @@ the commands that run them.
   [When CI runs each gate](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/verification.md#when-ci-runs-each-gate)
   lists them. Run its independent checks apart, each going on after another fails, skip a check whose prerequisite
   failed, and have a check that nears its time limit warn.
-- **Give each job a time limit,** about twice its longest passing run and at least ten minutes, as
+- **Give each job a time limit** of at least ten minutes: about twice its longest passing run, or one limit its
+  workflow's jobs share, about twice the longest one's, as
   [Each job stops at a time limit](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/verification.md#each-job-stops-at-a-time-limit)
   sets out.
 - **Dispatch CI for a failure only once you've reproduced it on the machine.** Dispatch again only for an
