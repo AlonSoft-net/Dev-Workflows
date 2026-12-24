@@ -450,9 +450,9 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   stops partway leaves its remnant there, and the next run removes it.
 - **A thing is read again once it's moved aside.** Where something in it was written after the run started, a `.keep`
   file is now at its top, a session now holds it, or a worktree is now locked, it's moved back and stays. A hold
-  taken as it's moved finds it gone and fails, so a session never holds what the run removes. A worktree is read again with its
-  `.sandbox`, past the changes the run made there itself, and stays where the read can't tell those from another
-  process's.
+  taken as it's moved finds it gone and fails, so a session never holds what the run removes. A worktree is read
+  again with its `.sandbox`, past the changes the run made there itself, and stays where the read can't tell those
+  from another process's.
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
   for the maintainer.
 - **A branch is removed at the tip it was judged at,** in one step. One that moved meanwhile stays, and so does one
