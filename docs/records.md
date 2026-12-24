@@ -22,12 +22,16 @@ requests are among [the documents](#the-documents) below.
 
   An entry for a decision taken before the record was kept says which of its parts no record shows, such as who took
   it or what was turned down.
+- **Every second-level heading of the decision record is an entry,** but its Index and its Decisions by area. Any
+  other section of the record sits at a deeper level or outside the record.
 - **A decision record a project kept before this form may be restructured into it,** keeping identifiers, meaning,
   rationale, authorship, dates, alternatives, supersessions and inbound links, in two changes reviewed apart: the
   mechanical one, shown by a script to lose nothing, then the editorial one, as
   [the readable records design](accepted/readable-records-design.md#restructuring-an-old-record) sets out. Until it
   is, the entries written from then on follow this form, in that record's order, and where the record's layout gives
-  an entry no heading of its own, such as a table's row, an entry carries this form's parts within that layout.
+  an entry no heading of its own, such as a table's row, an entry carries this form's parts within that layout. The
+  standard's check reads each second-level heading of the record as an entry, so a record in such a layout passes it
+  once it's restructured.
 - **A decision that changes a document changes that document too,** in the same commit.
 - **A decision about one piece of work alone needs no entry:** approving a task, granting a permission, or letting a
   release go ahead or a deployment climb a rung.
@@ -313,9 +317,9 @@ counts:
 - the changelog's entries: at least one headed by its version, the unreleased entry, the one that reads
   *Unreleased*, written in categories, and each entry that uses a category holding the categories in order, none
   empty, with each breaking change's migration;
-- the decision record, `DECISIONS.md`, which holds each decided document's decision, and whose entries with
-  headings each state one force, pair each supersession both ways, keep their identifiers and headings unique, and
-  appear once in its index where it has one;
+- the decision record, `DECISIONS.md`, which holds each decided document's decision, and whose entries, every
+  second-level heading but the Index and Decisions by area, each state one force, pair each supersession both ways,
+  keep their identifiers and headings unique, and appear once in its index where it has one;
 - no template placeholder, text in double braces, left outside `docs/templates/`. A workflow's expression, `${{ }}`,
   is none.
 

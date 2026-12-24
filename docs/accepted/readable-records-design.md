@@ -158,7 +158,7 @@ part:* and the part where it replaces only a part. The replacement says why the 
 ### Titles, anchors and the index
 
 - **An entry has a concise title and a stable anchor,** with an explicit `<a id>` where the record gives entries an
-  identifier.
+  identifier. Every second-level heading of the record is an entry, but its Index and its Decisions by area.
 - **A large decision record has an index by area, areas first:** a short table of the record's areas at its top, each
   linking its list, and each area's list of titles, newest first, at the record's end. The areas are the project's
   own, for its domain. The index is written by hand, and the index check verifies it.
