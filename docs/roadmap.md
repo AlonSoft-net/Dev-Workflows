@@ -57,10 +57,10 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 37 | Pre-tests without a session in each repository | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
 | 38 | A work registry | `1.0.0-rc.5` | 2.0 h | ☑ On dev |
 | 47 | Requests 30 and 31 | `1.0.0-rc.5` | 0.2 h | ☑ On dev |
+| 39 | The remaining gaps closed | `1.0.0-rc.5` | 2.3 h | ☑ On dev |
+| 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | 1.1 h | ☑ On dev |
 | 35 | The gate within two minutes | `1.0.0-rc.5` | ~1–3 h | ◐ Implementing |
-| 39 | The remaining gaps closed | `1.0.0-rc.5` | ~1–2 h | ◐ Implementing |
-| 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | ~0.5–1 h | ◐ Implementing |
-| **`1.0.0-rc.5`** | | | **~14–18 h** | |
+| **`1.0.0-rc.5`** | | | **~16–18 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
@@ -81,22 +81,6 @@ Dev-Workflows' gate passes within its two-minute aim while another project's hea
 the aim. Its next step is a paired measurement on a Dev Drive, as
 [the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions), which waits for an
 administrator to make the volume.
-
-### 39. The remaining gaps closed
-
-Each gap under [Outstanding work](#outstanding-work) that row 35 doesn't close is closed, as
-[the decision](../DECISIONS.md#100-rc5-closes-every-loose-end-and-makes-the-work-as-fast-as-it-can-be) sets out: a
-remnant written into after its move is kept as a fault, and a release checkout no project pins is removed, as
-[the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions). The release check's
-timeout, the requesting skill's restore folder, the 259-character check, and the cleanup's sensitive names, dates,
-links and listing's speed are closed.
-
-### 48. A candidate's reach after a rebased landing
-
-A candidate counts its reach from the integration run that passed where the landing rebased it over roadmap commits,
-comparing its tree with the commit that passed, found through the landing's record, as
-[the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions).
-[Request 21's design](accepted/candidate-reach-design.md) states it before the change that builds it.
 
 ### 41. Requests 17 to 20
 
@@ -123,8 +107,6 @@ Its design is proposed once `1.1.0` opens, as
 | Gap | What closes it | Dependency |
 | --- | --- | --- |
 | Dev-Workflows' gate takes 360 to 420 seconds beside other projects' runs, past its five-minute budget and its two-minute aim | The gate passing within two minutes under that load | None |
-| Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins, from a record of which projects pin which release | None |
-| An item a run moved aside is removed by the next run as what a removal left, even where a process wrote into it after the move, as one can on Linux and macOS: where the run stopped before its check, or where it could neither move the item back, rename it nor mark it | A later run reading a remnant for a write after its move, and keeping it as a fault where it finds one | None |
 
 The gate's parts run side by side, at most six shares of their cases at once, the shares starting in rounds across
 the parts. Two full runs took 360 and 417 seconds beside other projects' runs, past the five-minute budget
