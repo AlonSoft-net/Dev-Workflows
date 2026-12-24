@@ -23,6 +23,27 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The `1.0.0-rc.5` pre-tests' fixes follow the session's choices
+
+*December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate · In force*
+
+- **Supersedes:** in part, [The work registry follows the choices of the session that built
+  it](#the-work-registry-follows-the-choices-of-the-session-that-built-it): a file named for a secret by a key beside
+  the word public.
+- **Decided:**
+  - A public key's name doesn't make a small data file a secret: public just before its key, or public just after
+    it at the name's end, as in `browser-tools-key.public.json`, where the key isn't an API, private, access or secret
+    key, as [Sensitive data](docs/agents.md#sensitive-data) sets out. Every other secret word in the name still
+    counts, so `api-key.public.json`, `public-api-key.json` and `signing-key-for-public-site.json` do.
+  - `Get-WorkItem` gives each time in local time, as its reasons give their dates.
+- **Why:** dotnet watch writes a public key's file beside its private one, and the cleanup named it a secret by its
+  word key, so a report named a secret where there was none. Only the word beside the key says the key is public. A
+  time in UTC, shown without its zone, read as another day beside a reason's local day.
+- **Turned down:** turning off the word key wherever public stands in the name, which misses a name such as
+  `signing-key-for-public-site.json`, or wherever public stands beside it, which misses `api-key.public.json` and
+  `deploy-key-public-repo.txt`; reading a data file's content, whose format doesn't say whether it holds a
+  secret; and a `DateTimeOffset` for each time, which compares and formats unlike the module's other times.
+
 ## `1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim
 
 *December 24, 2026, by the maintainer · In force*
@@ -146,7 +167,10 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The work registry follows the choices of the session that built it
 
-*December 23, 2026, by the session building [the work registry](docs/accepted/work-registry-design.md) · In force*
+*December 23, 2026, by the session building [the work registry](docs/accepted/work-registry-design.md) · Superseded in
+part on December 25, 2026, by
+[The `1.0.0-rc.5` pre-tests' fixes follow the session's choices](#the-100-rc5-pre-tests-fixes-follow-the-sessions-choices):
+a file named for a secret by a key beside the word public*
 
 - **Decided,** where [the design](docs/accepted/work-registry-design.md) left the choice to its build:
   - the registry is a module of its own, and `Get-WorkItem` sits in the cleanup's module, beside the walk it reads;
@@ -4209,6 +4233,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Cleanup
 
+- [The `1.0.0-rc.5` pre-tests' fixes follow the session's choices](#the-100-rc5-pre-tests-fixes-follow-the-sessions-choices)
 - [The home's first listing is confirmed, and its removal runs from `1.0.0-rc.5`'s checkout](#the-homes-first-listing-is-confirmed-and-its-removal-runs-from-100-rc5s-checkout)
 - [The work registry follows the choices of the session that built it](#the-work-registry-follows-the-choices-of-the-session-that-built-it)
 - [Dev-Workflows' first removal took the approved list and the run logs that became eligible](#dev-workflows-first-removal-took-the-approved-list-and-the-run-logs-that-became-eligible)
