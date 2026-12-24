@@ -749,8 +749,10 @@ $script:RecordDatePattern = '(?:January|February|March|April|May|June|July|Augus
 function ConvertTo-HeadingSlug {
     param([Parameter(Mandatory)] [string] $Title)
 
-    # An HTML tag is dropped outside inline code alone, so a code span's angle brackets keep the text between them.
-    $heading = -join @(($Title -replace '\[([^\]]*)\]\([^)]*\)', '$1') -split '(`[^`]*`)' | ForEach-Object { if ($_ -match '^`') { $_ } else { $_ -replace '<[^>]+>', '' } })
+    # A link gives its text and an HTML tag is dropped outside inline code alone, so a code span keeps its brackets'
+    # text, and a link's text keeps its code spans.
+    $linked = $Title -replace '(`[^`]*`)|\[([^\]]*)\]\([^)]*\)', { if ($_.Groups[1].Success) { $_.Value } else { $_.Groups[2].Value } }
+    $heading = -join @($linked -split '(`[^`]*`)' | ForEach-Object { if ($_ -match '^`') { $_ } else { $_ -replace '<[^>]+>', '' } })
     ($heading.ToLowerInvariant() -replace '[^\p{L}\p{Mn}\p{Nd}\p{Pc} -]', '') -replace ' ', '-'
 }
 

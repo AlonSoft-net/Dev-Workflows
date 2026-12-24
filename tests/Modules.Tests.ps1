@@ -7195,10 +7195,10 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
         }
 
-        [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), "# Guide`n`n## Using it`n`n## Using it`n`n<a id=`"kept`"></a>`n`n## The ``Get<T>`` method`n`n## ``<area>-design.md`` names a design`n`n## <a id=`"tagged`"></a>A tagged heading`n")
+        [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), "# Guide`n`n## Using it`n`n## Using it`n`n<a id=`"kept`"></a>`n`n## The ``Get<T>`` method`n`n## ``<area>-design.md`` names a design`n`n## <a id=`"tagged`"></a>A tagged heading`n`n## ``[x](y)`` code link`n`n## [``linked``](README.md) code`n")
         [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
                     '[a](guide.md#using-it) [b](guide.md#using-it-1) [c](guide.md#kept) [d](docs) [e](https://example.com/x)'
-                    '[code](guide.md#the-gett-method) [area](guide.md#area-designmd-names-a-design) [tag](guide.md#a-tagged-heading)'
+                    '[code](guide.md#the-gett-method) [area](guide.md#area-designmd-names-a-design) [tag](guide.md#a-tagged-heading) [span](guide.md#xy-code-link) [text](guide.md#linked-code)'
                     '[f](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#using-it) [g](https://github.com/sample-org/sample/blob/main/guide.md#kept)'
                     'An example, `[x](nothing.md)`, is text.'
                     $fence, '[y](nothing.md)', $fence
@@ -7216,7 +7216,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         )
 
         if ($result.Documents -ne 3) { "$($result.Documents) documents were checked, where node_modules' is left out of three" }
-        if ($result.Links -ne 15) { "$($result.Links) links were counted, where fifteen outside code are given" }
+        if ($result.Links -ne 18) { "$($result.Links) links were counted, where eighteen outside code are given" }
 
         foreach ($problem in $expected) {
             if ($result.Problems -cnotcontains $problem) { "the problem wasn't named: $problem" }
