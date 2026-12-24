@@ -1378,8 +1378,9 @@ function Remove-Leftover {
     read fails, and warns where those names can't be read. A worktree's commits are saved only where a tracking
     reference holds them that a configured refspec fetches into from no source a negative refspec leaves out, that isn't
     symbolic, and that the prune doesn't remove, since git's prune passes over a symbolic reference and one with any
-    source left out. With -WhatIf, the fetch prunes nothing, and the same fetch, run dry, names the tracking references
-    the removal would prune, which the listing leaves out too.
+    source left out. With -WhatIf, the fetch still runs, moving the tracking references and FETCH_HEAD as any fetch does,
+    and prunes nothing, and the same fetch, run dry, names the tracking references the removal would prune, which the
+    listing leaves out too.
 
     .PARAMETER Path
     The repository, or any worktree of it.

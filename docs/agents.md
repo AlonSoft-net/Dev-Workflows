@@ -368,7 +368,8 @@ give the reason for each rule.
   keeps and locks its worktree slots, then shows the maintainer the one list. The session writes the maintainer's
   word on that list into the project's decision record, and runs without `-WhatIf` only where that record holds it.
   Every later run needs no ask, as [Permissions](permissions.md#on-its-own) sets out.
-- **`-WhatIf` lists what it would remove and what it keeps,** each with its reason, and removes nothing.
+- **`-WhatIf` lists what it would remove and what it keeps,** each with its reason, and removes nothing. It still
+  fetches the remote, without pruning, so the fetch moves the remote's tracking references as any fetch does.
 - **It acts on one project, and on the machine's Dev-Workflows home:** the repository its working directory is in, its
   worktrees and their `.sandbox`, the remote `dev` tracks, and the home's [release checkouts](#release-checkouts). It
   never touches another project's files, anything else in the home, or another remote. It reads

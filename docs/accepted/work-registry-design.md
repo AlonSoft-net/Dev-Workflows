@@ -158,8 +158,9 @@ never removes anything by itself.
 cleanup does, and reads git's list of worktrees, to name a worktree only where git lists it, and no other git
 state and no remote. Its time is that walk's, measured as
 [Measuring it](#measuring-it) sets out. `Remove-Leftover -WhatIf` adds git's state and the remote, and names the
-guard that keeps each thing. With `-WhatIf` the cleanup changes
-nothing: it reports what it would register, the holds it would end, and what it would remove.
+guard that keeps each thing. With `-WhatIf` the cleanup registers
+nothing, ends no hold and removes nothing: it reports what it would register, the holds it would end, and what it
+would remove. Its fetch still moves the remote's tracking references, as any fetch does.
 
 Under the project rules, a session would make an item that outlives one command through `New-WorkItem`, and hold an
 existing one it uses through `Enter-WorkItem`. The tooling's own commands make few items that outlive a run: the
