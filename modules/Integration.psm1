@@ -161,9 +161,20 @@ function Complete-IntegrationBranch {
     3. It checks that the rebased tree differs from the verified tip's in the roadmap alone.
     4. It runs the documents check there: Test-DocumentLink, and Test-DocumentStandard with -Standard, given what the
        repository's own documents check gives them.
-    5. It pushes the rebased tip to the remote's dev, which moves by fast-forward alone. The rebased branch itself is
-       never pushed.
-    6. It removes the worktree, however the landing ends.
+    5. It removes the worktree, however the landing ends.
+    6. It records the landing as a git note on the rebased tip, under refs/notes/landings, which a later run's
+       actions/reach counts its change from. The note names the verified commit and the run, a line each:
+
+           verified <the verified tip's full SHA>
+           run <the run's id>
+
+       It first makes the local refs/notes/landings the remote's, fetched, or removed where the remote has none, and
+       adds the note on top.
+    7. It pushes the rebased tip to the remote's dev, and refs/notes/landings, in one atomic push. dev moves by
+       fast-forward alone, and so does the notes ref, so where another landing moved the ref meanwhile, neither moves,
+       and the command refuses, saying so; the landing is run again. The rebased branch itself is never pushed.
+
+    A landing that needs no rebase writes no note, since dev holds the commit the run passed on.
 
     It then removes the integration branch, on the remote and locally. Nothing moves where a condition fails: a branch
     not pushed, or moved since it was, is pushed and run again, and a dev that gained any other change, or a rebase
@@ -351,13 +362,39 @@ function Complete-IntegrationBranch {
         }
     }
 
-    $what = if ($landing -ceq $tip.Text) { "$landing, which run $($run.id) of $Workflow passed on" } else { "$landing, $branch rebased onto dev's roadmap changes from $($tip.Text), which run $($run.id) of $Workflow passed on" }
+    $rebasedLanding = $landing -cne $tip.Text
+    $what = if (-not $rebasedLanding) { "$landing, which run $($run.id) of $Workflow passed on" } else { "$landing, $branch rebased onto dev's roadmap changes from $($tip.Text), which run $($run.id) of $Workflow passed on, with the landing's note naming them" }
 
     if ($PSCmdlet.ShouldProcess($Remote, "Fast-forward dev from $dev to $what, with the local dev, and remove $branch")) {
-        $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "${landing}:refs/heads/dev"
+        if (-not $rebasedLanding) {
+            $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', $Remote, "${landing}:refs/heads/dev"
 
-        if ($moved.Code -ne 0) {
-            throw "Pushing dev failed, so it stays at ${dev}: $($moved.Text)"
+            if ($moved.Code -ne 0) {
+                throw "Pushing dev failed, so it stays at ${dev}: $($moved.Text)"
+            }
+        }
+        else {
+            # The record of a rebased landing, which a later run counts its reach from: a note on the landed commit
+            # naming the commit the run passed on and the run, added on top of the remote's notes and pushed with dev in
+            # one atomic push, so a record that moved meanwhile moves neither.
+            $record = Sync-LandingRecord -Path $Path -Remote $Remote
+            $noted = Invoke-GitCommand -Path $Path -Arguments 'notes', "--ref=$($record.Ref)", 'add', '-m', "verified $($tip.Text)`nrun $($run.id)", $landing
+
+            if ($noted.Code -ne 0) {
+                throw "Noting the landing of $landing in $($record.Ref) failed, so dev stays at ${dev}: $($noted.Text)"
+            }
+
+            $moved = Invoke-GitCommand -Path $Path -Arguments 'push', '--quiet', '--atomic', $Remote, "${landing}:refs/heads/dev", "$($record.Ref):$($record.Ref)"
+
+            if ($moved.Code -ne 0) {
+                $now = try { Read-RemoteRef -Path $Path -Remote $Remote -Ref $record.Ref } catch { throw "Pushing dev with $($record.Ref) failed, so neither moved, and dev stays at ${dev}: $($moved.Text); and then $($_.Exception.Message)" }
+
+                if ("$now" -cne $record.Commit) {
+                    throw "$Remote's $($record.Ref) moved since the landing read it, from $(if ($record.Commit) { $record.Commit } else { 'none' }) to $(if ($now) { $now } else { 'none' }), so neither it nor dev moved, and dev stays at ${dev}; land the branch again: $($moved.Text)"
+                }
+
+                throw "Pushing dev with $($record.Ref) failed, so neither moved, and dev stays at ${dev}: $($moved.Text)"
+            }
         }
 
         foreach ($removal in @(@('push', '--quiet', $Remote, '--delete', $branch), @('branch', '--delete', '--force', $branch))) {

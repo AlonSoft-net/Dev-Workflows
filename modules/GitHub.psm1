@@ -260,6 +260,58 @@ function Get-RemoteDev {
     (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', "refs/remotes/$Remote/dev").Text
 }
 
+# The commit a remote's ref is at, as the remote lists it, or nothing where the remote has no such ref.
+function Read-RemoteRef {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Remote, [Parameter(Mandatory)] [string] $Ref)
+
+    $listed = Invoke-GitCommand -Path $Path -Arguments 'ls-remote', '--exit-code', $Remote, $Ref
+
+    # git ls-remote --exit-code exits 2 where the remote has no ref that matches.
+    if ($listed.Code -eq 2) {
+        return
+    }
+
+    if ($listed.Code -ne 0) {
+        throw "Reading $Ref on $Remote failed with exit code $($listed.Code): $($listed.Text)"
+    }
+
+    foreach ($line in @($listed.Output)) {
+        $commit, $name = "$line" -split '\t', 2
+
+        if ($name -ceq $Ref) {
+            return $commit
+        }
+    }
+}
+
+# The notes ref that records each landing an integration branch rebased: a note on the landed commit, naming the commit
+# the integration run passed on and the run, as verified <commit> and run <id> lines.
+$landingRecordRef = 'refs/notes/landings'
+
+# Makes the local landings' record the remote's: fetched where the remote has one, and removed where it has none.
+# Returns the ref and the commit it's at, empty where the remote has none.
+function Sync-LandingRecord {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Remote)
+
+    if (-not (Read-RemoteRef -Path $Path -Remote $Remote -Ref $landingRecordRef)) {
+        $removed = Invoke-GitCommand -Path $Path -Arguments 'update-ref', '-d', $landingRecordRef
+
+        if ($removed.Code -ne 0) {
+            throw "Removing the local $landingRecordRef, which $Remote doesn't have, failed: $($removed.Text)"
+        }
+
+        return [pscustomobject]@{ Ref = $landingRecordRef; Commit = '' }
+    }
+
+    $fetched = Invoke-GitCommand -Path $Path -Arguments 'fetch', '--quiet', '--no-tags', $Remote, "+${landingRecordRef}:$landingRecordRef"
+
+    if ($fetched.Code -ne 0) {
+        throw "Fetching $landingRecordRef from $Remote failed with exit code $($fetched.Code): $($fetched.Text)"
+    }
+
+    [pscustomobject]@{ Ref = $landingRecordRef; Commit = (Invoke-GitCommand -Path $Path -Arguments 'rev-parse', $landingRecordRef).Text }
+}
+
 # Runs a project's PowerShell command in a PowerShell of its own, as a workflow's pwsh step runs its script: it stops at
 # an error, and exits with its last native command's exit code. Its process takes the environment variables given, and
 # none of those withheld, such as the one that carries the step's token. Returns what the command wrote to its output
@@ -327,4 +379,5 @@ function Invoke-ProjectCommand {
 }
 
 Export-ModuleMember -Function Invoke-NativeCommand, Invoke-GitHubApi, Find-GateRun, Get-RunArtifact, Save-RunArtifact,
-    Read-GateRecord, Get-ReleaseAttachment, Test-ReleaseEnvironment, Invoke-GitCommand, Get-RemoteDev, Invoke-ProjectCommand
+    Read-GateRecord, Get-ReleaseAttachment, Test-ReleaseEnvironment, Invoke-GitCommand, Get-RemoteDev, Read-RemoteRef,
+    Sync-LandingRecord, Invoke-ProjectCommand
