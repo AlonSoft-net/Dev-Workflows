@@ -707,12 +707,12 @@ function Move-Aside {
 }
 
 # Why a remnant of a removal that stopped partway can't be finished, or nothing where it can: its name gives no run's
-# start, or something in it was written or made after that start. On Windows and macOS, a file counts by when it was
-# made and last written, and a folder by when it was made, since the removal's own deletions change its write time. On
-# Linux, which gives no time a thing was made, a file counts by when its status last changed, which a copy keeping its
-# source's times can't set back, and a folder doesn't count, since the removal's deletions change every time it has. A
-# remnant that's one file counts there by its last write, since its move changed its status. A link counts by its own
-# times, and isn't followed.
+# start, or something in it was written or made after that start. On Windows, a file counts by when it was made and
+# last written, and a folder by when it was made, since the removal's own deletions change its write time. On Linux,
+# which records no time a thing was made, and on macOS, which sets a file's back with a back-dated write, a file counts
+# by when its status last changed, which a copy keeping its source's times can't set back, and a folder doesn't count,
+# since the removal's deletions change every time it has. A remnant that's one file counts there by its last write,
+# since its move changed its status. A link counts by its own times, and isn't followed.
 function Get-RemnantWrite {
     param([Parameter(Mandatory)] [System.IO.FileSystemInfo] $Remnant)
 
@@ -731,7 +731,7 @@ function Get-RemnantWrite {
     $options.RecurseSubdirectories = $true
     $entries = if (& $isFolder $Remnant) { @($Remnant.EnumerateFileSystemInfos('*', $options)) } else { @($Remnant) }
 
-    if (-not $IsLinux) {
+    if ($IsWindows) {
         foreach ($entry in $entries) {
             if ($entry.CreationTimeUtc -gt $since -or (-not (& $isFolder $entry) -and $entry.LastWriteTimeUtc -gt $since)) { return & $written $entry.FullName }
         }

@@ -23,6 +23,9 @@ $keepFile = '.keep'
 # its own rule.
 $entryFolders = 'tmp', 'logs', 'probes', 'clones', 'worktrees'
 
+# The paths one stat reads on macOS, well within its command line's limit.
+$statBatchSize = 256
+
 # The folders at the top of a .sandbox that the tooling writes and reads again, each kept whole, with what writes it.
 $toolingFolders = [ordered]@{
     tools    = 'Test-DocumentDiagram installs the Mermaid parser in it'
@@ -207,27 +210,30 @@ function Get-ItemIdentity {
     $kind = Get-SystemKind
 
     if ($IsMacOS) {
-        if ($Path.Count -eq 0) { return }
-        $read = Invoke-NativeCommand -Command 'stat' -Arguments (@('-f', '%d %i %B %c', '--') + $Path)
-        $lines = @($read.Text -split "`n")
+        # One stat reads a batch of the paths, since a command line holds only so many.
+        for ($start = 0; $start -lt $Path.Count; $start += $statBatchSize) {
+            $batch = @($Path[$start..([Math]::Min($start + $statBatchSize, $Path.Count) - 1)])
+            $read = Invoke-NativeCommand -Command 'stat' -Arguments (@('-f', '%d %i %B %c', '--') + $batch)
+            $lines = @($read.Text -split "`n")
 
-        for ($index = 0; $index -lt $Path.Count; $index++) {
-            $fields = if ($read.Code -eq 0 -and $index -lt $lines.Count) { @($lines[$index].Trim() -split ' ') } else { @() }
+            for ($index = 0; $index -lt $batch.Count; $index++) {
+                $fields = if ($read.Code -eq 0 -and $index -lt $lines.Count) { @($lines[$index].Trim() -split ' ') } else { @() }
 
-            if ($fields.Count -ne 4) {
-                [pscustomobject]@{ Path = $Path[$index]; Kind = $kind; FileSystem = ''; Value = ''; Confirmed = $false; StatusChanged = $null; Problem = "stat couldn't read it: $($read.Text)" }
-                continue
-            }
+                if ($fields.Count -ne 4) {
+                    [pscustomobject]@{ Path = $batch[$index]; Kind = $kind; FileSystem = ''; Value = ''; Confirmed = $false; StatusChanged = $null; Problem = "stat couldn't read it: $($read.Text)" }
+                    continue
+                }
 
-            $birth = [long] $fields[2]
-            [pscustomobject]@{
-                Path          = $Path[$index]
-                Kind          = $kind
-                FileSystem    = "dev-$($fields[0])"
-                Value         = "$($fields[1]):$birth"
-                Confirmed     = $birth -gt 0
-                StatusChanged = Get-PinnedStatusChange -Path $Path[$index] -Time ([DateTimeOffset]::FromUnixTimeSeconds([long] $fields[3]).UtcDateTime)
-                Problem       = ''
+                $birth = [long] $fields[2]
+                [pscustomobject]@{
+                    Path          = $batch[$index]
+                    Kind          = $kind
+                    FileSystem    = "dev-$($fields[0])"
+                    Value         = "$($fields[1]):$birth"
+                    Confirmed     = $birth -gt 0
+                    StatusChanged = Get-PinnedStatusChange -Path $batch[$index] -Time ([DateTimeOffset]::FromUnixTimeSeconds([long] $fields[3]).UtcDateTime)
+                    Problem       = ''
+                }
             }
         }
 
