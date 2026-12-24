@@ -188,8 +188,8 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 - **A remnant is read for a write before it's finished.** Where a file in it, or a folder's making, is later than the
   start its name gives, a process wrote into it after its run began, as one can on Linux and macOS once it's moved,
   and it stays as a fault for the maintainer. So does a remnant whose name gives no start. A folder's write time
-  doesn't count, since the removal's own deletions change it. Linux and macOS give no folder's making, so there a
-  file in it counts by when its status last changed, which writing or copying it moves, and its folders don't count.
+  doesn't count, since the removal's own deletions change it. Linux gives no folder's making, so there a file in it
+  counts by when its status last changed, which writing or copying it moves, and its folders don't count.
 - **A thing is read again once it's moved aside.** Where something in it was written after the run started, a `.keep`
   file is now at its top, a session now holds it, or a worktree is now locked, it's moved back and stays. A hold
   written as it's moved finds it gone and fails, so no session holds what the run removes.
