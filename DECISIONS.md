@@ -57,7 +57,18 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - `New-WorkItem -Clone` records the clone's references and `HEAD`, and the cleanup counts the commits beyond them;
   - a file is named for a secret by whole words of its name, among data file types alone, up to 64 KB;
   - a reason's date is the local day;
-  - the registry's housekeeping deletes only files written before the run started, so a write during the run stays.
+  - the registry's housekeeping deletes only files written before the run started, so a write during the run stays;
+  - a record written afresh for a damaged or lost one takes the GUID its newest readable hold names, so the item's
+    holds stay its own, whether the cleanup or a command writes it;
+  - `New-WorkItem` and `Enter-WorkItem` replace a stale or damaged record and register the item afresh. Each deletes
+    the record only while it's still the one it read;
+  - `New-WorkItem` removes the folder it made where a later step fails, unless a hold of the item stands, and leaves a
+    record it wrote to the housekeeping;
+  - a worktree's holds are judged as an item's are, even on a file system whose identities aren't confirmed;
+  - `Get-WorkItem` reads git's list of worktrees, so it names a worktree only where git lists it;
+  - on macOS, a process's start is read through `ps` in the C locale and UTC;
+  - what changed as the run removed it, where it can neither go back nor be renamed, is marked by a `.kept` file
+    beside it, and a later run leaves it in place.
 - **Why:** each keeps the design's guarantees at the least cost. The emitter defines the calls in milliseconds, where
   compiling them took about two seconds a run under load. A replaced mount, an unconfirmed identity and a worktree
   each read as new or kept, so an uncertain reading never removes an item.
@@ -65,7 +76,15 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - one module for the registry and the listing, which would hold the walk twice;
   - compiling the native calls through `Add-Type`;
   - a reason's date labeled UTC, which leaves the reader to convert it;
-  - registering worktrees, whose own rule decides them.
+  - registering worktrees, whose own rule decides them;
+  - keeping an item Uncertain where its record is damaged or lost, which still loses a live hold once a command
+    registers the item afresh;
+  - copying a lost record's holds under a new GUID, which rewrites holds while their holders run;
+  - a time filter on the commands' replacement of a record, which a clock that differs between systems defeats;
+  - an identity check before `New-WorkItem` removes its folder, where a standing hold already decides it;
+  - reading git's own files for its worktrees, rather than its list;
+  - a process's start as an epoch time on macOS, which its `ps` doesn't give without native calls;
+  - stopping the run where an item can neither go back nor be renamed, which leaves it for the next run to remove.
 
 ## A heavy run that waited reads the machine again after a random wait before it starts
 
