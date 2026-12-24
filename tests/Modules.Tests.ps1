@@ -6676,6 +6676,47 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (@(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Filter '*.kept').Count -ne 1) { 'the item whose path was made again wasn''t kept aside' }
     }
 
+    'Remove-Leftover keeps what changed as it was removed where it can neither move it back nor rename it, marking it for the maintainer, and the next run leaves it there' = {
+        $repository = New-LeftoverRepository -Name 'leftover-stuck'
+        $clone = $repository.Clone
+        $sandbox = Join-Path $clone '.sandbox'
+        $item = Join-Path $sandbox 'stuck'
+        $null = New-Item -ItemType Directory -Path $item
+        [System.IO.File]::WriteAllText((Join-Path $item 'old.txt'), 'old')
+        Set-LeftoverAge -Path $item
+        $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
+        $saved = & $cleanup { $removalSteps.Clone() }
+        $held = [System.Collections.Generic.List[object]]::new()
+        # Once the item is aside, its path is made again, so it can't go back, and a file held open in it keeps Windows
+        # from renaming it, as a scanner's handle does.
+        $remake = {
+            param([string] $Path, [string] $Aside)
+            if ((Split-Path -Leaf $Path) -ceq 'stuck') {
+                $null = New-Item -ItemType Directory -Path $Path
+                $held.Add([System.IO.File]::Open((Join-Path $Aside 'old.txt'), 'Open', 'Read', 'None'))
+            }
+        }.GetNewClosure()
+
+        try {
+            & $cleanup { param($After) $removalSteps.AfterMove = $After } $remake
+            $first = @(try { Remove-Leftover -Path $clone } catch { "it threw: $($_.Exception.Message)" })
+        }
+        finally {
+            foreach ($stream in $held) { $stream.Dispose() }
+            & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
+        }
+
+        $thrown = @($first | Where-Object { $_ -is [string] })
+        if ($thrown) { "the run stopped where the item could neither go back nor be renamed: $thrown" }
+        $stuck = @($first | Where-Object { $_ -isnot [string] -and $_.Name -ceq '.sandbox/stuck' })
+        if (-not $stuck -or -not $stuck[0].Fault -or $stuck[0].Reason -cnotlike 'it stays, since its path was made again as the run removed it, and moving it back failed, so it waits in .sandbox/.removing/* for the maintainer*') { "the item that couldn't go back stayed for: $(@($stuck | ForEach-Object { $_.Reason }))" }
+        $second = @(Remove-Leftover -Path $clone)
+        $kept = @(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Recurse -Force -Filter 'old.txt')
+        if ($kept.Count -ne 1) { "the next run removed the item that waits for the maintainer, leaving $($kept.Count) of its files" }
+        $named = @($second | Where-Object { $_.Fault -and $_.Reason -clike 'it changed as a run removed it, and moving it back failed, so the maintainer decides where it goes*' })
+        if ($named.Count -ne 1) { "the next run named, for the maintainer: $(@($second | ForEach-Object { "$($_.Name): $($_.Reason)" }) -join '; ')" }
+    }
+
     'Remove-Leftover sees a write made as it removes, by the file system''s clock where this process''s runs ahead' = {
         $repository = New-LeftoverRepository -Name 'leftover-clock'
         $clone = $repository.Clone

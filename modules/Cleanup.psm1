@@ -1326,9 +1326,17 @@ function Remove-Leftover {
                 return [pscustomobject]@{ Reason = $changed; Fault = $false }
             }
             catch {
+                $failure = $_.Exception.Message
                 $kept = "$aside$heldBackSuffix"
-                if ([System.IO.Directory]::Exists($aside)) { [System.IO.Directory]::Move($aside, $kept) } else { [System.IO.File]::Move($aside, $kept) }
-                return [pscustomobject]@{ Reason = "$changed, and moving it back failed, so it waits in $(& $shownName $kept) for the maintainer: $($_.Exception.Message)"; Fault = $true }
+                try {
+                    if ([System.IO.Directory]::Exists($aside)) { [System.IO.Directory]::Move($aside, $kept) } else { [System.IO.File]::Move($aside, $kept) }
+                    return [pscustomobject]@{ Reason = "$changed, and moving it back failed, so it waits in $(& $shownName $kept) for the maintainer: $failure"; Fault = $true }
+                }
+                catch {
+                    # A file of the held-back name beside it keeps it from a later run's removal of what a removal left.
+                    [System.IO.File]::WriteAllText($kept, "$changed`n")
+                    return [pscustomobject]@{ Reason = "$changed, and moving it back failed, so it waits in $(& $shownName $aside) for the maintainer, which $(& $shownName $kept) marks, since renaming it failed too: $failure; $($_.Exception.Message)"; Fault = $true }
+                }
             }
         }
         try {
@@ -1399,6 +1407,9 @@ function Remove-Leftover {
                     New-LeftoverResult -Kind 'Item' -Name $name -Leftover $false -Fault $true -Reason 'it changed as a run removed it, and moving it back failed, so the maintainer decides where it goes'
                     continue
                 }
+
+                # What a held-back file marks waits for the maintainer, as that file's result says.
+                if ([System.IO.File]::Exists("$($remnant.FullName)$heldBackSuffix")) { continue }
 
                 $removed = $false
 

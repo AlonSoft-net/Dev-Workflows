@@ -455,7 +455,8 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   again with its `.sandbox`, past the changes the run made there itself, and stays where the read can't tell those
   from another process's.
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
-  for the maintainer.
+  for the maintainer. Where it can't be renamed either, as while a process holds a file in it, a `.kept` file beside
+  it marks it, and a later run leaves it there.
 - **A branch is removed at the tip it was judged at,** in one step. One that moved meanwhile stays, and so does one
   a working tree checked out, started rebasing, put in a rebase's updates or started bisecting from meanwhile. Its
   configuration goes with it. A branch that names another is removed itself, never the branch it names.

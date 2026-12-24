@@ -166,7 +166,8 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   the run's own clock and the time the file system gives its lock as the run starts. Two clocks can differ, as WSL's
   and the Windows drive's do, and a clock can step back, as WSL's does by about a second.
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
-  for the maintainer.
+  for the maintainer. Where it can't be renamed either, as while a process holds a file in it, a `.kept` file beside
+  it marks it, and a later run leaves it there.
 - **A branch is removed at the tip it was judged at,** in one step, so a commit that lands after its verdict keeps
   it. Just before the removal, the working trees are read again, and a branch one checked out, started rebasing,
   put in a rebase's updates or started bisecting from meanwhile stays. Its configuration goes with it, as
