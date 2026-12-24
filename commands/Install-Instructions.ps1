@@ -41,8 +41,9 @@ from at the user level, and the digest of each file it installed, and it reports
 - Removed: an earlier release installed the file, unchanged since, and this release doesn't ship it there.
 - Moved: a skill an earlier release installed at the user level, changed since, is moved beside its place.
 
-It also writes a pin record in the Dev-Workflows home's pins folder, one for each folder it installs instructions in,
-naming that folder and the release installed there. Remove-Leftover keeps each release checkout a pin record names.
+It also writes a pin record in the Dev-Workflows home's pins folder, through Set-ReleasePin, one for each folder it
+installs instructions in, naming that folder and the release installed there. Remove-Leftover keeps each release
+checkout a pin record names.
 
 The rules themselves are never kept beside another release's skills: where the rules in place were changed since they
 were installed, or weren't installed by Dev-Workflows, the install stops before it changes anything, and -Force
@@ -377,17 +378,8 @@ if ($PSCmdlet.ShouldProcess($markerPath, "Record $version's instructions as inst
     [System.IO.File]::WriteAllText($markerPath, (($marker | ConvertTo-Json) -replace '\r\n', "`n") + "`n")
 }
 
-# The pin record, named for a digest of the folder installed in, which Windows spells in either case.
-$pinFolder = Join-Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($DevWorkflowsHome) 'pins'
-$pinned = [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($target))
-$pinKey = if ($IsWindows) { $pinned.ToUpperInvariant() } else { $pinned }
-$pinPath = Join-Path $pinFolder "$((Get-Digest -Bytes $utf8.GetBytes($pinKey)).Substring(0, 16)).json"
-
-if ($PSCmdlet.ShouldProcess($pinPath, "Record that $target pins $version")) {
-    $null = New-Item -ItemType Directory -Force -Path $pinFolder
-    $pin = [ordered]@{ instructions = $pinned.Replace('\', '/'); release = $version }
-    [System.IO.File]::WriteAllText($pinPath, (($pin | ConvertTo-Json) -replace '\r\n', "`n") + "`n")
-}
+# The pin record of the folder installed in, which keeps its release's checkout.
+Set-ReleasePin -PinnedBy ([System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($target)).Replace('\', '/')) -Release $version -DevWorkflowsHome $DevWorkflowsHome -WhatIf:([bool] $WhatIfPreference)
 
 if ($null -ne $workflowText) {
     $current = if (Test-Path -LiteralPath $workflowPath) { [System.IO.File]::ReadAllText($workflowPath) } else { $null }

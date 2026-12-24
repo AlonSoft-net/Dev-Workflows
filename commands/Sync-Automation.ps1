@@ -25,7 +25,9 @@ The maintainer runs it, as an owner of each account the App is installed on, fro
    through Set-Rulesets.ps1 -Apply, with the App as the SDK taker's where the file enables sdkTaker. The definitions
    are those of the Dev-Workflows release the repository's .claude/dev-workflows.json records, from that release's
    checkout in DevWorkflowsHome, or this checkout's where it records none. A release missing from DevWorkflowsHome
-   leaves the repository as it is, and fails the run, named.
+   leaves the repository as it is, and fails the run, named. The run records this checkout's release and each one a
+   repository follows in a pin record of the automation sync, through Set-ReleasePin, so Remove-Leftover keeps their
+   checkouts.
 5. Keeps the automation repository: its workflows are the templates in automation/workflows of the Dev-Workflows commit
    they pin, read from GitHub at that commit and pinned to it; its variable APP_CLIENT_ID holds ClientId; and with
    PrivateKeyPath, its secret APP_PRIVATE_KEY holds the App's private key, checked against the App, and the key's file
@@ -457,6 +459,10 @@ try {
         }
     }
 
+    # The releases whose checkouts the run reads: this checkout's, and each one a repository follows.
+    $followed = [System.Collections.Generic.List[string]]::new()
+    $followed.Add((Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim())
+
     foreach ($entry in $ruled) {
         $project = $entry.Project
         $arguments = @{ Repository = $project.Repository; GateCheck = $project.Rulesets.GateCheck; PromotionCheck = $project.Rulesets.PromotionCheck; Apply = $true; WhatIf = [bool] $WhatIfPreference }
@@ -474,6 +480,7 @@ try {
         }
 
         if ($release) {
+            $followed.Add($release)
             $checkout = Join-Path $DevWorkflowsHome "v$release"
 
             if (-not (Test-Path -LiteralPath (Join-Path $checkout 'rulesets') -PathType Container)) {
@@ -515,6 +522,13 @@ try {
         if ($code -ne 0 -and -not $WhatIfPreference) {
             $problems.Add("$($project.Repository)'s rulesets differ from the definitions where -Apply can't change them, as Set-Rulesets named above.")
         }
+    }
+
+    try {
+        Set-ReleasePin -PinnedBy 'the automation sync' -Release $followed -DevWorkflowsHome $DevWorkflowsHome -WhatIf:([bool] $WhatIfPreference)
+    }
+    catch {
+        $problems.Add("The releases the automation sync reads couldn't be recorded in $DevWorkflowsHome, so the cleanup may remove their checkouts: $($_.Exception.Message)")
     }
 
     $target = "the automation repository $Repository"

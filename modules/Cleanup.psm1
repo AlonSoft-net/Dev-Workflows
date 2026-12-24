@@ -1202,18 +1202,75 @@ function Open-RunLock {
     [pscustomobject]@{ Stream = $stream; Started = $started; Held = '' }
 }
 
-# Why a release checkout holds something its release doesn't, or nothing where it holds nothing else: a change, a file
-# its release didn't ship, ignored or not, a branch or a stash, another worktree, or a HEAD other than its tag's commit.
+# Records in the machine's Dev-Workflows home the releases something keeps the checkouts of, a folder instructions are
+# installed in or a command that reads them, named by PinnedBy. The record replaces the one PinnedBy had, written whole
+# before it takes the record's place.
+function Set-ReleasePin {
+    <#
+    .SYNOPSIS
+    Records in the machine's Dev-Workflows home the releases whose checkouts something needs, so Remove-Leftover keeps
+    them.
+
+    .PARAMETER PinnedBy
+    What needs the releases: the folder instructions were installed in, or the command that reads their checkouts.
+
+    .PARAMETER Release
+    The releases it needs, each as its version, such as 1.0.0-rc.5.
+
+    .PARAMETER DevWorkflowsHome
+    The machine's Dev-Workflows home, whose pins folder holds the record.
+
+    .EXAMPLE
+    Set-ReleasePin -PinnedBy C:/Projects/Sample/.claude -Release 1.0.0-rc.5
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)] [string] $PinnedBy,
+        [Parameter(Mandatory)] [string[]] $Release,
+        [string] $DevWorkflowsHome = (Join-Path $HOME '.dev-workflows')
+    )
+
+    $releases = @($Release | Sort-Object -Unique)
+    $unnamed = @($releases | Where-Object { -not $releaseTagPattern.IsMatch("v$_") })
+    if ($unnamed) { throw "A pin record names releases by their versions, and $($unnamed -join ', ') isn't one." }
+
+    $folder = Join-Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($DevWorkflowsHome) $pinFolder
+    # Windows spells a path in either case, so the record's name reads it in one.
+    $key = if ($IsWindows) { $PinnedBy.ToUpperInvariant() } else { $PinnedBy }
+    $digest = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($key))).ToLowerInvariant()
+    $path = Join-Path $folder "$($digest.Substring(0, 16)).json"
+
+    if ($PSCmdlet.ShouldProcess($path, "Record that $PinnedBy needs $($releases -join ', ')")) {
+        $null = New-Item -ItemType Directory -Force -Path $folder
+        $record = [ordered]@{ pinnedBy = $PinnedBy; releases = $releases }
+        $written = "$path.$([guid]::NewGuid().ToString('N')).tmp"
+        # Written with LF alone, as it's stored, since ConvertTo-Json joins its lines with the platform's newline.
+        [System.IO.File]::WriteAllText($written, ((ConvertTo-Json -InputObject $record) -replace '\r\n', "`n") + "`n")
+        [System.IO.File]::Move($written, $path, $true)
+    }
+}
+
+# Why a release checkout holds something its release doesn't, or nothing where it holds nothing else: a filter command
+# its configuration names, which git status would run, a change, a file its release didn't ship, ignored or not, a
+# branch, a stash or a note, a commit only a reflog holds, another worktree, or a HEAD other than its tag's commit.
 function Get-CheckoutWork {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Tag)
+
+    $filters = @(Get-ConfiguredFilter -Repository $Path)
+    if ($filters) { return "it configures a filter command, $($filters -join ', '), which git status would run" }
 
     $status = Invoke-LeftoverGit -Path $Path -Arguments ($statusArguments + '--ignored')
     if ($status.Code -ne 0) { return "git couldn't read its status: $(Get-GitErrorText $status)" }
     if ($status.Text) { return "it holds a change or a file its release didn't ship: $(($status.Text -split "`n")[0])" }
 
-    $references = Invoke-LeftoverGit -Path $Path -Arguments 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/stash'
+    $references = Invoke-LeftoverGit -Path $Path -Arguments 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/stash', 'refs/notes'
     if ($references.Code -ne 0) { return "git couldn't read its references: $(Get-GitErrorText $references)" }
     if ($references.Text) { return "it holds $(($references.Text -split "`n")[0]), which its release doesn't" }
+
+    # A commit its tags and its remote's branches don't hold, which a reflog alone holds, was made in it.
+    $logged = Invoke-LeftoverGit -Path $Path -Arguments 'rev-list', '--reflog', '--max-count=1', '--not', '--tags', '--remotes'
+    if ($logged.Code -ne 0) { return "git couldn't read its reflogs: $(Get-GitErrorText $logged)" }
+    if ($logged.Text) { return "a reflog holds the commit $($logged.Text), which its release doesn't" }
 
     $listed = Invoke-LeftoverGit -Path $Path -Arguments 'worktree', 'list', '--porcelain'
     if ($listed.Code -ne 0) { return "git couldn't read its worktrees: $(Get-GitErrorText $listed)" }
@@ -2311,12 +2368,15 @@ function Remove-Leftover {
             New-LeftoverResult -Kind 'Branch' -Name $branch -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on $Remote's dev, and it hasn't moved within $windowText" } else { $reason })
         }
 
-        # The release checkouts in the machine's Dev-Workflows home, under the home's own lock.
+        # The release checkouts in the machine's Dev-Workflows home, under the home's own lock. A failure there keeps every
+        # checkout, and the project's steps go on.
         if ([System.IO.Directory]::Exists($DevWorkflowsHome)) {
             $homeRemoving = Join-Path $DevWorkflowsHome $removingFolder
-            $homeRun = if ($isListing) { $null } else { Open-RunLock -Path (Join-Path $homeRemoving $runLockFile) -Owner 'Dev-Workflows home' }
+            $homeRun = $null
 
             try {
+                $homeRun = if ($isListing) { $null } else { Open-RunLock -Path (Join-Path $homeRemoving $runLockFile) -Owner 'Dev-Workflows home' }
+
                 if ($homeRun -and $homeRun.Held) {
                     Write-Warning "The release checkouts in $DevWorkflowsHome stay: another run of Remove-Leftover holds the home's lock, $(Join-Path $homeRemoving $runLockFile): $($homeRun.Held)"
                 }
@@ -2324,28 +2384,33 @@ function Remove-Leftover {
                     if ($homeRun -and $homeRun.Started -lt $changedSince) { $changedSince = $homeRun.Started }
                     & $finishRemnants $homeRemoving 'ReleaseCheckout'
 
-                    # The release each pin record names, with the folder it was installed in.
+                    # The releases the pin records name, each with what needs it. They're read again for a checkout once
+                    # it's moved aside, so a record written meanwhile keeps it.
                     $pinsPath = Join-Path $DevWorkflowsHome $pinFolder
-                    $pinned = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
-                    $pinProblem = ''
+                    $readPins = {
+                        $pins = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
 
-                    foreach ($pinFile in @(if ([System.IO.Directory]::Exists($pinsPath)) { [System.IO.Directory]::GetFiles($pinsPath, '*.json') | Sort-Object })) {
-                        try {
-                            $pin = [System.IO.File]::ReadAllText($pinFile) | ConvertFrom-Json -AsHashtable
-                            $pinnedTag = if ($pin -is [hashtable] -and $pin['release'] -is [string] -and $pin['instructions'] -is [string]) { "v$($pin['release'])" } else { '' }
-                            if (-not $releaseTagPattern.IsMatch($pinnedTag)) { throw 'it gives no release and the folder installed in' }
-                            if (-not $pinned.ContainsKey($pinnedTag)) { $pinned[$pinnedTag] = $pin['instructions'] }
+                        foreach ($pinFile in @(if ([System.IO.Directory]::Exists($pinsPath)) { [System.IO.Directory]::GetFiles($pinsPath, '*.json') | Sort-Object })) {
+                            try {
+                                $pin = [System.IO.File]::ReadAllText($pinFile) | ConvertFrom-Json -AsHashtable
+                                $releases = @(if ($pin -is [hashtable] -and $pin['pinnedBy'] -is [string] -and $pin['pinnedBy'] -and $pin['releases'] -is [array]) { $pin['releases'] })
+                                if ($releases.Count -eq 0 -or @($releases | Where-Object { $_ -isnot [string] -or -not $releaseTagPattern.IsMatch("v$_") }).Count -gt 0) { throw 'it gives no releases and what needs them' }
+                                foreach ($each in $releases) { if (-not $pins.ContainsKey("v$each")) { $pins["v$each"] = $pin['pinnedBy'] } }
+                            }
+                            catch {
+                                throw "the pin record $pinFile can't be read: $($_.Exception.Message)"
+                            }
                         }
-                        catch {
-                            $pinProblem = "the pin record $pinFile can't be read: $($_.Exception.Message)"
-                            break
-                        }
+
+                        , $pins
                     }
 
+                    $pinProblem = ''
+                    $pinned = try { & $readPins } catch { $pinProblem = $_.Exception.Message; $null }
                     if ($pinProblem) { Write-Warning "The release checkouts in $DevWorkflowsHome stay: $pinProblem." }
 
                     $confirmationPath = Join-Path $pinsPath $confirmationFile
-                    $isConfirmed = [System.IO.File]::Exists($confirmationPath)
+                    $isConfirmed = [System.IO.File]::Exists($confirmationPath) -and [bool] (Read-KeepLine -Path $confirmationPath)
                     $moduleCheckout = Resolve-LinkPath (Join-Path $PSScriptRoot '..')
 
                     foreach ($checkout in @(Get-ChildItem -LiteralPath $DevWorkflowsHome -Directory -Force | Where-Object { ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -and $releaseTagPattern.IsMatch($_.Name) } | Sort-Object -Property Name)) {
@@ -2357,7 +2422,7 @@ function Remove-Leftover {
                         $resolved = Resolve-LinkPath $checkout.FullName
                         $latest = Get-LatestTime @($checkout.CreationTimeUtc, $checkout.LastWriteTimeUtc)
                         $reason = if ($pinProblem) { $pinProblem }
-                        elseif ($pinned.ContainsKey($tag)) { "an install pins it, as the pin record of $($pinned[$tag]) says" }
+                        elseif ($pinned.ContainsKey($tag)) { "a pin record keeps it: $($pinned[$tag])" }
                         elseif (Test-PathWithin -Path $moduleCheckout -Folder $resolved) { 'the Remove-Leftover that runs comes from it' }
                         elseif (Test-PathWithin -Path $location -Folder $resolved) { 'this session works in it' }
                         elseif ($latest -gt $since) { "something was made or written at its top within $windowText, on $(& $formatDate $latest)" }
@@ -2366,7 +2431,13 @@ function Remove-Leftover {
                         $fault = $false
 
                         if (-not $reason -and $isConfirmed -and $PSCmdlet.ShouldProcess($name, 'Remove the release checkout no install pins')) {
-                            $refused = & $remove $checkout.FullName $homeRemoving { param($Aside) Get-CheckoutWork -Path $Aside -Tag $tag }
+                            $checkAside = {
+                                param($Aside)
+                                $pinnedNow = try { & $readPins } catch { return "the pin records can't be read again: $($_.Exception.Message)" }
+                                if ($pinnedNow.ContainsKey($tag)) { return "a pin record written as the run removed it keeps it: $($pinnedNow[$tag])" }
+                                Get-CheckoutWork -Path $Aside -Tag $tag
+                            }
+                            $refused = & $remove $checkout.FullName $homeRemoving $checkAside
                             if ($refused) { $reason = $refused.Reason; $fault = $refused.Fault } else { $removed = $true }
                         }
 
@@ -2379,6 +2450,9 @@ function Remove-Leftover {
                         New-LeftoverResult -Kind 'ReleaseCheckout' -Name $name -Leftover $leftover -Removed $removed -Reason $why -Fault $fault
                     }
                 }
+            }
+            catch {
+                Write-Warning "The release checkouts in $DevWorkflowsHome stay: $($_.Exception.Message)"
             }
             finally {
                 if ($homeRun -and $homeRun.Stream) { $homeRun.Stream.Dispose() }
@@ -2613,4 +2687,4 @@ function Get-WorkItem {
     }
 }
 
-Export-ModuleMember -Function Remove-Leftover, Get-WorkItem
+Export-ModuleMember -Function Remove-Leftover, Set-ReleasePin, Get-WorkItem

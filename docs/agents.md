@@ -439,24 +439,32 @@ The machine's Dev-Workflows home holds a checkout of each release a project or t
 its release's tag cloned, so one no install pins any longer is a leftover, and a session that needs it again clones it
 as its rules say.
 
+- **A pin record names the releases something needs.** It's a file in the home's `pins` folder, written through
+  `Set-ReleasePin`, that holds what needs the releases, `pinnedBy`, and the releases, `releases`. Its name is a
+  digest of `pinnedBy`, so writing it again replaces it. A record stays until the maintainer removes it, so a project
+  that's gone keeps its release's checkout.
 - **The install command writes a pin record** for each folder it installs instructions in, a project's `.claude` or
-  the machine rules' folder, in the home's `pins` folder. The record names the folder and the release installed there,
-  and each install there writes it again, so it follows the folder's release. A record stays until the maintainer
-  removes it, so a project that's gone keeps its release's checkout.
+  the machine rules' folder, naming the release installed there, so the record follows the folder's release.
+- **The automation sync writes a pin record** as `the automation sync`, naming the release it runs from and each
+  release a repository it keeps follows, since it reads their checkouts.
 - **A checkout is a folder at the top of the home named for a release's tag** that holds that release's `VERSION`.
   Nothing else in the home is read, and a link is never followed.
 - **A checkout is a leftover where no pin record names its release,** nothing was made or written at its top within
   the window, and it holds nothing its release doesn't: no change, no file its release didn't ship, ignored or not, no
-  branch, no stash, no other worktree, and a `HEAD` at its tag's commit.
+  branch, stash or note, no commit only a reflog holds, no other worktree, and a `HEAD` at its tag's commit. One
+  whose own configuration names a filter command, which `git status` would run, stays without its status being read.
 - **A checkout the running `Remove-Leftover` comes from, or that holds the session's location, stays.**
-- **A pin record that can't be read keeps every checkout,** and the run warns, naming it.
+- **A pin record that can't be read keeps every checkout,** and so does any other failure reading the home. The run
+  warns, naming it, and goes on with the project's own steps.
 - **No checkout goes until the home's first listing is confirmed,** by the file `.confirmed` in the pins folder, whose
-  first line records the maintainer's word on that listing. An install from before `1.0.0-rc.5` wrote no pin record,
-  so the first listing is where a release a project still pins shows as a leftover. Installing that project's release
-  again from a later release's checkout writes its record.
-- **One run at a time works on the home,** under a lock of its own beside the project's. A checkout is moved into the
-  home's own `.removing` folder before it's removed and read again there, and a remnant there is finished as a
-  `.sandbox`'s is.
+  first line records the maintainer's word on that listing. A `.confirmed` without a first line confirms nothing. An
+  install from before `1.0.0-rc.5` wrote no pin record, so the first listing is where a release a project still pins
+  shows as a leftover. Installing that project's release again from a later release's checkout writes its record.
+- **One run at a time works on the home,** under a lock of its own beside the project's. A run that finds the lock
+  held leaves every checkout, and warns.
+- **A checkout is moved into the home's own `.removing` folder before it's removed,** and read again there, its pin
+  records with it. A pin record written, or a write into it, as the run removes it moves it back. A remnant there is
+  finished as a `.sandbox`'s is.
 
 ### The guards
 

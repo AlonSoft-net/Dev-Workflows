@@ -35,7 +35,7 @@ $projectFiles = @('dev-workflows/rules.md') + @(Get-ChildItem -LiteralPath $skil
         ForEach-Object { 'skills/' + [System.IO.Path]::GetRelativePath($skillSource, $_.FullName).Replace('\', '/') }) +
     @(Get-ChildItem -LiteralPath $agentSource -File -Recurse | Sort-Object -Property FullName |
         ForEach-Object { 'agents/' + [System.IO.Path]::GetRelativePath($agentSource, $_.FullName).Replace('\', '/') })
-# The release each pin record in a home gives for the folder named, which has one where the install recorded it.
+# The releases each pin record in a home gives for what it names, which has one where the install recorded it.
 function Get-PinnedRelease {
     param([Parameter(Mandatory)] [string] $Folder, [string] $DevWorkflowsHome = $installHome)
 
@@ -43,8 +43,8 @@ function Get-PinnedRelease {
 
     foreach ($file in @(if (Test-Path -LiteralPath $pins) { Get-ChildItem -LiteralPath $pins -Filter '*.json' })) {
         $pin = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
-        if ((@($pin.Keys | Sort-Object) -join ',') -cne 'instructions,release') { "a pin record with $(@($pin.Keys) -join ', ')" }
-        elseif ($pin['instructions'] -ceq $Folder.Replace('\', '/')) { $pin['release'] }
+        if ((@($pin.Keys | Sort-Object) -join ',') -cne 'pinnedBy,releases') { "a pin record with $(@($pin.Keys) -join ', ')" }
+        elseif ($pin['pinnedBy'] -ceq $Folder.Replace('\', '/')) { $pin['releases'] }
     }
 }
 
@@ -429,7 +429,9 @@ function global:Invoke-RestMethod {
             $keptAfterDescribed = Test-Path -LiteralPath $tokenPath
             $keyAfterDescribed = Test-Path -LiteralPath $keyPath
             $recordAfterDescribed = Test-Path -LiteralPath $lastRun
+            $pinsAfterDescribed = @(Get-PinnedRelease -Folder 'the automation sync' -DevWorkflowsHome $devWorkflowsHome)
             $applied = & $sync "-PrivateKeyPath 'app.private-key.pem'"
+            $pinsAfterApplied = @(Get-PinnedRelease -Folder 'the automation sync' -DevWorkflowsHome $devWorkflowsHome)
             $afterApplied = & $readState
             $appliedRecord = if (Test-Path -LiteralPath $lastRun) { Get-Content -LiteralPath $lastRun -Raw | ConvertFrom-Json } else { $null }
             $tokenText = if (Test-Path -LiteralPath $tokenPath) { [System.IO.File]::ReadAllText($tokenPath) } else { '' }
@@ -490,6 +492,10 @@ function global:Invoke-RestMethod {
         }
         if ((& $failedLines $described) -cne "$unlisted | $unread | $missing | $broken | $stale") { "the described run failed for more than the account it couldn't list, the file it couldn't read, the project the installation misses, the repository it couldn't read and the release missing from the home: $(& $failedLines $described)" }
         if ($IsWindows -and -not $described.Text.Contains('Register a daily run at 06:30')) { "the described run didn't describe registering the daily run: $($described.Text)" }
+        if ($pinsAfterDescribed) { "the described run recorded the releases it reads: $($pinsAfterDescribed -join ', ')" }
+        # The run's own release, and each one a repository follows, its checkout there or not.
+        $readReleases = @((Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim(), '9.9.9', '0.0.1' | Sort-Object -Unique)
+        if (($pinsAfterApplied -join ', ') -cne ($readReleases -join ', ')) { "the run recorded the releases it reads as $($pinsAfterApplied -join ', '), rather than $($readReleases -join ', ')" }
         if (-not $keptAfterDescribed -or -not $keyAfterDescribed -or $recordAfterDescribed) { "after the described run, the sign-in was kept: $keptAfterDescribed, the key was kept: $keyAfterDescribed, a record was written: $recordAfterDescribed" }
 
         # The applied run refreshes the kept sign-in, names the project the installation on selected repositories misses,

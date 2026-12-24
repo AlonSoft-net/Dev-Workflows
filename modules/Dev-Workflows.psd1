@@ -34,7 +34,7 @@
         'Test-DigestFile', 'Get-ReleaseCheckInput', 'Get-ReleaseWorkflowText', 'Test-ReleaseWorkflow', 'Test-ProjectReleaseWorkflow', 'Get-ReleaseStep', 'Set-ChangelogDate', 'Get-CandidateStep',
         'Invoke-GitCommand', 'New-CheckResult', 'Write-CheckResult', 'Start-VisibleRun',
         'Invoke-HeavyRun', 'Get-AffectedSet', 'Invoke-AffectedSet',
-        'Start-IntegrationBranch', 'Complete-IntegrationBranch', 'Remove-Leftover',
+        'Start-IntegrationBranch', 'Complete-IntegrationBranch', 'Remove-Leftover', 'Set-ReleasePin',
         'New-WorkItem', 'Enter-WorkItem', 'Exit-WorkItem', 'Complete-WorkItem', 'Get-WorkItem',
         'Test-Machine', 'Test-CIWatcher', 'ConvertTo-PublishingDestination', 'Resolve-ListedDestination', 'Get-DefaultPublishing',
         'ConvertFrom-RegistryCredentialInput', 'Resolve-RegistryCredential', 'New-CredentialFile', 'Get-NpmCredentialLine',

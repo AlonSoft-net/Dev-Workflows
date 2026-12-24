@@ -122,11 +122,12 @@ a project one document that tracks progress, and a decision record whose every e
   skipped, and what a wide change can't run on the machine is left to its integration run, as
   [the affected set's design](docs/accepted/affected-set-design.md) sets out. Answers request 15.
 - **`Remove-Leftover` removes the release checkouts no install pins** from the machine's Dev-Workflows home. The
-  install command writes a pin record for each folder it installs instructions in, and a checkout no record names,
-  untouched for the window and holding nothing its release doesn't, goes once the home's first listing is confirmed,
-  as [Release checkouts](docs/agents.md#release-checkouts) sets out. An install from before this release wrote no
-  record, so the first listing shows each release a project still pins as a leftover: install that project's release
-  again from this release's checkout, which writes its record, before the maintainer confirms the listing.
+  install command writes a pin record for each folder it installs instructions in, and the automation sync command
+  one for the releases it reads, through `Set-ReleasePin`. A checkout no record names, untouched for the window and
+  holding nothing its release doesn't, goes once the home's first listing is confirmed, as
+  [Release checkouts](docs/agents.md#release-checkouts) sets out. An install from before this release wrote no record,
+  so the first listing shows each release a project still pins as a leftover: install that project's release again
+  from this release's checkout, which writes its record, before the maintainer confirms the listing.
 - **`Complete-IntegrationBranch` records a landing it rebased** as a git note on the landed commit, under
   `refs/notes/landings`, naming the commit the integration run passed on and that run. It pushes the note with `dev`
   in one atomic push, and refuses where the record moved meanwhile, as
