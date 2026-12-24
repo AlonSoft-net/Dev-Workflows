@@ -166,7 +166,8 @@ An application's release ends in deployment rather than publication.
 ## The release record
 
 - **The changelog,** `CHANGELOG.md` at the project's root, holds one entry per release, newest first. An entry is
-  headed by its version and dated on its release, reading *Unreleased* until then. An entry:
+  headed by its version and dated when the release's first candidate is cut, reading *Unreleased* until then. An
+  entry:
   - names the contract versions the release implements;
   - lists every change a consumer can notice;
   - lists the [requests](requests.md) the release answers, by the project's own numbers;

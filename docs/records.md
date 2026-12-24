@@ -278,7 +278,7 @@ Each event changes the records it reaches in the same change:
 | Work starts | Its row reads ◐ Implementing |
 | A step lands | The plan marks it, and a change a consumer can notice joins the unreleased entry. The row's status stays until the work ends |
 | Building and its checks finish | The row reads ☑ On dev, with its measured model time, and loses its explanation. A finished plan retires, its reasoning and its open gaps moved first |
-| A candidate enters the release | The release command dates the changelog's entry. A date alone doesn't prove publication |
+| A candidate enters the release | The candidate command dates the changelog's entry as the release's first candidate is cut. A date alone doesn't prove publication |
 | A release is published | Its rows read ☑ Released, linking its changelog entry, the requests it answers are closed, and the header names it. An application's deployment is recorded when it happens |
 | Work is deferred | It moves to Deferred, with its reason and its trigger, and a row it held leaves Progress, its number unused. What already shipped is kept |
 | A proposal is rejected | The decision is recorded, and the proposal leaves the planned work for Rejected proposals |

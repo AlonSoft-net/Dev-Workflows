@@ -1,7 +1,7 @@
 # Changelog
 
-Each release of Dev-Workflows, Versioning until `1.0.0-preview.6`, newest first. An entry is dated when its release
-is cut, and reads *Unreleased* until then.
+Each release of Dev-Workflows, newest first. Those before `1.0.0-preview.6` were made under its earlier name,
+Versioning. An entry is dated when the release's first candidate is cut, and reads *Unreleased* until then.
 
 ## `1.0.0-rc.5`
 
