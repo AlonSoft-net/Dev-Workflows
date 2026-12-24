@@ -1243,7 +1243,8 @@ function New-WorkItem {
     $item = Find-SandboxItem -Path $full
 
     if (-not [string]::Equals($item.Path, (Resolve-PathSpelling -Path $full), [System.StringComparison]::Ordinal)) {
-        throw "$full is inside the work item $($item.Path); give the item's own folder."
+        $keptWhole = if ($entryFolders -ccontains $item.Relative) { ", which its $keepFile file keeps whole" } else { '' }
+        throw "$full is inside the work item $($item.Path)$keptWhole; give the item's own folder."
     }
 
     if ([System.IO.Directory]::Exists($item.Path) -or [System.IO.File]::Exists($item.Path)) {

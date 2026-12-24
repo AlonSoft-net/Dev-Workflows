@@ -7394,6 +7394,10 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($refused -notlike '*exists; hold it through Enter-WorkItem.') { "New-WorkItem on an item that exists gave: $refused" }
         $refused = try { $null = New-WorkItem -Path (Join-Path $sandbox 'tools' 'mine') -Purpose 'a tool'; '' } catch { $_.Exception.Message }
         if ($refused -notlike "*is in the tooling's tools folder, *") { "New-WorkItem in a tooling folder gave: $refused" }
+        $null = New-Item -ItemType Directory -Path (Join-Path $sandbox 'tmp')
+        [System.IO.File]::WriteAllText((Join-Path $sandbox 'tmp' '.keep'), 'the fixtures of the case')
+        $refused = try { $null = New-WorkItem -Path (Join-Path $sandbox 'tmp' 'inner') -Purpose 'inside'; '' } catch { $_.Exception.Message }
+        if ($refused -notlike "*is inside the work item *tmp, which its .keep file keeps whole; give the item's own folder.") { "New-WorkItem in an entry folder a .keep keeps whole gave: $refused" }
 
         # Enter-WorkItem registers an item it finds, from any path in it, and several holds of one item stand together.
         $entered = Enter-WorkItem -Path (Join-Path $sandbox 'found' 'file.txt')
