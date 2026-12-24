@@ -14,8 +14,10 @@ A session, on its own:
   [integration run](verification.md#the-integration-run);
 - keeps everything temporary in the project's ignored `.sandbox`;
 - removes what the tooling's `Remove-Leftover` finds no longer needed in the project it works in, remote branches
-  included, where the project's release has the command, once the project's decision record holds the maintainer's
-  word on its first run, listed with `-WhatIf`, as [Leftovers](agents.md#leftovers) sets out. Anything else it didn't create, and
+  included, and the release checkouts it finds no install pins in the machine's Dev-Workflows home, where the
+  project's release has the command, once the project's decision record holds the maintainer's word on its first run,
+  listed with `-WhatIf`, as [Leftovers](agents.md#leftovers) sets out. A checkout goes only once the home's first
+  listing is confirmed, as [Release checkouts](agents.md#release-checkouts) sets out. Anything else it didn't create, and
   anything the command keeps, still waits for the maintainer;
 - fixes what its own work broke;
 - reads another project's files.

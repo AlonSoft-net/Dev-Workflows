@@ -1,7 +1,7 @@
 # Cleanup design
 
 How a project removes what its sessions left behind and no longer need: the content of `.sandbox`, local and remote
-branches, and worktrees. It's written for the maintainer, who approves it, and for each project's sessions, which run
+branches, worktrees, and the release checkouts in the machine's Dev-Workflows home that no install pins. It's written for the maintainer, who approves it, and for each project's sessions, which run
 the cleanup. It decides what counts as a leftover, what guards every removal, who removes leftovers and when, how no
 worktree holds a branch the main checkout uses, and how each piece arrives without leaving a project out of
 compliance. It's proposed for `1.0.0-rc.4`, as
@@ -114,6 +114,31 @@ the window. Each record is removed on its own, as is a removed worktree's, so a 
 the run stays. A record that a worktree in a `.sandbox` still uses, moved there by hand, stays as a fault, naming
 `git worktree repair` as the remedy.
 
+### Release checkouts
+
+The machine's Dev-Workflows home holds a checkout of each release a project or the machine rules follow, as
+[The Dev-Workflows home](../../README.md#the-dev-workflows-home) sets out. A checkout is its release's tag cloned, so
+one no install pins any longer is a leftover, and a session that needs it again clones it as its rules say.
+
+- **The install command writes a pin record** for each folder it installs instructions in, a project's `.claude` or
+  the machine rules' folder, in the home's `pins` folder. The record names the folder and the release installed there,
+  and each install there writes it again, so it follows the folder's release. A record stays until the maintainer
+  removes it, so a project that's gone keeps its release's checkout.
+- **A checkout is a folder at the top of the home named for a release's tag** that holds that release's `VERSION`.
+  Nothing else in the home is read, and a link is never followed.
+- **A checkout is a leftover where no pin record names its release,** nothing was made or written at its top within
+  the window, and it holds nothing its release doesn't: no change, no file its release didn't ship, ignored or not, no
+  branch, no stash, no other worktree, and a `HEAD` at its tag's commit.
+- **A checkout the running `Remove-Leftover` comes from, or that holds the session's location, stays.**
+- **A pin record that can't be read keeps every checkout,** and the run warns, naming it.
+- **No checkout goes until the home's first listing is confirmed,** by the file `.confirmed` in the pins folder, whose
+  first line records the maintainer's word on that listing. An install from before `1.0.0-rc.5` wrote no pin record,
+  so the first listing is where a release a project still pins shows as a leftover. Installing that project's release
+  again from a later release's checkout writes its record.
+- **One run at a time works on the home,** under a lock of its own beside the project's. A checkout is moved into the
+  home's own `.removing` folder before it's removed and read again there, and a remnant there is finished as a
+  `.sandbox`'s is.
+
 ## Sensitive data
 
 Sensitive data is a credential, a private key, a certificate, or a browser's profile with its cookies and site data.
@@ -191,8 +216,9 @@ started doesn't run it, since its orchestrator's work is in progress around it. 
 time.
 
 - **`-WhatIf` lists what it would remove and what it keeps,** each with its reason, and removes nothing.
-- **It acts on one project:** the repository its working directory is in, its worktrees and their `.sandbox`, and
-  its remote. It never touches another project's files, the Dev-Workflows home, or another remote.
+- **It acts on one project, and on the machine's Dev-Workflows home:** the repository its working directory is in, its
+  worktrees and their `.sandbox`, its remote, and the home's [release checkouts](#release-checkouts). It never touches
+  another project's files, anything else in the home, or another remote.
 - **It reads the project's remote once,** in one fetch that prunes what the remote no longer has, and with `-WhatIf`
   once more. It reads the open pull requests in one call where a remote branch could be a leftover, within
   [the shared API limits](../agents.md#shared-api-limits). With `-WhatIf` it fetches without pruning, and reads what a
@@ -230,7 +256,8 @@ time.
 The machine rules gain one standing permission, an addition to what a session does on its own:
 
 - remove what the tooling's `Remove-Leftover` finds no longer needed in the project you work in, where the project's
-  release has it, remote branches included.
+  release has it, remote branches included, and the release checkouts it finds no install pins in the machine's
+  Dev-Workflows home.
 
 The rule that removing a resource a session didn't create waits for the maintainer's word stays as it is. The new
 permission covers only what the command finds under the guards. Anything else a session didn't make, and anything
@@ -272,6 +299,9 @@ until it migrates, as the changelog's entry says. Everything else arrives as a c
   allows. It leaves no project out of compliance.
 - **An earlier release's tooling ignores `.keep` files and worktree locks.** git ignores a `.keep` file, since
   `.sandbox` is ignored whole, and a lock only stops a locked worktree from being moved or removed without `--force`.
+- **The pin records** come with `1.0.0-rc.5`'s install command, and no release checkout goes before the home's first
+  listing is confirmed. A project installed by an earlier release keeps its checkout until its release is installed
+  again, which writes its record.
 - **No file a project commits changes,** `dev-workflows.json` included, so the automation and the release tooling
   read every project as before.
 
@@ -282,6 +312,7 @@ until it migrates, as the changelog's entry says. Everything else arrives as a c
 | The command | A component module for cleanup in `modules/`, joined to the manifest's nested modules and exports |
 | Its cases | `tests/Modules.Tests.ps1`, on temporary repositories and folders in `.sandbox/tmp` |
 | The tooling's own folders | Named in the cleanup module, beside the module functions that write them |
+| The pin records | `commands/Install-Instructions.ps1`: a record for each install, with its cases in `tests/Commands.Tests.ps1` |
 | The machine rules | `instructions/machine.md` and `docs/permissions.md`: the permission, and the rule on secrets |
 | The project rules | `instructions/project.md`: run `Remove-Leftover` as a session starts |
 | The rules in full | `docs/agents.md`: a section on leftovers and the guards, and the worktree rule in Worktree slots |
@@ -311,5 +342,7 @@ with `-WhatIf` for the maintainer.
 - **A git hook that stops a worktree from taking a permanent branch:** a hook lives in each clone, unversioned, and
   Dev-Workflows installs none.
 - **Removing an unmerged branch by its age:** its commits may exist nowhere else.
-- **Removing release checkouts from the machine's Dev-Workflows home:** the machine keeps no record of which projects
-  pin which release, so none can be judged unneeded.
+- **Reading which release each project pins from the projects themselves:** the machine keeps no list of its projects,
+  and finding them means reading every folder.
+- **Removing a release checkout by its age alone:** a project reads its checkout without writing to it, so a checkout
+  in use looks as old as one no project needs.

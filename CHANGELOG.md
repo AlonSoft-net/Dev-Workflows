@@ -121,6 +121,12 @@ a project one document that tracks progress, and a decision record whose every e
   checks that run always and those the change reaches. A check whose inputs match a pass recorded on the machine is
   skipped, and what a wide change can't run on the machine is left to its integration run, as
   [the affected set's design](docs/accepted/affected-set-design.md) sets out. Answers request 15.
+- **`Remove-Leftover` removes the release checkouts no install pins** from the machine's Dev-Workflows home. The
+  install command writes a pin record for each folder it installs instructions in, and a checkout no record names,
+  untouched for the window and holding nothing its release doesn't, goes once the home's first listing is confirmed,
+  as [Release checkouts](docs/agents.md#release-checkouts) sets out. An install from before this release wrote no
+  record, so the first listing shows each release a project still pins as a leftover: install that project's release
+  again from this release's checkout, which writes its record, before the maintainer confirms the listing.
 - **A wide change lands through an integration branch:** one that reaches a check past its limit, or a check only the
   integration run can run, runs its targeted checks, its probe and the fast gate where it's made, and its integration
   run is its broad run, as

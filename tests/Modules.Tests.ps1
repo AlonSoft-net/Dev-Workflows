@@ -41,6 +41,10 @@ $roomReads = @{ Count = 0 }
 $root = Split-Path -Parent $PSScriptRoot
 $scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Force -Path $scratch
+# Remove-Leftover reads a Dev-Workflows home that isn't there unless a case gives one, so no case reads the machine's.
+# The preference is this script's own copy, so it outlives no run.
+$PSDefaultParameterValues = @{} + $PSDefaultParameterValues
+$PSDefaultParameterValues['Remove-Leftover:DevWorkflowsHome'] = Join-Path $scratch 'no-dev-workflows-home'
 $module = Join-Path $root 'modules' 'Dev-Workflows.psd1'
 $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 # Waits for a state the case reads, and fails once it hasn't come in the minutes given, one by default, naming what
@@ -5922,6 +5926,96 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         $left = @(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing') -Force | Where-Object { $_.Name -cne '.lock' } | ForEach-Object Name | Sort-Object)
         if (($left -join ', ') -cne (@($unnamed, $written | Sort-Object) -join ', ')) { "what stopped removals left is now: $($left -join ', ')" }
+    }
+
+    'Remove-Leftover removes a release checkout no install pins once the home''s first listing is confirmed, and keeps one pinned, recent, worked in or holding work' = {
+        $repository = New-LeftoverRepository -Name 'leftover-home'
+        $source = Join-Path $repository.Directory 'releases'
+        $testHome = Join-Path $repository.Directory 'home'
+        $null = New-Item -ItemType Directory -Path $source, $testHome
+        $null = Invoke-TestGit -Path $source -Arguments 'init', '--quiet', '--initial-branch=main'
+        $tags = 'v1.0.0', 'v1.1.0', 'v1.2.0', 'v1.3.0', 'v1.4.0', 'v1.5.0'
+
+        foreach ($tag in $tags) {
+            [System.IO.File]::WriteAllText((Join-Path $source 'VERSION'), "$($tag.Substring(1))`n")
+            $null = Invoke-TestGit -Path $source -Arguments 'add', '--', 'VERSION'
+            $null = Invoke-TestGit -Path $source -Arguments 'commit', '--quiet', '-m', $tag
+            $null = Invoke-TestGit -Path $source -Arguments 'tag', $tag
+        }
+
+        $checkout = { param([string] $Tag) Join-Path $testHome $Tag }
+        $age = { param([string] $Tag) $top = [System.IO.DirectoryInfo]::new((& $checkout $Tag)); $top.CreationTimeUtc = $leftoverAge; $top.LastWriteTimeUtc = $leftoverAge }
+        $clone = { param([string] $Tag) $null = Invoke-TestGit -Path $testHome -Arguments '-c', 'advice.detachedHead=false', 'clone', '--quiet', '--branch', $Tag, $source, $Tag }
+        foreach ($tag in $tags) { & $clone $tag }
+
+        # v1.1.0 is pinned, v1.2.0 holds a file its release didn't ship, v1.3.0 is recent, v1.4.0 holds a commit of its
+        # own and v1.5.0 a branch. Neither a folder whose VERSION gives another release nor one named for no tag is a
+        # checkout.
+        $pins = Join-Path $testHome 'pins'
+        $null = New-Item -ItemType Directory -Path $pins, (Join-Path $testHome 'v2.0.0'), (Join-Path $testHome 'automation')
+        [System.IO.File]::WriteAllText((Join-Path $pins '0123456789abcdef.json'), "{`n  `"instructions`": `"C:/project/.claude`",`n  `"release`": `"1.1.0`"`n}`n")
+        [System.IO.File]::WriteAllText((Join-Path $testHome 'v2.0.0' 'VERSION'), "1.9.0`n")
+        [System.IO.File]::WriteAllText((Join-Path $testHome 'automation' 'VERSION'), "1.0.0`n")
+        [System.IO.File]::WriteAllText((Join-Path (& $checkout 'v1.2.0') 'notes.txt'), 'x')
+        $null = New-TestCommit -Path (& $checkout 'v1.4.0') -Name 'local'
+        $null = Invoke-TestGit -Path (& $checkout 'v1.5.0') -Arguments 'branch', 'work'
+        foreach ($tag in $tags | Where-Object { $_ -cne 'v1.3.0' }) { & $age $tag }
+
+        $read = {
+            param([object[]] $Result)
+            @($Result | Where-Object { $_.Kind -ceq 'ReleaseCheckout' -and (Split-Path -Leaf $_.Name) -like 'v*' } | ForEach-Object { "$(Split-Path -Leaf $_.Name): $(if ($_.Leftover) { 'leftover' } else { 'kept' })$(if ($_.Removed) { ', removed' })" })
+        }
+        $kept = 'v1.1.0: kept', 'v1.2.0: kept', 'v1.3.0: kept', 'v1.4.0: kept', 'v1.5.0: kept'
+
+        $listed = @(Remove-Leftover -Path $repository.Clone -DevWorkflowsHome $testHome -WhatIf)
+        if (((& $read $listed) -join '; ') -cne (@('v1.0.0: leftover') + $kept -join '; ')) { "-WhatIf read as: $((& $read $listed) -join '; ')" }
+        $waiting = @($listed | Where-Object { $_.Name -ceq (& $checkout 'v1.0.0') } | ForEach-Object { $_.Reason })
+        if ($waiting -notlike "*it stays until the maintainer's word on the home's first listing is recorded in $(Join-Path $pins '.confirmed')") { "the unconfirmed leftover's reason read: $waiting" }
+
+        $unconfirmed = @(Remove-Leftover -Path $repository.Clone -DevWorkflowsHome $testHome)
+        if (((& $read $unconfirmed) -join '; ') -cne (@('v1.0.0: leftover') + $kept -join '; ')) { "the run before the confirmation read as: $((& $read $unconfirmed) -join '; ')" }
+        if (-not (Test-Path -LiteralPath (& $checkout 'v1.0.0'))) { 'a checkout went before the home''s first listing was confirmed' }
+
+        [System.IO.File]::WriteAllText((Join-Path $pins '.confirmed'), "the maintainer's word on the first listing`n")
+        # A remnant whose name gives no run's start stays as a fault.
+        $remnant = Join-Path $testHome '.removing' '0123'
+        $null = New-Item -ItemType Directory -Path $remnant
+        Push-Location -LiteralPath (& $checkout 'v1.0.0')
+        try { $workedIn = @(Remove-Leftover -Path $repository.Clone -DevWorkflowsHome $testHome) } finally { Pop-Location }
+        $inUse = @($workedIn | Where-Object { $_.Name -ceq (& $checkout 'v1.0.0') } | ForEach-Object { $_.Reason })
+        if ($inUse -cne 'this session works in it' -or -not (Test-Path -LiteralPath (& $checkout 'v1.0.0'))) { "the checkout the session works in read as: $inUse" }
+        $remnantResult = @($workedIn | Where-Object { $_.Name -ceq $remnant })
+        if ($remnantResult.Count -ne 1 -or $remnantResult[0].Kind -cne 'ReleaseCheckout' -or -not $remnantResult[0].Fault -or -not (Test-Path -LiteralPath $remnant)) { "the home's remnant read as: $(Format-LeftoverResult -Result $remnantResult)" }
+
+        $removed = @(Remove-Leftover -Path $repository.Clone -DevWorkflowsHome $testHome)
+        if (((& $read $removed) -join '; ') -cne (@('v1.0.0: leftover, removed') + $kept -join '; ')) { "the removal read as: $((& $read $removed) -join '; ')" }
+        if (Test-Path -LiteralPath (& $checkout 'v1.0.0')) { 'the checkout no install pins stayed' }
+        $aside = @(Get-ChildItem -LiteralPath (Join-Path $testHome '.removing') -Force | ForEach-Object Name | Sort-Object)
+        if (($aside -join ',') -cne '.lock,0123') { "the home's removing folder holds $($aside -join ', ')" }
+
+        $reasons = [ordered]@{
+            'v1.1.0' = 'an install pins it, as the pin record of C:/project/.claude says'
+            'v1.2.0' = "it holds a change or a file its release didn't ship: ?? notes.txt"
+            'v1.3.0' = "something was made or written at its top within the last 7 days, on *"
+            'v1.4.0' = "its HEAD isn't the commit of v1.4.0"
+            'v1.5.0' = "it holds refs/heads/work, which its release doesn't"
+        }
+
+        foreach ($tag in $reasons.Keys) {
+            $reason = @($removed | Where-Object { $_.Name -ceq (& $checkout $tag) } | ForEach-Object { $_.Reason })
+            if ($reason -notlike $reasons[$tag]) { "${tag}'s reason read: $reason" }
+        }
+
+        if (@($removed | Where-Object { (Split-Path -Leaf $_.Name) -in 'v2.0.0', 'automation' })) { 'a folder that isn''t a release checkout was read as one' }
+
+        # A pin record that can't be read keeps every checkout.
+        & $clone 'v1.0.0'
+        & $age 'v1.0.0'
+        [System.IO.File]::WriteAllText((Join-Path $pins 'broken.json'), '{')
+        $unread = @(Remove-Leftover -Path $repository.Clone -DevWorkflowsHome $testHome -WarningVariable pinWarning -WarningAction SilentlyContinue)
+        $broken = @($unread | Where-Object { $_.Name -ceq (& $checkout 'v1.0.0') } | ForEach-Object { $_.Reason })
+        if ($broken -notlike "the pin record $(Join-Path $pins 'broken.json') can't be read: *" -or -not (Test-Path -LiteralPath (& $checkout 'v1.0.0'))) { "the checkout beside a pin record that can't be read read as: $broken" }
+        if (@($pinWarning | Where-Object { "$_" -like "The release checkouts in * stay: the pin record*" }).Count -ne 1) { "the unreadable pin record's warning read: $($pinWarning -join '; ')" }
     }
 
     'Remove-Leftover removes a local branch whose commits are on dev and that hasn''t moved, at the commit it was judged at, and keeps the rest' = {

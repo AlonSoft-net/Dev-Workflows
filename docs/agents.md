@@ -353,7 +353,8 @@ that isn't a defect in the approved work goes to the maintainer's list, never in
 
 A leftover is something a project's sessions made that no work needs any longer and that holds nothing unsaved. The
 [tooling's](../README.md#the-tooling) `Remove-Leftover` finds a project's leftovers and removes them: the items in
-each working tree's `.sandbox`, the local and remote branches, and the worktrees.
+each working tree's `.sandbox`, the local and remote branches, and the worktrees, and the release checkouts no install
+pins in the machine's Dev-Workflows home.
 [The cleanup design](accepted/cleanup-design.md) and [the work registry design](accepted/work-registry-design.md)
 give the reason for each rule.
 
@@ -368,8 +369,9 @@ give the reason for each rule.
   word on that list into the project's decision record, and runs without `-WhatIf` only where that record holds it.
   Every later run needs no ask, as [Permissions](permissions.md#on-its-own) sets out.
 - **`-WhatIf` lists what it would remove and what it keeps,** each with its reason, and removes nothing.
-- **It acts on one project:** the repository its working directory is in, its worktrees and their `.sandbox`, and the
-  remote `dev` tracks. It never touches another project's files, the Dev-Workflows home or another remote. It reads
+- **It acts on one project, and on the machine's Dev-Workflows home:** the repository its working directory is in, its
+  worktrees and their `.sandbox`, the remote `dev` tracks, and the home's [release checkouts](#release-checkouts). It
+  never touches another project's files, anything else in the home, or another remote. It reads
   the remote once, in one fetch, and with `-WhatIf` once more, in that fetch's dry run. It reads the open pull
   requests in one call, within [the shared API limits](#shared-api-limits). It needs git 2.41 or later.
 - **The session's report names only what needs the maintainer:** each sensitive leftover it removed, and each fault it
@@ -406,6 +408,8 @@ it a write time in the past.
   remote and its record shows nothing committed, checked out or staged within the window, since the folder may have
   been moved by hand. A record that a worktree in a `.sandbox` still uses stays as a fault, naming
   `git worktree repair` as the remedy.
+- **A release checkout** in the machine's Dev-Workflows home is a leftover when no install pins its release, as
+  [Release checkouts](#release-checkouts) sets out.
 
 ### What's kept
 
@@ -428,6 +432,31 @@ it a write time in the past.
 - **A locked worktree is kept,** as a [worktree slot](#worktree-slots) is.
 - **A tracked file no longer needed is removed by a commit,** never by the cleanup. A test or a probe goes in the
   commit that removes what it covers.
+
+### Release checkouts
+
+The machine's Dev-Workflows home holds a checkout of each release a project or the machine rules follow. A checkout is
+its release's tag cloned, so one no install pins any longer is a leftover, and a session that needs it again clones it
+as its rules say.
+
+- **The install command writes a pin record** for each folder it installs instructions in, a project's `.claude` or
+  the machine rules' folder, in the home's `pins` folder. The record names the folder and the release installed there,
+  and each install there writes it again, so it follows the folder's release. A record stays until the maintainer
+  removes it, so a project that's gone keeps its release's checkout.
+- **A checkout is a folder at the top of the home named for a release's tag** that holds that release's `VERSION`.
+  Nothing else in the home is read, and a link is never followed.
+- **A checkout is a leftover where no pin record names its release,** nothing was made or written at its top within
+  the window, and it holds nothing its release doesn't: no change, no file its release didn't ship, ignored or not, no
+  branch, no stash, no other worktree, and a `HEAD` at its tag's commit.
+- **A checkout the running `Remove-Leftover` comes from, or that holds the session's location, stays.**
+- **A pin record that can't be read keeps every checkout,** and the run warns, naming it.
+- **No checkout goes until the home's first listing is confirmed,** by the file `.confirmed` in the pins folder, whose
+  first line records the maintainer's word on that listing. An install from before `1.0.0-rc.5` wrote no pin record,
+  so the first listing is where a release a project still pins shows as a leftover. Installing that project's release
+  again from a later release's checkout writes its record.
+- **One run at a time works on the home,** under a lock of its own beside the project's. A checkout is moved into the
+  home's own `.removing` folder before it's removed and read again there, and a remnant there is finished as a
+  `.sandbox`'s is.
 
 ### The guards
 

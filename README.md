@@ -217,6 +217,8 @@ pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.5/commands/Install-Instructions
 - **A project's rules carry their release's tooling:** their tooling section imports the module of that release's
   checkout. A release from before `1.0.0-preview.18` shipped its working rules for the user level. They're installed
   as the project's rules, with their tooling section written the same way.
+- **A pin record in the [Dev-Workflows home](#the-dev-workflows-home) records each install:** the folder installed in
+  and its release, in the home's `pins` folder. `Remove-Leftover` keeps each release checkout a pin record names.
 - **`dev-workflows.json` records the install:** the release installed and the digest of each file installed. It's
   written beside the machine rules, where it also names the checkout they came from, and in the project's `.claude`
   folder, where it's committed with the files.
@@ -269,7 +271,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.5/modules/Dev-Workflows.psd1
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, or to that tip rebased onto `dev`'s roadmap commits, and the local `dev` with it where nothing local is lost, and removes the branch |
-| `Remove-Leftover` | Finds what a project's sessions left behind and no longer need, in `.sandbox`, among the branches and among the worktrees, and removes it under [the guards](docs/agents.md#the-guards), as a session starts; `-WhatIf` lists each thing with its reason |
+| `Remove-Leftover` | Finds what a project's sessions left behind and no longer need, in `.sandbox`, among the branches and among the worktrees, and the release checkouts no install pins in the Dev-Workflows home, and removes it under [the guards](docs/agents.md#the-guards), as a session starts; `-WhatIf` lists each thing with its reason |
 | `New-WorkItem` | Makes a [work item](docs/agents.md#work-items) in `.sandbox`, registers it with its purpose and holds it for the calling session; `-Persistent` keeps it for good through its `.keep` file, and `-Clone` clones a repository into it as a disposable reference copy |
 | `Enter-WorkItem` | Holds an existing work item for the calling session, registering it first where it's new, or afresh where its record is damaged, lost or an earlier item's |
 | `Exit-WorkItem` | Releases the calling session's hold of a work item; `-Hold` ends the hold it names, of a process that ended |
@@ -391,7 +393,10 @@ A machine keeps what Dev-Workflows needs beside its projects in one folder under
 
 - **A checkout of each release its projects follow,** as `~/.dev-workflows/<tag>`. The install command, the release
   command and the projects' scripts and sessions run from it. The automation sync command holds each project to the
-  rulesets of its release's checkout.
+  rulesets of its release's checkout. `Remove-Leftover` removes a checkout no install pins any longer, as
+  [Release checkouts](docs/agents.md#release-checkouts) sets out.
+- **The pin records,** in `pins`: one for each folder the install command installed instructions in, naming the
+  release installed there.
 
 ## The checks
 

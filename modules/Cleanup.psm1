@@ -27,8 +27,17 @@ $removingFolder = $layout.Removing
 $preTestFolder = 'packages'
 $consumerFile = '.consumer'
 
-# The file in the main working tree's removing folder a run holds open, so one run at a time works on a project.
+# The file in the main working tree's removing folder a run holds open, so one run at a time works on a project, and in
+# the Dev-Workflows home's, so one run at a time works on the home.
 $runLockFile = '.lock'
+
+# The machine's Dev-Workflows home holds each release's checkout in a folder named for the release's tag. Its pins
+# folder holds the install command's pin records, one for each folder it installed instructions in, naming the release
+# installed there. The confirmation file in the pins folder records the maintainer's word on the home's first listing,
+# and no checkout goes before it's there.
+$releaseTagPattern = [regex]::new('^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$')
+$pinFolder = 'pins'
+$confirmationFile = '.confirmed'
 
 # The end of the name of a thing moved aside that changed as it was removed and couldn't be moved back. Every run keeps
 # it for the maintainer.
@@ -1137,6 +1146,69 @@ function New-LeftoverResult {
     }
 }
 
+# Opens a run's lock, holding it so no other process opens it, and writes the process's id to it. Returns the open
+# file, with the run's start as the file system's clock gives it, a minute before the lock was written; or, where
+# another process holds the lock, what the system reported.
+function Open-RunLock {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Owner)
+
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path) -WhatIf:$false
+
+    try {
+        $stream = [System.IO.FileStream]::new($Path, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+    }
+    catch {
+        $cause = if ($_.Exception.InnerException) { $_.Exception.InnerException } else { $_.Exception }
+        # A sharing or lock violation on Windows, and the lock's EAGAIN or EWOULDBLOCK elsewhere, mean another process
+        # holds the file.
+        $isHeld = $cause -is [System.IO.IOException] -and $(if ($IsWindows) { ($cause.HResult -band 0xFFFF) -in 32, 33 } else { $cause.HResult -in 11, 35 })
+        if ($isHeld) { return [pscustomobject]@{ Stream = $null; Started = $null; Held = $cause.Message } }
+        # Elsewhere than Windows, a lock that another system's run holds through a shared drive, as Windows holds
+        # one WSL opens through its drive mount, gives a denied access, as a lock without the permission does.
+        $mayBeHeld = if (-not $IsWindows -and $cause -is [System.UnauthorizedAccessException]) { " Its access is denied, as it is where a run on another system holds it, such as Windows beside WSL; run it again once any such run ends, or else check the lock's permissions." }
+        throw "The $Owner's lock, $Path, can't be opened: $($cause.Message)$mayBeHeld"
+    }
+
+    # The file system's clock can differ from this process's, as a host's does from its virtual machine's once the
+    # host has slept, and the file times a write leaves come from it.
+    try {
+        $stamp = [System.Text.Encoding]::UTF8.GetBytes("$PID`n")
+        $stream.SetLength(0)
+        $stream.Write($stamp, 0, $stamp.Length)
+        $stream.Flush($true)
+        $started = [System.IO.File]::GetLastWriteTimeUtc($stream.SafeFileHandle).AddMinutes(-1)
+    }
+    catch {
+        $stream.Dispose()
+        throw "The $Owner's lock, $Path, can't be written, whose time says when the run started: $($_.Exception.Message)"
+    }
+
+    [pscustomobject]@{ Stream = $stream; Started = $started; Held = '' }
+}
+
+# Why a release checkout holds something its release doesn't, or nothing where it holds nothing else: a change, a file
+# its release didn't ship, ignored or not, a branch or a stash, another worktree, or a HEAD other than its tag's commit.
+function Get-CheckoutWork {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Tag)
+
+    $status = Invoke-LeftoverGit -Path $Path -Arguments ($statusArguments + '--ignored')
+    if ($status.Code -ne 0) { return "git couldn't read its status: $(Get-GitErrorText $status)" }
+    if ($status.Text) { return "it holds a change or a file its release didn't ship: $(($status.Text -split "`n")[0])" }
+
+    $references = Invoke-LeftoverGit -Path $Path -Arguments 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/stash'
+    if ($references.Code -ne 0) { return "git couldn't read its references: $(Get-GitErrorText $references)" }
+    if ($references.Text) { return "it holds $(($references.Text -split "`n")[0]), which its release doesn't" }
+
+    $listed = Invoke-LeftoverGit -Path $Path -Arguments 'worktree', 'list', '--porcelain'
+    if ($listed.Code -ne 0) { return "git couldn't read its worktrees: $(Get-GitErrorText $listed)" }
+    if (@($listed.Text -split "`n" | Where-Object { $_.StartsWith('worktree ') }).Count -gt 1) { return 'another worktree of it is there' }
+
+    $tagged = Invoke-LeftoverGit -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', "refs/tags/$Tag^{commit}"
+    if ($tagged.Code -ne 0) { return "it holds no tag $Tag, so its HEAD can't be read as the release's" }
+    $head = Invoke-LeftoverGit -Path $Path -Arguments 'rev-parse', '--verify', '--quiet', 'HEAD'
+    if ($head.Code -ne 0 -or $head.Text -cne $tagged.Text) { return "its HEAD isn't the commit of $Tag" }
+}
+
 function Remove-Leftover {
     <#
     .SYNOPSIS
@@ -1171,6 +1243,14 @@ function Remove-Leftover {
       removed on its own where every commit its HEAD reaches is on the remote and its record shows nothing done in it
       within the window. One that a worktree in a .sandbox still uses, moved there by hand, stays as a fault naming git
       worktree repair.
+    - A release checkout in the machine's Dev-Workflows home, a folder named for a release's tag that holds that
+      release's VERSION, is a leftover where no pin record in the home's pins folder names its release, nothing wrote
+      to its top within the window, and it holds nothing its release doesn't: no change, no file its release didn't
+      ship, ignored or not, no branch, no stash, no other worktree, and a HEAD at its tag's commit. The install command
+      writes a pin record for each folder it installs instructions in. A checkout the running Remove-Leftover comes
+      from, or that holds the session's location, stays. A pin record that can't be read keeps every checkout. No
+      checkout goes until the pins folder holds the file .confirmed, the record of the maintainer's word on the home's
+      first listing. One run at a time works on the home, which moves a checkout into its own .removing folder.
 
     The guards: a repository an item holds keeps it while it holds a change, a file git doesn't ignore, a stash, any
     commit that any of its references or their reflogs holds, HEAD and its own tracking references included, since the
@@ -1218,9 +1298,12 @@ function Remove-Leftover {
     .PARAMETER Repository
     The repository on GitHub, as owner/name, whose open pull requests are read: the remote's by default.
 
+    .PARAMETER DevWorkflowsHome
+    The machine's Dev-Workflows home, whose release checkouts no install pins are leftovers.
+
     .OUTPUTS
-    One result for each thing found: its Kind (Item, Worktree, WorktreeRecord, Branch, RemoteBranch or
-    TrackingReference), its Name, whether it's a Leftover and was Removed, the Reason, the Sensitive files and folders
+    One result for each thing found: its Kind (Item, Worktree, WorktreeRecord, Branch, RemoteBranch,
+    TrackingReference or ReleaseCheckout), its Name, whether it's a Leftover and was Removed, the Reason, the Sensitive files and folders
     it holds, and whether it's a Fault.
 
     .EXAMPLE
@@ -1234,7 +1317,8 @@ function Remove-Leftover {
     param(
         [string] $Path = (Get-Location).Path,
         [string] $Remote = '',
-        [string] $Repository = ''
+        [string] $Repository = '',
+        [string] $DevWorkflowsHome = (Join-Path $HOME '.dev-workflows')
     )
 
     # git's version is read before anything else, so a git too old for the listing's dry run reads and changes nothing.
@@ -1287,10 +1371,10 @@ function Remove-Leftover {
         throw "The repository at $($main.Path) is bare, so it has no main working tree to clean."
     }
 
-    $devWorkflowsHome = Resolve-PathSpelling -Path (Join-Path $HOME '.dev-workflows')
+    $DevWorkflowsHome = Resolve-PathSpelling -Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($DevWorkflowsHome)
 
-    if (Test-PathWithin -Path $main.Path -Folder $devWorkflowsHome) {
-        throw "$($main.Path) is in the machine's Dev-Workflows home, whose checkouts the cleanup never touches."
+    if (Test-PathWithin -Path $main.Path -Folder $DevWorkflowsHome) {
+        throw "$($main.Path) is in the machine's Dev-Workflows home, which is no project: the cleanup reads it only for its release checkouts."
     }
 
     if (-not $Remote) {
@@ -1391,60 +1475,31 @@ function Remove-Leftover {
     $lock = $null
 
     if (-not $isListing) {
-        $lockFolder = Join-Path $main.Path '.sandbox' $removingFolder
-        $null = New-Item -ItemType Directory -Force -Path $lockFolder -WhatIf:$false
-
-        $lockPath = Join-Path $lockFolder $runLockFile
-
-        try {
-            $lock = [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-        }
-        catch {
-            $cause = if ($_.Exception.InnerException) { $_.Exception.InnerException } else { $_.Exception }
-            # A sharing or lock violation on Windows, and the lock's EAGAIN or EWOULDBLOCK elsewhere, mean another process
-            # holds the file.
-            $isHeld = $cause -is [System.IO.IOException] -and $(if ($IsWindows) { ($cause.HResult -band 0xFFFF) -in 32, 33 } else { $cause.HResult -in 11, 35 })
-            if ($isHeld) { throw "Another run of Remove-Leftover holds the project's lock, $lockPath; run it again once that one ends: $($cause.Message)" }
-            # Elsewhere than Windows, a lock that another system's run holds through a shared drive, as Windows holds
-            # one WSL opens through its drive mount, gives a denied access, as a lock without the permission does.
-            $mayBeHeld = if (-not $IsWindows -and $cause -is [System.UnauthorizedAccessException]) { " Its access is denied, as it is where a run on another system holds it, such as Windows beside WSL; run it again once any such run ends, or else check the lock's permissions." }
-            throw "The project's lock, $lockPath, can't be opened: $($cause.Message)$mayBeHeld"
-        }
+        $lockPath = Join-Path $main.Path '.sandbox' $removingFolder $runLockFile
+        $run = Open-RunLock -Path $lockPath -Owner 'project'
+        if ($run.Held) { throw "Another run of Remove-Leftover holds the project's lock, $lockPath; run it again once that one ends: $($run.Held)" }
+        $lock = $run.Stream
+        if ($run.Started -lt $changedSince) { $changedSince = $run.Started }
     }
 
     try {
-        # The file system's clock can differ from this process's, as a host's does from its virtual machine's once the
-        # host has slept, and the file times a write leaves come from it.
-        if ($lock) {
-            try {
-                $stamp = [System.Text.Encoding]::UTF8.GetBytes("$PID`n")
-                $lock.SetLength(0)
-                $lock.Write($stamp, 0, $stamp.Length)
-                $lock.Flush($true)
-                $started = [System.IO.File]::GetLastWriteTimeUtc($lock.SafeFileHandle).AddMinutes(-1)
-            }
-            catch {
-                throw "The project's lock, $lockPath, can't be written, whose time says when the run started: $($_.Exception.Message)"
-            }
 
-            if ($started -lt $changedSince) { $changedSince = $started }
-        }
+        # What a removal that stopped partway left in a removing folder goes first, each result of the kind given. What a
+        # run couldn't move back stays for the maintainer.
+        $finishRemnants = {
+            param([string] $Removing, [string] $Kind)
 
-        # What a removal that stopped partway left goes first. What a run couldn't move back stays for the maintainer.
-        foreach ($sandbox in $sandboxes) {
-            $removing = Join-Path $sandbox.Path $removingFolder
-
-            foreach ($remnant in @(if ([System.IO.Directory]::Exists($removing)) { Get-ChildItem -LiteralPath $removing -Force | Where-Object { $_.Name -cne $runLockFile } })) {
+            foreach ($remnant in @(if ([System.IO.Directory]::Exists($Removing)) { Get-ChildItem -LiteralPath $Removing -Force | Where-Object { $_.Name -cne $runLockFile } })) {
                 $name = & $shownName $remnant.FullName
 
                 if ($remnant.Name.EndsWith($heldBackSuffix, [System.StringComparison]::Ordinal)) {
                     $marked = $remnant.FullName.Substring(0, $remnant.FullName.Length - $heldBackSuffix.Length)
 
                     if (-not $remnant.PSIsContainer -and ([System.IO.Directory]::Exists($marked) -or [System.IO.File]::Exists($marked))) {
-                        New-LeftoverResult -Kind 'Item' -Name (& $shownName $marked) -Leftover $false -Fault $true -Reason "it changed as a run removed it, and moving it back and renaming it failed, so the maintainer decides where it goes; $name keeps it there, and once that file goes, a run removes it"
+                        New-LeftoverResult -Kind $Kind -Name (& $shownName $marked) -Leftover $false -Fault $true -Reason "it changed as a run removed it, and moving it back and renaming it failed, so the maintainer decides where it goes; $name keeps it there, and once that file goes, a run removes it"
                     }
                     else {
-                        New-LeftoverResult -Kind 'Item' -Name $name -Leftover $false -Fault $true -Reason 'it changed as a run removed it, and moving it back failed, so the maintainer decides where it goes'
+                        New-LeftoverResult -Kind $Kind -Name $name -Leftover $false -Fault $true -Reason 'it changed as a run removed it, and moving it back failed, so the maintainer decides where it goes'
                     }
 
                     continue
@@ -1456,7 +1511,7 @@ function Remove-Leftover {
                 $remnantWrite = try { Get-RemnantWrite -Remnant $remnant } catch { "it couldn't be read for what was written into it: $($_.Exception.Message)" }
 
                 if ($remnantWrite) {
-                    New-LeftoverResult -Kind 'Item' -Name $name -Leftover $false -Fault $true -Reason "a removal that stopped partway left it, and $remnantWrite, so the maintainer decides where it goes"
+                    New-LeftoverResult -Kind $Kind -Name $name -Leftover $false -Fault $true -Reason "a removal that stopped partway left it, and $remnantWrite, so the maintainer decides where it goes"
                     continue
                 }
 
@@ -1467,8 +1522,12 @@ function Remove-Leftover {
                     catch { Write-Warning "Removing $name stopped partway again: $($_.Exception.Message)" }
                 }
 
-                New-LeftoverResult -Kind 'Item' -Name $name -Leftover $true -Removed $removed -Reason 'a removal that stopped partway left it'
+                New-LeftoverResult -Kind $Kind -Name $name -Leftover $true -Removed $removed -Reason 'a removal that stopped partway left it'
             }
+        }
+
+        foreach ($sandbox in $sandboxes) {
+            & $finishRemnants (Join-Path $sandbox.Path $removingFolder) 'Item'
         }
 
         # Each item's verdict, read before anything is removed. The registry decides first where it keeps an item, and
@@ -2234,6 +2293,80 @@ function Remove-Leftover {
 
             $leftover = -not $reason
             New-LeftoverResult -Kind 'Branch' -Name $branch -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on $Remote's dev, and it hasn't moved within $windowText" } else { $reason })
+        }
+
+        # The release checkouts in the machine's Dev-Workflows home, under the home's own lock.
+        if ([System.IO.Directory]::Exists($DevWorkflowsHome)) {
+            $homeRemoving = Join-Path $DevWorkflowsHome $removingFolder
+            $homeRun = if ($isListing) { $null } else { Open-RunLock -Path (Join-Path $homeRemoving $runLockFile) -Owner 'Dev-Workflows home' }
+
+            try {
+                if ($homeRun -and $homeRun.Held) {
+                    Write-Warning "The release checkouts in $DevWorkflowsHome stay: another run of Remove-Leftover holds the home's lock, $(Join-Path $homeRemoving $runLockFile): $($homeRun.Held)"
+                }
+                else {
+                    if ($homeRun -and $homeRun.Started -lt $changedSince) { $changedSince = $homeRun.Started }
+                    & $finishRemnants $homeRemoving 'ReleaseCheckout'
+
+                    # The release each pin record names, with the folder it was installed in.
+                    $pinsPath = Join-Path $DevWorkflowsHome $pinFolder
+                    $pinned = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
+                    $pinProblem = ''
+
+                    foreach ($pinFile in @(if ([System.IO.Directory]::Exists($pinsPath)) { [System.IO.Directory]::GetFiles($pinsPath, '*.json') | Sort-Object })) {
+                        try {
+                            $pin = [System.IO.File]::ReadAllText($pinFile) | ConvertFrom-Json -AsHashtable
+                            $pinnedTag = if ($pin -is [hashtable] -and $pin['release'] -is [string] -and $pin['instructions'] -is [string]) { "v$($pin['release'])" } else { '' }
+                            if (-not $releaseTagPattern.IsMatch($pinnedTag)) { throw 'it gives no release and the folder installed in' }
+                            if (-not $pinned.ContainsKey($pinnedTag)) { $pinned[$pinnedTag] = $pin['instructions'] }
+                        }
+                        catch {
+                            $pinProblem = "the pin record $pinFile can't be read: $($_.Exception.Message)"
+                            break
+                        }
+                    }
+
+                    if ($pinProblem) { Write-Warning "The release checkouts in $DevWorkflowsHome stay: $pinProblem." }
+
+                    $confirmationPath = Join-Path $pinsPath $confirmationFile
+                    $isConfirmed = [System.IO.File]::Exists($confirmationPath)
+                    $moduleCheckout = Resolve-LinkPath (Join-Path $PSScriptRoot '..')
+
+                    foreach ($checkout in @(Get-ChildItem -LiteralPath $DevWorkflowsHome -Directory -Force | Where-Object { ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -and $releaseTagPattern.IsMatch($_.Name) } | Sort-Object -Property Name)) {
+                        $tag = $checkout.Name
+                        $versionPath = Join-Path $checkout.FullName 'VERSION'
+                        if (-not [System.IO.File]::Exists($versionPath) -or "v$([System.IO.File]::ReadAllText($versionPath).Trim())" -cne $tag) { continue }
+
+                        $name = $checkout.FullName
+                        $resolved = Resolve-LinkPath $checkout.FullName
+                        $latest = Get-LatestTime @($checkout.CreationTimeUtc, $checkout.LastWriteTimeUtc)
+                        $reason = if ($pinProblem) { $pinProblem }
+                        elseif ($pinned.ContainsKey($tag)) { "an install pins it, as the pin record of $($pinned[$tag]) says" }
+                        elseif (Test-PathWithin -Path $moduleCheckout -Folder $resolved) { 'the Remove-Leftover that runs comes from it' }
+                        elseif (Test-PathWithin -Path $location -Folder $resolved) { 'this session works in it' }
+                        elseif ($latest -gt $since) { "something was made or written at its top within $windowText, on $(& $formatDate $latest)" }
+                        else { try { Get-CheckoutWork -Path $checkout.FullName -Tag $tag } catch { "it couldn't be read: $($_.Exception.Message)" } }
+                        $removed = $false
+                        $fault = $false
+
+                        if (-not $reason -and $isConfirmed -and $PSCmdlet.ShouldProcess($name, 'Remove the release checkout no install pins')) {
+                            $refused = & $remove $checkout.FullName $homeRemoving { param($Aside) Get-CheckoutWork -Path $Aside -Tag $tag }
+                            if ($refused) { $reason = $refused.Reason; $fault = $refused.Fault } else { $removed = $true }
+                        }
+
+                        $leftover = -not $reason
+                        $why = if ($reason) { $reason }
+                        else {
+                            $found = "no install pins it, nothing was made or written at its top within $windowText, and it holds nothing its release doesn't"
+                            if ($isConfirmed) { $found } else { "$found; it stays until the maintainer's word on the home's first listing is recorded in $confirmationPath" }
+                        }
+                        New-LeftoverResult -Kind 'ReleaseCheckout' -Name $name -Leftover $leftover -Removed $removed -Reason $why -Fault $fault
+                    }
+                }
+            }
+            finally {
+                if ($homeRun -and $homeRun.Stream) { $homeRun.Stream.Dispose() }
+            }
         }
 
         if ($remoteProblem) {

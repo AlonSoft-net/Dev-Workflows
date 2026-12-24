@@ -24,6 +24,8 @@ $scratch = Join-Path $root '.sandbox' 'tmp' "tests-$([guid]::NewGuid().ToString(
 $null = New-Item -ItemType Directory -Force -Path $scratch
 $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 $installer = Join-Path $root 'commands' 'Install-Instructions.ps1'
+# The Dev-Workflows home the install cases write their pin records in, so none writes the machine's.
+$installHome = Join-Path $scratch 'install-home'
 $release = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
 # The files a project install writes in the project's .claude folder: the project rules, then each skill's files, then
 # each agent definition.
@@ -33,6 +35,19 @@ $projectFiles = @('dev-workflows/rules.md') + @(Get-ChildItem -LiteralPath $skil
         ForEach-Object { 'skills/' + [System.IO.Path]::GetRelativePath($skillSource, $_.FullName).Replace('\', '/') }) +
     @(Get-ChildItem -LiteralPath $agentSource -File -Recurse | Sort-Object -Property FullName |
         ForEach-Object { 'agents/' + [System.IO.Path]::GetRelativePath($agentSource, $_.FullName).Replace('\', '/') })
+# The release each pin record in a home gives for the folder named, which has one where the install recorded it.
+function Get-PinnedRelease {
+    param([Parameter(Mandatory)] [string] $Folder, [string] $DevWorkflowsHome = $installHome)
+
+    $pins = Join-Path $DevWorkflowsHome 'pins'
+
+    foreach ($file in @(if (Test-Path -LiteralPath $pins) { Get-ChildItem -LiteralPath $pins -Filter '*.json' })) {
+        $pin = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
+        if ((@($pin.Keys | Sort-Object) -join ',') -cne 'instructions,release') { "a pin record with $(@($pin.Keys) -join ', ')" }
+        elseif ($pin['instructions'] -ceq $Folder.Replace('\', '/')) { $pin['release'] }
+    }
+}
+
 # Runs git in a repository the cases made, and fails the case where git fails.
 function Invoke-TestGit {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string[]] $Arguments)
@@ -564,13 +579,14 @@ function global:Invoke-RestMethod {
     'the machine rules install with a record of their release, and a described install changes nothing' = {
         $target = Join-Path $scratch 'instructions-fresh'
         # A described install writes what it would do to the host, so it runs in a PowerShell of its own.
-        $described = (& $pwsh -NoProfile -NonInteractive -File $installer -Path $target -WhatIf 2>&1) -join "`n"
+        $described = (& $pwsh -NoProfile -NonInteractive -File $installer -DevWorkflowsHome $installHome -Path $target -WhatIf 2>&1) -join "`n"
 
         if ($LASTEXITCODE -ne 0) { "the described install failed: $described" }
         if (Test-Path -LiteralPath $target) { 'a described install wrote to its target' }
+        if (Get-PinnedRelease -Folder $target) { 'a described install wrote a pin record' }
         if (-not $described.Contains("Add it with $release's CLAUDE.md")) { "the described install didn't describe adding CLAUDE.md" }
 
-        $outcomes = @(& $installer -Path $target 6>$null)
+        $outcomes = @(& $installer -DevWorkflowsHome $installHome -Path $target 6>$null)
         $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
         $installedRules = Join-Path $target 'CLAUDE.md'
 
@@ -580,11 +596,13 @@ function global:Invoke-RestMethod {
         if ((Get-FileHash -LiteralPath $installedRules).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root 'instructions' 'machine.md')).Hash) { 'CLAUDE.md wasn''t installed as the machine rules' }
         elseif ($marker['files']['CLAUDE.md'] -cne (Get-FileHash -LiteralPath $installedRules -Algorithm SHA256).Hash.ToLowerInvariant()) { 'CLAUDE.md''s digest wasn''t recorded' }
         if (@($marker['files'].Keys).Count -ne 1) { "the marker recorded $(@($marker['files'].Keys) -join ', ')" }
+        $pinned = @(Get-PinnedRelease -Folder $target)
+        if (($pinned -join ',') -cne $release) { "the pin record of the machine rules read as $($pinned -join ', ')" }
     }
 
     'the machine rules remove the skills an earlier release installed at the user level, moving aside one the user changed' = {
         $target = Join-Path $scratch 'instructions-machine-skills'
-        $null = & $installer -Path $target 6>$null
+        $null = & $installer -DevWorkflowsHome $installHome -Path $target 6>$null
         $markerPath = Join-Path $target 'dev-workflows.json'
         $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
 
@@ -597,7 +615,7 @@ function global:Invoke-RestMethod {
 
         [System.IO.File]::AppendAllText((Join-Path $target 'skills' 'dev-workflows-changed' 'SKILL.md'), ' Changed by the user.')
         [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
-        $outcomes = @(& $installer -Path $target 6>$null 3>$null)
+        $outcomes = @(& $installer -DevWorkflowsHome $installHome -Path $target 6>$null 3>$null)
         $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
         $moved = @(Get-ChildItem -LiteralPath (Join-Path $target 'skills' 'dev-workflows-changed') -Filter 'SKILL.md.*.bak' -ErrorAction SilentlyContinue)
 
@@ -611,7 +629,7 @@ function global:Invoke-RestMethod {
 
     'a machine install that would keep changed machine rules changes nothing, and -Force completes it' = {
         $target = Join-Path $scratch 'instructions-machine-kept'
-        $null = & $installer -Path $target 6>$null
+        $null = & $installer -DevWorkflowsHome $installHome -Path $target 6>$null
         $rules = Join-Path $target 'CLAUDE.md'
         $skill = Join-Path $target 'skills' 'dev-workflows-earlier' 'SKILL.md'
         $markerPath = Join-Path $target 'dev-workflows.json'
@@ -625,7 +643,7 @@ function global:Invoke-RestMethod {
         [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
         [System.IO.File]::AppendAllText($rules, "`nThe user's own rule.`n")
 
-        $stopped = try { $null = & $installer -Path $target 6>$null 3>$null; $null } catch { $_.Exception.Message }
+        $stopped = try { $null = & $installer -DevWorkflowsHome $installHome -Path $target 6>$null 3>$null; $null } catch { $_.Exception.Message }
         $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
 
         if (-not $stopped) { 'a machine install that keeps changed rules went on' }
@@ -634,7 +652,7 @@ function global:Invoke-RestMethod {
         if ($after['release'] -cne '1.0.0-preview.1') { "the stopped install recorded $($after['release'])" }
         if (-not (Get-Content -LiteralPath $rules -Raw).Contains("The user's own rule.")) { 'the stopped install lost the user''s rule' }
 
-        $forced = @(& $installer -Path $target -Force 6>$null 3>$null)
+        $forced = @(& $installer -DevWorkflowsHome $installHome -Path $target -Force 6>$null 3>$null)
         $copies = @(Get-ChildItem -LiteralPath $target -Filter 'CLAUDE.md.*.bak')
         $completed = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
 
@@ -649,7 +667,7 @@ function global:Invoke-RestMethod {
         $project = Join-Path $scratch 'instructions-project'
         $null = New-Item -ItemType Directory -Path $project
         [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v0.1.0/README.md).`n")
-        $output = @(& $installer -Project $project 3>&1 6>$null)
+        $output = @(& $installer -DevWorkflowsHome $installHome -Project $project 3>&1 6>$null)
         $outcomes = @($output | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })
         $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
         $target = Join-Path $project '.claude'
@@ -680,10 +698,13 @@ function global:Invoke-RestMethod {
         if (-not ($warnings -match "names v0\.1\.0, and v$([regex]::Escape($release))'s instructions are installed")) { "a CLAUDE.md naming another release went unnamed: $($warnings -join ' | ')" }
 
         [System.IO.File]::WriteAllText((Join-Path $project 'CLAUDE.md'), "# A project`n`nFollows [Dev-Workflows](https://github.com/AlonSoft-net/Dev-Workflows/blob/v$release/README.md).`n`n@.claude/dev-workflows/rules.md`n")
-        $again = @(& $installer -Project $project 3>&1 6>$null)
+        $again = @(& $installer -DevWorkflowsHome $installHome -Project $project 3>&1 6>$null)
 
         if (@($again | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count -gt 0) { "a CLAUDE.md that imports the rules and names the release drew: $(($again | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Message -join ' | ')" }
         if (@($again | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] -and $_.Action -cne 'Unchanged' }).Count -gt 0) { 'installing the same release again changed a file' }
+        # Each install in a folder writes its one pin record again.
+        $pinned = @(Get-PinnedRelease -Folder $target)
+        if (($pinned -join ',') -cne $release) { "the project's pin record read as $($pinned -join ', ')" }
     }
 
     'a project install of a release from before project rules keeps its working rules and points their tooling at its checkout' = {
@@ -705,6 +726,7 @@ function global:Invoke-RestMethod {
 
         if (($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',' -cne 'dev-workflows/rules.md:Added,skills/dev-workflows-older/SKILL.md:Added') { "the install read as $(($outcomes | ForEach-Object { "$($_.File):$($_.Action)" }) -join ',')" }
         if ($marker['release'] -cne '0.9.0') { "the marker read as release $($marker['release'])" }
+        if ((@(Get-PinnedRelease -Folder $target -DevWorkflowsHome $devWorkflowsHome) -join ',') -cne '0.9.0') { 'the older release''s install didn''t record its pin in the home it read' }
         if (-not $rules.StartsWith("# Working rules`n`nThe older rule.`n`n## The tooling")) { "the older working rules weren't kept ahead of the tooling: $rules" }
         if (-not $rules.Contains('Import-Module ~/.dev-workflows/v0.9.0/actions/DevWorkflows.psm1')) { 'the older rules don''t import their release''s tooling' }
         if ($rules.Contains('Dev-Workflows.psd1')) { 'the older rules name a manifest their release doesn''t have' }
@@ -717,8 +739,8 @@ function global:Invoke-RestMethod {
         $project = Join-Path $scratch 'instructions-again'
         $reference = Join-Path $scratch 'instructions-reference'
         $null = New-Item -ItemType Directory -Path $project, $reference
-        $null = & $installer -Project $project 3>$null 6>$null
-        $null = & $installer -Project $reference 3>$null 6>$null
+        $null = & $installer -DevWorkflowsHome $installHome -Project $project 3>$null 6>$null
+        $null = & $installer -DevWorkflowsHome $installHome -Project $reference 3>$null 6>$null
         $target = Join-Path $project '.claude'
         $rules = Join-Path $target 'dev-workflows' 'rules.md'
         $skills = @($projectFiles | Where-Object { $_ -like 'skills/*' })
@@ -740,7 +762,7 @@ function global:Invoke-RestMethod {
 
         & $setEarlier
         [System.IO.File]::AppendAllText($changedPath, "`nThe user's own line.`n")
-        $again = @(& $installer -Project $project 6>$null 3>$null)
+        $again = @(& $installer -DevWorkflowsHome $installHome -Project $project 6>$null 3>$null)
 
         if ((& $actionOf $again 'dev-workflows/rules.md') -cne 'Unchanged') { "the project rules were $(& $actionOf $again 'dev-workflows/rules.md')" }
         if ((& $actionOf $again $earlier) -cne 'Updated') { "the earlier release's skill was $(& $actionOf $again $earlier)" }
@@ -751,7 +773,7 @@ function global:Invoke-RestMethod {
         # Rules the user changed stop the install before it changes anything.
         & $setEarlier
         [System.IO.File]::AppendAllText($rules, "`nThe user's own rule.`n")
-        $stopped = try { $null = & $installer -Project $project 6>$null 3>$null; $null } catch { $_.Exception.Message }
+        $stopped = try { $null = & $installer -DevWorkflowsHome $installHome -Project $project 6>$null 3>$null; $null } catch { $_.Exception.Message }
         $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
 
         if (-not $stopped) { 'an install that keeps changed project rules went on' }
@@ -760,7 +782,7 @@ function global:Invoke-RestMethod {
         if ($after['release'] -cne '1.0.0-preview.1') { "the stopped install recorded $($after['release'])" }
         if (-not (Get-Content -LiteralPath $rules -Raw).Contains("The user's own rule.")) { 'the stopped install lost the user''s rule' }
 
-        $forced = @(& $installer -Project $project -Force 6>$null 3>$null)
+        $forced = @(& $installer -DevWorkflowsHome $installHome -Project $project -Force 6>$null 3>$null)
         $copies = @(Get-ChildItem -LiteralPath (Split-Path -Parent $rules) -Filter 'rules.md.*.bak')
 
         if ((& $actionOf $forced 'dev-workflows/rules.md') -cne 'Replaced') { "-Force left the changed project rules $(& $actionOf $forced 'dev-workflows/rules.md')" }
@@ -773,7 +795,7 @@ function global:Invoke-RestMethod {
     'a project install removes a skill an earlier release shipped and this one doesn''t, unless the user changed it' = {
         $project = Join-Path $scratch 'instructions-retired'
         $null = New-Item -ItemType Directory -Path $project
-        $null = & $installer -Project $project 3>$null 6>$null
+        $null = & $installer -DevWorkflowsHome $installHome -Project $project 3>$null 6>$null
         $target = Join-Path $project '.claude'
         $markerPath = Join-Path $target 'dev-workflows.json'
         $marker = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
@@ -787,7 +809,7 @@ function global:Invoke-RestMethod {
 
         [System.IO.File]::AppendAllText((Join-Path $target 'skills' 'retired-changed' 'SKILL.md'), ' Changed by the user.')
         [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json))
-        $outcomes = @(& $installer -Project $project 6>$null 3>$null)
+        $outcomes = @(& $installer -DevWorkflowsHome $installHome -Project $project 6>$null 3>$null)
         $after = Get-Content -LiteralPath $markerPath -Raw | ConvertFrom-Json -AsHashtable
 
         if (($outcomes | Where-Object File -ceq 'skills/retired/SKILL.md').Action -cne 'Removed') { 'the retired skill wasn''t removed' }
@@ -856,12 +878,12 @@ function global:Invoke-RestMethod {
         $null = New-Item -ItemType Directory -Path $target
         [System.IO.File]::WriteAllText((Join-Path $target 'dev-workflows.json'), '{ "release": "99.0.0", "checkout": "", "files": {} }')
 
-        $refused = try { $null = & $installer -Path $target 6>$null } catch { $_.Exception.Message }
+        $refused = try { $null = & $installer -DevWorkflowsHome $installHome -Path $target 6>$null } catch { $_.Exception.Message }
 
         if (-not $refused) { 'an older release was installed over a newer one' }
         elseif (Test-Path -LiteralPath (Join-Path $target 'CLAUDE.md')) { 'the refused install wrote the machine rules' }
 
-        $null = & $installer -Path $target -Force 6>$null
+        $null = & $installer -DevWorkflowsHome $installHome -Path $target -Force 6>$null
         $marker = Get-Content -LiteralPath (Join-Path $target 'dev-workflows.json') -Raw | ConvertFrom-Json -AsHashtable
 
         if ($marker['release'] -cne $release) { "-Force left the marker at $($marker['release'])" }
@@ -870,8 +892,8 @@ function global:Invoke-RestMethod {
     'an install refuses arguments that don''t fit together, and a release with no checkout, naming how to make it' = {
         $project = Join-Path $scratch 'instructions-refused'
         $refusals = [ordered]@{
-            'both -Path and -Project' = { & $installer -Path (Join-Path $scratch 'unused') -Project $project 6>$null }
-            '-Release without -Project' = { & $installer -Release v0.9.0 6>$null }
+            'both -Path and -Project' = { & $installer -DevWorkflowsHome $installHome -Path (Join-Path $scratch 'unused') -Project $project 6>$null }
+            '-Release without -Project' = { & $installer -DevWorkflowsHome $installHome -Release v0.9.0 6>$null }
             'a release with no checkout' = { & $installer -Project $project -Release v0.8.0 -DevWorkflowsHome (Join-Path $scratch 'empty-home') 6>$null }
         }
 
