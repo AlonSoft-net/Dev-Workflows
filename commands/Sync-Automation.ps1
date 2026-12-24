@@ -27,7 +27,8 @@ The maintainer runs it, as an owner of each account the App is installed on, fro
    checkout in DevWorkflowsHome, or this checkout's where it records none. A release missing from DevWorkflowsHome
    leaves the repository as it is, and fails the run, named. The run records this checkout's release and each one a
    repository follows in a pin record of the automation sync, through Set-ReleasePin, so Remove-Leftover keeps their
-   checkouts.
+   checkouts. A run that couldn't list an installation's repositories or read a repository's release keeps the
+   releases the record already names.
 5. Keeps the automation repository: its workflows are the templates in automation/workflows of the Dev-Workflows commit
    they pin, read from GitHub at that commit and pinned to it; its variable APP_CLIENT_ID holds ClientId; and with
    PrivateKeyPath, its secret APP_PRIVATE_KEY holds the App's private key, checked against the App, and the key's file
@@ -401,6 +402,7 @@ try {
     $script:userToken = Get-UserAccessToken
     $installations = @(Read-Listing -Path 'user/installations' -Property 'installations' -AsAppUser | Where-Object { -not $_.suspended_at })
     $ruled = [System.Collections.Generic.List[object]]::new()
+    $listingProblems = $problems.Count
 
     foreach ($installation in $installations) {
         try {
@@ -459,7 +461,9 @@ try {
         }
     }
 
-    # The releases whose checkouts the run reads: this checkout's, and each one a repository follows.
+    # The releases whose checkouts the run reads: this checkout's, and each one a repository follows. A run that couldn't
+    # list an installation's repositories, or read a repository's release, keeps the releases the record names.
+    $allRead = $problems.Count -eq $listingProblems
     $followed = [System.Collections.Generic.List[string]]::new()
     $followed.Add((Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim())
 
@@ -476,6 +480,7 @@ try {
         }
         catch {
             $problems.Add("$($_.Exception.Message) Its default branch and rulesets were left as they are.")
+            $allRead = $false
             continue
         }
 
@@ -525,7 +530,7 @@ try {
     }
 
     try {
-        Set-ReleasePin -PinnedBy 'the automation sync' -Release $followed -DevWorkflowsHome $DevWorkflowsHome -WhatIf:([bool] $WhatIfPreference)
+        Set-ReleasePin -PinnedBy 'the automation sync' -Release $followed -DevWorkflowsHome $DevWorkflowsHome -Add:(-not $allRead) -WhatIf:([bool] $WhatIfPreference)
     }
     catch {
         $problems.Add("The releases the automation sync reads couldn't be recorded in $DevWorkflowsHome, so the cleanup may remove their checkouts: $($_.Exception.Message)")

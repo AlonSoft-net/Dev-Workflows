@@ -446,7 +446,8 @@ as its rules say.
 - **The install command writes a pin record** for each folder it installs instructions in, a project's `.claude` or
   the machine rules' folder, naming the release installed there, so the record follows the folder's release.
 - **The automation sync writes a pin record** as `the automation sync`, naming the release it runs from and each
-  release a repository it keeps follows, since it reads their checkouts.
+  release a repository it keeps follows, since it reads their checkouts. A run that couldn't list an installation's
+  repositories or read a repository's release keeps the releases the record already names.
 - **A checkout is a folder at the top of the home named for a release's tag** that holds that release's `VERSION`.
   Nothing else in the home is read, and a link is never followed.
 - **A checkout is a leftover where no pin record names its release,** nothing was made or written at its top within

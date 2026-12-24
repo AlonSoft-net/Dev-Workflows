@@ -127,7 +127,9 @@ a project one document that tracks progress, and a decision record whose every e
   holding nothing its release doesn't, goes once the home's first listing is confirmed, as
   [Release checkouts](docs/agents.md#release-checkouts) sets out. An install from before this release wrote no record,
   so the first listing shows each release a project still pins as a leftover: install that project's release again
-  from this release's checkout, which writes its record, before the maintainer confirms the listing.
+  from this release's checkout, which writes its record, before the maintainer confirms the listing. Register the
+  automation sync's daily run again from this release's checkout, with `-Register`, so its record follows the releases
+  it reads.
 - **`Complete-IntegrationBranch` records a landing it rebased** as a git note on the landed commit, under
   `refs/notes/landings`, naming the commit the integration run passed on and that run. It pushes the note with `dev`
   in one atomic push, and refuses where the record moved meanwhile, as

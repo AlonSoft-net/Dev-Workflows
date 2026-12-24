@@ -430,6 +430,8 @@ function global:Invoke-RestMethod {
             $keyAfterDescribed = Test-Path -LiteralPath $keyPath
             $recordAfterDescribed = Test-Path -LiteralPath $lastRun
             $pinsAfterDescribed = @(Get-PinnedRelease -Folder 'the automation sync' -DevWorkflowsHome $devWorkflowsHome)
+            # A release recorded before stays, since the run can't list every installation's repositories.
+            Set-ReleasePin -PinnedBy 'the automation sync' -Release '5.5.5' -DevWorkflowsHome $devWorkflowsHome
             $applied = & $sync "-PrivateKeyPath 'app.private-key.pem'"
             $pinsAfterApplied = @(Get-PinnedRelease -Folder 'the automation sync' -DevWorkflowsHome $devWorkflowsHome)
             $afterApplied = & $readState
@@ -493,8 +495,8 @@ function global:Invoke-RestMethod {
         if ((& $failedLines $described) -cne "$unlisted | $unread | $missing | $broken | $stale") { "the described run failed for more than the account it couldn't list, the file it couldn't read, the project the installation misses, the repository it couldn't read and the release missing from the home: $(& $failedLines $described)" }
         if ($IsWindows -and -not $described.Text.Contains('Register a daily run at 06:30')) { "the described run didn't describe registering the daily run: $($described.Text)" }
         if ($pinsAfterDescribed) { "the described run recorded the releases it reads: $($pinsAfterDescribed -join ', ')" }
-        # The run's own release, and each one a repository follows, its checkout there or not.
-        $readReleases = @((Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim(), '9.9.9', '0.0.1' | Sort-Object -Unique)
+        # The run's own release, each one a repository follows, its checkout there or not, and the one recorded before.
+        $readReleases = @((Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim(), '9.9.9', '0.0.1', '5.5.5' | Sort-Object -Unique)
         if (($pinsAfterApplied -join ', ') -cne ($readReleases -join ', ')) { "the run recorded the releases it reads as $($pinsAfterApplied -join ', '), rather than $($readReleases -join ', ')" }
         if (-not $keptAfterDescribed -or -not $keyAfterDescribed -or $recordAfterDescribed) { "after the described run, the sign-in was kept: $keptAfterDescribed, the key was kept: $keyAfterDescribed, a record was written: $recordAfterDescribed" }
 

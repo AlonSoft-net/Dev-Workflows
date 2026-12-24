@@ -1221,6 +1221,10 @@ function Set-ReleasePin {
     .PARAMETER DevWorkflowsHome
     The machine's Dev-Workflows home, whose pins folder holds the record.
 
+    .PARAMETER Add
+    Keeps the releases the record already names beside those given, as a run that couldn't read everything it needs
+    does.
+
     .EXAMPLE
     Set-ReleasePin -PinnedBy C:/Projects/Sample/.claude -Release 1.0.0-rc.5
     #>
@@ -1228,18 +1232,26 @@ function Set-ReleasePin {
     param(
         [Parameter(Mandatory)] [string] $PinnedBy,
         [Parameter(Mandatory)] [string[]] $Release,
-        [string] $DevWorkflowsHome = (Join-Path $HOME '.dev-workflows')
+        [string] $DevWorkflowsHome = (Join-Path $HOME '.dev-workflows'),
+        [switch] $Add
     )
-
-    $releases = @($Release | Sort-Object -Unique)
-    $unnamed = @($releases | Where-Object { -not $releaseTagPattern.IsMatch("v$_") })
-    if ($unnamed) { throw "A pin record names releases by their versions, and $($unnamed -join ', ') isn't one." }
 
     $folder = Join-Path $PSCmdlet.GetUnresolvedProviderPathFromPSPath($DevWorkflowsHome) $pinFolder
     # Windows spells a path in either case, so the record's name reads it in one.
     $key = if ($IsWindows) { $PinnedBy.ToUpperInvariant() } else { $PinnedBy }
     $digest = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($key))).ToLowerInvariant()
     $path = Join-Path $folder "$($digest.Substring(0, 16)).json"
+
+    $kept = @()
+    if ($Add -and [System.IO.File]::Exists($path)) {
+        $earlier = try { [System.IO.File]::ReadAllText($path) | ConvertFrom-Json -AsHashtable } catch { throw "The pin record $path can't be read, so the releases it names can't be kept: $($_.Exception.Message)" }
+        if ($earlier -isnot [hashtable] -or $earlier['releases'] -isnot [array]) { throw "The pin record $path gives no releases to keep." }
+        $kept = @($earlier['releases'])
+    }
+
+    $releases = @(@($Release) + $kept | Sort-Object -Unique)
+    $unnamed = @($releases | Where-Object { $_ -isnot [string] -or -not $releaseTagPattern.IsMatch("v$_") })
+    if ($unnamed) { throw "A pin record names releases by their versions, and $($unnamed -join ', ') isn't one." }
 
     if ($PSCmdlet.ShouldProcess($path, "Record that $PinnedBy needs $($releases -join ', ')")) {
         $null = New-Item -ItemType Directory -Force -Path $folder
