@@ -75,10 +75,15 @@ $partShares = @{
         , @('the upgrade command moves a consumer to a candidate''s feed *')
         , @('the upgrade command restores every project *')
         , @('a pre-test restores into a folder *', 'a pre-test of a .NET tool *')
+        , @('Remove-Leftover reads *', 'Remove-Leftover counts *')
+        , @('Remove-Leftover removes *', 'Remove-Leftover keeps *', 'Remove-Leftover prunes *')
+        , @('an integration branch*', 'the release *')
     )
     Actions = @(
         , @('a project that versions its packages individually *')
         , @('the comparison pass packs twice *', 'a project whose packages share the product version *')
+        , @('the release *', 'a publication *')
+        , @('the documents'' *', 'the gate''s *', 'the fill *')
     )
 }
 
@@ -101,9 +106,19 @@ foreach ($name in $order) {
             $where = if ($named.Count -eq 0) { '' } elseif ($_.Case.Count -gt 0) { " for the share of $patterns" } else { " for the share without $patterns" }
             [pscustomobject]@{ Part = $name; Case = $_.Case; Except = $_.Except; Label = $where; Process = $null; Output = $null; Errors = $null; OutputFile = $null; ErrorsFile = $null; OutputStream = $null; ErrorsStream = $null; Exited = $null; Result = $null; StartedAt = $null; Finished = $null; Held = $false; Stopped = $false; Ended = $false }
         })
+}
 
-    foreach ($share in $shares[$name]) {
-        $waiting.Enqueue($share)
+# The shares start in rounds across the parts, so no part's shares all start ahead of the next part's: each part's
+# other cases in the first round, then its named shares in their order.
+$rounds = [Math]::Max(1, (@($order | ForEach-Object { $shares[$_].Count }) | Measure-Object -Maximum).Maximum)
+
+for ($round = 0; $round -lt $rounds; $round++) {
+    foreach ($name in $order) {
+        $count = $shares[$name].Count
+
+        if ($round -lt $count) {
+            $waiting.Enqueue($shares[$name][($round + $count - 1) % $count])
+        }
     }
 }
 

@@ -23,6 +23,24 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The gate starts its shares in rounds across its parts, six at once
+
+*December 24, 2026, by the session, building [the gate within two minutes](docs/roadmap.md#35-the-gate-within-two-minutes) · In force*
+
+- **Decided:** Modules divides three more shares, of `Remove-Leftover`'s cases and of the integration branch's and
+  the release's, and Actions two more, of the release's and a publication's cases and of the documents', the gate's
+  and the fill's. The shares start in rounds across the parts: each part's other cases in the first round, then each
+  part's named shares in their order, so no part's shares all start ahead of the next part's. The bound stays at six,
+  as [The gate runs its parts side by side, in shares, inside its one run slot](#the-gate-runs-its-parts-side-by-side-in-shares-inside-its-one-run-slot)
+  set it.
+- **Why:** paired full gates on the machine, beside other projects' runs, took 503 and 576 seconds before and 417 and
+  360 after. At ten at once they took 438 and 360 seconds, and the documents' check, which runs in the gate's own
+  PowerShell beside the shares, rose from about 25 seconds to about 165.
+- **Turned down:**
+  - dividing Commands, whose cases take no pattern, and whose one share ends before the longest;
+  - starting the shares longest first by their recorded times, which keeps each share's time between runs;
+  - a bound of ten.
+
 ## A heavy run that waited reads the machine again after a random wait before it starts
 
 *December 24, 2026, by the session, on the batch review of `1.0.0-rc.5`'s first work · In force*
@@ -4049,6 +4067,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
+- [The gate starts its shares in rounds across its parts, six at once](#the-gate-starts-its-shares-in-rounds-across-its-parts-six-at-once)
 - [A heavy run that waited reads the machine again after a random wait before it starts](#a-heavy-run-that-waited-reads-the-machine-again-after-a-random-wait-before-it-starts)
 - [Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)
 - [An agent runs its checks again where a rebase changed what they read, and passes its computed affected set](#an-agent-runs-its-checks-again-where-a-rebase-changed-what-they-read-and-passes-its-computed-affected-set)

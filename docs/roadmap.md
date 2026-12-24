@@ -80,7 +80,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 ### 35. The gate within two minutes
 
 Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine. It takes
-about 210 seconds under that load, as [Outstanding work](#outstanding-work) measures and
+360 to 420 seconds under that load, as [Outstanding work](#outstanding-work) measures and
 [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) keeps as
 the aim.
 
@@ -122,7 +122,7 @@ Its design is proposed once `1.1.0` opens, as
 
 | Gap | What closes it | Dependency |
 | --- | --- | --- |
-| Dev-Workflows' gate takes about 210 seconds under another project's run, past its two-minute aim | The gate passing within two minutes under that load | None |
+| Dev-Workflows' gate takes 360 to 420 seconds beside other projects' runs, past its five-minute budget and its two-minute aim | The gate passing within two minutes under that load | None |
 | Release checkouts in the machine's Dev-Workflows home stay, one for each release installed | Cleanup removing a checkout no project pins | A record of which projects pin which release |
 | An item a run moved aside is removed by the next run as what a removal left, even where a process wrote into it after the move, as one can on Linux and macOS: where the run stopped before its check, or where it could neither move the item back, rename it nor mark it | A later run reading a remnant for a write after its move, and keeping it as a fault where it finds one | The maintainer's decision under [Needs a decision](#needs-a-decision) |
 | A tooling folder in a worktree's `.sandbox`, replaced under its own name by another old folder between the worktree's verdict and its move, escapes the check after the move | The verdict recording the identity of each entry at the `.sandbox`'s top, as the work registry's records do | The work registry's design |
@@ -133,14 +133,14 @@ Its design is proposed once `1.1.0` opens, as
 | A link in a `.sandbox` is kept only by a `.keep` written through it, into what it links to | A link kept by a file beside it, its reason naming the link and where it leads | None |
 | On Linux, an item's time is its newest write time alone | The work registry's first step, for an item as it arrives. An extraction into an item already registered, while nothing holds it, stays a stated limit | The work registry's first step |
 
-The gate's parts run side by side, at most six shares of their cases at once. Three full runs took 209 to 217 seconds
-while another project's run held a second run slot, against 578 to 621 seconds with the parts in turn: within the
-five-minute budget [the README](../README.md#dev-workflows-releases) sets. Run side by side, the cases take about
-twice as long as alone, so the gate's time is the machine's. Actions' cases end last, at about 200 seconds, and
-Commands' take about 100. The upgrade command's three cases take 108 to 131 seconds each under that load, and about a
-minute each alone. Each `dotnet` run in them takes one to two seconds: a restore graph for each project outside the
-solution, and a restore of every target again once the command pins a package or restores against a candidate's feed,
-which the command keeps. The two-minute aim stays the goal the gate's speed is improved toward, as
+The gate's parts run side by side, at most six shares of their cases at once, the shares starting in rounds across
+the parts. Two full runs took 360 and 417 seconds beside other projects' runs, past the five-minute budget
+[the README](../README.md#dev-workflows-releases) sets. The cases' own times come to about 2,000 seconds under that
+load, so six at once can't take less than about 330. The longest are the case of a project that versions its packages
+individually, about 200 seconds, and the upgrade command's three cases, about 130 to 170 seconds each. Each `dotnet`
+run in the upgrade cases takes one to two seconds: a restore graph for each project outside the solution, and a
+restore of every target again once the command pins a package or restores against a candidate's feed, which the
+command keeps. The two-minute aim stays the goal the gate's speed is improved toward, as
 [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) sets
 out. Release checkouts stay as
 [the decision](../DECISIONS.md#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations) sets out.
