@@ -4,8 +4,8 @@
 
 Dev-Workflows' latest release is [`1.0.0-rc.4`](#progress), row 31, and `1.0.0-rc.5` on `dev` closes every loose end and
 makes the work as fast as it can be. The work registry, the gate's shares and requests 30 and 31 are on `dev`. A
-candidate's reach after a rebased landing and the cleanup's last two gaps follow, and the gate's next measurement
-waits for a Dev Drive.
+candidate's reach after a rebased landing, the cleanup's last two gaps and a time limit on every CI job are on `dev`
+too, and the gate's two-minute aim waits for the maintainer's word on where it goes.
 
 ## Progress
 
@@ -72,18 +72,22 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 
 ## Needs a decision
 
-None.
+| Question | Recommendation | What it affects |
+| --- | --- | --- |
+| Where the gate's two-minute aim goes, now that a Dev Drive takes about 9% off | `1.0.0-rc.5` closes row 35 at what landed, and `1.1.0` takes the aim with the levers left, each measured: one PowerShell for a case's release checks, and one MSBuild node for the upgrade command's restores. The projects stay where they are, since moving every project onto a Dev Drive moves each path the machine records for its 9% | [Row 35](#35-the-gate-within-two-minutes), `1.0.0-rc.5`'s release, and the Dev Drive the measurement made |
 
 ## The work
 
 ### 35. The gate within two minutes
 
 Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine. It takes
-360 to 420 seconds under that load, as [Outstanding work](#outstanding-work) measures and
+300 to 420 seconds under that load, as [Outstanding work](#outstanding-work) measures and
 [the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) keeps as
-the aim. Its next step is a paired measurement on a Dev Drive, as
-[the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions), which waits for an
-administrator to make the volume.
+the aim. A paired measurement on a Dev Drive, as
+[the maintainer decided](../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions), took
+about 9% off: over four pairs of runs beside other projects' runs, the gate took 268 to 352 seconds there and 308 to
+359 on C:, the Dev Drive the faster in three pairs. Where the aim goes next waits for the maintainer, as
+[Needs a decision](#needs-a-decision) asks.
 
 ### 50. Request 33's watchdog
 
@@ -119,7 +123,7 @@ Its design is proposed once `1.1.0` opens, as
 
 | Gap | What closes it | Dependency |
 | --- | --- | --- |
-| Dev-Workflows' gate takes 360 to 420 seconds beside other projects' runs, past its five-minute budget and its two-minute aim | The gate passing within two minutes under that load | None |
+| Dev-Workflows' gate takes 300 to 420 seconds beside other projects' runs, past its five-minute budget and its two-minute aim | The gate passing within two minutes under that load | None |
 
 The gate's parts run side by side, at most six shares of their cases at once, the shares starting in rounds across
 the parts. Two full runs took 360 and 417 seconds beside other projects' runs, past the five-minute budget
