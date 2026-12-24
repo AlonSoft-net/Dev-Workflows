@@ -6009,7 +6009,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $testHome = Join-Path $repository.Directory 'home'
         $null = New-Item -ItemType Directory -Path $source, $testHome
         $null = Invoke-TestGit -Path $source -Arguments 'init', '--quiet', '--initial-branch=main'
-        $tags = 'v1.0.0', 'v1.1.0', 'v1.2.0', 'v1.3.0', 'v1.4.0', 'v1.5.0', 'v1.6.0', 'v1.7.0', 'v1.8.0', 'v1.9.0'
+        $tags = 'v1.0.0', 'v1.1.0', 'v1.2.0', 'v1.3.0', 'v1.4.0', 'v1.5.0', 'v1.6.0', 'v1.7.0', 'v1.8.0', 'v1.9.0', 'v1.9.1'
         [System.IO.File]::WriteAllText((Join-Path $source '.gitignore'), "*.log`n")
 
         foreach ($tag in $tags) {
@@ -6103,9 +6103,9 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (@($lockWarning | Where-Object { "$_" -like "The release checkouts in * stay: another run of Remove-Leftover holds the home's lock*" }).Count -ne 1) { "the held lock's warning read: $($lockWarning -join '; ')" }
 
         # The checkouts holding work: v1.2.0 holds an ignored file, a reflog of v1.4.0 a commit of its own, v1.5.0 a
-        # branch, v1.6.0's HEAD is past its tag, v1.7.0 holds a stash, v1.8.0 another worktree, and v1.9.0 a filter
-        # command.
-        $holding = 'v1.2.0', 'v1.4.0', 'v1.5.0', 'v1.6.0', 'v1.7.0', 'v1.8.0', 'v1.9.0'
+        # branch, v1.6.0's HEAD is past its tag, v1.7.0 holds a stash, v1.8.0 another worktree, v1.9.0 a filter command,
+        # and v1.9.1 a note.
+        $holding = 'v1.2.0', 'v1.4.0', 'v1.5.0', 'v1.6.0', 'v1.7.0', 'v1.8.0', 'v1.9.0', 'v1.9.1'
         foreach ($tag in $holding) { & $clone $tag }
         [System.IO.File]::WriteAllText((Join-Path (& $checkout 'v1.2.0') 'notes.log'), 'x')
         $null = New-TestCommit -Path (& $checkout 'v1.4.0') -Name 'local'
@@ -6116,6 +6116,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $null = Invoke-TestGit -Path (& $checkout 'v1.7.0') -Arguments 'stash', 'push', '--quiet'
         $null = Invoke-TestGit -Path (& $checkout 'v1.8.0') -Arguments 'worktree', 'add', '--quiet', '--detach', (Join-Path $repository.Directory 'v1.8.0-linked'), 'v1.8.0'
         $null = Invoke-TestGit -Path (& $checkout 'v1.9.0') -Arguments 'config', 'filter.probe.clean', 'cat'
+        $null = Invoke-TestGit -Path (& $checkout 'v1.9.1') -Arguments 'notes', 'add', '--message', 'note', 'HEAD'
         foreach ($tag in $holding) { & $age $tag }
 
         $removed = @(Remove-Leftover -Path $repository.Clone -DevWorkflowsHome $testHome)
@@ -6135,6 +6136,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'v1.7.0' = "it holds refs/stash, which its release doesn't"
             'v1.8.0' = 'another worktree of it is there'
             'v1.9.0' = 'it configures a filter command, filter.probe.clean, which git status would run'
+            'v1.9.1' = "it holds refs/notes/commits, which its release doesn't"
         }
 
         foreach ($tag in $reasons.Keys) {
