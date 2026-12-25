@@ -319,6 +319,7 @@ code and comments, so a fenced example never counts:
 - the changelog's entries: at least one headed by its version, the unreleased entry, the one that reads
   *Unreleased*, written in categories, and each entry that uses a category holding the categories in order, none
   empty, with each breaking change's migration;
+- the requests, `REQUESTS.md`, at the root;
 - the decision record, `DECISIONS.md`, which holds each decided document's decision, and whose entries, every
   second-level heading but the Index and Decisions by area, each state one force, pair each supersession both ways,
   keep their identifiers and headings unique, and appear once in its index where it has one;

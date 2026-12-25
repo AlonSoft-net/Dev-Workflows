@@ -8809,7 +8809,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (@($result.Problems).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems) -join ' | ')" }
         if ((@($result.Unrecorded) -join "`n") -cne $unrecorded) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
 
-        Remove-Item -LiteralPath (Join-Path $directory 'DECISIONS.md')
+        Remove-Item -LiteralPath (Join-Path $directory 'DECISIONS.md'), (Join-Path $directory 'REQUESTS.md')
         & $write 'README.md' '# Sample', '', '![Roadmap](docs/roadmap.png) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `3.0.0`', '', '*Unreleased*', '', 'It answers:', '', '- Request 12.', '', 'A line that wraps onto', '22. It adds a thing.', '', '### Breaking changes', '', '1. **Numbered** changed.', '', '2. **Kept** changed.',
         '   - **Migration:** do B.', '', '### Fixed issues', '', '- **C** works.', '', '## `2.0.0`', '', '*December 3, 2026*', '', '- Written before the standard.'
@@ -8817,6 +8817,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
         $expected = @(
             'DECISIONS.md doesn''t exist'
+            'REQUESTS.md doesn''t exist'
             'README.md gives no link labeled Roadmap'
             'CHANGELOG.md''s entry for 3.0.0 gives a breaking change without its migration: **Numbered** changed.'
         )

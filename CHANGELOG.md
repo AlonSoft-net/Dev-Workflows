@@ -19,7 +19,7 @@ and a decision record whose every entry says whether it holds, as
 - **The documents check always holds a repository to the documentation standard,** as
   [The check](docs/records.md#the-check) sets out. `actions/documents`, its `Test-Document.ps1` and
   `Complete-IntegrationBranch` always run the standard's check, with no `standard` input or `-Standard` to turn it
-  off.
+  off. The check fails where `REQUESTS.md` is missing at the root, as it fails where `DECISIONS.md` is.
   **Migration:** adopt the standard in the commit that takes this release, as
   [Adopting it](docs/records.md#adopting-it) sets out. Remove the action's `standard` input from the project's
   workflows, and `-Standard` from each call of `Test-Document.ps1` and `Complete-IntegrationBranch`. A documents check

@@ -1250,6 +1250,7 @@ function Test-DocumentStandard {
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
       each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
       and none empty, and a migration with each breaking change.
+    - REQUESTS.md exists, at the root.
     - DECISIONS.md exists, and its entries keep the decision record's form. Every second-level heading but Index and
       Decisions by area is an entry, and gives its line: its first paragraph, wholly emphasized in single asterisks.
       - The lifecycle: an entry's line ends with its force, after " · ": In force; Superseded by [<title>](#<anchor>),
@@ -1331,6 +1332,10 @@ function Test-DocumentStandard {
     }
     else {
         $problems.Add('DECISIONS.md doesn''t exist')
+    }
+
+    if ($names -cnotcontains 'REQUESTS.md') {
+        $problems.Add('REQUESTS.md doesn''t exist')
     }
 
     foreach ($name in $names | Where-Object { $_ -clike 'docs/*' }) {
