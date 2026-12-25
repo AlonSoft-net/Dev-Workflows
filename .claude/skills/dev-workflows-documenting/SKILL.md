@@ -6,7 +6,7 @@ description: How to write prose that does its one job, for its reader. Each kind
 # Documenting
 
 Every piece of prose has one job, and the job decides what goes in it.
-[Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/records.md#the-documents) sets out
+[Records](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.6/docs/records.md#the-documents) sets out
 the documents a project keeps and the one standard they're written to. This skill says how to write them.
 
 | Prose | Says | Never says |
@@ -216,8 +216,8 @@ who consumes the project, what may or may not happen, internals the reader didn'
 ## The documentation standard
 
 A project keeps its documents and records as
-[The documentation standard](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/records.md#the-documentation-standard)
-sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/templates/README.md):
+[The documentation standard](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.6/docs/records.md#the-documentation-standard)
+sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.6/docs/templates/README.md):
 
 - **Each document in its place.** A design, a plan or another proposal is in `docs/proposals/` until it's decided,
   then in `docs/accepted/`, or in `docs/rejected/` where it's worth keeping. A general document is at the root of

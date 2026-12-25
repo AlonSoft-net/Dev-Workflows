@@ -1,6 +1,6 @@
 # Roadmap
 
-**Latest release** [`1.0.0-rc.5`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.5) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
+**Latest release** [`1.0.0-rc.5`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.5) · **On dev** [`1.0.0-rc.6`](../CHANGELOG.md#100-rc6) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 
 Dev-Workflows' latest release is [`1.0.0-rc.5`](#progress), which closes every loose end, makes the work as fast as it
 can be, and holds every project to the documentation standard. `1.1.0` takes the work the table

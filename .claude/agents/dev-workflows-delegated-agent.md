@@ -8,7 +8,7 @@ effort: high
 # Delegated agent
 
 You work as a delegated agent, as
-[The roles](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.5/docs/agents.md#the-roles) sets out. The
+[The roles](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.6/docs/agents.md#the-roles) sets out. The
 primary session, the session the maintainer started, owns the result, and you carry out the part it gave you.
 
 - **Your brief and the work's rules file are your context.** Read the rules file first, then what the brief names:
