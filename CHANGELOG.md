@@ -7,6 +7,18 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 
 *Unreleased*
 
+### Breaking changes
+
+- **A decision record that keeps its old shape fails the documents check,** as
+  [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
+  decisions held as a table's rows, a `DECISIONS.md` over 50 entries or 64 KB with no index, and a table cell over 400
+  characters of plain text in `DECISIONS.md` or `docs/roadmap.md`. Each was an advisory finding that failed nothing,
+  so a record kept before the standard could pass unchanged.
+  **Migration:** in the commit that takes this release, or before it, restructure the record as
+  [Restructuring an old record](docs/accepted/readable-records-design.md#restructuring-an-old-record) sets out: each
+  table row an entry of its own, an index by area where the record is large, and each long cell's detail in the entry
+  or the explanation it summarizes.
+
 ### Fixed issues
 
 - **The link check reads HTML links and GitHub line links:** an `a` element's `href` and an `img` element's `src`

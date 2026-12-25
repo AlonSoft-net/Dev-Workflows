@@ -162,12 +162,12 @@ part:* and the part where it replaces only a part. The replacement says why the 
 - **A large decision record has an index by area, areas first:** a short table of the record's areas at its top, each
   linking its list, and each area's list of titles, newest first, at the record's end. The areas are the project's
   own, for its domain. The index is written by hand, and the index check verifies it.
-- **50 entries is the first advisory threshold for an index,** and a smaller record may have one.
+- **A record over 50 entries or 64 KB has an index,** and a smaller record may have one.
 
 ### Restructuring an old record
 
-A decision record kept before the standard may be restructured, keeping identifiers, meaning, rationale, authorship,
-dates, alternatives, supersessions and inbound links, in two changes reviewed apart:
+A decision record kept before the standard is restructured as its project takes the standard, keeping identifiers,
+meaning, rationale, authorship, dates, alternatives, supersessions and inbound links, in two changes reviewed apart:
 
 1. **The mechanical change:** each row becomes an entry, a heading with its identifier and an explicit anchor, and its
    fields as the entry's parts, in the record's order. A script compares each entry's text with its row's, layout
@@ -176,10 +176,9 @@ dates, alternatives, supersessions and inbound links, in two changes reviewed ap
 2. **The editorial change:** titles, the lifecycle line, the index, and simpler wording where the meaning and every
    qualification stay. It's reviewed against the mechanical result, so every difference is an editorial one.
 
-A record still kept as a table keeps its published rows in that layout, their lifecycle in its state column, and its
-tables' sections below the second level, which the check reads as entries. Each entry written from then on is a
-second-level entry in the record's form, which the check reads. A project that keeps several decision records merges
-them into `DECISIONS.md`, each one's published entries kept in their layout, and every link to them re-pointed.
+No decision stays a row of a table: the check fails a table in the record whose header names a Decision column. A
+project that keeps several decision records merges them into `DECISIONS.md`, each one's entries restructured, and
+every link to them re-pointed.
 
 ## Retiring a delivery history
 
@@ -216,6 +215,7 @@ reviewer's judgment.
 | Lifecycle consistency | Each entry has exactly one force. An entry another one supersedes doesn't read *In force*. No index lists an entry superseded in full as in force |
 | Index completeness | Where a record has an index, each entry in force appears in it exactly once, and each of its links resolves |
 | Unique identifiers and anchors | No two entries share an identifier or a heading, since GitHub numbers a repeated heading and a link written for one silently reaches the other |
+| The record's shape | No table holds decisions as its rows. A record over 50 entries or 64 KB has an index. No cell of a table in the roadmap or the decision record is over 400 characters of plain text |
 
 The decision record's checks read entries that have headings, at the record's entry level.
 
@@ -223,9 +223,7 @@ The decision record's checks read entries that have headings, at the record's en
 
 | Finding | Reports |
 | --- | --- |
-| A long summary cell | A cell over 400 characters of plain text, in the roadmap or a decision record's table |
 | A large document with few headings | Over 32 KB, and over 16 KB to each heading |
-| A large decision record without an index | Over 50 entries or 64 KB, with no index |
 | Finished work in an active section | A row of Needs a decision or Outstanding work, or a heading in The work, that reads done |
 | An active item without a link | An open row of the progress table, or its explanation, that links no design, plan, decision or request. A row in *◐ Designing* is exempt |
 | A long explanation | An item's explanation in The work over 100 words |

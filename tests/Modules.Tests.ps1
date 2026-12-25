@@ -8990,7 +8990,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (($withoutAreas -join "`n") -cne (@("DECISIONS.md has an Index and no Decisions by area section, where each area lists its entries", "DECISIONS.md's index doesn't list 'Kept'") -join "`n")) { "a record without its areas gave: $($withoutAreas -join ' | ')" }
     }
 
-    'the standard''s advisory findings mark where a reader may struggle, apart from its problems, and a record clear of them gives none' = {
+    'the standard''s advisory findings mark where a reader may struggle, its record''s shape fails as problems, and a record clear of them gives none' = {
         $directory = Join-Path $scratch 'standard-findings'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
@@ -9011,15 +9011,19 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         & $roadmap -Cell 401 -Explanation 101 -Decision '☑ Answered' -Gap '~~A gap~~' -Finished ' ☑' -Unlinked ''
         & $write 'docs/large.md' (@('# Large') + @($paragraph * 25))
-        & $write 'DECISIONS.md' (@('# Decisions') + @(1..51 | ForEach-Object { '', "## Decision $_", '', '*December 1, 2026 · In force*' }))
+        & $write 'DECISIONS.md' (@('# Decisions', '', '## Settled', '', '*December 1, 2026 · In force*', '', '| # | Status | Decision | Why |', '| --- | --- | --- | --- |', '| D1 | Implemented | Kept as a row | A reason |', '| D2 | Accepted | Kept too | Another |') + @(1..50 | ForEach-Object { '', "## Decision $_", '', '*December 1, 2026 · In force*' }))
 
         $result = Test-DocumentStandard -Root $directory
         $found = @($result.Findings)
+        $shape = @($result.Problems | Where-Object { $_ -match 'over 400|with no index|as the \d+ rows' })
         $size = [Math]::Round([System.IO.FileInfo]::new((Join-Path $directory 'docs' 'large.md')).Length / 1KB)
-        $expected = @(
-            "docs/large.md is $size KB with 1 heading, over 32 KB and over 16 KB to each heading"
+        $expectedShape = @(
+            'DECISIONS.md holds decisions as the 2 rows of the table under Settled, where each decision is an entry of its own'
             "docs/roadmap.md's table under Proposed has a cell of 401 characters, over 400, in the row $('x' * 401)"
             "DECISIONS.md holds 51 entries in $([Math]::Round([System.IO.FileInfo]::new((Join-Path $directory 'DECISIONS.md')).Length / 1KB)) KB, over 50 entries or 64 KB, with no index"
+        )
+        $expected = @(
+            "docs/large.md is $size KB with 1 heading, over 32 KB and over 16 KB to each heading"
             "docs/roadmap.md's Needs a decision has a row that reads done: ☑ Answered"
             "docs/roadmap.md's Outstanding work has a row that reads done: A gap"
             "docs/roadmap.md's explanation of 2. Open work is 101 words, over 100"
@@ -9028,15 +9032,19 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         )
 
         if (($found -join "`n") -cne ($expected -join "`n")) { "the findings were: $($found -join ' | ')" }
-        if (@($result.Problems | Where-Object { $_ -match 'large\.md|cell|reads done|words|links no design' }).Count -gt 0) { "a finding was named as a problem: $(@($result.Problems) -join ' | ')" }
+        if (($shape -join "`n") -cne ($expectedShape -join "`n")) { "the record's shape gave the problems: $($shape -join ' | ')" }
+        if (@($result.Problems | Where-Object { $_ -match 'large\.md|reads done|words|links no design' }).Count -gt 0) { "a finding was named as a problem: $(@($result.Problems) -join ' | ')" }
 
         # Each just within its threshold, or clear of it.
         & $roadmap -Cell 400 -Explanation 100 -Decision 'Which way?' -Gap 'A gap' -Finished '' -Unlinked '([its plan](proposals/open-implementation-plan.md))'
         & $write 'docs/large.md' (@('# Large') + @(1..3 | ForEach-Object { "## Part $_", '', ($paragraph * 8) }))
         & $write 'DECISIONS.md' (@('# Decisions') + @(1..50 | ForEach-Object { '', "## Decision $_", '', '*December 1, 2026 · In force*' }))
-        $clear = @((Test-DocumentStandard -Root $directory).Findings)
+        $clearResult = Test-DocumentStandard -Root $directory
+        $clear = @($clearResult.Findings)
+        $clearShape = @($clearResult.Problems | Where-Object { $_ -match 'over 400|with no index|as the \d+ rows' })
 
         if ($clear.Count -gt 0) { "a record clear of every finding gave: $($clear -join ' | ')" }
+        if ($clearShape.Count -gt 0) { "a record of the standard's shape gave: $($clearShape -join ' | ')" }
     }
 
     'Measure-WorkTime sums the intervals between commits by their author time, counts the first commit and a break over an hour as a fresh start of 15 minutes, reads a range or a list of commits, and measures a rebased range as before' = {

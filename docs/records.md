@@ -24,15 +24,14 @@ requests are among [the documents](#the-documents) below.
   it or what was turned down.
 - **Every second-level heading of the decision record is an entry,** but its Index and its Decisions by area. Any
   other section of the record sits at a deeper level or outside the record.
-- **A decision record a project kept before this form may be restructured into it,** keeping identifiers, meaning,
-  rationale, authorship, dates, alternatives, supersessions and inbound links, in two changes reviewed apart: the
-  mechanical one, shown by a script to lose nothing, then the editorial one, as
-  [the readable records design](accepted/readable-records-design.md#restructuring-an-old-record) sets out. Until it
-  is, its published entries keep their layout, and each entry written from then on is a second-level entry in this
-  form, in that record's order. The standard's check reads each second-level heading of the record as an entry, so a
-  layout that gives an entry no heading of its own, such as a table's rows, sits below the second level.
+- **A decision record a project kept before this form is restructured into it as the project takes the standard,**
+  keeping identifiers, meaning, rationale, authorship, dates, alternatives, supersessions and inbound links, in two
+  changes reviewed apart: the mechanical one, shown by a script to lose nothing, then the editorial one, as
+  [the readable records design](accepted/readable-records-design.md#restructuring-an-old-record) sets out. No
+  decision stays a row of a table, and the check fails a table whose header names a Decision column.
+- **A decision record over 50 entries or 64 KB has an index by area,** and a smaller one may have one.
 - **A project that keeps several decision records merges them into `DECISIONS.md`** as it adopts the standard, each
-  record's published entries kept in their layout, as an old record's are, and every link to them re-pointed.
+  record's entries restructured into this form, and every link to them re-pointed.
 - **A decision that changes a document changes that document too,** in the same commit.
 - **A decision about one piece of work alone needs no entry:** approving a task, granting a permission, or letting a
   release go ahead or a deployment climb a rung.
@@ -345,6 +344,9 @@ code and comments, so a fenced example never counts:
   second-level heading but the Index and Decisions by area, each state one force, pair each supersession both ways,
   each **Supersedes:** linking its entries as `[<title>](#<anchor>)`, keep their identifiers and headings unique, and
   appear once in its index where it has one;
+- the decision record's shape: no decision held as a table's row, and an index where it holds over 50 entries or
+  64 KB;
+- no table cell in the decision record or the roadmap over 400 characters of plain text;
 - no template placeholder, text in double braces, left outside `docs/templates/`. A workflow's expression, `${{ }}`,
   is none.
 
@@ -356,9 +358,8 @@ A document in `docs/accepted/` or `docs/rejected/` that no decision links is nam
 maintainer can decide it. Either fails the check. A pass says the records have their shape. Whether a migration is
 right, a recommendation useful or a trigger real is a review's question.
 
-The check also reports advisory findings, where a reader may struggle: a long table cell, a large document with few
-headings, a large decision record without an index, finished work in an active section, an active item without a
-link, and a long explanation. A finding never fails the check, as
+The check also reports advisory findings, where a reader may struggle: a large document with few headings, finished
+work in an active section, an active item without a link, and a long explanation. A finding never fails the check, as
 [Advisory findings](accepted/readable-records-design.md#advisory-findings) sets out.
 
 ## The writing standard

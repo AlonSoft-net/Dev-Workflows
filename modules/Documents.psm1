@@ -1225,10 +1225,10 @@ function Get-MarkdownTable {
     }
 }
 
-# Where a reader of a repository's documents may struggle, as the standard's advisory findings mark it: a long summary
-# cell, a large document with few headings, a large decision record without an index, finished work in an active
-# section of the roadmap, an open item that links none of its detail, and a long explanation.
-function Get-DocumentFinding {
+# What's wrong with the shape of a repository's decision record and roadmap, each a problem: a table that holds
+# decisions as its rows, one whose header names a Decision column; a decision record over 50 entries or 64 KB with no
+# index; and a table cell over 400 characters of plain text in either.
+function Get-RecordShapeProblem {
     param(
         [Parameter(Mandatory)] [string] $RootPath,
         [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Name
@@ -1238,17 +1238,16 @@ function Get-DocumentFinding {
     $roadmap = 'docs/roadmap.md'
     $decisions = 'DECISIONS.md'
 
-    # A large document with few headings.
-    foreach ($document in $Name) {
-        $size = [System.IO.FileInfo]::new((Join-Path $RootPath $document)).Length
-        $headingCount = @(& $linesOf $document | Where-Object { $_ -match '^#{1,6}\s' }).Count
-
-        if ($size -gt 32KB -and ($headingCount -eq 0 -or $size / $headingCount -gt 16KB)) {
-            "$document is $([Math]::Round($size / 1KB)) KB with $headingCount $(if ($headingCount -eq 1) { 'heading' } else { 'headings' }), over 32 KB and over 16 KB to each heading"
+    # Decisions held as a table's rows, where each is an entry of its own.
+    if ($Name -ccontains $decisions) {
+        foreach ($table in Get-MarkdownTable -Line (& $linesOf $decisions)) {
+            if (@($table.Header | Where-Object { (ConvertTo-PlainText -Text $_) -ieq 'Decision' }).Count -gt 0) {
+                "$decisions holds decisions as the $(@($table.Rows).Count) rows of the table under $($table.Heading), where each decision is an entry of its own"
+            }
         }
     }
 
-    # A long summary cell, in the roadmap's tables and the decision record's.
+    # A long cell, in the roadmap's tables and the decision record's.
     foreach ($document in $roadmap, $decisions | Where-Object { $Name -ccontains $_ }) {
         foreach ($table in Get-MarkdownTable -Line (& $linesOf $document)) {
             foreach ($row in $table.Rows) {
@@ -1272,6 +1271,31 @@ function Get-DocumentFinding {
 
         if (-not $hasIndex -and ($entryCount -gt 50 -or $size -gt 64KB)) {
             "$decisions holds $entryCount entries in $([Math]::Round($size / 1KB)) KB, over 50 entries or 64 KB, with no index"
+        }
+    }
+
+}
+
+# Where a reader of a repository's documents may struggle, as the standard's advisory findings mark it: a large
+# document with few headings, finished work in an active section of the roadmap, an open item that links none of its
+# detail, and a long explanation.
+function Get-DocumentFinding {
+    param(
+        [Parameter(Mandatory)] [string] $RootPath,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Name
+    )
+
+    $linesOf = { param($name) @(Get-UncommentedProseLine -Line ([System.IO.File]::ReadAllLines((Join-Path $RootPath $name)))) }
+    $roadmap = 'docs/roadmap.md'
+    $decisions = 'DECISIONS.md'
+
+    # A large document with few headings.
+    foreach ($document in $Name) {
+        $size = [System.IO.FileInfo]::new((Join-Path $RootPath $document)).Length
+        $headingCount = @(& $linesOf $document | Where-Object { $_ -match '^#{1,6}\s' }).Count
+
+        if ($size -gt 32KB -and ($headingCount -eq 0 -or $size / $headingCount -gt 16KB)) {
+            "$document is $([Math]::Round($size / 1KB)) KB with $headingCount $(if ($headingCount -eq 1) { 'heading' } else { 'headings' }), over 32 KB and over 16 KB to each heading"
         }
     }
 
@@ -1397,6 +1421,9 @@ function Test-DocumentStandard {
         an entry; and the Index section's table links each area's heading.
       - Unique anchors: no two headings, an entry's among them, give one anchor, and no explicit id repeats or
         repeats a heading's anchor.
+      - The shape: no table holds decisions as its rows, one whose header names a Decision column, and a record over
+        50 entries or 64 KB has an index.
+    - No cell of a table in DECISIONS.md or docs/roadmap.md is over 400 characters of plain text.
     - No document outside docs/templates leaves a template's placeholder, text in double braces that no $ opens.
 
     Each document in docs/accepted or docs/rejected is held apart to a decision in DECISIONS.md that links it, and one
@@ -1404,9 +1431,7 @@ function Test-DocumentStandard {
 
     It gives the advisory findings apart too, where a reader may struggle, which fail nothing:
 
-    - a cell over 400 characters of plain text, in a table of docs/roadmap.md or DECISIONS.md;
     - a document over 32 KB, and over 16 KB to each heading;
-    - a DECISIONS.md over 50 entries or 64 KB, with no index;
     - a row of the roadmap's Needs a decision or Outstanding work, or a heading in The work, that reads done: one that
       holds ☑ or struck-through text, or opens with a word such as Done or Released;
     - an open row of the roadmap's Progress table, its status not ☑ and not ◐ Designing, that links no design, plan,
@@ -1782,6 +1807,11 @@ function Test-DocumentStandard {
                 $problems.Add("$name leaves a template's placeholder, $($match.Value)")
             }
         }
+    }
+
+    # The decision record's and the roadmap's shape.
+    foreach ($problem in Get-RecordShapeProblem -RootPath $rootPath -Name $names) {
+        $problems.Add($problem)
     }
 
     $findings = @(Get-DocumentFinding -RootPath $rootPath -Name $names)
