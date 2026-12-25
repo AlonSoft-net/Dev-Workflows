@@ -23,6 +23,23 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A pinned document's relative link fails, but one to an anchor of its own or within its pinned folder
+
+*December 25, 2026, by the maintainer, on the session's proposal after a consumer's pre-test of the `1.0.0-rc.5`
+candidate · In force*
+
+- **Decided:** the documents check fails a pinned document's relative link, but one to an anchor in the document
+  itself, or one within the pinned folder that holds it, as [Adopting it](docs/records.md#adopting-it) sets out.
+  `1.0.0-rc.5` takes the break, with its migration: pin a folder only where it's installed whole, and any other
+  document that ships, such as a package's README, by its own path. Link each pinned document into the repository
+  absolutely, at the release, an image with `?raw=true`, which the check resolves without its query. Dev-Workflows
+  pins its two instructions by their own paths, since each installs on its own.
+- **Why:** a pinned document is read where it's installed. There a relative link breaks: a package registry may not
+  resolve it, or resolves it at the default branch rather than the release. The rule already held a shipped document
+  to its release, and the check held its absolute links alone. A pinned folder, such as a skill's, is installed whole,
+  so a link within it resolves.
+- **Turned down:** leaving a pinned document's relative links unchecked, and failing a link within a pinned folder.
+
 ## A pinned path that names no document, or the root, fails
 
 *December 25, 2026, by the maintainer, on the session's proposal after a consumer's pre-test of the `1.0.0-rc.5`
@@ -4324,6 +4341,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [A pinned document's relative link fails, but one to an anchor of its own or within its pinned folder](#a-pinned-documents-relative-link-fails-but-one-to-an-anchor-of-its-own-or-within-its-pinned-folder)
 - [A pinned path that names no document, or the root, fails](#a-pinned-path-that-names-no-document-or-the-root-fails)
 - [A pinned path names a folder or a document, and a project's own check names the release and its pinned paths](#a-pinned-path-names-a-folder-or-a-document-and-a-projects-own-check-names-the-release-and-its-pinned-paths)
 - [A migration marks an unknown *Unknown*, and an outside link is checked by the release and the pinned folders](#a-migration-marks-an-unknown-unknown-and-an-outside-link-is-checked-by-the-release-and-the-pinned-folders)

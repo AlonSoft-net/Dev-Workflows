@@ -59,6 +59,11 @@ and a decision record whose every entry says whether it holds, as
 - **A pinned path that names no document the check reads fails,** the documents action's `pinned` input and
   `-PinnedPath` alike, where it pinned nothing and passed. A pinned path names a document, or a folder that holds one,
   and never the root. **Migration:** correct or remove each pinned path the check names.
+- **A pinned document's relative link fails,** but one to an anchor of its own, or one within the pinned folder that
+  holds it, since the document is read where it's installed. A link into the repository is resolved without its
+  query, so an image's `?raw=true` passes. **Migration:** pin a folder only where it's installed whole, and any other
+  document that ships, such as a package's README, by its own path. Link each pinned document into the repository
+  absolutely, at the release, an image with `?raw=true`.
 
 #### Releases
 

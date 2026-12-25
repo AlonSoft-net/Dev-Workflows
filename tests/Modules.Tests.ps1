@@ -8552,9 +8552,10 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
                     $fence, '[y](nothing.md)', $fence
                     '[broken](missing.md) [anchor](guide.md#no-such) [release](https://github.com/sample-org/sample/blob/v1.0.0/missing.md)'
                 ) -join "`n"))
-        [System.IO.File]::WriteAllText((Join-Path $directory 'instructions' 'rules.md'), '[older](https://github.com/sample-org/sample/blob/v0.9.0/guide.md) [held](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#kept)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'instructions' 'rules.md'), '[older](https://github.com/sample-org/sample/blob/v0.9.0/guide.md) [held](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#kept) [sibling](other.md#other) [outside](../guide.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'instructions' 'other.md'), '# Other')
         [System.IO.File]::WriteAllText((Join-Path $directory 'node_modules' 'package' 'notes.md'), '[elsewhere](nothing.md)')
-        [System.IO.File]::WriteAllText((Join-Path $directory 'shipped.md'), '[main](https://github.com/sample-org/sample/blob/main/guide.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'shipped.md'), "# Shipped`n`n[main](https://github.com/sample-org/sample/blob/main/guide.md) [relative](guide.md) [own](#shipped) ![image](https://github.com/sample-org/sample/blob/v1.0.0/guide.md?raw=true)")
 
         $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample' -Release 'v1.0.0' -PinnedPath 'instructions/', './shipped.md', 'docs', './'
         $expected = @(
@@ -8563,12 +8564,14 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'README.md links to https://github.com/sample-org/sample/blob/v1.0.0/missing.md, and missing.md doesn''t exist'
             'instructions/rules.md links to https://github.com/sample-org/sample/blob/v0.9.0/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
             'shipped.md links to https://github.com/sample-org/sample/blob/main/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
+            'instructions/rules.md links to ../guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, but within the pinned folder that holds it'
+            'shipped.md links to guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, but to an anchor of its own'
             'The pinned path docs names no document the check reads, where a pinned path names a document, or a folder that holds one'
             'A pinned path names the root, which would pin every document, where it names each document that ships, or its folder'
         )
 
-        if ($result.Documents -ne 4) { "$($result.Documents) documents were checked, where node_modules' is left out of four" }
-        if ($result.Links -ne 19) { "$($result.Links) links were counted, where nineteen outside code are given" }
+        if ($result.Documents -ne 5) { "$($result.Documents) documents were checked, where node_modules' is left out of five" }
+        if ($result.Links -ne 24) { "$($result.Links) links were counted, where twenty-four outside code are given" }
 
         foreach ($problem in $expected) {
             if ($result.Problems -cnotcontains $problem) { "the problem wasn't named: $problem" }

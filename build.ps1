@@ -255,7 +255,7 @@ try {
         $documentClock = [System.Diagnostics.Stopwatch]::StartNew()
         # The instructions are read where they're installed, so they link into Dev-Workflows at their release alone. A
         # template's links are placeholders, which name nothing to check.
-        $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions', '.claude/skills', '.claude/agents' -Exclude '.git', '.sandbox', 'node_modules', 'templates'
+        $documentCheck = Test-DocumentLink -Root $root -Repository 'AlonSoft-net/Dev-Workflows' -Release "v$version" -PinnedPath 'instructions/project.md', 'instructions/machine.md', '.claude/skills', '.claude/agents' -Exclude '.git', '.sandbox', 'node_modules', 'templates'
 
         $diagramCheck = Test-DocumentDiagram -Root $root
 

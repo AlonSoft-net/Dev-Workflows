@@ -250,9 +250,12 @@ function Test-DocumentLink {
     - A link into the repository, as https://github.com/<repository>/blob/<ref>/<path> or /tree/<ref>/<path>, at the
       release given or at a branch -Branch names, is checked as a relative link is, since the documents reach that
       branch with the commit checked. One at any other ref, a tag or a commit, is checked as the repository's history
-      holds it: the history holds the ref, the ref holds the path, and the path's document the anchor.
+      holds it: the history holds the ref, the ref holds the path, and the path's document the anchor. Its path is
+      read without a query, such as an image's ?raw=true.
     - A pinned document, one read where it's installed rather than in the repository, links into the repository at
-      the release alone. A pinned path names a document, or a folder that holds one, and never the root.
+      the release alone, as an absolute link does. A relative link in it fails, but one to an anchor of its own, or
+      one within the pinned folder that holds it. A folder is pinned where it's installed whole, and any other
+      document by its own path. A pinned path names a document, or a folder that holds one, and never the root.
     - Any other address is left alone.
 
     Where the root is in a git working tree, the documents it reads are those git doesn't ignore: each one git tracks,
@@ -319,7 +322,7 @@ function Test-DocumentLink {
 
             if ($own -and $own.Success) {
                 $ref = $own.Groups['ref'].Value
-                $path = $own.Groups['path'].Value
+                $path = $own.Groups['path'].Value -replace '\?.*$', ''
                 $fragment = $own.Groups['fragment'].Value
 
                 if ($isPinned -and (-not $Release -or $ref -cne $Release)) {
@@ -349,6 +352,19 @@ function Test-DocumentLink {
                 }
                 else {
                     $document.FullName
+                }
+
+                if ($isPinned -and $path) {
+                    $within = [System.IO.Path]::GetRelativePath($rootPath, $resolved).Replace('\', '/')
+                    $folders = @($pins | Where-Object { $_ -cne $name -and $within.StartsWith("$_/", [System.StringComparison]::Ordinal) })
+
+                    if ($folders.Count -eq 0) {
+                        $inFolder = @($pins | Where-Object { $_ -cne $name }).Count -gt 0
+                        $exception = if ($inFolder) { 'within the pinned folder that holds it' } else { 'to an anchor of its own' }
+                        $problems.Add(("$name links to $target relatively, where a pinned document links into $Repository absolutely, " +
+                                "at its release, $Release, but $exception"))
+                        continue
+                    }
                 }
             }
 
