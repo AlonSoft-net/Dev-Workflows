@@ -1,10 +1,10 @@
 # Roadmap
 
-**Latest release** [`1.0.0-rc.5`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.5) · **On dev** [`1.0.0-rc.6`](../CHANGELOG.md#100-rc6) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
+**Latest release** [`1.0.0-rc.6`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.6) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
 
-Dev-Workflows' latest release is [`1.0.0-rc.5`](#progress), which closes every loose end, makes the work as fast as it
-can be, and holds every project to the documentation standard. `1.0.0-rc.6` on `dev` fixes the documents action,
-which GitHub fails to load in `1.0.0-rc.5`. `1.1.0` takes the work the table below lists for it.
+Dev-Workflows' latest release is [`1.0.0-rc.6`](#progress). `1.0.0-rc.5` closes every loose end, makes the work as fast
+as it can be, and holds every project to the documentation standard, and `1.0.0-rc.6` fixes its documents action,
+which GitHub failed to load. `1.1.0` takes the work the table below lists for it.
 
 ## Progress
 
@@ -62,7 +62,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 35 | [The gate's shares balanced, and a Dev Drive measured](../CHANGELOG.md#100-rc5) | `1.0.0-rc.5` | 1.5 h | ☑ Released |
 | 53 | [Every project held to the documentation standard](../CHANGELOG.md#100-rc5) | `1.0.0-rc.5` | 3.0 h | ☑ Released |
 | **`1.0.0-rc.5`** | | | **20.7 h** | |
-| 55 | The documents action loads in a GitHub run | `1.0.0-rc.6` | 0.3 h | ☑ On dev |
+| 55 | [The documents action loads in a GitHub run](../CHANGELOG.md#100-rc6) | `1.0.0-rc.6` | 0.3 h | ☑ Released |
 | **`1.0.0-rc.6`** | | | **0.3 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
