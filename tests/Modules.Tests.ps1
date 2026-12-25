@@ -8742,6 +8742,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'docs/accepted/deep/x.md nests a folder in docs/accepted, which holds its documents directly'
             'docs/accepted/lone-implementation-plan.md has no design of its subject, lone-design.md'
             'docs/design.md is a design, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs'
+            'docs/design.md names no subject, where it''s named <subject>-design.md'
             'docs/misc isn''t one of the structure''s folders: proposals, accepted, rejected, templates and examples'
             'docs/old-design.md is a design, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs'
             'docs/proposals/design.md names no subject, where it''s named <subject>-design.md'

@@ -1399,7 +1399,8 @@ function Test-DocumentStandard {
                 $type = if ($Matches['type'] -ceq 'design') { 'a design' } else { 'an implementation plan' }
                 $problems.Add("$name is $type, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs")
             }
-            elseif ($file -ceq 'specification.md') {
+
+            if ($file -cmatch '^(?:design|implementation-plan|specification)\.md$') {
                 $problems.Add("$name names no subject, where it's named <subject>-$file")
             }
 
