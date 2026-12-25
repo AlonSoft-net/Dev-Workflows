@@ -6,6 +6,7 @@
   "release": {
     "gateWorkflow": "ci.yml",
     "versionCommand": "(Get-Content VERSION -Raw).Trim()",
-    "runner": "ubuntu-24.04"
+    "runner": "ubuntu-24.04",
+    "timeoutMinutes": 10
   }
 }

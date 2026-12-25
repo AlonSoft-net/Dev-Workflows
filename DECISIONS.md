@@ -23,6 +23,20 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Dev-Workflows' release job stops at ten minutes, which the previous release's command renders too
+
+*December 25, 2026, by the session, as `1.0.0-rc.5`'s release command refused its release workflow · In force*
+
+- **Decided:** Dev-Workflows' own `dev-workflows.json` gives its release `timeoutMinutes` of 10, the least
+  [Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit) allows. Its release job runs
+  in under a minute. Its release workflow reads `timeout-minutes: 10`.
+- **Why:** Dev-Workflows' release is made by the previous release's command, which renders the commit's own template
+  with its own renderer. `1.0.0-rc.4`'s renderer gives no default for a limit that's left out, and renders the line
+  as 0. With the limit given, both releases render the same file, and the limit follows the rule its other jobs
+  follow.
+- **Turned down:** running the release command from the candidate's checkout, where the command runs from a released
+  checkout; and giving 120 for the renderer's sake alone.
+
 ## Release candidates break where a better design calls for it, until the first stable release
 
 *December 25, 2026, by the maintainer, on the session's proposal during `1.0.0-rc.5` · In force*
@@ -4490,6 +4504,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [Dev-Workflows' release job stops at ten minutes, which the previous release's command renders too](#dev-workflows-release-job-stops-at-ten-minutes-which-the-previous-releases-command-renders-too)
 - [Release candidates break where a better design calls for it, until the first stable release](#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
 - [`1.0.0-rc.5` takes request 29 whole](#100-rc5-takes-request-29-whole)
 - [A release's timeout under an hour is refused only where the project publishes packages](#a-releases-timeout-under-an-hour-is-refused-only-where-the-project-publishes-packages)
