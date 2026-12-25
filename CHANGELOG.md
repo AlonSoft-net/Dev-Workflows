@@ -56,6 +56,9 @@ and a decision record whose every entry says whether it holds, as
 - **No two entries of the decision record share a heading or an identifier,** and where the record has an index, each
   entry in force appears in it once. The check fails otherwise.
   **Migration:** retitle an entry whose heading repeats, re-pointing each link to it, and complete the index.
+- **A pinned path that names no document the check reads fails,** the documents action's `pinned` input and
+  `-PinnedPath` alike, where it pinned nothing and passed. A pinned path names a document, or a folder that holds one,
+  and never the root. **Migration:** correct or remove each pinned path the check names.
 
 #### Releases
 

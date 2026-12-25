@@ -9,7 +9,7 @@ inputs:
     description: The branches, separated by spaces, a link into the repository is checked at as a relative link is, since the documents reach them with the commit checked.
     default: main
   pinned:
-    description: The folders and documents, separated by spaces, whose documents link into the repository at that release alone, as documents read where they're installed do.
+    description: The folders and documents, separated by spaces, whose documents link into the repository at that release alone, as documents read where they're installed do. A path that names no document, or the root, fails.
     default: ''
   exclude:
     description: The folders, separated by spaces, whose documents aren't checked, at any depth.

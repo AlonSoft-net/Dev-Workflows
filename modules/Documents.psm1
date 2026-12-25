@@ -252,7 +252,7 @@ function Test-DocumentLink {
       branch with the commit checked. One at any other ref, a tag or a commit, is checked as the repository's history
       holds it: the history holds the ref, the ref holds the path, and the path's document the anchor.
     - A pinned document, one read where it's installed rather than in the repository, links into the repository at
-      the release alone. A pinned path names a folder or a document.
+      the release alone. A pinned path names a document, or a folder that holds one, and never the root.
     - Any other address is left alone.
 
     Where the root is in a git working tree, the documents it reads are those git doesn't ignore: each one git tracks,
@@ -297,6 +297,7 @@ function Test-DocumentLink {
     $commitCache = @{}
     $linkCount = 0
     $pinned = @($PinnedPath | ForEach-Object { $_.Replace('\', '/').TrimEnd('/') -replace '^(?:\./)+', '' })
+    $pinnedNamed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $ownPattern = if ($Repository) { '^https://github\.com/' + [regex]::Escape($Repository) + '/(?:blob|tree)/(?<ref>[^/#]+)/?(?<path>[^#]*)(?:#(?<fragment>.*))?$' }
 
     $documents = @(Get-RepositoryDocument -RootPath $rootPath -Exclude $Exclude)
@@ -307,7 +308,9 @@ function Test-DocumentLink {
 
     foreach ($document in $documents) {
         $name = [System.IO.Path]::GetRelativePath($rootPath, $document.FullName).Replace('\', '/')
-        $isPinned = @($pinned | Where-Object { $name -ceq $_ -or $name.StartsWith("$_/", [System.StringComparison]::Ordinal) }).Count -gt 0
+        $pins = @($pinned | Where-Object { $name -ceq $_ -or $name.StartsWith("$_/", [System.StringComparison]::Ordinal) })
+        $isPinned = $pins.Count -gt 0
+        foreach ($pin in $pins) { $null = $pinnedNamed.Add($pin) }
 
         foreach ($link in Get-MarkdownLink -Line @(Get-ProseLine -Line ([System.IO.File]::ReadAllLines($document.FullName)))) {
             $target = $link.Target
@@ -362,6 +365,17 @@ function Test-DocumentLink {
                 }
             }
         }
+    }
+
+    foreach ($pin in $pinned | Where-Object { -not $pinnedNamed.Contains($_) }) {
+        $problem = if ($pin -cin '.', '') {
+            'A pinned path names the root, which would pin every document, where it names each document that ships, or its folder'
+        }
+        else {
+            "The pinned path $pin names no document the check reads, where a pinned path names a document, or a folder that holds one"
+        }
+
+        $problems.Add($problem)
     }
 
     [pscustomobject]@{ Documents = $documents.Count; Links = $linkCount; Problems = @($problems) }

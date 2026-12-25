@@ -23,6 +23,22 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A pinned path that names no document, or the root, fails
+
+*December 25, 2026, by the maintainer, on the session's proposal after a consumer's pre-test of the `1.0.0-rc.5`
+candidate · In force*
+
+- **Decided:**
+  - The documents check fails a pinned path that names no document it reads, and one that names the repository's
+    root, where such a path pinned nothing and passed. `1.0.0-rc.5` takes the break, with its migration: correct or
+    remove each pinned path the check names.
+  - The same word covers the matching `1.0.0-rc.5` changes: a pin written as `./docs`, or one that names a document,
+    pins what it names, where it pinned nothing.
+- **Why:** a project adopting the standard pins its shipped documents for the first time, and a path that names
+  nothing, such as `.` or a misspelled file, checked nothing without a word. No known consumer passed a pinned path.
+- **Turned down:** leaving such a path silent, which after the first stable release only a major version could
+  change.
+
 ## A pinned path names a folder or a document, and a project's own check names the release and its pinned paths
 
 *December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate · In force*
@@ -4308,6 +4324,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [A pinned path that names no document, or the root, fails](#a-pinned-path-that-names-no-document-or-the-root-fails)
 - [A pinned path names a folder or a document, and a project's own check names the release and its pinned paths](#a-pinned-path-names-a-folder-or-a-document-and-a-projects-own-check-names-the-release-and-its-pinned-paths)
 - [A migration marks an unknown *Unknown*, and an outside link is checked by the release and the pinned folders](#a-migration-marks-an-unknown-unknown-and-an-outside-link-is-checked-by-the-release-and-the-pinned-folders)
 - [An old decision record writes each new entry in the form, and several records merge into one](#an-old-decision-record-writes-each-new-entry-in-the-form-and-several-records-merge-into-one)

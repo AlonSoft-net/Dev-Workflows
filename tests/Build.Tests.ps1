@@ -51,8 +51,8 @@ function New-BuildCommit {
     Invoke-TestGit -Path $Path -Arguments 'rev-parse', 'HEAD'
 }
 
-# A repository holding this checkout's build.ps1, module and check map, VERSION, a changelog naming it and a document, and for
-# each part's cases a stand-in that says it ran, in one commit.
+# A repository holding this checkout's build.ps1, module and check map, VERSION, a changelog naming it, a document and the
+# documents build.ps1 pins, and for each part's cases a stand-in that says it ran, in one commit.
 function New-BuildRepository {
     param([Parameter(Mandatory)] [string] $Name)
 
@@ -70,6 +70,10 @@ function New-BuildRepository {
     $files['DECISIONS.md'] = "# Decisions`n"
     $files['REQUESTS.md'] = "# Requests`n"
     $files['docs/roadmap.md'] = "# Roadmap`n`n" + (& $empty 'Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals')
+
+    foreach ($pinned in 'instructions/project.md', 'instructions/machine.md', '.claude/skills/sample/SKILL.md', '.claude/agents/sample.md') {
+        $files[$pinned] = "# Pinned`n"
+    }
 
     foreach ($part in $parts) {
         $files["tests/$part.Tests.ps1"] = "Write-Host 'ran $part'`n"

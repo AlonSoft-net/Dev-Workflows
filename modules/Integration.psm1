@@ -216,7 +216,8 @@ function Complete-IntegrationBranch {
     The branches the documents check reads a link into the repository at as a relative link: main by default.
 
     .PARAMETER PinnedPath
-    The folders and documents that link into the repository at the release alone, as Test-DocumentLink takes them.
+    The folders and documents that link into the repository at the release alone, as Test-DocumentLink takes them. A
+    path that names no document fails, as Test-DocumentLink sets out.
 
     .PARAMETER Exclude
     The folders whose documents the documents check leaves out, at any depth.

@@ -442,7 +442,8 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   - A link into the repository at the tag given as `release`, or at a branch `branches` names (`main` by default),
     resolves as a relative link does, in the commit checked. A link at any other ref, such as a tag or a commit,
     resolves as the repository's history holds it.
-  - A document it names as pinned, by its own path or its folder's, links at that release alone.
+  - A document it names as pinned, by its own path or its folder's, links at that release alone. A pinned path that
+    names no document it reads fails.
   - Each Mermaid diagram parses by Mermaid's own parser, at the version Dev-Workflows pins. The runner's Node.js runs
     the parser: 20.19 or later in 20, 22.13 or later in 22, or 24 or later. The parser is installed only where a
     document holds a diagram.

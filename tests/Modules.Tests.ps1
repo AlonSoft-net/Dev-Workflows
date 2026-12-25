@@ -8556,13 +8556,15 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         [System.IO.File]::WriteAllText((Join-Path $directory 'node_modules' 'package' 'notes.md'), '[elsewhere](nothing.md)')
         [System.IO.File]::WriteAllText((Join-Path $directory 'shipped.md'), '[main](https://github.com/sample-org/sample/blob/main/guide.md)')
 
-        $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample' -Release 'v1.0.0' -PinnedPath 'instructions/', './shipped.md'
+        $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample' -Release 'v1.0.0' -PinnedPath 'instructions/', './shipped.md', 'docs', './'
         $expected = @(
             'README.md links to missing.md, and missing.md doesn''t exist'
             'README.md links to guide.md#no-such, and its document doesn''t have a heading or id #no-such'
             'README.md links to https://github.com/sample-org/sample/blob/v1.0.0/missing.md, and missing.md doesn''t exist'
             'instructions/rules.md links to https://github.com/sample-org/sample/blob/v0.9.0/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
             'shipped.md links to https://github.com/sample-org/sample/blob/main/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
+            'The pinned path docs names no document the check reads, where a pinned path names a document, or a folder that holds one'
+            'A pinned path names the root, which would pin every document, where it names each document that ships, or its folder'
         )
 
         if ($result.Documents -ne 4) { "$($result.Documents) documents were checked, where node_modules' is left out of four" }

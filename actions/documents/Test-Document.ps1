@@ -10,9 +10,9 @@ the documents meet the documentation standard.
 Checks each Markdown document under the root, as Test-DocumentLink sets out: each relative link names a file that
 exists, each anchor names a heading or an id its document holds, and each link into the repository at the release
 given or at a branch named resolves as a relative link does, and each one at another ref, a tag or a commit, as the
-repository's history holds it. A pinned document links into the repository at that release alone. It
-reads folders whose names start with a dot too, and in a git working tree only the documents git doesn't ignore, and
-fails a root that holds none.
+repository's history holds it. A pinned document links into the repository at that release alone, and a pinned
+path that names no document, or the root, fails. It reads folders whose names start with a dot too, and in a git
+working tree only the documents git doesn't ignore, and fails a root that holds none.
 
 Each Mermaid diagram the documents hold is parsed by Mermaid's own parser, as Test-DocumentDiagram sets out, which
 Node.js runs, installed into the root's .sandbox/tools only where a document holds a diagram.
