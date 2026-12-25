@@ -25,7 +25,8 @@ and a decision record whose every entry says whether it holds, as
   workflows, and `-Standard` from each call of `Test-Document.ps1` and `Complete-IntegrationBranch`. A documents check
   of the project's own, on the machine or in CI, runs `Test-Document.ps1` with `-Repository`, or calls
   `Test-DocumentStandard` beside `Test-DocumentLink`. A documents job checks out the repository's history,
-  `fetch-depth: 0`, where the documents link into it at a tag or a commit.
+  `fetch-depth: 0`, where the documents link into it at a tag or a commit. The check pins each folder whose documents
+  ship, through `pinned`, and names the release being made, through `release`.
 - **One roadmap holds where a project stands and what comes next,** `docs/roadmap.md`, in seven sections: Progress,
   Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals, as
   [The roadmap](docs/records.md#the-roadmap) sets out. It replaces the features status, `docs/features-status.md`, and
@@ -34,7 +35,7 @@ and a decision record whose every entry says whether it holds, as
   **Migration:** move each item to the roadmap, wherever the old records keep it, as
   [Moving to one roadmap](docs/accepted/readable-records-design.md#moving-to-one-roadmap) sets out, marking a state
   no record settles *Unknown*. Then remove `docs/features-status.md` and each document the roadmap replaces, and
-  re-point each link to them.
+  re-point each link to them, asking each project that links them at a branch to re-point its own.
 - **The README gives four links,** Roadmap, Changelog, Decisions and Requests, where it gave five.
   **Migration:** remove the README's Features status link.
 - **Each entry of the decision record states its force** at the end of the line under its heading: *In force*,
