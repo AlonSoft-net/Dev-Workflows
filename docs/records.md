@@ -30,8 +30,10 @@ requests are among [the documents](#the-documents) below.
   [the readable records design](accepted/readable-records-design.md#restructuring-an-old-record) sets out. Until it
   is, the entries written from then on follow this form, in that record's order, and where the record's layout gives
   an entry no heading of its own, such as a table's row, an entry carries this form's parts within that layout. The
-  standard's check reads each second-level heading of the record as an entry, so a record in such a layout passes it
-  once it's restructured.
+  standard's check reads each second-level heading of the record as an entry, so such a layout's sections, such as a
+  table's, sit below the second level, and its rows go unchecked until it's restructured.
+- **A project that keeps several decision records makes one of them `DECISIONS.md`,** which the check reads, and keeps
+  each other one in `docs/`, outside the check, until it's restructured into `DECISIONS.md` as an old record is.
 - **A decision that changes a document changes that document too,** in the same commit.
 - **A decision about one piece of work alone needs no entry:** approving a task, granting a permission, or letting a
   release go ahead or a deployment climb a rung.
@@ -113,13 +115,22 @@ pins rather than copying them. It keeps a template of its own only for what's pa
 **Every project meets the standard, and adopts it in one change:** the commit that takes its first release from
 `1.0.0-rc.5` on. The change:
 
-1. moves the project's documents to [their places](#where-each-document-lives), with every link to them;
+1. moves the project's documents to [their places](#where-each-document-lives), with every link to them, an
+   absolute link into the repository at a branch included. A document of a type the table doesn't name, such as a
+   survey, goes where its decision places it, or to `docs/` where it's a general document;
 2. writes the roadmap to the standard, as
    [Moving to one roadmap](accepted/readable-records-design.md#moving-to-one-roadmap) sets out. Every item goes to its
-   new home, and a state the records don't settle is marked unknown for the maintainer, never inferred;
+   new home, wherever the old records keep it, and a state the records don't settle is marked unknown for the
+   maintainer, never inferred;
 3. writes the unreleased changelog entry in categories, and leaves the published entries as they are;
 4. gives the README [the four links](#the-readme);
 5. passes [the check](#the-check) wherever its documents are checked, with no `standard` input left in its workflows.
+   A documents job checks out the repository's history, `fetch-depth: 0`, where its documents link into it at a tag
+   or a commit, as a link to a removed document's last copy does.
+
+A document that ships outside the repository, such as a package's README, links into it at the release it ships with,
+so a published copy keeps working once its targets move. A copy already published with links at a branch breaks when
+they move, and the package's next release replaces it.
 
 Reformatting a published record is never needed. A project that wants it does it in a change of its own, reviewed for
 lost meaning.

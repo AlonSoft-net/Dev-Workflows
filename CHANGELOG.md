@@ -24,15 +24,16 @@ and a decision record whose every entry says whether it holds, as
   [Adopting it](docs/records.md#adopting-it) sets out. Remove the action's `standard` input from the project's
   workflows, and `-Standard` from each call of `Test-Document.ps1` and `Complete-IntegrationBranch`. A documents check
   of the project's own, on the machine or in CI, runs `Test-Document.ps1` with `-Repository`, or calls
-  `Test-DocumentStandard` beside `Test-DocumentLink`.
+  `Test-DocumentStandard` beside `Test-DocumentLink`. A documents job checks out the repository's history,
+  `fetch-depth: 0`, where the documents link into it at a tag or a commit.
 - **One roadmap holds where a project stands and what comes next,** `docs/roadmap.md`, in seven sections: Progress,
   Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals, as
   [The roadmap](docs/records.md#the-roadmap) sets out. It replaces the features status, `docs/features-status.md`, and
   the roadmap's Next and Later, and the check fails where the features status remains.
   [The template](docs/templates/roadmap.md) and [the example](docs/examples/roadmap.md) show it.
-  **Migration:** move each row to the roadmap, as
+  **Migration:** move each item to the roadmap, wherever the old records keep it, as
   [Moving to one roadmap](docs/accepted/readable-records-design.md#moving-to-one-roadmap) sets out, then remove
-  `docs/features-status.md` and re-point each link to it.
+  `docs/features-status.md` and each document the roadmap replaces, and re-point each link to them.
 - **The README gives four links,** Roadmap, Changelog, Decisions and Requests, where it gave five.
   **Migration:** remove the README's Features status link.
 - **Each entry of the decision record states its force** at the end of the line under its heading: *In force*,
@@ -41,7 +42,9 @@ and a decision record whose every entry says whether it holds, as
   states no force or more than one, or reads in force while another entry supersedes it.
   **Migration:** end each entry's line with its force, as
   [What outlives a session](docs/records.md#what-outlives-a-session) sets out. Move an entry kept under a grouping
-  heading, such as a year's, to the second level, and rename or remove any other second-level section.
+  heading, such as a year's, to the second level, and rename or remove any other second-level section. A record kept
+  as a table moves its tables' sections below the second level until it's restructured. A project that keeps several
+  decision records makes one `DECISIONS.md`, and keeps the others in `docs/`, outside the check.
 - **A supersession links both ways:** the superseded entry's line links its replacement, and the replacement's
   **Supersedes:** links it back, with *in part* and the part where it replaces only a part. The check fails on a pair
   that links one way. **Migration:** add the missing half of each pair, and rewrite a `- **Supersedes** —` bullet as

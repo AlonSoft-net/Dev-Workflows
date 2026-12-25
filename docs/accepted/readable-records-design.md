@@ -176,7 +176,10 @@ dates, alternatives, supersessions and inbound links, in two changes reviewed ap
 2. **The editorial change:** titles, the lifecycle line, the index, and simpler wording where the meaning and every
    qualification stay. It's reviewed against the mechanical result, so every difference is an editorial one.
 
-A record still kept as a table carries the lifecycle in its state column, unchecked until it's restructured.
+A record still kept as a table carries the lifecycle in its state column, unchecked until it's restructured: its
+tables' sections sit below the second level, which the check reads as entries. A project that keeps several decision
+records makes one `DECISIONS.md`, and keeps the others in `docs/`, outside the check, until each is restructured into
+it.
 
 ## Retiring a delivery history
 
@@ -184,8 +187,10 @@ A finished delivery history leaves the active records once everything live in it
 
 1. List what the history still holds that's live: open tasks, questions, dependencies, enduring rationale and
    requirements.
-2. Give each one a home. Each active phase gets a plan holding its open tasks verbatim, its objective and its
-   dependencies. A question goes to Needs a decision, and rationale and requirements go to a design or a decision.
+2. Give each one a home. Each active phase that has a design gets a plan holding its open tasks verbatim, its
+   objective and its dependencies. A phase with none gives each open task a row of the progress table, with a whole
+   number of its own and an explanation under The work that names the task's old number. A question goes to Needs a
+   decision, and rationale and requirements go to a design or a decision.
 3. Verify by script that each open item has exactly one home.
 4. Keep the history's finished items as rows of the progress table, one line each, and link the history at its last
    commit from the roadmap's header.
@@ -249,8 +254,15 @@ standard, and every caller of `Test-DocumentStandard`.
 3. Make each Awaiting release row a *☑ On dev* row.
 4. Make what Available lists released rows, or move it to the catalog the header links.
 5. Move Needs a decision, Outstanding work, Proposed, Deferred and Rejected proposals as they are.
-6. Re-point each link to the features status: one that cites its history goes to the copy at the last commit that
-   held it, and one that cites live work goes to the roadmap. Then remove the features status.
+6. Move each live item the steps above don't name to its home, wherever the old records keep it: in a section of
+   another name, in prose, or in another document, such as a second roadmap or a history. Done work becomes a
+   released or *☑ On dev* row, open work a row with its explanation under The work or a Deferred item, an open
+   decision a row of Needs a decision, and a request an entry of `REQUESTS.md`. A list of what's built goes to the
+   catalog the header links, and a history retires as [Retiring a delivery history](#retiring-a-delivery-history)
+   sets out.
+7. Re-point each link to the features status and to each document the roadmap replaces: one that cites its history
+   goes to the copy at the last commit that held it, and one that cites live work goes to the roadmap. Then remove
+   them.
 
 The rest is compatible: reading levels, summary cells, one state in one place, links to the detail, grouped rows,
 titles and the index, restructuring an old record, retiring a delivery history, and the advisory findings.
