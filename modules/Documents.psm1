@@ -791,15 +791,16 @@ function Read-DecisionRecord {
         $isEntry = $section.Title -cnotin 'Index', 'Decisions by area'
         $hasLine = $paragraph -match '^\*(?!\*)(?<inner>.*[^*\s])\*$'
         $entry = [pscustomobject]@{
-            Title      = $section.Title
-            Slug       = $section.Slug
-            Anchor     = $section.Anchor
-            Section    = $section
-            IsEntry    = $isEntry
-            Force      = ''
-            By         = @()
-            Supersedes = @()
-            Fault      = ''
+            Title              = $section.Title
+            Slug               = $section.Slug
+            Anchor             = $section.Anchor
+            Section            = $section
+            IsEntry            = $isEntry
+            Force              = ''
+            By                 = @()
+            Supersedes         = @()
+            UnlinkedSupersedes = @()
+            Fault              = ''
         }
 
         if ($isEntry -and -not $hasLine) {
@@ -854,26 +855,35 @@ function Read-DecisionRecord {
 
             $entry.By = @($by)
 
-            # Each Supersedes bullet, with its continuation lines, and in part right after its colon for every link it gives.
+            # Each Supersedes bullet, with its continuation lines, indented or not, and in part right after its colon for
+            # every link it gives outside inline code.
             $supersedes = [System.Collections.Generic.List[object]]::new()
+            $unlinked = [System.Collections.Generic.List[string]]::new()
+            $continues = { param($following) $following.Trim() -and ($following -match '^\s' -or $following -notmatch '^(?:[-*+]|\d+[.)])\s|^#') }
 
             for ($index = 0; $index -lt $lines.Count; $index++) {
                 if ($lines[$index] -cnotmatch '^- \*\*Supersedes:\*\*(?<rest>.*)$') { continue }
 
                 $text = [System.Text.StringBuilder]::new($Matches['rest'])
 
-                for ($next = $index + 1; $next -lt $lines.Count -and $lines[$next].Trim() -and $lines[$next] -match '^\s'; $next++) {
+                for ($next = $index + 1; $next -lt $lines.Count -and (& $continues $lines[$next]); $next++) {
                     $null = $text.Append(' ').Append($lines[$next].Trim())
                 }
 
                 $isPartial = $text.ToString() -cmatch '^\s*in part\b'
+                $links = [regex]::Matches(($text.ToString() -replace $script:CodeSpanPattern, ''), '\]\(#(?<anchor>[^)\s]+)\)')
 
-                foreach ($match in [regex]::Matches($text.ToString(), '\]\(#(?<anchor>[^)\s]+)\)')) {
+                foreach ($match in $links) {
                     $supersedes.Add([pscustomobject]@{ Anchor = $match.Groups['anchor'].Value; IsPartial = $isPartial })
+                }
+
+                if ($links.Count -eq 0) {
+                    $unlinked.Add($text.ToString().Trim())
                 }
             }
 
             $entry.Supersedes = @($supersedes)
+            $entry.UnlinkedSupersedes = @($unlinked)
         }
 
         $entry
@@ -955,6 +965,10 @@ function Get-DecisionRecordProblem {
             else {
                 "$(& $label $replacement) supersedes '$($entry.Title)' $(if ($link.IsPartial) { 'in part' } else { 'in full' }), and that entry's force doesn't link it"
             }
+        }
+
+        foreach ($text in $replacement.UnlinkedSupersedes) {
+            "$(& $label $replacement) gives a Supersedes that links no entry as [<title>](#<anchor>): $text"
         }
     }
 
@@ -1257,9 +1271,10 @@ function Test-DocumentStandard {
         alone; or one or more Superseded in part by [<title>](#<anchor>): <the part replaced>, joined by " · ".
         Either superseded form may give "on <Month D, YYYY>, " before "by". An implementation state may come before
         the force, and an entry gives one force alone.
-      - Supersession pairs: a replacement gives a bullet "- **Supersedes:**" linking each entry it replaces, and
-        "in part" right after its colon makes every link it gives partial. Each superseded entry's force links its
-        replacement, and the replacement's Supersedes links it back, full and partial agreeing.
+      - Supersession pairs: a replacement gives a bullet "- **Supersedes:**" linking each entry it replaces as
+        [<title>](#<anchor>), outside inline code, and "in part" right after its colon makes every link it gives
+        partial. A Supersedes bullet links at least one entry. Each superseded entry's force links its replacement,
+        and the replacement's Supersedes links it back, full and partial agreeing.
       - Lifecycle consistency: an entry another one supersedes in full doesn't read In force, and the index doesn't
         list an entry superseded in full.
       - The index, where the record has one: the section Decisions by area holds a third-level heading for each area,

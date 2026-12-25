@@ -13,6 +13,6 @@
 - **Alternatives:** {{Other approaches and why each was declined.}}
 - **Applies to:** [{{Design, rule or request}}]({{link}})
 - **Review:** {{Approved or confirmed by whom, when and under which conditions, if reviewed later.}}
-- **Supersedes:** [{{Earlier decision}}]({{link}}), or in part, [{{Earlier decision}}]({{link}}): {{the part replaced}}
+- **Supersedes:** [{{Earlier decision}}](#{{anchor}}), or in part, [{{Earlier decision}}](#{{anchor}}): {{the part replaced}}
 
-<!-- Keep the original decision intact when superseding it. End its line with “Superseded on {{date}}, by [{{replacement}}]({{link}})”, or “Superseded in part on {{date}}, by [{{replacement}}]({{link}}): {{the part}}”. The replacement explains what changed and links back. A large record opens with an index of its areas and closes with each area's titles, newest first. -->
+<!-- Keep the original decision intact when superseding it. End its line with “Superseded on {{date}}, by [{{replacement}}](#{{anchor}})”, or “Superseded in part on {{date}}, by [{{replacement}}](#{{anchor}}): {{the part}}”. The replacement explains what changed and links back. A large record opens with an index of its areas and closes with each area's titles, newest first. -->

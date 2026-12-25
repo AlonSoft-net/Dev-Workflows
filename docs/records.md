@@ -333,13 +333,14 @@ code and comments, so a fenced example never counts:
 - the requests, `REQUESTS.md`, at the root;
 - the decision record, `DECISIONS.md`, which holds each decided document's decision, and whose entries, every
   second-level heading but the Index and Decisions by area, each state one force, pair each supersession both ways,
-  keep their identifiers and headings unique, and appear once in its index where it has one;
+  each **Supersedes:** linking its entries as `[<title>](#<anchor>)`, keep their identifiers and headings unique, and
+  appear once in its index where it has one;
 - no template placeholder, text in double braces, left outside `docs/templates/`. A workflow's expression, `${{ }}`,
   is none.
 
 It reads a link as the link check does: inline or by reference, its label wrapped across lines too, and a decision's
-link by the repository's address too. It reads the Markdown documents alone, so it names a folder under `docs/` only
-where the folder holds one.
+link by the repository's address too. An entry's force and its **Supersedes:** link an entry as `[<title>](#<anchor>)`
+alone. It reads the Markdown documents alone, so it names a folder under `docs/` only where the folder holds one.
 
 A document in `docs/accepted/` or `docs/rejected/` that no decision links is named apart, as unrecorded, so the
 maintainer can decide it. Either fails the check. A pass says the records have their shape. Whether a migration is

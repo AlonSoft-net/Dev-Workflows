@@ -8868,7 +8868,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         & $write '# Decisions', '', 'The decisions, newest first.', '', '## Index', '', '| Area |', '| --- |', '| [Tools](#tools) |', '| [Records](#records) |', '',
         '## The gate runs in parallel', '', '*December 3, 2026, by the maintainer · Implemented · In force*', '',
         '- **Supersedes:** [The gate runs', '  alone](#the-gate-runs-alone).', '- **Supersedes:** in part, [Records are short](#records-are-short): their length.', '- **Decided:** the gate runs its parts side by side.', '',
-        '## <a id="d-3"></a>Records name their areas', '', '*December 2, 2026, by a session · In force*', '', '- **Supersedes:** in part, [Records are short](#records-are-short): their headings.', '',
+        '## <a id="d-3"></a>Records name their areas', '', '*December 2, 2026, by a session · In force*', '', '- **Supersedes:** in part,', '[Records are short](#records-are-short): their headings.', '',
         '## Records are short', '', '*December 2, 2026, by a session · Superseded in part on December 3, 2026, by [The gate runs in', 'parallel](#the-gate-runs-in-parallel): their length · Superseded in part by [Records name their areas](#d-3): their headings · and their order*', '',
         '## The gate runs alone', '', '*December 1, 2026, by the maintainer · Superseded on December 3, 2026, by [The gate runs in parallel](#the-gate-runs-in-parallel)*', '',
         '## Decisions by area', '', '### Tools', '', '- [The gate runs in parallel](#the-gate-runs-in-parallel)', '', '### Records', '', '- [Records name their areas](#d-3)', '- [Records are short](#records-are-short)'
@@ -8880,7 +8880,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         '## No force', '', '*December 9, 2026, by a session*', '',
         '## Two forces', '', '*December 9, 2026, by a session · In force · Superseded by [No force](#no-force)*', '',
         '## Replaced one way', '', '*December 8, 2026 · Superseded by [Replacing](#replacing)*', '',
-        '## Replacing', '', '*December 8, 2026 · In force*', '', '- **Supersedes:** [Gone](#gone).', '',
+        '## Replacing', '', '*December 8, 2026 · In force*', '', '- **Supersedes:** [Gone](#gone).', '- **Supersedes:** E318, named', '  in prose.', '- **Supersedes:** `[Gone](#gone)` in code.', '',
         '## Replaced in part', '', '*December 7, 2026 · Superseded in part by [Replacing in full](#replacing-in-full): its release*', '',
         '## Replacing in full', '', '*December 7, 2026 · In force*', '', '- **Supersedes:** [Replaced in part](#replaced-in-part).', '- **Supersedes:** [Still in force](#still-in-force).', '- **Supersedes:** in part, [Partly in force](#partly-in-force): its name.', '',
         '## Still in force', '', '*December 6, 2026 · In force*', '',
@@ -8907,6 +8907,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             "DECISIONS.md's entry 'Replaced in part' reads superseded in part by 'Replacing in full', whose Supersedes names it in full"
             "DECISIONS.md's entry 'Replaced by nothing' reads superseded by #nowhere, which names no entry"
             "DECISIONS.md's entry 'Replacing' supersedes #gone, which names no entry"
+            "DECISIONS.md's entry 'Replacing' gives a Supersedes that links no entry as [<title>](#<anchor>): E318, named in prose."
+            "DECISIONS.md's entry 'Replacing' gives a Supersedes that links no entry as [<title>](#<anchor>): ``[Gone](#gone)`` in code."
             "DECISIONS.md's entry 'Still in force' reads In force, and 'Replacing in full' supersedes it in full"
             "DECISIONS.md's entry 'Replacing in full' supersedes 'Partly in force' in part, and that entry's force doesn't link it"
             "DECISIONS.md's area 'Tools' links #index, which names no entry"
