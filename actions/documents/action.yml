@@ -1,5 +1,14 @@
 name: Documents
-description: Checks every Markdown document, in folders whose names start with a dot too, reading in a git working tree the documents git doesn't ignore and failing a root that holds none. Each relative link and anchor resolves, and each link into the repository, at the release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it, which a checkout with fetch-depth 0 gives. Each Mermaid diagram parses, by Mermaid's own parser at the version Dev-Workflows pins, which the runner's Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later runs, installed only where a document holds a diagram. The documents are held to the documentation standard too: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, and a document in docs/accepted or docs/rejected that no decision links fails as unrecorded. Each advisory finding, where a reader may struggle, is listed and fails nothing.
+description: >-
+  Checks every Markdown document, in folders whose names start with a dot too, reading in a git working tree the
+  documents git doesn't ignore and failing a root that holds none. Each relative link and anchor resolves, and each link
+  into the repository, at the release or a branch as the commit checked holds it, and at a tag or a commit as the
+  repository's history holds it, which a checkout with fetch-depth 0 gives. Each Mermaid diagram parses, by Mermaid's
+  own parser at the version Dev-Workflows pins, which the runner's Node.js 20.19 or later in 20, 22.13 or later in 22,
+  or 24 or later runs, installed only where a document holds a diagram. The documents are held to the documentation
+  standard too: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog,
+  and the decision record's entries and index, and a document in docs/accepted or docs/rejected that no decision links
+  fails as unrecorded. Each advisory finding, where a reader may struggle, is listed and fails nothing.
 
 inputs:
   release:

@@ -7,6 +7,12 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 
 *Unreleased*
 
+### Fixed issues
+
+- **The documents action loads in a GitHub run:** GitHub's runner failed a documents job of `1.0.0-rc.5` before its
+  first step, since the action's description, a plain scalar, held a colon and a space, which YAML reads as the end of
+  a key. `actions/documents/action.yml` gives the description as a folded block. Answers request 35.
+
 ## `1.0.0-rc.5`
 
 *December 24, 2026*

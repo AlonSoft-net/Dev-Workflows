@@ -537,6 +537,110 @@ function Expand-TestActionText {
 
     [regex]::Replace($Text, '\$\{\{\s*inputs\.([a-z-]+)\s*\}\}', { param($match) $name = $match.Groups[1].Value; if ($Given.ContainsKey($name)) { $Given[$name] } elseif ($Defaults.ContainsKey($name)) { $Defaults[$name] } else { '' } })
 }
+# YamlDotNet.Signed at the version GitHub's runner references in its Runner.Worker and Sdk projects, the library it
+# reads an action's metadata with: its package from nuget.org, checked against the SHA-512 pinned, and its library
+# kept under .sandbox/tools, checked against the SHA-256 pinned at each load and replaced where it doesn't match.
+$TestYamlVersion = '5.3.0'
+$TestYamlPackageHash = '05b16f23850511ca532caaae3bdcb1638b67690d8c2eec6e1c048e54bd6472a61c749375db5ea699c29c6de453fe10471b22391791c33fc33c9c6f3c13c9d573'
+$TestYamlLibraryHash = '78699e0b8e9582984eba464d669d86420de6422074e226c0aa3b656587f62476'
+function Install-TestYamlParser {
+    $folder = Join-Path $root '.sandbox' 'tools' "yamldotnet-$TestYamlVersion"
+    $library = Join-Path $folder 'YamlDotNet.dll'
+    $holds = { (Test-Path -LiteralPath $library) -and (Get-FileHash -LiteralPath $library -Algorithm SHA256).Hash.ToLowerInvariant() -ceq $TestYamlLibraryHash }
+
+    if (-not (& $holds)) {
+        $package = Join-Path $scratch "yamldotnet.signed.$TestYamlVersion.nupkg"
+        $uri = "https://api.nuget.org/v3-flatcontainer/yamldotnet.signed/$TestYamlVersion/yamldotnet.signed.$TestYamlVersion.nupkg"
+
+        try {
+            Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $uri -OutFile $package -TimeoutSec 120
+        }
+        catch {
+            throw "YamlDotNet.Signed $TestYamlVersion, which the cases read YAML with, couldn't be downloaded from ${uri}: $($_.Exception.Message)"
+        }
+
+        $hash = (Get-FileHash -LiteralPath $package -Algorithm SHA512).Hash.ToLowerInvariant()
+
+        if ($hash -cne $TestYamlPackageHash) {
+            throw "YamlDotNet.Signed $TestYamlVersion's package from nuget.org has the SHA-512 $hash, where the cases pin $TestYamlPackageHash."
+        }
+
+        # The library is written beside its folder and moved into place, so a run reading it never reads it in part.
+        $staging = Join-Path $scratch 'yamldotnet'
+        $null = New-Item -ItemType Directory -Force -Path $staging, (Split-Path -Parent $folder)
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $archive = [System.IO.Compression.ZipFile]::OpenRead($package)
+
+        try {
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry('lib/netstandard1.3/YamlDotNet.dll'), (Join-Path $staging 'YamlDotNet.dll'))
+        }
+        finally {
+            $archive.Dispose()
+        }
+
+        # A folder another run moved into place first is kept where it holds the library pinned. One that doesn't,
+        # such as one an install that stopped left, is moved aside into this run's scratch folder and replaced, and a
+        # folder another run moved aside first is already gone.
+        for ($attempt = 1; $attempt -le 3 -and -not (& $holds); $attempt++) {
+            try {
+                [System.IO.Directory]::Move($staging, $folder)
+            }
+            catch [System.IO.IOException] {
+                if (& $holds) { break }
+
+                try {
+                    [System.IO.Directory]::Move($folder, (Join-Path $scratch "yamldotnet-aside-$attempt"))
+                }
+                catch [System.IO.DirectoryNotFoundException] {
+                }
+            }
+        }
+
+        if (-not (& $holds)) {
+            throw "$folder doesn't hold the library the cases pin, SHA-256 $TestYamlLibraryHash, after its install."
+        }
+    }
+
+    Add-Type -LiteralPath $library
+}
+# Names a YAML text GitHub can't read, as its runner reads an action's metadata: one document, read through YamlDotNet's
+# parser and loaded whole, which refuses a duplicate key and an alias to no anchor, and with -Action, no anchor and no
+# alias. A failure is named at the line and column where the reading stopped.
+function Test-TestYamlText {
+    param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [AllowEmptyString()] [string] $Text, [switch] $Action)
+
+    $parser = [YamlDotNet.Core.Parser]::new([System.IO.StringReader]::new($Text))
+    $events = [System.Collections.Generic.List[object]]::new()
+
+    try {
+        while ($parser.MoveNext()) { $events.Add($parser.Current) }
+        [YamlDotNet.RepresentationModel.YamlStream]::new().Load([System.IO.StringReader]::new($Text))
+    }
+    catch {
+        $failure = $_.Exception
+        while ($failure -and $failure -isnot [YamlDotNet.Core.YamlException]) { $failure = $failure.InnerException }
+        if (-not $failure) { throw }
+        # YamlDotNet's message opens with the position it names, once or more, and an alias to no anchor names none.
+        $message = $failure.Message -replace '^(?:\((?:Line: \d+, Col: \d+, Idx: \d+)?\)(?: - |: ))+', ''
+        $where = if ($failure.Start -and $failure.Start.Line -gt 0) { ", at line $($failure.Start.Line), column $($failure.Start.Column)" } else { '' }
+        return "$Name doesn't load as YAML${where}: $message"
+    }
+
+    $documents = @($events | Where-Object { $_ -is [YamlDotNet.Core.Events.DocumentStart] }).Count
+
+    if ($documents -ne 1) {
+        return "$Name holds $documents YAML documents, where GitHub reads one"
+    }
+
+    $anchored = @($events | ForEach-Object {
+            if ($_ -is [YamlDotNet.Core.Events.AnchorAlias]) { [pscustomobject]@{ Name = $_.Value; Line = $_.Start.Line } }
+            elseif ($_ -is [YamlDotNet.Core.Events.NodeEvent] -and $_.Anchor) { [pscustomobject]@{ Name = $_.Anchor; Line = $_.Start.Line } }
+        })
+
+    if ($Action -and $anchored.Count -gt 0) {
+        "$Name gives an anchor or an alias, $($anchored[0].Name), at line $($anchored[0].Line), which GitHub's runner refuses in an action's metadata"
+    }
+}
 # The cases' git reads a configuration of their own, rather than the machine's.
 $gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
@@ -1111,6 +1215,57 @@ function global:npm {
 
         if ($run.Code -ne 1) { "the check exited with $($run.Code), where its problem and its unrecorded document fail it" }
         if (($run.Output -join ' | ') -cne ($expected -join ' | ')) { "the check wrote: $($run.Output -join ' | ')" }
+    }
+
+    'each action''s metadata, each workflow and each rendering of the release workflow template loads as GitHub reads it' = {
+        Install-TestYamlParser
+        Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1')
+        $yaml = { param([string] $Folder, [switch] $Recurse) @(Get-ChildItem -LiteralPath (Join-Path $root $Folder) -File -Recurse:$Recurse | Where-Object Name -Match $(if ($Recurse) { '^action\.ya?ml$' } else { '\.ya?ml$' })) }
+        $groups = [ordered]@{
+            'actions'              = & $yaml 'actions' -Recurse
+            'automation workflows' = & $yaml (Join-Path 'automation' 'workflows')
+            'CI workflows'         = & $yaml (Join-Path '.github' 'workflows')
+        }
+
+        foreach ($group in $groups.Keys) {
+            if ($groups[$group].Count -eq 0) { "found none of the $group" }
+
+            foreach ($file in $groups[$group]) {
+                Test-TestYamlText -Name ([System.IO.Path]::GetRelativePath($root, $file.FullName).Replace('\', '/')) -Text ([System.IO.File]::ReadAllText($file.FullName)) -Action:($group -ceq 'actions')
+            }
+        }
+
+        # The template renders each of its parts in one project and none in the other.
+        $template = [System.IO.File]::ReadAllText((Join-Path $root 'templates' 'release.yml'))
+        $values = '"gateWorkflow": "full.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample''s", "environment": "release", "timeoutMinutes": 90'
+        $projects = [ordered]@{
+            'every part' = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text "{ ""publishing"": { ""nuget"": [""https://api.nuget.org/v3/index.json"", ""https://nuget.pkg.github.com/sample-org/index.json""], ""npm"": [""https://packages.example.org/npm/""] }, ""release"": { $values } }"
+            'no part'    = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04" } }'
+        }
+
+        foreach ($name in $projects.Keys) {
+            Test-TestYamlText -Name "the release workflow template rendered with $name" -Text (Get-ReleaseWorkflowText -Template $template -Project $projects[$name] -Version $release -Commit $TestActionCommit)
+        }
+
+        # Planted texts the runner refuses: a description that holds a colon and a space, as 1.0.0-rc.5's documents
+        # action gave, a URL with a port in a flow mapping, two documents, an anchor in an action's metadata, a
+        # duplicate key, and an alias to no anchor.
+        $planted = [ordered]@{
+            'description' = @("name: Documents`ndescription: Checks every document, and holds them to the standard too: the places`n", $false, 'description doesn''t load as YAML, at line 2, column ')
+            'flow'        = @("name: Sample`nenv: {URL: http://localhost:5000}`n", $false, 'flow doesn''t load as YAML, at line 2, column ')
+            'documents'   = @("name: One`n---`nname: Two`n", $false, 'documents holds 2 YAML documents, where GitHub reads one')
+            'anchor'      = @("name: Sample`ndescription: &text Sample`nauthor: *text`n", $true, 'anchor gives an anchor or an alias, text, at line 2, which GitHub''s runner refuses in an action''s metadata')
+            'duplicate'   = @("name: One`nname: Two`n", $false, 'duplicate doesn''t load as YAML, at line 2, column 1: Duplicate key')
+            'alias'       = @("name: Sample`ndescription: *text`n", $false, 'alias doesn''t load as YAML: The anchor ''text'' does not exist')
+        }
+
+        foreach ($name in $planted.Keys) {
+            $text, $action, $expected = $planted[$name]
+            $found = @(Test-TestYamlText -Name $name -Text $text -Action:$action)
+            if ($found.Count -ne 1 -or -not $found[0].StartsWith($expected, [System.StringComparison]::Ordinal)) { "the planted $name was read as: $($found -join ' | ')" }
+        }
+
+        if (@(Test-TestYamlText -Name 'workflow' -Text "name: Sample`ndescription: &text Sample`nauthor: *text`n").Count -ne 0) { 'a workflow''s anchor was refused, where GitHub reads one in a workflow' }
     }
 
     'the documents'' check lists each advisory finding, and a finding fails nothing' = {

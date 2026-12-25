@@ -3,6 +3,18 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 35. The documents action loads in a GitHub run
+
+*Answered in `1.0.0-rc.6`, as [the decision](DECISIONS.md#100-rc6-carries-the-documents-actions-fix-and-100-rc5s-tag-stays) sets out*
+
+- **Needed:** `actions/documents/action.yml` loads in a GitHub run. In `1.0.0-rc.5`, its description is a plain
+  scalar that holds a colon and a space, which YAML reads as the end of a key, so the runner fails the job before any
+  step runs.
+  - The case: a project's integration run at `1.0.0-rc.5` fails its documents job with "Mapping values are not allowed
+    in this context", at line 2, column 715, and every other job passes.
+  - Meanwhile the project that asked holds each landing that waits on its integration run.
+  - Done when a release's documents action loads in a GitHub run, its documents job reaching its steps.
+
 ## 34. A CI run caches what it downloads, keyed by what pins it
 
 *Open: planned for `1.1.0`, as [the decision](DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110) sets out*

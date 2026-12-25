@@ -23,6 +23,46 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## `1.0.0-rc.6` carries the documents action's fix, and `1.0.0-rc.5`'s tag stays
+
+*December 25, 2026, by the maintainer, on the session's proposal after a consumer's integration run at `1.0.0-rc.5` · In
+force*
+
+- **Decided:** the fix for [request 35](REQUESTS.md#35-the-documents-action-loads-in-a-github-run), the documents
+  action's description that GitHub fails to load, is released as `1.0.0-rc.6`. `v1.0.0-rc.5` stays where it is, and a
+  project takes `1.0.0-rc.6` in its place.
+- **Why:** a release tag never moves and is never deleted, as the Release tags ruleset holds. A project calls
+  Dev-Workflows' actions at a release's commit, so one that took `1.0.0-rc.5` moves its pins either way, and one that
+  hasn't takes `1.0.0-rc.6` once.
+- **Turned down:** releasing `1.0.0-rc.5` again at the fixed commit, which needs the ruleset off and leaves a stale
+  tag wherever the old one was fetched; and the fix in `1.1.0`, which holds every landing of a project at
+  `1.0.0-rc.5`.
+
+## Dev-Workflows' gate reads each action's metadata and each workflow as GitHub reads them
+
+*December 25, 2026, by the maintainer, on the session's proposal, on request 35 · In force*
+
+- **Decided:**
+  - A case of the actions' suite reads each action's metadata, each CI and automation workflow, and the release
+    workflow template rendered with every part and with none. It reads them through YamlDotNet.Signed 5.3.0, the
+    version GitHub's runner references, as the runner reads an action's metadata: one document, through the library's
+    parser. In an action's metadata it refuses an anchor and an alias, as the runner does, and in a workflow it takes
+    them, as GitHub does.
+  - The case pins the package's SHA-512 and its library's SHA-256, and keeps the library under `.sandbox/tools`,
+    replacing one that doesn't match.
+  - Planted texts prove it names what the runner refuses: a description holding a colon and a space, as
+    `1.0.0-rc.5`'s documents action gave, a URL with a port in a flow mapping, two documents, and an anchor in an
+    action's metadata.
+  - A change to a CI workflow reaches the actions' part of the gate, so the case reads it.
+  - The case reads YAML alone. The runner's schema for an action's metadata, such as an unknown key, and an
+    expression's syntax stay unchecked.
+- **Why:** the maintainer asked that what can be checked on the machine is checked there, before anything runs
+  remotely. No check of Dev-Workflows' own read the file a consumer's run failed on, since its workflows never use the
+  documents action.
+- **Turned down:** YamlDotNet's latest release, which loads texts the runner refuses, such as a URL with a port in a
+  flow mapping; a check of each line for a plain scalar's colon, which catches that one fault; and Dev-Workflows'
+  documents job running its own action, which reaches that action alone, and only in CI.
+
 ## Dev-Workflows' release job stops at ten minutes, which the previous release's command renders too
 
 *December 25, 2026, by the session, as `1.0.0-rc.5`'s release command refused its release workflow · In force*
@@ -4504,6 +4544,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [`1.0.0-rc.6` carries the documents action's fix, and `1.0.0-rc.5`'s tag stays](#100-rc6-carries-the-documents-actions-fix-and-100-rc5s-tag-stays)
 - [Dev-Workflows' release job stops at ten minutes, which the previous release's command renders too](#dev-workflows-release-job-stops-at-ten-minutes-which-the-previous-releases-command-renders-too)
 - [Release candidates break where a better design calls for it, until the first stable release](#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
 - [`1.0.0-rc.5` takes request 29 whole](#100-rc5-takes-request-29-whole)
@@ -4573,6 +4614,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [Dev-Workflows' gate reads each action's metadata and each workflow as GitHub reads them](#dev-workflows-gate-reads-each-actions-metadata-and-each-workflow-as-github-reads-them)
 - [A workflow's jobs may share one time limit, and the other `1.0.0-rc.5` pre-test points stay as designed](#a-workflows-jobs-may-share-one-time-limit-and-the-other-100-rc5-pre-test-points-stay-as-designed)
 - [`1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim](#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim)
 - [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
