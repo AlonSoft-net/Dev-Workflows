@@ -196,7 +196,10 @@ git -C .sandbox/worktrees/agent-1 switch -C feature/next integration/work      #
   seconds. Never study it by rerunning the suite while other agents load the machine.
 - **A failure in an agent's items is that agent's,** proven fixed by a forced failure.
 - **A failure outside them goes to the orchestrator,** with its probe, and is investigated by another agent in a slot
-  of its own.
+  of its own, so the first agent's work isn't held.
+- **A follow-up goes back to the agent that did the work** once it has reported: its leftovers and the defects it
+  found, sent to it, whose context is warm. Only a follow-up that needs a reading not anchored on its own goes to
+  another agent.
 - **A failure in the integration run goes back to the agent whose change it reaches,** reproduced in a probe, and is
   never studied by running the run again.
 - **A failure that shows only in CI is explained:** why the machine can't reproduce it, the diagnostics added, and a

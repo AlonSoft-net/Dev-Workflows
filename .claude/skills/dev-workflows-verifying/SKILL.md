@@ -14,6 +14,10 @@ the commands that run them.
 
 - **While you work, run the narrowest check that can show the change wrong:** the tests of what changed, alone, on
   the build already on disk, in one configuration, against hosts kept running. It takes seconds, not minutes.
+- **Keep the build on disk incremental:** a build outside CI stamps nothing that changes with each commit, such as
+  .NET's source revision, so a commit that changes nothing a project compiles leaves it up to date. CI's builds stamp
+  the commit. A filtered run builds once, starts its hosts from that build, and publishes only what its checks read
+  as published files.
 - **Work out the affected set before the change lands:** what it changed and everything that depends on it,
   transitively, shared foundations included. Where you can't tell what it reaches, widen the set until you can trust
   it, and say why each check was chosen. Run it whole, integration tests included. Report a constraint, such as disk,
@@ -107,6 +111,11 @@ sets out. The probe proves the fix; what's cut is the broad repetition around it
 5. Leave the broad run to CI, once for the batch of fixes, sharded.
 6. Keep to the brief's time budget. Over it, report why; never widen the run instead.
 7. Reproduce a failure CI finds in a local probe within minutes, rather than running CI again to see it.
+
+Prove a batch of fixes in two builds: write the fixes and their tests, run every new test in one build through one
+filter and see each pass, then run the same tests against the commit before the batch in a snapshot worktree and see
+each fail for its finding's reason. Isolate a single test only where the batch shows something unexpected, and commit
+each fix on its own.
 
 ## Measuring speed or memory
 

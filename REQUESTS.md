@@ -423,7 +423,7 @@ planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-o
 
 ## 20. A follow-up goes to the agent that did the work
 
-*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
+*Answered in `1.0.0-rc.7`, as [An agent does only its part](docs/agents.md#an-agent-does-only-its-part) sets out*
 
 - **Needed:** work an agent left, and a defect it found beside its items, go back to that agent, whose context is
   warm, unless the follow-up needs a reading that isn't anchored on its own. A fresh agent spends 15 to 20 minutes
@@ -434,7 +434,7 @@ planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-o
 
 ## 19. A filtered check run builds once, and starts its hosts from that build
 
-*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
+*Answered in `1.0.0-rc.7`, as [The inner loop](docs/verification.md#the-inner-loop) sets out*
 
 - **Needed:** a run filtered to some checks builds once, and publishes only what its selected checks read as
   published files. It starts its hosts from that build, rather than publishing every host before its first check.
@@ -445,7 +445,7 @@ planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-o
 
 ## 18. A build outside CI stamps nothing that changes with each commit
 
-*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
+*Answered in `1.0.0-rc.7`, as [The inner loop](docs/verification.md#the-inner-loop) sets out*
 
 - **Needed:** a build that stamps the commit, such as .NET's source revision in every assembly, leaves every project
   out of date after any commit, so the incremental build compiles everything again. The commit is stamped only in
@@ -455,7 +455,7 @@ planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-o
 
 ## 17. A batch of fixes is proven in two builds
 
-*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
+*Answered in `1.0.0-rc.7`, as [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes) sets out*
 
 - **Needed:** [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes) proves each fix by its own probe,
   failing before the fix and passing after it, so a batch of fixes pays two builds for each fix. A batch is proven in

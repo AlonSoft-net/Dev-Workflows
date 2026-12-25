@@ -19,6 +19,18 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   table row an entry of its own, an index by area where the record is large, and each long cell's detail in the entry
   or the explanation it summarizes.
 
+### Changed behavior
+
+- **A batch of fixes is proven in two builds,** as [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes)
+  sets out: one build in which every new test passes, and one of the commit before the batch, in a snapshot worktree,
+  in which each fails for its finding's reason. Answers request 17.
+- **A build outside CI stamps nothing that changes with each commit,** and **a filtered run builds once and starts
+  its hosts from that build,** as [The inner loop](docs/verification.md#the-inner-loop) sets out. Answers requests 18
+  and 19.
+- **A follow-up goes back to the agent that did the work,** and a failure outside its items goes to another agent so
+  its work isn't held, as [An agent does only its part](docs/agents.md#an-agent-does-only-its-part) sets out. Answers
+  request 20.
+
 ### Fixed issues
 
 - **The link check reads HTML links and GitHub line links:** an `a` element's `href` and an `img` element's `src`

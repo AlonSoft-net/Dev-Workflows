@@ -65,7 +65,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | **`1.0.0-rc.5`** | | | **20.7 h** | |
 | 55 | [The documents action loads in a GitHub run](../CHANGELOG.md#100-rc6) | `1.0.0-rc.6` | 0.3 h | ☑ Released |
 | **`1.0.0-rc.6`** | | | **0.3 h** | |
-| 41 | Requests 17 to 20 | `1.0.0-rc.7` | ~1–2 h | ☐ Next |
+| 41 | Requests 17 to 20 | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 42 | A tip build in two jobs | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
 | 43 | The lowest runtime a project declares, tested in CI | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
 | 44 | The pre-test configuration built through NuGet's own implementation | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
@@ -138,11 +138,6 @@ MSBuild node for the upgrade command's restores, and keeps each only where paire
 Planned for `1.1.0`, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
 sets out for a project's confirmation that's missing: two projects that publish one library to two ecosystems rely
 on both packages carrying one version. Whether the work stays is under [Needs a decision](#needs-a-decision).
-
-### 41. Requests 17 to 20
-
-Planned for `1.0.0-rc.7`, with the wordings
-[their decision](../DECISIONS.md#requests-17-to-20-are-answered-in-110) gives.
 
 ### 42. A tip build in two jobs
 

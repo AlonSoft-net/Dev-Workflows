@@ -215,8 +215,11 @@ minutes for a typical fix.
   branch for the one fix, the smallest probe that shows the bug, the fix proven by it, and the checks the change
   reaches. A fix that goes over its budget is reported with why, never answered by widening the run.
 - **A failure outside its items goes to the orchestrator,** with the probe that shows it. Another agent investigates
-  it apart, in a worktree of its own. The failure holds the agent's work only where it invalidates the agent's own
-  checks.
+  it apart, in a worktree of its own, so the agent's own work isn't held. The failure holds the agent's work only
+  where it invalidates the agent's own checks.
+- **A follow-up goes back to the agent that did the work,** once it has reported: what it left of its items, and the
+  defects it found beside them. Its context is warm, where a fresh agent spends its first minutes reading the rules,
+  the skills and the code. A follow-up that needs a reading not anchored on the agent's own goes to another.
 - **It works in a [worktree slot](#worktree-slots)** of its own.
 
 ## A feature built in stages

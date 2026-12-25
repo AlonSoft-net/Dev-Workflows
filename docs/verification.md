@@ -122,9 +122,13 @@ While a change is made, it's checked in seconds, by the narrowest check that can
   them while the change is made. It runs in all of them once the change is otherwise done.
 - **A new test helper is proved on one case** before a suite runs on it, since a helper's mistake fails every case
   that uses it.
-- **A filtered run builds what its checks read.** A run narrowed to some checks builds, packs and publishes only
-  what those checks need. It publishes into the output the last run left, unless a selected check counts what that
-  output holds. An unfiltered run builds everything afresh.
+- **A filtered run builds what its checks read, once.** A run narrowed to some checks builds once, and packs and
+  publishes only what those checks read as packed or published files. Its hosts start from that build, rather than
+  from a publish of every host before the first check. It publishes into the output the last run left, unless a
+  selected check counts what that output holds. An unfiltered run builds everything afresh.
+- **A build outside CI stamps nothing that changes with each commit,** such as .NET's source revision in every
+  assembly, so a commit that changes nothing a project compiles leaves its build up to date. CI's builds stamp the
+  commit, where the stamp is read.
 
 ### The affected set
 
@@ -302,6 +306,16 @@ broad repetition around it.
 6. **A time budget in each brief,** such as 30 minutes for a typical fix. A fix that goes over it is reported with
    why, and never answered by widening the run.
 7. **A failure CI finds is reproduced in a local probe within minutes,** never rediscovered by another full run.
+
+**A batch of fixes is proven in two builds,** rather than two for each fix:
+
+1. The batch's fixes and their tests are written first.
+2. One build, and one run of every new test through one filter, in which each passes.
+3. The same tests run against the commit before the batch, in a snapshot worktree, one build more, in which each
+   fails for its finding's reason.
+
+A single test is isolated only where the batch shows something unexpected, and each fix is still committed on its
+own.
 
 The loop changes how fast a fix moves, never what proves it: a fix is proven by the failure it removes, and a flaky
 check is still a bug, as [Determinism](#determinism) sets out.
