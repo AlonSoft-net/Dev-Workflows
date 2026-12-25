@@ -23,6 +23,26 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A migration marks an unknown *Unknown*, and an outside link is checked by the release and the pinned folders
+
+*December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate · In force*
+
+- **Decided:**
+  - A migration marks a state no record settles *Unknown*, as a row's status or in place of a section's table, as
+    [The roadmap](docs/records.md#the-roadmap) sets out. The check accepts it and counts such a row as open. It
+    gives no finding of its own for it, and an unknown row that links nothing gets the open row's finding.
+  - A project's documents check pins each folder whose documents ship, and names the release being made, so a
+    shipped document's link at any other tag fails, as [Adopting it](docs/records.md#adopting-it) sets out.
+  - A project whose migration moves a document that another project links at a branch asks that project to re-point
+    the link. The check reads no other repository's links.
+- **Why:** the standard asked a migration to mark an unknown explicitly, and the check refused every mark. *Unknown*
+  is written as *None* is. The mark is explicit already, and the advisory findings are a set the maintainer
+  approved. The pinned folders already hold a document to the release alone, and the links into another repository
+  are that repository's to know about.
+- **Turned down:** a status `☐ Unknown` with an advisory finding for each, which adds a status and a finding to the
+  approved sets; a new check of a shipped README's links at another tag, which the pinned folders already give; and
+  a rule and a check for every link into another repository.
+
 ## An old decision record writes each new entry in the form, and several records merge into one
 
 *December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate · In force*
@@ -4271,6 +4291,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [A migration marks an unknown *Unknown*, and an outside link is checked by the release and the pinned folders](#a-migration-marks-an-unknown-unknown-and-an-outside-link-is-checked-by-the-release-and-the-pinned-folders)
 - [An old decision record writes each new entry in the form, and several records merge into one](#an-old-decision-record-writes-each-new-entry-in-the-form-and-several-records-merge-into-one)
 - [Every project meets the documentation standard, with no switch to turn it off](#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)
 - [The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records)
