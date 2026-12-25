@@ -23,6 +23,43 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer, on the session's proposal · In force*
+
+- **Supersedes:** in part, [Records stay readable at size, in the release after `1.0.0-rc.4`](#records-stay-readable-at-size-in-the-release-after-100-rc4): that a record kept before the standard may be restructured, and the
+  advisory thresholds for a large record's index and a long table cell.
+- **Decided:**
+  - From `1.0.0-rc.7`, the documents check fails a `DECISIONS.md` that holds decisions as the rows of a table, one
+    over 50 entries or 64 KB with no index, and a table cell over 400 characters of plain text in `DECISIONS.md` or
+    `docs/roadmap.md`.
+  - A record kept before the standard is restructured into entries in the commit that takes the standard. It keeps
+    its identifiers, meaning, rationale, authorship, dates, alternatives, supersessions and inbound links.
+  - The other advisory findings stay advisory.
+  - Every project's records move into this form now, in its take of `1.0.0-rc.6`. Dev-Workflows' session lands the
+    takes still missing, and a project already on `1.0.0-rc.6` fixes what the stricter check finds in it.
+- **Why:** a take of `1.0.0-rc.6` passed its documents check with its decision record unchanged: 249 decisions in one
+  table, 284 cells over 400 characters, and 1,117 entries with no index. The findings that named it fail nothing, so
+  a project's documents looked as they had before its take.
+- **Turned down:** keeping them advisory; and failing every advisory finding, whose other thresholds, a document's
+  size to its headings and an explanation's words, are editorial signals rather than the record's shape.
+
+## `1.0.0-rc.7` carries requests 37 and 38
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided:**
+  - `1.0.0-rc.7` carries [request 37](REQUESTS.md#37-measure-worktime-measures-a-piece-of-work-from-where-it-starts),
+    work time measured from where the work starts, and
+    [request 38](REQUESTS.md#38-the-tooling-checks-every-link-a-projects-documents-give), every link a project's
+    documents give checked through the tooling.
+  - Request 37 takes the scope its asking project gave it: a branch made within the hour before its first commit
+    counts from the commit it was made from, work started from an older commit keeps today's rule, and branches
+    worked side by side are summed branch by branch. The measure stays a lower bound read from commits alone.
+- **Why:** a release carries as many requests as it can, and neither needs a design of its own.
+- **Turned down:** a release after `1.0.0-rc.7` for request 37, which its asking project proposed so that it
+  wouldn't hold `1.0.0-rc.7`.
+
 ## `1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`
 
 *December 26, 2026, by the maintainer, on the session's recommendation · In force*
@@ -1075,7 +1112,9 @@ its key and its `Install-CandidateTool` bullet · Superseded in part by [A candi
 
 ## Records stay readable at size, in the release after `1.0.0-rc.4`
 
-*December 22, 2026, by the maintainer, on the session's assessment of three consumers' records · In force*
+*December 22, 2026, by the maintainer, on the session's assessment of three consumers' records · Superseded in part on
+December 26, 2026, by [A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`](#a-decision-record-that-keeps-its-old-shape-fails-the-documents-check-from-100-rc7): that a record kept before the standard may be restructured, and the advisory
+thresholds for a large record's index and a long table cell*
 
 - **Supersedes:** in part, from the release after `1.0.0-rc.4`, [A decision record kept before its form keeps its
   entries](#a-decision-record-kept-before-its-form-keeps-its-entries): a record kept before the standard may be
@@ -4473,6 +4512,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`](#a-decision-record-that-keeps-its-old-shape-fails-the-documents-check-from-100-rc7)
 - [A pinned document's relative link fails, but one to an anchor of its own or within its pinned folder](#a-pinned-documents-relative-link-fails-but-one-to-an-anchor-of-its-own-or-within-its-pinned-folder)
 - [A pinned path that names no document, or the root, fails](#a-pinned-path-that-names-no-document-or-the-root-fails)
 - [A pinned path names a folder or a document, and a project's own check names the release and its pinned paths](#a-pinned-path-names-a-folder-or-a-document-and-a-projects-own-check-names-the-release-and-its-pinned-paths)
@@ -4604,6 +4644,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [`1.0.0-rc.7` carries requests 37 and 38](#100-rc7-carries-requests-37-and-38)
 - [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
 - [A release asks its known consumers what they need before its candidate, and decides each request before it's released](#a-release-asks-its-known-consumers-what-they-need-before-its-candidate-and-decides-each-request-before-its-released)
 - [`1.0.0-rc.6` carries the documents action's fix, and `1.0.0-rc.5`'s tag stays](#100-rc6-carries-the-documents-actions-fix-and-100-rc5s-tag-stays)

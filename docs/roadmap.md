@@ -72,14 +72,20 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 50 | Request 33's watchdog | `1.0.0-rc.7` | ~3–5 h | ☐ Next |
 | 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
 | 52 | The gate within two minutes | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
-| 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
+| 54 | Per-package versioning for every project | `1.1.0` | ~1–3 h | ☐ Later |
 | 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
 | 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | ~0.5–1 h | ☐ Next |
-| **`1.0.0-rc.7`** | | | **~15–32 h** | |
+| 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | ~0.5–1 h | ☐ Next |
+| 59 | Request 38: every link checked through the tooling | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
+| 60 | A decision record's old shape fails the documents check | `1.0.0-rc.7` | ~1–2 h | ◐ Implementing |
+| **`1.0.0-rc.7`** | | | **~18–36 h** | |
+| **`1.1.0`** | | | **~1–3 h** | |
 
 ## Needs a decision
 
-None.
+| Question | Recommendation | What it affects |
+| --- | --- | --- |
+| Should per-package versioning stay a setting? Two projects publish one library to npm and NuGet, and rely on both packages carrying one version | Yes: keep `single` and the `packageVersioning` setting, a genuine difference in requirements, and turn row 54 down | [Individual package versions](../README.md#individual-package-versions) and row 54 |
 
 ## The work
 
@@ -105,6 +111,21 @@ version, so the design changes both for a dependency the package declares exact.
 consumer what it needs before it cuts a release's candidate, and the maintainer decides each request filed before the
 release.
 
+### 58. Request 37: work time measured from where the work starts
+
+Planned for `1.0.0-rc.7`, with the scope [the decision](../DECISIONS.md#100-rc7-carries-requests-37-and-38) gives.
+
+### 59. Request 38: every link checked through the tooling
+
+Planned for `1.0.0-rc.7`, as [the decision](../DECISIONS.md#100-rc7-carries-requests-37-and-38) sets out: links into another repository at the ref
+they name, and links and action pins into Dev-Workflows at the release a project follows.
+
+### 60. A decision record's old shape fails the documents check
+
+The documents check fails decisions held as table rows, a large record without an index, and a table cell over 400
+characters, as [the decision](../DECISIONS.md#a-decision-record-that-keeps-its-old-shape-fails-the-documents-check-from-100-rc7) sets out. Every project's records move into the form at its take of
+`1.0.0-rc.6`.
+
 ### 52. The gate within two minutes
 
 Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine, where it
@@ -114,9 +135,9 @@ MSBuild node for the upgrade command's restores, and keeps each only where paire
 
 ### 54. Per-package versioning for every project
 
-Planned for `1.0.0-rc.7`: once each project that publishes several packages says nothing relies on every package
-carrying the product version, individual package versions become the only way, with no `packageVersioning` setting.
-Without every confirmation, it stays planned for `1.1.0`, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
+Planned for `1.1.0`, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
+sets out for a project's confirmation that's missing: two projects that publish one library to two ecosystems rely
+on both packages carrying one version. Whether the work stays is under [Needs a decision](#needs-a-decision).
 
 ### 41. Requests 17 to 20
 

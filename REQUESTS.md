@@ -3,6 +3,40 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 38. The tooling checks every link a project's documents give
+
+*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-requests-37-and-38) sets out*
+
+- **Needed:** the documents check reads the links it leaves alone today:
+  - a link into another repository, at the ref it names, read from a checkout of that repository, as a project links
+    one it builds against at that project's release;
+  - a link into Dev-Workflows, at the release the project follows, with each action a workflow calls pinned to that
+    release's tag's commit.
+  - The case: three projects each keep a link check of their own for these, of 239, 340 and 351 lines, which checks
+    their own links too, beside the tooling's. Their reviews found gaps the tooling's check already handles: an
+    address whose case differs, `tree` and `raw` links, a link's query, and a link with no path, which stopped one of
+    them.
+  - Meanwhile the projects that asked keep their own checks.
+  - Done when each such project's gate checks every link through the tooling, and its own files hold no link check.
+
+## 37. `Measure-WorkTime` measures a piece of work from where it starts
+
+*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-requests-37-and-38) sets out*
+
+- **Needed:** `Measure-WorkTime` gives the model time a piece of work took from where the work starts. It sums the
+  intervals between the work's commits and counts the first commit as 15 minutes, so work that lands in one commit,
+  or a few, reads several times too low:
+  - an agent that works an hour and lands one commit measures 15 minutes;
+  - a take of a release, made in one commit after hours of preparation, review and gating, measures 0.3 hours.
+  - The scope: a branch made within the hour before its first commit, as an agent's branch is made from its
+    integration branch as the agent starts, counts from the commit it was made from. Work started from an older
+    commit keeps today's rule. Branches worked side by side are summed branch by branch, so two agents' work counts
+    each agent's time. The measure stays a lower bound read from commits alone.
+  - The case: in one project's batch, an agent's one-commit row measured 0.3 hours and two agents' commits 0.8 hours,
+    where the agents ran about 1.3 and 1.1 hours. Three projects' takes of `1.0.0-rc.6` each measured 0.3 hours.
+  - Meanwhile the projects that asked give what it measures, which understates the work.
+  - Done when `Measure-WorkTime` gives the time a piece of work took, one that landed in a single commit included.
+
 ## 36. A stable package can pin another of its project's packages exactly
 
 *Open: planned for `1.0.0-rc.7`, from a design the maintainer approves, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
