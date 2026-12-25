@@ -115,8 +115,8 @@ pins rather than copying them. It keeps a template of its own only for what's pa
 `1.0.0-rc.5` on. The change:
 
 1. moves the project's documents to [their places](#where-each-document-lives), with every link to them, an
-   absolute link into the repository at a branch included. A document of a type the table doesn't name, such as a
-   survey, goes where its decision places it, or to `docs/` where it's a general document;
+   absolute link into the repository at a branch included. A document of another type, such as a survey, goes by its
+   approval, as the table's other documents do, or to `docs/` where it's a general document;
 2. writes the roadmap to the standard, as
    [Moving to one roadmap](accepted/readable-records-design.md#moving-to-one-roadmap) sets out. Every item goes to its
    new home, wherever the old records keep it, and a state the records don't settle is marked unknown for the
@@ -128,8 +128,9 @@ pins rather than copying them. It keeps a template of its own only for what's pa
    or a commit, as a link to a removed document's last copy does.
 
 A document that ships outside the repository, such as a package's README, links into it at the release it ships with,
-so a published copy keeps working once its targets move. A copy already published with links at a branch breaks when
-they move, and the package's next release replaces it.
+so a published copy keeps working once its targets move. The documents check names that release, as the action's
+`release` input does, since its tag doesn't exist until the release is cut. A copy already published with links at a
+branch breaks when they move, and the package's next release replaces it.
 
 Reformatting a published record is never needed. A project that wants it does it in a change of its own, reviewed for
 lost meaning.
