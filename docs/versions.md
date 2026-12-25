@@ -199,13 +199,13 @@ The decision is an entry in the project's decision record, here in the form of
 ```markdown
 ## Release candidates break where a better design calls for it, until the first stable release
 
-*May 4, 2026 · Decided by the maintainer · Accepted*
+*May 4, 2026 · Decided by the maintainer · Accepted · In force*
 
-- **Decision** — until the project publishes its first stable release, each release candidate takes a deliberate
+- **Decision:** until the project publishes its first stable release, each release candidate takes a deliberate
   break wherever it meaningfully improves the project, under the rule for breaking changes. The decision ends when
   that release is published.
-- **Why** — a better contract costs consumers one migration now, where a worse one costs every later consumer.
-- **Alternatives** — a decision for each break, which adds an approval and an entry to every break this decision
+- **Why:** a better contract costs consumers one migration now, where a worse one costs every later consumer.
+- **Alternatives:** a decision for each break, which adds an approval and an entry to every break this decision
   already justifies.
 ```
 

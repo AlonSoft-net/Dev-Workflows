@@ -23,6 +23,24 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Release candidates break where a better design calls for it, until the first stable release
+
+*December 25, 2026, by the maintainer, on the session's proposal during `1.0.0-rc.5` · In force*
+
+- **Decided:**
+  - Until Dev-Workflows publishes its first stable release, each release candidate takes a deliberate break wherever
+    it meaningfully improves the project, under [Breaking changes](docs/versions.md#breaking-changes). This is the
+    standing decision that
+    [A standing decision before the first stable release](docs/versions.md#a-standing-decision-before-the-first-stable-release)
+    sets out, so a break within its scope needs no approval or entry of its own.
+  - Each break still meets every condition [Breaking changes](docs/versions.md#breaking-changes) sets, its
+    independent review included. The session's report names it.
+  - The decision ends when Dev-Workflows publishes its first stable release.
+- **Why:** a better contract costs consumers one migration now, where a worse one costs every later consumer. The
+  `1.0.0-rc.5` round asked twice for small breaks that reached no consumer.
+- **Turned down:** a decision for each break, which adds an approval and an entry to every break this decision
+  already justifies.
+
 ## A pinned document's relative link fails, but one to an anchor of its own or within its pinned folder
 
 *December 25, 2026, by the maintainer, on the session's proposal after a consumer's pre-test of the `1.0.0-rc.5`
@@ -4472,6 +4490,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [Release candidates break where a better design calls for it, until the first stable release](#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
 - [`1.0.0-rc.5` takes request 29 whole](#100-rc5-takes-request-29-whole)
 - [A release's timeout under an hour is refused only where the project publishes packages](#a-releases-timeout-under-an-hour-is-refused-only-where-the-project-publishes-packages)
 - [`1.0.0-rc.5` takes the affected set, request 21 and pre-tests without a session in each repository](#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
