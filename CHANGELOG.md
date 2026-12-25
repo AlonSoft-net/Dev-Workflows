@@ -25,8 +25,8 @@ and a decision record whose every entry says whether it holds, as
   workflows, and `-Standard` from each call of `Test-Document.ps1` and `Complete-IntegrationBranch`. A documents check
   of the project's own, on the machine or in CI, runs `Test-Document.ps1` with `-Repository`, or calls
   `Test-DocumentStandard` beside `Test-DocumentLink`. A documents job checks out the repository's history,
-  `fetch-depth: 0`, where the documents link into it at a tag or a commit. The check pins each folder whose documents
-  ship, through `pinned`, and names the release being made, through `release`.
+  `fetch-depth: 0`, where the documents link into it at a tag or a commit. The check pins each document that ships,
+  by its folder or its own path, through `pinned`, and names the release being made, through `release`.
 - **One roadmap holds where a project stands and what comes next,** `docs/roadmap.md`, in seven sections: Progress,
   Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals, as
   [The roadmap](docs/records.md#the-roadmap) sets out. It replaces the features status, `docs/features-status.md`, and
@@ -124,6 +124,8 @@ and a decision record whose every entry says whether it holds, as
   with few headings, a large decision record without an index, finished work in an active section, an active item
   without a link and a long explanation. A finding never fails the check, as [The check](docs/records.md#the-check)
   sets out.
+- **A pinned path names a document as well as a folder,** through the documents action's `pinned` input and
+  `-PinnedPath`, so a package's README at the root links at its release.
 - **`Complete-IntegrationBranch` lands past the roadmap's commits:** where `dev` gained commits that change the
   roadmap alone, it rebases the integration branch onto `dev` in a worktree of its own, and lands the rebased tip on
   the run that passed once its documents pass the links' and the standard's checks there, as

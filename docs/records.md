@@ -130,10 +130,10 @@ pins rather than copying them. It keeps a template of its own only for what's pa
 A link from outside the repository names a release or a commit, so it keeps working once its target moves:
 
 - **A document that ships outside the repository,** such as a package's README, links into it at the release it ships
-  with. The project's documents check pins each folder whose documents ship, as the action's `pinned` input does, so
-  a link there at any other ref, a branch or a commit included, fails. It names the release being made, as the
-  `release` input does, since that tag doesn't exist until the release is cut. A copy already published with links
-  at a branch breaks when they move, and the package's next release replaces it.
+  with. The project's documents check pins each document that ships, by its folder or by its own path, as the
+  action's `pinned` input does, so a link there at any other ref, a branch or a commit included, fails. It names the
+  release being made, as the `release` input does, since that tag doesn't exist until the release is cut. A copy
+  already published with links at a branch breaks when they move, and the package's next release replaces it.
 - **Another project's document** that links a moved document at a branch breaks the same way, so the change asks that
   project to re-point the link.
 

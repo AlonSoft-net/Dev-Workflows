@@ -251,8 +251,8 @@ function Test-DocumentLink {
       release given or at a branch -Branch names, is checked as a relative link is, since the documents reach that
       branch with the commit checked. One at any other ref, a tag or a commit, is checked as the repository's history
       holds it: the history holds the ref, the ref holds the path, and the path's document the anchor.
-    - A document in a pinned folder, one read where it's installed rather than in the repository, links into the
-      repository at the release alone.
+    - A pinned document, one read where it's installed rather than in the repository, links into the repository at
+      the release alone. A pinned path names a folder or a document.
     - Any other address is left alone.
 
     Where the root is in a git working tree, the documents it reads are those git doesn't ignore: each one git tracks,
@@ -273,7 +273,7 @@ function Test-DocumentLink {
     The branches a link into the repository is checked at as a relative link is: main by default.
 
     .PARAMETER PinnedPath
-    The folders, relative to the root, whose documents link into the repository at the release alone.
+    The folders and documents, relative to the root, whose documents link into the repository at the release alone.
 
     .PARAMETER Exclude
     The folders whose documents aren't checked, at any depth.
@@ -296,7 +296,7 @@ function Test-DocumentLink {
     $anchorCache = @{}
     $commitCache = @{}
     $linkCount = 0
-    $pinned = @($PinnedPath | ForEach-Object { $_.Replace('\', '/').TrimEnd('/') + '/' })
+    $pinned = @($PinnedPath | ForEach-Object { $_.Replace('\', '/').TrimEnd('/') -replace '^(?:\./)+', '' })
     $ownPattern = if ($Repository) { '^https://github\.com/' + [regex]::Escape($Repository) + '/(?:blob|tree)/(?<ref>[^/#]+)/?(?<path>[^#]*)(?:#(?<fragment>.*))?$' }
 
     $documents = @(Get-RepositoryDocument -RootPath $rootPath -Exclude $Exclude)
@@ -307,7 +307,7 @@ function Test-DocumentLink {
 
     foreach ($document in $documents) {
         $name = [System.IO.Path]::GetRelativePath($rootPath, $document.FullName).Replace('\', '/')
-        $isPinned = @($pinned | Where-Object { $name.StartsWith($_) }).Count -gt 0
+        $isPinned = @($pinned | Where-Object { $name -ceq $_ -or $name.StartsWith("$_/", [System.StringComparison]::Ordinal) }).Count -gt 0
 
         foreach ($link in Get-MarkdownLink -Line @(Get-ProseLine -Line ([System.IO.File]::ReadAllLines($document.FullName)))) {
             $target = $link.Target

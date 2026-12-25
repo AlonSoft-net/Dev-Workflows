@@ -23,9 +23,26 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
-## A migration marks an unknown *Unknown*, and an outside link is checked by the release and the pinned folders
+## A pinned path names a folder or a document, and a project's own check names the release and its pinned paths
 
 *December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate · In force*
+
+- **Supersedes:** in part, [A migration marks an unknown Unknown, and an outside link is checked by the release and
+  the pinned folders](#a-migration-marks-an-unknown-unknown-and-an-outside-link-is-checked-by-the-release-and-the-pinned-folders): its pinned folders.
+- **Decided:**
+  - A pinned path names a folder or a document, so a package's README at the repository's root is pinned by its own
+    path.
+  - A project's own documents check names the release being made and its pinned paths, as
+    [Adopting it](docs/records.md#adopting-it) sets out. A pre-test runs that check, and adds neither.
+- **Why:** a pinned path matched a folder alone, so a README at the root couldn't be pinned. The release and the
+  documents that ship are the project's to know, and its own check already names them.
+- **Turned down:** pinning the root folder, which pins every document; and a pre-test command that adds `-Release`
+  and `-PinnedPath` itself, which would need to know each consumer's shipped documents.
+
+## A migration marks an unknown *Unknown*, and an outside link is checked by the release and the pinned folders
+
+*December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate ·
+Superseded in part by [A pinned path names a folder or a document, and a project's own check names the release and its pinned paths](#a-pinned-path-names-a-folder-or-a-document-and-a-projects-own-check-names-the-release-and-its-pinned-paths): its pinned folders*
 
 - **Decided:**
   - A migration marks a state no record settles *Unknown*, as a row's status or in place of a section's table, as
@@ -4291,6 +4308,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [A pinned path names a folder or a document, and a project's own check names the release and its pinned paths](#a-pinned-path-names-a-folder-or-a-document-and-a-projects-own-check-names-the-release-and-its-pinned-paths)
 - [A migration marks an unknown *Unknown*, and an outside link is checked by the release and the pinned folders](#a-migration-marks-an-unknown-unknown-and-an-outside-link-is-checked-by-the-release-and-the-pinned-folders)
 - [An old decision record writes each new entry in the form, and several records merge into one](#an-old-decision-record-writes-each-new-entry-in-the-form-and-several-records-merge-into-one)
 - [Every project meets the documentation standard, with no switch to turn it off](#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)

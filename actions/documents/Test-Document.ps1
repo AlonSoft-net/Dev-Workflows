@@ -10,7 +10,7 @@ the documents meet the documentation standard.
 Checks each Markdown document under the root, as Test-DocumentLink sets out: each relative link names a file that
 exists, each anchor names a heading or an id its document holds, and each link into the repository at the release
 given or at a branch named resolves as a relative link does, and each one at another ref, a tag or a commit, as the
-repository's history holds it. A document in a pinned folder links into the repository at that release alone. It
+repository's history holds it. A pinned document links into the repository at that release alone. It
 reads folders whose names start with a dot too, and in a git working tree only the documents git doesn't ignore, and
 fails a root that holds none.
 
@@ -39,7 +39,7 @@ empty names none.
 The branches a link into the repository is checked at as a relative link is: main by default.
 
 .PARAMETER PinnedPath
-The folders, relative to the root, whose documents link into the repository at the release alone.
+The folders and documents, relative to the root, whose documents link into the repository at the release alone.
 
 .PARAMETER Exclude
 The folders whose documents aren't checked, at any depth.

@@ -8554,17 +8554,19 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
                 ) -join "`n"))
         [System.IO.File]::WriteAllText((Join-Path $directory 'instructions' 'rules.md'), '[older](https://github.com/sample-org/sample/blob/v0.9.0/guide.md) [held](https://github.com/sample-org/sample/blob/v1.0.0/guide.md#kept)')
         [System.IO.File]::WriteAllText((Join-Path $directory 'node_modules' 'package' 'notes.md'), '[elsewhere](nothing.md)')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'shipped.md'), '[main](https://github.com/sample-org/sample/blob/main/guide.md)')
 
-        $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample' -Release 'v1.0.0' -PinnedPath 'instructions'
+        $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample' -Release 'v1.0.0' -PinnedPath 'instructions/', './shipped.md'
         $expected = @(
             'README.md links to missing.md, and missing.md doesn''t exist'
             'README.md links to guide.md#no-such, and its document doesn''t have a heading or id #no-such'
             'README.md links to https://github.com/sample-org/sample/blob/v1.0.0/missing.md, and missing.md doesn''t exist'
             'instructions/rules.md links to https://github.com/sample-org/sample/blob/v0.9.0/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
+            'shipped.md links to https://github.com/sample-org/sample/blob/main/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
         )
 
-        if ($result.Documents -ne 3) { "$($result.Documents) documents were checked, where node_modules' is left out of three" }
-        if ($result.Links -ne 18) { "$($result.Links) links were counted, where eighteen outside code are given" }
+        if ($result.Documents -ne 4) { "$($result.Documents) documents were checked, where node_modules' is left out of four" }
+        if ($result.Links -ne 19) { "$($result.Links) links were counted, where nineteen outside code are given" }
 
         foreach ($problem in $expected) {
             if ($result.Problems -cnotcontains $problem) { "the problem wasn't named: $problem" }
