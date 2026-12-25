@@ -8866,11 +8866,11 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $recordProblems = { @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -clike 'DECISIONS.md*' }) }
 
         & $write '# Decisions', '', 'The decisions, newest first.', '', '## Index', '', '| Area |', '| --- |', '| [Tools](#tools) |', '| [Records](#records) |', '',
-        '## The gate runs in parallel', '', '*December 3, 2026, by the maintainer · Implemented · In force*', '',
+        '<a id="d-4" />', '', '## The gate runs in parallel', '', '*December 3, 2026, by the maintainer · Implemented · In force*', '',
         '- **Supersedes:** [The gate runs', '  alone](#the-gate-runs-alone).', '- **Supersedes:** in part, [Records are short](#records-are-short): their length.', '- **Decided:** the gate runs its parts side by side.', '',
-        '## <a id="d-3"></a>Records name their areas', '', '*December 2, 2026, by a session · In force*', '', '- **Supersedes:** in part,', '[Records are short](#records-are-short): their headings.', '',
+        '<a id="d-3"></a>', '## Records name their areas', '', '*December 2, 2026, by a session · In force*', '', '- **Supersedes:** in part,', '[Records are short](#records-are-short): their headings.', '',
         '## Records are short', '', '*December 2, 2026, by a session · Superseded in part on December 3, 2026, by [The gate runs in', 'parallel](#the-gate-runs-in-parallel): their length · Superseded in part by [Records name their areas](#d-3): their headings · and their order*', '',
-        '## The gate runs alone', '', '*December 1, 2026, by the maintainer · Superseded on December 3, 2026, by [The gate runs in parallel](#the-gate-runs-in-parallel)*', '',
+        '## The gate runs alone', '', '*December 1, 2026, by the maintainer · Superseded on December 3, 2026, by [The gate runs in parallel](#d-4)*', '',
         '## Decisions by area', '', '### Tools', '', '- [The gate runs in parallel](#the-gate-runs-in-parallel)', '', '### Records', '', '- [Records name their areas](#d-3)', '- [Records are short](#records-are-short)'
 
         $kept = @(& $recordProblems)

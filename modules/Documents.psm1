@@ -906,13 +906,46 @@ function Get-DecisionRecordProblem {
 
     foreach ($entry in $entries) {
         $byAnchor[$entry.Anchor] = $entry
+    }
 
-        foreach ($match in [regex]::Matches((@($entry.Section.Lines) -join "`n"), '<a\s+(?:id|name)="([^"]+)"')) {
-            $byAnchor[$match.Groups[1].Value] = $entry
+    # Each explicit id names the entry it stands in. An id on lines of its own just before a heading names that
+    # heading's entry, as an id written above its heading does.
+    $idPattern = '<a\s+(?:id|name)="([^"]+)"'
+    $idsAlone = '^\s*(?:<a\s+(?:id|name)="[^"]+"[^>]*>\s*(?:</a>)?\s*)+$'
+    $current = $null
+    $pending = [System.Collections.Generic.List[string]]::new()
+    $levelTwo = 0
+
+    foreach ($prose in Get-UncommentedProseLine -Line $Line) {
+        $ids = @(foreach ($match in [regex]::Matches($prose, $idPattern)) { $match.Groups[1].Value })
+
+        if ($prose -match '^(#{1,6})\s+(.+?)\s*#*\s*$') {
+            $level = $Matches[1].Length
+
+            if ($level -le 2) {
+                $current = if ($level -eq 2) { @($headings[$levelTwo++]) | Where-Object IsEntry }
+            }
+        }
+        elseif ($prose -match $idsAlone) {
+            $pending.AddRange([string[]] $ids)
+            continue
+        }
+        elseif (-not $prose.Trim()) {
+            continue
         }
 
-        foreach ($match in [regex]::Matches($entry.Title, '<a\s+(?:id|name)="([^"]+)"')) {
-            $byAnchor[$match.Groups[1].Value] = $entry
+        foreach ($id in @($pending) + $ids) {
+            if ($current) {
+                $byAnchor[$id] = $current
+            }
+        }
+
+        $pending.Clear()
+    }
+
+    foreach ($id in $pending) {
+        if ($current) {
+            $byAnchor[$id] = $current
         }
     }
 
