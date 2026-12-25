@@ -96,6 +96,11 @@ sets out who reads a change before it lands. This is how.
   sets out.
 - **Name the review in the task's report:** who reviewed, what they found, and what was done about each finding.
 
+## The runtime a project declares
+
+Test the lowest runtime a project declares in its CI, such as the minimum PowerShell, .NET or Node.js version its
+manifest, its scripts or its package's engines name, or raise the declared version to the lowest one CI tests.
+
 ## A fix in minutes
 
 A fix takes minutes and keeps the same standard, as

@@ -528,6 +528,10 @@ minutes, rather than by CI.
 
 A project states the platforms it runs on, and how each one's tier is run.
 
+**The lowest runtime a project declares is one its CI tests,** such as a minimum PowerShell, .NET or Node.js version
+in its manifest, its scripts' requirements or its package's engines. A declared version nothing tests is a claim
+nothing checks, so a project either tests it in CI or raises what it declares to the lowest version it tests.
+
 ## Resources
 
 A run's resources are budgeted, since CI's runner is smaller than a developer's machine.

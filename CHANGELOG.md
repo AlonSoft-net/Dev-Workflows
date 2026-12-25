@@ -30,6 +30,8 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 - **A build outside CI stamps nothing that changes with each commit,** and **a filtered run builds once and starts
   its hosts from that build,** as [The inner loop](docs/verification.md#the-inner-loop) sets out. Answers requests 18
   and 19.
+- **The lowest runtime a project declares is one its CI tests,** or the project raises what it declares to the lowest
+  version CI tests, as [Platforms](docs/verification.md#platforms) sets out.
 - **A follow-up goes back to the agent that did the work,** and a failure outside its items goes to another agent so
   its work isn't held, as [An agent does only its part](docs/agents.md#an-agent-does-only-its-part) sets out. Answers
   request 20.

@@ -67,7 +67,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | **`1.0.0-rc.6`** | | | **0.3 h** | |
 | 41 | Requests 17 to 20 | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 42 | A tip build in two jobs | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
-| 43 | The lowest runtime a project declares, tested in CI | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
+| 43 | The lowest runtime a project declares, tested in CI | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 44 | The pre-test configuration built through NuGet's own implementation | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
 | 50 | Request 33's watchdog | `1.0.0-rc.7` | ~3–5 h | ☐ Next |
 | 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
@@ -138,11 +138,6 @@ on both packages carrying one version. Whether the work stays is under [Needs a 
 One job packs without a token, and another publishes, as
 [its decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) sets out. Planned for
 `1.0.0-rc.7`, and its design waits for the maintainer's approval.
-
-### 43. The lowest runtime a project declares, tested in CI
-
-A rule for `1.0.0-rc.7`, as [its decision](../DECISIONS.md#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110)
-sets out.
 
 ### 44. The pre-test configuration built through NuGet's own implementation
 
