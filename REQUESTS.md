@@ -21,7 +21,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 37. `Measure-WorkTime` measures a piece of work from where it starts
 
-*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-requests-37-and-38) sets out*
+*Answered in `1.0.0-rc.7`, as [Measuring model time](docs/accepted/readable-records-design.md#measuring-model-time) sets out*
 
 - **Needed:** `Measure-WorkTime` gives the model time a piece of work took from where the work starts. It sums the
   intervals between the work's commits and counts the first commit as 15 minutes, so work that lands in one commit,

@@ -75,7 +75,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 54 | Per-package versioning for every project | `1.1.0` | ~1–3 h | ☐ Later |
 | 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
 | 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | ~0.5–1 h | ☐ Next |
+| 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | 0.5 h | ☑ On dev |
 | 59 | Request 38: every link checked through the tooling | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
 | 60 | A decision record's old shape fails the documents check | `1.0.0-rc.7` | ~1–2 h | ◐ Implementing |
 | **`1.0.0-rc.7`** | | | **~18–36 h** | |
@@ -104,10 +104,6 @@ Planned for `1.0.0-rc.7`, from a design the maintainer approves, as [the decisio
 [Packages](packages.md#dependencies) gives a stable dependency as its lowest version, and
 [propagation](accepted/package-versions-design.md#propagation) publishes nothing above a stable dependency's new
 version, so the design changes both for a dependency the package declares exact.
-
-### 58. Request 37: work time measured from where the work starts
-
-Planned for `1.0.0-rc.7`, with the scope [the decision](../DECISIONS.md#100-rc7-carries-requests-37-and-38) gives.
 
 ### 59. Request 38: every link checked through the tooling
 

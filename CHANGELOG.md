@@ -32,6 +32,11 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   and 19.
 - **The lowest runtime a project declares is one its CI tests,** or the project raises what it declares to the lowest
   version CI tests, as [Platforms](docs/verification.md#platforms) sets out.
+- **`Measure-WorkTime` counts a piece of work from where it starts, branch by branch,** as
+  [Measuring model time](docs/accepted/readable-records-design.md#measuring-model-time) sets out. A branch's first
+  commit counts from the commit it was made from, where that one came within the hour before, rather than as a flat
+  15 minutes, and branches worked side by side count apart, so two agents' work counts each agent's time. Answers
+  request 37.
 - **A follow-up goes back to the agent that did the work,** and a failure outside its items goes to another agent so
   its work isn't held, as [An agent does only its part](docs/agents.md#an-agent-does-only-its-part) sets out. Answers
   request 20.

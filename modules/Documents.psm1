@@ -1827,13 +1827,20 @@ function Measure-WorkTime {
 
     .DESCRIPTION
     Reads the author time of each commit of a revision range, or of each commit given, which a rebase, a cherry-pick
-    and an amend keep, and sums the intervals between consecutive commits, in the order of their times. The first
-    commit, and each that follows an interval of more than an hour, is a fresh start, and counts as 15 minutes, so a
-    single commit measures 15 minutes.
+    and an amend keep, and each one's first parent. The commits fall into the branches they were worked on: a commit
+    continues its parent's branch where its parent is one of the commits, authored no later than it, and not already
+    continued by another. A commit authored before its parent was rebased onto work done beside it, so it starts a
+    branch of its own. Each branch counts apart, and the result is their sum, so two agents' work counts each agent's
+    time.
 
-    The history holds only the commits' times, so time spent before a piece of work's first commit, and agents working
-    side by side, both make the result a lower bound. It's the measure every row of the roadmap's progress table uses,
-    so rows compare with each other.
+    Within a branch, the intervals between consecutive commits are summed, and an interval of more than an hour is a
+    fresh start, which counts as 15 minutes. A branch's first commit counts from the commit it was made from, where
+    that commit came within the hour before it, by its committer time, the time it took its place, and as a fresh start
+    otherwise. A single commit made from an older commit measures 15 minutes.
+
+    The history holds only the commits' times, so time spent before a piece of work's first commit, beyond the commit it
+    was made from, makes the result a lower bound. It's the measure every row of the roadmap's progress table uses, so
+    rows compare with each other.
 
     .PARAMETER Range
     The revision range, as git log reads one, such as v1.0.0-rc.3..v1.0.0-rc.4.
@@ -1865,28 +1872,96 @@ function Measure-WorkTime {
     }
 
     $walk = if ($PSCmdlet.ParameterSetName -ceq 'Range') { @() } else { @('--no-walk=unsorted') }
-    $read = Invoke-GitCommand -Path $Path -Arguments (@('log', '--format=%H %at') + $walk + $revisions + @('--'))
+    $read = Invoke-GitCommand -Path $Path -Arguments (@('log', '--format=%H %at %ct %P') + $walk + $revisions + @('--'))
 
     if ($read.Code -ne 0) {
         throw "git couldn't read the commits of $($revisions -join ', ') in ${Path}, exiting with $($read.Code): $($read.Text -replace '\s+', ' ')"
     }
 
-    $times = @{}
+    # Each commit's author time, committer time and first parent.
+    $commits = @{}
 
     foreach ($line in @($read.Output | Where-Object { $_ })) {
-        $id, $seconds = $line -split ' ', 2
-        $times[$id] = [long] $seconds
+        $id, $authored, $committed, $parents = $line -split ' ', 4
+        $commits[$id] = [pscustomobject]@{ Id = $id; Authored = [long] $authored; Committed = [long] $committed; Parent = @("$parents" -split ' ' | Where-Object { $_ })[0] }
     }
 
-    $ordered = @($times.Values | Sort-Object)
+    # The committer time of each first parent outside the commits, which a fresh start may count from.
+    $outside = @($commits.Values | Where-Object { $_.Parent -and -not $commits.ContainsKey($_.Parent) } | ForEach-Object Parent | Sort-Object -Unique)
+    $parentTimes = @{}
+
+    if ($outside.Count -gt 0) {
+        $parentRead = Invoke-GitCommand -Path $Path -Arguments (@('log', '--no-walk=unsorted', '--format=%H %ct') + $outside + @('--'))
+
+        if ($parentRead.Code -ne 0) {
+            throw "git couldn't read the parents of $($revisions -join ', ') in ${Path}, exiting with $($parentRead.Code): $($parentRead.Text -replace '\s+', ' ')"
+        }
+
+        foreach ($line in @($parentRead.Output | Where-Object { $_ })) {
+            $id, $seconds = $line -split ' ', 2
+            $parentTimes[$id] = [long] $seconds
+        }
+    }
+
+    # Each commit's depth among the commits, so a parent is placed before its children.
+    $depths = @{}
+    $depthOf = {
+        param($id)
+        $chain = [System.Collections.Generic.List[string]]::new()
+        $walked = $id
+
+        while ($walked -and $commits.ContainsKey($walked) -and -not $depths.ContainsKey($walked)) {
+            $chain.Add($walked)
+            $walked = $commits[$walked].Parent
+        }
+
+        $depth = if ($walked -and $depths.ContainsKey($walked)) { $depths[$walked] + 1 } else { 0 }
+
+        for ($index = $chain.Count - 1; $index -ge 0; $index--) {
+            $depths[$chain[$index]] = $depth
+            $depth++
+        }
+    }
+
+    foreach ($id in $commits.Keys) { & $depthOf $id }
+
+    # The branches, each a list of commits in the order they were made.
+    $branchOf = @{}
+    $continued = [System.Collections.Generic.HashSet[string]]::new()
+    $branches = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($made in $commits.Values | Sort-Object -Property { $depths[$_.Id] }, Authored, Id) {
+        $parent = if ($made.Parent -and $commits.ContainsKey($made.Parent)) { $commits[$made.Parent] }
+
+        if ($parent -and $parent.Authored -le $made.Authored -and $continued.Add($parent.Id)) {
+            $branch = $branchOf[$parent.Id]
+        }
+        else {
+            $branch = [System.Collections.Generic.List[object]]::new()
+            $branches.Add($branch)
+        }
+
+        $branch.Add($made)
+        $branchOf[$made.Id] = $branch
+    }
+
     $freshStart = [TimeSpan]::FromMinutes(15)
-    $active = if ($ordered.Count -gt 0) { $freshStart } else { [TimeSpan]::Zero }
+    $hour = [TimeSpan]::FromHours(1)
+    $active = [TimeSpan]::Zero
 
-    for ($index = 1; $index -lt $ordered.Count; $index++) {
-        $interval = [TimeSpan]::FromSeconds($ordered[$index] - $ordered[$index - 1])
-        $active += if ($interval -gt [TimeSpan]::FromHours(1)) { $freshStart } else { $interval }
+    foreach ($branch in $branches) {
+        $first = $branch[0]
+        $madeFrom = if (-not $first.Parent) { $null } elseif ($commits.ContainsKey($first.Parent)) { $commits[$first.Parent].Committed } elseif ($parentTimes.ContainsKey($first.Parent)) { $parentTimes[$first.Parent] }
+        $sinceMadeFrom = if ($null -ne $madeFrom) { [TimeSpan]::FromSeconds($first.Authored - $madeFrom) }
+        $active += if ($null -ne $sinceMadeFrom -and $sinceMadeFrom -gt [TimeSpan]::Zero -and $sinceMadeFrom -le $hour) { $sinceMadeFrom } else { $freshStart }
+
+        for ($index = 1; $index -lt $branch.Count; $index++) {
+            $interval = [TimeSpan]::FromSeconds($branch[$index].Authored - $branch[$index - 1].Authored)
+            $active += if ($interval -gt $hour) { $freshStart } else { $interval }
+        }
     }
 
+    $ordered = @($commits.Keys)
     [pscustomobject]@{ Commits = $ordered.Count; ActiveTime = $active; Hours = [Math]::Round($active.TotalHours, 1, [MidpointRounding]::AwayFromZero) }
 }
 

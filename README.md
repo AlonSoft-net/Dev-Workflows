@@ -328,9 +328,11 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
   rebase has no conflict, its tree differs from the verified one in the roadmap alone, and its documents pass the
   links' and the standard's checks there. It removes the worktree however the landing ends. Any other
   change on `dev` needs a rebase by hand and a run of its own.
-- **`Measure-WorkTime` sums the intervals between a piece of work's commits,** in the order of their author times, and
-  counts the first commit, and each after an interval over an hour, as a fresh start of 15 minutes. It gives the commits
-  counted, the active time and its hours to one decimal: a lower bound, since the history holds only the commits' times.
+- **`Measure-WorkTime` sums the intervals between a piece of work's commits, branch by branch,** in the order of their
+  author times. A branch's first commit counts from the commit it was made from, where that one came within the hour
+  before, and an interval over an hour is a fresh start of 15 minutes. Branches worked side by side count apart, a
+  commit authored before its parent starting a branch of its own. It gives the commits counted, the active time and
+  its hours to one decimal: a lower bound, since the history holds only the commits' times.
 - **`Remove-Leftover` returns one result for each thing it finds:** its kind, its name, whether it's a leftover and
   was removed, the reason, the secrets it holds by their kind, and whether it's a fault the maintainer needs to hear
   of, such as a worktree in use on a permanent branch. Sensitive leftovers go first. It names the secrets in each thing

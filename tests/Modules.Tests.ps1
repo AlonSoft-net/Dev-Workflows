@@ -9047,7 +9047,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($clearShape.Count -gt 0) { "a record of the standard's shape gave: $($clearShape -join ' | ')" }
     }
 
-    'Measure-WorkTime sums the intervals between commits by their author time, counts the first commit and a break over an hour as a fresh start of 15 minutes, reads a range or a list of commits, and measures a rebased range as before' = {
+    'Measure-WorkTime sums the intervals between commits by their author time, counts a branch from the commit it was made from within the hour and a break over an hour as a fresh start of 15 minutes, sums branches worked side by side apart, reads a range or a list of commits, and measures a rebased range as before' = {
         $repository = New-TestRepository -Name 'work-time'
         $start = [datetimeoffset]::new(2026, 12, 1, 9, 0, 0, [TimeSpan]::Zero)
         $commits = [System.Collections.Generic.List[string]]::new()
@@ -9069,7 +9069,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $refused = try { $null = Measure-WorkTime -Range 'nowhere..HEAD' -Path $repository.Clone; 'nothing' } catch { $_.Exception.Message }
 
         if ($range.Commits -ne 5 -or $range.ActiveTime -ne [TimeSpan]::FromMinutes(115) -or $range.Hours -ne 1.9) { "the range measured $($range | ConvertTo-Json -Compress), where five commits take 15 + 20 + 15 + 5 + 60 minutes" }
-        if ($listed.Commits -ne 3 -or $listed.ActiveTime -ne [TimeSpan]::FromMinutes(50) -or $listed.Hours -ne 0.8) { "the listed commits measured $($listed | ConvertTo-Json -Compress), where three take 15 + 20 + 15 minutes in the order of their times" }
+        if ($listed.Commits -ne 3 -or $listed.ActiveTime -ne [TimeSpan]::FromMinutes(40) -or $listed.Hours -ne 0.7) { "the listed commits measured $($listed | ConvertTo-Json -Compress), where three take 15 + 20 minutes on one branch, and 5 from the commit the third was made from" }
         if ($single.Commits -ne 1 -or $single.ActiveTime -ne [TimeSpan]::FromMinutes(15) -or $single.Hours -ne 0.3) { "a single commit measured $($single | ConvertTo-Json -Compress), where it's a fresh start of 15 minutes" }
 
         # Rebased onto a commit made a day later, each commit takes the rebase's committer time, and keeps its author's.
@@ -9085,6 +9085,29 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
         $rebased = Measure-WorkTime -Range "$later..HEAD" -Path $repository.Clone
         if ($rebased.Commits -ne 5 -or $rebased.ActiveTime -ne $range.ActiveTime) { "the rebased range measured $($rebased | ConvertTo-Json -Compress), where it measured $($range.ActiveTime) before the rebase" }
+
+        # Two agents' branches from one base, made five and ten minutes after it, each worked 40 minutes.
+        $at = { param([int] $minutes) $env:GIT_COMMITTER_DATE = $env:GIT_AUTHOR_DATE = $start.AddDays(2).AddMinutes($minutes).ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture) }
+        try {
+            & $at 0
+            $sideBase = New-TestCommit -Path $repository.Clone -Name 'side-base'
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '-c', 'side-a', $sideBase
+            $sideA = foreach ($minutes in 5, 45) { & $at $minutes; New-TestCommit -Path $repository.Clone -Name "side-a-$minutes" }
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'switch', '--quiet', '-c', 'side-b', $sideBase
+            $sideB = foreach ($minutes in 10, 50) { & $at $minutes; New-TestCommit -Path $repository.Clone -Name "side-b-$minutes" }
+            $apart = Measure-WorkTime -Commit (@($sideA) + @($sideB)) -Path $repository.Clone
+
+            # Rebased into one line, the second agent's first commit sits on the first agent's later one.
+            & $at 100
+            $null = Invoke-TestGit -Path $repository.Clone -Arguments 'rebase', '--quiet', 'side-a', 'side-b'
+        }
+        finally {
+            Remove-Item -Path env:GIT_COMMITTER_DATE, env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
+        }
+        $inLine = Measure-WorkTime -Range "$sideBase..side-b" -Path $repository.Clone
+
+        if ($apart.Commits -ne 4 -or $apart.ActiveTime -ne [TimeSpan]::FromMinutes(95)) { "two branches side by side measured $($apart | ConvertTo-Json -Compress), where each counts apart: 5 + 40 and 10 + 40 minutes" }
+        if ($inLine.Commits -ne 4 -or $inLine.ActiveTime -ne [TimeSpan]::FromMinutes(100)) { "two branches rebased into one line measured $($inLine | ConvertTo-Json -Compress), where each counts apart: 5 + 40, and a fresh 15 + 40 for the one rebased" }
         if ($refused -notlike "git couldn't read the commits of nowhere..HEAD*") { "a range git can't read gave: $refused" }
     }
 
