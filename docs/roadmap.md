@@ -74,7 +74,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 52 | The gate within two minutes | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
 | 54 | Per-package versioning for every project | `1.1.0` | ~1–3 h | ☐ Later |
 | 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
-| 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | ~0.5–1 h | ☐ Next |
+| 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | ~0.5–1 h | ☐ Next |
 | 59 | Request 38: every link checked through the tooling | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
 | 60 | A decision record's old shape fails the documents check | `1.0.0-rc.7` | ~1–2 h | ◐ Implementing |
@@ -104,12 +104,6 @@ Planned for `1.0.0-rc.7`, from a design the maintainer approves, as [the decisio
 [Packages](packages.md#dependencies) gives a stable dependency as its lowest version, and
 [propagation](accepted/package-versions-design.md#propagation) publishes nothing above a stable dependency's new
 version, so the design changes both for a dependency the package declares exact.
-
-### 57. Each known consumer asked what it needs before a candidate
-
-[Requests](requests.md) and the requesting skill state the rule [the decision](../DECISIONS.md#a-release-asks-its-known-consumers-what-they-need-before-its-candidate-and-decides-each-request-before-its-released) takes: the producer asks each known
-consumer what it needs before it cuts a release's candidate, and the maintainer decides each request filed before the
-release.
 
 ### 58. Request 37: work time measured from where the work starts
 

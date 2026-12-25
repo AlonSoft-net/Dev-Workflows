@@ -21,6 +21,9 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 
 ### Changed behavior
 
+- **A release asks its known consumers what they need before its candidate,** and its candidate is released only once
+  the maintainer has decided every request they filed, as
+  [Asking what a release needs](docs/requests.md#asking-what-a-release-needs) sets out.
 - **A batch of fixes is proven in two builds,** as [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes)
   sets out: one build in which every new test passes, and one of the commit before the batch, in a snapshot worktree,
   in which each fails for its finding's reason. Answers request 17.

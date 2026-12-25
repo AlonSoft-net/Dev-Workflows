@@ -29,6 +29,9 @@ publication without further approval, unless a decision or an exception needs th
 A project nobody takes, such as an application whose release is its deployment, is released when its maintainer
 decides, for a single fix as for a batch.
 
+Before the candidate is cut, the producer asks each known consumer what it needs of the release, and the maintainer
+decides each request they file, as [Asking what a release needs](requests.md#asking-what-a-release-needs) sets out.
+
 Before it's released, a candidate is pre-tested, as [Requests](requests.md#pre-testing-a-candidate) sets out:
 
 - each known consumer that uses what it changes tests it;

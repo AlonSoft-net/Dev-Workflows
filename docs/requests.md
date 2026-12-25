@@ -29,6 +29,22 @@ is the producer.
 - **The producer answers with the release that carries the change,** and tells the consumer once that release is
   published.
 
+## Asking what a release needs
+
+**Before a release's candidate is cut, the producer asks each known consumer what it needs of the release,** so the
+release can carry it:
+
+1. **The producer sends the question to each known consumer's session:** a gap, a failure, or something a rule or
+   the tooling makes slow or hard, that no request records yet. It names what the release already carries.
+2. **Each need a consumer names becomes a request,** filed and recorded as [Filing a request](#filing-a-request)
+   sets out. "Nothing" is an answer too.
+3. **The maintainer decides, for each request filed before the release, whether the release carries it.** The
+   producer recommends carrying each one that can be ready in it, so the release answers as many requests as it can.
+4. **A request the release carries is built, checked and pre-tested like any of its changes,** so the release stays
+   stable.
+5. **The candidate is released only once every request filed by then is decided,** a request filed during its
+   pre-tests among them.
+
 ## Pre-testing a candidate
 
 **A candidate is tested before it's published by each known consumer that uses what it changes:**

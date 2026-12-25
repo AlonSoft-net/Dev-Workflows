@@ -47,6 +47,17 @@ working around it in silence.
    why: each whose request it answers, and each it fixes a failure or a security flaw for. The others stay on the
    release they pin.
 
+## Asking what a release needs
+
+Before a release's candidate is cut:
+
+1. **Send each known consumer's session the question:** what does it need of the release that no request records yet,
+   a gap, a failure, or something a rule or the tooling makes slow or hard? Name what the release already carries.
+2. **File each need it names as a request,** and recommend to the maintainer carrying each one that can be ready in
+   the release.
+3. **Cut the candidate only once the maintainer has decided every request filed by then,** and release it only once
+   every request filed during its pre-tests is decided too.
+
 ## Pre-testing a candidate
 
 Before the producer releases a candidate, each known consumer that uses what it changes tests it:
