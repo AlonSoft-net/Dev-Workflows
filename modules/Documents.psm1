@@ -1285,7 +1285,8 @@ function Test-DocumentStandard {
     - The structure: docs holds no folder but proposals, accepted, rejected, templates and examples, and none of them
       nests another but a proposal's own folder in proposals. A design or an implementation plan sits in proposals,
       accepted or rejected, never at the root of docs, and the roadmap sits at the root. Each document in those three is
-      named in lowercase words joined by hyphens, and an implementation plan has a design of its subject.
+      named in lowercase words joined by hyphens, and an implementation plan has a design of its subject. A design, an
+      implementation plan or a specification names its subject, as <subject>-design.md does.
     - The README gives a link labeled Roadmap, Changelog, Decisions and Requests, an image aside.
     - docs/roadmap.md holds its seven sections in order, and docs/features-status.md, which it replaces, is gone. Its
       Needs a decision, Outstanding work and Deferred each hold their table with its columns, or None, and each
@@ -1391,9 +1392,12 @@ function Test-DocumentStandard {
         $file = $parts[-1]
 
         if ($parts.Count -eq 1) {
-            if ($file -cmatch '-(?<type>design|implementation-plan)\.md$') {
+            if ($file -cmatch '(?:^|-)(?<type>design|implementation-plan)\.md$') {
                 $type = if ($Matches['type'] -ceq 'design') { 'a design' } else { 'an implementation plan' }
                 $problems.Add("$name is $type, which sits in docs/proposals, docs/accepted or docs/rejected, never at the root of docs")
+            }
+            elseif ($file -ceq 'specification.md') {
+                $problems.Add("$name names no subject, where it's named <subject>-$file")
             }
 
             continue
@@ -1423,6 +1427,9 @@ function Test-DocumentStandard {
             }
             elseif ($file -ceq 'roadmap.md') {
                 $problems.Add("$name is a general document, which sits at the root of docs")
+            }
+            elseif ($file -cmatch '^(?:design|implementation-plan|specification)\.md$') {
+                $problems.Add("$name names no subject, where it's named <subject>-$file")
             }
             elseif ($file -cmatch '^(?<subject>.+)-implementation-plan\.md$') {
                 $design = "$($Matches['subject'])-design.md"
