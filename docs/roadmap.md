@@ -76,7 +76,9 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 
 ## Needs a decision
 
-None.
+| Question | Recommendation | What it affects |
+| --- | --- | --- |
+| Should a stable package pin another of its project's packages exactly, as [request 36](../REQUESTS.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly) asks, and which release answers it? [Packages](packages.md#dependencies) gives a stable dependency as its lowest version, and [propagation](accepted/package-versions-design.md#propagation) publishes nothing above a stable dependency's new version | Yes, in the release before the asking project's first stable release, from a design the maintainer approves: a dependency the package declares exact stays exact at every stage and propagates as a pre-release's pins do, and every other dependency keeps its lowest version | [Packages](packages.md#dependencies), [the package versions design](accepted/package-versions-design.md#propagation), the release check and the publishing decisions |
 
 ## The work
 

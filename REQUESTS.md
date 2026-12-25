@@ -3,6 +3,28 @@
 The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
+## 36. A stable package can pin another of its project's packages exactly
+
+*Open: its release and its design wait for the maintainer's word*
+
+- **Needed:** a package that depends on another package of its project at exactly that package's version, at every
+  stage, the stable releases included. From the first stable release on, two parts of the tooling refuse it:
+  - The release check, `Test-ReleasePackage`, gives a stable NuGet dependency on a package the release decided only
+    as its version or as `[version, )`, so it reports an exact `[1.0.0]`.
+  - The publishing decisions publish a package because a package it depends on is published only under a
+    pre-release. A stable release that changes only the pinned package carries the pinning package forward, still
+    pinning the pinned package's earlier version. A host that restores the pinned package's new version beside it
+    then fails with NU1107.
+  - Asked: the release check accepts a dependency the package itself declares exact, at any version, and a package
+    that pins another exactly is published whenever that one is, at a stable version too.
+  - The case: a project's bUnit test driver reads its interop package's internals through `InternalsVisibleTo`, so a
+    driver and an interop package from different releases can fail at run time. The driver pins the interop package
+    exactly.
+  - Meanwhile the project that asked keeps the exact pin. Under a pre-release, both parts already expect it, so the
+    project's next release candidate isn't blocked. Its first stable release that carries the driver is.
+  - Done when a release's release check passes a stable pack with an exact pin, and its decisions publish the pinning
+    package when only its dependency changed.
+
 ## 35. The documents action loads in a GitHub run
 
 *Answered in `1.0.0-rc.6`, as [the decision](DECISIONS.md#100-rc6-carries-the-documents-actions-fix-and-100-rc5s-tag-stays) sets out*
