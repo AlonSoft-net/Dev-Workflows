@@ -62,8 +62,8 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 48 | A candidate's reach after a rebased landing | `1.0.0-rc.5` | 1.1 h | ☑ On dev |
 | 49 | A time limit on every CI job | `1.0.0-rc.5` | 1.1 h | ☑ On dev |
 | 35 | The gate's shares balanced, and a Dev Drive measured | `1.0.0-rc.5` | 1.5 h | ☑ On dev |
-| 53 | Every project held to the documentation standard | `1.0.0-rc.5` | 0.3 h | ☑ On dev |
-| **`1.0.0-rc.5`** | | | **18.0 h** | |
+| 53 | Every project held to the documentation standard | `1.0.0-rc.5` | 1.0 h | ☑ On dev |
+| **`1.0.0-rc.5`** | | | **18.7 h** | |
 | 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
 | 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
 | 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
