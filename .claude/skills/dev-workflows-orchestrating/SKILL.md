@@ -5,7 +5,7 @@ description: How to split a piece of work among agents and land it together, and
 
 # Orchestrating
 
-[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.6/docs/agents.md) sets out the rules: the
+[Agents](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.7/docs/agents.md) sets out the rules: the
 shared work done once, each agent's part, the machine's budget, worktree slots, and how several agents' work lands.
 This skill says how to carry them out with the tooling.
 
@@ -29,11 +29,11 @@ This skill says how to carry them out with the tooling.
    third where its benefit justifies its context and its model usage: a review that would otherwise hold the work, an
    unrelated failure to investigate, or another independent task that shortens the work materially. More waits for
    the maintainer's word, as
-   [Capacity](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.6/docs/agents.md#capacity) sets out.
+   [Capacity](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.7/docs/agents.md#capacity) sets out.
    Every session's agents share the machine, so start agents only as far as it carries them: more wait for room
    rather than speeding anything up, and each reads its context afresh. The integration run goes alone.
 4. **Start each role through its agent definition,** never by naming a model, so the role decides the model and the
-   effort, as [The roles](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.6/docs/agents.md#the-roles)
+   effort, as [The roles](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.7/docs/agents.md#the-roles)
    sets out:
    - a delegated agent through `dev-workflows-delegated-agent`;
    - the independent reviewer through `dev-workflows-independent-reviewer`, started fresh, never as a fork, and only
@@ -74,7 +74,7 @@ Write the brief for a peer: the problem and the files to read, never the conclus
 
 Every heavy run goes through the tooling's `Invoke-HeavyRun`, which starts it once the machine has room, across every
 session of every project, as
-[The machine's budget](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.6/docs/agents.md#the-machines-budget)
+[The machine's budget](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-rc.7/docs/agents.md#the-machines-budget)
 sets out. A heavy run nested in another starts at once.
 
 ```powershell
