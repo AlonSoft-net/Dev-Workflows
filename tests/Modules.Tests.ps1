@@ -8616,6 +8616,34 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ((@($result.Problems) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
     }
 
+    'an HTML link and a GitHub line link are checked, a link''s query is read apart from its path, and an id or a link in inline code is none' = {
+        $directory = Join-Path $scratch 'html-links'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+
+        [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), (@('# Guide') + @(1..5 | ForEach-Object { "Line $_" })) -join "`n")
+        [System.IO.File]::WriteAllText((Join-Path $directory 'logo.png'), 'image')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
+                    '<a href="guide.md#guide">kept</a> <a class="x" href=''missing-single.md''>single</a> <A HREF=missing-bare.md>bare</A>'
+                    '<img src="logo.png" alt="logo"> <img alt="gone" src="missing.png"> <a id="anchor-only"></a> <a href="guide.md?a=1&amp;b=2">query</a>'
+                    '`<a href="missing-code.md">code</a>` [lines](guide.md?plain=1#L2-L6) [past](guide.md?plain=1#L9) [rendered](guide.md#L2)'
+                    '[raw](logo.png?raw=true) [query](guide.md?plain=1) [own](https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L3)'
+                    '[own past](https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L7)'
+                ) -join "`n"))
+
+        $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample'
+        $expected = @(
+            'README.md links to missing-single.md, and missing-single.md doesn''t exist'
+            'README.md links to missing-bare.md, and missing-bare.md doesn''t exist'
+            'README.md links to missing.png, and missing.png doesn''t exist'
+            'README.md links to guide.md?plain=1#L9, and its document has 6 lines, fewer than line 9'
+            'README.md links to guide.md#L2, and its document doesn''t have a heading or id #L2'
+            'README.md links to https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L7, and its document has 6 lines, fewer than line 7'
+        )
+
+        if ($result.Links -ne 13) { "$($result.Links) links were counted, where thirteen outside inline code are given" }
+        if ((@($result.Problems | Sort-Object) -join "`n") -cne (@($expected | Sort-Object) -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
     'a document under a folder whose name starts with a dot is checked on every platform, and .git''s is left out' = {
         $directory = Join-Path $scratch 'dot-folders'
 

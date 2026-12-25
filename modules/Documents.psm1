@@ -10,6 +10,9 @@ Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 
 # An inline code span, as CommonMark reads one: a run of backticks no backslash escapes, and the text up to a run of
 # the same length.
+# An HTML link: an a element's href or an img element's src, its value in double quotes, in single quotes or bare.
+$script:HtmlLinkPattern = '<(?<element>a|img)\s(?:[^>]*?\s)?(?:(?<=<a\s(?:[^>]*?\s)?)href|(?<=<img\s(?:[^>]*?\s)?)src)\s*=\s*(?:"(?<target>[^"]*)"|''(?<target>[^'']*)''|(?<target>[^\s"''>]+))'
+
 $script:CodeSpanPattern = '(?<![`\\])(?<run>`+)(?!`).+?(?<!`)\k<run>(?!`)'
 
 # The code blocks of a Markdown document's lines, fenced and indented, at any depth of lists and quotes, as Markdig
@@ -86,7 +89,8 @@ function Get-ProseLine {
 
 # The links a Markdown document's lines give, outside their inline code: each inline link and image, and each reference
 # link or image whose definition the lines hold, with its label, its whitespace made single spaces, and its target. A
-# label holds no bracket, and runs across the lines it wraps over, never past a blank line.
+# label holds no bracket, and runs across the lines it wraps over, never past a blank line. Each HTML link follows, an
+# a element's href or an img element's src, quoted or not, with no label and its character references decoded.
 function Get-MarkdownLink {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
@@ -128,6 +132,14 @@ function Get-MarkdownLink {
 
         if ($target) {
             [pscustomobject]@{ Image = $match.Groups['image'].Value -ceq '!'; Label = $label; Target = $target }
+        }
+    }
+
+    foreach ($match in [regex]::Matches($text, $script:HtmlLinkPattern, 'IgnoreCase')) {
+        [pscustomobject]@{
+            Image  = $match.Groups['element'].Value -ieq 'img'
+            Label  = ''
+            Target = [System.Net.WebUtility]::HtmlDecode($match.Groups['target'].Value)
         }
     }
 }
@@ -243,10 +255,12 @@ function Test-DocumentLink {
     .DESCRIPTION
     Reads each Markdown document under the root, past the folders excluded, in folders whose names start with a dot
     too, outside its code blocks and its inline code, as Markdig, the CommonMark parser PowerShell ships, reads its
-    code blocks, and checks each link it gives, inline or by reference, its label wrapped across lines too:
+    code blocks, and checks each link it gives, inline or by reference, its label wrapped across lines too, and each
+    HTML link, an a element's href or an img element's src:
 
     - A relative link names a file or a folder that exists, and an anchor in it names a heading or an id its
-      document holds, as GitHub gives them.
+      document holds, as GitHub gives them. Its path is read without a query. A line link, #L<n> or #L<n>-L<m> after
+      a query that holds plain=1, names lines its document holds.
     - A link into the repository, as https://github.com/<repository>/blob/<ref>/<path> or /tree/<ref>/<path>, at the
       release given or at a branch -Branch names, is checked as a relative link is, since the documents reach that
       branch with the commit checked. One at any other ref, a tag or a commit, is checked as the repository's history
@@ -322,8 +336,9 @@ function Test-DocumentLink {
 
             if ($own -and $own.Success) {
                 $ref = $own.Groups['ref'].Value
-                $path = $own.Groups['path'].Value -replace '\?.*$', ''
+                $path, $query = $own.Groups['path'].Value -split '\?', 2
                 $fragment = $own.Groups['fragment'].Value
+                $lastLine = Get-LinkedLine -Query $query -Fragment $fragment
 
                 if ($isPinned -and (-not $Release -or $ref -cne $Release)) {
                     $problems.Add("$name links to $target, and a pinned document links into $Repository at its release, $Release, alone")
@@ -331,7 +346,7 @@ function Test-DocumentLink {
                 }
 
                 if (-not ($Release -and $ref -ceq $Release) -and $Branch -cnotcontains $ref) {
-                    $problem = Test-HistoryLink -Root $rootPath -Ref $ref -Path $path -Fragment $fragment -CommitCache $commitCache -AnchorCache $anchorCache
+                    $problem = Test-HistoryLink -Root $rootPath -Ref $ref -Path $path -Fragment $fragment -LastLine $lastLine -CommitCache $commitCache -AnchorCache $anchorCache
 
                     if ($problem) {
                         $problems.Add("$name links to $target, and $problem")
@@ -347,6 +362,8 @@ function Test-DocumentLink {
             }
             else {
                 $path, $fragment = $target -split '#', 2
+                $path, $query = $path -split '\?', 2
+                $lastLine = Get-LinkedLine -Query $query -Fragment $fragment
                 $resolved = if ($path) {
                     [System.IO.Path]::GetFullPath((Join-Path $document.DirectoryName ([uri]::UnescapeDataString($path))))
                 }
@@ -370,6 +387,13 @@ function Test-DocumentLink {
 
             if (-not (Test-Path -LiteralPath $resolved)) {
                 $problems.Add("$name links to $target, and $path doesn't exist")
+            }
+            elseif ($lastLine -gt 0) {
+                $lineCount = if (Test-Path -LiteralPath $resolved -PathType Leaf) { [System.IO.File]::ReadAllLines($resolved).Count } else { 0 }
+
+                if ($lineCount -lt $lastLine) {
+                    $problems.Add("$name links to $target, and its document has $lineCount lines, fewer than line $lastLine")
+                }
             }
             elseif ($fragment -and $resolved.EndsWith('.md')) {
                 if (-not $anchorCache.ContainsKey($resolved)) {
@@ -398,14 +422,31 @@ function Test-DocumentLink {
 }
 
 # What's wrong with a link into the repository at a ref its history is read at, a tag or a commit, or nothing where
-# the history holds the ref, the ref the path, and the path's document the anchor. The commit each ref names, and the
+# the history holds the ref, the ref the path, and the path's document the anchor, or the lines a line link names. The commit each ref names, and the
 # anchors of each document read, are kept in the caches given.
+# The last line a GitHub line link names, #L<n> or #L<n>-L<m> after a query that holds plain=1, which shows a Markdown
+# document's source with its lines; 0 for any other link, whose fragment names a heading or an id.
+function Get-LinkedLine {
+    param(
+        [AllowNull()] [AllowEmptyString()] [string] $Query,
+        [AllowNull()] [AllowEmptyString()] [string] $Fragment
+    )
+
+    if ($Query -and @($Query -split '&') -ccontains 'plain=1' -and $Fragment -cmatch '^L(?<first>[1-9]\d*)(?:-L(?<last>[1-9]\d*))?$') {
+        [Math]::Max([int] $Matches['first'], $(if ($Matches['last']) { [int] $Matches['last'] } else { 0 }))
+    }
+    else {
+        0
+    }
+}
+
 function Test-HistoryLink {
     param(
         [Parameter(Mandatory)] [string] $Root,
         [Parameter(Mandatory)] [string] $Ref,
         [Parameter(Mandatory)] [AllowEmptyString()] [string] $Path,
         [Parameter(Mandatory)] [AllowEmptyString()] [string] $Fragment,
+        [int] $LastLine = 0,
         [Parameter(Mandatory)] [hashtable] $CommitCache,
         [Parameter(Mandatory)] [hashtable] $AnchorCache
     )
@@ -427,7 +468,14 @@ function Test-HistoryLink {
         return "$Path doesn't exist at $Ref"
     }
 
-    if ($Fragment -and ($type.Output -join '') -ceq 'blob' -and $Path.EndsWith('.md')) {
+    if ($LastLine -gt 0) {
+        $lineCount = if (($type.Output -join '') -ceq 'blob') { @((Invoke-GitCommand -Path $Root -Arguments 'cat-file', 'blob', $object).Output).Count } else { 0 }
+
+        if ($lineCount -lt $LastLine) {
+            return "its document at $Ref has $lineCount lines, fewer than line $LastLine"
+        }
+    }
+    elseif ($Fragment -and ($type.Output -join '') -ceq 'blob' -and $Path.EndsWith('.md')) {
         if (-not $AnchorCache.ContainsKey($object)) {
             $blob = Invoke-GitCommand -Path $Root -Arguments 'cat-file', 'blob', $object
 
