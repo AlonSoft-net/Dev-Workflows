@@ -18,6 +18,21 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   [Restructuring an old record](docs/accepted/readable-records-design.md#restructuring-an-old-record) sets out: each
   table row an entry of its own, an index by area where the record is large, and each long cell's detail in the entry
   or the explanation it summarizes.
+- **A project's links into Dev-Workflows and its calls of Dev-Workflows' actions name the release it follows,** the
+  release of the tooling that checks them, or the documents check fails, as the
+  [README](README.md#the-tooling) sets out. A link in an entry of `CHANGELOG.md`, `DECISIONS.md` or
+  `REQUESTS.md` keeps the release it names. Each call under `.github` pins that release's commit, with its tag in a
+  comment beside it. A take that left a link or a pin on an earlier release passed before. Answers request 38.
+  **Migration:** in the commit that takes this release, move each link into Dev-Workflows outside a record's entries
+  to the release, and pin each call of its actions and workflows to the release's commit with `# <tag>` beside it, as
+  [taking a release](docs/requests.md#taking-a-release) sets out.
+
+### Added features
+
+- **The link check reads links into other repositories from their checkouts,** through `Test-DocumentLink -Checkout`
+  and the documents action's `checkouts`, as the
+  [documents action](README.md#the-checks) sets out: each one's ref, its path, and its anchor or
+  lines. It reads `/raw/` links as it reads `/blob/` and `/tree/` ones. Answers request 38.
 
 ### Changed behavior
 

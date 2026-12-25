@@ -9608,6 +9608,81 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
         }
     }
 
+    'a link into another repository is checked as its checkout holds it, and links into Dev-Workflows and calls of its actions name the release the project follows' = {
+        $other = (New-TestRepository -Name 'linked-other').Clone
+        $null = New-Item -ItemType Directory -Path (Join-Path $other 'docs')
+        [System.IO.File]::WriteAllText((Join-Path $other 'docs' 'guide.md'), "# Guide`n`n## Using it`n")
+        $null = Invoke-TestGit -Path $other -Arguments 'add', '--', 'docs/guide.md'
+        $null = Invoke-TestGit -Path $other -Arguments 'commit', '--quiet', '-m', 'guide'
+        $null = Invoke-TestGit -Path $other -Arguments 'tag', 'v2.0.0'
+        # A branch the checkout holds as its origin's alone, as a checkout made for a run holds one.
+        $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev:topic'
+        $null = Invoke-TestGit -Path $other -Arguments 'fetch', '--quiet', 'origin'
+        $null = Invoke-TestGit -Path $other -Arguments 'remote', 'set-url', 'origin', 'https://github.com/other-org/other.git'
+
+        $followed = "v$([System.IO.File]::ReadAllText((Join-Path $root 'VERSION')).Trim())"
+        $toolingCommit = "$(Invoke-TestGit -Path $root -Arguments 'rev-parse', 'HEAD')".Trim()
+        $address = 'https://github.com/other-org/other'
+        $tooling = 'https://github.com/AlonSoft-net/Dev-Workflows'
+        $project = Join-Path $scratch 'linking-project'
+        $null = New-Item -ItemType Directory -Path (Join-Path $project '.github' 'workflows')
+        [System.IO.File]::WriteAllText((Join-Path $project 'README.md'), (@(
+                    "[a]($address/blob/v2.0.0/docs/guide.md#using-it) [b](https://github.com/Other-Org/Other/tree/topic/docs) [c]($address/blob/v2.0.0/docs/guide.md#no-such) [d]($address/blob/v9.0.0/README.md)"
+                    "[e](https://github.com/third-org/third/blob/main/missing.md) [f]($tooling/blob/$followed/README.md) [g]($tooling/blob/$followed/docs/records.md#no-such) [h]($tooling/blob/v1.0.0-rc.1/README.md)"
+                ) -join "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $project 'DECISIONS.md'), "# Decisions`n`n[i]($tooling/blob/v1.0.0-rc.1/README.md)`n`n## A decision`n`n[j]($tooling/blob/v1.0.0-rc.1/README.md) [k]($tooling/blob/$followed/missing.md)`n")
+        [System.IO.File]::WriteAllText((Join-Path $project '.github' 'workflows' 'ci.yml'), (@(
+                    'jobs:'
+                    '  check:'
+                    '    steps:'
+                    "      - uses: AlonSoft-net/Dev-Workflows/actions/documents@$toolingCommit # $followed"
+                    "      - uses: AlonSoft-net/Dev-Workflows/actions/reach@$toolingCommit"
+                    '      # - uses: AlonSoft-net/Dev-Workflows/actions/reach@main'
+                    '      - uses: actions/checkout@0000000000000000000000000000000000000000 # v9'
+                    '  call:'
+                    "    uses: 'AlonSoft-net/Dev-Workflows/.github/workflows/sample.yml@1111111111111111111111111111111111111111' # $followed"
+                ) -join "`n"))
+
+        $result = Test-DocumentLink -Root $project -Repository 'sample-org/sample' -Checkout $other, (Join-Path $other 'docs'), $other
+        $outside = "where a link into AlonSoft-net/Dev-Workflows names the release the project follows, $followed, outside an entry of a record of the past"
+        $pinning = "where a call pins the release the project follows, $followed, by its commit, $toolingCommit, with the tag in a comment beside it"
+        $expected = @(
+            "The checkout $(Join-Path $other 'docs') is no git working tree's top with an origin remote, where each checkout given is another repository's"
+            "The checkout $other is a second one of other-org/other, where each repository has one"
+            "README.md links to $address/blob/v2.0.0/docs/guide.md#no-such, and its document at v2.0.0 doesn't have a heading or id #no-such"
+            "README.md links to $address/blob/v9.0.0/README.md, and other-org/other's history doesn't hold v9.0.0"
+            "README.md links to $tooling/blob/$followed/docs/records.md#no-such, and its document doesn't have a heading or id #no-such"
+            "README.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
+            "DECISIONS.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
+            "DECISIONS.md links to $tooling/blob/$followed/missing.md, and missing.md doesn't exist"
+            ".github/workflows/ci.yml:5 calls AlonSoft-net/Dev-Workflows/actions/reach@$toolingCommit, $pinning"
+            ".github/workflows/ci.yml:9 calls AlonSoft-net/Dev-Workflows/.github/workflows/sample.yml@1111111111111111111111111111111111111111 # $followed, $pinning"
+        )
+
+        foreach ($problem in $expected) {
+            if ($result.Problems -cnotcontains $problem) { "the problem wasn't named: $problem" }
+        }
+
+        foreach ($problem in $result.Problems) {
+            if ($expected -cnotcontains $problem) { "a link or a call that holds was named: $problem" }
+        }
+
+        # Run from files without their history, as an action runs, the tooling holds each call to the commit most name.
+        $copy = Join-Path $scratch 'tooling-without-history'
+        $null = New-Item -ItemType Directory -Path $copy
+        Copy-Item -LiteralPath (Join-Path $root 'modules') -Destination $copy -Recurse
+        Copy-Item -LiteralPath (Join-Path $root 'VERSION'), (Join-Path $root 'README.md') -Destination $copy
+        $quoted = { param([string] $Text) "'$($Text.Replace("'", "''"))'" }
+        $calls = @(& $pwsh -NoProfile -NonInteractive -Command "Import-Module $(& $quoted (Join-Path $copy 'modules' 'Dev-Workflows.psd1')); (Test-DocumentLink -Root $(& $quoted $project) -Repository 'sample-org/sample').Problems | Where-Object { `$_.StartsWith('.github/') }" 2>&1 | ForEach-Object { "$_" })
+        $agreeing = "where a call pins the release the project follows, $followed, by one commit, $toolingCommit, which most calls name, with the tag in a comment beside it"
+        $expectedCalls = @(
+            ".github/workflows/ci.yml:5 calls AlonSoft-net/Dev-Workflows/actions/reach@$toolingCommit, $agreeing"
+            ".github/workflows/ci.yml:9 calls AlonSoft-net/Dev-Workflows/.github/workflows/sample.yml@1111111111111111111111111111111111111111 # $followed, $agreeing"
+        )
+
+        if (($calls -join "`n") -cne ($expectedCalls -join "`n")) { "the tooling without its history named the calls as: $($calls -join ' | ')" }
+    }
+
     'the ruleset definitions require the project''s own checks, and a repository under a user is bypassed by its admins' = {
         $organization = @(Get-RulesetDefinition -GateCheck 'CI / gate')
         $user = @(Get-RulesetDefinition -GateCheck 'CI / gate' -OwnerType User)

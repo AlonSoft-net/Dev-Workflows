@@ -262,7 +262,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 | `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once the machine has room for it, and at once where it's nested in another |
 | `Get-AffectedSet` | Works out a change's [affected set](docs/verification.md#the-affected-set) from the project's check map, `.config/checks.json`: the checks that run always and those the change reaches, each with its selection, its count and the recorded passes that cover it, and whether the change is wide; `-Base` gives the branch the change runs from, and `-Json` prints it as JSON |
 | `Invoke-AffectedSet` | Runs a change's affected set as one heavy run, in the map's order, stopping at the first check that fails; skips a check whose inputs match a recorded pass, records each pass, and leaves what a wide change can't run to the integration run |
-| `Test-DocumentLink` | Checks the relative links, anchors and links into the repository of every Markdown document under a root, in folders whose names start with a dot too, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
+| `Test-DocumentLink` | Checks the relative links, anchors and links into GitHub repositories of every Markdown document under a root, in folders whose names start with a dot too, and the release each call of Dev-Workflows' actions pins, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it, and gives the advisory findings apart |
 | `Measure-WorkTime` | Measures the active time a piece of work took, from the author times of a revision range or a list of commits, as the [roadmap's progress table](docs/accepted/readable-records-design.md#measuring-model-time) records it |
@@ -301,9 +301,16 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
   each window is. The title reads `<project>: <title>`, and the window's opening line adds the time the run started,
   with its offset from UTC, and its directory. The project is the folder of the repository's main working tree, so a
   run in a linked worktree names it too, and outside a repository it's the directory's own name.
-- **`Test-DocumentLink` checks relative links, anchors and links into the repository:** each relative link names a
-  file that exists, and each anchor a heading or an id its document holds. Each link into the repository resolves: at
-  a release or a branch as the commit checked holds it, and at a tag or a commit as the repository's history holds it.
+- **`Test-DocumentLink` checks relative links, anchors and links into GitHub repositories:** each relative link
+  names a file that exists, and each anchor a heading or an id its document holds. Each link into the repository
+  resolves: at a release or a branch as the commit checked holds it, and at a tag or a commit as the repository's
+  history holds it. A link into another repository resolves as the checkout `-Checkout` gives for it holds it.
+- **A project's documents and workflows name the release of Dev-Workflows it follows,** the release of the tooling that
+  checks them. `Test-DocumentLink` fails a link into Dev-Workflows at another release, but in an entry of
+  `CHANGELOG.md`, `DECISIONS.md` or `REQUESTS.md`, which keeps the release it names, and resolves a link at that
+  release in the tooling's own files. It fails each call of Dev-Workflows' actions and workflows under `.github` that
+  doesn't pin that release's commit with its tag in a comment beside it. A release's checkout gives the commit itself;
+  run as an action, from files without their history, the tooling holds every call to the one commit most calls name.
 - **`Test-DocumentDiagram` uses Mermaid's own parser,** at the versions the lock in `modules/mermaid` pins. It names
   each diagram that doesn't parse by its document, the line of its error and Mermaid's message. The parser runs on
   Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later. npm installs it into the root's `.sandbox/tools`,
@@ -413,7 +420,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | Action | Where a project calls it | What it does |
 | --- | --- | --- |
 | [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, git access to `origin`, as the checkout's persisted credentials give it, and `actions: read` | Works out which of the workflow's parts the change reaches, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it) |
-| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit | Checks that every Markdown document's relative links, anchors and links into the repository resolve, and that each Mermaid diagram the documents hold parses. It holds the documents to the documentation standard too |
+| [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit, and a checkout of each other repository whose links it checks | Checks that every Markdown document's relative links, anchors and links into GitHub repositories resolve, that each link into Dev-Workflows and each call of its actions name the release the project follows, and that each Mermaid diagram the documents hold parses. It holds the documents to the documentation standard too |
 | [`actions/tip-build`](actions/tip-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, and publishes it to the owner's GitHub feed alone |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it |
 | [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, once the SDK is installed and before the locked restore | Restores out of locked mode, evaluating every package afresh, and fails the run where the restore moves a lock file the repository tracks |
@@ -447,6 +454,13 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
     resolves as the repository's history holds it.
   - A document it names as pinned, by its own path or its folder's, links at that release alone, absolutely, but to an
     anchor of its own or within the pinned folder that holds it. A pinned path that names no document it reads fails.
+  - A link into another repository resolves as that repository's checkout holds it, a checkout `checkouts` names by
+    its path in the workspace, with the history its links name, as `fetch-depth: 0` checks it out. A link into a
+    repository no checkout is given for is left alone.
+  - In any repository but Dev-Workflows, a link into Dev-Workflows names the release of the action, the one the
+    project follows, and resolves in the action's own files, but in an entry of `CHANGELOG.md`, `DECISIONS.md` or
+    `REQUESTS.md`. Each call of Dev-Workflows' actions and workflows under `.github` pins one commit, with that
+    release's tag in a comment beside it.
   - Each Mermaid diagram parses by Mermaid's own parser, at the version Dev-Workflows pins. The runner's Node.js runs
     the parser: 20.19 or later in 20, 22.13 or later in 22, or 24 or later. The parser is installed only where a
     document holds a diagram.

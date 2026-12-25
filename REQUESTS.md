@@ -5,7 +5,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 38. The tooling checks every link a project's documents give
 
-*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-requests-37-and-38) sets out*
+*Answered in `1.0.0-rc.7`: `Test-DocumentLink -Checkout` and the documents action's `checkouts` read links into other
+repositories, and every link into Dev-Workflows and every call of its actions name the release the project follows*
 
 - **Needed:** the documents check reads the links it leaves alone today:
   - a link into another repository, at the ref it names, read from a checkout of that repository, as a project links

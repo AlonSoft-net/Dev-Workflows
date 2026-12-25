@@ -3,7 +3,11 @@ description: >-
   Checks every Markdown document, in folders whose names start with a dot too, reading in a git working tree the
   documents git doesn't ignore and failing a root that holds none. Each relative link and anchor resolves, and each link
   into the repository, at the release or a branch as the commit checked holds it, and at a tag or a commit as the
-  repository's history holds it, which a checkout with fetch-depth 0 gives. Each Mermaid diagram parses, by Mermaid's
+  repository's history holds it, which a checkout with fetch-depth 0 gives. A link into another repository resolves as
+  the checkout given for it holds it. In any repository but Dev-Workflows, a link into Dev-Workflows names the release
+  of this action, the one the project follows, but in an entry of CHANGELOG.md, DECISIONS.md or REQUESTS.md, and each
+  call of Dev-Workflows' actions and workflows pins one commit, with that release's tag beside it. Each Mermaid diagram
+  parses, by Mermaid's
   own parser at the version Dev-Workflows pins, which the runner's Node.js 20.19 or later in 20, 22.13 or later in 22,
   or 24 or later runs, installed only where a document holds a diagram. The documents are held to the documentation
   standard too: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog,
@@ -20,6 +24,9 @@ inputs:
   pinned:
     description: The folders and documents, separated by spaces, whose documents link into the repository absolutely, at that release alone, as documents read where they're installed do, but to an anchor of their own or within the pinned folder that holds them. A path that names no document, or the root, fails.
     default: ''
+  checkouts:
+    description: The checkouts of other repositories the documents link into, separated by spaces, each a path in the workspace to a working tree whose origin names its repository, with the history its links name, as fetch-depth 0 checks it out. A path that names none fails.
+    default: ''
   exclude:
     description: The folders, separated by spaces, whose documents aren't checked, at any depth.
     default: .git .sandbox node_modules
@@ -34,10 +41,12 @@ runs:
         DOCUMENTS_RELEASE: ${{ inputs.release }}
         DOCUMENTS_BRANCHES: ${{ inputs.branches }}
         DOCUMENTS_PINNED: ${{ inputs.pinned }}
+        DOCUMENTS_CHECKOUTS: ${{ inputs.checkouts }}
         DOCUMENTS_EXCLUDE: ${{ inputs.exclude }}
       run: >-
         & (Join-Path $env:GITHUB_ACTION_PATH 'Test-Document.ps1') -Root $env:GITHUB_WORKSPACE
         -Repository $env:GITHUB_REPOSITORY -Release $env:DOCUMENTS_RELEASE
         -Branch @($env:DOCUMENTS_BRANCHES -split '\s+' | Where-Object { $_ })
         -PinnedPath @($env:DOCUMENTS_PINNED -split '\s+' | Where-Object { $_ })
+        -Checkout @($env:DOCUMENTS_CHECKOUTS -split '\s+' | Where-Object { $_ } | ForEach-Object { Join-Path $env:GITHUB_WORKSPACE $_ })
         -Exclude @($env:DOCUMENTS_EXCLUDE -split '\s+' | Where-Object { $_ })
