@@ -8564,8 +8564,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'README.md links to https://github.com/sample-org/sample/blob/v1.0.0/missing.md, and missing.md doesn''t exist'
             'instructions/rules.md links to https://github.com/sample-org/sample/blob/v0.9.0/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
             'shipped.md links to https://github.com/sample-org/sample/blob/main/guide.md, and a pinned document links into sample-org/sample at its release, v1.0.0, alone'
-            'instructions/rules.md links to ../guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, but within the pinned folder that holds it'
-            'shipped.md links to guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, but to an anchor of its own'
+            'instructions/rules.md links to ../guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, except within the pinned folder that holds it'
+            'shipped.md links to guide.md relatively, where a pinned document links into sample-org/sample absolutely, at its release, v1.0.0, except to an anchor of its own'
             'The pinned path docs names no document the check reads, where a pinned path names a document, or a folder that holds one'
             'A pinned path names the root, which would pin every document, where it names each document that ships, or its folder'
         )

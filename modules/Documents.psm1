@@ -362,7 +362,7 @@ function Test-DocumentLink {
                         $inFolder = @($pins | Where-Object { $_ -cne $name }).Count -gt 0
                         $exception = if ($inFolder) { 'within the pinned folder that holds it' } else { 'to an anchor of its own' }
                         $problems.Add(("$name links to $target relatively, where a pinned document links into $Repository absolutely, " +
-                                "at its release, $Release, but $exception"))
+                                "at its release, $Release, except $exception"))
                         continue
                     }
                 }
