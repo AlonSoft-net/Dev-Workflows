@@ -176,10 +176,10 @@ dates, alternatives, supersessions and inbound links, in two changes reviewed ap
 2. **The editorial change:** titles, the lifecycle line, the index, and simpler wording where the meaning and every
    qualification stay. It's reviewed against the mechanical result, so every difference is an editorial one.
 
-A record still kept as a table carries the lifecycle in its state column, unchecked until it's restructured: its
-tables' sections sit below the second level, which the check reads as entries. A project that keeps several decision
-records makes one `DECISIONS.md`, and keeps the others in `docs/`, outside the check, until each is restructured into
-it.
+A record still kept as a table keeps its published rows in that layout, their lifecycle in its state column, and its
+tables' sections below the second level, which the check reads as entries. Each entry written from then on is a
+second-level entry in the record's form, which the check reads. A project that keeps several decision records merges
+them into `DECISIONS.md`, each one's published entries kept in their layout, and every link to them re-pointed.
 
 ## Retiring a delivery history
 

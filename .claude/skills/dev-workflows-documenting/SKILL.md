@@ -189,8 +189,10 @@ who consumes the project, what may or may not happen, internals the reader didn'
   then its force, *In force*, *Superseded by* its replacement, linked, or *Superseded in part by* each replacement
   with the part it replaced. Every entry states its force, so an entry read alone says whether it holds.
 - **A decision record kept before this form may be restructured into it,** in a mechanical change a script shows
-  loses nothing, then an editorial one, reviewed apart. Until then a new entry goes in that record's order, and where
-  the record gives an entry no heading, such as a table's row, the entry carries the same parts within that layout.
+  loses nothing, then an editorial one, reviewed apart. Until then its published entries keep their layout, and a new
+  entry is a second-level entry in this form, in that record's order.
+- **A project keeps one decision record,** and merges any other into it, each one's published entries kept in their
+  layout.
 - **A decision that changes keeps its entry.** Its line states the supersession and links the replacement. The
   replacement carries **Supersedes:** and a link back, with *in part:* and the part where it replaces only a part, and
   its why says why the earlier decision no longer holds. An entry is never edited to say something new, nor removed.

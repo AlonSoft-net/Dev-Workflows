@@ -43,8 +43,9 @@ and a decision record whose every entry says whether it holds, as
   **Migration:** end each entry's line with its force, as
   [What outlives a session](docs/records.md#what-outlives-a-session) sets out. Move an entry kept under a grouping
   heading, such as a year's, to the second level, and rename or remove any other second-level section. A record kept
-  as a table moves its tables' sections below the second level until it's restructured. A project that keeps several
-  decision records makes one `DECISIONS.md`, and keeps the others in `docs/`, outside the check.
+  as a table moves its tables' sections below the second level, and writes each new entry as a second-level entry in
+  the form. A project that keeps several decision records merges them into `DECISIONS.md`, re-pointing each link to
+  them.
 - **A supersession links both ways:** the superseded entry's line links its replacement, and the replacement's
   **Supersedes:** links it back, with *in part* and the part where it replaces only a part. The check fails on a pair
   that links one way. **Migration:** add the missing half of each pair, and rewrite a `- **Supersedes** —` bullet as

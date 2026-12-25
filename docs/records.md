@@ -28,12 +28,11 @@ requests are among [the documents](#the-documents) below.
   rationale, authorship, dates, alternatives, supersessions and inbound links, in two changes reviewed apart: the
   mechanical one, shown by a script to lose nothing, then the editorial one, as
   [the readable records design](accepted/readable-records-design.md#restructuring-an-old-record) sets out. Until it
-  is, the entries written from then on follow this form, in that record's order, and where the record's layout gives
-  an entry no heading of its own, such as a table's row, an entry carries this form's parts within that layout. The
-  standard's check reads each second-level heading of the record as an entry, so such a layout's sections, such as a
-  table's, sit below the second level, and its rows go unchecked until it's restructured.
-- **A project that keeps several decision records makes one of them `DECISIONS.md`,** which the check reads, and keeps
-  each other one in `docs/`, outside the check, until it's restructured into `DECISIONS.md` as an old record is.
+  is, its published entries keep their layout, and each entry written from then on is a second-level entry in this
+  form, in that record's order. The standard's check reads each second-level heading of the record as an entry, so a
+  layout that gives an entry no heading of its own, such as a table's rows, sits below the second level.
+- **A project that keeps several decision records merges them into `DECISIONS.md`** as it adopts the standard, each
+  record's published entries kept in their layout, as an old record's are, and every link to them re-pointed.
 - **A decision that changes a document changes that document too,** in the same commit.
 - **A decision about one piece of work alone needs no entry:** approving a task, granting a permission, or letting a
   release go ahead or a deployment climb a rung.

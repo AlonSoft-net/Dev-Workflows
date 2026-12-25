@@ -23,6 +23,25 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## An old decision record writes each new entry in the form, and several records merge into one
+
+*December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate · In force*
+
+- **Decided:**
+  - A decision record kept as tables keeps its published rows in that layout, below the second level, and each entry
+    written from then on is a second-level entry in the record's form, which the check reads, as
+    [What outlives a session](docs/records.md#what-outlives-a-session) sets out.
+  - A project that keeps several decision records merges them into `DECISIONS.md` as it adopts the standard, each
+    one's published entries kept in their layout, and every link to them re-pointed.
+- **Why:** the check reads a second-level heading as an entry, and counts a document as decided only through a link
+  in `DECISIONS.md`. New decisions written as table rows would go unchecked for good, since no project has to
+  restructure its record, and a design decided in another record would fail as unrecorded. Either would leave a
+  project outside the standard by its layout, which [Every project meets the documentation standard, with no switch
+  to turn it off](#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off) rules out.
+- **Turned down:** new entries written as table rows, unchecked until a restructuring; and the other records kept in
+  `docs/`, outside the check, with `DECISIONS.md` linking each document they decide, which leaves a standing second
+  record.
+
 ## Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it
 
 *December 25, 2026, by the maintainer · In force*
@@ -4252,6 +4271,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [An old decision record writes each new entry in the form, and several records merge into one](#an-old-decision-record-writes-each-new-entry-in-the-form-and-several-records-merge-into-one)
 - [Every project meets the documentation standard, with no switch to turn it off](#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)
 - [The work goes faster: speed first, one review for each batch, and lighter records](#the-work-goes-faster-speed-first-one-review-for-each-batch-and-lighter-records)
 - [The readable records' details follow the session's choices](#the-readable-records-details-follow-the-sessions-choices)
