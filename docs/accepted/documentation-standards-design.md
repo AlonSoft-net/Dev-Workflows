@@ -94,7 +94,7 @@ Every repository meets the standard, and adopts it in one change, the commit tha
 
 1. It moves its documents, by [the structure's procedure](documentation-structure-design.md#the-procedure).
 2. It rewrites its features status and roadmap to the standard. Every item goes to its new home, and a state the
-   records don't settle is marked unknown for the maintainer, never inferred.
+   records don't settle is marked *Unknown* for the maintainer, never inferred.
 3. It writes its unreleased changelog entry in categories, and leaves its published entries as they are.
 4. It gives its README the four links, as [The README](../records.md#the-readme) sets out.
 5. It removes the `standard` input from its workflows, and passes the check.

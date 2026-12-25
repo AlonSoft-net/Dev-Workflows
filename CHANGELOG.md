@@ -32,8 +32,9 @@ and a decision record whose every entry says whether it holds, as
   the roadmap's Next and Later, and the check fails where the features status remains.
   [The template](docs/templates/roadmap.md) and [the example](docs/examples/roadmap.md) show it.
   **Migration:** move each item to the roadmap, wherever the old records keep it, as
-  [Moving to one roadmap](docs/accepted/readable-records-design.md#moving-to-one-roadmap) sets out, then remove
-  `docs/features-status.md` and each document the roadmap replaces, and re-point each link to them.
+  [Moving to one roadmap](docs/accepted/readable-records-design.md#moving-to-one-roadmap) sets out, marking a state
+  no record settles *Unknown*. Then remove `docs/features-status.md` and each document the roadmap replaces, and
+  re-point each link to them.
 - **The README gives four links,** Roadmap, Changelog, Decisions and Requests, where it gave five.
   **Migration:** remove the README's Features status link.
 - **Each entry of the decision record states its force** at the end of the line under its heading: *In force*,

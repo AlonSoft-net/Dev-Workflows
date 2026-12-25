@@ -119,7 +119,7 @@ pins rather than copying them. It keeps a template of its own only for what's pa
    approval, as the table's other documents do, or to `docs/` where it's a general document;
 2. writes the roadmap to the standard, as
    [Moving to one roadmap](accepted/readable-records-design.md#moving-to-one-roadmap) sets out. Every item goes to its
-   new home, wherever the old records keep it, and a state the records don't settle is marked unknown for the
+   new home, wherever the old records keep it, and a state the records don't settle is marked *Unknown* for the
    maintainer, never inferred;
 3. writes the unreleased changelog entry in categories, and leaves the published entries as they are;
 4. gives the README [the four links](#the-readme);
@@ -198,7 +198,8 @@ line, linking the latest published release, the current development entry, the c
 requests, and an application's deployment record. One to three sentences follow: where the project stands, what's
 live and what's in focus. It then holds seven sections, at the second level, in this order and nothing else at that
 level. Each holds its table, its fields as columns in this order, or *None* where the project established there's
-nothing. During a migration, an unknown is marked as one.
+nothing. During a migration, an unknown is marked *Unknown*, as a row's status or in place of a section's table, for
+the maintainer to settle. A row of unknown status is open, so The work explains it.
 
 | Section | Holds | Fields |
 | --- | --- | --- |
@@ -210,7 +211,7 @@ nothing. During a migration, an unknown is marked as one.
 | Deferred | Work deliberately paused | Work · Why it waits · Reconsider when |
 | Rejected proposals | A short index of the proposals declined | A link to the decision that says why |
 
-A status is a mark and a word:
+A status is a mark and a word, or *Unknown* during a migration:
 
 | Status | Means |
 | --- | --- |
@@ -222,11 +223,12 @@ A status is a mark and a word:
 | ◐ Verifying | The implementation is ready for its remaining checks, review or consumer testing |
 | ☐ Next | Agreed, and next in the queue |
 | ☐ Later | Agreed, with no immediate place in the queue |
+| *Unknown* | A migration found no record of the state, for the maintainer to settle |
 
 - **A row's number is kept for good and never reused,** so a link to it stays valid. Its work links the changelog
   entry once it's released.
-- ***· Blocked* follows the status of work not done,** as *◐ Implementing · Blocked*, and its explanation names the
-  condition that unblocks it. A decision that affects one piece of work blocks no other.
+- ***· Blocked* follows a status of work not done,** as *◐ Implementing · Blocked* does, never *Unknown*, and its
+  explanation names the condition that unblocks it. A decision that affects one piece of work blocks no other.
 - **Model time is measured once the work is done,** through the tooling's `Measure-WorkTime` over the work's commits,
   and estimated before as a range from comparable rows, such as *~3–6 h*. A project may keep a *Person estimate*
   column between Release and Model time, filled only where the estimate was made before the work started.

@@ -228,7 +228,8 @@ sets out, starting each from [the templates](https://github.com/AlonSoft-net/Dev
 - **The roadmap:** Progress, Needs a decision, The work, Outstanding work, Proposed, Deferred and Rejected proposals,
   each its table or *None*. Progress is a table of # · Work · Release · Model time · Status. A status is ☑ Released,
   ☑ On dev, ◐ Designing, ◐ Awaiting approval, ◐ Implementing, ◐ Verifying, ☐ Next or ☐ Later, with *· Blocked* and
-  its condition after work not done. A deferral gives its reason and the trigger that reopens it.
+  its condition after work not done. A migration marks a state or a section no record settles *Unknown*. A deferral
+  gives its reason and the trigger that reopens it.
 - **The decision record:** each entry states one force, each supersession links both ways, and a large record has
   its index.
 - **The changelog's entry in categories,** in this order, each once: Breaking changes, Security, Added features,

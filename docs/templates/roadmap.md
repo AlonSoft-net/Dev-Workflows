@@ -8,7 +8,7 @@
 
 ## Progress
 
-<!-- A row for each piece of agreed work, done first. A number is kept for good. Model time: measured with Measure-WorkTime once done, a range such as ~3–6 h before. Status: ☑ Released, ☑ On dev, ◐ Designing, ◐ Awaiting approval, ◐ Implementing, ◐ Verifying, ☐ Next or ☐ Later, with “ · Blocked” after work not done. A Person estimate column may follow Release, filled only where the estimate was made before the work started. -->
+<!-- A row for each piece of agreed work, done first. A number is kept for good. Model time: measured with Measure-WorkTime once done, a range such as ~3–6 h before. Status: ☑ Released, ☑ On dev, ◐ Designing, ◐ Awaiting approval, ◐ Implementing, ◐ Verifying, ☐ Next or ☐ Later, with “ · Blocked” after work not done, or *Unknown* where a migration finds no record of the state. A Person estimate column may follow Release, filled only where the estimate was made before the work started. -->
 
 | # | Work | Release | Model time | Status |
 | --- | --- | --- | --- | --- |

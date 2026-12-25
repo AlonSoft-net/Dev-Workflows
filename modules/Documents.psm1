@@ -702,7 +702,8 @@ function Get-MarkdownSection {
 
 # A section's table, read as the standard's records give one: the header's cells of the first table in it, a header
 # row, its delimiter row and the rows that follow without a break, and each row's of every table in it with that
-# header, as a section grouped under lower headings holds one, or None where it holds no table and opens with None.
+# header, as a section grouped under lower headings holds one, or None or Unknown where it holds no table and opens
+# with that word.
 function Get-SectionTable {
     param([Parameter(Mandatory)] [object] $Section)
 
@@ -734,9 +735,10 @@ function Get-SectionTable {
     $first = @($lines | Where-Object { $_.Trim() } | Select-Object -First 1)
 
     [pscustomobject]@{
-        IsNone = $header.Count -eq 0 -and $first.Count -eq 1 -and $first[0].Trim() -cmatch '^\*?None\.?\*?$'
-        Header = $header
-        Rows   = @($rows)
+        IsNone    = $header.Count -eq 0 -and $first.Count -eq 1 -and $first[0].Trim() -cmatch '^\*?None\.?\*?$'
+        IsUnknown = $header.Count -eq 0 -and $first.Count -eq 1 -and $first[0].Trim() -cmatch '^\*?Unknown\.?\*?$'
+        Header    = $header
+        Rows      = @($rows)
     }
 }
 
@@ -1289,12 +1291,13 @@ function Test-DocumentStandard {
       implementation plan or a specification names its subject, as <subject>-design.md does.
     - The README gives a link labeled Roadmap, Changelog, Decisions and Requests, an image aside.
     - docs/roadmap.md holds its seven sections in order, and docs/features-status.md, which it replaces, is gone. Its
-      Needs a decision, Outstanding work and Deferred each hold their table with its columns, or None, and each
-      deferral gives its reason and the trigger that reopens it. Its progress table holds the columns #, Work,
-      Release, Model time and Status, with Person estimate optional after Release. Each row has a number used once and
-      a status from the standard's list, which " · Blocked" may follow where the work isn't done, and a subtotal row,
-      its first cell bold, has neither. Each row not done has a heading in The work, its number and its name, and each
-      heading there names a row not done.
+      Needs a decision, Outstanding work and Deferred each hold their table with its columns, None or Unknown, and each
+      deferral gives its reason and the trigger that reopens it. Its Progress holds None, Unknown or its table, with
+      the columns #, Work, Release, Model time and Status, and Person estimate optional after Release. Each row has a
+      number used once and a status from the standard's list, which " · Blocked" may follow where the work isn't done,
+      or Unknown, where a migration found no record of the state, which counts as not done. A subtotal row, its first
+      cell bold, has neither a number nor a status. Each row not done has a heading in The work, its number and its
+      name, and each heading there names a row not done.
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
       each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
       and none empty, and a migration with each breaking change.
@@ -1477,7 +1480,8 @@ function Test-DocumentStandard {
         'Deferred'           = @('Work', 'Why it waits', 'Reconsider when')
         'Rejected proposals' = @()
     }
-    $statusPattern = '^(?<state>☑ Released|☑ On dev|◐ Designing|◐ Awaiting approval|◐ Implementing|◐ Verifying|☐ Next|☐ Later)(?<blocked> · Blocked)?$'
+    $statuses = '☑ Released|☑ On dev|◐ Designing|◐ Awaiting approval|◐ Implementing|◐ Verifying|☐ Next|☐ Later'
+    $statusPattern = "^(?:(?<state>$statuses)(?<blocked> · Blocked)?|(?<state>\*?Unknown\*?))$"
 
     if ($names -cnotcontains 'docs/roadmap.md') {
         $problems.Add('docs/roadmap.md doesn''t exist')
@@ -1496,7 +1500,7 @@ function Test-DocumentStandard {
             $columns = @($sectionColumns[$section.Title])
             $table = Get-SectionTable -Section $section
 
-            if ($table.IsNone) {
+            if ($table.IsNone -or $table.IsUnknown) {
                 continue
             }
 
@@ -1529,7 +1533,7 @@ function Test-DocumentStandard {
             $required = @('#', 'Work', 'Release', 'Model time', 'Status')
             $optional = @('#', 'Work', 'Release', 'Person estimate', 'Model time', 'Status')
 
-            if (-not $table.IsNone) {
+            if (-not $table.IsNone -and -not $table.IsUnknown) {
                 $header = $table.Header -join "`n"
 
                 if ($header -cne ($required -join "`n") -and $header -cne ($optional -join "`n")) {
@@ -1562,7 +1566,7 @@ function Test-DocumentStandard {
                         $statusMatch = [regex]::Match($status, $statusPattern)
 
                         if (-not $statusMatch.Success) {
-                            $problems.Add("docs/roadmap.md's row $number has the status '$status', which isn't one of the standard's, such as ☑ Released or ◐ Implementing, which ' · Blocked' may follow where the work isn't done")
+                            $problems.Add("docs/roadmap.md's row $number has the status '$status', which isn't one of the standard's, such as ☑ Released or ◐ Implementing, which ' · Blocked' may follow where the work isn't done, or Unknown, alone")
                         }
                         elseif ($statusMatch.Groups['state'].Value.StartsWith('☑')) {
                             if ($statusMatch.Groups['blocked'].Success) {

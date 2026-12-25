@@ -8701,8 +8701,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         & $write 'node_modules/package/notes.md' '{{Elsewhere}}'
         & $write 'docs/roadmap.md' '# Roadmap', '', '<!--', '## Not a section -->', '', '## Progress', '', '### 1.0', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
         '| 1 | A | 1.0 | 2.0 h | ☑ Released |', '| **1.0** | | | **2.0 h** | |', '', '### 1.1', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 2 | B | 1.1 | 1.0 h | ☑ On dev |', '| 3 | C | 1.1 | ~1–2 h | ◐ Implementing · Blocked |',
-        '| 4 | D | 1.1 | ~2–4 h | ☐ Next |', '', '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'C waits for D.', '', '### 4. D', '', 'D comes next.', '',
-        '## Outstanding work', '', '*None*', '', '## Proposed', '', 'None.', '', '## Deferred', '',
+        '| 4 | D | 1.1 | ~2–4 h | ☐ Next |', '| 5 | E | 1.1 | ~1 h | *Unknown* |', '| 6 | F | 1.1 | ~1 h | Unknown |', '', '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'C waits for D.', '', '### 4. D', '', 'D comes next.', '',
+        '### 5. E', '', 'No record says whether E started.', '', '### 6. F', '', 'No record says whether F started.', '', '## Outstanding work', '', '*Unknown*', '', '## Proposed', '', 'None.', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X | Because | Y happens |', '', '## Rejected proposals', '', 'None.'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.1.0`', '', '*Unreleased*', '', '### Breaking changes', '', '- **A** changed.', '  - **Migration** — do B.', '',
         '### Fixed issues', '', '#### Forms', '', '- **C** works.', '', '## `1.0.0`', '', '*December 1, 2026*', '', '- An entry written before the standard.'
@@ -8729,7 +8729,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         & $write 'docs/features-status.md' '# Features status'
         & $write 'docs/roadmap.md' '# Roadmap', '', '## Needs a decision', '', 'Some text.', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
         '| 1 | A | 1.0 | 1 h | ☑ Released · Blocked |', '| 1 | B | 1.1 | ~1 h | Pending |', '| x | C | 1.1 | ~1 h | ☐ Next |', '| **Total** | | | 2 h | ☐ Next |', '| 3 | D | 1.1 | ~1 h | ☐ Next |',
-        '| 4 | E | 1.1 | ~1 h | ◐ Verifying |', '', '## The work', '', '### 1. A', '', '### Loose', '', '### 3. Wrong', '', '### 4. E', '', '### 4. E', '', '## Outstanding work', '', '## Proposed', '', '## Deferred', '',
+        '| 4 | E | 1.1 | ~1 h | ◐ Verifying |', '| 5 | F | 1.1 | ~1 h | *Unknown* · Blocked |', '', '## The work', '', '### 1. A', '', '### Loose', '', '### 3. Wrong', '', '### 4. E', '', '### 4. E', '', '## Outstanding work', '', '## Proposed', '', '## Deferred', '',
         '| Work | Why it waits | Reconsider when |', '| --- | --- | --- |', '| X |  |  |', '', '## Rejected proposals'
         & $write 'CHANGELOG.md' '# Changelog', '', '## `1.2.0`', '', '*Unreleased*', '', '- Outside.', '', '## `1.1.0`', '', '*December 2, 2026*', '', '### Fixed issues', '', '- **C** works.', '',
         '### Breaking changes', '', '- **A** changed.', '', '### Misc', '', '- x', '', '### Added features', ''
@@ -8757,9 +8757,10 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'docs/roadmap.md defers X without the trigger that reopens it'
             'docs/roadmap.md''s row 1 is done and blocked, where only work not done is blocked'
             'docs/roadmap.md''s Progress numbers two rows 1, where a number is used once'
-            'docs/roadmap.md''s row 1 has the status ''Pending'', which isn''t one of the standard''s, such as ☑ Released or ◐ Implementing, which '' · Blocked'' may follow where the work isn''t done'
+            'docs/roadmap.md''s row 1 has the status ''Pending'', which isn''t one of the standard''s, such as ☑ Released or ◐ Implementing, which '' · Blocked'' may follow where the work isn''t done, or Unknown, alone'
             'docs/roadmap.md''s Progress has a row numbered ''x'', where a row''s number is a whole number and a subtotal row''s first cell is bold'
             'docs/roadmap.md''s subtotal row **Total** gives a status, ☐ Next, where a subtotal row gives none'
+            'docs/roadmap.md''s row 5 has the status ''*Unknown* · Blocked'', which isn''t one of the standard''s, such as ☑ Released or ◐ Implementing, which '' · Blocked'' may follow where the work isn''t done, or Unknown, alone'
             'docs/roadmap.md''s The work explains 1. A, where no row of the progress table numbered 1 is open'
             'docs/roadmap.md''s The work has the heading ''Loose'', where an explanation''s heading gives its row''s number and name, as ''12. The outcome'''
             'docs/roadmap.md''s The work explains row 3 as ''3. Wrong'', where the row names its work ''D'''
