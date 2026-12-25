@@ -5,7 +5,7 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 
 ## `1.0.0-rc.6`
 
-*Unreleased*
+*December 25, 2026*
 
 ### Fixed issues
 
