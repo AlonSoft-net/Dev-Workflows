@@ -5,7 +5,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 36. A stable package can pin another of its project's packages exactly
 
-*Open: its release and its design wait for the maintainer's word*
+*Open: planned for `1.0.0-rc.7`, from a design the maintainer approves, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
 
 - **Needed:** a package that depends on another package of its project at exactly that package's version, at every
   stage, the stable releases included. From the first stable release on, two parts of the tooling refuse it:
@@ -39,7 +39,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 ## 34. A CI run caches what it downloads, keyed by what pins it
 
-*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110) sets out*
+*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
 
 - **Needed:** a rule, with the action or template a project uses for it, that a run caches each download its inputs
   pin, keyed by what pins it: NuGet's packages by the lock files, npm's by its lock file, Playwright's browsers and
@@ -56,7 +56,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 *Open: its time limit on every CI job is answered in `1.0.0-rc.5`, as
 [Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit) sets out, and its watchdog is
-planned for `1.1.0`, as [the decision](DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110) sets out*
+planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
 
 - **Needed:** a watchdog for the machine that checks, every five minutes or so, that each piece of work in flight is
   progressing: each CI run of a watched project, its job's current step and log; each run slot's holder, alive, with
@@ -389,7 +389,7 @@ planned for `1.1.0`, as [the decision](DECISIONS.md#request-33s-time-limit-goes-
 
 ## 20. A follow-up goes to the agent that did the work
 
-*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out*
+*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
 
 - **Needed:** work an agent left, and a defect it found beside its items, go back to that agent, whose context is
   warm, unless the follow-up needs a reading that isn't anchored on its own. A fresh agent spends 15 to 20 minutes
@@ -400,7 +400,7 @@ planned for `1.1.0`, as [the decision](DECISIONS.md#request-33s-time-limit-goes-
 
 ## 19. A filtered check run builds once, and starts its hosts from that build
 
-*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out*
+*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
 
 - **Needed:** a run filtered to some checks builds once, and publishes only what its selected checks read as
   published files. It starts its hosts from that build, rather than publishing every host before its first check.
@@ -411,7 +411,7 @@ planned for `1.1.0`, as [the decision](DECISIONS.md#request-33s-time-limit-goes-
 
 ## 18. A build outside CI stamps nothing that changes with each commit
 
-*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out*
+*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
 
 - **Needed:** a build that stamps the commit, such as .NET's source revision in every assembly, leaves every project
   out of date after any commit, so the incremental build compiles everything again. The commit is stamped only in
@@ -421,7 +421,7 @@ planned for `1.1.0`, as [the decision](DECISIONS.md#request-33s-time-limit-goes-
 
 ## 17. A batch of fixes is proven in two builds
 
-*Open: planned for `1.1.0`, as [the decision](DECISIONS.md#requests-17-to-20-are-answered-in-110) sets out*
+*Open: planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
 
 - **Needed:** [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes) proves each fix by its own probe,
   failing before the fix and passing after it, so a batch of fixes pays two builds for each fix. A batch is proven in

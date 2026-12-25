@@ -23,6 +23,52 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## `1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Supersedes:** in part, [Requests 17 to 20 are answered in `1.1.0`](#requests-17-to-20-are-answered-in-110): their release; [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110): the release of its watchdog and of request 34;
+  [`1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim](#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim): the release of its two-minute aim; [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it): its release; [NuGet's own implementation builds the pre-test configuration from `1.1.0`](#nugets-own-implementation-builds-the-pre-test-configuration-from-110): its release;
+  [The lowest runtime a project declares is tested in CI, from `1.1.0`](#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110): its release; and [A tip build packs and publishes in separate jobs from `1.1.0`](#a-tip-build-packs-and-publishes-in-separate-jobs-from-110): its release.
+- **Decided:**
+  - `1.0.0-rc.7` opens on `dev` and carries every open request: requests 17 to 20, request 33's watchdog, request 34
+    and [request 36](REQUESTS.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly).
+  - It carries the rest of the work planned for `1.1.0` too: a tip build in two jobs, the lowest runtime a project
+    declares tested in CI, the pre-test configuration built through NuGet's own implementation, and the gate within
+    two minutes.
+  - Per-package versioning becomes every project's in it once each project that publishes several packages confirms
+    that nothing relies on every package carrying the product version. Without every confirmation, it stays planned
+    for `1.1.0`.
+  - Each item that needs a design is built from a design the maintainer approves: request 33's watchdog, request 34,
+    request 36, the tip build in two jobs and the pre-test configuration.
+  - Every other part of the superseded decisions holds: their wordings, designs and conditions.
+- **Why:** a release carries as many requests as it can. `1.0.0-rc.6` is published and taken, and a release tag never
+  moves, so the next release is `1.0.0-rc.7`.
+- **Turned down:** moving `v1.0.0-rc.6` over the new work, which the Release tags ruleset refuses and which would
+  leave the projects that took `1.0.0-rc.6` naming a tag that no longer marks what they tested; and the requests
+  alone, with `1.1.0` keeping the rest.
+
+## A release asks its known consumers what they need before its candidate, and decides each request before it's released
+
+*December 26, 2026, by the maintainer, worded by the session · In force*
+
+- **Decided:**
+  - Before a release's candidate is cut, the producer asks each known consumer what it needs of the release, and
+    records each need it names as a request, so the release can carry it.
+  - Each known consumer that uses what the candidate changes tests it, as
+    [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out, and may file a request from what it
+    finds.
+  - The maintainer decides, for each request filed before the release, whether the release carries it. The session
+    recommends carrying each one that can be ready in it, so the release answers as many requests as it can.
+  - A request the release carries is built, checked and pre-tested like any of its changes, so the release stays
+    stable.
+  - The candidate is released only once every request filed by then is decided.
+  - [Requests](docs/requests.md) and the requesting skill state it from `1.0.0-rc.7`.
+- **Why:** `1.0.0-rc.6` was released before a consumer said what it needed, and that consumer's request then arrived
+  for a release already published.
+- **Turned down:** releasing once the pre-tests pass, with a request filed meanwhile left to a later release; and one
+  release for each request.
+
 ## `1.0.0-rc.6` carries the documents action's fix, and `1.0.0-rc.5`'s tag stays
 
 *December 25, 2026, by the maintainer, on the session's proposal after a consumer's integration run at `1.0.0-rc.5` · In
@@ -186,7 +232,9 @@ Superseded in part by [A pinned path names a folder or a document, and a project
 
 ## Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it
 
-*December 25, 2026, by the maintainer · In force*
+*December 25, 2026, by the maintainer · Superseded in part on December 26, 2026, by
+[`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110):
+its release*
 
 - **Decided:** Dev-Workflows asks each project that publishes several packages whether anything relies on every
   package carrying the product version. Where nothing does, `1.1.0` makes
@@ -265,7 +313,9 @@ Superseded in part by [A pinned path names a folder or a document, and a project
 
 ## `1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim
 
-*December 24, 2026, by the maintainer · In force*
+*December 24, 2026, by the maintainer · Superseded in part on December 26, 2026, by
+[`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110):
+the release of its two-minute aim*
 
 - **Decided:**
   - `1.0.0-rc.5` closes its work on the gate's speed at what landed: the shares balanced across the gate's parts, and
@@ -283,7 +333,9 @@ Superseded in part by [A pinned path names a folder or a document, and a project
 
 *December 24, 2026, by the maintainer · Superseded in part on December 25, 2026, by
 [A workflow's jobs may share one time limit, and the other `1.0.0-rc.5` pre-test points stay as designed](#a-workflows-jobs-may-share-one-time-limit-and-the-other-100-rc5-pre-test-points-stay-as-designed):
-a limit of about twice each job's own longest passing run*
+a limit of about twice each job's own longest passing run · Superseded in part on December 26, 2026, by
+[`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110):
+the release of its watchdog and of request 34*
 
 - **Supersedes:** in part, [release.timeoutMinutes keeps a project's job
   timeout](#releasetimeoutminutes-keeps-a-projects-job-timeout) and [Request 27 goes into `1.0.0-rc.4`, as a
@@ -2326,7 +2378,9 @@ owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-
 
 ## NuGet's own implementation builds the pre-test configuration from `1.1.0`
 
-*December 19, 2026, by the maintainer · In force*
+*December 19, 2026, by the maintainer · Superseded in part on December 26, 2026, by
+[`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110):
+its release*
 
 - **Decided:** the pre-test configuration built through `NuGet.Configuration`, as
   [the decision](#the-pre-test-configuration-is-built-through-nugets-own-implementation) sets out, comes in `1.1.0`.
@@ -2337,7 +2391,9 @@ owns](#each-npm-version-publishes-under-its-own-temporary-tag-and-a-run-removes-
 
 ## The lowest runtime a project declares is tested in CI, from `1.1.0`
 
-*December 19, 2026, by the maintainer · In force*
+*December 19, 2026, by the maintainer · Superseded in part on December 26, 2026, by
+[`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110):
+its release*
 
 - **Decided:** a rule that the lowest runtime version a project declares is one its CI tests is taken up for `1.1.0`.
 - **Why:** Dev-Workflows' tooling declared PowerShell 7.0 while its CI tested only 7.6, as
@@ -2517,7 +2573,9 @@ is](#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-i
 
 ## Requests 17 to 20 are answered in `1.1.0`
 
-*December 19, 2026, by the maintainer · In force*
+*December 19, 2026, by the maintainer · Superseded in part on December 26, 2026, by
+[`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110):
+their release*
 
 - **Decided:** [requests 17](REQUESTS.md#17-a-batch-of-fixes-is-proven-in-two-builds),
   [18](REQUESTS.md#18-a-build-outside-ci-stamps-nothing-that-changes-with-each-commit),
@@ -3245,7 +3303,9 @@ the affected set is built in `1.0.0-rc.5`*
 
 ## A tip build packs and publishes in separate jobs from `1.1.0`
 
-*December 16, 2026, by the maintainer · In force*
+*December 16, 2026, by the maintainer · Superseded in part on December 26, 2026, by
+[`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110):
+its release*
 
 - **Decided:** `1.1.0` adds a way to make a [tip build](docs/versions.md#tip) in two jobs: one that packs, holding no
   token, and one that publishes the packages it's handed with the token. `actions/tip-build` stays beside it. Its
@@ -4544,6 +4604,8 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
+- [A release asks its known consumers what they need before its candidate, and decides each request before it's released](#a-release-asks-its-known-consumers-what-they-need-before-its-candidate-and-decides-each-request-before-its-released)
 - [`1.0.0-rc.6` carries the documents action's fix, and `1.0.0-rc.5`'s tag stays](#100-rc6-carries-the-documents-actions-fix-and-100-rc5s-tag-stays)
 - [Dev-Workflows' release job stops at ten minutes, which the previous release's command renders too](#dev-workflows-release-job-stops-at-ten-minutes-which-the-previous-releases-command-renders-too)
 - [Release candidates break where a better design calls for it, until the first stable release](#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)

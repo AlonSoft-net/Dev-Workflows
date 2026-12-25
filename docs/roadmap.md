@@ -4,7 +4,8 @@
 
 Dev-Workflows' latest release is [`1.0.0-rc.6`](#progress). `1.0.0-rc.5` closes every loose end, makes the work as fast
 as it can be, and holds every project to the documentation standard, and `1.0.0-rc.6` fixes its documents action,
-which GitHub failed to load. `1.1.0` takes the work the table below lists for it.
+which GitHub failed to load. `1.0.0-rc.7`, open on `dev`, takes every open request and the rest of the work
+planned for `1.1.0`.
 
 ## Progress
 
@@ -64,68 +65,79 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | **`1.0.0-rc.5`** | | | **20.7 h** | |
 | 55 | [The documents action loads in a GitHub run](../CHANGELOG.md#100-rc6) | `1.0.0-rc.6` | 0.3 h | ☑ Released |
 | **`1.0.0-rc.6`** | | | **0.3 h** | |
-| 41 | Requests 17 to 20 | `1.1.0` | ~1–2 h | ☐ Later |
-| 42 | A tip build in two jobs | `1.1.0` | ~2–4 h | ☐ Later |
-| 43 | The lowest runtime a project declares, tested in CI | `1.1.0` | ~1–3 h | ☐ Later |
-| 44 | The pre-test configuration built through NuGet's own implementation | `1.1.0` | ~2–4 h | ☐ Later |
-| 50 | Request 33's watchdog | `1.1.0` | ~3–5 h | ☐ Later |
-| 51 | Request 34: CI caches its pinned downloads | `1.1.0` | ~1–3 h | ☐ Later |
-| 52 | The gate within two minutes | `1.1.0` | ~1–3 h | ☐ Later |
-| 54 | Per-package versioning for every project | `1.1.0` | ~1–3 h | ☐ Later |
-| **`1.1.0`** | | | **~12–27 h** | |
+| 41 | Requests 17 to 20 | `1.0.0-rc.7` | ~1–2 h | ☐ Next |
+| 42 | A tip build in two jobs | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
+| 43 | The lowest runtime a project declares, tested in CI | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
+| 44 | The pre-test configuration built through NuGet's own implementation | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
+| 50 | Request 33's watchdog | `1.0.0-rc.7` | ~3–5 h | ☐ Next |
+| 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
+| 52 | The gate within two minutes | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
+| 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
+| 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | ~2–4 h | ☐ Next |
+| 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | ~0.5–1 h | ☐ Next |
+| **`1.0.0-rc.7`** | | | **~15–32 h** | |
 
 ## Needs a decision
 
-| Question | Recommendation | What it affects |
-| --- | --- | --- |
-| Should a stable package pin another of its project's packages exactly, as [request 36](../REQUESTS.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly) asks, and which release answers it? [Packages](packages.md#dependencies) gives a stable dependency as its lowest version, and [propagation](accepted/package-versions-design.md#propagation) publishes nothing above a stable dependency's new version | Yes, in the release before the asking project's first stable release, from a design the maintainer approves: a dependency the package declares exact stays exact at every stage and propagates as a pre-release's pins do, and every other dependency keeps its lowest version | [Packages](packages.md#dependencies), [the package versions design](accepted/package-versions-design.md#propagation), the release check and the publishing decisions |
+None.
 
 ## The work
 
 ### 50. Request 33's watchdog
 
-Planned for `1.1.0`, from a design the maintainer approves, as [the decision](../DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
-sets out.
+Planned for `1.0.0-rc.7`, from a design the maintainer approves, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
 
 ### 51. Request 34: CI caches its pinned downloads
 
-Planned for `1.1.0`, from a design the maintainer approves, as [the decision](../DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
-sets out.
+Planned for `1.0.0-rc.7`, from a design the maintainer approves, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
+
+### 56. Request 36: a stable package pins another exactly
+
+Planned for `1.0.0-rc.7`, from a design the maintainer approves, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
+[Request 36](../REQUESTS.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly) asks that a stable package may pin another of its project's packages exactly. Today
+[Packages](packages.md#dependencies) gives a stable dependency as its lowest version, and
+[propagation](accepted/package-versions-design.md#propagation) publishes nothing above a stable dependency's new
+version, so the design changes both for a dependency the package declares exact.
+
+### 57. Each known consumer asked what it needs before a candidate
+
+[Requests](requests.md) and the requesting skill state the rule [the decision](../DECISIONS.md#a-release-asks-its-known-consumers-what-they-need-before-its-candidate-and-decides-each-request-before-its-released) takes: the producer asks each known
+consumer what it needs before it cuts a release's candidate, and the maintainer decides each request filed before the
+release.
 
 ### 52. The gate within two minutes
 
 Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine, where it
-takes 300 to 420 seconds. `1.1.0` tries the two levers left, one PowerShell for a case's release checks and one
+takes 300 to 420 seconds. `1.0.0-rc.7` tries the two levers left, one PowerShell for a case's release checks and one
 MSBuild node for the upgrade command's restores, and keeps each only where paired runs show it helps, as
-[the decision](../DECISIONS.md#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim)
-sets out.
+[the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
 
 ### 54. Per-package versioning for every project
 
-Planned for `1.1.0`: once each project that publishes several packages says nothing relies on every package carrying
-the product version, individual package versions become the only way, with no `packageVersioning` setting, as
-[the decision](../DECISIONS.md#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
-sets out.
+Planned for `1.0.0-rc.7`: once each project that publishes several packages says nothing relies on every package
+carrying the product version, individual package versions become the only way, with no `packageVersioning` setting.
+Without every confirmation, it stays planned for `1.1.0`, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
 
 ### 41. Requests 17 to 20
 
-Planned for `1.1.0`, with the wordings [the decision](../DECISIONS.md#requests-17-to-20-are-answered-in-110) gives.
+Planned for `1.0.0-rc.7`, with the wordings
+[their decision](../DECISIONS.md#requests-17-to-20-are-answered-in-110) gives.
 
 ### 42. A tip build in two jobs
 
 One job packs without a token, and another publishes, as
-[the decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) sets out. Its design waits for
-the maintainer's approval.
+[its decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) sets out. Planned for
+`1.0.0-rc.7`, and its design waits for the maintainer's approval.
 
 ### 43. The lowest runtime a project declares, tested in CI
 
-A rule for `1.1.0`, as [the decision](../DECISIONS.md#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110)
+A rule for `1.0.0-rc.7`, as [its decision](../DECISIONS.md#the-lowest-runtime-a-project-declares-is-tested-in-ci-from-110)
 sets out.
 
 ### 44. The pre-test configuration built through NuGet's own implementation
 
-Its design is proposed once `1.1.0` opens, as
-[the decision](../DECISIONS.md#nugets-own-implementation-builds-the-pre-test-configuration-from-110) sets out.
+Its design is proposed for `1.0.0-rc.7`, as
+[its decision](../DECISIONS.md#nugets-own-implementation-builds-the-pre-test-configuration-from-110) sets out.
 
 ## Outstanding work
 
