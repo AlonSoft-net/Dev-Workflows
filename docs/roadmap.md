@@ -110,8 +110,8 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~4–5 h | ☑ On dev |
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
+| 63 | Every project's records in their templates' form | `1.0.0-rc.7` | ~4–8 h | ☑ On dev |
 | 52 | The gate within two minutes | `1.0.0-rc.7` | ~2–4 h | ◐ Implementing |
-| 63 | Every project's records in their templates' form | `1.0.0-rc.7` | ~4–8 h | ◐ Implementing |
 | **`1.0.0-rc.7`** | | | **~11–14 h** | |
 
 ## Needs a decision
@@ -129,14 +129,6 @@ exercise the same behavior directly, measured in paired runs, as
 [its decision](../DECISIONS.md#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
 sets out. The cost that remains justifies a fast gate and a full gate apart, which
 [the fast and full gates design](accepted/fast-and-full-gates-design.md) sets out.
-
-### 63. Every project's records in their templates' form
-
-Every project's five root records take the form Dev-Workflows' templates give them, Dev-Workflows' own first, held
-by the documents check, with `Convert-RecordForm` converting what a script can change without losing a word, as
-[the record form design](accepted/record-form-design.md) sets out. Each project tries the conversion in its pre-test of
-the `1.0.0-rc.7` candidate, and lands it as the migration of its take. A decision may carry the fields its project
-declares, as [request 39](../REQUESTS.md#39-a-decision-entry-carries-a-field-its-projects-own-rules-require) asks.
 
 ## Outstanding work
 
