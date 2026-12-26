@@ -4172,17 +4172,17 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
         $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: pack the samples'
         $commit = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD'
 
-        # Runs the pass in the clone, with gh answering the tags from $global:PassTags and each GitHub release's release
+        # Runs the pass in the clone, or the checkout given, with gh answering the tags from $global:PassTags and each GitHub release's release
         # manifest from $global:PassReleases, keeps what it wrote to the host in $global:PassSaid, and returns its outputs,
         # or what it refused with.
         $pass = {
-            param([string] $Commit = $commit, [string] $VersionCommand = '(Get-Content VERSION -Raw).Trim()', [string] $PackCommand = './pack.ps1', [string] $Earlier = '')
+            param([string] $Commit = $commit, [string] $VersionCommand = '(Get-Content VERSION -Raw).Trim()', [string] $PackCommand = './pack.ps1', [string] $Earlier = '', [string] $Checkout = $clone)
 
             $outputPath = Join-Path $repository.Directory "outputs-$([guid]::NewGuid().ToString('N'))"
             $saved = @{ GITHUB_OUTPUT = $env:GITHUB_OUTPUT; GITHUB_STEP_SUMMARY = $env:GITHUB_STEP_SUMMARY }
             $env:GITHUB_OUTPUT = $outputPath
             $env:GITHUB_STEP_SUMMARY = $null
-            Push-Location -LiteralPath $clone
+            Push-Location -LiteralPath $Checkout
             # A preference that would stop the pass at a native command's failure, where git's exit codes are its to read.
             $nativeErrorAction = $global:PSNativeCommandUseErrorActionPreference
             $global:PSNativeCommandUseErrorActionPreference = $true
@@ -4281,6 +4281,26 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             $outputs = & $pass -PackCommand "if (-not (Test-Path -LiteralPath '../sibling/shared.txt')) { throw 'the repository beside the checkout is missing' }; ./pack.ps1"
             if ($outputs -is [string]) { "a build that reads a repository beside the checkout was refused: $outputs" }
             Remove-Item -LiteralPath $sibling -Recurse -Force
+
+            # A folder at the builds' path that isn't a worktree of the checkout is left as it is, and the pass refused,
+            # where a worktree an earlier pass left there is removed.
+            $null = New-Item -ItemType Directory -Path $source
+            [System.IO.File]::WriteAllText((Join-Path $source 'kept.txt'), 'kept')
+            $outputs = & $pass
+            if ($outputs -cne "Refused: $source, where the comparison pass builds, holds something other than a worktree of $clone, which the pass leaves as it is.") { "a folder at the builds' path gave: $outputs" }
+            if (-not (Test-Path -LiteralPath (Join-Path $source 'kept.txt'))) { 'the pass removed a folder at the builds'' path that isn''t a worktree of the checkout' }
+            Remove-Item -LiteralPath $source -Recurse -Force
+            $null = Invoke-TestGit -Path $clone -Arguments 'worktree', 'add', '--quiet', '--detach', $source, $commit
+            $outputs = & $pass
+            if ($outputs -is [string]) { "a worktree an earlier pass left at the builds' path was refused: $outputs" }
+
+            # A checkout at the builds' own path is refused, and left as it is.
+            $named = Join-Path $repository.Directory 'named' 'dev-workflows-comparison'
+            $null = Invoke-TestGit -Path $repository.Directory -Arguments 'clone', '--quiet', $clone, $named
+            $outputs = & $pass -Checkout $named
+            if ($outputs -cne "Refused: The checkout is at $named, where the comparison pass builds beside it; check the repository out at another path.") { "a checkout at the builds' path gave: $outputs" }
+            if (-not (Test-Path -LiteralPath (Join-Path $named 'pack.ps1'))) { 'the pass removed a checkout at the builds'' path' }
+            Remove-Item -LiteralPath (Join-Path $repository.Directory 'named') -Recurse -Force
 
             # Against 1.1.0, where Core is as it was and Maps changed, after an earlier job's decisions of the same
             # version and baseline.

@@ -16,7 +16,8 @@ PACKAGE_PROPERTIES and the comparison version in PACKAGE_VERSION. Each package i
 links into the repository at the product version's tag read as version-neutral, and the pass fails where any package's
 two fingerprints differ. The version command and the pack command each run in a PowerShell of their own, as a
 workflow's pwsh step runs its script, without GH_TOKEN, which carries the step's token. A commit that holds submodules
-is refused, since the builds check out the commit without them.
+is refused, since the builds check out the commit without them. A worktree an earlier pass left at the builds' path is
+removed, and the pass refuses where that path is the checkout itself or holds anything else.
 
 It reads the release manifest of the release the product version compares against from its GitHub release, and decides
 each package's version and its reason after the decisions of the pack jobs this one follows. It writes the job's
@@ -115,6 +116,14 @@ if ($checkedOut -cne $Commit) {
     throw "The workflow checked out $checkedOut in $checkout; the comparison pass is of the commit the run checks, $Commit."
 }
 
+# The comparison builds, at one path beside the checkout in turn: the commit, then another commit of its tree on a branch
+# of its own. The path is removed before each build, so it's never the checkout's.
+$source = Join-Path (Split-Path -Parent $checkout) 'dev-workflows-comparison'
+
+if ([System.IO.Path]::GetFullPath($source) -eq [System.IO.Path]::GetFullPath($checkout)) {
+    throw "The checkout is at $checkout, where the comparison pass builds beside it; check the repository out at another path."
+}
+
 # The project releases with this release, so its file holds none of the settings an earlier release took and this one
 # doesn't.
 $project = Read-CheckoutProjectFile -Workspace $checkout -Repository $Repository -Reader 'The comparison pass'
@@ -191,9 +200,6 @@ foreach ($item in $earlierParts) {
     }
 }
 
-# The comparison builds, at one path beside the checkout in turn: the commit, then another commit of its tree on a branch
-# of its own.
-$source = Join-Path (Split-Path -Parent $checkout) 'dev-workflows-comparison'
 $branch = 'dev-workflows/comparison'
 $builds = @((Join-Path $Comparison 'first'), (Join-Path $Comparison 'second'))
 $listed = @(if ($baseline.Manifest) { $baseline.Manifest.packages.PSObject.Properties.Name })
@@ -202,13 +208,22 @@ $related = @(@($earlierDecisions | ForEach-Object Id) + $listed | Sort-Object -U
 foreach ($index in 0, 1) {
     $name = @('first', 'second')[$index]
 
-    foreach ($leftover in $source, $builds[$index]) {
-        if (Test-Path -LiteralPath $leftover) {
-            Remove-Item -LiteralPath $leftover -Recurse -Force
+    $null = Invoke-PassGit -Arguments 'worktree', 'prune'
+
+    # A worktree an earlier pass left at the builds' path is removed as a worktree, and anything else there is left.
+    if (Test-Path -LiteralPath $source) {
+        $worktrees = @(Invoke-PassGit -Arguments 'worktree', 'list', '--porcelain' | Where-Object { $_ -clike 'worktree *' } | ForEach-Object { [System.IO.Path]::GetFullPath($_.Substring(9)) })
+
+        if ($worktrees -notcontains [System.IO.Path]::GetFullPath($source)) {
+            throw "$source, where the comparison pass builds, holds something other than a worktree of $checkout, which the pass leaves as it is."
         }
+
+        $null = Invoke-PassGit -Arguments 'worktree', 'remove', '--force', '--force', $source
     }
 
-    $null = Invoke-PassGit -Arguments 'worktree', 'prune'
+    if (Test-Path -LiteralPath $builds[$index]) {
+        Remove-Item -LiteralPath $builds[$index] -Recurse -Force
+    }
 
     if ($index -eq 0) {
         $null = Invoke-PassGit -Arguments 'worktree', 'add', '--quiet', '--detach', $source, $Commit
