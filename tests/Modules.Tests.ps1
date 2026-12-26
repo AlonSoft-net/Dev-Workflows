@@ -9694,6 +9694,27 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         }
     }
 
+    'a link''s target in angle brackets is read within them, spaces and all, inline and in a definition' = {
+        $directory = Join-Path $scratch 'angle-links'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), '# Guide')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'my guide.md'), '# My guide')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
+                    'An [angle](<guide.md#guide>), a [spaced](<my guide.md#my-guide>), a [missing](<missing angle.md>) and a [reference][].'
+                    ''
+                    '[reference]: <missing reference.md> "Its title"'
+                ) -join "`n"))
+
+        $result = Test-DocumentLink -Root $directory
+        $expected = @(
+            'README.md:1 links to missing angle.md, and missing angle.md doesn''t exist'
+            'README.md:1 links to missing reference.md, and missing reference.md doesn''t exist'
+        )
+
+        if ($result.Links -ne 4) { "$($result.Links) links were counted, where four are given" }
+        if ((@($result.Problems) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
     'a link whose label wraps across lines, and a reference link or image, are checked, and a footnote or a bracket no definition names is none' = {
         $directory = Join-Path $scratch 'wrapped-links'
         $null = New-Item -ItemType Directory -Force -Path $directory

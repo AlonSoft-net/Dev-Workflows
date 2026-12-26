@@ -122,8 +122,8 @@ function Get-ProseLine {
 # The links a Markdown document's lines give, outside their inline code: each inline link and image, and each reference
 # link or image whose definition the lines hold, with its label, its whitespace made single spaces, its target, and the
 # index of the line it starts on. A label holds no bracket, and runs across the lines it wraps over, never past a blank
-# line. Each HTML link follows, an a element's href or an img element's src, quoted or not, with no label and its
-# character references decoded.
+# line. A target in angle brackets is read within them, spaces and all. Each HTML link follows, an a element's href or
+# an img element's src, quoted or not, with no label and its character references decoded.
 function Get-MarkdownLink {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
@@ -141,7 +141,7 @@ function Get-MarkdownLink {
     $lineOf = { param($offset) $found = $starts.BinarySearch($offset); if ($found -lt 0) { (-bnot $found) - 1 } else { $found } }
 
     # A definition names its label once; the first wins, as CommonMark reads it. A footnote's label opens with ^.
-    foreach ($match in [regex]::Matches($text, '(?m)^ {0,3}\[(?<label>[^\]\^\n][^\]\n]*)\]:[ \t]*<?(?<target>[^\s>]+)>?')) {
+    foreach ($match in [regex]::Matches($text, '(?m)^ {0,3}\[(?<label>[^\]\^\n][^\]\n]*)\]:[ \t]*(?:<(?<target>[^<>\n]+)>|(?<target>[^\s<>]+))')) {
         $key = & $keyOf $match.Groups['label'].Value
 
         if (-not $definitions.ContainsKey($key)) {
@@ -150,7 +150,7 @@ function Get-MarkdownLink {
     }
 
     # A reference is read ahead of the match, so a bracket after a label no definition names can open a link itself.
-    $pattern = '(?<image>!?)\[(?<label>(?:[^\[\]\n]|\n(?!\s*\n))*)\](?:\((?<target>[^)\s]+)(?:\s+"[^"]*")?\)|(?=\[(?<reference>[^\]\n]*)\])|(?![(:]))'
+    $pattern = '(?<image>!?)\[(?<label>(?:[^\[\]\n]|\n(?!\s*\n))*)\](?:\((?:<(?<target>[^<>\n]+)>|(?<target>[^)\s<][^)\s]*))(?:\s+"[^"]*")?\)|(?=\[(?<reference>[^\]\n]*)\])|(?![(:]))'
     $readTo = 0
 
     foreach ($match in [regex]::Matches($text, $pattern)) {
