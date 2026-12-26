@@ -125,7 +125,7 @@ installs the package. A package holding a path twice, or a path with a control c
 | Shipped build files, such as `build/` and `buildTransitive/` targets | Yes |
 | The README, the license and the notice | Yes |
 | Dependencies on other projects' packages, with their versions | Yes |
-| Dependencies on the same project's packages | By id and target framework alone, since [propagation](#propagation) decides their versions: the nuspec or `package.json` is read with their ranges left out |
+| Dependencies on the same project's packages | By id, target framework and, in a nuspec, whether each is a [declared pin](exact-dependency-pins-design.md#concepts), since [propagation](#propagation) decides their versions: the nuspec or `package.json` is read with their ranges left out, and a declared pin's range read as a pin |
 | An npm entry's execute permission | Yes |
 | A static web assets manifest's times: each asset's `LastWriteTime` and each endpoint's `Last-Modified` header | No, since a build stamps a file it generates as it writes it, and the asset's content shows in its own bytes, its fingerprint, its integrity and its `ETag` |
 | The package's own version, the commit and the release-notes link | No, constant at the comparison version |
@@ -175,6 +175,8 @@ second walks the dependency graph from them, in dependency order, to find what e
   That's accepted: during the previews it costs publications, and never correctness.
 - **From the stable release on,** a dependency names its lowest compatible version, and a dependency's new version
   publishes nothing above it, as [Dependency floors](#dependency-floors) sets out.
+- **A package that declares a pin on a package being published is published too, at every stage,** transitively, as
+  far as the declared pins reach, as [Exact dependency pins](exact-dependency-pins-design.md#propagation) sets out.
 
 ### Stage promotion
 
@@ -206,8 +208,10 @@ One rule holds for .NET and npm alike, and nobody sets a floor:
 - **An unchanged stable package keeps its floors,** since it isn't published again.
 - **A stable package published again raises its floors** on the same project's packages to their versions in the
   release manifest, the set it was built and tested with.
-- **A dependency's new stable version alone publishes nothing above it.**
+- **A dependency's new stable version alone publishes nothing above it,** but for a package that declares a pin on
+  it.
 - **A pre-release keeps its exact pins,** and their [propagation](#propagation).
+- **A declared pin stays exact at every stage,** as [Exact dependency pins](exact-dependency-pins-design.md) sets out.
 
 No analysis decides whether an older floor would still hold. A newer package can rely on a dependency's corrected
 behavior without referencing a single new member, as a package relying on a fix to the build targets another package
@@ -239,7 +243,7 @@ included.
     "Product.Maps": "1.0.0-preview.33"
   },
   "fingerprints": {
-    "algorithm": 1,
+    "algorithm": 2,
     "packages": {
       "Product.Charts": "sha256:…",
       "Product.Core": "sha256:…"

@@ -41,7 +41,8 @@ checkout and every call of its actions name the release the project follows*
 
 ## 36. A stable package can pin another of its project's packages exactly
 
-*Open: planned for `1.0.0-rc.7`, from a design the maintainer approves, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
+*Answered in `1.0.0-rc.7`: [Packages](docs/packages.md#dependencies) keeps a dependency a package declares exact
+exact at every stage, and publishes the package wherever it publishes the package it pins*
 
 - **Needed:** a package that depends on another package of its project at exactly that package's version, at every
   stage, the stable releases included. From the first stable release on, two parts of the tooling refuse it:

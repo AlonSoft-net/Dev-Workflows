@@ -6,16 +6,14 @@ and it's written for whoever builds it in `1.0.0-rc.7` and for a project whose p
 
 A package can need another package of its project at exactly the version it was built with, at every stage. A test
 driver that reads an interop package's internals through `InternalsVisibleTo` fails at run time beside any other
-version of that package, so it pins the interop package exactly. Under individual package versioning, two parts of the
-tooling refuse that pin from the first stable release on:
+version of that package, so it pins the interop package exactly. Under individual package versioning, a stable
+release otherwise holds that pin to the rule for every other dependency:
 
-- **The release check refuses it.** `Test-ReleasePackage`, in `modules/ReleasePass.psm1`, gives a stable NuGet
-  dependency on one of the release's packages only as its version or as `[version, )`, so it reports an exact
-  `[1.0.0]`.
-- **The decisions carry the pinning package forward.** `Get-PackageDecision`, in `modules/Packages.psm1`, publishes a
-  package because one it depends on is published only under a pre-release. A stable release that changes only the
-  pinned package carries the pinning package forward, still pinning the pinned package's earlier version, and a host
-  that restores both fails with NU1107.
+- **The release check gives a stable NuGet dependency as a floor,** its version or `[version, )`, so it would report
+  an exact `[1.0.0]`.
+- **The decisions publish a package for a dependency's sake only under a pre-release.** A stable release that changes
+  only the pinned package would carry the pinning package forward, still pinning the pinned package's earlier version,
+  and a host that restores both fails with NU1107.
 
 This design lets a package declare an exact pin on another of its project's packages, keeps that pin exact at every
 stage, and propagates it as a pre-release's pins propagate. Every other dependency keeps the rule
@@ -47,10 +45,10 @@ file, so nothing of the tooling's pins a dependency in it. A dependency on one o
 comparison pack gives as `[0.0.0-fingerprint]` is a declared pin. One it gives as `0.0.0-fingerprint`, or as a range
 open above, is a floor.
 
-- **The fingerprint carries each declared pin.** `Get-PackageFingerprint` reduces a dependency on one of the project's
-  packages to its id today, so its range takes no part in the fingerprint. It then reduces it to its id and whether
-  it's pinned. A package that starts or stops pinning a dependency changes its fingerprint, and is published, since
-  its contract changed. A floor's range still takes no part, so `1.2.0` and `[1.2.0, )` fingerprint alike.
+- **The fingerprint carries each declared pin.** The fingerprint reads a dependency on one of the project's packages
+  as its id and whether it's pinned. A package that starts or stops pinning a dependency changes its fingerprint, and
+  is published, since its contract changed. A floor's range takes no part, so `1.2.0` and `[1.2.0, )` fingerprint
+  alike.
 - **The pack job's decisions record each package's declared pins,** as the ids it pins, beside its fingerprint in
   `package-decisions.json`. The release check and the step that gathers the packages read them there. The release
   manifest doesn't carry them: a package's own metadata states its dependencies, and the manifest is never needed to

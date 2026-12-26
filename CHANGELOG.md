@@ -50,9 +50,17 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   [documents action](README.md#the-checks) sets out: each one's ref, its path, and its anchor or
   lines. A checkout given as `<path>=<release>` holds its links to the release the project builds against. It reads
   `/raw/` links as it reads `/blob/` and `/tree/` ones, and a branch as the origin holds it. Answers request 38.
+- **A NuGet package can pin another of its project's packages exactly at every stage,** declaring the pin in its own
+  build, as [Packages](docs/packages.md#dependencies) sets out. From the stable release on, the release check holds
+  the pin exact, and a release publishes the pinning package wherever it publishes the package it pins. Answers
+  request 36.
 
 ### Changed behavior
 
+- **The package fingerprint's algorithm is version 2,** which reads whether each dependency on the project's own
+  packages is a declared pin. A project that versions its packages individually publishes every package once, in its
+  first release taken with this release, each for the reason `algorithm`, as
+  [Fingerprints](docs/accepted/package-versions-design.md#fingerprints) sets out.
 - **A release asks its known consumers what they need before its candidate,** and its candidate is released only once
   the maintainer has decided every request they filed, as
   [Asking what a release needs](docs/requests.md#asking-what-a-release-needs) sets out.

@@ -1316,15 +1316,15 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         $late = [datetimeoffset]::new(2026, 12, 17, 9, 30, 0, [timespan]::Zero)
         $base = @(, @('Sample.Base.nuspec', (& $nuspec 'Sample.Base' '0.0.0-fingerprint')); , @('lib/net10.0/Sample.Base.dll', 'base-1'))
         # Writes the comparison build of four packages: two NuGet ones and two npm ones, each depending on the other of
-        # its ecosystem and on another project's package, with what the arguments change. With -Floor, each names the
-        # other of its ecosystem as its lowest version, as a project does from its stable release on.
+        # its ecosystem and on another project's package, with what the arguments change. Sample.Core depends on
+        # Sample.Base at -BaseRange, a declared pin by default, and @sample/web on @sample/base at -WebRange.
         $build = {
-            param([string] $Name, [string] $Assembly = 'core-1', [string] $AssemblyPath = 'lib/net10.0/Sample.Core.dll', [string] $Other = '2.1.0', [string] $Script = 'export const web = 1;', [int] $Mode = 420, [string] $Integrity = 'G5Jw=', [string[]] $Related = @(), [switch] $Repacked, [switch] $WithoutBase, [switch] $Floor, [switch] $Restamped)
+            param([string] $Name, [string] $Assembly = 'core-1', [string] $AssemblyPath = 'lib/net10.0/Sample.Core.dll', [string] $Other = '2.1.0', [string] $Script = 'export const web = 1;', [int] $Mode = 420, [string] $Integrity = 'G5Jw=', [string[]] $Related = @(), [string] $BaseRange = '[0.0.0-fingerprint]', [string] $WebRange = '0.0.0-fingerprint', [switch] $Repacked, [switch] $WithoutBase, [switch] $Restamped)
 
             $folder = Join-Path $directory $Name
             $time = if ($Repacked) { $late } else { $early }
             $core = @(
-                , @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '0.0.0-fingerprint' "<dependency id=`"Sample.Base`" version=`"$(if ($Floor) { '0.0.0-fingerprint' } else { '[0.0.0-fingerprint]' })`" /><dependency id=`"Other.Lib`" version=`"$Other`" />" '<repository type="git" url="https://github.com/sample-org/sample" branch="fingerprint" commit="fingerprint" />'))
+                , @('Sample.Core.nuspec', (& $nuspec 'Sample.Core' '0.0.0-fingerprint' "<dependency id=`"Sample.Base`" version=`"$BaseRange`" /><dependency id=`"Other.Lib`" version=`"$Other`" />" '<repository type="git" url="https://github.com/sample-org/sample" branch="fingerprint" commit="fingerprint" />'))
                 , @($AssemblyPath, $Assembly)
                 , @('build/Sample.Core.PackageAssets.json', ('{ "Version": 1, "ManifestType": "Package", "Assets": { "staticwebassets/Sample.Core.bundle.scp.css": { "Identity": "staticwebassets/Sample.Core.bundle.scp.css", "Integrity": "' + $Integrity + '", "LastWriteTime": "' + $(if ($Restamped) { '2026-12-17T09:30:00+00:00' } else { '2026-12-01T08:00:00+00:00' }) + '" } }, "Endpoints": [ { "Route": "_content/Sample.Core/Sample.Core.bundle.scp.css", "ResponseHeaders": [ { "Name": "ETag", "Value": "\"' + $Integrity + '\"" }, { "Name": "Last-Modified", "Value": "' + $(if ($Restamped) { 'Thu, 17 Dec 2026 09:30:00 GMT' } else { 'Tue, 01 Dec 2026 08:00:00 GMT' }) + '" } ] } ] }'))
                 , @('[Content_Types].xml', $(if ($Repacked) { '<Types><Default Extension="dll" /></Types>' } else { '<Types />' }))
@@ -1336,7 +1336,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             & $write $folder 'Sample.Core.0.0.0-fingerprint.nupkg' $core $time
             & $write $folder 'Sample.Core.0.0.0-fingerprint.snupkg' @(, @('lib/net10.0/Sample.Core.pdb', "symbols of $Assembly")) $time
             if (-not $WithoutBase) { & $write $folder 'Sample.Base.0.0.0-fingerprint.nupkg' $base $time }
-            & $write $folder 'sample-web-0.0.0-fingerprint.tgz' @(, @('package/package.json', "{ `"name`": `"@sample/web`", `"version`": `"0.0.0-fingerprint`", `"dependencies`": { `"@sample/base`": `"$(if ($Floor) { '^' })0.0.0-fingerprint`", `"left-pad`": `"^1.3.0`" } }"); , @('package/index.js', $Script, $Mode)) $time
+            & $write $folder 'sample-web-0.0.0-fingerprint.tgz' @(, @('package/package.json', "{ `"name`": `"@sample/web`", `"version`": `"0.0.0-fingerprint`", `"dependencies`": { `"@sample/base`": `"$WebRange`", `"left-pad`": `"^1.3.0`" } }"); , @('package/index.js', $Script, $Mode)) $time
             & $write $folder 'sample-base-0.0.0-fingerprint.tgz' @(, @('package/package.json', '{ "name": "@sample/base", "version": "0.0.0-fingerprint" }'); , @('package/index.js', 'export const base = 1;')) $time
             Get-PackageFingerprint -Directory $folder -Related $Related
         }
@@ -1347,7 +1347,8 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         $moved = @(& $build 'moved' -AssemblyPath 'lib/net9.0/Sample.Core.dll')
         $other = @(& $build 'other' -Other '2.2.0')
         $without = @(& $build 'without' -WithoutBase -Related 'Sample.Base')
-        $floor = @(& $build 'floor' -Floor)
+        $floor = @(& $build 'floor' -BaseRange '0.0.0-fingerprint' -WebRange '^0.0.0-fingerprint')
+        $openFloor = @(& $build 'open-floor' -BaseRange '[0.0.0-fingerprint, )' -WebRange '^0.0.0-fingerprint')
         $restamped = @(& $build 'restamped' -Restamped)
         $integrity = @(& $build 'integrity' -Integrity 'H6Kx=')
         $changedScript = @(& $build 'script' -Script 'export const web = 2;')
@@ -1358,11 +1359,17 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         $fingerprintOf = { param([object[]] $Build, [string] $Id) @($Build | Where-Object Id -ceq $Id)[0].Fingerprint }
 
         if ($named -cne 'NuGet Sample.Base, NuGet Sample.Core, npm @sample/base, npm @sample/web') { "the comparison build fingerprinted $named, where it holds two NuGet packages and two npm ones beside a symbol package" }
-        if ((& $fingerprintOf $first 'Sample.Base') -cne 'sha256:d486d9000785ed183016b7f0b99211e9f1a90d04d212acb2c81458f0850367e9') { "Sample.Base fingerprinted as $(& $fingerprintOf $first 'Sample.Base'), not as the algorithm's first version gives it" }
+        if ((& $fingerprintOf $first 'Sample.Base') -cne 'sha256:7f3c7a7112908f5d712138be4b07d82ce0abadada4ddc18aac60aa2048435b75') { "Sample.Base fingerprinted as $(& $fingerprintOf $first 'Sample.Base'), not as the algorithm's second version gives it" }
         $same = @(Test-PackageFingerprint -Reference $first -Difference $repacked)
         if ($same.Count -gt 0) { "a package repacked with its entries reordered and redated, other packaging parts and a signature fingerprinted differently: $($same -join '; ')" }
-        $sameRanges = @(Test-PackageFingerprint -Reference $first -Difference $floor)
-        if ($sameRanges.Count -gt 0) { "packages naming the same project's packages as their lowest version, not exactly, fingerprinted differently: $($sameRanges -join '; ')" }
+        $sameFloors = @(Test-PackageFingerprint -Reference $floor -Difference $openFloor)
+        if ($sameFloors.Count -gt 0) { "packages naming the same project's packages as their lowest version, in two forms, fingerprinted differently: $($sameFloors -join '; ')" }
+        # A NuGet package that stops pinning changes its fingerprint, and an npm one never pins.
+        $unpinned = @(Test-PackageFingerprint -Reference $first -Difference $floor)
+        $unpinnedExpected = "the NuGet Sample.Core package fingerprints as $(& $fingerprintOf $first 'Sample.Core') in the first comparison build and $(& $fingerprintOf $floor 'Sample.Core') in the second"
+        if (($unpinned -join '; ') -cne $unpinnedExpected) { "a package that stops pinning the same project's package was named as: $($unpinned -join '; ')" }
+        $pins = @(foreach ($pair in @(@('pinned', $first), @('floor', $floor))) { foreach ($package in $pair[1] | Sort-Object -Property Id) { "$($pair[0]) $($package.Id): $(@($package.DeclaredPins) -join ', ')" } }) -join '; '
+        if ($pins -cne 'pinned @sample/base: ; pinned @sample/web: ; pinned Sample.Base: ; pinned Sample.Core: Sample.Base; floor @sample/base: ; floor @sample/web: ; floor Sample.Base: ; floor Sample.Core: ') { "the declared pins read as: $pins" }
         $sameAssets = @(Test-PackageFingerprint -Reference $first -Difference $restamped)
         if ($sameAssets.Count -gt 0) { "a static web asset built at another time fingerprinted differently: $($sameAssets -join '; ')" }
 
@@ -1433,13 +1440,13 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         if ($emptyRefusal -cne "$empty holds no package.") { "a folder holding no package was refused as: $emptyRefusal" }
     }
 
-    'a release publishes each package that changed, is new, depends on one published under a pre-release, or leaves a pre-release stage, and carries the rest forward' = {
+    'a release publishes each package that changed, is new, depends on one published under a pre-release, pins one published from the stable release on, or leaves a pre-release stage, and carries the rest forward' = {
         # Core and Localization depend on nothing; Localization.Json on Localization; Maps on Localization.Json; Charts on
-        # Core. Each package's fingerprint is its id and a content number.
+        # Core. Each package's fingerprint is its id and a content number, and each declares the pins -Pins gives it.
         $graph = [ordered]@{ 'Product.Charts' = @('Product.Core'); 'Product.Core' = @(); 'Product.Localization' = @(); 'Product.Localization.Json' = @('Product.Localization'); 'Product.Maps' = @('Product.Localization.Json', 'Other.Lib') }
-        $packages = { param([string[]] $Changed = @()) foreach ($id in $graph.Keys) { [pscustomobject]@{ Ecosystem = 'NuGet'; Id = $id; Fingerprint = "sha256:$id-$(if ($Changed -contains $id) { 2 } else { 1 })"; Dependencies = $graph[$id] } } }
+        $packages = { param([string[]] $Changed = @(), [hashtable] $Pins = @{}) foreach ($id in $graph.Keys) { [pscustomobject]@{ Ecosystem = 'NuGet'; Id = $id; Fingerprint = "sha256:$id-$(if ($Changed -contains $id) { 2 } else { 1 })"; Dependencies = $graph[$id]; DeclaredPins = @(if ($Pins.ContainsKey($id)) { $Pins[$id] }) } } }
         $manifest = {
-            param([string] $Version, [hashtable] $Versions, [int] $Algorithm = 1, [string[]] $Without = @(), [string[]] $Unfingerprinted = @())
+            param([string] $Version, [hashtable] $Versions, [int] $Algorithm = 2, [string[]] $Without = @(), [string[]] $Unfingerprinted = @())
             $listed = @($graph.Keys | Where-Object { $Without -notcontains $_ })
             $text = @{ manifest = 1; version = $Version; packages = [ordered]@{}; fingerprints = @{ algorithm = $Algorithm; packages = [ordered]@{} } }
             foreach ($id in $listed) { $text.packages[$id] = $(if ($Versions.ContainsKey($id)) { $Versions[$id] } else { $Version }); if ($Unfingerprinted -notcontains $id) { $text.fingerprints.packages[$id] = "sha256:$id-1" } }
@@ -1455,7 +1462,11 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             @(Test-PackageDecision -Decision $decided.ToArray() -Version $Version -Baseline $Baseline) -join '; '
         }
         $preview32 = & $manifest '1.0.0-preview.32' @{}
-        $native = [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Native'; Fingerprint = 'sha256:Product.Native-1'; Dependencies = @() }
+        $native = [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Native'; Fingerprint = 'sha256:Product.Native-1'; Dependencies = @(); DeclaredPins = @() }
+        $release120 = & $manifest '1.2.0' @{}
+        $pinsOnLocalization = @{ 'Product.Localization.Json' = @('Product.Localization') }
+        $pinsThroughMaps = @{ 'Product.Localization.Json' = @('Product.Localization'); 'Product.Maps' = @('Product.Localization.Json') }
+        $charts = { param([string[]] $Pins) [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Charts'; Fingerprint = 'sha256:Product.Charts-1'; Dependencies = @('Product.Core'); DeclaredPins = $Pins } }
         $preview32WithNative = $preview32 | ConvertTo-Json -Depth 5 | ConvertFrom-Json
         $preview32WithNative.packages | Add-Member -NotePropertyName 'Product.Native' -NotePropertyValue '1.0.0-preview.32'
         $preview32WithNative.fingerprints.packages | Add-Member -NotePropertyName 'Product.Native' -NotePropertyValue 'sha256:Product.Native-1'
@@ -1467,10 +1478,15 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             'a change low in the graph, under a pre-release' = @((& $decide '1.0.0-preview.33' $preview32 'Product.Localization'), 'Product.Charts=preview.32/unchanged, Product.Core=preview.32/unchanged, Product.Localization=preview.33/changed, Product.Localization.Json=preview.33/propagated, Product.Maps=preview.33/propagated')
             # Charts, listed first, depends on Maps, so one pass over the packages in their order misses it.
             'a change reaching a package listed before what it depends on' = @((& $decide '1.0.0-preview.33' $preview32 -Package @(& $packages 'Product.Localization' | ForEach-Object { if ($_.Id -ceq 'Product.Charts') { $_.Dependencies = @('Product.Maps') }; $_ })), 'Product.Charts=preview.33/propagated, Product.Core=preview.32/unchanged, Product.Localization=preview.33/changed, Product.Localization.Json=preview.33/propagated, Product.Maps=preview.33/propagated')
-            'a change low in the graph, under a release' = @((& $decide '1.2.1' (& $manifest '1.2.0' @{}) 'Product.Localization'), 'Product.Charts=1.2.0/unchanged, Product.Core=1.2.0/unchanged, Product.Localization=1.2.1/changed, Product.Localization.Json=1.2.0/unchanged, Product.Maps=1.2.0/unchanged')
+            'a change low in the graph, under a release' = @((& $decide '1.2.1' $release120 'Product.Localization'), 'Product.Charts=1.2.0/unchanged, Product.Core=1.2.0/unchanged, Product.Localization=1.2.1/changed, Product.Localization.Json=1.2.0/unchanged, Product.Maps=1.2.0/unchanged')
+            # Maps keeps its floor on Localization.Json, so the pin publishes Localization.Json alone.
+            'a change to a package another pins, under a release' = @((& $decide '1.2.1' $release120 -Package @(& $packages 'Product.Localization' -Pins $pinsOnLocalization)), 'Product.Charts=1.2.0/unchanged, Product.Core=1.2.0/unchanged, Product.Localization=1.2.1/changed, Product.Localization.Json=1.2.1/propagated, Product.Maps=1.2.0/unchanged')
+            'a change reaching through two pins, under a release' = @((& $decide '1.2.1' $release120 -Package @(& $packages 'Product.Localization' -Pins $pinsThroughMaps)), 'Product.Charts=1.2.0/unchanged, Product.Core=1.2.0/unchanged, Product.Localization=1.2.1/changed, Product.Localization.Json=1.2.1/propagated, Product.Maps=1.2.1/propagated')
+            'an earlier job''s pinned package published, under a release' = @((& $decide '1.2.1' $release120 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.2.1'; Published = $true }) -Package @(& $charts 'Product.Core')), 'Product.Charts=1.2.1/propagated')
+            'an earlier job''s package published beneath a floor, under a release' = @((& $decide '1.2.1' $release120 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.2.1'; Published = $true }) -Package @(& $charts @())), 'Product.Charts=1.2.0/unchanged')
             'a new package' = @((& $decide '1.0.0-preview.33' (& $manifest '1.0.0-preview.32' @{} -Without 'Product.Charts')), 'Product.Charts=preview.33/new, Product.Core=preview.32/unchanged, Product.Localization=preview.32/unchanged, Product.Localization.Json=preview.32/unchanged, Product.Maps=preview.32/unchanged')
             'a package the baseline lists without its fingerprint' = @((& $decide '1.0.0-preview.33' (& $manifest '1.0.0-preview.32' @{} -Unfingerprinted 'Product.Charts')), 'Product.Charts=preview.33/new, Product.Core=preview.32/unchanged, Product.Localization=preview.32/unchanged, Product.Localization.Json=preview.32/unchanged, Product.Maps=preview.32/unchanged')
-            'another fingerprint algorithm' = @((& $decide '1.0.0-preview.33' (& $manifest '1.0.0-preview.32' @{} -Algorithm 0)), 'Product.Charts=preview.33/algorithm, Product.Core=preview.33/algorithm, Product.Localization=preview.33/algorithm, Product.Localization.Json=preview.33/algorithm, Product.Maps=preview.33/algorithm')
+            'another fingerprint algorithm' = @((& $decide '1.0.0-preview.33' (& $manifest '1.0.0-preview.32' @{} -Algorithm 1)), 'Product.Charts=preview.33/algorithm, Product.Core=preview.33/algorithm, Product.Localization=preview.33/algorithm, Product.Localization.Json=preview.33/algorithm, Product.Maps=preview.33/algorithm')
             # A package that depends on a package being published is decided by that, ahead of its own promotion.
             'a preview promoted to a release candidate' = @((& $decide '1.0.0-rc.1' (& $manifest '1.0.0-preview.33' @{ 'Product.Core' = '1.0.0-preview.31' })), 'Product.Charts=rc.1/propagated, Product.Core=rc.1/promoted, Product.Localization=rc.1/promoted, Product.Localization.Json=rc.1/propagated, Product.Maps=rc.1/propagated')
             'release candidates promoted to a release' = @((& $decide '1.0.0' (& $manifest '1.0.0-rc.2' @{ 'Product.Core' = '1.0.0-rc.1' }) 'Product.Maps'), 'Product.Charts=1.0.0/promoted, Product.Core=1.0.0/promoted, Product.Localization=1.0.0/promoted, Product.Localization.Json=1.0.0/promoted, Product.Maps=1.0.0/changed')
@@ -1485,7 +1501,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             'two jobs with nothing to publish' = @((& $check '1.0.0-rc.2' (& $manifest '1.0.0-rc.1' @{}) @(@(& $packages | Where-Object Id -cne 'Product.Core'), @(& $packages | Where-Object Id -ceq 'Product.Core'))), $nothing)
             'nothing to publish among the jobs so far' = @((@(Test-PackageDecision -Decision @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Core'; Published = $false }) -Version '1.1.0-preview.1' -Baseline (& $manifest '1.0.0' @{}) -Partial) -join '; '), '')
             'a package two jobs decided' = @((@(Test-PackageDecision -Decision @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Core'; Published = $true }, [pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'product.core'; Published = $true }) -Version '1.0.0-preview.33' -Baseline $preview32) -join '; '), 'more than one pack job decided the NuGet package Product.Core')
-            'an earlier job''s package published' = @((& $decide '1.0.0-preview.33' $preview32 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.33'; Published = $true }) -Package @([pscustomobject]@{ Ecosystem = 'NuGet'; Id = 'Product.Charts'; Fingerprint = 'sha256:Product.Charts-1'; Dependencies = @('Product.Core') })), 'Product.Charts=preview.33/propagated')
+            'an earlier job''s package published' = @((& $decide '1.0.0-preview.33' $preview32 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.33'; Published = $true }) -Package @(& $charts @())), 'Product.Charts=preview.33/propagated')
             'an earlier job''s package carried forward' = @((& $decide '1.0.0-preview.33' $preview32 'Product.Maps' -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.32'; Published = $false }) -Package @(& $packages 'Product.Maps' | Where-Object Id -cne 'Product.Core')), 'Product.Charts=preview.32/unchanged, Product.Localization=preview.32/unchanged, Product.Localization.Json=preview.32/unchanged, Product.Maps=preview.33/changed')
             'a package an earlier job decided' = @((& $decide '1.0.0-preview.33' $preview32 -Earlier @([pscustomobject]@{ Id = 'Product.Core'; Version = '1.0.0-preview.32'; Published = $false })), 'Refused: An earlier pack job decided Product.Core already.')
             'a version the rules don''t allow' = @((& $decide '1.0.0-preview' $preview32), 'Refused: The product version 1.0.0-preview isn''t one by the version rules.')
@@ -1878,14 +1894,17 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         # Lists are compared in ordinal order, which no culture changes.
         $ordered = { param([string[]] $Item) [Array]::Sort($Item, [StringComparer]::Ordinal); $Item -join ', ' }
         $fingerprintOf = { param([string] $Id) "sha256:$([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Id))).ToLowerInvariant())" }
-        # A pack job's decisions and versions in a folder, each package given as its ecosystem, its id, its version and
-        # whether the release publishes it or carries it forward.
+        # A pack job's decisions and versions in a folder, each package given as its ecosystem, its id, its version,
+        # whether the release publishes it or carries it forward, and the ids it declares a pin on, separated by commas.
+        # With -WithoutPins, the decisions record no declared pins, as an earlier release's comparison pass wrote them.
         $decide = {
-            param([string] $Folder, [string] $Version, [string] $Baseline, [string[]] $Package, [int] $Algorithm = 1, [string] $BaselineManifest = "sha256:$('c' * 64)")
+            param([string] $Folder, [string] $Version, [string] $Baseline, [string[]] $Package, [int] $Algorithm = 2, [string] $BaselineManifest = "sha256:$('c' * 64)", [switch] $WithoutPins)
 
             $packages = @(foreach ($item in $Package) {
-                    $ecosystem, $id, $packageVersion, $state = $item -split ' '
-                    [ordered]@{ ecosystem = $ecosystem; id = $id; version = $packageVersion; reason = $(if ($state -ceq 'published') { 'changed' }); published = $state -ceq 'published'; fingerprint = (& $fingerprintOf $id) }
+                    $ecosystem, $id, $packageVersion, $state, $pins = $item -split ' ', 5
+                    $decision = [ordered]@{ ecosystem = $ecosystem; id = $id; version = $packageVersion; reason = $(if ($state -ceq 'published') { 'changed' }); published = $state -ceq 'published'; fingerprint = (& $fingerprintOf $id); declaredPins = @(if ($pins) { $pins -split ',' }) }
+                    if ($WithoutPins) { $decision.Remove('declaredPins') }
+                    $decision
                 })
             $versions = [ordered]@{}
             foreach ($item in $packages) { $versions[$item.id] = $item.version }
@@ -2029,7 +2048,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         $manifest = $text | ConvertFrom-Json
         $listed = @($manifest.packages.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', '
         if ($listed -cne '@product/icons=1.0.0-preview.20, @product/web=1.0.0-preview.34, Product.Charts=1.0.0-preview.34, Product.Core=1.0.0-preview.32, Product.Grid=1.0.0-preview.34, Product.Late=1.0.0-preview.34, Product.Maps=1.0.0-preview.33, Product.Plain=1.0.0-preview.30, Product.Stamp=1.0.0-preview.34') { "the release manifest lists $listed" }
-        if ("$($manifest.manifest) $($manifest.repository) $($manifest.version) $($manifest.commit) $($manifest.fingerprints.algorithm)" -cne "1 product-org/product 1.0.0-preview.34 $commit 1") { "the release manifest reads $text" }
+        if ("$($manifest.manifest) $($manifest.repository) $($manifest.version) $($manifest.commit) $($manifest.fingerprints.algorithm)" -cne "1 product-org/product 1.0.0-preview.34 $commit 2") { "the release manifest reads $text" }
         if ($manifest.fingerprints.packages.'Product.Core' -cne (& $fingerprintOf 'Product.Core') -or $text.Contains("`r") -or -not $text.EndsWith("}`n")) { "the release manifest's fingerprints or its line endings read $text" }
         if ("$($manifest.baseline.version)|$($manifest.baseline.manifest)" -cne "1.0.0-preview.33|sha256:$('c' * 64)") { "the release manifest records the baseline as $(ConvertTo-Json -InputObject $manifest.baseline -Compress)" }
 
@@ -2056,8 +2075,10 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         & $decide (Join-Path $split 'a') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Core 1.0.0-preview.34 published'
         & $decide (Join-Path $split 'b') '1.0.0-preview.35' '1.0.0-preview.33' 'NuGet Product.Maps 1.0.0-preview.35 published'
         $expectations['jobs of two versions'] = @((& $manifestOf $split), "The pack jobs' decisions in $(Join-Path $split 'a' 'package-decisions.json') and $(Join-Path $split 'b' 'package-decisions.json') give the version '1.0.0-preview.34' and '1.0.0-preview.35'.")
-        & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Maps 1.0.0-preview.34 published' -Algorithm 2
-        $expectations['jobs of two fingerprint algorithms'] = @((& $manifestOf $split), "The pack jobs' decisions in $(Join-Path $split 'a' 'package-decisions.json') and $(Join-Path $split 'b' 'package-decisions.json') give the algorithm '1' and '2'.")
+        & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Maps 1.0.0-preview.34 published' -Algorithm 1
+        $expectations['jobs of two fingerprint algorithms'] = @((& $manifestOf $split), "The pack jobs' decisions in $(Join-Path $split 'a' 'package-decisions.json') and $(Join-Path $split 'b' 'package-decisions.json') give the algorithm '2' and '1'.")
+        & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Maps 1.0.0-preview.34 published' -WithoutPins
+        $expectations['a job''s decisions without their declared pins'] = @((& $manifestOf $split), "The pack job's decisions in $(Join-Path $split 'b' 'package-decisions.json') can't be read: the package Product.Maps records no declaredPins, which a comparison pass of this release of the actions writes")
         & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.32' 'NuGet Product.Maps 1.0.0-preview.34 published'
         $expectations['jobs of two baselines'] = @((& $manifestOf $split), "The pack jobs' decisions in $(Join-Path $split 'a' 'package-decisions.json') and $(Join-Path $split 'b' 'package-decisions.json') give the baseline '1.0.0-preview.33' and '1.0.0-preview.32'.")
         & $decide (Join-Path $split 'b') '1.0.0-preview.34' '1.0.0-preview.33' 'NuGet Product.Maps 1.0.0-preview.34 published' -BaselineManifest "sha256:$('d' * 64)"
@@ -2089,6 +2110,20 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         & $nupkg (Join-Path $stable 'packages') 'Product.Grid' '1.2.0' 'Product.Core [1.1.0, )', 'Product.Maps 1.1.0-preview.3'
         & $tgz (Join-Path $stable 'packages') '@product/web' '1.2.0' '@product/icons 1.1.0'
         $expectations['a release''s floors'] = @((& $manifestOf (Join-Path $stable 'decisions') (Join-Path $stable 'packages')), "$(Join-Path $stable 'packages') @product/web 1.2.0 depends on @product/icons at '1.1.0', where the release gives it as '^1.1.0'; Product.Grid 1.2.0, a stable package, depends on the pre-release Product.Maps 1.1.0-preview.3.")
+        # From the stable release on, a declared pin stays exact, and a pack that departs from what its comparison build
+        # declared is refused, a floor where it declared a pin and a pin where it declared a floor.
+        $pinned = Join-Path $directory 'pinned'
+        & $decide (Join-Path $pinned 'decisions') '1.2.0' '1.1.0' 'NuGet Product.Core 1.2.0 published', 'NuGet Product.Testing 1.2.0 published Product.Core', 'NuGet Product.Charts 1.1.0 carried'
+        & $nupkg (Join-Path $pinned 'packages') 'Product.Core' '1.2.0'
+        & $nupkg (Join-Path $pinned 'packages') 'Product.Testing' '1.2.0' 'Product.Core [1.2.0]'
+        $expectations['a release''s declared pin'] = @((& $manifestOf (Join-Path $pinned 'decisions') (Join-Path $pinned 'packages')), 'nothing')
+        $departed = Join-Path $directory 'departed'
+        & $decide (Join-Path $departed 'decisions') '1.2.0' '1.1.0' 'NuGet Product.Core 1.2.0 published', 'NuGet Product.Driver 1.2.0 published Product.Core', 'NuGet Product.Maps 1.2.0 published', 'NuGet Product.Testing 1.2.0 published Product.Core'
+        & $nupkg (Join-Path $departed 'packages') 'Product.Core' '1.2.0'
+        & $nupkg (Join-Path $departed 'packages') 'Product.Driver' '1.2.0' 'Product.Core 1.2.0'
+        & $nupkg (Join-Path $departed 'packages') 'Product.Maps' '1.2.0' 'Product.Core [1.2.0]'
+        & $nupkg (Join-Path $departed 'packages') 'Product.Testing' '1.2.0' 'Product.Core [1.1.0]'
+        $expectations['a release''s packs that depart from their declarations'] = @((& $manifestOf (Join-Path $departed 'decisions') (Join-Path $departed 'packages')), "$(Join-Path $departed 'packages') Product.Driver 1.2.0 depends on Product.Core at '1.2.0', where the release gives it as '[1.2.0]', a pin its comparison build declared; Product.Maps 1.2.0 depends on Product.Core at '[1.2.0]', where the release gives it as '1.2.0', a floor its comparison build declared; Product.Testing 1.2.0 depends on Product.Core at '[1.1.0]', where the release gives it as '[1.2.0]', a pin its comparison build declared.")
 
         foreach ($name in $expectations.Keys) {
             $found, $expected = $expectations[$name]

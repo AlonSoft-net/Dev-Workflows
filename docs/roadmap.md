@@ -72,7 +72,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 50 | Request 33's watchdog | `1.0.0-rc.7` | ~4–6 h | ☐ Next |
 | 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 52 | The gate within two minutes | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
-| 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | ~2–3 h | ☐ Next |
+| 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | 0.5 h | ☑ On dev |
 | 59 | Request 38: every link checked through the tooling | `1.0.0-rc.7` | 0.6 h | ☑ On dev |
@@ -80,7 +80,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~3–4 h | ◐ Awaiting approval |
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| **`1.0.0-rc.7`** | | | **~17–25 h** | |
+| **`1.0.0-rc.7`** | | | **~15–22 h** | |
 
 ## Needs a decision
 
@@ -93,14 +93,6 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 ### 50. Request 33's watchdog
 
 Planned for `1.0.0-rc.7`, from [its design](accepted/work-watchdog-design.md), as [its decision](../DECISIONS.md#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs) sets out.
-
-### 56. Request 36: a stable package pins another exactly
-
-Planned for `1.0.0-rc.7`, from [its design](accepted/exact-dependency-pins-design.md), as [its decision](../DECISIONS.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2) sets out.
-[Request 36](../REQUESTS.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly) asks that a stable package may pin another of its project's packages exactly. Today
-[Packages](packages.md#dependencies) gives a stable dependency as its lowest version, and
-[propagation](accepted/package-versions-design.md#propagation) publishes nothing above a stable dependency's new
-version, so the design changes both for a dependency the package declares exact.
 
 ### 52. The gate within two minutes
 

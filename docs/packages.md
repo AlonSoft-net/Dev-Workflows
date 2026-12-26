@@ -35,6 +35,10 @@ are in [releases](releases.md).
   - While the release is a pre-release, the dependency names that version exactly, since pre-releases may break each
     other.
   - From the stable release on, the dependency names that version as its lowest.
+- **A NuGet package can declare a dependency on another of its project's packages exact,** in its own build, where it
+  works beside no other version of that package, as a test driver that reads a package's internals does. The
+  dependency stays exact at every stage, and the package is published wherever the package it pins is, as
+  [Exact dependency pins](accepted/exact-dependency-pins-design.md) sets out.
 - **A dependency the consumer's host supplies,** such as a framework the consumer already runs, is declared as one the
   consumer provides.
 

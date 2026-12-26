@@ -216,8 +216,8 @@ function Remove-CarriedForwardPackage {
 
 # The problems with the packages in a folder against a release's decisions: the folder holds exactly the packages the
 # release publishes, each at its version, and each of their dependencies on the release's packages names that
-# package's version, exactly under a pre-release and as a floor from the stable release on, and no stable package
-# depends on a pre-release.
+# package's version, exactly under a pre-release and as a floor from the stable release on, but for a NuGet package's
+# declared pin, which stays exact, and no stable package depends on a pre-release.
 function Test-ReleasePackage {
     param(
         [Parameter(Mandatory)] [string] $Directory,
@@ -259,14 +259,19 @@ function Test-ReleasePackage {
 
         foreach ($dependency in $package.Ranges | Where-Object { $decided.ContainsKey($_.Id) }) {
             $on = $decided[$dependency.Id].Version
-            [string[]] $expected = if ($Version.Contains('-')) {
-                if ($package.Ecosystem -eq 'NuGet') { "[$on]" } else { $on }
-            }
-            elseif ($package.Ecosystem -eq 'NuGet') { $on, "[$on, )" }
+            $nuGet = $package.Ecosystem -eq 'NuGet'
+            $preRelease = $Version.Contains('-')
+            $pinned = $nuGet -and @($item.DeclaredPins) -contains $dependency.Id
+            [string[]] $expected = if ($nuGet -and ($preRelease -or $pinned)) { "[$on]" }
+            elseif ($nuGet) { $on, "[$on, )" }
+            elseif ($preRelease) { $on }
             else { "^$on" }
 
             if ($expected -cnotcontains $dependency.Range) {
-                "$of depends on $($dependency.Id) at '$($dependency.Range)', where the release gives it as '$($expected[0])'"
+                $declared = if (-not $nuGet -or $preRelease) { '' }
+                elseif ($pinned) { ', a pin its comparison build declared' }
+                else { ', a floor its comparison build declared' }
+                "$of depends on $($dependency.Id) at '$($dependency.Range)', where the release gives it as '$($expected[0])'$declared"
             }
 
             if (-not $package.Version.Contains('-') -and $on.Contains('-')) {

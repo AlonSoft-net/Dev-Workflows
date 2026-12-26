@@ -1013,7 +1013,7 @@ $script:ComparisonVersion = '0.0.0-fingerprint'
 $script:ComparisonRevision = 'fingerprint'
 
 # The version of the fingerprint algorithm, which heads every fingerprint.
-$script:FingerprintAlgorithm = 1
+$script:FingerprintAlgorithm = 2
 
 # What a comparison build packs with: the comparison version, the MSBuild global properties a .NET pack takes, and the
 # version of the fingerprint algorithm its packages are fingerprinted by.
@@ -1046,6 +1046,14 @@ function Get-StreamDigest {
     finally {
         $sha.Dispose()
     }
+}
+
+# Whether a NuGet dependency's range in a comparison build is a declared pin: one that names the comparison version
+# exactly, as [0.0.0-fingerprint].
+function Test-DeclaredPin {
+    param([AllowEmptyString()] [string] $Range)
+
+    $Range -ceq "[$script:ComparisonVersion]"
 }
 
 # Whether a dependency's range names the comparison version alone, as a NuGet range such as [0.0.0-fingerprint] or
@@ -1097,12 +1105,12 @@ function Add-FingerprintEntry {
 
 # The fingerprint of each package in a directory, packed at the comparison version, 0.0.0-fingerprint: a SHA-256 over
 # the package's entries, each as the SHA-256 of its bytes, an npm entry's execute permission and its path, sorted
-# ordinally by path and headed by the algorithm's version, with the ids the package depends on. A package's manifest,
-# its nuspec or its package.json, is read with its dependencies on the same project's packages reduced to their ids,
-# and a static web assets manifest, *.PackageAssets.json, without its assets' LastWriteTime and its endpoints'
-# Last-Modified headers. A
-# NuGet package's packaging parts, [Content_Types].xml, _rels/ and package/services/, and its signature, .signature.p7s,
-# are left out, and so are symbol packages. A dependency on a package in the directory, or on one of the related ids
+# ordinally by path and headed by the algorithm's version, with the ids the package depends on and those it declares a
+# pin on. A package's manifest, its nuspec or its package.json, is read with its dependencies on the same project's
+# packages reduced to their ids, and a nuspec's to their ids and whether each is a declared pin, and a static web assets
+# manifest, *.PackageAssets.json, without its assets' LastWriteTime and its endpoints' Last-Modified headers. A NuGet
+# package's packaging parts, [Content_Types].xml, _rels/ and package/services/, and its signature, .signature.p7s, are
+# left out, and so are symbol packages. A dependency on a package in the directory, or on one of the related ids
 # another job packs, names the comparison version, and a nuspec's repository names its commit and its branch as
 # fingerprint. Each package also carries the ids it depends on at the comparison version, which only the same project's
 # packages are packed at.
@@ -1163,7 +1171,10 @@ function Get-PackageFingerprint {
                         $dependencies = @(foreach ($node in $nuspec.SelectNodes("//*[local-name()='dependency']")) {
                                 [pscustomobject]@{ Id = $node.GetAttribute('id'); Range = $node.GetAttribute('version') }
 
-                                if ($own -contains $node.GetAttribute('id')) {
+                                if ($own -contains $node.GetAttribute('id') -and (Test-DeclaredPin -Range $node.GetAttribute('version'))) {
+                                    $node.SetAttribute('version', 'pinned')
+                                }
+                                elseif ($own -contains $node.GetAttribute('id')) {
                                     $node.RemoveAttribute('version')
                                 }
                             })
@@ -1278,7 +1289,11 @@ function Get-PackageFingerprint {
         }
 
         $digest = Get-StreamDigest -Stream ([System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($text.ToString())))
-        [pscustomobject]@{ Ecosystem = $package.Ecosystem; Id = $package.Id; Fingerprint = "sha256:$digest"; Dependencies = @($dependencies | ForEach-Object { $_.Id } | Sort-Object -Unique); ComparisonDependencies = @($dependencies | Where-Object { Test-ComparisonRange -Range "$($_.Range)" } | ForEach-Object { $_.Id } | Sort-Object -Unique); Path = $package.Path }
+        $pinned = @($dependencies | Where-Object {
+                $package.Ecosystem -ceq 'NuGet' -and $own -contains $_.Id -and (Test-DeclaredPin -Range "$($_.Range)")
+            })
+        $pins = @($pinned | ForEach-Object { $_.Id } | Sort-Object -Unique)
+        [pscustomobject]@{ Ecosystem = $package.Ecosystem; Id = $package.Id; Fingerprint = "sha256:$digest"; Dependencies = @($dependencies | ForEach-Object { $_.Id } | Sort-Object -Unique); DeclaredPins = $pins; ComparisonDependencies = @($dependencies | Where-Object { Test-ComparisonRange -Range "$($_.Range)" } | ForEach-Object { $_.Id } | Sort-Object -Unique); Path = $package.Path }
     }
 }
 
@@ -1317,10 +1332,11 @@ function Get-VersionStage {
 }
 
 # Each package's version and the reason it's published, or that it isn't: a package that changed, or that the baseline
-# doesn't hold, is published at the product version; so is one that depends on a package being published, while the
-# release is a pre-release, and one at a pre-release of a stage the release leaves; every other package is carried
-# forward at its baseline version. The baseline is the release manifest of the release this one compares against, and
-# the earlier packages are those an earlier pack job decided.
+# doesn't hold, is published at the product version; so is one that depends on a package being published while the
+# release is a pre-release, one that declares a pin on a package being published from the stable release on, and one at
+# a pre-release of a stage the release leaves; every other package is carried forward at its baseline version. The
+# baseline is the release manifest of the release this one compares against, and the earlier packages are those an
+# earlier pack job decided.
 function Get-PackageDecision {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Package,
@@ -1390,36 +1406,37 @@ function Get-PackageDecision {
         }
     }
 
-    # Under a pre-release, a package that depends on a package being published is published too, as far as the
-    # dependencies reach.
-    if ($preRelease) {
-        $published = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    # A package that depends on a package being published is published too, as far as the dependencies reach: under a
+    # pre-release each of its dependencies, and from the stable release on each it declares a pin on.
+    $published = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
-        foreach ($item in $Earlier) { if ($item.Published) { $null = $published.Add($item.Id) } }
-        foreach ($item in $Package) { if ($reasons[$item.Id] -or $promoted[$item.Id]) { $null = $published.Add($item.Id) } }
+    foreach ($item in $Earlier) { if ($item.Published) { $null = $published.Add($item.Id) } }
+    foreach ($item in $Package) { if ($reasons[$item.Id] -or $promoted[$item.Id]) { $null = $published.Add($item.Id) } }
 
-        do {
-            $added = $false
+    do {
+        $added = $false
 
-            foreach ($item in $Package) {
-                if (-not $reasons[$item.Id] -and @($item.Dependencies | Where-Object { $published.Contains($_) }).Count -gt 0) {
-                    $reasons[$item.Id] = 'propagated'
-                    $added = $published.Add($item.Id) -or $added
-                }
+        foreach ($item in $Package) {
+            $reaches = if ($preRelease) { $item.Dependencies } else { $item.DeclaredPins }
+
+            if (-not $reasons[$item.Id] -and @($reaches | Where-Object { $published.Contains($_) }).Count -gt 0) {
+                $reasons[$item.Id] = 'propagated'
+                $added = $published.Add($item.Id) -or $added
             }
-        } while ($added)
-    }
+        }
+    } while ($added)
 
     $decisions = foreach ($item in $Package | Sort-Object -Property Ecosystem, Id) {
         $reason = if ($reasons[$item.Id]) { $reasons[$item.Id] } elseif ($promoted[$item.Id]) { 'promoted' } else { 'unchanged' }
         $publishes = $reason -cne 'unchanged'
         [pscustomobject]@{
-            Ecosystem   = $item.Ecosystem
-            Id          = $item.Id
-            Version     = $(if ($publishes) { $Version } else { $baselineVersions[$item.Id] })
-            Reason      = $reason
-            Published   = $publishes
-            Fingerprint = $item.Fingerprint
+            Ecosystem    = $item.Ecosystem
+            Id           = $item.Id
+            Version      = $(if ($publishes) { $Version } else { $baselineVersions[$item.Id] })
+            Reason       = $reason
+            Published    = $publishes
+            Fingerprint  = $item.Fingerprint
+            DeclaredPins = @($item.DeclaredPins)
         }
     }
 
@@ -1449,12 +1466,17 @@ function Test-PackageDecision {
 }
 
 # A pack job's decisions, read from the package-decisions.json its comparison pass wrote: the product version, the
-# release it compares against and its release manifest's digest, the fingerprint algorithm and each package's decision.
+# release it compares against and its release manifest's digest, the fingerprint algorithm and each package's decision,
+# with the ids it declares a pin on.
 function Read-PackageDecision {
     param([Parameter(Mandatory)] [string] $Path)
 
     try {
         $part = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json
+
+        foreach ($package in $part.packages | Where-Object { -not $_.PSObject.Properties['declaredPins'] }) {
+            throw "the package $($package.id) records no declaredPins, which a comparison pass of this release of the actions writes"
+        }
 
         [pscustomobject]@{
             Path             = $Path
@@ -1466,6 +1488,7 @@ function Read-PackageDecision {
                     [pscustomobject]@{
                         Ecosystem = $package.ecosystem; Id = $package.id; Version = $package.version; Reason = $package.reason
                         Published = [bool] $package.published; Fingerprint = $package.fingerprint
+                        DeclaredPins = @($package.declaredPins | ForEach-Object { "$_" })
                     }
                 })
         }

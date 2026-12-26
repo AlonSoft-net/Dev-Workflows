@@ -323,7 +323,7 @@ Write-PassFile -Path $decisionsPath -Value ([ordered]@{
         baseline         = $baseline.Version
         baselineManifest = $baseline.Digest
         algorithm        = $setting.Algorithm
-        packages         = @(foreach ($decision in $decisions) { [ordered]@{ ecosystem = $decision.Ecosystem; id = $decision.Id; version = $decision.Version; reason = $decision.Reason; published = $decision.Published; fingerprint = $decision.Fingerprint } })
+        packages         = @(foreach ($decision in $decisions) { [ordered]@{ ecosystem = $decision.Ecosystem; id = $decision.Id; version = $decision.Version; reason = $decision.Reason; published = $decision.Published; fingerprint = $decision.Fingerprint; declaredPins = @($decision.DeclaredPins) } })
     })
 $versioned = [ordered]@{}
 $fingerprinted = [ordered]@{}
