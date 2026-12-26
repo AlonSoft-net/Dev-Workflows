@@ -10447,9 +10447,15 @@ param([Parameter(Mandatory)] [string] $Module, [Parameter(Mandatory)] [string] $
 Import-Module $Module
 $null = @(Convert-RecordForm -Path $Directory)
 '@)
-        $null = @(& $pwsh -NoProfile -NonInteractive -File $probe -Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Directory $directory -WhatIf 2>&1)
+        $described = @(& $pwsh -NoProfile -NonInteractive -File $probe -Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Directory $directory -WhatIf 2>&1 | ForEach-Object { "$_" }) -join "`n"
         if ($LASTEXITCODE -ne 0) { "the described run ended with exit code $LASTEXITCODE" }
         if ([System.IO.File]::ReadAllText($path) -cne $given) { 'Convert-RecordForm wrote under a script''s -WhatIf' }
+
+        # A moved record's form is described at its new path, as the run would write it there.
+        $converts = @([regex]::Matches($described, 'Performing the operation "Convert to its template''s form[^"]*" on target "(?<target>[^"]+)"') | ForEach-Object { [System.IO.Path]::GetRelativePath($directory, $_.Groups['target'].Value).Replace('\', '/') })
+        foreach ($moved in 'docs/decisions.md', 'docs/requests.md') {
+            if ($converts -cnotcontains $moved) { "the script's -WhatIf described the form of: $($converts -join ', ')" }
+        }
     }
 
     'Convert-RecordForm leaves a record that isn''t UTF-8 as it is, naming its line, keeps a byte order mark and line endings, refuses a root that isn''t a folder and says where it finds no record' = {

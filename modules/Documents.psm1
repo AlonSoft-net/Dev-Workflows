@@ -4240,8 +4240,10 @@ function Convert-RecordForm {
         }
     }
 
-    # The links first, then each record's move, then its form, so each record converts where it now is.
-    $inPlace = [System.Collections.Generic.HashSet[string]]::new([string[]] @($files.Keys | Where-Object { -not $move.Values.Contains($_) }))
+    # The links first, then each record's move, then its form, so each record converts where it now is. Every record
+    # counts as in place, a moved one at its new path, so -WhatIf describes its form too; a move declined at its
+    # confirmation leaves the record where it was, unconverted.
+    $inPlace = [System.Collections.Generic.HashSet[string]]::new([string[]] @($files.Keys))
     $listOf = { param($items) @($items | ForEach-Object { "  $_" }) -join "`n" }
 
     foreach ($to in $relinked.Keys | Where-Object { -not $move.Contains($relinked[$_].From) -and $relinked[$_].Update.Rewrites.Count -gt 0 }) {
@@ -4259,7 +4261,9 @@ function Convert-RecordForm {
         if ($PSCmdlet.ShouldProcess((Join-Path $rootPath $old), "Move to $to$(if ($rewrites.Count -gt 0) { ", rewriting its $($rewrites.Count) links from there, each at its line:`n$(& $listOf $rewrites)" })")) {
             Write-Utf8Document -Path (Join-Path $rootPath $to) -Line $relinked[$to].Update.Lines -Newline $files[$to].Newline -HasMark $files[$to].HasMark
             Remove-Item -LiteralPath (Join-Path $rootPath $old)
-            $null = $inPlace.Add($to)
+        }
+        elseif (-not $WhatIfPreference) {
+            $null = $inPlace.Remove($to)
         }
     }
 
