@@ -38,9 +38,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
     since a project runs the tooling of the release it follows. No input names it.
   - Outside Dev-Workflows, a link into Dev-Workflows and a path into a release's checkout, `~/.dev-workflows/<tag>/`,
     name that release, and a link at it resolves in the tooling's own files.
-  - A link at a full commit, and a link or a path in an entry of `CHANGELOG.md`, `DECISIONS.md` or `REQUESTS.md` at the
-    root, past its preamble, keep the ref they name, since a commit names one point of history no take moves, and an
-    entry tells what happened under its release.
+  - A link or a path in an entry of `CHANGELOG.md`, `DECISIONS.md` or `REQUESTS.md` at the root, past its preamble,
+    keeps the ref it names, since an entry tells what happened under its release. A link at a commit elsewhere fails
+    as one at another release does, since a permalink would stay at its commit through every take.
   - Each call of Dev-Workflows' actions and workflows under `.github` pins that release's commit, with its tag beside
     it. The commit is the one the tooling's checkout is at. Run from files without their history, as an action is,
     the tooling holds every call to the one commit most calls name, and the machine's fast gate, which runs the

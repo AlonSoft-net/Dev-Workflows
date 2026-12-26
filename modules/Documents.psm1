@@ -27,9 +27,6 @@ $script:ToolingCallPattern = '^\s*(?:-\s*)?uses:\s*[''"]?AlonSoft-net/Dev-Workfl
 # A path into the checkout of one of the tooling's releases, as a command runs from one: the release's tag.
 $script:ReleaseCheckoutPattern = '\.dev-workflows[/\\](?<tag>v\d[^/\\\s''"`)]*)[/\\]'
 
-# A full commit, which names one point of history that no take moves.
-$script:CommitPattern = '^[0-9a-f]{40}$'
-
 # The records whose entries tell what happened, past each one's preamble, so a link in one keeps the release it names.
 $script:PastRecord = @('CHANGELOG.md', 'DECISIONS.md', 'REQUESTS.md')
 
@@ -301,12 +298,12 @@ function Test-DocumentLink {
       document by its own path. A pinned path names a document, or a folder that holds one, and never the root.
     - A link into another repository a checkout is given for is checked as that checkout's history holds it, as a
       link into the repository at a tag is. Where the checkout is given with a release, a link into its repository
-      names that release, but at a full commit, which no take moves, or in an entry of CHANGELOG.md, DECISIONS.md or
-      REQUESTS.md at the root, past the record's preamble, which keeps the ref it names.
+      names that release, but in an entry of CHANGELOG.md, DECISIONS.md or REQUESTS.md at the root, past the record's
+      preamble, which keeps the ref it names.
     - In any repository but Dev-Workflows, a link into Dev-Workflows names the release the project follows: the
       release of this tooling, by its VERSION, since a project runs the tooling of the release it follows. A link at
-      that release is checked against the tooling's own files, as a relative link is. One at another ref fails, but at
-      a full commit or in an entry of a record of the past, and is checked where a checkout of Dev-Workflows is given.
+      that release is checked against the tooling's own files, as a relative link is. One at another ref fails, but in
+      an entry of a record of the past, and is checked where a checkout of Dev-Workflows is given.
     - In any repository but Dev-Workflows, a path into the checkout of one of its releases, ~/.dev-workflows/<tag>/ as
       a command runs from one, names the release the project follows, in a document's code too, but in an entry of a
       record of the past.
@@ -449,7 +446,6 @@ function Test-DocumentLink {
             $linked = [regex]::Match($target, $script:RepositoryLinkPattern, 'IgnoreCase')
             $linkedRepository = $linked.Groups['repository'].Value
             $inEntry = $entriesFrom.Count -gt 0 -and $link.Line -ge $entriesFrom[0]
-            $keepsRef = $inEntry -or ($linked.Success -and $linked.Groups['ref'].Value -cmatch $script:CommitPattern)
 
             if ($linked.Success) {
                 $ref = $linked.Groups['ref'].Value
@@ -476,10 +472,10 @@ function Test-DocumentLink {
 
                 $resolved = [System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($path))))
             }
-            elseif ($linked.Success -and $follows -and $linkedRepository -ieq $script:ToolingRepository -and ($ref -ceq $followed -or -not $keepsRef)) {
+            elseif ($linked.Success -and $follows -and $linkedRepository -ieq $script:ToolingRepository -and ($ref -ceq $followed -or -not $inEntry)) {
                 if ($ref -cne $followed) {
                     $problems.Add(("$name links to $target, where a link into $($script:ToolingRepository) names the release the project follows, " +
-                            "$followed, but at a commit or in an entry of a record of the past"))
+                            "$followed, but in an entry of a record of the past"))
                     continue
                 }
 
@@ -488,8 +484,8 @@ function Test-DocumentLink {
             elseif ($linked.Success -and $others.ContainsKey($linkedRepository.ToLowerInvariant())) {
                 $other = $others[$linkedRepository.ToLowerInvariant()]
 
-                if ($other.Release -and $ref -cne $other.Release -and -not $keepsRef) {
-                    $problems.Add("$name links to $target, where a link into $($other.Repository) names the release its checkout is given at, $($other.Release), but at a commit or in an entry of a record of the past")
+                if ($other.Release -and $ref -cne $other.Release -and -not $inEntry) {
+                    $problems.Add("$name links to $target, where a link into $($other.Repository) names the release its checkout is given at, $($other.Release), but in an entry of a record of the past")
                     continue
                 }
 

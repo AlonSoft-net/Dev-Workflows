@@ -9639,7 +9639,7 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
                     'pwsh -File ~/.dev-workflows/v1.0.0-rc.1/commands/New-Release.ps1'
                     '```'
                 ) -join "`n"))
-        [System.IO.File]::WriteAllText((Join-Path $project 'DECISIONS.md'), "# Decisions`n`n[i]($tooling/blob/v1.0.0-rc.1/README.md)`n`n## A decision`n`n[j]($tooling/blob/v1.0.0-rc.1/README.md) [k]($tooling/blob/$followed/missing.md) [n]($address/tree/topic/docs) ~/.dev-workflows/v1.0.0-rc.1/`n")
+        [System.IO.File]::WriteAllText((Join-Path $project 'DECISIONS.md'), "# Decisions`n`n[i]($tooling/blob/v1.0.0-rc.1/README.md)`n`n## A decision`n`n[j]($tooling/blob/v1.0.0-rc.1/README.md) [k]($tooling/blob/$followed/missing.md) [n]($address/tree/topic/docs) [o]($address/blob/$guideCommit/docs/guide.md#using-it) ~/.dev-workflows/v1.0.0-rc.1/`n")
         [System.IO.File]::WriteAllText((Join-Path $project '.github' 'workflows' 'ci.yml'), (@(
                     'jobs:'
                     '  check:'
@@ -9653,14 +9653,17 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
                 ) -join "`n"))
 
         $result = Test-DocumentLink -Root $project -Repository 'sample-org/sample' -Checkout "$other=v2.0.0", (Join-Path $other 'docs'), $other
-        $outside = "where a link into AlonSoft-net/Dev-Workflows names the release the project follows, $followed, but at a commit or in an entry of a record of the past"
+        $outside = "where a link into AlonSoft-net/Dev-Workflows names the release the project follows, $followed, but in an entry of a record of the past"
+        $otherOutside = "where a link into other-org/other names the release its checkout is given at, v2.0.0, but in an entry of a record of the past"
         $pinning = "where a call pins the release the project follows, $followed, by its commit, $toolingCommit, with the tag in a comment beside it"
         $expected = @(
             "The checkout $(Join-Path $other 'docs') is no git working tree's top with an origin remote, where each checkout given is another repository's"
             "The checkout $other is a second one of other-org/other, where each repository has one"
             "README.md links to $address/blob/v2.0.0/docs/guide.md#no-such, and its document at v2.0.0 doesn't have a heading or id #no-such"
-            "README.md links to https://github.com/Other-Org/Other/tree/topic/docs, where a link into other-org/other names the release its checkout is given at, v2.0.0, but at a commit or in an entry of a record of the past"
-            "README.md links to $address/blob/v9.0.0/README.md, where a link into other-org/other names the release its checkout is given at, v2.0.0, but at a commit or in an entry of a record of the past"
+            "README.md links to https://github.com/Other-Org/Other/tree/topic/docs, $otherOutside"
+            "README.md links to $address/blob/v9.0.0/README.md, $otherOutside"
+            "README.md links to $address/blob/$guideCommit/docs/guide.md, $otherOutside"
+            "README.md links to $tooling/blob/0000000000000000000000000000000000000000/README.md, $outside"
             "README.md:7 names the checkout of AlonSoft-net/Dev-Workflows v1.0.0-rc.1, where a document names the checkout of the release the project follows, $followed, but in an entry of a record of the past"
             "README.md links to $tooling/blob/$followed/docs/records.md#no-such, and its document doesn't have a heading or id #no-such"
             "README.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
