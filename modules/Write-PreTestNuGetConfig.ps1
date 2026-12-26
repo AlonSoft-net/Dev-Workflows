@@ -134,8 +134,8 @@ try {
             $resolved["$section`n$($source.Name)"] = $source.AsSourceItem()
         }
         else {
-            # A section can give one key at two protocol versions, and the item kept is the one NuGet read: its key, its
-            # protocol version, version 2 where it gives none, and its location.
+            # A section can give one key at two protocol versions, and the item kept is the one NuGet read: the first of
+            # its key, its protocol version, version 2 where it gives none, and its location.
             $items = @($settings.GetSection($section).Items)
             $chosen = @(for ($position = 0; $position -lt $items.Count; $position++) {
                 $item = $items[$position]
@@ -144,8 +144,8 @@ try {
                 if (-not [int]::TryParse($item.ProtocolVersion, [ref] $version)) { $version = 2 }
                 if ($version -eq $source.ProtocolVersion -and $item.GetValueAsPath() -ceq $source.Source) { $position }
             })
-            if ($chosen.Count -ne 1) {
-                $held = "its settings' $section hold $($chosen.Count) items of that key, protocol version and location"
+            if ($chosen.Count -eq 0) {
+                $held = "its settings' $section hold no item of that key, protocol version and location"
                 throw "NuGet reads the source $($source.Name) at $($source.Source), and $held."
             }
             $positions["$section`n$($source.Name)"] = $chosen[0]

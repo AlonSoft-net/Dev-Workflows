@@ -2570,15 +2570,22 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             $settings = @($config.SelectNodes('config/add') | ForEach-Object { "$($_.GetAttribute('key'))=$($_.GetAttribute('value'))" })
             $expected = "repositoryPath=$(Join-Path $consumer 'far-repository')", "RepositoryPath=$(Join-Path $consumer 'src' 'near-repository')", "globalPackagesFolder=$(Join-Path $consumer 'packages')"
             if ($settings.Count -ne 3 -or @($expected | Where-Object { $settings -cnotcontains $_ }).Count -gt 0) { "under the SDK $($sdk.Version), the configuration gave the settings $($settings -join ', ')" }
-            # One file gives a source by one key at two protocol versions, and NuGet takes the one at the higher.
-            $twice = Join-Path $consumer 'twice' 'nuget.config'
-            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $twice)
-            [System.IO.File]::WriteAllText($twice, '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><add key="feed" value="https://v2.example/api/v2/" /><add key="feed" value="https://v3.example/v3/index.json" protocolVersion="3" /></packageSources></configuration>')
-            $target = Join-Path $consumer '.sandbox' 'pre-test' 'twice.config'
-            $failed = try { & $write $consumer $twice $target; '' } catch { $_.Exception.Message }
-            if ($failed) { "under the SDK $($sdk.Version), the configuration of a key given twice failed: $failed"; continue }
-            $sources = @(([xml] [System.IO.File]::ReadAllText($target)).DocumentElement.SelectNodes('packageSources/add') | ForEach-Object { "$($_.GetAttribute('key'))=$($_.GetAttribute('value')) $($_.GetAttribute('protocolVersion'))".Trim() }) -join ', '
-            if ($sources -cne 'feed=https://v3.example/v3/index.json 3, dev-workflows-candidate=https://candidate.example/v3/index.json') { "under the SDK $($sdk.Version), the configuration of a key given twice gave the sources $sources" }
+            # One file gives a source by one key at two protocol versions, and NuGet takes the one at the higher. Of two
+            # items alike in key, version and location, it takes the first.
+            $given = @{
+                'two versions' = @('<add key="feed" value="https://v2.example/api/v2/" /><add key="feed" value="https://v3.example/v3/index.json" protocolVersion="3" />', 'feed=https://v3.example/v3/index.json 3')
+                'two alike'    = @('<add key="feed" value="http://alike.example/v3/index.json" allowInsecureConnections="true" /><add key="feed" value="http://alike.example/v3/index.json" />', 'feed=http://alike.example/v3/index.json true')
+            }
+            foreach ($shape in $given.Keys) {
+                $twice = Join-Path $consumer ($shape -replace ' ', '-') 'nuget.config'
+                $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $twice)
+                [System.IO.File]::WriteAllText($twice, "<?xml version=`"1.0`" encoding=`"utf-8`"?><configuration><packageSources>$($given[$shape][0])</packageSources></configuration>")
+                $target = Join-Path $consumer '.sandbox' 'pre-test' "$($shape -replace ' ', '-').config"
+                $failed = try { & $write $consumer $twice $target; '' } catch { $_.Exception.Message }
+                if ($failed) { "under the SDK $($sdk.Version), the configuration of a key given $shape failed: $failed"; continue }
+                $sources = @(([xml] [System.IO.File]::ReadAllText($target)).DocumentElement.SelectNodes('packageSources/add') | ForEach-Object { "$($_.GetAttribute('key'))=$($_.GetAttribute('value')) $($_.GetAttribute('protocolVersion'))$($_.GetAttribute('allowInsecureConnections'))".Trim() }) -join ', '
+                if ($sources -cne "$($given[$shape][1]), dev-workflows-candidate=https://candidate.example/v3/index.json") { "under the SDK $($sdk.Version), the configuration of a key given $shape gave the sources $sources" }
+            }
         }
 
         # A consumer's location, credential and setting refer to its environment, which also gives a source a credential

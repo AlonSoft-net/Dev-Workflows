@@ -56,7 +56,7 @@ repeats none of those rules but two:
 
 - NuGet's item gives a client certificate's file as it's written, so the command reads it from the folder of the file
   that gives it.
-- A section can give one key at two protocol versions, so the command copies the item NuGet read: the one of the
+- A section can give one key at two protocol versions, so the command copies the item NuGet read: the first of the
   source's key, protocol version and location, an item that gives no protocol version being at version 2, as NuGet
   reads it.
 
