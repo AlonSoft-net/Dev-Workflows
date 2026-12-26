@@ -110,7 +110,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~4–5 h | ☑ On dev |
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| 63 | Every project's records in their templates' form | `1.0.0-rc.7` | 4.9 h | ☑ On dev |
+| 63 | Every project's records in their templates' form | `1.0.0-rc.7` | 5.7 h | ☑ On dev |
 | 52 | The gate within two minutes | `1.0.0-rc.7` | 3.0 h | ☑ On dev |
 | **`1.0.0-rc.7`** | | | **~11–14 h** | |
 
