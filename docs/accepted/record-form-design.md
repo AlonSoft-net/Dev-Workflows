@@ -6,14 +6,17 @@ Dev-Workflows' own first. It's written for whoever builds it in `1.0.0-rc.7` and
 release.
 
 Each template fixes its record's form: the navigation line under the title, the sections and their order, each entry's
-heading, status line and fields, and how each item opens. The documents check holds every project's five root records
-to that form, every entry in them included, so a record that departs from it fails. `Convert-RecordForm` rewrites the
+heading, status line and fields, and how each item opens. The documents check holds every project's five records to
+that form, every entry in them included, so a record that departs from it fails. `Convert-RecordForm` rewrites the
 part of a record a script can change without losing a word, and lists the rest for the project's session.
 
 ## Concepts
 
 - **A record's form** is what its template fixes. What each entry says is the project's own.
-- **The five root records** are `README.md`, `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` and `docs/roadmap.md`.
+- **The five records** are `README.md` and `CHANGELOG.md` at the repository's root, and `docs/roadmap.md`,
+  `docs/decisions.md` and `docs/requests.md`, as
+  [the decision on their paths](../../DECISIONS.md#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7)
+  sets out. The documents check fails a decision record or a record of requests kept at the root.
   Each has its template: [repository-readme.md](../templates/repository-readme.md),
   [CHANGELOG.md](../templates/CHANGELOG.md), [DECISIONS.md](../templates/DECISIONS.md),
   [REQUESTS.md](../templates/REQUESTS.md) and [roadmap.md](../templates/roadmap.md).
@@ -38,13 +41,13 @@ the project's readers need after them, such as a catalog, a deployment record or
 3. `## Example`: one representative example with its result.
 4. Any other section a reader needs, such as a guide's chapters.
 5. `## Project`, the last section, holding the navigation line
-   `[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)`,
+   `[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](docs/decisions.md) · [Requests](docs/requests.md)`,
    each path the project's own.
 
 ### The changelog
 
-- **The navigation line** is `[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)`. No prose stands between it and
-  the first entry. What an introduction said goes into the README or a link on the navigation line.
+- **The navigation line** is `[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)`. No prose stands between
+  it and the first entry. What an introduction said goes into the README or a link on the navigation line.
 - **Each entry** is headed by its version, as ``## `1.0.0` ``, with its date line first: `*Unreleased*` or
   `*December 26, 2026*`. A paragraph may follow the date line, giving contract versions or the requests the release
   answers, by the project's own numbers.
@@ -56,7 +59,7 @@ the project's readers need after them, such as a catalog, a deployment record or
 
 ### The decision record
 
-- **The navigation line** is `[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)`.
+- **The navigation line** is `[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)`.
   A large record's index follows it, and each area's titles close it, as now.
 - **Each entry** is a second-level heading stating the decision as an outcome. An explicit anchor before it stays.
 - **Its status line** comes first: `*December 26, 2026 · Decided by the maintainer · Accepted · In force*`. Where no
@@ -72,7 +75,7 @@ the project's readers need after them, such as a catalog, a deployment record or
 
 ### The record of requests
 
-- **The navigation line** is `[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)`.
+- **The navigation line** is `[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)`.
 - **Each request** is headed `## <number>. <the requested outcome>`, by the project's own whole number. The requests
   the project filed and those it answers make one list. A heading that carried a prefix, such as `R11`, keeps its old
   anchor as an explicit id before it, so every link to it still resolves.
@@ -97,16 +100,20 @@ The check already holds the roadmap's seven sections, their order and their tabl
 
 ## The conversion command
 
-`Convert-RecordForm -Path <root>` converts the five root records of the repository at the root, in place, and
+`Convert-RecordForm -Path <root>` converts the five records of the repository at the root, in place, and
 returns the editorial worklist. With `-WhatIf` it lists each change and writes nothing. `-Repository` names the
 repository a copy's `dev-workflows.json` is read for, where no origin names it.
 
-1. **It rewrites the mechanical part,** as the table below gives it.
-2. **It verifies each entry's words,** layout and labels aside, against the record before it, every record before
+1. **It moves the decision record and the record of requests** from `DECISIONS.md` and `REQUESTS.md` to
+   `docs/decisions.md` and `docs/requests.md`, where the project keeps them at the root, and rewrites every link to
+   either in the repository's documents, its anchor kept. A mention of an old path that isn't a link goes on the
+   worklist.
+2. **It rewrites the mechanical part,** as the table below gives it.
+3. **It verifies each entry's words,** layout and labels aside, against the record before it, every record before
    it writes any, and writes no record whose words would change or that isn't UTF-8. Once the others are written, it
    names the entry where a record's words would change, and the line where a record isn't UTF-8.
-3. **It returns the worklist:** each departure it left, by record and line, in the check's own words.
-4. **It's idempotent:** a converted record converts to itself.
+4. **It returns the worklist:** each departure it left, by record and line, in the check's own words.
+5. **It's idempotent:** a converted record converts to itself.
 
 Each row converts only where a rule of the records guarantees the two forms say the same, and the table names that
 rule. A rule of [Records](../records.md) before `1.0.0-rc.7` is named as the old rules.
@@ -178,12 +185,14 @@ needs the maintainer's. Each project's session decides what needs knowledge of i
 
 ## Compatibility and migration
 
-This is a breaking change: from `1.0.0-rc.7`, the documents check fails a root record that departs from its template's
-form, a published entry included. It affects every project that follows Dev-Workflows, each of which departs today.
-The migration is the rollout's third step. It supersedes the rule that a published entry never has to change, which
-the [documentation standards design](documentation-standards-design.md#adoption) and
-[Records](../records.md#the-documents) stated, as the maintainer's proposal allows: historical reformatting is a
-separate reviewed change, with an explicit check for lost meaning.
+This is a breaking change: from `1.0.0-rc.7`, the documents check fails a record that departs from its template's form,
+a published entry included, and a decision record or a record of requests at the root. A link from another repository to
+either at a branch breaks with the move, and the project that holds it fixes it as its documents check names it. A link
+at a release's tag keeps resolving. It affects every project that follows Dev-Workflows, each of which departs today.
+The migration is the rollout's third step. It supersedes the rule that a published entry never has to change, which the
+[documentation standards design](documentation-standards-design.md#adoption) and [Records](../records.md#the-documents)
+stated, as the maintainer's proposal allows: historical reformatting is a separate reviewed change, with an explicit
+check for lost meaning.
 
 ## Failure cases
 
@@ -192,6 +201,8 @@ separate reviewed change, with an explicit check for lost meaning.
 - **A rewrite that would change an entry's words** is refused, naming the entry, and nothing of that record is
   written. Every other record is written first, so one error names each record refused.
 - **A record that isn't UTF-8** is left as it is, naming its line, and a root that isn't a folder is refused.
+- **A record that exists at both its paths,** such as `DECISIONS.md` beside `docs/decisions.md`, is refused, naming
+  both, and neither is written.
 - **A request number two lists share** is left for the session, which renumbers one and keeps its old anchor.
 
 ## Turned down
@@ -213,5 +224,7 @@ separate reviewed change, with an explicit check for lost meaning.
 ## Related decisions
 
 - [Every project's records take the form their templates give, in `1.0.0-rc.7`](../../DECISIONS.md#every-projects-records-take-the-form-their-templates-give-in-100-rc7)
+- [The decision record and the record of requests live in `docs/`, from `1.0.0-rc.7`](../../DECISIONS.md#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7)
+- [Dev-Workflows owns the records' mechanical conversion, and converts only what a rule guarantees](../../DECISIONS.md#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees)
 - [A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`](../../DECISIONS.md#a-decision-record-that-keeps-its-old-shape-fails-the-documents-check-from-100-rc7)
 - [Every project meets the documentation standard, with no switch to turn it off](../../DECISIONS.md#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)

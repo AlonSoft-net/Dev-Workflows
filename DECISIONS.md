@@ -25,22 +25,68 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
-## The record form's converter maps each form a record states onto its template's
+## The decision record and the record of requests live in `docs/`, from `1.0.0-rc.7`
 
-*December 26, 2026 · Decided by a session, on [the record form design](docs/accepted/record-form-design.md#the-conversion-command) · Accepted · In force*
+*December 26, 2026 · Decided by the maintainer · Accepted · In force*
 
-- **Decision:** `Convert-RecordForm` rewrites each form of a heading, a field or a status line that a project's record
-  states onto its template's, wherever the rewrite changes layout and labels alone and keeps every word, as the design
-  defines the mechanical part. Each such form is a row of the design's conversion table, written in the commit that
-  builds it. A status line saying that no record shows who took the decision gives `Decision-maker not recorded`,
-  the wording [What outlives a session](docs/records.md#what-outlives-a-session) gives. A decision whose record names
-  no author, and a field the template has no place for, stay on the worklist.
-- **Why:** the forms come from the projects' own records, such as a status line saying that no record shows who took
-  the decision, which one project's record gives on more than a thousand entries. Left to the worklist, they're the
-  hand conversion the design turned down, and the form each record takes stays the one the maintainer approved.
+- **Decision:**
+  - Every project keeps its decision record at `docs/decisions.md` and its record of requests at `docs/requests.md`,
+    beside `docs/roadmap.md`, from `1.0.0-rc.7`. `README.md` and `CHANGELOG.md` stay at the repository's root.
+  - Each project moves them in its take of `1.0.0-rc.7`, with the record form: `Convert-RecordForm` moves the two files
+    and rewrites every link to them in the repository, as
+    [the record form design](docs/accepted/record-form-design.md#the-conversion-command) sets out. Nothing stays at
+    the old paths, and the documents check fails a decision record or a record of requests at the root.
+  - Dev-Workflows moves its own first, in `1.0.0-rc.7`.
+- **Why:** a project's process records sit with its other documents, named in lowercase as they are. The files that
+  GitHub, the package registries and the release tooling read at the root stay there.
 - **Alternatives:**
-  - each new row taken to the maintainer as a change to the approved design;
-  - the forms left on each project's worklist, about 4,500 items for the largest record.
+  - every record but the README in `docs/`, the changelog included;
+  - the move in the release after `1.0.0-rc.7`, a second migration for every project;
+  - a pointer file left at each old path.
+- **Supersedes:** in part, [Every project's records take the form their templates give, in `1.0.0-rc.7`](#every-projects-records-take-the-form-their-templates-give-in-100-rc7):
+  that the decision record and the record of requests are root records.
+
+## Dev-Workflows owns the records' mechanical conversion, and converts only what a rule guarantees
+
+*December 26, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:**
+  - The conversion rows found in building `Convert-RecordForm` are approved, each converting only what an existing
+    rule guarantees keeps the record's meaning and factual content. What no rule guarantees stays for the project's
+    session, as [the record form design](docs/accepted/record-form-design.md#the-conversion-command) sets out:
+    - dropping `Recorded on` keeps the entry's date, which the status line gives under the rules before
+      `1.0.0-rc.7` and after;
+    - an outcome where the record gives none, the date of an undated supersession, and the roadmap's Latest release
+      and On dev have no such rule, and stay for the session.
+  - A status line whose record shows no one who took the decision gives `Decision-maker not recorded`, as
+    [What outlives a session](docs/records.md#what-outlives-a-session) and the decision template state.
+  - Dev-Workflows adds a conversion row on its own where the transformation:
+    - normalizes layout, formatting, labels or field order;
+    - preserves all substantive content and historical meaning;
+    - introduces no assumption, interpretation or inferred fact;
+    - is deterministic and idempotent;
+    - has automated regression coverage and an independent review.
+  - Another historical form of a concept already approved needs no approval. A change to a target template, the
+    record semantics or the conversion policy needs the maintainer's.
+  - Dev-Workflows owns the mechanical conversion across every project and keeps improving it. Each project's session
+    decides what needs knowledge or interpretation of its historical records.
+- **Why:** a conversion keeps a record's meaning only where a rule makes the new form say what the old one said. A
+  form whose meaning no rule fixes needs the knowledge of the project whose history it is.
+- **Alternatives:**
+  - each new row taken to the maintainer;
+  - each row a session finds added without a rule's guarantee, as the command's build first did;
+  - the wording `Decided by an unrecorded decision-maker`.
+
+## The record form design's earlier rows add no outcome either
+
+*December 26, 2026 · Decided by a session, on [the maintainer's conversion policy](#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees) · Accepted · In force*
+
+- **Decision:** the design's row that gave a decision's `*<date>, by <who> · <force>*` the outcome Accepted converts
+  the rest of the line and leaves the outcome for the project's session, as the policy leaves the rows found later.
+  A line that approves a proposal, `*<date>, by <who>, approving <link> · <force>*`, still takes Accepted.
+- **Why:** before `1.0.0-rc.7`, a status line gave no outcome, and a rejected proposal was recorded as a decision too,
+  so no rule makes an entry without an outcome an accepted one.
+- **Alternatives:** the row as the design first gave it.
 
 ## `Convert-RecordForm` stays one of the module's commands
 
@@ -130,7 +176,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Every project's records take the form their templates give, in `1.0.0-rc.7`
 
-*December 26, 2026 · Decided by the maintainer, on the session's proposal · Accepted · In force*
+*December 26, 2026 · Decided by the maintainer, on the session's proposal · Accepted · Superseded in part on December 26, 2026, by [The decision record and the record of requests live in `docs/`, from `1.0.0-rc.7`](#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7): that the decision record and the record of requests are root records*
 
 - **Decision:**
   - Every project's five root records, Dev-Workflows' own first, take the form [the templates](docs/templates/README.md)
@@ -4895,7 +4941,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Documentation and records
 
-- [The record form's converter maps each form a record states onto its template's](#the-record-forms-converter-maps-each-form-a-record-states-onto-its-templates)
+- [The decision record and the record of requests live in `docs/`, from `1.0.0-rc.7`](#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7)
+- [Dev-Workflows owns the records' mechanical conversion, and converts only what a rule guarantees](#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees)
+- [The record form design's earlier rows add no outcome either](#the-record-form-designs-earlier-rows-add-no-outcome-either)
 - [`Convert-RecordForm` stays one of the module's commands](#convert-recordform-stays-one-of-the-modules-commands)
 - [Request 39 goes into `1.0.0-rc.7`: a decision may carry the fields its project declares](#request-39-goes-into-100-rc7-a-decision-may-carry-the-fields-its-project-declares)
 - [Every project's records take the form their templates give, in `1.0.0-rc.7`](#every-projects-records-take-the-form-their-templates-give-in-100-rc7)
