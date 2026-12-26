@@ -23,6 +23,29 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Every project's records take the form their templates give, in `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer, on the session's proposal · In force*
+
+- **Supersedes:** in part, [The standard's check reads the unreleased changelog entry, and every link as the link
+  check reads it](#the-standards-check-reads-the-unreleased-changelog-entry-and-every-link-as-the-link-check-reads-it):
+  that a published entry without categories is left as it is.
+- **Supersedes:** in part, [An old decision record writes each new entry in the form, and several records merge into
+  one](#an-old-decision-record-writes-each-new-entry-in-the-form-and-several-records-merge-into-one): that a record's
+  published entries keep their layout.
+- **Decided:**
+  - Every project's five root records, Dev-Workflows' own first, take the form [the templates](docs/templates/README.md)
+    give them, every published entry included. Where the templates and Dev-Workflows' own records differ, the
+    templates win, and Dev-Workflows' records and rules change to match them.
+  - `1.0.0-rc.7`'s documents check fails a record that departs from that form, and `Convert-RecordForm` converts its
+    mechanical part, verifying that no entry's words change, as [the record form design](docs/accepted/record-form-design.md)
+    sets out. Each project converts before its pre-test of the candidate, and its session does the rest.
+- **Why:** Dev-Workflows gave two forms that disagree, its templates and its own records, and each project copied
+  one, the other or a mix. The check held neither in full, so every project passed with records of its own shape,
+  Dev-Workflows' included. A record of more than a thousand entries can't be converted by hand without losing words.
+- **Turned down:** the templates changed to fit Dev-Workflows' current records; each session converting by hand; the
+  check alone, without a command; and published entries kept as they are.
+
 ## A `dev-workflows.json` that sets `packageVersioning` is refused, in `1.0.0-rc.7`
 
 *December 26, 2026, by the maintainer, approving
@@ -640,7 +663,8 @@ Superseded in part by [A pinned path names a folder or a document, and a project
 
 ## An old decision record writes each new entry in the form, and several records merge into one
 
-*December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate · In force*
+*December 25, 2026, by the session, answering the consumers' pre-tests of the `1.0.0-rc.5` candidate · Superseded in
+part on December 26, 2026, by [Every project's records take the form their templates give, in `1.0.0-rc.7`](#every-projects-records-take-the-form-their-templates-give-in-100-rc7): its published entries kept in their layout*
 
 - **Decided:**
   - A decision record kept as tables keeps its published rows in that layout, below the second level, and each entry
@@ -2043,7 +2067,8 @@ points](#a-moved-worktree-is-read-again-with-its-sandbox-and-the-cleanup-keeps-f
 
 ## The standard's check reads the unreleased changelog entry, and every link as the link check reads it
 
-*December 22, 2026, by Dev-Workflows' session, on an independent review's finding · In force*
+*December 22, 2026, by Dev-Workflows' session, on an independent review's finding · Superseded in part on December
+26, 2026, by [Every project's records take the form their templates give, in `1.0.0-rc.7`](#every-projects-records-take-the-form-their-templates-give-in-100-rc7): a published entry without categories left as it is*
 
 - **Decided:** [the documentation standard's check](docs/records.md#the-check) holds the changelog's unreleased
   entry to the categories, with each entry that uses one, rather than the newest entry. The unreleased entry is the
@@ -4909,6 +4934,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [Every project's records take the form their templates give, in `1.0.0-rc.7`](#every-projects-records-take-the-form-their-templates-give-in-100-rc7)
 - [A root history named `<SUBJECT>-HISTORY.md` is a record of the past](#a-root-history-named-subject-historymd-is-a-record-of-the-past)
 - [The link check reads another repository from a checkout given for it, and holds a project to the release of the tooling it runs](#the-link-check-reads-another-repository-from-a-checkout-given-for-it-and-holds-a-project-to-the-release-of-the-tooling-it-runs)
 - [A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`](#a-decision-record-that-keeps-its-old-shape-fails-the-documents-check-from-100-rc7)
