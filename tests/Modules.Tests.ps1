@@ -1079,10 +1079,10 @@ function New-VisibleRunRecord {
 
 # A repository for the watchdog's cases, its origin on GitHub as owner/name, its dev-workflows.json turning the CI
 # watcher on or not, and keeping packageVersioning, as a project that follows the earlier release that took it does,
-# where it's asked to, and pinned in the machine's home as the install pins a project's .claude folder, unless it's
-# unpinned.
+# or giving a setting of a later release, where it's asked to, recording the release it follows where one is given,
+# and pinned in the machine's home as the install pins a project's .claude folder, unless it's unpinned.
 function New-WatchedRepository {
-    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Repository, [switch] $Unwatched, [switch] $Unpinned, [switch] $KeepsPackageVersioning)
+    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Repository, [switch] $Unwatched, [switch] $Unpinned, [switch] $KeepsPackageVersioning, [switch] $GivesLaterSetting, [string] $Follows = '')
 
     $path = Join-Path $Machine.Folder ($Repository -replace '/', '-')
     $null = New-Item -ItemType Directory -Force -Path $path
@@ -1090,6 +1090,11 @@ function New-WatchedRepository {
     $null = git -C $path remote add origin "https://github.com/$Repository.git" 2>&1
     $file = if ($Unwatched) { '{ "sdkTaker": {} }' } else { '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }] } }' }
     if ($KeepsPackageVersioning) { $file = '{ "packageVersioning": "individual", ' + $file.Substring(2) }
+    if ($GivesLaterSetting) { $file = '{ "laterSetting": {}, ' + $file.Substring(2) }
+    if ($Follows) {
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $path '.claude')
+        [System.IO.File]::WriteAllText((Join-Path $path '.claude' 'dev-workflows.json'), "{ `"release`": `"$Follows`" }")
+    }
     [System.IO.File]::WriteAllText((Join-Path $path 'dev-workflows.json'), $file)
     if (-not $Unpinned) { Set-ReleasePin -PinnedBy "$($path -replace '\\', '/')/.claude" -Release '1.0.0' -DevWorkflowsHome $Machine.Home }
     $path
@@ -5767,6 +5772,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             # The watched project keeps a setting an earlier release took, which the watchdog serves it with.
             $watched = New-WatchedRepository -Machine $machine -Repository 'sample-org/watched' -KeepsPackageVersioning
             $null = New-WatchedRepository -Machine $machine -Repository 'sample-org/unwatched' -Unwatched
+            # A project that follows a later release, whose file gives a setting of that release, is left to its watchdogs.
+            $null = New-WatchedRepository -Machine $machine -Repository 'sample-org/later' -GivesLaterSetting -Follows '99.0.0'
             [System.IO.File]::WriteAllText((Join-Path $machine.Home 'pins' 'damaged.json'), '{ not a pin')
 
             # CI: steps past their window, whose log GitHub doesn't serve while the job runs, refuses, or serves with a

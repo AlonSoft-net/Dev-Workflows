@@ -430,7 +430,8 @@ Each kind of work stalls where it hasn't moved within its window:
 | A wait on a peer | The record `New-PeerWait` writes | An hour passes without `Complete-PeerWait` ending it |
 
 - **A watched project** is one whose `dev-workflows.json` turns the [CI watcher](#the-ci-watcher) on, among the
-  projects the install's pin records name and the projects of the sessions running `Watch-Work`. A step the latest
+  projects the install's pin records name and the projects of the sessions running `Watch-Work`. A project that
+  follows a later release than the watchdog's is left to that release's watchdogs. A step the latest
   passing run doesn't hold has the job's [time limit](docs/verification.md#each-job-stops-at-a-time-limit) alone as
   its bound. A CI stall's report links the job. GitHub answers HTTP 404 for the log of a job still running, so the
   report says GitHub serves the log once the job ends. Where GitHub serves it, the report gives its tail, and any other

@@ -8,7 +8,13 @@ $WhatIfPreference = $false
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ProjectFile.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Versions.psm1')
 Import-Module (Join-Path $PSScriptRoot 'WorkRegistry.psm1')
+
+# The Dev-Workflows release the module is from, where its checkout's VERSION gives it, which a project's release is
+# compared with.
+$watchVersionFile = Join-Path $PSScriptRoot '..' 'VERSION'
+$watchRelease = if ([System.IO.File]::Exists($watchVersionFile)) { [System.IO.File]::ReadAllText($watchVersionFile).Trim() } else { '' }
 
 # The folder of the Dev-Workflows home the watchdog keeps its records in, and the folders and files in it: the visible
 # runs' records, the sessions running Watch-Work, the waits on a peer, a record for each stall told, the latest pass and
@@ -220,6 +226,15 @@ function Get-WatchCheckout {
     [pscustomobject]@{ Repository = $Matches['repository']; Top = [System.IO.Path]::GetFullPath("$($top.Output -join '')".Trim()) }
 }
 
+# The Dev-Workflows release a checkout's project follows, as the install records it in .claude/dev-workflows.json, or
+# nothing where the checkout records none.
+function Get-FollowedRelease {
+    param([Parameter(Mandatory)] [string] $Top)
+
+    $release = "$(Get-WatchValue (Read-WatchRecord -Path (Join-Path $Top '.claude' 'dev-workflows.json')) 'release')"
+    if (Test-VersionRule -Version $release) { $release } else { '' }
+}
+
 # A stall: its key, which names the work and the point it stopped at; its kind; the session that owns it, or the
 # repository whose sessions do; its report; and the log whose tail its owning session alone is told, so the tail stays
 # out of the records every session reads.
@@ -305,6 +320,20 @@ function Get-WatchedProject {
     foreach ($each in $folders) {
         $checkout = Get-WatchCheckout -Folder $each
         if (-not $checkout -or $projects.Contains($checkout.Repository)) { continue }
+
+        try {
+            $followed = Get-FollowedRelease -Top $checkout.Top
+        }
+        catch {
+            $problems.Add((New-SourceStall -Source "the release record of $($checkout.Top)" -Problem $_.Exception.Message))
+            continue
+        }
+
+        # A project that follows a later release than the watchdog's is read by that release's watchdogs, since its
+        # file may give settings this release doesn't take.
+        if ($followed -and (Test-VersionRule -Version $watchRelease) -and (Compare-Version -Left $followed -Right $watchRelease) -gt 0) {
+            continue
+        }
 
         try {
             $project = Read-CheckoutProjectFile -Workspace $checkout.Top -Repository $checkout.Repository -Reader 'The work watchdog'

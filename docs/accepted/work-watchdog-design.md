@@ -63,7 +63,9 @@ late still finds a stall within its window.
    its own working tree pins no release. Each `Watch-Work` records its session's project in
    `~/.dev-workflows/watch/sessions`, bound to the session's process, and a pass removes the record once that process
    ends. It reads each project's `dev-workflows.json` through `Read-CheckoutProjectFile`. A project whose file turns
-   the [CI watcher](../../README.md#the-ci-watcher) on is a watched project, as the CI watcher counts them.
+   the [CI watcher](../../README.md#the-ci-watcher) on is a watched project, as the CI watcher counts them. A project
+   that follows a later release than the watchdog's, as its `.claude/dev-workflows.json` records it, is left to that
+   release's watchdogs, since its file may give settings the watchdog's release doesn't take.
 2. **It reads each watched project's runs in progress,** one call for each project, and each such run's jobs and their
    steps, one call for each run. Only a step running past ten minutes needs the latest passing run's times, two calls
    for its workflow, so a pass of a quiet machine makes one call for each project.
