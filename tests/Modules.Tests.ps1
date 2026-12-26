@@ -1704,6 +1704,31 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         $otherTag = @(Test-PackageFingerprint -Reference $released -Difference (& $fingerprint 'other-tag' '1.3.0' (& $readme 'v1.4.0')))
         if ($otherTag.Count -ne 2) { "a README whose links name a tag other than the release's fingerprinted the same in $(2 - $otherTag.Count) of its two packages" }
 
+        # A link's target that also stands where the documents check reads no link, in an attribute other than an a
+        # element's href or an img element's src, or in a footnote, counts there as it is.
+        $notLinks = [ordered]@{
+            'a data-src attribute' = '<div data-src="{0}"></div>'
+            'a script''s src'       = '<script src="{0}"></script>'
+            'a footnote'           = '[^1]: {0}'
+        }
+
+        foreach ($name in $notLinks.Keys) {
+            $index = [array]::IndexOf(@($notLinks.Keys), $name)
+            $text = { param([string] $Tag) $target = "https://github.com/sample-org/sample/blob/$Tag/docs/guide.md"; "# Sample`n`nSee [the guide]($target).`n`n$($notLinks[$name] -f $target)`n" }
+            $moved = @(Test-PackageFingerprint -Reference (& $fingerprint "not-link-$index" '1.2.0' (& $text 'v1.2.0')) -Difference (& $fingerprint "not-link-$index-advanced" '1.3.0' (& $text 'v1.3.0')))
+            if ($moved.Count -ne 2) { "a README with $name at the release's tag beside a link to it fingerprinted the same in $(2 - $moved.Count) of its two packages" }
+        }
+
+        # A README that opens with a byte order mark reads a reference definition on its first line as one.
+        $marked = { param([string] $Tag) "$([char] 0xFEFF)[guide]: https://github.com/sample-org/sample/blob/$Tag/docs/guide.md`n`nSee [the guide][guide].`n" }
+        $markedMoved = @(Test-PackageFingerprint -Reference (& $fingerprint 'marked' '1.2.0' (& $marked 'v1.2.0')) -Difference (& $fingerprint 'marked-advanced' '1.3.0' (& $marked 'v1.3.0')))
+        if ($markedMoved.Count -gt 0) { "a README that opens with a byte order mark, whose links advanced to the next release's tag alone, fingerprinted differently: $($markedMoved -join '; ')" }
+
+        # A README the fingerprint can't read as Markdown refuses it, naming the package and the entry.
+        $deep = "$('>' * 2000) [the guide](https://github.com/sample-org/sample/blob/v1.2.0/docs/guide.md)"
+        $refusal = try { $null = & $fingerprint 'deep' '1.2.0' $deep; 'fingerprinted' } catch { $_.Exception.Message }
+        if ($refusal -notlike "*'s *README.md can't be read as Markdown, which its fingerprint reads the links of: *too deeply nested*") { "a README too deeply nested for Markdig gave: $refusal" }
+
         # The fingerprint reads a package and leaves it as it is: its README links at the release's tag still, and its
         # digest holds.
         $folder = Join-Path $directory 'advanced'

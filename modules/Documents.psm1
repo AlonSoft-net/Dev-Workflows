@@ -2197,7 +2197,8 @@ function Measure-WorkTime {
 # in prose outside code blocks: an inline link or image, a reference definition, or an HTML link or image whose target
 # holds no character reference. Its target is a link into the repository at a ref, of the form RepositoryLinkPattern
 # reads, whose repository is the repository given and whose ref is v and the version exactly. Each such target is
-# replaced where it stands as a link's destination, outside inline code, and nowhere else.
+# replaced where it stands as a link's destination, outside inline code, and nowhere else. A byte order mark before the
+# first line is kept, and the lines are read after it.
 function ConvertTo-VersionNeutralDocument {
     param(
         [Parameter(Mandatory)] [AllowEmptyString()] [string] $Text,
@@ -2212,7 +2213,8 @@ function ConvertTo-VersionNeutralDocument {
         return $Text
     }
 
-    $lines = $Text -split "`n"
+    $mark = if ($Text.StartsWith([char] 0xFEFF)) { [string] [char] 0xFEFF } else { '' }
+    $lines = $Text.Substring($mark.Length) -split "`n"
     $content = @($lines | ForEach-Object { if ($_.EndsWith("`r")) { $_.Substring(0, $_.Length - 1) } else { $_ } })
     $proseIndex = @(Get-ProseLineIndex -Line $content)
     $prose = @($proseIndex | ForEach-Object { $content[$_] })
@@ -2231,16 +2233,22 @@ function ConvertTo-VersionNeutralDocument {
         return $Text
     }
 
-    # A destination follows a link's ](, a reference definition's label and colon, or an HTML element's href or src.
-    $before = '(?:\]\(|^ {0,3}\[[^\]\n]+\]:[ \t]*<?|\b(?i:href|src)\s*=\s*["'']?)'
+    # A destination follows a link's ](, a reference definition's label and colon, where the label isn't a footnote's,
+    # or an a element's href or an img element's src, as Get-MarkdownLink reads each.
+    $before = '(?:\]\(|^ {0,3}\[[^\]\^\n][^\]\n]*\]:[ \t]*<?|<(?i:a\s(?:[^>]*?\s)?href|img\s(?:[^>]*?\s)?src)\s*=\s*["'']?)'
     $after = '(?=[\s)"''>]|$)'
     $linked = ($targets.Keys | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) }) -join '|'
-    $pattern = "(?<=$before)(?:$linked)$after"
+    $destination = [regex]::new("(?<=$before)(?:$linked)$after")
 
     foreach ($index in $proseIndex) {
         $line = $content[$index]
+
+        if (-not $line.Contains("/$tag")) {
+            continue
+        }
+
         $code = @([regex]::Matches($line, $script:CodeSpanPattern) | ForEach-Object { [pscustomobject]@{ Start = $_.Index; End = $_.Index + $_.Length } })
-        $neutral = [regex]::Replace($line, $pattern, {
+        $neutral = $destination.Replace($line, {
                 param($match)
                 $inCode = @($code | Where-Object { $match.Index -ge $_.Start -and $match.Index -lt $_.End }).Count -gt 0
                 if ($inCode) { $match.Value } else { $targets[$match.Value] }
@@ -2251,7 +2259,7 @@ function ConvertTo-VersionNeutralDocument {
         }
     }
 
-    $lines -join "`n"
+    $mark + ($lines -join "`n")
 }
 
 Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram, Test-DocumentStandard, Measure-WorkTime, ConvertTo-VersionNeutralDocument

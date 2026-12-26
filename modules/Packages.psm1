@@ -1104,11 +1104,13 @@ function Add-FingerprintEntry {
     $Entries[$Path] = $Value
 }
 
-# The bytes of a Markdown entry a fingerprint reads: in UTF-8, with each documentation link into the repository at the
-# release's tag at a neutral ref, and as they are where they aren't UTF-8.
+# The bytes of a package's Markdown entry a fingerprint reads: in UTF-8, with each documentation link into the repository
+# at the release's tag at a neutral ref, and as they are where they aren't UTF-8.
 function ConvertTo-FingerprintDocument {
     param(
         [Parameter(Mandatory)] [AllowEmptyCollection()] [byte[]] $Bytes,
+        [Parameter(Mandatory)] [string] $Id,
+        [Parameter(Mandatory)] [string] $Path,
         [Parameter(Mandatory)] [string] $Repository,
         [Parameter(Mandatory)] [string] $Version
     )
@@ -1122,7 +1124,14 @@ function ConvertTo-FingerprintDocument {
         return , $Bytes
     }
 
-    , $encoding.GetBytes((ConvertTo-VersionNeutralDocument -Text $text -Repository $Repository -Version $Version))
+    $neutral = try {
+        ConvertTo-VersionNeutralDocument -Text $text -Repository $Repository -Version $Version
+    }
+    catch {
+        throw "$Id's $Path can't be read as Markdown, which its fingerprint reads the links of: $($_.Exception.Message)"
+    }
+
+    , $encoding.GetBytes($neutral)
 }
 
 # The fingerprint of each package in a directory, packed at the comparison version, 0.0.0-fingerprint: a SHA-256 over
@@ -1248,7 +1257,7 @@ function Get-PackageFingerprint {
                             $bytes = [System.IO.MemoryStream]::new()
                             $stream.CopyTo($bytes)
                             $stream.Dispose()
-                            $stream = [System.IO.MemoryStream]::new((ConvertTo-FingerprintDocument -Bytes $bytes.ToArray() -Repository $Repository -Version $Version))
+                            $stream = [System.IO.MemoryStream]::new((ConvertTo-FingerprintDocument -Bytes $bytes.ToArray() -Id $package.Id -Path $path -Repository $Repository -Version $Version))
                         }
 
                         Add-FingerprintEntry -Entries $entries -Id $package.Id -Path $path -Value (Get-StreamDigest -Stream $stream)
@@ -1299,7 +1308,7 @@ function Get-PackageFingerprint {
                         $bytes = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $manifest -Depth 100 -Compress)))
                     }
                     elseif ($entry.Name -like '*.md') {
-                        $bytes = [System.IO.MemoryStream]::new((ConvertTo-FingerprintDocument -Bytes $bytes.ToArray() -Repository $Repository -Version $Version))
+                        $bytes = [System.IO.MemoryStream]::new((ConvertTo-FingerprintDocument -Bytes $bytes.ToArray() -Id $package.Id -Path $entry.Name -Repository $Repository -Version $Version))
                     }
 
                     # npm keeps an entry's execute permission as it installs the package.
