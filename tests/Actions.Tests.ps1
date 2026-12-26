@@ -543,6 +543,7 @@ function Read-TestDownloadKey {
         [string] $Command = 'download',
         [string] $Image = '20261220.1',
         [string] $OperatingSystem = 'Linux',
+        [string] $Architecture = 'X64',
         [string] $Event = 'push',
         [string] $Ref = 'refs/heads/dev',
         [string] $Payload = '',
@@ -556,7 +557,7 @@ function Read-TestDownloadKey {
     foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $(if ($variables[$name]) { $variables[$name] } else { $null })) }
 
     try {
-        $said = (& (Join-Path $root 'actions' 'download-cache' 'Get-DownloadCacheKey.ps1') -Kind $Kind -Command $Command -Path $Checkout -OperatingSystem $OperatingSystem -ImageOS $(if ($Image) { 'ubuntu24' } else { '' }) -ImageVersion $Image -Ref $Ref -EventName $Event -EventPath $Payload 6>&1 | ForEach-Object { "$_" }) -join "`n"
+        $said = (& (Join-Path $root 'actions' 'download-cache' 'Get-DownloadCacheKey.ps1') -Kind $Kind -Command $Command -Path $Checkout -OperatingSystem $OperatingSystem -ImageOS $(if ($Image) { 'ubuntu24' } else { '' }) -ImageVersion $Image -Architecture $Architecture -Ref $Ref -EventName $Event -EventPath $Payload 6>&1 | ForEach-Object { "$_" }) -join "`n"
     }
     finally {
         foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
@@ -1178,7 +1179,7 @@ function global:npm {
         if (@(Get-ChildItem -LiteralPath $directory -Filter '*.npmrc').Count -gt 0) { "the registry's key was left in $directory" }
     }
 
-    'a download cache keys each kind by what pins it, the runner''s image and the command, and by nothing else' = {
+    'a download cache keys each kind by what pins it, the runner''s architecture and image and the command, and by nothing else' = {
         $checkout = Join-Path $scratch 'download-keys'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'src' 'App'), (Join-Path $checkout 'web' 'node_modules' 'left')
         $write = { param([string] $Relative, [string] $Text) [System.IO.File]::WriteAllText((Join-Path $checkout $Relative), $Text) }
@@ -1187,8 +1188,8 @@ function global:npm {
         & $write 'web/node_modules/left/package-lock.json' '{"lockfileVersion":3,"packages":{}}'
         & $write 'global.json' '{"sdk":{"version":"10.0.100","workloadVersion":"10.0.100.1"}}'
         $key = {
-            param([string] $Kind, [string] $Command = 'download', [string] $Image = '20261220.1', [string] $System = 'Linux')
-            Read-TestDownloadKey -Checkout $checkout -Kind $Kind -Command $Command -Image $Image -OperatingSystem $System -Environment @{ DOTNET_INSTALL_DIR = Join-Path $scratch 'download-dotnet' }
+            param([string] $Kind, [string] $Command = 'download', [string] $Image = '20261220.1', [string] $System = 'Linux', [string] $Architecture = 'X64')
+            Read-TestDownloadKey -Checkout $checkout -Kind $Kind -Command $Command -Image $Image -OperatingSystem $System -Architecture $Architecture -Environment @{ DOTNET_INSTALL_DIR = Join-Path $scratch 'download-dotnet' }
         }
         $first = @{}
 
@@ -1201,7 +1202,11 @@ function global:npm {
         if (-not $first['playwright'].'system-packages' -or @($first['playwright'].paths) -cnotcontains $first['playwright'].'system-packages') { "Playwright on Linux doesn't cache the system packages: $($first['playwright'] | ConvertTo-Json -Compress)" }
         if ((& $key 'playwright' -System 'Windows').'system-packages') { 'Playwright on Windows names a folder of system packages' }
 
-        # The image and the command are in the keys that read them, and a lock file under node_modules is no pin.
+        # The architecture is in every key, the image and the command are in the keys that read them, and a lock file
+        # under node_modules is no pin.
+        foreach ($kind in 'nuget', 'npm', 'playwright', 'dotnet') {
+            if ((& $key $kind -Architecture 'ARM64').key -ceq $first[$kind].key) { "the $kind download's key didn't change with the runner's architecture" }
+        }
         if ((& $key 'playwright' -Image '20261227.1').key -ceq $first['playwright'].key) { "Playwright's key didn't change with the runner's image" }
         if ((& $key 'dotnet' -Image '20261227.1').key -ceq $first['dotnet'].key) { "the SDK's key didn't change with the runner's image" }
         if ((& $key 'nuget' -Image '20261227.1').key -cne $first['nuget'].key) { "NuGet's key changed with the runner's image, which doesn't pin its packages" }
@@ -1221,7 +1226,7 @@ function global:npm {
         if ((& $key 'dotnet').key -ceq $first['dotnet'].key) { "the SDK's key didn't change with the workload set" }
     }
 
-    'a download cache is saved only by a run on the default branch, as a scheduled run always is' = {
+    'a download cache is saved only by a push or a dispatch on the default branch, and by a scheduled run' = {
         $checkout = Join-Path $scratch 'download-save'
         $null = New-Item -ItemType Directory -Force -Path $checkout
         [System.IO.File]::WriteAllText((Join-Path $checkout 'packages.lock.json'), '{"version":1,"dependencies":{}}')
@@ -1234,7 +1239,10 @@ function global:npm {
                 @{ Event = 'schedule'; Ref = 'refs/heads/dev'; Payload = ''; Save = 'true' }
                 @{ Event = 'push'; Ref = 'refs/heads/integration/batch'; Payload = $payload; Save = 'false' }
                 @{ Event = 'push'; Ref = 'refs/heads/candidate'; Payload = $payload; Save = 'false' }
-                @{ Event = 'pull_request'; Ref = 'refs/pull/3/merge'; Payload = $payload; Save = 'false' })) {
+                @{ Event = 'pull_request'; Ref = 'refs/pull/3/merge'; Payload = $payload; Save = 'false' }
+                @{ Event = 'workflow_dispatch'; Ref = 'refs/heads/integration/batch'; Payload = $payload; Save = 'false' }
+                @{ Event = 'pull_request_target'; Ref = 'refs/heads/dev'; Payload = $payload; Save = 'false' }
+                @{ Event = 'workflow_run'; Ref = 'refs/heads/dev'; Payload = $payload; Save = 'false' })) {
             $read = Read-TestDownloadKey -Checkout $checkout -Kind 'nuget' -Event $run.Event -Ref $run.Ref -Payload $run.Payload
             if ($read.save -cne $run.Save) { "a $($run.Event) run on $($run.Ref) gave save=$($read.save), where it saves $(if ($run.Save -ceq 'true') { 'a miss' } else { 'nothing' })" }
         }

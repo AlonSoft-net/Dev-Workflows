@@ -56,14 +56,18 @@ states the rule beside the time limit on every job, and the action carries it.
   `dotnet workload install` takes the newest set at each run, which nothing in the checkout decides.
 - **The key holds the command's text,** so a job that installs other workloads or other browsers with the same pins
   takes a cache of its own.
+- **Every key holds the runner's operating system and architecture,** so a job on an Arm runner never restores what
+  an x64 runner downloaded, whatever its image reports.
 
 ### Where a cache is saved
 
-**A cache is saved only by a run on the repository's default branch,** which GitHub lets every branch's runs read. A
-run on any other branch reads the default branch's caches and saves nothing. A project's nightly run runs from the
-default branch, so it refreshes each cache whose pins changed on `dev`, and an integration branch, a candidate or a
-long-term line reads what it saved. Saving from every branch would fill the repository's ten gigabytes with caches
-that a branch's deletion leaves unread, and GitHub would evict the default branch's to make room.
+**A cache is saved only by a push or a dispatch on the repository's default branch, and by a scheduled run, which runs
+on it,** and GitHub lets every branch's runs read it. A run on any other branch reads the default branch's caches and
+saves nothing, and so does a run of any other event. A `pull_request_target` or `workflow_run` run carries the default
+branch's ref, but it can run a pull request's code, and a cache it saved would reach every branch's runs. A project's
+nightly run runs from the default branch, so it refreshes each cache whose pins changed on `dev`, and an integration
+branch, a candidate or a long-term line reads what it saved. Saving from every branch would fill the repository's ten
+gigabytes with caches that a branch's deletion leaves unread, and GitHub would evict the default branch's to make room.
 
 ### The action
 
@@ -75,8 +79,8 @@ that a branch's deletion leaves unread, and GitHub would evict the default branc
 ```
 
 The action computes the key from the checkout and the runner, restores the cache through `actions/cache/restore` at a
-pinned commit, runs the command in a PowerShell of its own through `Invoke-ProjectCommand`, and on a miss in a run of
-the default branch saves through `actions/cache/save`. Its output `hit` says whether the cache served the download.
+pinned commit, runs the command in a PowerShell of its own through `Invoke-ProjectCommand`, and on a miss in a run that
+saves, saves through `actions/cache/save`. Its output `hit` says whether the cache served the download.
 
 ## Failure cases
 

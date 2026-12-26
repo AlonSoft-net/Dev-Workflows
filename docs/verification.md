@@ -516,9 +516,12 @@ download from GitHub's cache, so it doesn't wait on a mirror outside.
   The download is saved right after its command, before any step of the job builds.
 - **A download nothing pins isn't cached,** as NuGet's packages without lock files, which a restore resolves afresh
   at each run. Its command runs uncached.
-- **Only a run on the default branch saves a cache,** as the nightly run does where `dev` moved, and every branch's
-  runs read it. That keeps the repository's caches to the default branch's, which GitHub would otherwise evict to
-  make room for branches' caches nothing reads again.
+- **Only a push or a dispatch on the default branch, or a scheduled run, saves a cache,** as the nightly run does where
+  `dev` moved, and every branch's runs read it. That keeps the repository's caches to the default branch's, which
+  GitHub would otherwise evict to make room for branches' caches nothing reads again. A run another event starts on
+  the default branch, as `pull_request_target` does, can run a pull request's code, so it saves nothing.
+- **Each key holds the runner's operating system and architecture,** so a job never restores another platform's
+  download.
 - **A miss downloads as a run does without the cache,** and each tool checks what the cache gives it, against its
   lock file or its own folder.
 

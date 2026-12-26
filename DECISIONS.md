@@ -97,12 +97,14 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 *December 26, 2026, by the maintainer, on the session's recommendation · In force*
 
 - **Decided:** request 34 is built in `1.0.0-rc.7` from
-  [the download cache design](docs/accepted/download-cache-design.md). A cache is saved only by a run on the
-  repository's default branch, and every branch's runs read it.
+  [the download cache design](docs/accepted/download-cache-design.md). A cache is saved only by a push or a dispatch
+  on the repository's default branch, or by a scheduled run, and every branch's runs read it. A run of another event
+  saves nothing, since `pull_request_target` and `workflow_run` carry the default branch's ref while running code a
+  pull request can change.
 - **Why:** one set of caches stays within the repository's ten gigabytes. Caches saved from every branch would fill
   them with entries a branch's deletion leaves unread, and GitHub would evict the default branch's to make room. The
   cost is that a branch whose lock file changed misses until the next nightly run saves it.
-- **Turned down:** saving a cache from every branch.
+- **Turned down:** saving a cache from every branch, and from every run whose ref is the default branch's.
 
 ## A stable package may pin another exactly, under the fingerprint's version 2
 

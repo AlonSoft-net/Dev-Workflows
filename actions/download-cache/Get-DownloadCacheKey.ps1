@@ -8,12 +8,12 @@ Works out the key a pinned download is cached under, the folders the cache holds
 .DESCRIPTION
 Reads the pins of the kind of download from the checkout and the runner, and writes to the step's output:
 
-- key: download-<kind>-<operating system>-<SHA-256 of the kind, the operating system, the command, the runner's image
-  where the kind reads it, and the pins>;
+- key: download-<kind>-<operating system>-<SHA-256 of the kind, the operating system, the architecture, the command,
+  the runner's image where the kind reads it, and the pins>;
 - paths: the folders the cache holds, one to a line;
 - cached: true where the checkout and the runner hold the kind's pins, and false otherwise, which it says why;
-- save: true where the run is on the repository's default branch, as a scheduled run always is, and the download is
-  cached;
+- save: true where the run is a push or a dispatch on the repository's default branch, or a scheduled run, which runs
+  on it, and the download is cached;
 - system-packages: for Playwright on Linux, the folder that holds the system packages apt downloaded.
 
 The pins of each kind:
@@ -38,6 +38,9 @@ The repository's checkout.
 
 .PARAMETER OperatingSystem
 The runner's operating system, as RUNNER_OS gives it: Linux, Windows or macOS.
+
+.PARAMETER Architecture
+The runner's architecture, as RUNNER_ARCH gives it: X64 or ARM64.
 
 .PARAMETER ImageOS
 The runner's image, as a GitHub-hosted runner's ImageOS gives it.
@@ -64,6 +67,7 @@ param(
     [Parameter(Mandatory)] [string] $Command,
     [string] $Path = (Get-Location).Path,
     [string] $OperatingSystem = $(if ($env:RUNNER_OS) { $env:RUNNER_OS } elseif ($IsWindows) { 'Windows' } elseif ($IsMacOS) { 'macOS' } else { 'Linux' }),
+    [string] $Architecture = $env:RUNNER_ARCH,
     [string] $ImageOS = $env:ImageOS,
     [string] $ImageVersion = $env:ImageVersion,
     [string] $Ref = $env:GITHUB_REF,
@@ -75,6 +79,11 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $Kind = $Kind.ToLowerInvariant()
+
+if (-not $Architecture) {
+    $Architecture = "$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)".ToUpperInvariant()
+}
+
 $checkout = [System.IO.Path]::GetFullPath($Path, (Get-Location).Path)
 $userFolder = [Environment]::GetFolderPath('UserProfile')
 
@@ -191,20 +200,29 @@ $key = ''
 $save = $false
 
 if ($cached) {
-    $lines = @("kind $Kind"; "os $OperatingSystem"; "command $Command"; if ($Kind -cin 'playwright', 'dotnet') { "image $image" }; $pins)
+    $lines = @(
+        "kind $Kind"; "os $OperatingSystem"; "arch $Architecture"; "command $Command"
+        if ($Kind -cin 'playwright', 'dotnet') { "image $image" }
+        $pins
+    )
     $digest = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($lines -join "`n"))).ToLowerInvariant()
     $key = "download-$Kind-$OperatingSystem-$digest"
 
-    # A scheduled run runs on the default branch alone. Any other names the default branch in its payload.
+    # A scheduled run runs on the default branch alone. A push or a dispatch names the default branch in its payload.
+    # A run of any other event saves nothing, since pull_request_target and workflow_run carry the default branch's ref
+    # while running code a pull request can change.
     $payloadPath = if ($EventPath) { [System.IO.Path]::GetFullPath($EventPath, (Get-Location).Path) } else { '' }
     $default = if ($payloadPath -and [System.IO.File]::Exists($payloadPath)) {
         $payload = Get-Content -LiteralPath $payloadPath -Raw | ConvertFrom-Json -AsHashtable
         if ($payload['repository']) { $payload['repository']['default_branch'] }
     }
-    $save = $EventName -ceq 'schedule' -or ($default -and $Ref -ceq "refs/heads/$default")
+    $save = $EventName -ceq 'schedule' -or ($EventName -cin 'push', 'workflow_dispatch' -and $default -and $Ref -ceq "refs/heads/$default")
 
     Write-Host "The $Kind download's key is $key."
-    Write-Host $(if ($save) { 'A miss saves the download, since the run is on the default branch.' } else { "The run on $Ref reads the default branch's caches and saves none." })
+    $saves = 'a push, a dispatch or a scheduled run on the default branch'
+
+    if ($save) { Write-Host "A miss saves the download, since the run is $saves." }
+    else { Write-Host "The $EventName run on $Ref reads the default branch's caches and saves none: only $saves saves one." }
 }
 else {
     Write-Host "The $Kind download runs uncached: $missing."
