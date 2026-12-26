@@ -381,7 +381,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 *December 26, 2026 · Decided by the maintainer · Accepted · In force*
 
 - **Decision:**
-  - [The gate within two minutes](roadmap.md#52-the-gate-within-two-minutes) stays in `1.0.0-rc.7`, aimed at
+  - [The gate within two minutes](roadmap.md#progress) stays in `1.0.0-rc.7`, aimed at
     the gate's total cost. Splitting cases alone can't reach it: about 2,000 seconds of cases across six processes
     already exceed the five-minute budget with perfect scheduling.
   - The two proposed levers, one MSBuild node for the upgrade command's restores and one PowerShell for a case's
@@ -1101,7 +1101,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The gate starts its shares in rounds across its parts, six at once
 
-*December 24, 2026 · Decided by the session, building [the gate within two minutes](roadmap.md#52-the-gate-within-two-minutes) · Accepted · In force*
+*December 24, 2026 · Decided by the session, building [the gate within two minutes](roadmap.md#progress) · Accepted · In force*
 
 - **Decision:** Modules divides three more shares, of `Remove-Leftover`'s cases and of the integration branch's and
   the release's, and Actions two more, of the release's and a publication's cases and of the documents', the gate's

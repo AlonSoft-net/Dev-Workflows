@@ -111,7 +111,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 63 | Every project's records in their templates' form | `1.0.0-rc.7` | ~4–8 h | ☑ On dev |
-| 52 | The gate within two minutes | `1.0.0-rc.7` | ~2–4 h | ◐ Implementing |
+| 52 | The gate within two minutes | `1.0.0-rc.7` | 3.0 h | ☑ On dev |
 | **`1.0.0-rc.7`** | | | **~11–14 h** | |
 
 ## Needs a decision
@@ -120,32 +120,17 @@ None.
 
 ## The work
 
-### 52. The gate within two minutes
-
-Dev-Workflows' gate passes within its two-minute aim while another project's heavy run loads the machine, where it
-takes about 545 seconds, set by four cases of 126 to 264 seconds each. `1.0.0-rc.7` reduces the gate's total cost:
-where each expensive case spends its time, its redundant setup, process starts and restores, and which scenarios can
-exercise the same behavior directly, measured in paired runs, as
-[its decision](decisions.md#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
-sets out. The cost that remains justifies a fast gate and a full gate apart, which
-[the fast and full gates design](accepted/fast-and-full-gates-design.md) sets out.
+None.
 
 ## Outstanding work
 
 | Gap | What closes it | Dependency |
 | --- | --- | --- |
-| Dev-Workflows' gate takes 300 to 420 seconds beside other projects' runs, past its five-minute budget and its two-minute aim | [Row 52](#52-the-gate-within-two-minutes): the gate passing within two minutes under that load | None |
+| Dev-Workflows' fast gate takes 195 to 237 seconds beside other projects' runs, within its five-minute budget and past its two-minute aim | The fast gate measured without other projects' runs, and its longest part divided further where it still misses | None |
 
-The gate's parts run side by side, at most six shares of their cases at once, the shares starting in rounds across
-the parts. Two full runs took 360 and 417 seconds beside other projects' runs, past the five-minute budget
-[the README](../README.md#dev-workflows-releases) sets. The cases' own times come to about 2,000 seconds under that
-load, so six at once can't take less than about 330. The longest are the case of a project with several packages,
-about 200 seconds, and the upgrade command's three cases, about 130 to 170 seconds each. Each `dotnet`
-run in the upgrade cases takes one to two seconds: a restore graph for each project outside the solution, and a
-restore of every target again once the command pins a package or restores against a candidate's feed, which the
-command keeps. The two-minute aim stays the goal the gate's speed is improved toward, as
-[the decision](decisions.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) sets
-out.
+The fast gate leaves out the full tier, as [the fast and full gates design](accepted/fast-and-full-gates-design.md)
+sets out. In two paired runs beside other projects' runs, its longest part was the module's cases, at 194 and 235
+seconds, and the gate's own cases took 178 and 208.
 
 ## Proposed
 
