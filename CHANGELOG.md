@@ -32,9 +32,9 @@
     `REQUESTS.md` to `docs/decisions.md` and `docs/requests.md` and rewrites every link to them in the repository's
     documents, and its worklist names each mention of an old path outside a link. A link from another repository to
     either record at a branch breaks with the move, and the project that holds it fixes the link where its documents
-    check names it. A link to Dev-Workflows' rules on requesting is `docs/requesting.md` from `1.0.0-rc.7`: one moved
-    to `1.0.0-rc.7` that still names `docs/requests.md` lands on the record of requests, where the documents check
-    names the anchor it lacks.
+    check names it. Dev-Workflows' rules on requesting are `docs/requesting.md` from `1.0.0-rc.7`, so the take
+    repoints every link to Dev-Workflows' `docs/requests.md` there: one without an anchor still resolves, to its record
+    of requests, and no check names it.
 - **A decision record that keeps its old shape fails the documents check,** as
   [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
   decisions held as a table's rows, a `docs/decisions.md` over 50 entries or 64 KB with no index, and a table cell over
@@ -919,7 +919,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   recorded, for the maintainer to review, as [What outlives a session](docs/records.md#what-outlives-a-session) sets
   out. A project that takes this release creates its decision record, states where it keeps it beside its other
   records, and writes into it the decisions in force that a later session must keep.
-- **A change that adds an area,** which is a part of a project with concepts of its own, or changes how an area is built
+- **A change that adds an area, which is a part of a project with concepts of its own, or changes how an area is built**
   starts from a design the maintainer has approved. The design is written into its design document before the first
   change that builds it, and the approval goes into the decision record, as
   [The documents](docs/records.md#the-documents) sets out.

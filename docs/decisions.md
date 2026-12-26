@@ -29,13 +29,13 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 26, 2026 · Decided by a session, on [A request's Asked by and a changelog item's comma convert no more](#a-requests-asked-by-and-a-changelog-items-comma-convert-no-more) · Accepted · In force*
 
-- **Decision:** of the 88 bold leads the comma row gave Dev-Workflows' changelog, the 82 that end at the change's
-  subject stay. The six that cut a list or a pair end where the change's subject or its first clause does, every word
-  kept.
+- **Decision:** of the 88 bold leads the comma row gave Dev-Workflows' changelog, the 81 that end at the change's
+  subject stay. The seven that cut a list, a pair or the subject's alternative end where the change's subject or its
+  first clause does, every word kept.
 - **Why:** the narrowed row leaves a lead to the session where no rule guarantees it, and Dev-Workflows' session read
   each. A lead such as **A registry lookup,** names the change's subject; one such as **The integration run builds,**
   cuts "builds, tests and checks" in two.
-- **Alternatives:** removing all 88 and writing each lead again, which changes 82 leads that already read as the
+- **Alternatives:** removing all 88 and writing each lead again, which changes 81 leads that already read as the
   record means.
 
 ## A status line's date is the decision's, or its recording's where the decision's own date is unknown
@@ -95,15 +95,15 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 26, 2026 · Decided by a session, on [the maintainer's conversion policy](#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees) · Accepted · In force*
 
-- **Decision:** the 269 entries the conversion gave Accepted keep it, and the 20 supersessions it dated keep their
+- **Decision:** the 265 entries the conversion gave Accepted keep it, and the 15 supersessions it dated keep their
   dates. The policy leaves both to the project's session, and Dev-Workflows' session settled them from the record.
 - **Why:**
   - Rejected is for a decision that declined a proposal, and a declined proposal leaves the planned work for the
     roadmap's Rejected proposals. That section has always read None, and `docs/rejected/` has never held a file.
     Each entry's heading states a decision that holds. A review's point an entry keeps is an alternative the entry
     declined, which stays in the decision's own entry, as [Records](records.md#the-roadmap) sets out.
-  - Each of the 20 dates is its replacement's date, and no replacement was recorded after its decision: no entry has
-    ever said Recorded on.
+  - Each of the 15 dates is its replacement's date, which is the date its decision was taken, since no entry has
+    ever been dated Recorded on.
 - **Alternatives:** leaving the outcomes and dates out until each entry is read again, which leaves the record
   failing its own check with nothing more to learn.
 
