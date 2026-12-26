@@ -2104,7 +2104,8 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             $expectations['a release manifest of another version'] = @((& $feedOf -Version '1.2.1'), "The release manifest in $candidate names the version '1.2.0', not 1.2.1.")
             $bare = Join-Path $directory 'bare'
             $null = New-TestNuGetPackage -Directory $bare -Id 'Sample.Core' -Version '1.2.0'
-            $expectations['no release manifest'] = @((& $feedOf $bare), "$bare holds no release-manifest.json beside the candidate's packages.")
+            $remedy = 'The full gate writes it where each pack job runs actions/comparison-pass and packs through its module, and the job that gathers the packages runs actions/release-manifest.'
+            $expectations['no release manifest'] = @((& $feedOf $bare), "$bare holds no release-manifest.json beside the candidate's packages. $remedy")
             $wrong = Join-Path $directory 'wrong'
             $null = New-TestNuGetPackage -Directory $wrong -Id 'Sample.Core' -Version '1.1.9'
             $null = New-TestNuGetPackage -Directory $wrong -Id 'Sample.Extra' -Version '1.2.0'

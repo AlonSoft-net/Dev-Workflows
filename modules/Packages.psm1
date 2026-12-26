@@ -1753,7 +1753,7 @@ function New-CandidateFeed {
     $manifestPath = Join-Path $Packages 'release-manifest.json'
 
     if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
-        throw "$Packages holds no release-manifest.json beside the candidate's packages."
+        throw "$Packages holds no release-manifest.json beside the candidate's packages. The full gate writes it where each pack job runs actions/comparison-pass and packs through its module, and the job that gathers the packages runs actions/release-manifest."
     }
 
     $manifest = try { Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -NoEnumerate } catch { $null }

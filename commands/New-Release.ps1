@@ -338,7 +338,7 @@ try {
                 $baselineProblem = "the release manifest is read from the full-gate run's packages, which weren't read"
             }
             elseif (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
-                $baselineProblem = "the release manifest is read from the full-gate run's packages, which hold none"
+                $baselineProblem = "the release manifest is read from the full-gate run's packages, which hold none. The full gate writes it where each pack job runs actions/comparison-pass and packs through its module, and the job that gathers the packages runs actions/release-manifest"
             }
         }
 

@@ -3741,6 +3741,10 @@ function global:Get-Date { $global:CheckNow }
             $env:CHECK_RECORD = & $recordOf $env:CHECK_PACKAGES
             $refusals['a release manifest of another commit'] = @((& $check), "FAILS  Release manifest the release manifest names the commit '$('c' * 40)', not $commit")
 
+            $env:CHECK_PACKAGES = & $variant 'no-manifest' { param($Folder) Remove-Item -LiteralPath (Join-Path $Folder 'release-manifest.json') }
+            $env:CHECK_RECORD = & $recordOf $env:CHECK_PACKAGES
+            $refusals['packages without a release manifest'] = @((& $check), "FAILS  Release manifest the artifact packages of run 31 holds no release-manifest.json beside the candidate's packages. The full gate writes it where each pack job runs actions/comparison-pass and packs through its module, and the job that gathers the packages runs actions/release-manifest.")
+
             $env:CHECK_PACKAGES = & $variant 'rebuilt' { param($Folder) $null = New-TestNuGetPackage -Directory $Folder -Id 'Sample.Core' -Version '1.1.0' }
             $env:CHECK_RECORD = & $recordOf $env:CHECK_PACKAGES
             $refusals['a rebuild of a carried-forward package'] = @((& $check), 'FAILS  Release manifest the artifact packages of run 31 holds Sample.Core 1.1.0, which the candidate carries forward from its own release.')
@@ -3951,6 +3955,8 @@ function global:Get-Date { $global:CheckNow }
                     Add-TestRegistryPackage -Destination https://registry.npmjs.org/ -Id '@sample/web' -Version '1.1.0' -Path (Join-Path $before 'sample-web-1.1.0.tgz')
 
                     if ($attempt -ceq 'a release the workflow creates') {
+                        $withoutToken = try { $null = & $publishScript -Directory $release -Destinations 'https://api.nuget.org/v3/index.json https://registry.npmjs.org/' -NuGetApiKey sample-key -GitHubToken '' -Repository sample-org/sample -Workspace $clone 6>$null; 'published' } catch { $_.Exception.Message }
+                        if ($withoutToken -cne 'The github-token input, which reads the GitHub releases of the packages the release carries forward, is empty.') { "the publication of $attempt without a GitHub token gave: $withoutToken" }
                         $published = & $publish
                         if ($published -cne "Refused: The release isn't published as it has to be: https://api.nuget.org/v3/index.json lacks Sample.Core 1.1.0.") { "the publication of $attempt, with nuget.org lacking Sample.Core 1.1.0, gave: $published" }
                     }
