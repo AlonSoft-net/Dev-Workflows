@@ -25,6 +25,24 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The converter names old record paths in the run that moves the records, and never rewrites a link's text
+
+*December 26, 2026 · Decided by a session · Accepted · In force*
+
+- **Decision:**
+  - `Convert-RecordForm` lists each mention of `DECISIONS.md` or `REQUESTS.md`, and each link into the repository
+    that keeps one at a tag or a commit, in the run that moves the records, and in no later run.
+  - It rewrites a link's target to a moved record, and never the link's text, even where the text is the old path.
+    The note names that text, and the project's session sets it.
+- **Why:** after the move, a mention of an old path may be history, such as a superseded rule's own text, so a list
+  made on every run would never empty. A link's text is words the session chose: `DECISIONS.md` could become
+  `docs/decisions.md`, `decisions.md` or a title, and no rule says which.
+- **Alternatives:**
+  - listing the mentions on every run, which one project's pre-test proposed, since a tree converted by an earlier
+    copy never gets the list. Its session has the list from a run on its unmoved tree;
+  - writing the new path into a link's text where the text is the old path, which takes a choice only the session
+    can make.
+
 ## An unknown supersession date and an unknown reason are written in fixed words
 
 *December 26, 2026 · Decided by the maintainer · Accepted · In force*
@@ -5058,6 +5076,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Documentation and records
 
+- [The converter names old record paths in the run that moves the records, and never rewrites a link's text](#the-converter-names-old-record-paths-in-the-run-that-moves-the-records-and-never-rewrites-a-links-text)
 - [An unknown supersession date and an unknown reason are written in fixed words](#an-unknown-supersession-date-and-an-unknown-reason-are-written-in-fixed-words)
 - [Dev-Workflows' changelog keeps the leads a comma ended where they end at the change's subject](#dev-workflows-changelog-keeps-the-leads-a-comma-ended-where-they-end-at-the-changes-subject)
 - [A status line's date is the decision's, or its recording's where the decision's own date is unknown](#a-status-lines-date-is-the-decisions-or-its-recordings-where-the-decisions-own-date-is-unknown)
