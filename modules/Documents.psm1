@@ -1637,12 +1637,12 @@ function Read-NavigationLine {
     }
 }
 
-# Whether a block's text is a navigation line: links, or the roadmap's bold labels, joined by middle dots.
+# Whether a block's text is a navigation line, as the check reads one: its first segment a link or one of the roadmap's
+# bold labels, the segments joined by middle dots.
 function Test-NavigationLine {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
 
-    $segments = @(Read-NavigationLine -Text $Text)
-    $segments.Count -gt 0 -and @($segments | Where-Object Kind -CEQ 'text').Count -eq 0
+    @(Read-NavigationLine -Text $Text)[0].Kind -cne 'text'
 }
 
 # What's wrong with a record's navigation line, its block given, or none where the record gives no block there: that it
@@ -2969,7 +2969,10 @@ function Update-NavigationLine {
     $block = if ($blocks.Count -gt 0) { $blocks[0] } else { $null }
     $existing = if ($block) { @($block.Lines | ForEach-Object { $_.Text.Trim() }) -join ' ' } else { '' }
     $isNavigation = $block -and (Test-NavigationLine -Text $existing)
-    $navigation = ConvertTo-NavigationLine -Name $Name -Existing $(if ($isNavigation) { $existing } else { '' }) -Default $Default
+    $segments = @(if ($isNavigation) { Read-NavigationLine -Text $existing })
+    $links = @($segments | Where-Object Kind -CNE 'text' | ForEach-Object { $_.Text }) -join ' · '
+    $text = @($segments | Where-Object Kind -CEQ 'text' | ForEach-Object { $_.Text }) -join ' · '
+    $navigation = ConvertTo-NavigationLine -Name $Name -Existing $links -Default $Default
 
     if ($isNavigation) {
         $first = $block.Lines[0].Index
@@ -2979,12 +2982,22 @@ function Update-NavigationLine {
             return , $Line
         }
 
-        $Change.Add("line $($first + 1): its navigation line in the template's form")
-        return , [string[]] (@($Line | Select-Object -First $first) + @($navigation) + @($Line | Select-Object -Skip ($last + 1)))
+        # Text the line gave among its links follows it, as a paragraph of its own.
+        $Change.Add("line $($first + 1): its navigation line in the template's form$(if ($text) { ', the text it gave after it' })")
+        return , [string[]] (@($Line | Select-Object -First $first) + @($navigation) + @(if ($text) { '', $text }) + @($Line | Select-Object -Skip ($last + 1)))
     }
 
-    $Change.Add("line $(if ($block) { $block.Lines[0].Index + 1 } else { $after + 2 }): the template's navigation line, before the text there")
-    , [string[]] (@($Line | Select-Object -First ($after + 1)) + @('', $navigation) + @($Line | Select-Object -Skip ($after + 1)))
+    if ($block) {
+        $Change.Add("line $($block.Lines[0].Index + 1): the template's navigation line, before the text there")
+    }
+    else {
+        $Change.Add("line $($after + 1): the template's navigation line after its $(if ($Name -ceq 'README.md') { 'heading' } else { 'title' })")
+    }
+
+    # A blank line sets the navigation line apart from what follows it.
+    $rest = @($Line | Select-Object -Skip ($after + 1))
+    $isApart = $rest.Count -gt 0 -and $rest[0].Trim() -ceq ''
+    , [string[]] (@($Line | Select-Object -First ($after + 1)) + @('', $navigation) + @(if (-not $isApart -and $rest.Count -gt 0) { '' }) + $rest)
 }
 
 # Each line of a record paired with its text outside code and comments, null for a line in either.
@@ -3600,8 +3613,12 @@ function Get-RecordUnitWord {
             $end = $at
             while ($end -lt $lines.Count -and $lines[$end].Trim()) { $end++ }
 
-            if ($end -gt $at -and (Test-NavigationLine -Text ((@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '))) {
+            $block = (@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '
+
+            # The line's links and labels are the template's, and any text it gives among them stays the record's.
+            if ($end -gt $at -and (Test-NavigationLine -Text $block)) {
                 $lines.RemoveRange($at, $end - $at)
+                $lines.Insert($at, (@(Read-NavigationLine -Text $block | Where-Object Kind -CEQ 'text' | ForEach-Object { $_.Text }) -join ' '))
             }
         }
 

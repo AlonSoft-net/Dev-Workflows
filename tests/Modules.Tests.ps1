@@ -10459,6 +10459,31 @@ $null = @(Convert-RecordForm -Path $Directory)
         if (@($worklist | Where-Object Record -CEQ 'DECISIONS.md').Count -gt 0) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'DECISIONS.md' | ForEach-Object Departure) -join ' | ')" }
     }
 
+    'Convert-RecordForm reads a block whose first segment is a link as the navigation line, keeping the text after it, and names where a line goes under a title with no block' = {
+        $directory = Join-Path $scratch 'record-convert-navigation'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'DECISIONS.md' '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals) · see the index below', '',
+        '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.'
+        & $write 'REQUESTS.md' '# Requests', '## 1. A form is new', '', '*Open · Unscheduled*', '', '- **Need** — a form.'
+
+        $failures = @()
+        $null = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
+        $decisions = [System.IO.File]::ReadAllLines((Join-Path $directory 'DECISIONS.md'))
+        $requests = [System.IO.File]::ReadAllLines((Join-Path $directory 'REQUESTS.md'))
+        $changes = & $documents {
+            $change = [System.Collections.Generic.List[string]]::new()
+            $null = Update-NavigationLine -Name 'REQUESTS.md' -Line @('# Requests', '## 1. A form is new') -Default $script:NavigationDefault['REQUESTS.md'] -Change $change
+            @($change)
+        }
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (($decisions[0..5] -join ' | ') -cne '# Decisions |  | [Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals) |  | see the index below | ') { "the navigation line with text after its links became: $($decisions[0..5] -join ' | ')" }
+        if (($requests[0..4] -join ' | ') -cne '# Requests |  | [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) |  | ## 1. A form is new') { "the record with no block under its title became: $($requests[0..4] -join ' | ')" }
+        if (($changes -join ' | ') -cne 'line 1: the template''s navigation line after its title') { "the navigation line put under a title with no block was described as: $($changes -join ' | ')" }
+    }
+
     'the record form reads a table within a request''s field as the field''s, and a table of requests as a departure' = {
         $directory = Join-Path $scratch 'record-form-request-table'
         Write-TestRecordForm -Path $directory
