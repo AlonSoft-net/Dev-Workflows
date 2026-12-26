@@ -25,6 +25,34 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The record form's converter maps each form a record states onto its template's
+
+*December 26, 2026 · Decided by a session, on [the record form design](docs/accepted/record-form-design.md#the-conversion-command) · Accepted · In force*
+
+- **Decision:** `Convert-RecordForm` rewrites each form of a heading, a field or a status line that a project's record
+  states onto its template's, wherever the rewrite changes layout and labels alone and keeps every word, as the design
+  defines the mechanical part. Each such form is a row of the design's conversion table, written in the commit that
+  builds it. A status line saying that no record shows who took the decision gives `Decided by an unrecorded
+  decision-maker`, the wording [What outlives a session](docs/records.md#what-outlives-a-session) gives. A decision
+  whose record names no author, and a field the template has no place for, stay on the worklist.
+- **Why:** the forms come from the projects' own records, such as a status line saying that no record shows who took
+  the decision, which one project's record gives on more than a thousand entries. Left to the worklist, they're the
+  hand conversion the design turned down, and the form each record takes stays the one the maintainer approved.
+- **Alternatives:**
+  - each new row taken to the maintainer as a change to the approved design;
+  - the forms left on each project's worklist, about 4,500 items for the largest record.
+
+## `Convert-RecordForm` stays one of the module's commands
+
+*December 26, 2026 · Decided by a session · Accepted · In force*
+
+- **Decision:** `Convert-RecordForm` stays one of the module's commands after every project has taken `1.0.0-rc.7`.
+- **Why:** a project that adopts Dev-Workflows later, with records in another form, meets the same check, and without
+  the command could convert them only by hand, which the
+  [record form design](docs/accepted/record-form-design.md#turned-down) turned down.
+- **Alternatives:** a migration command of `1.0.0-rc.7` alone, removed through a check that fails once every project
+  has taken that release.
+
 ## A setting a release adds reaches every reader before a project gives it
 
 *December 26, 2026 · Decided by a session, on [the maintainer's principle](#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows) · Accepted · In force*
@@ -4867,6 +4895,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Documentation and records
 
+- [The record form's converter maps each form a record states onto its template's](#the-record-forms-converter-maps-each-form-a-record-states-onto-its-templates)
+- [`Convert-RecordForm` stays one of the module's commands](#convert-recordform-stays-one-of-the-modules-commands)
 - [Request 39 goes into `1.0.0-rc.7`: a decision may carry the fields its project declares](#request-39-goes-into-100-rc7-a-decision-may-carry-the-fields-its-project-declares)
 - [Every project's records take the form their templates give, in `1.0.0-rc.7`](#every-projects-records-take-the-form-their-templates-give-in-100-rc7)
 - [A root history named `<SUBJECT>-HISTORY.md` is a record of the past](#a-root-history-named-subject-historymd-is-a-record-of-the-past)
