@@ -294,6 +294,9 @@ session that polls greedily starves the rest, and a poller the limit cuts off re
   all the same pace: one every minute, another every minute and a half, another every three.
 - **One watcher for one thing.** A session doesn't start a second watcher on a run another already watches. A brief
   tells each agent which state it may poll and how often.
+- **The [work watchdog](../README.md#the-work-watchdog) reads every watched project's runs once in five minutes**
+  for the whole machine, whichever session's `Watch-Work` runs the pass, one call for each project while its runs are
+  quiet.
 - **A refusal for the limit is not a result.** A run read as failed because the API refused the read is still
   running. The limit's reset is read from its own endpoint, `gh api rate_limit` for GitHub, which costs nothing. The
   reading resumes after the reset.

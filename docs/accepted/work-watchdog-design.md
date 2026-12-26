@@ -48,7 +48,8 @@ Each kind sets its window by what its progress can show:
   ended without writing its exit file stalls at once, since it can never finish.
 - **An agent** stalls where its transcript hasn't grown in fifteen minutes while its last turn is unfinished: a tool
   call with no result after it, or a result with no reply after it. A command in the foreground stops at ten minutes,
-  so a working agent writes within fifteen.
+  so a working agent writes within fifteen. A turn that ends in a reply, in the result of the agent's hand-back or in
+  its session's interruption is finished, and a pass reads the transcripts written within the last day.
 - **A wait on a peer** stalls where an hour passes without its answer. A peer session answers within the task it's on,
   so an hour without an answer means the question didn't reach it, or the peer stopped.
 
@@ -58,7 +59,8 @@ late still finds a stall within its window.
 ### A pass
 
 1. **It finds the projects on the machine** from the install's pin records in `~/.dev-workflows/pins`, each of which
-   names a project's folder, and reads each project's `dev-workflows.json` through `Read-CheckoutProjectFile`. A
+   names a project's folder, and from the project the session's `Watch-Work` runs in, since a project that follows its
+   own working tree pins no release. It reads each project's `dev-workflows.json` through `Read-CheckoutProjectFile`. A
    project whose file turns the [CI watcher](../../README.md#the-ci-watcher) on is a watched project, as the CI watcher
    counts them.
 2. **It reads each watched project's runs in progress,** one call for each project, and each such run's jobs and their

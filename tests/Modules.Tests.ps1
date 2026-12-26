@@ -45,6 +45,8 @@ $null = New-Item -ItemType Directory -Force -Path $scratch
 # The preference is this script's own copy, so it outlives no run.
 $PSDefaultParameterValues = @{} + $PSDefaultParameterValues
 $PSDefaultParameterValues['Remove-Leftover:DevWorkflowsHome'] = Join-Path $scratch 'no-dev-workflows-home'
+# A visible run writes its record for the work watchdog in a home of its own, so no case writes in the machine's.
+$PSDefaultParameterValues['Start-VisibleRun:DevWorkflowsHome'] = Join-Path $scratch 'visible-runs-home'
 $module = Join-Path $root 'modules' 'Dev-Workflows.psd1'
 $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 # Waits for a state the case reads, and fails once it hasn't come in the minutes given, one by default, naming what
@@ -968,6 +970,147 @@ function Get-AffectedCheck {
     param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [string] $Runs, [string] $More = '')
 
     "{ `"name`": `"$Name`", `"runs`": `"$Runs`", `"script`": `"check.ps1`", `"arguments`": { `"Name`": `"$Name`" }$(if ($More) { ", $More" }) }"
+}
+
+# A machine for the work watchdog's cases, in a folder of its own: a Dev-Workflows home, a folder of transcripts, and a
+# clock the module reads, pinned at a time the case moves on, with the pause between Watch-Work's readings, which
+# throws once it's reached, so Watch-Work returns its reports or throws 'paused'. Sessions are named through the
+# variables the work registry reads. Restore-WatchMachine puts all back.
+function New-WatchMachine {
+    param([Parameter(Mandatory)] [string] $Name)
+
+    $folder = Join-Path $scratch $Name
+    $machine = [pscustomobject]@{
+        Home        = Join-Path $folder 'home'
+        Transcripts = Join-Path $folder 'transcripts'
+        Folder      = $folder
+        Clock       = @{ Now = [datetime]::new(2026, 12, 26, 12, 0, 0, [DateTimeKind]::Utc); Pauses = 0 }
+        Saved       = $null
+        Environment = @{ CLAUDE_CODE_SESSION_ID = $env:CLAUDE_CODE_SESSION_ID; CLAUDE_PID = $env:CLAUDE_PID }
+        Module      = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Watch'
+    }
+    $null = New-Item -ItemType Directory -Force -Path $machine.Home, $machine.Transcripts
+    $machine.Saved = & $machine.Module { $watchReadings.Clone() }
+    $clock = $machine.Clock
+    & $machine.Module {
+        param($Clock)
+        $watchReadings.Now = { $Clock.Now }.GetNewClosure()
+        $watchReadings.Pause = { $Clock.Pauses++; throw 'paused' }.GetNewClosure()
+    } $clock
+    $machine
+}
+
+function Restore-WatchMachine {
+    param([Parameter(Mandatory)] [object] $Machine)
+
+    & $Machine.Module { param($Saved) foreach ($name in @($Saved.Keys)) { $watchReadings[$name] = $Saved[$name] } } $Machine.Saved
+    foreach ($name in $Machine.Environment.Keys) {
+        if ($null -eq $Machine.Environment[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction Ignore } else { Set-Item -LiteralPath "Env:$name" -Value $Machine.Environment[$name] }
+    }
+    Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+    Remove-Variable -Name WatchApi, WatchCalls -Scope Global -ErrorAction SilentlyContinue
+}
+
+# Runs Watch-Work as a session, on the machine, from the folder given, and returns its reports, or 'paused' where it
+# found none to tell.
+function Invoke-WatchSession {
+    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Session, [string] $Path = $Machine.Folder, [int] $ProcessId = $PID)
+
+    $env:CLAUDE_CODE_SESSION_ID = $Session
+    $env:CLAUDE_PID = "$ProcessId"
+
+    try {
+        @(Watch-Work -Path $Path -DevWorkflowsHome $Machine.Home -TranscriptFolder $Machine.Transcripts)
+    }
+    catch {
+        if ($_.Exception.Message -cne 'paused') { throw }
+        'paused'
+    }
+}
+
+# Writes an agent's transcript for a session, from records given as hashtables, its description beside it, and dates
+# its last write the minutes given before the machine's clock.
+function New-AgentTranscript {
+    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Session, [Parameter(Mandatory)] [string] $Agent, [Parameter(Mandatory)] [object[]] $Records, [Parameter(Mandatory)] [double] $MinutesStill)
+
+    $folder = Join-Path $Machine.Transcripts 'c--project' $Session 'subagents'
+    $null = New-Item -ItemType Directory -Force -Path $folder
+    $path = Join-Path $folder "agent-$Agent.jsonl"
+    $lines = foreach ($record in $Records) { if ($record -is [string]) { $record } else { $record | ConvertTo-Json -Depth 10 -Compress } }
+    [System.IO.File]::WriteAllText($path, (@($lines | ForEach-Object { "$_`n" }) -join ''))
+    [System.IO.File]::WriteAllText([System.IO.Path]::ChangeExtension($path, '.meta.json'), (@{ agentType = 'test'; description = "the $Agent agent" } | ConvertTo-Json))
+    [System.IO.File]::SetLastWriteTimeUtc($path, $Machine.Clock.Now.AddMinutes(-$MinutesStill))
+    $path
+}
+
+# The records of a transcript: an assistant's tool call, its result, a reply, a hand-back and its result, as Claude
+# Code writes them.
+function New-TranscriptRecord {
+    param([Parameter(Mandatory)] [ValidateSet('call', 'result', 'reply', 'thinking', 'interrupted')] [string] $Kind, [string] $Tool = 'Bash', [string] $Id = 'toolu_1')
+
+    $uuid = [guid]::NewGuid().ToString()
+
+    switch ($Kind) {
+        'call' { @{ type = 'assistant'; uuid = $uuid; message = @{ role = 'assistant'; stop_reason = 'tool_use'; content = @(@{ type = 'tool_use'; id = $Id; name = $Tool; input = @{ command = 'sleep'; description = "Run the $Tool step" } }) } } }
+        'result' { @{ type = 'user'; uuid = $uuid; message = @{ role = 'user'; content = @(@{ type = 'tool_result'; tool_use_id = $Id; content = 'done' }) } } }
+        'reply' { @{ type = 'assistant'; uuid = $uuid; message = @{ role = 'assistant'; stop_reason = 'end_turn'; content = @(@{ type = 'text'; text = 'finished' }) } } }
+        'thinking' { @{ type = 'assistant'; uuid = $uuid; message = @{ role = 'assistant'; stop_reason = 'tool_use'; content = @(@{ type = 'thinking'; thinking = '' }) } } }
+        'interrupted' { @{ type = 'user'; uuid = $uuid; message = @{ role = 'user'; content = @(@{ type = 'text'; text = '[Request interrupted by user]' }) } } }
+    }
+}
+
+# Writes a visible run's record in the machine's watch folder: a run of the process given, as its stamp reads it, or of
+# a process that isn't it, with a log dated the minutes given before the machine's clock, or none, and an exit file.
+function New-VisibleRunRecord {
+    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Name, [string] $Session = 'session-a', [switch] $Ended, [double] $MinutesStill = 0, [switch] $Exited)
+
+    $runs = Join-Path $Machine.Home 'watch' 'runs'
+    $null = New-Item -ItemType Directory -Force -Path $runs
+    $log = Join-Path $Machine.Folder "$Name.log"
+    [System.IO.File]::WriteAllText($log, "== the $Name run`nstep one`nstep two`n")
+    [System.IO.File]::SetLastWriteTimeUtc($log, $Machine.Clock.Now.AddMinutes(-$MinutesStill))
+    if ($Exited) { [System.IO.File]::WriteAllText("$log.exit", '0') }
+    $stamp = & ((Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry') { Get-ProcessStamp -Id $PID }
+    $process = @{ id = $stamp.Id; start = $(if ($Ended) { 'another start' } else { $stamp.Start }); boot = $stamp.Boot }
+    $path = Join-Path $runs "$Name.json"
+    [System.IO.File]::WriteAllText($path, (@{ project = 'Sample'; title = "The $Name run"; log = $log; process = $process; session = $Session; started = $Machine.Clock.Now.AddHours(-1).ToString('o') } | ConvertTo-Json))
+    $path
+}
+
+# A repository for the watchdog's cases, its origin on GitHub as owner/name, its dev-workflows.json turning the CI
+# watcher on or not, and pinned in the machine's home as the install pins a project's .claude folder.
+function New-WatchedRepository {
+    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Repository, [switch] $Unwatched)
+
+    $path = Join-Path $Machine.Folder ($Repository -replace '/', '-')
+    $null = New-Item -ItemType Directory -Force -Path $path
+    $null = git -C $path init --quiet --initial-branch=dev 2>&1
+    $null = git -C $path remote add origin "https://github.com/$Repository.git" 2>&1
+    $file = if ($Unwatched) { '{ "sdkTaker": {} }' } else { '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }] } }' }
+    [System.IO.File]::WriteAllText((Join-Path $path 'dev-workflows.json'), $file)
+    Set-ReleasePin -PinnedBy "$($path -replace '\\', '/')/.claude" -Release '1.0.0' -DevWorkflowsHome $Machine.Home
+    $path
+}
+
+# Stands in for gh's API calls: each path's answer is $global:WatchApi's, as JSON, or the lines of its Lines, or a
+# refusal where it's a string, and a path it doesn't hold is one GitHub doesn't. Each call's path is added to
+# $global:WatchCalls.
+function Set-WatchApi {
+    param([Parameter(Mandatory)] [hashtable] $Answers)
+
+    $global:WatchApi = $Answers
+    $global:WatchCalls = [System.Collections.Generic.List[string]]::new()
+
+    function global:gh {
+        $path = "$($args[1])"
+        $global:WatchCalls.Add($path)
+        $answer = $global:WatchApi[$path]
+        if ($null -eq $answer) { $global:LASTEXITCODE = 1; 'gh: Not Found (HTTP 404)'; return }
+        if ($answer -is [string]) { $global:LASTEXITCODE = 1; $answer; return }
+        $global:LASTEXITCODE = 0
+        if ($answer -is [hashtable] -and $answer.ContainsKey('Lines')) { $answer.Lines; return }
+        $answer | ConvertTo-Json -Depth 10 -Compress
+    }
 }
 
 $cases = [ordered]@{
@@ -4882,7 +5025,7 @@ jobs:
             "Set-Location -LiteralPath $(& $quote $work)"
             "Import-Module $(& $quote $manifest)"
             "@(Get-RulesetDefinition -GateCheck 'gate' -PromotionCheck 'promotion' | ForEach-Object { `$_['name'] }) -join ','"
-            "`$null = Start-VisibleRun -Hidden -Title 'From the release' -Command 'Write-Output ""with `$((Get-Module Dev-Workflows).Path) and `$((Get-Command Invoke-HeavyRun).Source)""' -Log $(& $quote $log)"
+            "`$null = Start-VisibleRun -Hidden -Title 'From the release' -Command 'Write-Output ""with `$((Get-Module Dev-Workflows).Path) and `$((Get-Command Invoke-HeavyRun).Source)""' -Log $(& $quote $log) -DevWorkflowsHome $(& $quote (Join-Path $scratch 'visible-runs-home'))"
         ) -join "`n"
         $names = @(& $pwsh -NoProfile -NonInteractive -Command $session)
 
@@ -5304,6 +5447,235 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         finally {
             $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun
             & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $saved
+        }
+    }
+
+    'the work watchdog''s pass reads each kind of work inside and past its window, and names a source it can''t read' = {
+        $machine = New-WatchMachine -Name 'watch-pass'
+
+        try {
+            $now = $machine.Clock.Now
+            $at = { param([double] $Minutes) $now.AddMinutes(-$Minutes).ToString('o', [cultureinfo]::InvariantCulture) }
+            $watched = New-WatchedRepository -Machine $machine -Repository 'sample-org/watched'
+            $null = New-WatchedRepository -Machine $machine -Repository 'sample-org/unwatched' -Unwatched
+            [System.IO.File]::WriteAllText((Join-Path $machine.Home 'pins' 'damaged.json'), '{ not a pin')
+
+            # CI: a step past its window, one inside it, and one the latest passing run doesn't hold.
+            $job = { param($Id, $Name, $Step, $Minutes) @{ id = $Id; name = $Name; status = 'in_progress'; html_url = "https://github.com/sample-org/watched/actions/runs/1/job/$Id"; steps = @(@{ number = 1; name = 'Set up job'; status = 'completed'; started_at = & $at 30; completed_at = & $at 29 }, @{ number = 2; name = $Step; status = 'in_progress'; started_at = & $at $Minutes }) } }
+            $passed = { param($Name, $Step, $Minutes) @{ name = $Name; steps = @(@{ number = 2; name = $Step; status = 'completed'; started_at = & $at 100; completed_at = & $at (100 - $Minutes) }) } }
+            Set-WatchApi -Answers @{
+                'repos/sample-org/watched/actions/runs?status=in_progress&per_page=100'   = @{ workflow_runs = @(@{ id = 1; workflow_id = 10; name = 'CI'; html_url = 'https://github.com/sample-org/watched/actions/runs/1' }) }
+                'repos/sample-org/watched/actions/runs/1/jobs?filter=latest&per_page=100' = @{ jobs = @((& $job 100 'browser' 'Install Playwright' 14), (& $job 101 'build' 'Build' 15), (& $job 102 'lint' 'Lint' 30)) }
+                'repos/sample-org/watched/actions/workflows/10/runs?status=success&per_page=1' = @{ workflow_runs = @(@{ id = 2 }) }
+                'repos/sample-org/watched/actions/runs/2/jobs?filter=latest&per_page=100' = @{ jobs = @((& $passed 'browser' 'Install Playwright' 2), (& $passed 'build' 'Build' 8)) }
+            }
+
+            # Visible runs: one still past its window, one that wrote within it, one whose process ended, one done, and
+            # a record that isn't JSON.
+            $null = New-VisibleRunRecord -Machine $machine -Name 'still' -MinutesStill 16
+            $null = New-VisibleRunRecord -Machine $machine -Name 'writing' -MinutesStill 5
+            $null = New-VisibleRunRecord -Machine $machine -Name 'ended' -Ended
+            $done = New-VisibleRunRecord -Machine $machine -Name 'done' -Ended -MinutesStill 30 -Exited
+            [System.IO.File]::WriteAllText((Join-Path $machine.Home 'watch' 'runs' 'damaged.json'), 'not JSON')
+
+            # Agents: stalled in a tool call and after a result, working, finished by its hand-back, by a reply or by an
+            # interruption, one written before the day the pass reads, and one whose records aren't Claude Code's.
+            $null = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'in-call' -MinutesStill 16 -Records (New-TranscriptRecord thinking), (New-TranscriptRecord call)
+            $null = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'after-result' -MinutesStill 20 -Records (New-TranscriptRecord call), (New-TranscriptRecord result), '{"type":"assistant","message":{"con'
+            $null = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'working' -MinutesStill 2 -Records (New-TranscriptRecord call)
+            $null = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'handed-back' -MinutesStill 30 -Records (New-TranscriptRecord call), (New-TranscriptRecord result), (New-TranscriptRecord call -Tool SubagentHandback -Id 'toolu_2'), (New-TranscriptRecord result -Id 'toolu_2')
+            $null = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'replied' -MinutesStill 30 -Records (New-TranscriptRecord call), (New-TranscriptRecord result), (New-TranscriptRecord reply)
+            $null = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'interrupted' -MinutesStill 30 -Records (New-TranscriptRecord call), (New-TranscriptRecord interrupted)
+            $null = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'old' -MinutesStill (2 * 24 * 60) -Records (New-TranscriptRecord call)
+            $null = New-AgentTranscript -Machine $machine -Session 'session-a' -Agent 'strange' -MinutesStill 30 -Records @{ type = 'assistant'; uuid = 'u'; reply = 'no message' }
+
+            # Waits: one past its hour, one within it, and one answered.
+            $env:CLAUDE_CODE_SESSION_ID = 'session-a'
+            $machine.Clock.Now = $now.AddMinutes(-61)
+            $late = New-PeerWait -Peer 'the parser''s session' -Question 'Does 2.1.0 keep the token API?' -DevWorkflowsHome $machine.Home
+            $answered = New-PeerWait -Peer 'the parser''s session' -Question 'Is 2.0.9 released?' -DevWorkflowsHome $machine.Home
+            $machine.Clock.Now = $now.AddMinutes(-30)
+            $null = New-PeerWait -Peer 'the parser''s session' -Question 'Which branch?' -DevWorkflowsHome $machine.Home
+            $machine.Clock.Now = $now
+            $answered | Complete-PeerWait -DevWorkflowsHome $machine.Home
+
+            $reports = @(Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $watched)
+            $expected = [ordered]@{
+                'the browser job past its window, with the job''s link' = 'A CI job stopped moving: sample-org/watched, the workflow CI, run https://github.com/sample-org/watched/actions/runs/1, job browser, in the step Install Playwright since *, past its window of 10 minutes, twice its 2 minutes in the latest passing run and at least ten minutes.*GitHub serves the job''s log once the job ends: https://github.com/sample-org/watched/actions/runs/1/job/100'
+                'the still run, its process alive'  = 'A visible run stopped moving: Sample: The still run. Its log, *still.log, hasn''t grown in 16 minutes, and its process lives.*step two'
+                'the run whose process ended'       = 'A visible run stopped: Sample: The ended run. Its process ended without writing its exit file, so it can''t finish.*'
+                'the agent in a tool call'          = 'An agent stopped moving: the in-call agent, agent in-call, of session session-a. Its transcript, *, hasn''t grown in 16 minutes, in the tool call Bash (Run the Bash step).'
+                'the agent after a result'          = 'An agent stopped moving: the after-result agent, agent after-result, of session session-a. Its transcript, *, hasn''t grown in 20 minutes, after the result of Bash (Run the Bash step), with no reply after it.'
+                'the wait past its hour'            = "A wait on a peer has had no answer in 61 minutes: it asked the parser's session, 'Does 2.1.0 keep the token API?'. Once the answer comes, Complete-PeerWait -Id $($late.Id) ends the wait."
+                'the damaged pin record'            = 'The work watchdog can''t read the pin record *damaged.json: *isn''t JSON*'
+                'the damaged run record'            = 'The work watchdog can''t read the visible run''s record *damaged.json: *isn''t JSON*'
+                'the transcript it doesn''t know'   = 'The work watchdog can''t read the agent''s transcript *agent-strange.jsonl: its line 1, an assistant record, holds no message content*'
+            }
+
+            foreach ($name in $expected.Keys) {
+                $matched = @($reports | Where-Object { $_ -like $expected[$name] })
+                if ($matched.Count -ne 1) { "$name was reported $($matched.Count) times" }
+            }
+
+            if ($reports.Count -ne $expected.Count) { "the session was told $($reports.Count) stalls, where it's told $($expected.Count): $($reports -join ' || ')" }
+            if (Test-Path -LiteralPath $done) { 'the record of a run that wrote its exit file stayed' }
+            if (@($global:WatchCalls | Where-Object { $_ -like 'repos/sample-org/unwatched/*' }).Count -gt 0) { 'a project that doesn''t turn the CI watcher on was read' }
+        }
+        finally {
+            Restore-WatchMachine -Machine $machine
+        }
+    }
+
+    'the work watchdog tells each stall once, to its owning session or, once a pass has passed, to the next, and a stall after the work moved again anew' = {
+        $machine = New-WatchMachine -Name 'watch-once'
+
+        try {
+            $now = $machine.Clock.Now
+            Set-WatchApi -Answers @{}
+            $record = New-VisibleRunRecord -Machine $machine -Name 'still' -Session 'session-a' -MinutesStill 16
+            $log = (Get-Content -LiteralPath $record -Raw | ConvertFrom-Json).log
+            $env:CLAUDE_CODE_SESSION_ID = 'session-gone'
+            $machine.Clock.Now = $now.AddMinutes(-61)
+            $null = New-PeerWait -Peer 'a peer' -Question 'Is it released?' -DevWorkflowsHome $machine.Home
+            $machine.Clock.Now = $now
+
+            $told = [ordered]@{}
+            $told['another session first']             = Invoke-WatchSession -Machine $machine -Session 'session-b'
+            $told['the run''s own session']             = Invoke-WatchSession -Machine $machine -Session 'session-a'
+            $told['the run''s own session again']       = Invoke-WatchSession -Machine $machine -Session 'session-a'
+            $machine.Clock.Now = $now.AddMinutes(6)
+            $told['another session a pass later']      = Invoke-WatchSession -Machine $machine -Session 'session-b'
+            $told['a third session a pass later']      = Invoke-WatchSession -Machine $machine -Session 'session-c'
+
+            # The run writes again, so its stall resumes, and stops again at a later point.
+            [System.IO.File]::AppendAllText($log, "step three`n")
+            [System.IO.File]::SetLastWriteTimeUtc($log, $now.AddMinutes(6))
+            $machine.Clock.Now = $now.AddMinutes(12)
+            $told['the run''s session once it resumed'] = Invoke-WatchSession -Machine $machine -Session 'session-a'
+            $machine.Clock.Now = $now.AddMinutes(24)
+            $told['the run''s session once it stopped again'] = Invoke-WatchSession -Machine $machine -Session 'session-a'
+
+            $expected = [ordered]@{
+                'another session first'                     = 'paused'
+                'the run''s own session'                     = 'A visible run stopped moving: Sample: The still run. Its log, *, hasn''t grown in 16 minutes*'
+                'the run''s own session again'               = 'paused'
+                'another session a pass later'              = 'A wait on a peer has had no answer in 67 minutes: it asked a peer, ''Is it released?''.*'
+                'a third session a pass later'              = 'paused'
+                'the run''s session once it resumed'         = 'paused'
+                'the run''s session once it stopped again'   = 'A visible run stopped moving: Sample: The still run. Its log, *, hasn''t grown in 18 minutes*'
+            }
+
+            foreach ($name in $expected.Keys) {
+                $said = @($told[$name])
+                if ($said.Count -ne 1 -or $said[0] -notlike $expected[$name]) { "$name was told '$($said -join ' || ')', where it's told '$($expected[$name])'" }
+            }
+        }
+        finally {
+            Restore-WatchMachine -Machine $machine
+        }
+    }
+
+    'the work watchdog''s pass of a quiet machine makes one call for each watched project, and a refusal for the rate limit is no result until its reset' = {
+        $machine = New-WatchMachine -Name 'watch-calls'
+
+        try {
+            $now = $machine.Clock.Now
+            $first = New-WatchedRepository -Machine $machine -Repository 'sample-org/first'
+            $null = New-WatchedRepository -Machine $machine -Repository 'sample-org/second'
+            $null = New-WatchedRepository -Machine $machine -Repository 'sample-org/third' -Unwatched
+            $quiet = @{ workflow_runs = @() }
+            Set-WatchApi -Answers @{
+                'repos/sample-org/first/actions/runs?status=in_progress&per_page=100'  = $quiet
+                'repos/sample-org/second/actions/runs?status=in_progress&per_page=100' = $quiet
+            }
+
+            $said = Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $first
+            if ($said -cne 'paused') { "a quiet machine told '$said'" }
+            if (($global:WatchCalls -join ' ') -cne 'repos/sample-org/first/actions/runs?status=in_progress&per_page=100 repos/sample-org/second/actions/runs?status=in_progress&per_page=100') { "a quiet machine's pass called $($global:WatchCalls -join ', ')" }
+
+            # Within five minutes, the latest pass serves every session, and makes no call.
+            $machine.Clock.Now = $now.AddMinutes(4)
+            $null = Invoke-WatchSession -Machine $machine -Session 'session-b' -Path $first
+            if ($global:WatchCalls.Count -ne 2) { "a session within five minutes of a pass called again: $($global:WatchCalls -join ', ')" }
+
+            # A refusal for the limit reads the reset, tells nothing, and makes no call until the reset.
+            $reset = [DateTimeOffset]::new($now.AddMinutes(20)).ToUnixTimeSeconds()
+            Set-WatchApi -Answers @{
+                'repos/sample-org/first/actions/runs?status=in_progress&per_page=100' = 'gh: API rate limit exceeded for user ID 1. (HTTP 403)'
+                'rate_limit' = @{ resources = @{ core = @{ reset = $reset } } }
+            }
+            $machine.Clock.Now = $now.AddMinutes(5)
+            $said = Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $first
+            if ($said -cne 'paused') { "a refusal for the rate limit told '$said'" }
+            $machine.Clock.Now = $now.AddMinutes(10)
+            $null = Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $first
+            if (($global:WatchCalls -join ' ') -cne 'repos/sample-org/first/actions/runs?status=in_progress&per_page=100 rate_limit') { "the passes before the reset called $($global:WatchCalls -join ', ')" }
+            Set-WatchApi -Answers @{
+                'repos/sample-org/first/actions/runs?status=in_progress&per_page=100'  = $quiet
+                'repos/sample-org/second/actions/runs?status=in_progress&per_page=100' = 'gh: Bad credentials (HTTP 401)'
+            }
+            $machine.Clock.Now = $now.AddMinutes(21)
+            $said = @(Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $first)
+            if ($global:WatchCalls.Count -ne 2) { "the pass after the reset called $($global:WatchCalls -join ', ')" }
+            if ($said.Count -ne 1 -or $said[0] -notlike 'The work watchdog can''t read the runs of sample-org/second on GitHub: *Bad credentials (HTTP 401)') { "a refusal other than the limit's told '$($said -join ' || ')'" }
+        }
+        finally {
+            Restore-WatchMachine -Machine $machine
+        }
+    }
+
+    'Watch-Work returns without a report once its session''s process ends' = {
+        $machine = New-WatchMachine -Name 'watch-session'
+        $sessionProcess = $null
+
+        try {
+            Set-WatchApi -Answers @{}
+            $sessionProcess = Start-PowerShell -Command 'Start-Sleep -Seconds 120'
+            $sessionId = $sessionProcess.Id
+            # The first pause ends the session's process, and Watch-Work's next reading finds it ended; a pause after that
+            # throws, so a run that doesn't read the end returns 'paused' rather than run on.
+            & $machine.Module {
+                param($Process, $Clock)
+                $watchReadings.Pause = { $Clock.Pauses++; if ($Clock.Pauses -gt 1) { throw 'paused' }; $Process.Kill(); $Process.WaitForExit() }.GetNewClosure()
+            } $sessionProcess $machine.Clock
+            $said = @(Invoke-WatchSession -Machine $machine -Session 'session-a' -ProcessId $sessionId)
+            if ($said.Count -ne 0) { "a session whose process ended was told '$($said -join ' || ')'" }
+            if (-not $sessionProcess.HasExited) { 'the pause didn''t end the session''s process' }
+
+            $said = @(Invoke-WatchSession -Machine $machine -Session 'session-a' -ProcessId $sessionId)
+            if ($said.Count -ne 0) { "a session whose process had ended was told '$($said -join ' || ')'" }
+        }
+        finally {
+            if ($sessionProcess -and -not $sessionProcess.HasExited) { $sessionProcess.Kill() }
+            Restore-WatchMachine -Machine $machine
+        }
+    }
+
+    'a visible run writes its record for the work watchdog as it starts, and its window removes it as it writes the exit file' = {
+        $directory = Join-Path $scratch 'visible-record'
+        $watchHome = Join-Path $directory 'home'
+        $signal = Join-Path $directory 'go'
+        $null = New-Item -ItemType Directory -Path $directory
+        $saved = $env:CLAUDE_CODE_SESSION_ID
+        $env:CLAUDE_CODE_SESSION_ID = 'session-visible'
+        $run = $null
+
+        try {
+            $run = Start-VisibleRun -Hidden -Title 'A watched run' -Command "while (-not (Test-Path -LiteralPath '$signal')) { Start-Sleep -Milliseconds 50 }" -Log (Join-Path $directory 'run.log') -WorkingDirectory $directory -DevWorkflowsHome $watchHome
+            $record = Get-Content -LiteralPath $run.Record -Raw | ConvertFrom-Json
+            $stamp = & ((Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry') { param($Id) Get-ProcessStamp -Id $Id } $run.ProcessId
+
+            if ((Split-Path -Parent $run.Record) -cne (Join-Path $watchHome 'watch' 'runs')) { "the record was written at $($run.Record)" }
+            if ($record.project -cne 'visible-record' -or $record.title -cne 'A watched run' -or $record.log -cne $run.Log -or $record.session -cne 'session-visible') { "the record read as $($record | ConvertTo-Json -Compress)" }
+            if ($record.process.id -ne $run.ProcessId -or "$($record.process.start)" -cne $stamp.Start) { "the record's process read as $($record.process | ConvertTo-Json -Compress), where the window's is $($stamp | ConvertTo-Json -Compress)" }
+
+            [System.IO.File]::WriteAllText($signal, '')
+            Wait-State -What 'The run ending' -Condition { Test-Path -LiteralPath $run.ExitPath }
+            Wait-State -What 'The record going' -Condition { -not (Test-Path -LiteralPath $run.Record) }
+        }
+        finally {
+            $env:CLAUDE_CODE_SESSION_ID = $saved
+            if ($run) { Stop-UnfinishedRun -Runs $run }
         }
     }
 

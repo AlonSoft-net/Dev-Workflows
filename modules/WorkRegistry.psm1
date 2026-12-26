@@ -1453,5 +1453,5 @@ function Complete-WorkItem {
 Export-ModuleMember -Function Get-SandboxLayout, Resolve-PathSpelling, Resolve-LinkPath, Get-SystemKind, Get-ItemIdentity, Get-WorkItemKey,
 ConvertTo-RegistryTime, ConvertFrom-RegistryTime, Read-WorkRegistry, Compare-WorkItemIdentity, Add-WorkItemRecord, Add-WorkItemIdentity,
 Remove-WorkItemRecord, Remove-StaleWorkItemRecord, Get-CarriedGuid, Remove-RegistryEntry, Get-RegistryValue, Get-HoldObserver, Test-WorkItemHold,
-Stop-WorkItemHold, Get-NewestRegistryTime, Get-WorkSession, Find-Sandbox, Test-EntryFolder, Hide-UrlUserInfo, Clear-WorkRegistry, New-WorkItem,
+Stop-WorkItemHold, Get-NewestRegistryTime, Get-WorkSession, Get-ProcessStamp, Find-Sandbox, Test-EntryFolder, Hide-UrlUserInfo, Clear-WorkRegistry, New-WorkItem,
 Enter-WorkItem, Exit-WorkItem, Complete-WorkItem

@@ -258,7 +258,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 
 | Command | What it does |
 | --- | --- |
-| `Start-VisibleRun` | Runs a long command in a window of its own, titled with its project and what it is, showing its output as it comes, and keeps the output in a log |
+| `Start-VisibleRun` | Runs a long command in a window of its own, titled with its project and what it is, showing its output as it comes, keeps the output in a log, and records the run for the [work watchdog](#the-work-watchdog) |
 | `Invoke-HeavyRun` | Runs a [heavy run](docs/agents.md#the-machines-budget) once the machine has room for it, and at once where it's nested in another |
 | `Get-AffectedSet` | Works out a change's [affected set](docs/verification.md#the-affected-set) from the project's check map, `.config/checks.json`: the checks that run always and those the change reaches, each with its selection, its count and the recorded passes that cover it, and whether the change is wide; `-Base` gives the branch the change runs from, and `-Json` prints it as JSON |
 | `Invoke-AffectedSet` | Runs a change's affected set as one heavy run, in the map's order, stopping at the first check that fails; skips a check whose inputs match a recorded pass, records each pass, and leaves what a wide change can't run to the integration run |
@@ -268,6 +268,9 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 | `Measure-WorkTime` | Measures the active time a piece of work took, from the author times of a revision range or a list of commits, as the [roadmap's progress table](docs/accepted/readable-records-design.md#measuring-model-time) records it |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
+| `Watch-Work` | Watches the work in flight on the machine, as the [work watchdog](#the-work-watchdog) sets out, and returns once it holds a stall to tell the calling session, with its report |
+| `New-PeerWait` | Declares that the calling session waits on a peer session's answer, so the work watchdog tells it where an hour passes without one |
+| `Complete-PeerWait` | Ends a wait `New-PeerWait` declared, once its answer has come |
 | `Start-IntegrationBranch` | Starts an [integration branch](docs/agents.md#landing-several-agents-work), `integration/<name>`, at the tip of the remote's `dev` |
 | `Complete-IntegrationBranch` | Fast-forwards the remote's `dev` to the pushed integration branch's tip, or to that tip rebased onto `dev`'s roadmap commits, and the local `dev` with it where nothing local is lost, and removes the branch |
 | `Remove-Leftover` | Finds what a project's sessions left behind and no longer need, in `.sandbox`, among the branches and among the worktrees, and the release checkouts no install pins in the Dev-Workflows home, and removes it under [the guards](docs/agents.md#the-guards), as a session starts; `-WhatIf` lists each thing with its reason |
@@ -402,6 +405,55 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 
 - **Each command's help** gives its parameters and an example: `Get-Help Start-VisibleRun -Full`.
 
+### The work watchdog
+
+Work in flight can stop moving without failing, as a CI step that downloads at a few KB/s or an agent whose command
+never returns. `Watch-Work` reads each piece of work in flight on the machine every five minutes or so, and tells the
+session that owns it, and through that session the maintainer, once for each piece that stopped moving: a stall. It
+stops nothing. [The work watchdog design](docs/accepted/work-watchdog-design.md) sets it out.
+
+A session runs it in the background as it starts, and again each time it returns, as
+[Work that stopped moving](docs/reporting.md#work-that-stopped-moving) sets out. A delegated agent never runs it:
+
+```powershell
+Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
+Watch-Work
+```
+
+Each kind of work stalls where it hasn't moved within its window:
+
+| Kind | Where it's found | It stalls where |
+| --- | --- | --- |
+| A CI job | Each watched project's runs in progress, through GitHub's API | Its step has run more than twice its time in the same job of the workflow's latest passing run, and at least ten minutes |
+| A visible run | The record `Start-VisibleRun` writes | Its log hasn't grown in fifteen minutes while its process lives, or at once where its process ended without its exit file |
+| An agent | Its transcript, which Claude Code writes | Its transcript hasn't grown in fifteen minutes while its last turn is unfinished |
+| A wait on a peer | The record `New-PeerWait` writes | An hour passes without `Complete-PeerWait` ending it |
+
+- **A watched project** is one whose `dev-workflows.json` turns the [CI watcher](#the-ci-watcher) on, among the
+  projects the install's pin records name and the project the session works in. A step the latest passing run doesn't
+  hold has the job's [time limit](docs/verification.md#each-job-stops-at-a-time-limit) alone as its bound. A CI
+  stall's report gives the tail of the job's log where GitHub serves the log of a job still running, and the job's
+  link otherwise.
+- **An agent's last turn is unfinished** where its transcript ends in a tool call with no result after it, or a result
+  with no reply after it. A turn that ends in a reply, the result of the agent's hand-back or an interruption is
+  finished. A pass reads the transcripts written within the last day.
+- **A pass runs where none ran within five minutes,** whichever session's `Watch-Work` runs it, so the machine makes
+  one call to GitHub for each watched project every five minutes while its projects are quiet. A refusal for the rate
+  limit is no result, and the runs are read again after its reset.
+- **Each stall is told once in all,** to its owning session: the session that started a visible run, the primary
+  session of an agent, the waiting session of a wait, and for a CI job the first session working in its project. One
+  its owning session doesn't take within a pass goes to the next session whose `Watch-Work` reads it. A stall after
+  the work moved again is a new one.
+- **A source a pass can't read,** as GitHub's API refusing, a transcript whose records it doesn't recognize or a
+  record it can't parse, is reported once, naming the source and the error.
+- **`Watch-Work` ends with its session:** it returns without a report once the session's process ends, the process a
+  [work item's](docs/agents.md#work-items) hold binds to.
+
+```powershell
+$wait = New-PeerWait -Peer 'the parser''s session' -Question 'Does 2.1.0 keep the token API?'
+$wait | Complete-PeerWait
+```
+
 ### The Dev-Workflows home
 
 A machine keeps what Dev-Workflows needs beside its projects in one folder under the user's profile,
@@ -413,6 +465,9 @@ A machine keeps what Dev-Workflows needs beside its projects in one folder under
   [Release checkouts](docs/agents.md#release-checkouts) sets out.
 - **The pin records,** in `pins`: one for each folder the install command installed instructions in, naming the
   release installed there, and one of the automation sync command, naming the releases it reads.
+- **The work watchdog's records,** in `watch`: a record of each visible run and each wait on a peer, the latest pass
+  and its stalls, and a record of each stall told, as [the work watchdog](#the-work-watchdog) reads them. A pass
+  removes what's stale there.
 
 ## The checks
 

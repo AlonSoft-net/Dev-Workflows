@@ -10,13 +10,31 @@ Each of these is reported as soon as the session sees it:
 - a failed gate;
 - a failed CI run;
 - a run that didn't start;
-- a CI watcher whose latest success is more than a day old.
+- a CI watcher whose latest success is more than a day old;
+- a stall the [work watchdog](#work-that-stopped-moving) reports.
 
 The report says what failed and where to see it. A session never sits on a failure, or holds it for the end of its
 work.
 
 A session reads its project's CI runs, and checks the CI watcher as it starts, as
 [Watching CI](verification.md#watching-ci) sets out.
+
+## Work that stopped moving
+
+Work in flight can stop moving without failing: a CI step, a visible run, an agent or a wait on another session's
+answer. The [work watchdog](../README.md#the-work-watchdog) finds each such stall, and the session reports it.
+
+- **A session starts the tooling's `Watch-Work` in the background as it starts,** beside `Test-CIWatcher`, and starts
+  it again each time it returns.
+- **Its return wakes the session,** which reports each stall it returns to the maintainer at once, as it reports a
+  failure, and acts on the stall where the work is its own. The watchdog stops nothing, since only the work's owner
+  knows whether it's stalled or slow.
+- **A delegated agent never runs it.** The primary session owns its agents' work, and their stalls come to it.
+- **A session that waits on another session's answer declares the wait** through `New-PeerWait`, naming the peer and
+  the question, and ends it through `Complete-PeerWait` once the answer comes. A wait an hour passes in without its
+  answer is a stall.
+- **A long run goes through `Start-VisibleRun`,** which records it for the watchdog, so a run whose log stops growing
+  is found.
 
 ## Progress shows without narration
 

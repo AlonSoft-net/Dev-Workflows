@@ -23,6 +23,7 @@
         'ProjectFile.psm1'
         'Upgrade.psm1'
         'ReleasePass.psm1'
+        'Watch.psm1'
     )
     FunctionsToExport = @(
         'Test-VersionRule', 'Compare-Version', 'Invoke-NativeCommand', 'Invoke-GitHubApi', 'Get-ReleaseVersion', 'Get-HighestVersion',
@@ -49,7 +50,8 @@
         'Get-PackageDecision', 'Test-PackageDecision', 'Read-PackageDecision', 'Test-ReleaseManifest', 'Read-ReleaseManifest',
         'Read-BaselineManifest', 'Test-ReleaseBaseline', 'Read-RecordedBaseline', 'New-CandidateFeed',
         'Update-ProductRelease', 'Test-PackageResolution', 'Write-PackageVersionFile', 'Set-PackageJsonVersion',
-        'Remove-CarriedForwardPackage', 'New-ReleaseManifest', 'Install-CandidateTool', 'Invoke-PreTest'
+        'Remove-CarriedForwardPackage', 'New-ReleaseManifest', 'Install-CandidateTool', 'Invoke-PreTest',
+        'Watch-Work', 'New-PeerWait', 'Complete-PeerWait'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

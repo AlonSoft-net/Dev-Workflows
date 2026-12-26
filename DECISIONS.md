@@ -23,6 +23,34 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The work watchdog reads the session's own project beside those the pins name
+
+*December 26, 2026, by the session, building request 33's watchdog as the maintainer approved it · In force*
+
+- **Decided:** a pass of [the work watchdog](docs/accepted/work-watchdog-design.md) reads the runs of the project the
+  session's `Watch-Work` runs in, beside the projects the install's pin records name, where its `dev-workflows.json`
+  turns the CI watcher on.
+- **Why:** a project that follows its own working tree, as Dev-Workflows does, pins no release, so the pin records name
+  no folder of it, and its runs would go unwatched while its own sessions run the watchdog.
+- **Turned down:** reading the pin records alone, as the design's pass sets out.
+
+## The work watchdog reads an agent's transcript of the last day, and its hand-back as its end
+
+*December 26, 2026, by the session, building request 33's watchdog as the maintainer approved it · In force*
+
+- **Decided:**
+  - A pass reads the agents' transcripts Claude Code wrote within the last day, and only those that haven't grown
+    within the agent's window of fifteen minutes.
+  - An agent's last turn is finished where it ends in a reply that ends the turn, in the result of the agent's
+    `SubagentHandback` call, or in its session's interruption. A transcript is read from its end, as far as its last
+    record and the tool call a last result answers.
+- **Why:** an agent's run ends at its hand-back, whose result is the transcript's last record, so the design's rule, a
+  result with no reply after it, reads every agent that reported as stalled. A transcript holds nothing that says its
+  agent was stopped, so one stopped mid-call reads as stalled; the day bounds those reports to the agents of the day,
+  rather than every agent the machine ever ran.
+- **Turned down:** reading Claude Code's records of its live sessions, `~/.claude/sessions`, to read only the agents of
+  a live session, which ties the watchdog to a second internal format; and reading every transcript, whatever its age.
+
 ## A heavy run that waits for room says so every five minutes
 
 *December 26, 2026, by the session, building request 33's watchdog as the maintainer approved it · In force*
@@ -4765,6 +4793,8 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
+- [The work watchdog reads the session's own project beside those the pins name](#the-work-watchdog-reads-the-sessions-own-project-beside-those-the-pins-name)
+- [The work watchdog reads an agent's transcript of the last day, and its hand-back as its end](#the-work-watchdog-reads-an-agents-transcript-of-the-last-day-and-its-hand-back-as-its-end)
 - [A heavy run that waits for room says so every five minutes](#a-heavy-run-that-waits-for-room-says-so-every-five-minutes)
 - [The work watchdog reads agents' transcripts and every watched project's runs](#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs)
 - [`1.0.0-rc.5` takes the session's recommendations on its six open questions](#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions)

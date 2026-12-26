@@ -22,6 +22,10 @@ Read the matching skill before starting that kind of work.
 - **Report a failure at once:** a failed gate, a failed CI run, a run that didn't start, a CI watcher whose latest
   success is more than a day old. Read the project's latest CI runs as you start and after each push. Check the CI
   watcher as you start, through the tooling's `Test-CIWatcher`.
+- **Watch the work in flight:** as you start, unless another session started you, run the tooling's `Watch-Work` in
+  the background, and again each time it returns. Report each stall it returns at once, as a failure, and act on it
+  where the work is yours. Declare a wait on another session's answer through `New-PeerWait`, and end it through
+  `Complete-PeerWait` once the answer comes.
 - **Let a long run show its own progress** in its own window, through the tooling's `Start-VisibleRun`, and give one
   notice when it ends. Never relay its milestones.
 - **Carry an approved list out to its end** without asking before each item. Ask only for a decision the maintainer

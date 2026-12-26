@@ -5,6 +5,7 @@ Set-StrictMode -Version Latest
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'Checks.psm1')
+Import-Module (Join-Path $PSScriptRoot 'Watch.psm1')
 
 $manifestFile = Join-Path $PSScriptRoot 'Dev-Workflows.psd1'
 
@@ -94,6 +95,12 @@ function Start-VisibleRun {
 
     The command runs in a PowerShell of its own with the Dev-Workflows module imported, so it can wait for room on the
     machine through Invoke-HeavyRun. Starting a run removes the log and the exit file an earlier run left.
+
+    Each run writes a record for the work watchdog in the runs folder of the watch folder in the machine's
+    Dev-Workflows home: its project, title and log, its window's process and that process's start, and the session that
+    started it. The window removes the record as it writes the exit file, so Watch-Work reads a run whose log hasn't
+    grown in fifteen minutes, or whose process ended without its exit file, as a stall.
+
     On a platform without console windows, and with -Hidden, the run goes on in the background, its output in the log
     alone.
 
@@ -112,6 +119,9 @@ function Start-VisibleRun {
     .PARAMETER Hidden
     Runs the command without a window.
 
+    .PARAMETER DevWorkflowsHome
+    The machine's Dev-Workflows home, whose watch folder holds the run's record.
+
     .EXAMPLE
     Start-VisibleRun -Title 'Gate on 4d36708e' -Command 'Invoke-HeavyRun { ./build.ps1 }' -Log .sandbox/logs/gate.log
     #>
@@ -121,7 +131,8 @@ function Start-VisibleRun {
         [Parameter(Mandatory)] [string] $Command,
         [Parameter(Mandatory)] [string] $Log,
         [string] $WorkingDirectory = (Get-Location).Path,
-        [switch] $Hidden
+        [switch] $Hidden,
+        [string] $DevWorkflowsHome = (Join-Path $HOME '.dev-workflows')
     )
 
     $logPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Log)
@@ -132,7 +143,9 @@ function Start-VisibleRun {
         throw "The working directory $directory doesn't exist."
     }
 
-    $shownTitle = "$(Get-ProjectName -Directory $directory): $Title"
+    $project = Get-ProjectName -Directory $directory
+    $shownTitle = "${project}: $Title"
+    $recordPath = Get-VisibleRunRecordPath -DevWorkflowsHome $PSCmdlet.GetUnresolvedProviderPathFromPSPath($DevWorkflowsHome)
 
     if (-not $PSCmdlet.ShouldProcess($directory, "Run '$Command' in a window titled '$shownTitle', its output kept in $logPath")) {
         return
@@ -193,6 +206,7 @@ catch {
 '== {0}: {1} after {2:hh\:mm\:ss}' -f $titleLiteral, `$outcome, ([datetime]::UtcNow - `$started) | Tee-Object -FilePath $logLiteral -Append
 [System.IO.File]::WriteAllText($exitPartLiteral, "`$code")
 Move-Item -LiteralPath $exitPartLiteral -Destination $(ConvertTo-QuotedLiteral $exitPath) -Force
+Remove-Item -LiteralPath $(ConvertTo-QuotedLiteral $recordPath) -Force -ErrorAction Ignore
 "@
 
     $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($script))
@@ -205,7 +219,14 @@ Move-Item -LiteralPath $exitPartLiteral -Destination $(ConvertTo-QuotedLiteral $
         Start-Process -FilePath $pwsh -ArgumentList $arguments -RedirectStandardOutput '/dev/null' -PassThru
     }
 
-    [pscustomobject]@{ Log = $logPath; ExitPath = $exitPath; ProcessId = $process.Id }
+    try {
+        Write-VisibleRunRecord -Path $recordPath -Project $project -Title $Title -Log $logPath -ProcessId $process.Id
+    }
+    catch {
+        throw "The run started, in process $($process.Id), its output kept in $logPath, and its record for the work watchdog couldn't be written: $($_.Exception.Message)"
+    }
+
+    [pscustomobject]@{ Log = $logPath; ExitPath = $exitPath; ProcessId = $process.Id; Record = $recordPath }
 }
 
 # The machine's load: its processors' idle and total time since it started, in ticks, and its physical memory

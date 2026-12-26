@@ -93,9 +93,9 @@ states the rule, and `actions/download-cache` carries it*
 
 ## 33. A watchdog finds work that stopped progressing
 
-*Open: its time limit on every CI job is answered in `1.0.0-rc.5`, as
-[Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit) sets out, and its watchdog is
-planned for `1.0.0-rc.7`, as [the decision](DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out*
+*Answered in `1.0.0-rc.7`: its watchdog, as [the work watchdog](README.md#the-work-watchdog) sets out, and its time
+limit on every CI job in `1.0.0-rc.5`, as
+[Each job stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit) sets out*
 
 - **Needed:** a watchdog for the machine that checks, every five minutes or so, that each piece of work in flight is
   progressing: each CI run of a watched project, its job's current step and log; each run slot's holder, alive, with

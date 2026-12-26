@@ -55,12 +55,22 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   the pin exact, and a release publishes the pinning package wherever it publishes the package it pins. Answers
   request 36.
 
+- **The work watchdog finds work in flight that stopped moving,** through `Watch-Work`, which a session runs in the
+  background, as [the work watchdog](README.md#the-work-watchdog) sets out: a CI job of a watched project whose step
+  runs past twice its time in the latest passing run, a visible run whose log stopped growing, an agent whose
+  transcript stopped growing in an unfinished turn, and a wait on a peer, which `New-PeerWait` declares and
+  `Complete-PeerWait` ends, an hour without its answer. It tells the owning session once for each stall, and stops
+  nothing. `Start-VisibleRun` records each run for it in the Dev-Workflows home's `watch` folder. Answers request 33.
+
 ### Changed behavior
 
 - **The package fingerprint's algorithm is version 2,** which reads whether each dependency on the project's own
   packages is a declared pin. A project that versions its packages individually publishes every package once, in its
   first release taken with this release, each for the reason `algorithm`, as
   [Fingerprints](docs/accepted/package-versions-design.md#fingerprints) sets out.
+- **A session runs `Watch-Work` in the background as it starts,** and again each time it returns, and reports each
+  stall it returns at once, as [Work that stopped moving](docs/reporting.md#work-that-stopped-moving) and the project
+  rules set out. A delegated agent doesn't run it.
 - **A release asks its known consumers what they need before its candidate,** and its candidate is released only once
   the maintainer has decided every request they filed, as
   [Asking what a release needs](docs/requests.md#asking-what-a-release-needs) sets out.
