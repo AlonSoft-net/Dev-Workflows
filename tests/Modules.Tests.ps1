@@ -10546,6 +10546,20 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (($again -join ' | ') -cne 'docs/decisions.md: 0 changes | docs/requests.md: 0 changes') { "a second conversion reported: $($again -join ' | ')" }
     }
 
+    'Convert-RecordForm warns that it rewrites and names no link into the repository on GitHub where a record moves and nothing names the repository' = {
+        $directory = Join-Path $scratch 'record-move-unnamed'
+        $null = New-Item -ItemType Directory -Force -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), (@('# Decisions', '', '[Roadmap](docs/roadmap.md)', '', '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.') -join "`n"))
+        $failures = @()
+        $warnings = @()
+        $null = @(Convert-RecordForm -Path $directory -ErrorVariable failures -WarningVariable warnings -WarningAction SilentlyContinue)
+        $named = @($warnings | ForEach-Object { "$_" } | Where-Object { $_.Contains('rewrites and names no link into the repository on GitHub') -and $_.Contains('give -Repository') })
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (-not (Test-Path -LiteralPath (Join-Path $directory 'docs/decisions.md'))) { 'the decision record didn''t move' }
+        if ($named.Count -ne 1) { "the warnings were: $($warnings -join ' | ')" }
+    }
+
     'Convert-RecordForm writes nothing where a move, or the rewrite of a link to it, is declined at its confirmation, naming what was declined' = {
         $directory = Join-Path $scratch 'record-move-declined'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'notes')

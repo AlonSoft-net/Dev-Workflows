@@ -4109,7 +4109,8 @@ function Convert-RecordForm {
     .PARAMETER Repository
     The repository the root's dev-workflows.json is read for, and whose address on GitHub the links that move with
     the records give, as owner/name, where the root's origin doesn't name it, as in a copy. The decision fields it
-    declares are read from that file.
+    declares are read from that file. Where a record moves and neither names the repository, a link into it on GitHub
+    is neither rewritten nor named, and the command warns so.
 
     .EXAMPLE
     Convert-RecordForm -Path . -WhatIf
@@ -4181,6 +4182,10 @@ function Convert-RecordForm {
                 $origin = Invoke-GitCommand -Path $rootPath -Arguments 'remote', 'get-url', 'origin'
                 if ($origin.Code -eq 0) { $repositoryName = (Read-GitHubRemote -Url (($origin.Output -join '').Trim())).Repository }
             }
+        }
+
+        if (-not $repositoryName) {
+            Write-Warning "Convert-RecordForm rewrites and names no link into the repository on GitHub, since neither -Repository nor the root's origin names it: give -Repository as owner/name"
         }
 
         $versionFile = Join-Path $rootPath 'VERSION'
