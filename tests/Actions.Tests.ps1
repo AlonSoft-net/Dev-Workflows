@@ -641,6 +641,101 @@ function Test-TestYamlText {
         "$Name gives an anchor or an alias, $($anchored[0].Name), at line $($anchored[0].Line), which GitHub's runner refuses in an action's metadata"
     }
 }
+# actionlint at the version pinned, which reads a workflow's keys and expressions as GitHub's schema gives them: its
+# release archive for the machine's platform from GitHub, checked against the SHA-256 pinned, and its program kept
+# under .sandbox/tools, checked against the SHA-256 pinned at each run and replaced where it doesn't match.
+$TestActionlintVersion = '1.7.12'
+$TestActionlintBuild = @{
+    windows = @{ Archive = 'windows_amd64.zip'; ArchiveHash = '6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9'; Program = 'actionlint.exe'; ProgramHash = '54ca21be3de4c7cfa26914aa8b61bd76bf573ef3caac5f80d110558cdf241718' }
+    linux   = @{ Archive = 'linux_amd64.tar.gz'; ArchiveHash = '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'; Program = 'actionlint'; ProgramHash = 'c872d6db8c6bf83a8eaa704fc93999f027d55dffbc63b8a6abdccb47df5f4cd4' }
+}
+function Install-TestActionlint {
+    $platform = if ($IsWindows) { 'windows' } elseif ($IsLinux) { 'linux' } else { '' }
+    $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+
+    if (-not $platform -or $architecture -ne [System.Runtime.InteropServices.Architecture]::X64) {
+        throw "actionlint $TestActionlintVersion is pinned for Windows and Linux on x64, where this machine runs $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) on $architecture."
+    }
+
+    $build = $TestActionlintBuild[$platform]
+    $folder = Join-Path $root '.sandbox' 'tools' "actionlint-$TestActionlintVersion"
+    $program = Join-Path $folder $build.Program
+    $holds = { (Test-Path -LiteralPath $program) -and (Get-FileHash -LiteralPath $program -Algorithm SHA256).Hash.ToLowerInvariant() -ceq $build.ProgramHash }
+
+    if (-not (& $holds)) {
+        $name = "actionlint_${TestActionlintVersion}_$($build.Archive)"
+        $archive = Join-Path $scratch $name
+        $uri = "https://github.com/rhysd/actionlint/releases/download/v$TestActionlintVersion/$name"
+
+        try {
+            Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $uri -OutFile $archive -TimeoutSec 120
+        }
+        catch {
+            throw "actionlint $TestActionlintVersion, which the cases lint workflows with, couldn't be downloaded from ${uri}: $($_.Exception.Message)"
+        }
+
+        $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+
+        if ($hash -cne $build.ArchiveHash) {
+            throw "actionlint $TestActionlintVersion's archive from GitHub has the SHA-256 $hash, where the cases pin $($build.ArchiveHash)."
+        }
+
+        # The program is written beside its folder and moved into place, so a run never starts it in part.
+        $staging = Join-Path $scratch 'actionlint'
+        $extracted = Join-Path $staging $build.Program
+        $null = New-Item -ItemType Directory -Force -Path $staging, (Split-Path -Parent $folder)
+
+        if ($platform -ceq 'windows') {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+
+            try {
+                [System.IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry($build.Program), $extracted)
+            }
+            finally {
+                $zip.Dispose()
+            }
+        }
+        else {
+            $stream = [System.IO.Compression.GZipStream]::new([System.IO.File]::OpenRead($archive), [System.IO.Compression.CompressionMode]::Decompress)
+
+            try {
+                $reader = [System.Formats.Tar.TarReader]::new($stream)
+                do { $entry = $reader.GetNextEntry() } while ($entry -and $entry.Name -cne $build.Program)
+                if (-not $entry) { throw "actionlint $TestActionlintVersion's archive from GitHub holds no $($build.Program)." }
+                $entry.ExtractToFile($extracted, $false)
+            }
+            finally {
+                $stream.Dispose()
+            }
+
+            [System.IO.File]::SetUnixFileMode($extracted, [System.IO.UnixFileMode]'UserRead, UserWrite, UserExecute')
+        }
+
+        # A folder another run moved into place first is kept where it holds the program pinned. One that doesn't is
+        # moved aside into this run's scratch folder and replaced, and a folder another run moved aside first is gone.
+        for ($attempt = 1; $attempt -le 3 -and -not (& $holds); $attempt++) {
+            try {
+                [System.IO.Directory]::Move($staging, $folder)
+            }
+            catch [System.IO.IOException] {
+                if (& $holds) { break }
+
+                try {
+                    [System.IO.Directory]::Move($folder, (Join-Path $scratch "actionlint-aside-$attempt"))
+                }
+                catch [System.IO.DirectoryNotFoundException] {
+                }
+            }
+        }
+
+        if (-not (& $holds)) {
+            throw "$folder doesn't hold the program the cases pin, SHA-256 $($build.ProgramHash), after its install."
+        }
+    }
+
+    $program
+}
 # The cases' git reads a configuration of their own, rather than the machine's.
 $gitEnvironment = @{ GIT_CONFIG_GLOBAL = $env:GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM = $env:GIT_CONFIG_NOSYSTEM }
 $env:GIT_CONFIG_GLOBAL = Join-Path $scratch 'gitconfig'
@@ -1266,6 +1361,70 @@ function global:npm {
         }
 
         if (@(Test-TestYamlText -Name 'workflow' -Text "name: Sample`ndescription: &text Sample`nauthor: *text`n").Count -ne 0) { 'a workflow''s anchor was refused, where GitHub reads one in a workflow' }
+    }
+
+    'each workflow and each rendering of the release workflow template passes actionlint, which names a key GitHub doesn''t know and an expression it can''t read' = {
+        $actionlint = Install-TestActionlint
+        Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1')
+        # Each diagnostic on a line of its own, the shell and Python linters left out, as the gate holds neither.
+        $lint = {
+            param([string[]] $Path, [string[]] $Ignore)
+            Push-Location -LiteralPath $root
+
+            try {
+                $found = @(& $actionlint -oneline -no-color -shellcheck= -pyflakes= @($Ignore | Where-Object { $_ } | ForEach-Object { '-ignore'; $_ }) -- @Path 2>&1 | ForEach-Object { "$_" })
+                [pscustomobject]@{ Found = $found; ExitCode = $LASTEXITCODE }
+            }
+            finally {
+                Pop-Location
+            }
+        }
+        $workflows = @(foreach ($folder in (Join-Path '.github' 'workflows'), (Join-Path 'automation' 'workflows')) {
+                Get-ChildItem -LiteralPath (Join-Path $root $folder) -File | Where-Object Name -Match '\.ya?ml$' | ForEach-Object { [System.IO.Path]::GetRelativePath($root, $_.FullName) }
+            })
+
+        if ($workflows.Count -eq 0) { 'found no workflow to lint' }
+        $checked = & $lint -Path $workflows
+        if ($checked.ExitCode -ne 0 -or $checked.Found.Count -gt 0) { "actionlint exited with $($checked.ExitCode) on the workflows: $($checked.Found -join ' | ')" }
+
+        # The template renders each of its parts in one project and none in the other.
+        $template = [System.IO.File]::ReadAllText((Join-Path $root 'templates' 'release.yml'))
+        $values = '"gateWorkflow": "full.yml", "versionCommand": "(Get-Content VERSION -Raw).Trim()", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample''s", "environment": "release", "timeoutMinutes": 90'
+        $projects = [ordered]@{
+            'every-part' = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text "{ ""publishing"": { ""nuget"": [""https://api.nuget.org/v3/index.json"", ""https://nuget.pkg.github.com/sample-org/index.json""], ""npm"": [""https://packages.example.org/npm/""] }, ""release"": { $values } }"
+            'no-part'    = ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04" } }'
+        }
+        $folder = Join-Path $scratch 'actionlint-release'
+        $null = New-Item -ItemType Directory -Force -Path $folder
+        $rendered = @(foreach ($name in $projects.Keys) {
+                $path = Join-Path $folder "$name.yml"
+                [System.IO.File]::WriteAllText($path, (Get-ReleaseWorkflowText -Template $template -Project $projects[$name] -Version $release -Commit $TestActionCommit))
+                $path
+            })
+
+        # The README's note on queue gives the one diagnostic a project ignores, and it goes once actionlint takes the
+        # key: then the rendering with every part passes with no ignore, and this case says so.
+        $queue = 'unexpected key "queue" for "concurrency" section'
+        $checked = & $lint -Path $rendered -Ignore $queue
+        if ($checked.ExitCode -ne 0 -or $checked.Found.Count -gt 0) { "actionlint exited with $($checked.ExitCode) on the release workflow template's renderings: $($checked.Found -join ' | ')" }
+        $unignored = & $lint -Path $rendered
+        $other = @($unignored.Found | Where-Object { -not $_.Contains($queue) })
+        if ($unignored.Found.Count -eq 0) { "actionlint $TestActionlintVersion takes the release workflow's queue, so the ignore and the README's note on it go" }
+        if ($other.Count -gt 0) { "actionlint named more than queue in the release workflow template's renderings: $($other -join ' | ')" }
+
+        # Planted workflows: a key GitHub doesn't know for a job, and an expression that doesn't parse.
+        $planted = [ordered]@{
+            'key'        = @("on: push`njobs:`n  check:`n    runs-on: ubuntu-24.04`n    timeout-minute: 5`n    steps:`n      - run: echo`n", ':5:5: unexpected key "timeout-minute" for "job" section', '[syntax-check]')
+            'expression' = @("on: push`njobs:`n  check:`n    runs-on: ubuntu-24.04`n    steps:`n      - run: echo `${{ github.event.( }}`n", ':6:36: unexpected token "("', '[expression]')
+        }
+
+        foreach ($name in $planted.Keys) {
+            $text, $expected, $kind = $planted[$name]
+            $path = Join-Path $folder "planted-$name.yml"
+            [System.IO.File]::WriteAllText($path, $text)
+            $checked = & $lint -Path $path
+            if ($checked.ExitCode -eq 0 -or $checked.Found.Count -ne 1 -or -not $checked.Found[0].Contains($expected) -or -not $checked.Found[0].EndsWith($kind)) { "the planted $name was linted as: $($checked.Found -join ' | ')" }
+        }
     }
 
     'the documents'' check lists each advisory finding, and a finding fails nothing' = {

@@ -78,7 +78,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 59 | Request 38: every link checked through the tooling | `1.0.0-rc.7` | 0.6 h | ☑ On dev |
 | 60 | A decision record's old shape fails the documents check | `1.0.0-rc.7` | 0.0 h | ☑ On dev |
 | 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~3–4 h | ◐ Awaiting approval |
-| 61 | Workflows linted by actionlint | `1.0.0-rc.7` | ~0.5–1 h | ☐ Next |
+| 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | **`1.0.0-rc.7`** | | | **~20–30 h** | |
 
@@ -116,13 +116,9 @@ MSBuild node for the upgrade command's restores, and keeps each only where paire
 ### 54. Per-package versioning for every project
 
 Planned for `1.0.0-rc.7`, from [a design](proposals/individual-versions-for-every-project-design.md) the maintainer
-approves, as [its decision](../DECISIONS.md#per-package-versioning-becomes-every-projects-in-100-rc7) sets out. Two projects that publish one library to npm and NuGet rely on both
-packages carrying one version, which the design keeps.
-
-### 61. Workflows linted by actionlint
-
-The gate runs actionlint over each CI and automation workflow and each rendering of the release workflow template,
-as [its decision](../DECISIONS.md#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7) sets out.
+approves, as [its decision](../DECISIONS.md#per-package-versioning-becomes-every-projects-in-100-rc7) sets out.
+Two projects that publish one library to npm and NuGet rely on both packages carrying one version, which the design
+keeps.
 
 ### 42. A tip build in two jobs
 
