@@ -1674,9 +1674,10 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
 
     'a package''s fingerprint reads its documentation''s links into its own repository at the release''s tag as version-neutral, and every other change as a change' = {
         $directory = Join-Path $scratch 'neutral-links'
-        # A package's README: links into the repository at -Tag, inline, as an image, by reference and in HTML, beside a
-        # link to another project at -Other and one to an earlier release at -Earlier, with a version in prose, in a
-        # dependency declaration, and in inline code, as an example of the logo's link at -Inline.
+        # A package's README: links into the repository at -Tag, inline, in angle brackets, as an image, by reference
+        # and in HTML, beside a link to another project at -Other and one to an earlier release at -Earlier, with a
+        # version in prose, in a dependency declaration, and in inline code, as an example of the logo's link at
+        # -Inline.
         $readme = {
             param([string] $Tag, [string] $Path = 'docs/guide.md', [string] $Query = '?plain=1', [string] $Fragment = '#install', [string] $Other = 'v3.0.0', [string] $Earlier = 'v1.1.0', [string] $Prose = 'Sample 1.0.0 draws charts.', [string] $Inline = 'v1.0.0', [string] $Declared = '1.0.0')
 
@@ -1688,6 +1689,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
                 "See [the guide](https://github.com/sample-org/sample/blob/$Tag/$Path$Query$Fragment `"The guide`") and ![the logo](https://github.com/sample-org/sample/raw/$Tag/logo.png)."
                 "Read [the reference][reference], <a href=`"https://github.com/Sample-Org/Sample/tree/$Tag/docs`">the docs</a>, [another project](https://github.com/other-org/other/blob/$Other/README.md) and [the earlier release](https://github.com/sample-org/sample/blob/$Earlier/README.md)."
                 "Show it as ``![the logo](https://github.com/sample-org/sample/raw/$Inline/logo.png)``."
+                "Open [the spaced page](<https://github.com/sample-org/sample/blob/$Tag/docs/a b.md>)."
                 ''
                 "[reference]: https://github.com/sample-org/sample/blob/$Tag/docs/reference.md"
                 ''

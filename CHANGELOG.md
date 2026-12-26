@@ -188,6 +188,10 @@
   names `guide.md`. A line link, `#L<n>` or `#L<n>-L<m>`, into a file GitHub shows as its source, or into a file in a
   markup GitHub renders, such as Markdown, after a query that holds `plain=1`, names lines its file holds, rather than
   a heading.
+- **A link's target in angle brackets is read within them, spaces and all,** inline, as
+  `[the guide](<docs/my guide.md>)`, and in a reference definition. The link check read an inline one as a path that
+  opens with `<`, and cut a definition at its first space. A package's fingerprint reads an inline one at the release's
+  tag as version-neutral, as it reads every other link there.
 
 ## `1.0.0-rc.6`
 

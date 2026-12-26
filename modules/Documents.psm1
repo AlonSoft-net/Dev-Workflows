@@ -4525,8 +4525,9 @@ function ConvertTo-VersionNeutralDocument {
     }
 
     # A destination follows a link's ](, a reference definition's label and colon, where the label isn't a footnote's,
-    # or an a element's href or an img element's src, as Get-MarkdownLink reads each.
-    $before = '(?:\]\(|^ {0,3}\[[^\]\^\n][^\]\n]*\]:[ \t]*<?|<(?i:a\s(?:[^>]*?\s)?href|img\s(?:[^>]*?\s)?src)\s*=\s*["'']?)'
+    # each with the angle bracket that may open it, or an a element's href or an img element's src, as Get-MarkdownLink
+    # reads each.
+    $before = '(?:\]\(<?|^ {0,3}\[[^\]\^\n][^\]\n]*\]:[ \t]*<?|<(?i:a\s(?:[^>]*?\s)?href|img\s(?:[^>]*?\s)?src)\s*=\s*["'']?)'
     $after = '(?=[\s)"''>]|$)'
     $linked = ($targets.Keys | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) }) -join '|'
     $destination = [regex]::new("(?<=$before)(?:$linked)$after")
