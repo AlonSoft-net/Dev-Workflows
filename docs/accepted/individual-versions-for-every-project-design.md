@@ -1,8 +1,8 @@
 # Individual versions for every project design
 
-*Proposed for `1.0.0-rc.7`, as
-[the decision](../../DECISIONS.md#per-package-versioning-becomes-every-projects-in-100-rc7) plans it. It authorizes
-nothing until the maintainer approves it.*
+It carries out [the decision](../../DECISIONS.md#per-package-versioning-becomes-every-projects-in-100-rc7) that every
+project versions its packages individually, and it's written for whoever builds it in `1.0.0-rc.7` and for each project
+that takes the release, as [its decision](../../DECISIONS.md#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7) sets out.
 
 Every project that publishes packages versions them individually: each release publishes the packages that changed,
 and carries every other package forward at the version of the release that last published it, as the
@@ -19,8 +19,6 @@ Three rules make one model serve every project:
   its tag, its changelog entry and its release manifest.
 - **A project publishes packages where its release names a packages artifact.** Each such release but an alpha has a
   release manifest. A project that names none is released by its tag alone, as now.
-
-It's written for whoever changes the release tooling, and for each project that takes the release.
 
 ## Concepts
 
@@ -256,6 +254,7 @@ for release candidates. The changelog gives each migration under Breaking change
 
 ## Related decisions
 
+- [Individual versions for every project are built as their design sets out, in `1.0.0-rc.7`](../../DECISIONS.md#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7)
 - [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
 - [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](../../DECISIONS.md#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
 - [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
@@ -263,52 +262,3 @@ for release candidates. The changelog gives each migration under Breaking change
 - [A stable package may pin another exactly, under the fingerprint's version 2](../../DECISIONS.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
 - [Release candidates break where a better design calls for it, until the first stable release](../../DECISIONS.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
 
-## Report
-
-### Questions for the consumers
-
-For the two projects that each publish one library to npm and NuGet under one version:
-
-1. Both packages carry the version in their files, the npm package in its version module and the NuGet package in
-   its bundle, and your own test holds them to the declaration. Is that a promise you keep, since it's what keeps both
-   packages at one version under this design?
-2. Your NuGet pack target holds the bundle to `$(Version)`, which the comparison pass sets to `0.0.0-fingerprint`. Can
-   it hold the bundle to the version your sources declare instead?
-3. The comparison pass builds in two fresh checkouts at one path. Can your pack command build the bundle from a clean
-   checkout, and pack the npm package at the version `PACKAGE_VERSION` gives?
-
-For the project that publishes one tool to NuGet, and for the project that publishes one .NET library to NuGet:
-
-4. A release that changes no file of your package publishes nothing, and carries the package forward. Does anything of
-   yours rely on each release publishing the package?
-5. Adoption adds the comparison pass to your pack job and the release manifest to your gathering job. Does your gate
-   pack in one job?
-
-For the framework project, already on individual versions:
-
-6. You remove `packageVersioning` in the commit that takes this release, and your first release with it publishes
-   every package once, for the fingerprint's version 2. Does anything else of yours read the setting?
-
-For the two projects that publish no package: none. Their `dev-workflows.json` names no packages artifact, so nothing
-changes for them.
-
-### Questions for the maintainer
-
-- **Do packages that promise one version stay together through their files, with no group?** Recommended: yes. Both
-  projects already carry the version in both packages and test it, so the rule costs no tooling, and a broken promise
-  fails their own gate. A declared group would cost a setting, a decision rule, a release-check rule and a one-job
-  constraint for what the files already guarantee.
-- **Does a release that changes no package publish nothing, rather than being refused?** Recommended: yes. The refusal
-  blocks a real release whose change lies outside the packages, and today it fails the nightly gate of a project on
-  individual versions between a declaration's advance and its first package change. The release command naming it keeps
-  the maintainer's view of a candidate that publishes nothing.
-- **Does the machine's automation move to this release only once the framework project has taken it?** Recommended:
-  yes. The automation reads each project's file on `dev`, and refuses the key once it's on this release, so the
-  framework project would go unwatched until it takes the release. It's the only project that sets the key.
-
-### Estimate
-
-About 3 to 4 model hours in Dev-Workflows. The change reaches one reader, five actions, the template, two commands, the
-three test files' cases and eight documents, and adds two paths: a release that publishes nothing and a fill without a
-release manifest. It's close in size to [a release taken whole](../../CHANGELOG.md#100-preview27) in
-`1.0.0-preview.27`, 3.8 hours. Each project that adopts individual versions adds its own adoption, in its own session.

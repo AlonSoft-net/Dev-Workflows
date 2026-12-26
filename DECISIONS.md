@@ -23,6 +23,27 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Individual versions for every project are built as their design sets out, in `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided:** `1.0.0-rc.7` makes individual package versions every project's from
+  [the individual versions for every project design](docs/accepted/individual-versions-for-every-project-design.md),
+  with the session's recommendation on each of its questions:
+  - packages that promise one version between them stay at one version through the version their files carry, with no
+    setting and no group;
+  - a release that changes no package publishes none, and its release manifest carries every package forward, rather
+    than being refused;
+  - the machine's automation moves to `1.0.0-rc.7` once the project that sets `packageVersioning` has taken it;
+  - building starts once the projects that publish packages answer the design's questions, and each pre-tests the
+    candidate.
+- **Why:** the version a package's files carry already keeps a promise of one version, so a group would state it
+  twice. A refused release blocks a change outside the packages and fails the nightly gate between a declaration's
+  advance and the first package change. The project that sets the key stays watched until it takes the release.
+- **Turned down:** keeping the refusal of a release that changes no package, and leaving the setting for a later
+  release; and the alternatives [the design](docs/accepted/individual-versions-for-every-project-design.md#turned-down)
+  lists.
+
 ## A heavy run starts with 4 GB of memory available where a quarter is more
 
 *December 26, 2026, by the maintainer, on the session's recommendation · In force*
@@ -4872,6 +4893,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Packages and pre-tests
 
+- [Individual versions for every project are built as their design sets out, in `1.0.0-rc.7`](#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7)
 - [The pre-test configuration holds what the consumer's files say, and NuGet's writer writes it alone](#the-pre-test-configuration-holds-what-the-consumers-files-say-and-nugets-writer-writes-it-alone)
 - [A stable package may pin another exactly, under the fingerprint's version 2](#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
 - [The pre-test's NuGet configuration is built as its design sets out, in `1.0.0-rc.7`](#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7)
