@@ -138,7 +138,7 @@ rule. A rule of [Records](../records.md) before `1.0.0-rc.7` is named as the old
 | A decision's Kind, where the index lists the entry under that area | Removed | Records: a large record's index lists each entry under its area |
 | A decision's Kind that adds a qualifier to the area the index gives | The qualifier alone, as the entry writes it, on the worklist for the session to place | The same rule, for the area alone |
 | A decision's field written in another form, as `- **Decision**: …` | `- **Decision:** …` | The template's form of a field |
-| A decision's or a request's fields in another order | The template's order, a field the project declares after Supersedes | Records and Requests: the fields come in the template's order |
+| A decision's or a request's fields in another order | The template's order, a field the project declares after Supersedes, and the list as tight or loose as it was | Records and Requests: the fields come in the template's order |
 | A request's Needed | Need | The template's field for what the consumer needs |
 | A request's Done when | Acceptance | The template's field for when the request is met |
 | A request's Answer | Answered in | The template's field for the release that answers it |

@@ -10987,6 +10987,35 @@ $null = @(Convert-RecordForm -Path $Directory)
         if ([System.IO.File]::ReadAllText($path) -cne $converted) { "the converted record converted again to: $([System.IO.File]::ReadAllText($path) -split "`n" -join ' | ')" }
     }
 
+    'Convert-RecordForm writes a decision''s field taken from its status line after a blank line in a loose list, and a Kind it removes leaves its neighbors as far apart as they were' = {
+        $directory = Join-Path $scratch 'record-convert-loose-decisions'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $path = Join-Path $directory 'docs/decisions.md'
+        $open = '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '', '## Index', '', '| Area |', '| --- |', '| [Forms](#forms) |', '',
+        '## Decisions by area', '', '### Forms', '', '- [Kinds in between](#kinds-in-between)', '- [Kinds first](#kinds-first)', '- [Kinds in a tight list](#kinds-in-a-tight-list)', ''
+        $given = '## Approvals apply', '', '*December 5, 2026, by the maintainer, approving [the design](accepted/form-design.md) · In force*', '', '- **Decision:** forms are checked.', '', '- **Why:** a reason.', '', '- **Alternatives:** none.', '',
+        '## Releases introduce', '', '*December 4, 2026. Introduced in `1.0.0`. Original decision-maker unrecorded · Accepted · In force*', '', '- **Decision:** forms are new.', '', '- **Why:** a reason.', '',
+        '## Kinds in between', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are kinds.', '', '- **Kind:** Forms.', '', '- **Why:** a reason.', '',
+        '## Kinds first', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Kind:** Forms.', '', '- **Decision:** forms come first.', '', '- **Why:** a reason.', '',
+        '## Kinds in a tight list', '', '*December 1, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are tight.', '- **Kind:** Forms.', '- **Why:** a reason.'
+        [System.IO.File]::WriteAllText($path, ((@($open) + $given) -join "`n"))
+
+        $failures = @()
+        $null = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
+        $converted = [System.IO.File]::ReadAllText($path)
+        $null = @(Convert-RecordForm -Path $directory -ErrorVariable +failures)
+        $entries = @($converted -split "`n" | Select-Object -Skip $open.Count)
+        $expected = '## Approvals apply', '', '*December 5, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '', '- **Why:** a reason.', '', '- **Alternatives:** none.', '', '- **Applies to:** [the design](accepted/form-design.md)', '',
+        '## Releases introduce', '', '*December 4, 2026 · Decision-maker not recorded · Accepted · In force*', '', '- **Decision:** forms are new.', '', '- **Why:** a reason.', '', '- **Review:** Introduced in `1.0.0`.', '',
+        '## Kinds in between', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are kinds.', '', '- **Why:** a reason.', '',
+        '## Kinds first', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms come first.', '', '- **Why:** a reason.', '',
+        '## Kinds in a tight list', '', '*December 1, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are tight.', '- **Why:** a reason.'
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (($entries -join "`n") -cne ($expected -join "`n")) { "the entries became: $($entries -join ' | ')" }
+        if ([System.IO.File]::ReadAllText($path) -cne $converted) { "the converted record converted again to: $([System.IO.File]::ReadAllText($path) -split "`n" -join ' | ')" }
+    }
+
     'Convert-RecordForm reads a block whose first segment is a link as the navigation line, keeping the text after it, and names where a line goes under a title with no block' = {
         $directory = Join-Path $scratch 'record-convert-navigation'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')

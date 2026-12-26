@@ -2921,9 +2921,9 @@ function Read-EntryItem {
 }
 
 # The lines of an entry's body with its items in its template's order, where every item is a field the template
-# names or the project declares and the body holds nothing else, and as they are otherwise. Items that keep their
-# places keep the blank lines that followed them, and items that move are separated by a blank line where the body's
-# list is loose.
+# names or the project declares and the body holds nothing else, and as they are otherwise. Where no item moves, each
+# keeps the blank lines that followed it; where any moves, the items are separated by one blank line each where the
+# body's list is loose.
 function Write-EntryItem {
     param([Parameter(Mandatory)] [object] $Body, [Parameter(Mandatory)] [string[]] $Order, [string[]] $Declared = @())
 
@@ -3261,14 +3261,22 @@ function ConvertTo-DecisionForm {
             }
         }
 
-        # Each field renamed, and a Kind the index gives removed with the lines that continue it, its qualifier kept.
+        # Each field renamed, and a Kind the index gives removed with the lines that continue it, its qualifier kept. A
+        # Kind that opens the body or follows a blank line takes the blank lines after it too, so the fields around it
+        # stay as far apart as they were.
         $body = [System.Collections.Generic.List[object]]::new()
         $isRemoving = $false
+        $isTakingBlanks = $false
 
         foreach ($current in $entry.Body) {
             if ($isRemoving) {
                 if ($null -eq $current.Prose -or $current.Prose -match '^\s+\S') { continue }
                 $isRemoving = $false
+            }
+
+            if ($isTakingBlanks) {
+                if ($null -ne $current.Prose -and -not $current.Prose.Trim()) { continue }
+                $isTakingBlanks = $false
             }
 
             $text = $current.Text
@@ -3283,6 +3291,7 @@ function ConvertTo-DecisionForm {
                     if ($kind -and -not $kind.Qualifier) {
                         $Context.Change.Add("line $($current.Index + 1): the Kind of '$($unit.Title)' removed, since the index lists it under $($kind.Area)")
                         $isRemoving = $true
+                        $isTakingBlanks = $body.Count -eq 0 -or ($null -ne $body[-1].Prose -and -not $body[-1].Prose.Trim())
                         continue
                     }
 
@@ -3307,11 +3316,16 @@ function ConvertTo-DecisionForm {
 
         $items = Read-EntryItem -Line @($body)
 
-        if ($appliesTo) {
-            $item = [pscustomobject]@{ Lines = [System.Collections.Generic.List[object]]::new() }
-            $item.Lines.Add([pscustomobject]@{ Index = -1; Text = "- **Applies to:** $appliesTo"; Prose = "- **Applies to:** $appliesTo" })
+        # A field the status line gives ends the list, after a blank line where the list is loose.
+        $addField = {
+            param([string] $Field)
+            $item = [pscustomobject]@{ Lines = [System.Collections.Generic.List[object]]::new(); After = @() }
+            $item.Lines.Add([pscustomobject]@{ Index = -1; Text = $Field; Prose = $Field })
+            if ($items.IsLoose -and @($items.Items).Count -gt 0) { $items.Items[-1].After = @([pscustomobject]@{ Index = -1; Text = ''; Prose = '' }) }
             $items.Items = @($items.Items) + @($item)
         }
+
+        if ($appliesTo) { & $addField "- **Applies to:** $appliesTo" }
 
         # What the status line said of the release that introduced the entry and of its confirmation opens its Review.
         if ($review) {
@@ -3335,11 +3349,7 @@ function ConvertTo-DecisionForm {
                 $text = "$($match.Groups['head'].Value) $review $rest"
                 $given[0].Lines[0] = [pscustomobject]@{ Index = $first.Index; Text = $text.TrimEnd(); Prose = $text.TrimEnd() }
             }
-            else {
-                $item = [pscustomobject]@{ Lines = [System.Collections.Generic.List[object]]::new() }
-                $item.Lines.Add([pscustomobject]@{ Index = -1; Text = "- **Review:** $review"; Prose = "- **Review:** $review" })
-                $items.Items = @($items.Items) + @($item)
-            }
+            else { & $addField "- **Review:** $review" }
         }
 
         $written = @(Write-EntryItem -Body $items -Order $script:DecisionField -Declared $Context.DecisionField)
@@ -4085,8 +4095,10 @@ function Convert-RecordForm {
     - a request's heading R11. or R011 · numbered 11., its old anchor kept as an explicit id; Needed becomes Need,
       Done when Acceptance, Answer Answered in and Producer's record Related record, each written - **<Field>** —,
       in the template's order. Asked by, which names who asked, stays a field of its own for the session, and each
-      field the template has no place for is written - **<Label>** — with its label kept. A tight list stays tight,
-      and fields already in order keep the blank lines between them.
+      field the template has no place for is written - **<Label>** — with its label kept.
+    - in both records, a list of fields as tight or loose as it was: where no field moves, each keeps the blank lines
+      after it, a field taken from the status line follows a blank line in a loose list, and a Kind removed leaves its
+      neighbors as far apart as they were; where a field moves, a loose list's fields are one blank line apart.
     - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
       paragraph after it; each change without a bold lead takes its opening clause, up to the first colon or full
       stop before a space or the line's end within twelve words, an abbreviation's aside, in bold, and one with
