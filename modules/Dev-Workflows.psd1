@@ -44,7 +44,7 @@
         'Find-ReachBase', 'Find-LandingBase',
         'Find-EarlierCheck', 'Test-InfrastructureFailure', 'Get-ChangedFile', 'Get-ReachedPart',
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',
-        'Test-DocumentLink', 'Test-DocumentDiagram', 'Test-DocumentStandard', 'Measure-WorkTime', 'Get-TipVersion', 'Test-TipPackage',
+        'Test-DocumentLink', 'Test-DocumentDiagram', 'Test-DocumentStandard', 'Convert-RecordForm', 'Measure-WorkTime', 'Get-TipVersion', 'Test-TipPackage',
         'Test-LineVersion',
         'New-GateRecord', 'Test-GateRecord', 'Get-ComparisonBuildSetting', 'Get-PackageFingerprint',
         'Test-PackageFingerprint',

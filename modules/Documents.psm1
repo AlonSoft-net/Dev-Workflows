@@ -1,10 +1,8 @@
-# The links and anchors a repository's documents give, and whether each resolves, and whether each Mermaid diagram
-# they hold parses.
+# The links and anchors a repository's documents give, and whether each resolves, whether each Mermaid diagram they
+# hold parses and whether they keep the documentation standard, and the conversion of the root records to the form their
+# templates give them.
 
 Set-StrictMode -Version Latest
-
-# This module's functions take no -WhatIf, so a command's, which pwsh -File makes global, never reaches them.
-$WhatIfPreference = $false
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
 Import-Module (Join-Path $PSScriptRoot 'ProjectFile.psm1')
@@ -740,6 +738,9 @@ function Get-MermaidBlock {
 function Install-MermaidParser {
     param([Parameter(Mandatory)] [string] $ToolRoot)
 
+    # The install is the check's own, which a command's -WhatIf, made global by pwsh -File, never describes.
+    $WhatIfPreference = $false
+
     $node = Get-Command -Name node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 
     if (-not $node) {
@@ -1415,7 +1416,7 @@ function Get-DecisionRecordProblem {
     }
 
     # Unique anchors: no two headings, one of them an entry, give one anchor, and no explicit id repeats.
-    $entrySlugs = [System.Collections.Generic.HashSet[string]]::new([string[]] @($entries | ForEach-Object Slug))
+    $entrySlugs = [System.Collections.Generic.HashSet[string]]::new([string[]] @($entries | ForEach-Object { $_.Slug }))
 
     $repeated = @($all | Group-Object -Property Slug -CaseSensitive | Where-Object {
             $_.Count -gt 1 -and $entrySlugs.Contains($_.Name)
@@ -1425,7 +1426,7 @@ function Get-DecisionRecordProblem {
         "$Name has $($group.Count) headings that give the anchor #$($group.Name), which GitHub numbers, so a link to one can reach another: $(@($group.Group | ForEach-Object { "'$($_.Title)'" }) -join ', ')"
     }
 
-    $slugs = [System.Collections.Generic.HashSet[string]]::new([string[]] @($all | ForEach-Object Slug))
+    $slugs = [System.Collections.Generic.HashSet[string]]::new([string[]] @($all | ForEach-Object { $_.Slug }))
     $ids = @(foreach ($prose in $Line) { foreach ($match in [regex]::Matches($prose, '<a\s+(?:id|name)="([^"]+)"')) { $match.Groups[1].Value } })
 
     foreach ($group in $ids | Group-Object -CaseSensitive | Where-Object Count -GT 1) {
@@ -1809,7 +1810,7 @@ function Get-RecordFormProblem {
                     & $problem "README.md:$titleLine gives no paragraph under its title, where one says what the project does, who uses it and what it makes possible"
                 }
 
-                $titles = @($part.Sections | ForEach-Object Title)
+                $titles = @($part.Sections | ForEach-Object { $_.Title })
 
                 foreach ($wanted in @(@{ Title = 'First use'; At = 0; Says = 'first' }, @{ Title = 'Example'; At = 1; Says = 'second, after First use' }, @{ Title = 'Project'; At = $titles.Count - 1; Says = 'last' })) {
                     $at = [array]::IndexOf($titles, $wanted.Title)
@@ -2009,7 +2010,7 @@ function Get-RecordFormProblem {
 
             'docs/roadmap.md' {
                 # The opening, after the navigation line.
-                $opening = ConvertTo-PlainText -Text (@($preamble | Select-Object -Skip 1 | ForEach-Object { $_.Lines | ForEach-Object Text }) -join ' ')
+                $opening = ConvertTo-PlainText -Text (@($preamble | Select-Object -Skip 1 | ForEach-Object { $_.Lines | ForEach-Object { $_.Text } }) -join ' ')
                 $sentences = @($opening -split '(?<=[.!?])\s+(?=[\p{Lu}\d])' | Where-Object { $_.Trim() }).Count
 
                 if ($sentences -gt 3) {
@@ -2452,7 +2453,7 @@ function Test-DocumentStandard {
     }
     else {
         $sections = @(Get-MarkdownSection -Line ([System.IO.File]::ReadAllLines((Join-Path $rootPath 'docs/roadmap.md'))) | Where-Object Level -EQ 2)
-        $titles = @($sections | ForEach-Object Title)
+        $titles = @($sections | ForEach-Object { $_.Title })
         $expected = @($sectionColumns.Keys)
 
         if (($titles -join "`n") -cne ($expected -join "`n")) {
@@ -2547,7 +2548,7 @@ function Test-DocumentStandard {
 
         $explained = [System.Collections.Generic.HashSet[string]]::new()
 
-        foreach ($item in @(Get-MarkdownSection -Line @($sections | Where-Object { $_.Title -ceq 'The work' } | Select-Object -First 1 | ForEach-Object Lines)) | Where-Object Level -EQ 3) {
+        foreach ($item in @(Get-MarkdownSection -Line @($sections | Where-Object { $_.Title -ceq 'The work' } | Select-Object -First 1 | ForEach-Object { $_.Lines })) | Where-Object Level -EQ 3) {
             $number = if ($item.Title -cmatch '^(?<number>\d+)\.\s') { $Matches['number'] } else { '' }
 
             if (-not $number) {
@@ -2687,9 +2688,1077 @@ function Test-DocumentStandard {
         $problems.Add($item.Text)
     }
 
-    $findings = @(Get-DocumentFinding -RootPath $rootPath -Name $names) + @($form | Where-Object IsAdvisory | ForEach-Object Text)
+    $findings = @(Get-DocumentFinding -RootPath $rootPath -Name $names) + @($form | Where-Object IsAdvisory | ForEach-Object { $_.Text })
 
     [pscustomobject]@{ Documents = $documents.Count; Problems = @($problems); Unrecorded = @($unrecorded); Findings = $findings }
+}
+
+# The words of a text, as the conversion of a record keeps them: each run of letters and digits, its case kept.
+function Get-RecordWord {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    foreach ($match in [regex]::Matches($Text, '[\p{L}\p{N}]+')) {
+        $match.Value
+    }
+}
+
+# A record's lines split at its title and its second-level headings, read outside code and comments: the preamble
+# before its first second-level heading, the title's line included, then each section from its heading, each with
+# its title, the index of its first line and its lines.
+function Split-RecordLine {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $part = Get-RecordPart -Masked (Get-MaskedProseLine -Line $Line)
+    $starts = @(0) + @($part.Sections | ForEach-Object { $_.Index }) + @($Line.Count)
+    $titles = @('') + @($part.Sections | ForEach-Object { $_.Title })
+
+    for ($index = 0; $index + 1 -lt $starts.Count; $index++) {
+        [pscustomobject]@{
+            Title = $titles[$index]
+            Index = $starts[$index]
+            Lines = @(if ($starts[$index + 1] -gt $starts[$index]) { $Line[$starts[$index]..($starts[$index + 1] - 1)] })
+        }
+    }
+}
+
+# The field names a record's conversion renames, each to its template's, and the names it keeps.
+$script:DecisionFieldRename = [ordered]@{
+    'Decided' = 'Decision'; 'Decision' = 'Decision'; 'Why' = 'Why'; 'Turned down' = 'Alternatives'; 'Declined' = 'Alternatives'
+    'Alternatives' = 'Alternatives'; 'Applies to' = 'Applies to'; 'Review' = 'Review'; 'Supersedes' = 'Supersedes'
+}
+$script:RequestFieldRename = [ordered]@{
+    'Needed' = 'Need'; 'Need' = 'Need'; 'Current workaround' = 'Current workaround'; 'Asked by' = 'Related record'
+    "Producer's record" = 'Related record'; 'Related record' = 'Related record'; 'Done when' = 'Acceptance'
+    'Acceptance' = 'Acceptance'; 'Evidence' = 'Evidence'; 'Answer' = 'Answered in'; 'Answered in' = 'Answered in'
+}
+$script:FieldItemPattern = '^(?<marker>[-*+])\s+\*\*(?<label>[^*]+?)\*\*(?<after>.*)$'
+
+# A field's label read against the names a conversion knows: the name it opens with, the longest known, and what the
+# label adds after it, such as a qualifier, or nothing where it names no known field.
+function Read-FieldLabel {
+    param([Parameter(Mandatory)] [string] $Label, [Parameter(Mandatory)] [System.Collections.IDictionary] $Rename)
+
+    foreach ($name in @($Rename.Keys) | Sort-Object Length -Descending) {
+        if ($Label.StartsWith($name, [System.StringComparison]::Ordinal)) {
+            $suffix = $Label.Substring($name.Length)
+
+            if ($suffix -ceq '' -or $suffix -match '^[:,]') {
+                return [pscustomobject]@{ Name = $name; Qualifier = $suffix.TrimStart(',', ':').Trim().TrimEnd(':').Trim() }
+            }
+        }
+    }
+}
+
+# A field's line in its template's form: its name renamed, written as - **<Field>:** for a decision or - **<Field>** —
+# for a request, and what its label added kept after it. A line that holds no known field stays as it is.
+function ConvertTo-FieldLine {
+    param(
+        [Parameter(Mandatory)] [string] $Line,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Rename,
+        [Parameter(Mandatory)] [ValidateSet('colon', 'dash')] [string] $Form
+    )
+
+    if ($Line -cnotmatch $script:FieldItemPattern) {
+        return $Line
+    }
+
+    $marker = $Matches['marker']
+    $after = $Matches['after']
+    $label = Read-FieldLabel -Label $Matches['label'].Trim() -Rename $Rename
+
+    if (-not $label) {
+        return $Line
+    }
+
+    $rest = ($after -replace '^\s*(?::|—|–)?\s*', '')
+    $name = $Rename[$label.Name]
+    $head = if ($Form -ceq 'colon') { "$marker **${name}:**" } else { "$marker **$name**" }
+    $tail = @(if ($label.Qualifier) { "$($label.Qualifier):" }) + @(if ($rest) { $rest }) -join ' '
+
+    if (-not $tail) { $head }
+    elseif ($Form -ceq 'colon') { "$head $tail" }
+    else { "$head — $tail" }
+}
+
+# The items of an entry's body, its lines after its status line: each top-level list item with the lines that
+# continue it, and whether the body holds only items, the lines before the first, the lines after the last, and
+# whether the items are separated by blank lines. Each line is its text and its text outside code and comments.
+function Read-EntryItem {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Line)
+
+    $items = [System.Collections.Generic.List[object]]::new()
+    $leading = [System.Collections.Generic.List[object]]::new()
+    $onlyItems = $true
+    $isLoose = $false
+    $previousBlank = $true
+
+    foreach ($current in $Line) {
+        $prose = $current.Prose
+        $isBlank = $null -ne $prose -and -not $prose.Trim()
+
+        if ($null -ne $prose -and -not $isBlank -and $prose -notmatch '^\s' -and $prose -match $script:ListItemPattern) {
+            if ($items.Count -gt 0 -and $previousBlank) { $isLoose = $true }
+            $items.Add([pscustomobject]@{ Lines = [System.Collections.Generic.List[object]]::new() })
+            $items[-1].Lines.Add($current)
+        }
+        elseif ($items.Count -eq 0) {
+            $leading.Add($current)
+            if (-not $isBlank -and $null -ne $prose) { $onlyItems = $false }
+        }
+        else {
+            if ($null -ne $prose -and -not $isBlank -and $prose -notmatch '^\s' -and ($previousBlank -or $prose -match '^#')) { $onlyItems = $false }
+            $items[-1].Lines.Add($current)
+        }
+
+        if ($null -ne $prose) { $previousBlank = $isBlank }
+    }
+
+    # The blank lines after each item belong between the items, and those after the last end the body.
+    $trailing = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($item in $items) {
+        $kept = [System.Collections.Generic.List[object]]::new()
+        $blanks = [System.Collections.Generic.List[object]]::new()
+
+        foreach ($current in $item.Lines) {
+            if ($null -ne $current.Prose -and -not $current.Prose.Trim()) { $blanks.Add($current) }
+            else { $kept.AddRange($blanks); $blanks.Clear(); $kept.Add($current) }
+        }
+
+        $item.Lines = $kept
+        if ($item -eq $items[-1]) { $trailing.AddRange($blanks) }
+    }
+
+    [pscustomobject]@{ Leading = @($leading); Items = @($items); Trailing = @($trailing); OnlyItems = $onlyItems; IsLoose = $isLoose }
+}
+
+# The lines of an entry's body with its items in its template's order, where every item is a field the template
+# names or the project declares and the body holds nothing else, and as they are otherwise.
+function Write-EntryItem {
+    param([Parameter(Mandatory)] [object] $Body, [Parameter(Mandatory)] [string[]] $Order, [string[]] $Declared = @())
+
+    $items = @($Body.Items)
+    $names = @($items | ForEach-Object { if ($_.Lines[0].Text -cmatch $script:FieldItemPattern) { $Matches['label'].TrimEnd(':').Trim() } else { '' } })
+
+    if ($Body.OnlyItems -and @($names | Where-Object { $Order -cnotcontains $_ -and $Declared -cnotcontains $_ }).Count -eq 0) {
+        # A declared field follows the template's, the declared ones in the order the entry gives them.
+        $keyOf = { param($name) if ($Declared -ccontains $name) { $Order.Count } else { [array]::IndexOf($Order, $name) } }
+        $positions = @(for ($index = 0; $index -lt $items.Count; $index++) { [pscustomobject]@{ Item = $items[$index]; Key = (& $keyOf $names[$index]) * 10000 + $index } })
+        $items = @($positions | Sort-Object Key | ForEach-Object { $_.Item })
+    }
+
+    @($Body.Leading | ForEach-Object { $_.Text })
+
+    for ($index = 0; $index -lt $items.Count; $index++) {
+        if ($index -gt 0 -and $Body.IsLoose) { '' }
+        @($items[$index].Lines | ForEach-Object { $_.Text })
+    }
+
+    @($Body.Trailing | ForEach-Object { $_.Text })
+}
+
+# A record's navigation line in its template's form: the template's segments, in order, each taken from the line the
+# record gives where it gives one and from the template's own otherwise, then the record's other segments. A segment
+# the record lacks and the template gives no default for is left out.
+function ConvertTo-NavigationLine {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [AllowEmptyString()] [string] $Existing = '',
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Default
+    )
+
+    $segments = @(if ($Existing) { Read-NavigationLine -Text $Existing })
+    $used = [System.Collections.Generic.HashSet[int]]::new()
+    $output = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($expected in $script:RecordNavigation[$Name]) {
+        $found = -1
+
+        for ($index = 0; $index -lt $segments.Count; $index++) {
+            if (-not $used.Contains($index) -and $segments[$index].Kind -ceq $expected.Kind -and $segments[$index].Label -ceq $expected.Label) {
+                $found = $index
+                break
+            }
+        }
+
+        if ($found -ge 0) {
+            $null = $used.Add($found)
+            $output.Add($segments[$found].Text)
+        }
+        elseif ($Default[$expected.Label]) {
+            $output.Add($Default[$expected.Label])
+        }
+    }
+
+    for ($index = 0; $index -lt $segments.Count; $index++) {
+        if (-not $used.Contains($index)) {
+            $output.Add($segments[$index].Text)
+        }
+    }
+
+    $output -join ' · '
+}
+
+# The navigation line's segments the template gives each record by default, at the record's own place.
+$script:NavigationDefault = @{
+    'README.md'       = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Changelog' = '[Changelog](CHANGELOG.md)'; 'Decisions' = '[Decisions](DECISIONS.md)'; 'Requests' = '[Requests](REQUESTS.md)' }
+    'CHANGELOG.md'    = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Decisions' = '[Decisions](DECISIONS.md)' }
+    'DECISIONS.md'    = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Rejected proposals' = '[Rejected proposals](docs/roadmap.md#rejected-proposals)' }
+    'REQUESTS.md'     = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Changelog' = '[Changelog](CHANGELOG.md)' }
+    'docs/roadmap.md' = @{ 'Changelog' = '[Changelog](../CHANGELOG.md)'; 'Decisions' = '[Decisions](../DECISIONS.md)'; 'Requests' = '[Requests](../REQUESTS.md)' }
+}
+
+# A record's lines with its navigation line in its template's form: the first block after its title, or after its
+# Project section's heading in a README, rewritten where it's a navigation line, and the template's line put before it
+# where it's text. A README without a Project section, and a record without a title, stay as they are.
+function Update-NavigationLine {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Default,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [System.Collections.Generic.List[string]] $Change
+    )
+
+    $part = Get-RecordPart -Masked (Get-MaskedProseLine -Line $Line)
+
+    if ($Name -ceq 'README.md') {
+        $project = @($part.Sections | Where-Object Title -CEQ 'Project' | Select-Object -First 1)
+        if ($project.Count -eq 0) { return , $Line }
+        $after = $project[0].Index
+        $blocks = @(Get-RecordBlock -Item $project[0].Lines)
+    }
+    else {
+        if (-not $part.Title) { return , $Line }
+        $after = $part.Title.Index
+        $blocks = @(Get-RecordBlock -Item $part.Preamble)
+    }
+
+    $block = if ($blocks.Count -gt 0) { $blocks[0] } else { $null }
+    $existing = if ($block) { @($block.Lines | ForEach-Object { $_.Text.Trim() }) -join ' ' } else { '' }
+    $isNavigation = $block -and @(Read-NavigationLine -Text $existing)[0].Kind -cne 'text'
+    $navigation = ConvertTo-NavigationLine -Name $Name -Existing $(if ($isNavigation) { $existing } else { '' }) -Default $Default
+
+    if ($isNavigation) {
+        $first = $block.Lines[0].Index
+        $last = $block.Lines[-1].Index
+
+        if ($first -eq $last -and $Line[$first] -ceq $navigation) {
+            return , $Line
+        }
+
+        $Change.Add("line $($first + 1): its navigation line in the template's form")
+        return , [string[]] (@($Line | Select-Object -First $first) + @($navigation) + @($Line | Select-Object -Skip ($last + 1)))
+    }
+
+    $Change.Add("line $($after + 2): the template's navigation line, before the text there")
+    , [string[]] (@($Line | Select-Object -First ($after + 1)) + @('', $navigation) + @($Line | Select-Object -Skip ($after + 1)))
+}
+
+# Each line of a record paired with its text outside code and comments, null for a line in either.
+function Get-PairedLine {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $masked = Get-MaskedProseLine -Line $Line
+
+    for ($index = 0; $index -lt $Line.Count; $index++) {
+        [pscustomobject]@{ Index = $index; Text = $Line[$index]; Prose = $(if ($null -ne $masked[$index]) { [string] $masked[$index] } else { $null }) }
+    }
+}
+
+# An entry's lines from its heading: the heading, the blank lines after it, its status block, the first paragraph
+# after them, and its body, the lines after that block. A section without a status block, its first paragraph wholly
+# emphasized, has none, and its body is every line after its heading.
+function Split-EntryLine {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Paired)
+
+    $at = 1
+    while ($at -lt $Paired.Count -and $null -ne $Paired[$at].Prose -and -not $Paired[$at].Prose.Trim()) { $at++ }
+    $end = $at
+    while ($end -lt $Paired.Count -and $null -ne $Paired[$end].Prose -and $Paired[$end].Prose.Trim() -and $Paired[$end].Prose -notmatch '^#') { $end++ }
+
+    $text = @($Paired | Select-Object -Skip $at -First ($end - $at) | ForEach-Object { $_.Prose.Trim() }) -join ' '
+    $isStatus = $end -gt $at -and $text -match '^\*(?!\*)(?<inner>.*[^*\s])\*$'
+
+    [pscustomobject]@{
+        Heading = @($Paired | Select-Object -First $at)
+        Status  = if ($isStatus) { $Matches['inner'] } else { $null }
+        StatusAt = $at
+        Body    = @($Paired | Select-Object -Skip $(if ($isStatus) { $end } else { $at }))
+    }
+}
+
+# The anchors of a record's second-level headings, each with its section: the heading's own, numbered from its second
+# repeat as GitHub numbers it, the ids within it, and those on the lines of ids alone just before it.
+function Get-SectionAnchor {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Unit)
+
+    $repeats = @{}
+    $pending = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($section in $Unit) {
+        $anchors = [System.Collections.Generic.List[string]]::new()
+
+        if ($section.Title) {
+            $slug = ConvertTo-HeadingSlug -Title $section.Title
+            $count = if ($repeats.ContainsKey($slug)) { $repeats[$slug] } else { 0 }
+            $repeats[$slug] = $count + 1
+            $anchors.Add($(if ($count -eq 0) { $slug } else { "$slug-$count" }))
+            $anchors.AddRange($pending)
+            foreach ($match in [regex]::Matches($section.Lines[0], '<a\s+(?:id|name)="([^"]+)"')) { $anchors.Add($match.Groups[1].Value) }
+            $section | Add-Member -NotePropertyName Anchors -NotePropertyValue @($anchors) -Force
+        }
+
+        $pending.Clear()
+
+        for ($index = $section.Lines.Count - 1; $index -ge 1; $index--) {
+            if ($section.Lines[$index] -match $script:IdsAlonePattern) {
+                foreach ($match in [regex]::Matches($section.Lines[$index], '<a\s+(?:id|name)="([^"]+)"')) { $pending.Insert(0, $match.Groups[1].Value) }
+            }
+            elseif ($section.Lines[$index].Trim()) {
+                break
+            }
+        }
+    }
+}
+
+# The areas a decision record's index lists each entry under, by the anchor its item links.
+function Get-IndexArea {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Unit)
+
+    $areas = @{}
+
+    foreach ($section in $Unit | Where-Object Title -CEQ 'Decisions by area') {
+        $area = ''
+
+        foreach ($text in $section.Lines) {
+            if ($text -match '^###\s+(.+?)\s*#*\s*$') { $area = $Matches[1]; continue }
+
+            foreach ($match in [regex]::Matches($text, '\]\(#(?<anchor>[^)\s]+)\)')) {
+                $anchor = $match.Groups['anchor'].Value
+                if (-not $areas.ContainsKey($anchor)) { $areas[$anchor] = [System.Collections.Generic.List[string]]::new() }
+                $areas[$anchor].Add($area)
+            }
+        }
+    }
+
+    $areas
+}
+
+# A decision's Kind field read against the areas its index lists the entry under: the area it opens with, and what
+# follows it, or nothing where it opens with none of them.
+function Read-KindArea {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Value, [AllowEmptyCollection()] [string[]] $Area = @())
+
+    $plain = (ConvertTo-PlainText -Text $Value).Trim()
+
+    foreach ($name in $Area | Where-Object { $_ } | Sort-Object Length -Descending) {
+        if ($plain.StartsWith($name, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $rest = $plain.Substring($name.Length)
+
+            if ($rest -match '^\s*[.,;:]?\s*$') {
+                return [pscustomobject]@{ Area = $name; Qualifier = '' }
+            }
+
+            if ($rest -match '^\s*[,;:]\s*(?<qualifier>\S.*)$') {
+                return [pscustomobject]@{ Area = $name; Qualifier = $Matches['qualifier'] }
+            }
+        }
+    }
+}
+
+# A decision's status line in its template's form, where it's one the conversion reads: <date>, by <who>, with an
+# approval it links, or <date> · Decided by <who> lacking its outcome, each before its force. Each force superseded
+# without its date takes the date of the entry that replaced it. Gives the line's inner text and the link an approval
+# gives, or nothing where the line stays as it is.
+function ConvertTo-DecisionStatus {
+    param([Parameter(Mandatory)] [string] $Inner, [Parameter(Mandatory)] [hashtable] $Date)
+
+    $datePattern = $script:RecordDatePattern
+    $link = $null
+    $converted = $Inner
+
+    if ($Inner -cmatch "^(?<date>$datePattern), by (?<who>[^·;]+?), approving (?<link>\[[^\]]+\]\([^)\s]+\)) · (?<force>(?:In force|Superseded).*)$") {
+        $link = $Matches['link']
+        $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · Accepted · $($Matches['force'])"
+    }
+    elseif ($Inner -cmatch "^(?<date>$datePattern)(?:, by |\. Decided by | · Decided by )(?<who>[^·;]+?) · (?:(?<outcome>Accepted|Rejected) · )?(?:(?<state>(?!In force|Superseded)[^·]+?) · )?(?<force>(?:In force|Superseded).*)$" -and $Matches['who'] -cnotmatch '\sby\s') {
+        $outcome = if ($Matches['outcome']) { $Matches['outcome'] } else { 'Accepted' }
+        $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
+        $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · $outcome · $state$($Matches['force'])"
+    }
+
+    # Each force superseded without its date takes the date of the entry its link names.
+    $converted = [regex]::Replace($converted, "Superseded (?<part>in part )?by (?<link>\[[^\]]+\]\(#(?<anchor>[^)\s]+)\))", {
+            param($match)
+            $anchor = $match.Groups['anchor'].Value
+            if ($Date.ContainsKey($anchor)) { "Superseded $($match.Groups['part'].Value)on $($Date[$anchor]), by $($match.Groups['link'].Value)" } else { $match.Value }
+        })
+
+    if ($converted -cne $Inner -or $link) {
+        [pscustomobject]@{ Inner = $converted; AppliesTo = $link }
+    }
+}
+
+# A note on a line a conversion wrote, for the worklist: the note, its {line} the line's number in the converted
+# record, and the line, marked so Convert-RecordForm finds where it ends up and takes the mark away.
+function Add-RecordNote {
+    param([Parameter(Mandatory)] [object] $Context, [Parameter(Mandatory)] [string] $Line, [Parameter(Mandatory)] [string] $Note)
+
+    $Context.Note.Add($Note)
+    "$Line$([char] 0)$($Context.Note.Count - 1)$([char] 0)"
+}
+
+# A decision record in its template's form, as far as its lines can be rewritten without a reader: each entry's status
+# line, its fields' names and order, a Kind its index gives, and the record's navigation line.
+function ConvertTo-DecisionForm {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
+
+    $units = @(Split-RecordLine -Line $Line)
+    Get-SectionAnchor -Unit $units
+    $areas = Get-IndexArea -Unit $units
+    $dates = @{}
+    $paired = @(Get-PairedLine -Line $Line)
+
+    foreach ($unit in $units | Where-Object Title) {
+        $entry = Split-EntryLine -Paired @($paired | Select-Object -Skip $unit.Index -First $unit.Lines.Count)
+
+        if ($entry.Status -and $entry.Status -cmatch "^(?:Recorded on )?(?<date>$script:RecordDatePattern)") {
+            foreach ($anchor in $unit.Anchors) { $dates[$anchor] = $Matches['date'] }
+        }
+    }
+
+    $output = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($unit in $units) {
+        $lines = @($paired | Select-Object -Skip $unit.Index -First $unit.Lines.Count)
+
+        if (-not $unit.Title -or $unit.Title -cin 'Index', 'Decisions by area') {
+            $output.AddRange([string[]] @($lines | ForEach-Object { $_.Text }))
+            continue
+        }
+
+        $entry = Split-EntryLine -Paired $lines
+        $output.AddRange([string[]] @($entry.Heading | ForEach-Object { $_.Text }))
+        $appliesTo = $null
+
+        if ($entry.Status) {
+            $status = ConvertTo-DecisionStatus -Inner $entry.Status -Date $dates
+
+            if ($status) {
+                $Context.Change.Add("line $($unit.Index + $entry.StatusAt + 1): the status line of '$($unit.Title)'")
+                $output.Add("*$($status.Inner)*")
+                $appliesTo = $status.AppliesTo
+            }
+            else {
+                $output.AddRange([string[]] @($lines | Select-Object -Skip $entry.StatusAt -First ($lines.Count - $entry.Body.Count - $entry.StatusAt) | ForEach-Object { $_.Text }))
+            }
+        }
+
+        # Each field renamed, and a Kind the index gives removed with the lines that continue it, its qualifier kept.
+        $body = [System.Collections.Generic.List[object]]::new()
+        $isRemoving = $false
+
+        foreach ($current in $entry.Body) {
+            if ($isRemoving) {
+                if ($null -eq $current.Prose -or $current.Prose -match '^\s+\S') { continue }
+                $isRemoving = $false
+            }
+
+            $text = $current.Text
+
+            if ($null -ne $current.Prose -and $current.Prose -notmatch '^\s' -and $text -cmatch $script:FieldItemPattern) {
+                $label = $Matches['label'].Trim()
+
+                if ($label -ceq 'Kind:') {
+                    $marker = $Matches['marker']
+                    $kind = Read-KindArea -Value $Matches['after'] -Area @(foreach ($anchor in $unit.Anchors) { if ($areas.ContainsKey($anchor)) { $areas[$anchor] } })
+
+                    if ($kind -and -not $kind.Qualifier) {
+                        $Context.Change.Add("line $($current.Index + 1): the Kind of '$($unit.Title)' removed, since the index lists it under $($kind.Area)")
+                        $isRemoving = $true
+                        continue
+                    }
+
+                    if ($kind) {
+                        $Context.Change.Add("line $($current.Index + 1): the Kind of '$($unit.Title)' reduced to its qualifier, since the index lists it under $($kind.Area)")
+                        $kept = Add-RecordNote -Context $Context -Line "$marker **Kind:** $($kind.Qualifier)" -Note "DECISIONS.md:{line}'s entry '$($unit.Title)' keeps the qualifier of its Kind, $($kind.Qualifier), for its session to place, since the index gives its area"
+                        $current = [pscustomobject]@{ Index = $current.Index; Text = $kept; Prose = $kept }
+                    }
+                }
+                else {
+                    $renamed = ConvertTo-FieldLine -Line $text -Rename $script:DecisionFieldRename -Form colon
+
+                    if ($renamed -cne $text) {
+                        $Context.Change.Add("line $($current.Index + 1): the field $($label -replace '[:,].*$', '') of '$($unit.Title)' in the template's form")
+                        $current = [pscustomobject]@{ Index = $current.Index; Text = $renamed; Prose = $renamed }
+                    }
+                }
+            }
+
+            $body.Add($current)
+        }
+
+        $items = Read-EntryItem -Line @($body)
+
+        if ($appliesTo) {
+            $item = [pscustomobject]@{ Lines = [System.Collections.Generic.List[object]]::new() }
+            $item.Lines.Add([pscustomobject]@{ Index = -1; Text = "- **Applies to:** $appliesTo"; Prose = "- **Applies to:** $appliesTo" })
+            $items.Items = @($items.Items) + @($item)
+        }
+
+        $written = @(Write-EntryItem -Body $items -Order $script:DecisionField -Declared $Context.DecisionField)
+
+        if (($written -join "`n") -cne (@($body | ForEach-Object { $_.Text }) -join "`n") -and -not $appliesTo) {
+            $Context.Change.Add("line $($unit.Index + 1): the fields of '$($unit.Title)' in the template's order")
+        }
+
+        $output.AddRange([string[]] $written)
+    }
+
+    Update-NavigationLine -Name 'DECISIONS.md' -Line @($output) -Default $script:NavigationDefault['DECISIONS.md'] -Change $Context.Change
+}
+
+# A record of requests in its template's form, as far as its lines can be rewritten without a reader: each heading's
+# number, its old anchor kept as an explicit id, each field's name and order, and the record's navigation line. A
+# number two headings would share stays for the session.
+function ConvertTo-RequestForm {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
+
+    $units = @(Split-RecordLine -Line $Line)
+    $paired = @(Get-PairedLine -Line $Line)
+    $headingPattern = '^(?:R0*|0+)(?<number>\d+)\s*(?:\.|·)\s+(?<outcome>\S.*)$|^(?<number>\d+)\s*·\s+(?<outcome>\S.*)$'
+    $numberOf = { param($title) if ($title -cmatch $headingPattern -or $title -cmatch '^(?<number>\d+)\. ') { [int] $Matches['number'] } }
+    $counts = @{}
+
+    foreach ($unit in $units | Where-Object Title) {
+        $number = & $numberOf $unit.Title
+        if ($null -ne $number) { $counts[$number] = 1 + $(if ($counts.ContainsKey($number)) { $counts[$number] } else { 0 }) }
+    }
+
+    $output = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($unit in $units) {
+        $lines = @($paired | Select-Object -Skip $unit.Index -First $unit.Lines.Count)
+
+        if (-not $unit.Title) {
+            $output.AddRange([string[]] @($lines | ForEach-Object { $_.Text }))
+            continue
+        }
+
+        $heading = $lines[0].Text
+
+        if ($unit.Title -cmatch $headingPattern) {
+            $number = [int] $Matches['number']
+            $outcome = $Matches['outcome']
+
+            if ($counts[$number] -eq 1) {
+                $old = ConvertTo-HeadingSlug -Title $unit.Title
+                $Context.Change.Add("line $($unit.Index + 1): the heading of request $number, its old anchor #$old kept as an explicit id")
+                $output.AddRange([string[]] @("<a id=`"$old`"></a>", ''))
+                $heading = "## $number. $outcome"
+            }
+        }
+
+        $output.Add($heading)
+        $body = [System.Collections.Generic.List[object]]::new()
+
+        foreach ($current in $lines | Select-Object -Skip 1) {
+            if ($null -ne $current.Prose -and $current.Prose -notmatch '^\s' -and $current.Text -cmatch $script:FieldItemPattern) {
+                $label = $Matches['label'].Trim()
+                $renamed = ConvertTo-FieldLine -Line $current.Text -Rename $script:RequestFieldRename -Form dash
+
+                if ($renamed -cne $current.Text) {
+                    $Context.Change.Add("line $($current.Index + 1): the field $($label -replace '[:,].*$', '') of '$($unit.Title)' in the template's form")
+                    $current = [pscustomobject]@{ Index = $current.Index; Text = $renamed; Prose = $renamed }
+                }
+            }
+
+            $body.Add($current)
+        }
+
+        # The status line stays first, and the fields after it take the template's order.
+        $entry = Split-EntryLine -Paired (@($lines[0]) + @($body))
+        $output.AddRange([string[]] @($entry.Heading | Select-Object -Skip 1 | ForEach-Object { $_.Text }))
+        $output.AddRange([string[]] @(@($lines[0]) + @($body) | Select-Object -Skip $entry.StatusAt -First ($body.Count + 1 - $entry.Body.Count - $entry.StatusAt) | ForEach-Object { $_.Text }))
+        $written = @(Write-EntryItem -Body (Read-EntryItem -Line $entry.Body) -Order $script:RequestField)
+
+        if (($written -join "`n") -cne (@($entry.Body | ForEach-Object { $_.Text }) -join "`n")) {
+            $Context.Change.Add("line $($unit.Index + 1): the fields of '$($unit.Title)' in the template's order")
+        }
+
+        $output.AddRange([string[]] $written)
+    }
+
+    Update-NavigationLine -Name 'REQUESTS.md' -Line @($output) -Default $script:NavigationDefault['REQUESTS.md'] -Change $Context.Change
+}
+
+# The opening clause of a change's text, in bold: up to the first comma, colon or full stop within its first twelve
+# words, outside inline code and links, or nothing where it has none there or holds emphasis already.
+function Add-BoldLead {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    if ($Text.StartsWith('*') -or $Text.StartsWith('_')) { return }
+
+    $protected = [System.Collections.Generic.List[object]]::new()
+    foreach ($match in [regex]::Matches($Text, "$script:CodeSpanPattern|!?\[[^\]]*\]\([^)]*\)|<[^>]+>")) { $protected.Add($match) }
+    $isProtected = { param($at) @($protected | Where-Object { $at -ge $_.Index -and $at -lt $_.Index + $_.Length }).Count -gt 0 }
+    $words = 0
+    $inWord = $false
+
+    for ($at = 0; $at -lt $Text.Length; $at++) {
+        $character = $Text[$at]
+
+        if ([char]::IsWhiteSpace($character)) { $inWord = $false; continue }
+        if (-not $inWord) { $inWord = $true; $words++ }
+        if ($words -gt 12) { return }
+        if ($character -notin ',', ':', '.' -or (& $isProtected $at)) { continue }
+        if ($character -eq '.' -and $at + 1 -lt $Text.Length -and -not [char]::IsWhiteSpace($Text[$at + 1])) { continue }
+
+        $clause = $Text.Substring(0, $at + 1)
+        if ($clause -match '[*_]' -and ($clause -replace "$script:CodeSpanPattern|!?\[[^\]]*\]\([^)]*\)", '') -match '[*_]') { return }
+
+        return "**$clause**$($Text.Substring($at + 1))"
+    }
+}
+
+# A changelog in its template's form, as far as its lines can be rewritten without a reader: each entry's date line,
+# what a date line carries after its date moved to a paragraph of its own, each change's bold lead, each inline
+# migration made its change's sub-item, and the record's navigation line.
+function ConvertTo-ChangelogForm {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
+
+    $units = @(Split-RecordLine -Line $Line)
+    $paired = @(Get-PairedLine -Line $Line)
+    $output = [System.Collections.Generic.List[string]]::new()
+    $months = [cultureinfo]::InvariantCulture.DateTimeFormat
+
+    foreach ($unit in $units) {
+        $lines = @($paired | Select-Object -Skip $unit.Index -First $unit.Lines.Count)
+
+        if (-not $unit.Title -or $unit.Title -cnotmatch '^`(?<version>[^`]+)`$') {
+            $output.AddRange([string[]] @($lines | ForEach-Object { $_.Text }))
+            continue
+        }
+
+        $version = $Matches['version']
+        $dateAt = 1
+        while ($dateAt -lt $lines.Count -and $null -ne $lines[$dateAt].Prose -and -not $lines[$dateAt].Prose.Trim()) { $dateAt++ }
+
+        for ($index = 0; $index -lt $lines.Count; $index++) {
+            $current = $lines[$index]
+            $text = $current.Text
+
+            if ($index -eq $dateAt -and $null -ne $current.Prose) {
+                if ($text.Trim() -cmatch "^\*(?<date>Unreleased|$script:RecordDatePattern) · (?<rest>[^*]*[^*\s])\*$") {
+                    $Context.Change.Add("line $($current.Index + 1): the date line of $version, what it carried after its date in a paragraph after it")
+                    $rest = $Matches['rest']
+                    $dateLine = Add-RecordNote -Context $Context -Line "*$($Matches['date'])*" -Note "CHANGELOG.md:{line}'s entry for $version gives what its date line carried, $rest, in the paragraph after it, where a test that parses the old line reads it now"
+                    $output.AddRange([string[]] @($dateLine, '', $rest))
+                    continue
+                }
+
+                if ($text.Trim() -cmatch '^\*(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})\*$') {
+                    $Context.Change.Add("line $($current.Index + 1): the date line of $version as *Month D, YYYY*")
+                    $output.Add("*$($months.GetMonthName([int] $Matches['month'])) $([int] $Matches['day']), $($Matches['year'])*")
+                    continue
+                }
+            }
+
+            if ($null -eq $current.Prose -or $current.Prose -cnotmatch '^(?<indent>\s*)(?<marker>[-*+]|\d+[.)])(?<space>\s+)(?<rest>.*)$') {
+                $output.Add($text)
+                continue
+            }
+
+            $indent = $Matches['indent']
+            $marker = $Matches['marker']
+            $space = $Matches['space']
+            $rest = $Matches['rest']
+
+            # A migration given as a sub-item takes the template's dash.
+            if ($indent -and $rest -cmatch '^\*\*Migration(?::\*\*|\*\*:)\s*(?<steps>.*)$') {
+                $Context.Change.Add("line $($current.Index + 1): a migration of $version written - **Migration** — the steps")
+                $output.Add("$indent$marker$space**Migration** — $($Matches['steps'])")
+                continue
+            }
+
+            if ($indent) {
+                $output.Add($text)
+                continue
+            }
+
+            $bold = Add-BoldLead -Text $rest
+
+            if ($bold) {
+                $Context.Change.Add("line $($current.Index + 1): the bold lead of a change of $version")
+                $rest = $bold
+            }
+
+            # The change's own lines, up to its first nested item, and an inline migration among them made its sub-item.
+            $own = [System.Collections.Generic.List[string]]::new()
+            $own.Add("$marker$space$rest")
+            $next = $index + 1
+
+            while ($next -lt $lines.Count -and $null -ne $lines[$next].Prose -and $lines[$next].Prose -match '^\s+\S' -and $lines[$next].Prose -notmatch '^\s+(?:[-*+]|\d+[.)])\s') {
+                $own.Add($lines[$next].Text)
+                $next++
+            }
+
+            $joined = $own -join "`n"
+            $migration = [regex]::Match($joined, '\s*\*\*Migration(?::\*\*|\*\*:)\s*')
+
+            if ($migration.Success -and $migration.Index -gt 0) {
+                $pad = ' ' * ($marker.Length + $space.Length)
+                $before = $joined.Substring(0, $migration.Index).TrimEnd()
+                $steps = @($joined.Substring($migration.Index + $migration.Length) -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                $Context.Change.Add("line $($current.Index + 1): the inline migration of a change of $version made its sub-item")
+                $output.AddRange([string[]] @($before -split "`n"))
+                $output.Add("$pad- **Migration** — $($steps[0])")
+                foreach ($step in $steps | Select-Object -Skip 1) { $output.Add("$pad  $step") }
+                $index = $next - 1
+                continue
+            }
+
+            $output.Add($own[0])
+        }
+    }
+
+    Update-NavigationLine -Name 'CHANGELOG.md' -Line @($output) -Default $script:NavigationDefault['CHANGELOG.md'] -Change $Context.Change
+}
+
+# A roadmap in its template's form, as far as its lines can be rewritten without a reader: in each group of its
+# progress table's rows, the rows up to a total row, the done rows first, and its navigation line, the version on dev
+# read from the changelog's unreleased entry where the roadmap gives none.
+function ConvertTo-RoadmapForm {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
+
+    $units = @(Split-RecordLine -Line $Line)
+    $output = [System.Collections.Generic.List[string]]::new()
+    $cellsOf = { param($row) @($row.Trim().Trim('|') -split '(?<!\\)\|' | ForEach-Object { $_.Trim() }) }
+
+    foreach ($unit in $units) {
+        if ($unit.Title -cne 'Progress') {
+            $output.AddRange([string[]] $unit.Lines)
+            continue
+        }
+
+        $group = [System.Collections.Generic.List[object]]::new()
+        $flush = {
+            $done = @($group | Where-Object Done)
+            $open = @($group | Where-Object { -not $_.Done })
+            $ordered = @($done) + @($open)
+
+            if ((@($ordered | ForEach-Object { $_.Text }) -join "`n") -cne (@($group | ForEach-Object { $_.Text }) -join "`n")) {
+                $Context.Change.Add("line $($group[0].Index + 1): the done rows of a group of the progress table first")
+            }
+
+            $output.AddRange([string[]] @($ordered | ForEach-Object { $_.Text }))
+            $group.Clear()
+        }
+
+        for ($index = 0; $index -lt $unit.Lines.Count; $index++) {
+            $text = $unit.Lines[$index]
+            $cells = @(if ($text.Trim().StartsWith('|')) { & $cellsOf $text })
+
+            if ($cells.Count -ge 2 -and $cells[0] -cmatch '^\d+$') {
+                $group.Add([pscustomobject]@{ Index = $unit.Index + $index; Text = $text; Done = $cells[-1].StartsWith('☑') })
+                continue
+            }
+
+            & $flush
+            $output.Add($text)
+        }
+
+        & $flush
+    }
+
+    $default = @{} + $script:NavigationDefault['docs/roadmap.md']
+    $changelog = @($Context.Record['CHANGELOG.md'])
+
+    # The changelog's first unreleased entry is on dev, and its first dated one the latest release, where it has one.
+    if ($changelog.Count -gt 0) {
+        $default['Latest release'] = 'No release yet'
+
+        foreach ($unit in Split-RecordLine -Line ([string[]] $changelog) | Where-Object { $_.Title -cmatch '^`(?<version>[^`]+)`$' }) {
+            $first = @($unit.Lines | Select-Object -Skip 1 | Where-Object { $_.Trim() } | Select-Object -First 1)
+            $link = "[$($unit.Title)](../CHANGELOG.md#$(ConvertTo-HeadingSlug -Title $unit.Title))"
+
+            if ($first.Count -eq 1 -and $first[0].Trim() -cmatch '^\*Unreleased(\*| ·)') {
+                if (-not $default.Contains('On dev')) { $default['On dev'] = "**On dev** $link" }
+            }
+            elseif ($first.Count -eq 1 -and $first[0].Trim() -cmatch '^\*[^*]+\*$') {
+                $default['Latest release'] = "**Latest release** $link"
+                break
+            }
+        }
+    }
+
+    Update-NavigationLine -Name 'docs/roadmap.md' -Line @($output) -Default $default -Change $Context.Change
+}
+
+# A README in its template's form, as far as its lines can be rewritten without a reader: its Project section's
+# navigation line. Its sections are its session's.
+function ConvertTo-ReadmeForm {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
+
+    Update-NavigationLine -Name 'README.md' -Line $Line -Default $script:NavigationDefault['README.md'] -Change $Context.Change
+}
+
+# The conversion of each root record, by its name.
+$script:RecordRewrite = [ordered]@{
+    'README.md'       = { param($Line, $Context) ConvertTo-ReadmeForm -Line $Line -Context $Context }
+    'CHANGELOG.md'    = { param($Line, $Context) ConvertTo-ChangelogForm -Line $Line -Context $Context }
+    'DECISIONS.md'    = { param($Line, $Context) ConvertTo-DecisionForm -Line $Line -Context $Context }
+    'REQUESTS.md'     = { param($Line, $Context) ConvertTo-RequestForm -Line $Line -Context $Context }
+    'docs/roadmap.md' = { param($Line, $Context) ConvertTo-RoadmapForm -Line $Line -Context $Context }
+}
+
+# The words of each part of a root record a conversion keeps, layout and labels aside: its preamble past its
+# navigation line, and each second-level section, with its title. A field's name, a decision's status labels, the
+# date a superseded force takes from its replacement, a request's number prefix, a Kind's area the index gives, a
+# changelog's date form and the lines of ids alone are left out, so a conversion that keeps every word gives the same.
+function Get-RecordUnitWord {
+    param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $units = @(Split-RecordLine -Line $Line)
+    Get-SectionAnchor -Unit $units
+    $areas = if ($Name -ceq 'DECISIONS.md') { Get-IndexArea -Unit $units } else { @{} }
+    $rename = if ($Name -ceq 'REQUESTS.md') { $script:RequestFieldRename } else { [ordered]@{} + $script:DecisionFieldRename + @{ 'Kind' = 'Kind' } }
+    $months = [cultureinfo]::InvariantCulture.DateTimeFormat
+
+    foreach ($unit in $units) {
+        $lines = [System.Collections.Generic.List[string]]::new()
+        $lines.AddRange([string[]] @($unit.Lines | Where-Object { $_ -notmatch $script:IdsAlonePattern }))
+        $title = $unit.Title
+
+        # The navigation line, the first block after the title or a README's Project heading, is the template's.
+        if ((-not $unit.Title -and $Name -cne 'README.md') -or ($Name -ceq 'README.md' -and $unit.Title -ceq 'Project')) {
+            $at = if ($unit.Title) { 1 } else { [Math]::Max(0, [array]::FindIndex([string[]] $lines, [Predicate[string]] { param($text) $text -match '^#\s' }) + 1) }
+            while ($at -lt $lines.Count -and -not $lines[$at].Trim()) { $at++ }
+            $end = $at
+            while ($end -lt $lines.Count -and $lines[$end].Trim()) { $end++ }
+
+            if ($end -gt $at -and @(Read-NavigationLine -Text ((@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '))[0].Kind -cne 'text') {
+                $lines.RemoveRange($at, $end - $at)
+            }
+        }
+
+        if ($Name -ceq 'REQUESTS.md') {
+            $title = $title -replace '^(?:R0*|0+)?(?<number>\d+)\s*(?:\.|·)\s+', '${number} '
+            if ($lines.Count -gt 0) { $lines[0] = $lines[0] -replace '^##\s+(?:R0*|0+)?(?<number>\d+)\s*(?:\.|·)\s+', '## ${number} ' }
+        }
+
+        if ($Name -cin 'DECISIONS.md' -and $unit.Title -and $unit.Title -cnotin 'Index', 'Decisions by area') {
+            # The status block: its labels and a superseded force's date aside.
+            $at = 1
+            while ($at -lt $lines.Count -and -not $lines[$at].Trim()) { $at++ }
+
+            if ($at -lt $lines.Count -and $lines[$at].TrimStart().StartsWith('*')) {
+                for ($index = $at; $index -lt $lines.Count -and $lines[$index].Trim(); $index++) {
+                    $lines[$index] = $lines[$index] -creplace "Superseded (in part )?on $script:RecordDatePattern, by", 'Superseded $1by' -creplace '\b(?:Decided|Accepted|approving)\b', ''
+                }
+            }
+
+            $entryAreas = @(foreach ($anchor in $unit.Anchors) { if ($areas.ContainsKey($anchor)) { $areas[$anchor] } })
+        }
+
+        if ($Name -cin 'DECISIONS.md', 'REQUESTS.md') {
+            for ($index = 0; $index -lt $lines.Count; $index++) {
+                if ($lines[$index] -cnotmatch $script:FieldItemPattern) { continue }
+
+                $label = Read-FieldLabel -Label $Matches['label'].Trim() -Rename $rename
+                if (-not $label) { continue }
+
+                $after = $Matches['after']
+
+                if ($label.Name -ceq 'Kind' -and $Name -ceq 'DECISIONS.md') {
+                    $kind = Read-KindArea -Value $after -Area $entryAreas
+                    if ($kind) { $after = $kind.Qualifier }
+                }
+
+                $lines[$index] = "$($label.Qualifier) $after"
+            }
+        }
+
+        if ($Name -ceq 'CHANGELOG.md') {
+            for ($index = 0; $index -lt $lines.Count; $index++) {
+                if ($lines[$index].Trim() -cmatch '^\*(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})\*$') {
+                    $lines[$index] = "*$($months.GetMonthName([int] $Matches['month'])) $([int] $Matches['day']), $($Matches['year'])*"
+                }
+            }
+        }
+
+        [pscustomobject]@{ Title = $title; Words = @(Get-RecordWord -Text ($lines -join "`n")) }
+    }
+}
+
+# The parts of a root record whose words a conversion would change, each with its title and the words it would lose
+# and gain, from the record's lines before and after it.
+function Compare-RecordWord {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Before,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $After
+    )
+
+    $old = @(Get-RecordUnitWord -Name $Name -Line $Before)
+    $new = @(Get-RecordUnitWord -Name $Name -Line $After)
+
+    if ($old.Count -ne $new.Count) {
+        [pscustomobject]@{ Title = "its $($old.Count - 1) sections, which would become $($new.Count - 1)"; Lost = @(); Gained = @() }
+        return
+    }
+
+    for ($index = 0; $index -lt $old.Count; $index++) {
+        $lost = [System.Collections.Generic.List[string]]::new()
+        $gained = [System.Collections.Generic.List[string]]::new()
+        $counts = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
+
+        foreach ($word in $old[$index].Words) { $counts[$word] = 1 + $(if ($counts.ContainsKey($word)) { $counts[$word] } else { 0 }) }
+        foreach ($word in $new[$index].Words) { $counts[$word] = $(if ($counts.ContainsKey($word)) { $counts[$word] } else { 0 }) - 1 }
+
+        foreach ($pair in $counts.GetEnumerator()) {
+            if ($pair.Value -gt 0) { $lost.Add($pair.Key) }
+            elseif ($pair.Value -lt 0) { $gained.Add($pair.Key) }
+        }
+
+        if ($lost.Count -gt 0 -or $gained.Count -gt 0 -or $old[$index].Title -cne $new[$index].Title) {
+            [pscustomobject]@{ Title = $(if ($old[$index].Title) { $old[$index].Title } else { 'its opening' }); Lost = @($lost); Gained = @($gained) }
+        }
+    }
+
+    # Every explicit id stays, so each link to one still resolves.
+    $ids = { param($lines) @(foreach ($text in $lines) { foreach ($match in [regex]::Matches($text, '<a\s+(?:id|name)="([^"]+)"')) { $match.Groups[1].Value } }) }
+    $kept = [System.Collections.Generic.HashSet[string]]::new([string[]] @(& $ids $After))
+
+    foreach ($id in & $ids $Before | Where-Object { -not $kept.Contains($_) }) {
+        [pscustomobject]@{ Title = "its id #$id"; Lost = @($id); Gained = @() }
+    }
+}
+
+function Convert-RecordForm {
+    <#
+    .SYNOPSIS
+    Converts a repository's five root records to the form their templates give them, as far as a script can without
+    losing a word, and returns the editorial worklist: what's left for the project's session.
+
+    .DESCRIPTION
+    Reads README.md, CHANGELOG.md, DECISIONS.md, REQUESTS.md and docs/roadmap.md at the root, those it holds, and
+    rewrites the mechanical part of each, layout and labels alone, as the record form design sets out:
+
+    - each record's navigation line, the template's segments in order, then the record's own links. A record whose
+      first block under its title is text gets the template's line before it. Where the roadmap gives neither, its
+      On dev is the changelog's first unreleased entry, and its latest release the first dated one, or No release yet.
+    - a decision's status line, <date>, by <who>, with an approval it links, or <date> · Decided by <who> without its
+      outcome, written <date> · Decided by <who> · Accepted · <force>, the approval's link as Applies to; a force
+      superseded without its date takes the date of the entry that replaced it; Decided becomes Decision, Turned down
+      and Declined Alternatives, each field written - **<Field>:**, and in the template's order where the entry holds
+      fields alone, each field the root's dev-workflows.json declares after them, kept as it is; a Kind the index
+      gives is removed, and its qualifier kept.
+    - a request's heading R11. or R011 · numbered 11., its old anchor kept as an explicit id; Needed becomes Need,
+      Done when Acceptance, Answer Answered in, Asked by and Producer's record Related record, each written
+      - **<Field>** —, in the template's order.
+    - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
+      paragraph after it; each change without a bold lead takes its opening clause, up to the first comma, colon or
+      full stop within twelve words, in bold; an inline **Migration:** becomes its change's sub-item,
+      - **Migration** — the steps.
+    - the roadmap's progress rows, the done rows first in each group up to a total row.
+
+    It compares each record's words before and after, layout and labels aside, part by part: its opening and each
+    second-level section. Where a part's words would change, or an explicit id would go, it writes nothing of that
+    record, and writes an error naming the part. A converted record converts to itself.
+
+    It returns the worklist: each departure from the record form the converted records still hold, by record and
+    line, in the documents check's own words, and each note on what the conversion did that the session reviews.
+
+    .PARAMETER Path
+    The repository's root.
+
+    .EXAMPLE
+    Convert-RecordForm -Path . -WhatIf
+
+    Lists each change, writes nothing, and returns the worklist as it would be.
+
+    .EXAMPLE
+    $worklist = Convert-RecordForm -Path .
+    $worklist | Group-Object Record
+
+    Converts the records and groups what's left by record.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)] [string] $Path)
+
+    # -WhatIf holds for the writes this command makes, which ShouldProcess decides, and never for the cmdlets it reads with.
+    $WhatIfPreference = $false
+    $rootPath = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path))
+    $declared = Get-DeclaredDecisionField -RootPath $rootPath
+    $utf8 = [System.Text.UTF8Encoding]::new($false)
+    $files = [ordered]@{}
+
+    foreach ($name in $script:RecordRewrite.Keys) {
+        $file = Join-Path $rootPath $name
+
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+            continue
+        }
+
+        $bytes = [System.IO.File]::ReadAllBytes($file)
+        $hasMark = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+        $text = $utf8.GetString($bytes, $(if ($hasMark) { 3 } else { 0 }), $bytes.Length - $(if ($hasMark) { 3 } else { 0 }))
+        $files[$name] = [pscustomobject]@{ Path = $file; HasMark = $hasMark; Newline = $(if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }); Lines = [string[]] ($text -split '\r?\n') }
+    }
+
+    $record = [ordered]@{}
+    foreach ($name in $files.Keys) { $record[$name] = $files[$name].Lines }
+    $converted = [ordered]@{}
+    $notes = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($name in $files.Keys) {
+        $before = $files[$name].Lines
+        $context = [pscustomobject]@{ Record = $record; DecisionField = $declared; Change = [System.Collections.Generic.List[string]]::new(); Note = [System.Collections.Generic.List[string]]::new() }
+        $marked = [string[]] (& $script:RecordRewrite[$name] $before $context)
+
+        # Each note names the line it's on in the converted record, whose mark is taken away.
+        $noteAt = @{}
+        $after = [string[]] @(for ($index = 0; $index -lt $marked.Count; $index++) {
+            $mark = [regex]::Match($marked[$index], '\x00(?<note>\d+)\x00$')
+            if ($mark.Success) { $noteAt[[int] $mark.Groups['note'].Value] = $index + 1; $marked[$index].Substring(0, $mark.Index) } else { $marked[$index] }
+        })
+        $differences = @(Compare-RecordWord -Name $name -Before $before -After $after)
+
+        if ($differences.Count -gt 0) {
+            $first = $differences[0]
+            $detail = @(@(if ($first.Lost.Count -gt 0) { "losing $(@($first.Lost | Select-Object -First 8) -join ', ')" }) + @(if ($first.Gained.Count -gt 0) { "gaining $(@($first.Gained | Select-Object -First 8) -join ', ')" })) -join ' and '
+            Write-Error "Convert-RecordForm leaves $name as it is, since converting it would change the words of $(if ($first.Title -like 'its *') { $first.Title } else { "'$($first.Title)'" })$(if ($detail) { ", $detail" })$(if ($differences.Count -gt 1) { ", and of $($differences.Count - 1) other parts" })"
+            $notes.Add("$name`:1 is left as it is: converting it would change the words of $(if ($first.Title -like 'its *') { $first.Title } else { "'$($first.Title)'" })")
+            $converted[$name] = $before
+            continue
+        }
+
+        $converted[$name] = $after
+        for ($index = 0; $index -lt $context.Note.Count; $index++) {
+            $notes.Add($context.Note[$index].Replace('{line}', "$($noteAt[$index])"))
+        }
+
+        Write-Verbose "$name`: $($context.Change.Count) changes"
+
+        if ($context.Change.Count -gt 0 -and ($after -join "`n") -cne ($before -join "`n")) {
+            if ($PSCmdlet.ShouldProcess($files[$name].Path, "Convert to its template's form, $($context.Change.Count) changes:`n$(@($context.Change | ForEach-Object { "  $_" }) -join "`n")")) {
+                $content = $utf8.GetBytes(($after -join $files[$name].Newline))
+                $bytes = if ($files[$name].HasMark) { [byte[]] (@(0xEF, 0xBB, 0xBF) + $content) } else { $content }
+                [System.IO.File]::WriteAllBytes($files[$name].Path, $bytes)
+            }
+        }
+    }
+
+    $toItem = {
+        param($text, $kind)
+        $at = [regex]::Match($text, '^(?<record>\S+?):(?<line>\d+)')
+        [pscustomobject]@{ Record = $at.Groups['record'].Value; Line = [int] $at.Groups['line'].Value; Kind = $kind; Departure = $text }
+    }
+
+    $items = @(Get-RecordFormProblem -Record $converted -DecisionField $declared | ForEach-Object { & $toItem $_.Text $(if ($_.IsAdvisory) { 'finding' } else { 'problem' }) }) + @($notes | ForEach-Object { & $toItem $_ 'note' })
+    $order = @($script:RecordRewrite.Keys)
+    @($items | Sort-Object { [array]::IndexOf($order, $_.Record) }, Line)
 }
 
 function Measure-WorkTime {
@@ -2760,7 +3829,7 @@ function Measure-WorkTime {
     }
 
     # The committer time of each first parent outside the commits, which a fresh start may count from.
-    $outside = @($commits.Values | Where-Object { $_.Parent -and -not $commits.ContainsKey($_.Parent) } | ForEach-Object Parent | Sort-Object -Unique)
+    $outside = @($commits.Values | Where-Object { $_.Parent -and -not $commits.ContainsKey($_.Parent) } | ForEach-Object { $_.Parent } | Sort-Object -Unique)
     $parentTimes = @{}
 
     if ($outside.Count -gt 0) {
@@ -2908,4 +3977,4 @@ function ConvertTo-VersionNeutralDocument {
     $mark + ($lines -join "`n")
 }
 
-Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram, Test-DocumentStandard, Measure-WorkTime, ConvertTo-VersionNeutralDocument
+Export-ModuleMember -Function Test-DocumentLink, Test-DocumentDiagram, Test-DocumentStandard, Convert-RecordForm, Measure-WorkTime, ConvertTo-VersionNeutralDocument
