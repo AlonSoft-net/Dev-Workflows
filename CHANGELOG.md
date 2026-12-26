@@ -33,13 +33,13 @@
     `1.0.0-rc.6` refuses `records`, and the converted records go in the conversion's commit. A copy of the records
     without an origin names its repository with `-Repository`. `Convert-RecordForm` moves `DECISIONS.md` and
     `REQUESTS.md` to `docs/decisions.md` and `docs/requests.md` and rewrites every link to them in the repository's
-    documents. A link into the repository at a release's tag or at a commit keeps the old path the ref holds. The
-    worklist names each such link, and each mention of an old path outside a link's target, in a document or in any
-    other text file the repository keeps, which the session points at the new path or keeps. A link from another
-    repository to either record at a branch breaks with the move, and the project that holds it fixes the link where
-    its documents check names it. Dev-Workflows' rules on requesting are `docs/requesting.md` from `1.0.0-rc.7`, so
-    the take repoints every link to Dev-Workflows' `docs/requests.md` there: one without an anchor still resolves, to
-    its record of requests, and no check names it.
+    documents. A link into the repository at a release's tag other than the one `VERSION` names, or at a commit,
+    keeps the old path the ref holds. The worklist names each such link, and each mention of an old path outside a
+    link's target, in a document or in any other text file the repository keeps, which the session points at the new
+    path or keeps. A link from another repository to either record at a branch breaks with the move, and the project
+    that holds it fixes the link where its documents check names it. Dev-Workflows' rules on requesting are
+    `docs/requesting.md` from `1.0.0-rc.7`, so the take repoints every link to Dev-Workflows' `docs/requests.md`
+    there: one without an anchor still resolves, to its record of requests, and no check names it.
 - **A decision record that keeps its old shape fails the documents check,** as
   [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
   decisions held as a table's rows, a `docs/decisions.md` over 50 entries or 64 KB with no index, and a table cell over

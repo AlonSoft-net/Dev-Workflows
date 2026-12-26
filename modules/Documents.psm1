@@ -4291,7 +4291,7 @@ function Convert-RecordForm {
     $declined = @(@($moving) + @($linking) | Where-Object { -not $_.IsConfirmed } | ForEach-Object { $_.Declined })
 
     if ($declined.Count -gt 0 -and -not $WhatIfPreference) {
-        Write-Warning "Convert-RecordForm writes nothing, since $($declined -join ' and ') was declined, and a move and every link to it hold together"
+        Write-Warning "Convert-RecordForm writes nothing, since $($declined -join ' and ') $(if ($declined.Count -gt 1) { 'were' } else { 'was' }) declined, and a move and every link to it hold together"
         return
     }
 

@@ -111,11 +111,11 @@ repository a copy's `dev-workflows.json` is read for, where no origin names it.
 
 1. **It moves the decision record and the record of requests** from `DECISIONS.md` and `REQUESTS.md` to
    `docs/decisions.md` and `docs/requests.md`, where the project keeps them at the root, and rewrites every link to
-   either in the repository's documents, its anchor kept. A link into the repository at a release's tag or at a
-   commit keeps the old path, which the ref holds, and goes on the worklist. A mention of an old path outside a link's
-   target, a link's text among them, goes on the worklist too, in a document and in every other text file the
-   repository keeps, such as a `.dockerignore`, a test or a script. Such a file stays as it is, since only a session
-   can tell what its mention means. A file holding a NUL is binary and left out.
+   either in the repository's documents, its anchor kept. A link into the repository at a release's tag other than the
+   one `VERSION` names, or at a commit, keeps the old path, which the ref holds, and goes on the worklist. A mention of
+   an old path outside a link's target, a link's text among them, goes on the worklist too, in a document and in every
+   other text file the repository keeps, such as a `.dockerignore`, a test or a script. Such a file stays as it is,
+   since only a session can tell what its mention means. A file holding a NUL is binary and left out.
 2. **It rewrites the mechanical part,** as the table below gives it.
 3. **It verifies each entry's words,** layout and labels aside, against the record before it, every record before
    it writes any, and writes no record whose words would change or that isn't UTF-8. Once the others are written, it

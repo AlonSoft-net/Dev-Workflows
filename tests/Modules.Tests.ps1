@@ -10496,7 +10496,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         }
     }
 
-    'Convert-RecordForm moves the decision record and the record of requests into docs, rewriting each link to them from the root and from a folder, at a branch and at the release being made, and points the moved records'' own links from docs, lists each under -WhatIf, leaves a link at a tag or in code and names each mention, and finds nothing to move again' = {
+    'Convert-RecordForm moves the decision record and the record of requests into docs, rewriting each link to them from the root and from a folder, at a branch and at the release being made, and points the moved records'' own links from docs, lists each under -WhatIf, leaves a link at a tag or in code and names each mention and each link that keeps an old path at a tag, and finds nothing to move again' = {
         $directory = Join-Path $scratch 'record-move'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted'), (Join-Path $directory 'notes')
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
