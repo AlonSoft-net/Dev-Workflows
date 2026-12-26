@@ -432,8 +432,9 @@ Each kind of work stalls where it hasn't moved within its window:
 - **A watched project** is one whose `dev-workflows.json` turns the [CI watcher](#the-ci-watcher) on, among the
   projects the install's pin records name and the projects of the sessions running `Watch-Work`. A step the latest
   passing run doesn't hold has the job's [time limit](docs/verification.md#each-job-stops-at-a-time-limit) alone as
-  its bound. A CI stall's report gives the tail of the job's log where GitHub serves the log of a job still running,
-  and the job's link otherwise.
+  its bound. A CI stall's report links the job. GitHub answers HTTP 404 for the log of a job still running, so the
+  report says GitHub serves the log once the job ends. Where GitHub serves it, the report gives its tail, and any other
+  failure to read it is named, with gh's text.
 - **An agent's last turn is unfinished** where its transcript ends in a tool call with no result after it, or a result
   with no reply after it. A turn that ends in a reply, the result of the agent's hand-back or an interruption is
   finished. A pass reads the transcripts written within the last day.

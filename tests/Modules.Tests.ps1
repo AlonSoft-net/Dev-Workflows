@@ -5556,14 +5556,17 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             $null = New-WatchedRepository -Machine $machine -Repository 'sample-org/unwatched' -Unwatched
             [System.IO.File]::WriteAllText((Join-Path $machine.Home 'pins' 'damaged.json'), '{ not a pin')
 
-            # CI: a step past its window, one inside it, and one the latest passing run doesn't hold.
+            # CI: a step past its window, whose log GitHub doesn't serve while the job runs, one past its window whose log
+            # GitHub refuses, one inside it, and one the latest passing run doesn't hold.
             $job = { param($Id, $Name, $Step, $Minutes) @{ id = $Id; name = $Name; status = 'in_progress'; html_url = "https://github.com/sample-org/watched/actions/runs/1/job/$Id"; steps = @(@{ number = 1; name = 'Set up job'; status = 'completed'; started_at = & $at 30; completed_at = & $at 29 }, @{ number = 2; name = $Step; status = 'in_progress'; started_at = & $at $Minutes }) } }
             $passed = { param($Name, $Step, $Minutes) @{ name = $Name; steps = @(@{ number = 2; name = $Step; status = 'completed'; started_at = & $at 100; completed_at = & $at (100 - $Minutes) }) } }
             Set-WatchApi -Answers @{
                 'repos/sample-org/watched/actions/runs?status=in_progress&per_page=100'   = @{ workflow_runs = @(@{ id = 1; workflow_id = 10; name = 'CI'; html_url = 'https://github.com/sample-org/watched/actions/runs/1' }) }
-                'repos/sample-org/watched/actions/runs/1/jobs?filter=latest&per_page=100' = @{ jobs = @((& $job 100 'browser' 'Install Playwright' 14), (& $job 101 'build' 'Build' 15), (& $job 102 'lint' 'Lint' 30)) }
+                'repos/sample-org/watched/actions/runs/1/jobs?filter=latest&per_page=100' = @{ jobs = @((& $job 100 'browser' 'Install Playwright' 14), (& $job 101 'build' 'Build' 15), (& $job 102 'lint' 'Lint' 30), (& $job 103 'test' 'Test' 20)) }
                 'repos/sample-org/watched/actions/workflows/10/runs?status=success&per_page=1' = @{ workflow_runs = @(@{ id = 2 }) }
-                'repos/sample-org/watched/actions/runs/2/jobs?filter=latest&per_page=100' = @{ jobs = @((& $passed 'browser' 'Install Playwright' 2), (& $passed 'build' 'Build' 8)) }
+                'repos/sample-org/watched/actions/runs/2/jobs?filter=latest&per_page=100' = @{ jobs = @((& $passed 'browser' 'Install Playwright' 2), (& $passed 'build' 'Build' 8), (& $passed 'test' 'Test' 5)) }
+                'repos/sample-org/watched/actions/jobs/100/logs' = "<?xml version=`"1.0`" encoding=`"utf-8`"?><Error><Code>BlobNotFound</Code><Message>The specified blob does not exist.</Message></Error>`ngh: HTTP 404"
+                'repos/sample-org/watched/actions/jobs/103/logs' = 'gh: Bad credentials (HTTP 401)'
             }
 
             # Visible runs: one still past its window, one that wrote within it, one whose process ended, one done, and
@@ -5598,6 +5601,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             $reports = @(Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $watched)
             $expected = [ordered]@{
                 'the browser job past its window, with the job''s link' = 'A CI job stopped moving: sample-org/watched, the workflow CI, run https://github.com/sample-org/watched/actions/runs/1, job browser, in the step Install Playwright since *, past its window of 10 minutes, twice its 2 minutes in the latest passing run and at least ten minutes.*GitHub serves the job''s log once the job ends: https://github.com/sample-org/watched/actions/runs/1/job/100'
+                'the test job, its log refused'    = 'A CI job stopped moving: sample-org/watched, *job test, in the step Test since *, past its window of 10 minutes, twice its 5 minutes*The work watchdog can''t read the job''s log, https://github.com/sample-org/watched/actions/runs/1/job/103: gh api GET repos/sample-org/watched/actions/jobs/103/logs failed with exit code 1: gh: Bad credentials (HTTP 401)'
                 'the still run, its process alive'  = 'A visible run stopped moving: Sample: The still run. Its log, *still.log, hasn''t grown in 16 minutes, and its process lives.*step two'
                 'the run whose process ended'       = 'A visible run stopped: Sample: The ended run. Its process ended without writing its exit file, so it can''t finish.*'
                 'the agent in a tool call'          = 'An agent stopped moving: the in-call agent, agent in-call, of session session-a. Its transcript, *, hasn''t grown in 16 minutes, in the tool call Bash (Run the Bash step).'
@@ -5615,6 +5619,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
             if ($reports.Count -ne $expected.Count) { "the session was told $($reports.Count) stalls, where it's told $($expected.Count): $($reports -join ' || ')" }
             if (Test-Path -LiteralPath $done) { 'the record of a run that wrote its exit file stayed' }
+            if (@($reports | Where-Object { $_ -like '*BlobNotFound*' }).Count -gt 0) { 'a report gave the body of the storage''s answer for a running job''s log' }
             if (@($global:WatchCalls | Where-Object { $_ -like 'repos/sample-org/unwatched/*' }).Count -gt 0) { 'a project that doesn''t turn the CI watcher on was read' }
         }
         finally {
@@ -5714,6 +5719,29 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             $said = @(Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $first)
             if ($global:WatchCalls.Count -ne 2) { "the pass after the reset called $($global:WatchCalls -join ', ')" }
             if ($said.Count -ne 1 -or $said[0] -notlike 'The work watchdog can''t read the runs of sample-org/second on GitHub: *Bad credentials (HTTP 401)') { "a refusal other than the limit's told '$($said -join ' || ')'" }
+
+            # A refusal for the limit on a stalled job's log is no result too: the stall is found after the reset.
+            $at = { param([double] $Minutes) $now.AddMinutes(21 + 6 - $Minutes).ToString('o', [cultureinfo]::InvariantCulture) }
+            $reset = [DateTimeOffset]::new($now.AddMinutes(40)).ToUnixTimeSeconds()
+            $logs = 'repos/sample-org/first/actions/jobs/100/logs'
+            $answers = @{
+                'repos/sample-org/first/actions/runs?status=in_progress&per_page=100'   = @{ workflow_runs = @(@{ id = 1; workflow_id = 10; name = 'CI'; html_url = 'https://github.com/sample-org/first/actions/runs/1'; head_repository = @{ full_name = 'sample-org/first' } }) }
+                'repos/sample-org/first/actions/runs/1/jobs?filter=latest&per_page=100' = @{ jobs = @(@{ id = 100; name = 'build'; status = 'in_progress'; html_url = 'https://github.com/sample-org/first/actions/runs/1/job/100'; steps = @(@{ number = 1; name = 'Build'; status = 'in_progress'; started_at = & $at 30 }) }) }
+                'repos/sample-org/first/actions/workflows/10/runs?status=success&per_page=1' = @{ workflow_runs = @(@{ id = 2 }) }
+                'repos/sample-org/first/actions/runs/2/jobs?filter=latest&per_page=100' = @{ jobs = @(@{ name = 'build'; steps = @(@{ number = 1; name = 'Build'; status = 'completed'; started_at = & $at 100; completed_at = & $at 95 }) }) }
+                'repos/sample-org/second/actions/runs?status=in_progress&per_page=100'  = $quiet
+                $logs                                                                    = 'gh: API rate limit exceeded for user ID 1. (HTTP 403)'
+                'rate_limit'                                                             = @{ resources = @{ core = @{ reset = $reset } } }
+            }
+            Set-WatchApi -Answers $answers
+            $machine.Clock.Now = $now.AddMinutes(27)
+            $said = Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $first
+            if ($said -cne 'paused') { "a refusal for the limit on a job's log told '$said'" }
+            if ($global:WatchCalls[-2] -cne $logs -or $global:WatchCalls[-1] -cne 'rate_limit') { "the pass refused on a job's log called $($global:WatchCalls -join ', ')" }
+            $machine.Clock.Now = $now.AddMinutes(41)
+            $answers[$logs] = 'gh: HTTP 404'
+            $said = @(Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $first)
+            if ($said.Count -ne 1 -or $said[0] -notlike 'A CI job stopped moving: sample-org/first, *GitHub serves the job''s log once the job ends: *') { "the pass after the reset told '$($said -join ' || ')'" }
         }
         finally {
             Restore-WatchMachine -Machine $machine

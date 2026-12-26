@@ -274,15 +274,20 @@ function Get-WatchedProject {
     [pscustomobject]@{ Repositories = @($projects.Keys); Problems = @($problems) }
 }
 
-# A GitHub API response for a pass, its call counted. A refusal for the rate limit throws the limit's reset, read from
-# its own endpoint, as a time; any other failure throws as it is.
+# A GitHub API response for a pass, its call counted: parsed as JSON, or with -Text its lines as gh wrote them. A
+# refusal for the rate limit throws the limit's reset, read from its own endpoint, as a time; any other failure throws,
+# with gh's text.
 function Invoke-WatchApi {
-    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [hashtable] $Calls)
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [hashtable] $Calls, [switch] $Text)
 
     $Calls.Count++
 
     try {
-        Invoke-GitHubApi -Path $Path
+        if (-not $Text) { return Invoke-GitHubApi -Path $Path }
+
+        $called = Invoke-NativeCommand -Command gh -Arguments 'api', $Path
+        if ($called.Code -ne 0) { throw "gh api GET $Path failed with exit code $($called.Code): $($called.Text)" }
+        , @($called.Output | ForEach-Object { "$_" })
     }
     catch {
         if ($_.Exception.Message -notmatch 'rate limit|HTTP 429') { throw }
@@ -313,18 +318,25 @@ function Read-PassingStepTime {
     $times
 }
 
-# The last lines of a running job's log where GitHub serves it, or a line that says GitHub serves it once the job ends.
+# The last lines of a running job's log where GitHub serves it. GitHub answers HTTP 404 for the log of a job still
+# running, so that answer gives a line that says GitHub serves it once the job ends, and any other failure names it,
+# with gh's text. A refusal for the rate limit throws, as Invoke-WatchApi's does.
 function Read-JobLogTail {
     param([Parameter(Mandatory)] [string] $Repository, [Parameter(Mandatory)] [object] $Job, [Parameter(Mandatory)] [hashtable] $Calls)
 
-    $Calls.Count++
-    $read = Invoke-NativeCommand -Command gh -Arguments 'api', "repos/$Repository/actions/jobs/$($Job.id)/logs"
-    $lines = @($read.Output | Where-Object { "$_".Trim() })
-
-    if ($read.Code -ne 0 -or $lines.Count -eq 0) {
-        return "GitHub serves the job's log once the job ends: $($Job.html_url)"
+    try {
+        $lines = @(Invoke-WatchApi -Path "repos/$Repository/actions/jobs/$($Job.id)/logs" -Calls $Calls -Text | Where-Object { $_.Trim() })
+    }
+    catch [System.OperationCanceledException] {
+        throw
+    }
+    catch {
+        # The answer's body is the storage's own error, which the report leaves out.
+        if ($_.Exception.Message -match 'HTTP 404') { return "GitHub serves the job's log once the job ends: $($Job.html_url)" }
+        return "The work watchdog can't read the job's log, $($Job.html_url): $($_.Exception.Message -replace '\s+', ' ')"
     }
 
+    if ($lines.Count -eq 0) { return "The job's log is empty: $($Job.html_url)" }
     "Its log's last lines:`n" + (($lines | Select-Object -Last $tailLines | ForEach-Object { "    $_" }) -join "`n")
 }
 

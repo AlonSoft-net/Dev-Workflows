@@ -78,8 +78,9 @@ whichever session's `Watch-Work` runs it, and a refusal for the limit read as no
 The report says where the work stopped and what it was doing:
 
 - **A CI job:** its project, workflow, run and job, the step it's in, how long it's been there against its window, and
-  the tail of its log where GitHub serves the log of a job still running. Where GitHub serves it only once the job
-  ends, the report says so and links the job.
+  its link. GitHub answers HTTP 404 for the log of a job still running, so the report says GitHub serves the log once
+  the job ends. Where GitHub serves it, the report gives its tail. Any other failure to read it is named, with gh's
+  text, and a refusal for the rate limit is no result, as a refusal of the runs is.
 - **A visible run:** its project and title, how long its log has been still, its log's last lines, and whether its
   process lives.
 - **An agent:** its session, its description, how long its transcript has been still, and the tool call it's in.
