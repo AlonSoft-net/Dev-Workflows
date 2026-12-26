@@ -173,11 +173,11 @@ Nothing records or counts it but the session.
 ### Heavy runs
 
 A heavy run starts once the machine has room for it: over a five-second reading, its processors were under
-three-quarters busy on average, and at least a quarter of its physical memory is available. While the machine is short,
-the run waits and reads it again, and says why it waits as the wait starts and every five minutes after. A run that
-waited reads the machine again after a random 0, 5, 10 or 15 seconds once it finds room, and starts where it still has
-room. The tooling reads both on Windows and Linux. On any other system, or where a reading fails, the run starts at
-once and says why. Nothing counts the runs, so none holds a place another waits for, as
+three-quarters busy on average, and at least a quarter of its physical memory is available, or 4 GB where a quarter is
+more. While the machine is short, the run waits and reads it again, and says why it waits as the wait starts and every
+five minutes after. A run that waited reads the machine again after a random 0, 5, 10 or 15 seconds once it finds room,
+and starts where it still has room. The tooling reads both on Windows and Linux. On any other system, or where a reading
+fails, the run starts at once and says why. Nothing counts the runs, so none holds a place another waits for, as
 [The machine's budget](../agents.md#the-machines-budget) sets out.
 
 ### Capacity beyond the exceptions
@@ -280,8 +280,9 @@ Each rule is stated in full once, and every other place states it in a sentence 
   sets out. The proposal gave every independent review to Fable.
 - **Sensitive code is named:** credentials and permissions, releases and publishing, and data migrations. The proposal
   leaves it open, and the reviewer's cases need it.
-- **The machine's room is a stated threshold,** under three-quarters busy and a quarter of memory free, read on
-  Windows and Linux. The proposal leaves "sufficient" open, and the tooling needs a number to read against.
+- **The machine's room is a stated threshold,** under three-quarters busy and a quarter of memory free, or 4 GB where
+  a quarter is more, read on Windows and Linux. The proposal leaves "sufficient" open, and the tooling needs a number
+  to read against.
 - **The primary session fixes a finding in work it built directly,** unless delegating brings a material benefit,
   since working directly stays the default. The proposal gives every accepted fix to a delegated agent.
 - **A fix's verification continues the reviewer that made the finding** where it's still available, which keeps the

@@ -252,13 +252,13 @@ A heavy run starts once the machine has room for it, across every project on it.
 
 A heavy run goes through the [tooling's](../README.md#the-tooling) `Invoke-HeavyRun`, which reads the machine's load
 before the run starts. The machine has room when, over a five-second reading, its processors were under three-quarters
-busy on average, and at least a quarter of its physical memory is available. While the machine is short, the run waits
-and reads it again, so each run starts as soon as the machine has room for it, and none holds a place another waits
-for.
+busy on average, and at least a quarter of its physical memory is available, or 4 GB where a quarter is more. While the
+machine is short, the run waits and reads it again, so each run starts as soon as the machine has room for it, and none
+holds a place another waits for.
 
 - **The wait shows it,** in the line the tooling writes as a run starts waiting, and again every five minutes while it
-  waits, which gives the processors' and the memory's shares. The wait lasts while the machine is short, however long
-  that is.
+  waits, which gives the processors' share and the memory available, each beside where a run starts. The wait lasts
+  while the machine is short, however long that is.
 - **A run that waited reads the machine again before it starts,** after a random 0, 5, 10 or 15 seconds once it
   finds room, and starts where it still has room. A run whose reading starts after another run started reads that
   run's load, so runs that waited together mostly start apart.

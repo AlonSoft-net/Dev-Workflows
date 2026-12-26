@@ -23,6 +23,22 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A heavy run starts with 4 GB of memory available where a quarter is more
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Supersedes:** in part, [Heavy runs wait only while the machine is short, and no slot counts
+  them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them): the quarter of the memory a run
+  waits for however much memory the machine has.
+- **Decided,** in `1.0.0-rc.7`, as [The machine's budget](docs/agents.md#the-machines-budget) sets out: a heavy run
+  starts once its processors were under three-quarters busy and at least a quarter of the machine's memory is
+  available, or 4 GB where a quarter is more. The wait's line gives the memory available and where a run starts, in GB.
+- **Why:** a quarter of a large memory is more than a run needs, while other work holds the rest for long stretches. On
+  December 26, 2026, this machine's 32 GB stood at 3 to 4 GB available, a gate waited over an hour for 8 GB, and
+  another project's session reported the quarter out of reach.
+- **Turned down:** keeping a quarter however much memory the machine has; and a fixed amount alone, which holds a
+  small machine to more than a quarter of its memory.
+
 ## The pre-test configuration holds what the consumer's files say, and NuGet's writer writes it alone
 
 *December 26, 2026, by the session, building the pre-test configuration as its design sets out · In force*
@@ -815,7 +831,8 @@ a file named for a secret by a key beside the word public*
 
 ## Heavy runs wait only while the machine is short, and no slot counts them
 
-*December 24, 2026, by the maintainer, on the session's proposal · In force*
+*December 24, 2026, by the maintainer, on the session's proposal · Superseded in part on December 26, 2026, by
+[A heavy run starts with 4 GB of memory available where a quarter is more](#a-heavy-run-starts-with-4-gb-of-memory-available-where-a-quarter-is-more): the quarter of the memory a run waits for however much memory the machine has*
 
 - **Supersedes:** [Heavy runs share three run slots across the
   machine](#heavy-runs-share-three-run-slots-across-the-machine),
@@ -4828,6 +4845,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
+- [A heavy run starts with 4 GB of memory available where a quarter is more](#a-heavy-run-starts-with-4-gb-of-memory-available-where-a-quarter-is-more)
 - [The work watchdog reads the project of each session running it beside those the pins name](#the-work-watchdog-reads-the-project-of-each-session-running-it-beside-those-the-pins-name)
 - [The work watchdog reads an agent's transcript of the last day, and its hand-back as its end](#the-work-watchdog-reads-an-agents-transcript-of-the-last-day-and-its-hand-back-as-its-end)
 - [A heavy run that waits for room says so every five minutes](#a-heavy-run-that-waits-for-room-says-so-every-five-minutes)

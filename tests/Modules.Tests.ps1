@@ -5472,14 +5472,15 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $machine = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine'
         $saved = & $machine { $roomReadings.Clone() }
         # The readings a heavy run takes, pinned: each pause moves the processors' time on by 100 ticks, busy the share
-        # of the case's next load, whose share of the memory is available after it.
+        # of the case's next load, whose share of its memory, 8 GB unless it names another, is available after it.
         $state = @{}
         $readings = @{
             Load  = {
                 $state.Reads++
                 if ($state.Fails) { throw 'the stand-in reading failed' }
                 $load = $state.Loads[[Math]::Min([Math]::Max($state.Pauses - 1, 0), $state.Loads.Count - 1)]
-                [pscustomobject]@{ ProcessorIdle = $state.Idle; ProcessorTotal = $state.Total; MemoryAvailable = $load.Available * 1000; MemoryTotal = 1000 }
+                $memory = if ($load['Memory']) { $load.Memory } else { 8GB }
+                [pscustomobject]@{ ProcessorIdle = $state.Idle; ProcessorTotal = $state.Total; MemoryAvailable = $load.Available * $memory; MemoryTotal = $memory }
             }.GetNewClosure()
             Pause = {
                 $load = $state.Loads[[Math]::Min($state.Pauses, $state.Loads.Count - 1)]
@@ -5496,9 +5497,11 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $cases = [ordered]@{
             'with room'                                   = @{ Loads = @($roomy); Pauses = 1 }
             'at the edge of room'                         = @{ Loads = @(@{ Busy = 0.74; Available = 0.25 }); Pauses = 1 }
-            'with the processors three-quarters busy'     = @{ Loads = @(@{ Busy = 0.75; Available = 0.5 }, @{ Busy = 0.9; Available = 0.5 }, $roomy); Pauses = 4; Staggers = 1; Said = 'its processors were 75% busy, where a run starts under 75%, and 50% of its memory is available, where a run starts at 25%' }
-            'with less than a quarter of the memory free' = @{ Loads = @(@{ Busy = 0.5; Available = 0.24 }, $roomy); Pauses = 3; Staggers = 1; Said = 'its processors were 50% busy, where a run starts under 75%, and 24% of its memory is available, where a run starts at 25%' }
-            'where the room is gone again once it waited' = @{ Loads = @(@{ Busy = 0.9; Available = 0.5 }, $roomy, @{ Busy = 0.9; Available = 0.5 }, $roomy); Pauses = 5; Staggers = 2; Said = 'its processors were 90% busy, where a run starts under 75%, and 50% of its memory is available, where a run starts at 25%' }
+            'with the processors three-quarters busy'     = @{ Loads = @(@{ Busy = 0.75; Available = 0.5 }, @{ Busy = 0.9; Available = 0.5 }, $roomy); Pauses = 4; Staggers = 1; Said = 'its processors were 75% busy, where a run starts under 75%, and 4.0 GB of its memory is available, where a run starts at 2.0 GB' }
+            'with less than a quarter of the memory free' = @{ Loads = @(@{ Busy = 0.5; Available = 0.24 }, $roomy); Pauses = 3; Staggers = 1; Said = 'its processors were 50% busy, where a run starts under 75%, and 1.9 GB of its memory is available, where a run starts at 2.0 GB' }
+            'with 4 GB of a larger memory free'           = @{ Loads = @(@{ Busy = 0.5; Available = 0.125; Memory = 32GB }, $roomy); Pauses = 1 }
+            'with less than 4 GB of a larger memory free' = @{ Loads = @(@{ Busy = 0.5; Available = 0.12; Memory = 32GB }, $roomy); Pauses = 3; Staggers = 1; Said = 'its processors were 50% busy, where a run starts under 75%, and 3.8 GB of its memory is available, where a run starts at 4.0 GB' }
+            'where the room is gone again once it waited' = @{ Loads = @(@{ Busy = 0.9; Available = 0.5 }, $roomy, @{ Busy = 0.9; Available = 0.5 }, $roomy); Pauses = 5; Staggers = 2; Said = 'its processors were 90% busy, where a run starts under 75%, and 4.0 GB of its memory is available, where a run starts at 2.0 GB' }
             'where the load can''t be read'               = @{ Loads = @($roomy); Fails = $true; Pauses = 0; Unread = 'the stand-in reading failed' }
             'where the processors'' time doesn''t move'   = @{ Loads = @($roomy); Still = $true; Pauses = 1; Unread = 'gives no load' }
         }
@@ -5552,7 +5555,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $state = @{ Pauses = 0; Idle = 0.0; Total = 0.0 }
         $start = [datetime]::new(2026, 12, 26, 8, 0, 0, [DateTimeKind]::Utc)
         $readings = @{
-            Load    = { [pscustomobject]@{ ProcessorIdle = $state.Idle; ProcessorTotal = $state.Total; MemoryAvailable = 500; MemoryTotal = 1000 } }.GetNewClosure()
+            Load    = { [pscustomobject]@{ ProcessorIdle = $state.Idle; ProcessorTotal = $state.Total; MemoryAvailable = 16GB; MemoryTotal = 32GB } }.GetNewClosure()
             Pause   = { $state.Pauses++; $state.Total += 100; $state.Idle += $(if ($state.Pauses -lt 8) { 10 } else { 90 }) }.GetNewClosure()
             Stagger = {}
             Now     = { $start.AddMinutes(2 * $state.Pauses) }.GetNewClosure()
@@ -5564,7 +5567,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $readings
             $said = @()
             $null = @(Invoke-HeavyRun { 'it ran' } 6>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.InformationRecord]) { $said += "$_" } })
-            $reason = 'its processors were 90% busy, where a run starts under 75%, and 50% of its memory is available, where a run starts at 25%.'
+            $reason = 'its processors were 90% busy, where a run starts under 75%, and 16.0 GB of its memory is available, where a run starts at 4.0 GB.'
             $expected = @(
                 "The machine is short, so this run waits for room: $reason"
                 "The run still waits for room after 8 minutes: $reason"

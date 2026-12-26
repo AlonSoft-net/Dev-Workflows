@@ -10,9 +10,10 @@ Import-Module (Join-Path $PSScriptRoot 'Watch.psm1')
 $manifestFile = Join-Path $PSScriptRoot 'Dev-Workflows.psd1'
 
 # The machine has room while its processors were busy less than this share of a reading's pause, on average, and at
-# least this share of its physical memory is available.
+# least this share of its physical memory is available, or this much where the share is more.
 $roomProcessorBusy = 0.75
-$roomMemoryAvailable = 0.25
+$roomMemoryShare = 0.25
+$roomMemoryEnough = 4GB
 
 # What a heavy run reads of the machine: its load, the pause between two readings of it, and the time. A test replaces
 # them in the module's scope, so no case depends on the machine's load or the clock.
@@ -327,8 +328,8 @@ namespace DevWorkflows
 }
 
 # The machine's room between a load read before a pause and one read after it: the share of the pause its processors
-# were busy, the share of its memory available after it, and whether it has room for a heavy run. Fails, naming why,
-# where the readings can't tell.
+# were busy, the memory available after it and the memory a heavy run starts at, in bytes, and whether it has room for
+# one. Fails, naming why, where the readings can't tell.
 function Measure-MachineRoom {
     param([Parameter(Mandatory)] [psobject] $Earlier, [Parameter(Mandatory)] [psobject] $Later)
 
@@ -344,20 +345,21 @@ function Measure-MachineRoom {
     }
 
     $processorBusy = 1 - $idle / $total
-    $memoryAvailable = $Later.MemoryAvailable / $Later.MemoryTotal
+    $memoryNeeded = [Math]::Min($roomMemoryEnough, $Later.MemoryTotal * $roomMemoryShare)
 
     [pscustomobject]@{
         ProcessorBusy   = $processorBusy
-        MemoryAvailable = $memoryAvailable
-        HasRoom         = $processorBusy -lt $roomProcessorBusy -and $memoryAvailable -ge $roomMemoryAvailable
+        MemoryAvailable = $Later.MemoryAvailable
+        MemoryNeeded    = $memoryNeeded
+        HasRoom         = $processorBusy -lt $roomProcessorBusy -and $Later.MemoryAvailable -ge $memoryNeeded
     }
 }
 
-# The processors' and the memory's shares a reading gave, and where a run starts, as a wait's line says them.
+# The processors' share and the memory a reading gave, and where a run starts, as a wait's line says them.
 function Format-MachineRoom {
     param([Parameter(Mandatory)] [psobject] $Room)
 
-    [string]::Format([cultureinfo]::InvariantCulture, 'its processors were {0:0%} busy, where a run starts under {1:0%}, and {2:0%} of its memory is available, where a run starts at {3:0%}', $Room.ProcessorBusy, $roomProcessorBusy, $Room.MemoryAvailable, $roomMemoryAvailable)
+    [string]::Format([cultureinfo]::InvariantCulture, 'its processors were {0:0%} busy, where a run starts under {1:0%}, and {2:0.0} GB of its memory is available, where a run starts at {3:0.0} GB', $Room.ProcessorBusy, $roomProcessorBusy, $Room.MemoryAvailable / 1GB, $Room.MemoryNeeded / 1GB)
 }
 
 # Waits until the machine has room for a heavy run, reading its load across each pause. It says why it waits as the
@@ -422,10 +424,10 @@ function Invoke-HeavyRun {
     .DESCRIPTION
     A heavy run is one that loads the machine: a gate, a whole test project, a browser suite, or anything that starts
     database servers, browsers or an emulator. The run starts once the machine has room: its processors busy under
-    three-quarters of a five-second reading, and at least a quarter of its memory available. While the machine is
-    short, the run waits, and says why as the wait starts and again every five minutes. A run that waited reads the
-    machine again after a random 0, 5, 10 or 15 seconds once it finds room, and starts where it still has room, so runs
-    that waited together mostly start apart.
+    three-quarters of a five-second reading, and at least a quarter of its memory available, or 4 GB where a quarter is
+    more. While the machine is short, the run waits, and says why as the wait starts and again every five minutes. A
+    run that waited reads the machine again after a random 0, 5, 10 or 15 seconds once it finds room, and starts where
+    it still has room, so runs that waited together mostly start apart.
     Where the load can't be read, the run starts at once and says why.
 
     A heavy run nested in another, in its process or in a process it starts, starts at once, since the load it would
