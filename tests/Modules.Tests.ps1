@@ -10542,7 +10542,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (($again -join ' | ') -cne 'docs/decisions.md: 0 changes | docs/requests.md: 0 changes') { "a second conversion reported: $($again -join ' | ')" }
     }
 
-    'Convert-RecordForm writes nothing where a move is declined at its confirmation, naming the move' = {
+    'Convert-RecordForm writes nothing where a move, or the rewrite of a link to it, is declined at its confirmation, naming what was declined' = {
         $directory = Join-Path $scratch 'record-move-declined'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'notes')
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
@@ -10551,11 +10551,18 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         $before = @(Get-ChildItem -LiteralPath $directory -Recurse -File | ForEach-Object { "$($_.FullName.Substring($directory.Length)): $([System.IO.File]::ReadAllText($_.FullName))" })
 
         $pwshScript = "Import-Module '$(Join-Path $root 'modules' 'Dev-Workflows.psd1')'; `$null = @(Convert-RecordForm -Path '$directory' -Repository 'sample-org/sample' -Confirm)"
-        $output = (@('N' | & $pwsh -NoProfile -Command $pwshScript 2>&1) -join "`n") -replace '\s+', ' '
-        $after = @(Get-ChildItem -LiteralPath $directory -Recurse -File | ForEach-Object { "$($_.FullName.Substring($directory.Length)): $([System.IO.File]::ReadAllText($_.FullName))" })
 
-        if (($after -join "`n") -cne ($before -join "`n")) { "a declined move left: $($after -join ' | ')" }
-        if (-not $output.Contains('Convert-RecordForm writes nothing, since the move of DECISIONS.md was declined')) { "a declined move said: $output" }
+        # The answers go to the move's confirmation, then the link's, then the form's.
+        foreach ($case in @(
+                @{ Answers = 'N', 'Y', 'Y', 'Y'; Declined = 'the move of DECISIONS.md' }
+                @{ Answers = 'Y', 'N', 'Y', 'Y'; Declined = 'the rewrite of notes/links.md''s links' }
+            )) {
+            $output = (@($case.Answers | & $pwsh -NoProfile -Command $pwshScript 2>&1) -join "`n") -replace '\s+', ' '
+            $after = @(Get-ChildItem -LiteralPath $directory -Recurse -File | ForEach-Object { "$($_.FullName.Substring($directory.Length)): $([System.IO.File]::ReadAllText($_.FullName))" })
+
+            if (($after -join "`n") -cne ($before -join "`n")) { "declining $($case.Declined) left: $($after -join ' | ')" }
+            if (-not $output.Contains("Convert-RecordForm writes nothing, since $($case.Declined) was declined")) { "declining $($case.Declined) said: $output" }
+        }
     }
 
     'Convert-RecordForm rewrites a link to a record that moves written in angle brackets, inline and as a reference, within its brackets' = {

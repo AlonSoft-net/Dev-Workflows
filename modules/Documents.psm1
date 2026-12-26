@@ -4045,8 +4045,9 @@ function Convert-RecordForm {
       release's tag or at a commit stays, as does one in code, and the moved records' own links point from docs. Each
       mention of an old path outside a link's target, a link's text among them, is on the worklist, in a document
       and in every other text file git doesn't ignore, which stays as it is; a file holding a NUL is binary and left
-      out. A record the root holds at both paths is refused, naming both, and neither is written. Each move is
-      confirmed before anything is written, and one declined, as at -Confirm, leaves every file as it is.
+      out. A record the root holds at both paths is refused, naming both, and neither is written. Each move and
+      each rewrite of the links to it is confirmed before anything is written, and one declined, as at -Confirm, leaves
+      every file as it is.
     - each record's navigation line, the template's segments in order, then the record's own links. A record whose
       first block under its title is text gets the template's line before it. The roadmap's Latest release and On
       dev stay as it gives them, and the worklist names those it lacks.
@@ -4250,29 +4251,30 @@ function Convert-RecordForm {
         }
     }
 
-    # Each move is confirmed before anything is written, since every link and form the conversion writes assumes it,
-    # so a move declined at its confirmation leaves the repository as it is. Then the links, each record's move and its
-    # form, so each record converts where it now is.
+    # Each move and each rewrite of the links to the records that move is confirmed before anything is written, since a
+    # move and every link to it hold together, so one declined at its confirmation leaves the repository as it is. Then
+    # the links, each record's move and its form, so each record converts where it now is.
     $listOf = { param($items) @($items | ForEach-Object { "  $_" }) -join "`n" }
     $moving = @(foreach ($old in $move.Keys) {
             $to = $move[$old]
             $rewrites = @($relinked[$to].Update.Rewrites)
             $isConfirmed = $PSCmdlet.ShouldProcess((Join-Path $rootPath $old), "Move to $to$(if ($rewrites.Count -gt 0) { ", rewriting its $($rewrites.Count) links from there, each at its line:`n$(& $listOf $rewrites)" })")
-            [pscustomobject]@{ From = $old; To = $to; IsConfirmed = $isConfirmed }
+            [pscustomobject]@{ From = $old; To = $to; IsConfirmed = $isConfirmed; Declined = "the move of $old" }
         })
-    $declined = @($moving | Where-Object { -not $_.IsConfirmed } | ForEach-Object { $_.From })
+    $linking = @(foreach ($to in $relinked.Keys | Where-Object { -not $move.Contains($relinked[$_].From) -and $relinked[$_].Update.Rewrites.Count -gt 0 }) {
+            $entry = $relinked[$to]
+            $isConfirmed = $PSCmdlet.ShouldProcess((Join-Path $rootPath $to), "Rewrite its $($entry.Update.Rewrites.Count) links to the records that move, each at its line:`n$(& $listOf $entry.Update.Rewrites)")
+            [pscustomobject]@{ To = $to; Entry = $entry; IsConfirmed = $isConfirmed; Declined = "the rewrite of $to's links" }
+        })
+    $declined = @(@($moving) + @($linking) | Where-Object { -not $_.IsConfirmed } | ForEach-Object { $_.Declined })
 
     if ($declined.Count -gt 0 -and -not $WhatIfPreference) {
-        Write-Warning "Convert-RecordForm writes nothing, since the move of $($declined -join ' and ') was declined, and every link and form it writes assumes each move"
+        Write-Warning "Convert-RecordForm writes nothing, since $($declined -join ' and ') was declined, and a move and every link to it hold together"
         return
     }
 
-    foreach ($to in $relinked.Keys | Where-Object { -not $move.Contains($relinked[$_].From) -and $relinked[$_].Update.Rewrites.Count -gt 0 }) {
-        $entry = $relinked[$to]
-
-        if ($PSCmdlet.ShouldProcess((Join-Path $rootPath $to), "Rewrite its $($entry.Update.Rewrites.Count) links to the records that move, each at its line:`n$(& $listOf $entry.Update.Rewrites)")) {
-            Write-Utf8Document -Path (Join-Path $rootPath $to) -Line $entry.Update.Lines -Newline $entry.Read.Newline -HasMark $entry.Read.HasMark
-        }
+    foreach ($link in $linking | Where-Object IsConfirmed) {
+        Write-Utf8Document -Path (Join-Path $rootPath $link.To) -Line $link.Entry.Update.Lines -Newline $link.Entry.Read.Newline -HasMark $link.Entry.Read.HasMark
     }
 
     foreach ($moved in $moving | Where-Object IsConfirmed) {
