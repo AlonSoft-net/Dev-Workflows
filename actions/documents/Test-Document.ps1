@@ -12,10 +12,11 @@ exists, each anchor names a heading or an id its document holds, and each link i
 given or at a branch named resolves as a relative link does, and each one at another ref, a tag or a commit, as the
 repository's history holds it. A pinned document links into the repository absolutely, at that release alone, but to
 an anchor of its own or within the pinned folder that holds it, and a pinned path that names no document, or the
-root, fails. A link into another repository resolves as the checkout given for it holds it. In any repository but
-Dev-Workflows, a link into Dev-Workflows names the release of this tooling, the one the project follows, but in an
-entry of CHANGELOG.md, DECISIONS.md or REQUESTS.md, and each call of Dev-Workflows' actions and workflows under .github
-pins that release's commit, with its tag beside it. It reads folders whose names start with a dot too, and in a git
+root, fails. A link into another repository resolves as the checkout given for it holds it, at the release given with
+it. In any repository but Dev-Workflows, a link into Dev-Workflows and a path into a release's checkout name the
+release of this tooling, the one the project follows, but at a commit or in an entry of CHANGELOG.md, DECISIONS.md or
+REQUESTS.md, and each call of Dev-Workflows' actions and workflows under .github pins that release's commit, with its
+tag beside it. It reads folders whose names start with a dot too, and in a git
 working tree only the documents git doesn't ignore, and fails a root that holds none.
 
 Each Mermaid diagram the documents hold is parsed by Mermaid's own parser, as Test-DocumentDiagram sets out, which
@@ -47,7 +48,7 @@ The folders and documents, relative to the root, whose documents link into the r
 
 .PARAMETER Checkout
 The checkouts of other repositories the documents link into, each a git working tree whose origin remote names its
-GitHub repository.
+GitHub repository, as <path>, or as <path>=<release> where its links name that release.
 
 .PARAMETER Exclude
 The folders whose documents aren't checked, at any depth.

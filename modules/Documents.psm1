@@ -24,6 +24,12 @@ $script:ToolingRepository = 'AlonSoft-net/Dev-Workflows'
 # A workflow's call of one of the tooling's actions or workflows: what it calls, the ref it pins, and the comment beside it.
 $script:ToolingCallPattern = '^\s*(?:-\s*)?uses:\s*[''"]?AlonSoft-net/Dev-Workflows/(?<called>[^@\s''"]+)@(?<ref>[^\s''"#]+)[''"]?(?:\s+#\s*(?<comment>\S+))?'
 
+# A path into the checkout of one of the tooling's releases, as a command runs from one: the release's tag.
+$script:ReleaseCheckoutPattern = '\.dev-workflows[/\\](?<tag>v\d[^/\\\s''"`)]*)[/\\]'
+
+# A full commit, which names one point of history that no take moves.
+$script:CommitPattern = '^[0-9a-f]{40}$'
+
 # The records whose entries tell what happened, past each one's preamble, so a link in one keeps the release it names.
 $script:PastRecord = @('CHANGELOG.md', 'DECISIONS.md', 'REQUESTS.md')
 
@@ -286,20 +292,24 @@ function Test-DocumentLink {
     - A link into the repository, as https://github.com/<repository>/blob/<ref>/<path>, /tree/<ref>/<path> or
       /raw/<ref>/<path>, the repository's name in any case, at the release given or at a branch -Branch names, is
       checked as a relative link is, since the documents reach that branch with the commit checked. One at any other
-      ref is checked as the repository's history holds it: the history holds the ref, a tag, a commit or a branch of
-      its origin, the ref holds the path, and the path's document the anchor or the lines. Its path is read without a
+      ref is checked as the repository's history holds it: the history holds the ref, its origin's branch of that name
+      or else a tag, a commit or a branch, the ref holds the path, and the path's document the anchor or the lines. Its path is read without a
       query, such as an image's ?raw=true.
     - A pinned document, one read where it's installed rather than in the repository, links into the repository at
       the release alone, as an absolute link does. A relative link in it fails, but one to an anchor of its own, or
       one within the pinned folder that holds it. A folder is pinned where it's installed whole, and any other
       document by its own path. A pinned path names a document, or a folder that holds one, and never the root.
     - A link into another repository a checkout is given for is checked as that checkout's history holds it, as a
-      link into the repository at a tag is.
+      link into the repository at a tag is. Where the checkout is given with a release, a link into its repository
+      names that release, but at a full commit, which no take moves, or in an entry of CHANGELOG.md, DECISIONS.md or
+      REQUESTS.md at the root, past the record's preamble, which keeps the ref it names.
     - In any repository but Dev-Workflows, a link into Dev-Workflows names the release the project follows: the
       release of this tooling, by its VERSION, since a project runs the tooling of the release it follows. A link at
-      that release is checked against the tooling's own files, as a relative link is. One at another ref fails, but in
-      an entry of CHANGELOG.md, DECISIONS.md or REQUESTS.md at the root, past the record's preamble, which keeps the
-      release it names, and is checked where a checkout of Dev-Workflows is given.
+      that release is checked against the tooling's own files, as a relative link is. One at another ref fails, but at
+      a full commit or in an entry of a record of the past, and is checked where a checkout of Dev-Workflows is given.
+    - In any repository but Dev-Workflows, a path into the checkout of one of its releases, ~/.dev-workflows/<tag>/ as
+      a command runs from one, names the release the project follows, in a document's code too, but in an entry of a
+      record of the past.
     - In any repository but Dev-Workflows, each of Dev-Workflows' actions and workflows a file under .github calls is
       pinned to the commit of the release the project follows, with its tag in a comment beside it: the commit the
       tooling's checkout is at, or, where the tooling runs from files without their history, as an action does, one
@@ -328,7 +338,8 @@ function Test-DocumentLink {
 
     .PARAMETER Checkout
     The checkouts of other repositories the documents link into, each a git working tree whose origin remote names its
-    GitHub repository. A path that names none, or a second checkout of one repository, is a problem.
+    GitHub repository, as <path>, or as <path>=<release> where its links name that release, as a project's links name
+    the release it builds against. A path that names none, or a second checkout of one repository, is a problem.
 
     .PARAMETER Exclude
     The folders whose documents aren't checked, at any depth.
@@ -337,7 +348,7 @@ function Test-DocumentLink {
     (Test-DocumentLink -Root . -Repository <owner>/<repository> -Release v1.0.0-preview.1 -PinnedPath instructions).Problems
 
     .EXAMPLE
-    (Test-DocumentLink -Root . -Repository <owner>/<repository> -Checkout ../<other-repository>).Problems
+    (Test-DocumentLink -Root . -Repository <owner>/<repository> -Checkout ../<other-repository>=v1.2.0).Problems
     #>
     [CmdletBinding()]
     param(
@@ -360,7 +371,9 @@ function Test-DocumentLink {
     $others = @{}
 
     foreach ($given in $Checkout) {
-        $checkoutPath = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($given))
+        $at = $given.LastIndexOf('=')
+        $checkoutRelease = if ($at -gt 0) { $given.Substring($at + 1) } else { '' }
+        $checkoutPath = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($(if ($at -gt 0) { $given.Substring(0, $at) } else { $given })))
         # A folder within a working tree would read that tree's origin, so a checkout is a working tree's top.
         $top = if (Test-Path -LiteralPath $checkoutPath -PathType Container) { Invoke-GitCommand -Path $checkoutPath -Arguments 'rev-parse', '--show-toplevel' }
         $isTop = $top -and $top.Code -eq 0 -and [System.IO.Path]::GetFullPath(($top.Output -join '').Trim()).TrimEnd('\', '/') -ieq $checkoutPath.TrimEnd('\', '/')
@@ -379,7 +392,7 @@ function Test-DocumentLink {
             $problems.Add("The checkout $given is a second one of $($named.Groups['repository'].Value), where each repository has one")
         }
         else {
-            $others[$key] = [pscustomobject]@{ Repository = $named.Groups['repository'].Value; Path = $checkoutPath; Commits = @{} }
+            $others[$key] = [pscustomobject]@{ Repository = $named.Groups['repository'].Value; Path = $checkoutPath; Release = $checkoutRelease; Commits = @{} }
         }
     }
 
@@ -415,9 +428,20 @@ function Test-DocumentLink {
         $isPinned = $pins.Count -gt 0
         foreach ($pin in $pins) { $null = $pinnedNamed.Add($pin) }
 
-        $prose = @(Get-ProseLine -Line ([System.IO.File]::ReadAllLines($document.FullName)))
+        $documentLines = [System.IO.File]::ReadAllLines($document.FullName)
+        $prose = @(Get-ProseLine -Line $documentLines)
         # A record of the past tells what happened from its first entry, the first second-level heading.
         $entriesFrom = @(if ($script:PastRecord -ccontains $name -and $prose.Count -gt 0) { 0..($prose.Count - 1) | Where-Object { $prose[$_] -cmatch '^## ' } | Select-Object -First 1 })
+        $linesBefore = if ($entriesFrom.Count -gt 0) { [Array]::IndexOf($documentLines, $prose[$entriesFrom[0]]) } else { $documentLines.Count }
+
+        for ($index = 0; $follows -and $index -lt $linesBefore; $index++) {
+            foreach ($match in [regex]::Matches($documentLines[$index], $script:ReleaseCheckoutPattern)) {
+                if ($match.Groups['tag'].Value -cne $followed) {
+                    $problems.Add(("$($name):$($index + 1) names the checkout of $($script:ToolingRepository) $($match.Groups['tag'].Value), where a document names the " +
+                            "checkout of the release the project follows, $followed, but in an entry of a record of the past"))
+                }
+            }
+        }
 
         foreach ($link in Get-MarkdownLink -Line $prose) {
             $target = $link.Target
@@ -425,6 +449,7 @@ function Test-DocumentLink {
             $linked = [regex]::Match($target, $script:RepositoryLinkPattern, 'IgnoreCase')
             $linkedRepository = $linked.Groups['repository'].Value
             $inEntry = $entriesFrom.Count -gt 0 -and $link.Line -ge $entriesFrom[0]
+            $keepsRef = $inEntry -or ($linked.Success -and $linked.Groups['ref'].Value -cmatch $script:CommitPattern)
 
             if ($linked.Success) {
                 $ref = $linked.Groups['ref'].Value
@@ -451,10 +476,10 @@ function Test-DocumentLink {
 
                 $resolved = [System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($path))))
             }
-            elseif ($linked.Success -and $follows -and $linkedRepository -ieq $script:ToolingRepository -and ($ref -ceq $followed -or -not $inEntry)) {
+            elseif ($linked.Success -and $follows -and $linkedRepository -ieq $script:ToolingRepository -and ($ref -ceq $followed -or -not $keepsRef)) {
                 if ($ref -cne $followed) {
                     $problems.Add(("$name links to $target, where a link into $($script:ToolingRepository) names the release the project follows, " +
-                            "$followed, outside an entry of a record of the past"))
+                            "$followed, but at a commit or in an entry of a record of the past"))
                     continue
                 }
 
@@ -462,6 +487,12 @@ function Test-DocumentLink {
             }
             elseif ($linked.Success -and $others.ContainsKey($linkedRepository.ToLowerInvariant())) {
                 $other = $others[$linkedRepository.ToLowerInvariant()]
+
+                if ($other.Release -and $ref -cne $other.Release -and -not $keepsRef) {
+                    $problems.Add("$name links to $target, where a link into $($other.Repository) names the release its checkout is given at, $($other.Release), but at a commit or in an entry of a record of the past")
+                    continue
+                }
+
                 $problem = Test-HistoryLink -Root $other.Path -Name $other.Repository -Ref $ref -Path $path -Fragment $fragment -LastLine $lastLine -CommitCache $other.Commits -AnchorCache $anchorCache
 
                 if ($problem) {
@@ -577,9 +608,10 @@ function Get-LinkedLine {
 }
 
 # What's wrong with a link into a repository at a ref its history is read at, or nothing where the history holds the
-# ref, the ref the path, and the path's document the anchor, or the lines a line link names. A ref is a tag, a commit, a
-# branch, or a branch of the origin, as a checkout made for a run holds the branches it didn't check out. The commit
-# each ref names, and the anchors of each document read, are kept in the caches given.
+# ref, the ref the path, and the path's document the anchor, or the lines a line link names. A ref is read as the
+# origin's branch of that name, as GitHub serves the branch and a checkout made for a run holds it, and otherwise as a
+# tag, a commit or a local branch. The commit each ref names, and the anchors of each document read, are kept in the
+# caches given.
 function Test-HistoryLink {
     param(
         [Parameter(Mandatory)] [string] $Root,
@@ -596,7 +628,7 @@ function Test-HistoryLink {
         $CommitCache[$Ref] = ''
 
         # A ref that starts with a dash would be read as an option, and names no commit.
-        foreach ($revision in @(if (-not $Ref.StartsWith('-')) { "$Ref^{commit}", "refs/remotes/origin/$Ref^{commit}" })) {
+        foreach ($revision in @(if (-not $Ref.StartsWith('-')) { "refs/remotes/origin/$Ref^{commit}", "$Ref^{commit}" })) {
             $commit = Invoke-GitCommand -Path $Root -Arguments 'rev-parse', '--verify', '--quiet', $revision
 
             if ($commit.Code -eq 0 -and $commit.Output) {

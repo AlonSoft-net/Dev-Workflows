@@ -4,9 +4,10 @@ description: >-
   documents git doesn't ignore and failing a root that holds none. Each relative link and anchor resolves, and each link
   into the repository, at the release or a branch as the commit checked holds it, and at a tag or a commit as the
   repository's history holds it, which a checkout with fetch-depth 0 gives. A link into another repository resolves as
-  the checkout given for it holds it. In any repository but Dev-Workflows, a link into Dev-Workflows names the release
-  of this action, the one the project follows, but in an entry of CHANGELOG.md, DECISIONS.md or REQUESTS.md, and each
-  call of Dev-Workflows' actions and workflows pins one commit, with that release's tag beside it. Each Mermaid diagram
+  the checkout given for it holds it, at the release given with it. In any repository but Dev-Workflows, a link into
+  Dev-Workflows and a path into a release's checkout name the release of this action, the one the project follows, but
+  at a commit or in an entry of CHANGELOG.md, DECISIONS.md or REQUESTS.md, and each call of Dev-Workflows' actions and
+  workflows pins one commit, with that release's tag beside it. Each Mermaid diagram
   parses, by Mermaid's
   own parser at the version Dev-Workflows pins, which the runner's Node.js 20.19 or later in 20, 22.13 or later in 22,
   or 24 or later runs, installed only where a document holds a diagram. The documents are held to the documentation
@@ -25,7 +26,7 @@ inputs:
     description: The folders and documents, separated by spaces, whose documents link into the repository absolutely, at that release alone, as documents read where they're installed do, but to an anchor of their own or within the pinned folder that holds them. A path that names no document, or the root, fails.
     default: ''
   checkouts:
-    description: The checkouts of other repositories the documents link into, separated by spaces, each a path in the workspace to a working tree whose origin names its repository, with the history its links name, as fetch-depth 0 checks it out. A path that names none fails.
+    description: The checkouts of other repositories the documents link into, separated by spaces, each a path in the workspace to a working tree whose origin names its repository, with the history its links name, as fetch-depth 0 checks it out, and as <path>=<release> where its links name that release, the one the project builds against. A path that names none fails.
     default: ''
   exclude:
     description: The folders, separated by spaces, whose documents aren't checked, at any depth.

@@ -30,12 +30,17 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Decided:**
   - A link into another GitHub repository is checked where a checkout of that repository is given:
     `Test-DocumentLink -Checkout`, or the documents action's `checkouts`, each a working tree's top whose origin names
-    the repository. A link into a repository with no checkout given is left alone.
+    the repository. A link into a repository with no checkout given is left alone. A branch is read as the origin's,
+    as GitHub serves it, so a local branch left behind never stands in for it.
+  - A checkout given as `<path>=<release>` holds its repository's links to that release, as a project's links name the
+    release of another project it builds against, so its next take of that project moves them.
   - The release a project follows is the release of the tooling that runs its check, by that tooling's `VERSION`,
     since a project runs the tooling of the release it follows. No input names it.
-  - Outside Dev-Workflows, a link into Dev-Workflows names that release, and resolves in the tooling's own files. The
-    exception is an entry of `CHANGELOG.md`, `DECISIONS.md` or `REQUESTS.md` at the root, past its preamble, which
-    keeps the release it names.
+  - Outside Dev-Workflows, a link into Dev-Workflows and a path into a release's checkout, `~/.dev-workflows/<tag>/`,
+    name that release, and a link at it resolves in the tooling's own files.
+  - A link at a full commit, and a link or a path in an entry of `CHANGELOG.md`, `DECISIONS.md` or `REQUESTS.md` at the
+    root, past its preamble, keep the ref they name, since a commit names one point of history no take moves, and an
+    entry tells what happened under its release.
   - Each call of Dev-Workflows' actions and workflows under `.github` pins that release's commit, with its tag beside
     it. The commit is the one the tooling's checkout is at. Run from files without their history, as an action is,
     the tooling holds every call to the one commit most calls name, and the machine's fast gate, which runs the
@@ -50,8 +55,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
     network and on credentials for private repositories;
   - an input naming the release a project follows, which a project could set apart from the tooling it runs;
   - reading the action's own ref from the runner, which a composite action's run step doesn't give reliably;
-  - holding command paths in code, such as `~/.dev-workflows/<tag>/`, and links in files other than Markdown, which
-    the request didn't ask for. The projects that check them are asked whether they need them.
+  - reading links in files other than Markdown, which the projects that asked don't need;
+  - letting a project name its other records of the past, such as a history of its versions, which none needs today.
 
 ## A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`
 

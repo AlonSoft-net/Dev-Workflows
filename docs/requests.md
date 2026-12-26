@@ -182,8 +182,8 @@ The others stay on the release they pin.
   release's packages, the Actions and reusable workflows its workflows call, the rules and skills its sessions read,
   the links its documents give to the release's documents, the tooling its scripts import or run and the commands it
   runs. A consumer never pins one part of a release beside a part of an earlier one. The documents check holds a
-  take to it: every link into Dev-Workflows outside a record's entries, and every call of its actions, names the
-  release whose tooling runs the check.
+  take to it: every link into Dev-Workflows and every path into a release's checkout outside a record's entries, and
+  every call of its actions, names the release whose tooling runs the check.
   - **Every link to the release's documents moves, except one that names its release for what that release did.**
     What the link's sentence says decides, wherever it sits:
     - a link in a statement of what holds now moves, such as one to the release the project follows or to a rule it
