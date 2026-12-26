@@ -3557,12 +3557,13 @@ function ConvertTo-ChangelogForm {
 # Each run of a released version's rows in a roadmap's progress table, from the table's lines: the line the run ends
 # at, the version, whether a total row follows it, and its total row as the template gives it,
 # | **<release>** | | | **<hours>** | |, the sum of the rows' model times, or nothing where a row gives no measured
-# time, such as 4.2 h.
+# time, such as 4.2 h, or where the version's rows stand apart in more than one run, which no one run's sum totals.
 function Read-ReleaseRun {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
     $cellsOf = { param($text) if ($text.Trim().StartsWith('|')) { Split-TableRow -Row $text } else { , @() } }
     $header = $null
+    $runs = [System.Collections.Generic.List[object]]::new()
 
     for ($at = 0; $at -lt $Line.Count; $at++) {
         $cells = & $cellsOf $Line[$at]
@@ -3600,8 +3601,13 @@ function Read-ReleaseRun {
         }
 
         $followed = $next.Count -gt 0 -and $next[0] -cmatch '^\*\*.+\*\*$' -and (ConvertTo-PlainText -Text $next[0]) -ceq $release
-        [pscustomobject]@{ End = $at; Release = $release; Followed = $followed; Total = $total }
+        $runs.Add([pscustomobject]@{ End = $at; Release = $release; Followed = $followed; Total = $total })
         $times.Clear()
+    }
+
+    foreach ($run in $runs) {
+        if (@($runs | Where-Object { $_.Release -ceq $run.Release }).Count -gt 1) { $run.Total = $null }
+        $run
     }
 }
 
@@ -4050,7 +4056,8 @@ function Convert-RecordForm {
       stop before a space or the line's end within twelve words, in bold, and one with neither stays for the session;
       an inline **Migration:** becomes its change's sub-item, - **Migration** — the steps.
     - the roadmap's progress rows, the done rows first in each group up to a total row, and each released version's
-      total row where its rows end without one: the sum of their model times, where each gives a measured time.
+      total row where its rows end without one: the sum of their model times, where each gives a measured time and
+      the rows stand together.
 
     It converts every record and compares its words before and after, layout and labels aside, part by part: its
     opening and each second-level section, before it writes any. Where a part's words would change, or an explicit id
