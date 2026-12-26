@@ -51,9 +51,12 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   takes up [Adoption](docs/accepted/package-versions-design.md#a-project-that-publishes-packages): each pack job runs
   `actions/comparison-pass` and packs through its module, the job that gathers the packages runs
   `actions/release-manifest`, package validation compares each package with its own previous version, and the README
-  points a host at `Update-ProductRelease`. A package that's to keep the product version keeps it in its files. The
-  project's first release with a release manifest publishes every package once, and its consumers then take its
-  releases through `Update-ProductRelease`.
+  points a host at `Update-ProductRelease`. A package that's to keep the product version keeps it in its files, and the
+  project holds those files to the version its sources declare. The project's first release with a release manifest
+  publishes every package once, and its consumers then take its releases through `Update-ProductRelease`. A
+  consumer's shared version property keeps working for packages that promise one version, since every release
+  publishes them, and `Update-ProductRelease` replaces it for the others at the first release that carries one
+  forward.
 
 ### Added features
 
