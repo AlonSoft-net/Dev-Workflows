@@ -127,16 +127,19 @@ README's sections, and a roadmap row that stands for a whole release, rewritten 
 
 1. **`1.0.0-rc.7` carries the check and the command,** and Dev-Workflows' own five records converted, in the same
    change set, so its own gate holds them first.
-2. **Each project converts as the candidate reaches it,** before its pre-test: it runs `Convert-RecordForm` from the
-   candidate's checkout on its `dev`, reviews the diff, does its worklist, and commits the result on its own,
-   `docs: take the records' template form`. Its pre-test then passes the candidate's documents check.
-3. **Each project's take of `1.0.0-rc.7`** passes the check, and no later change can drift from the form.
+2. **Each project tries the conversion in its pre-test of the candidate:** in the pre-test's worktree, it runs
+   `Convert-RecordForm` from the candidate's checkout, does its worklist and runs the candidate's documents check,
+   committing none of it to its own line, as [Pre-testing a candidate](../requests.md#pre-testing-a-candidate) sets
+   out.
+3. **Each project's take of `1.0.0-rc.7`** lands the conversion first, as the release's migration, in a commit of its
+   own, `docs: take the records' template form`, made with the released command. The take then passes the check, and
+   no later change can drift from the form.
 
 ## Compatibility and migration
 
 This is a breaking change: from `1.0.0-rc.7`, the documents check fails a root record that departs from its template's
 form, a published entry included. It affects every project that follows Dev-Workflows, each of which departs today.
-The migration is the rollout's second step. It supersedes the rule that a published entry never has to change, which
+The migration is the rollout's third step. It supersedes the rule that a published entry never has to change, which
 the [documentation standards design](documentation-standards-design.md#adoption) and
 [Records](../records.md#the-documents) stated, as the maintainer's proposal allows: historical reformatting is a
 separate reviewed change, with an explicit check for lost meaning.

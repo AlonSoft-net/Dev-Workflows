@@ -102,8 +102,8 @@ sets out. A fast gate and a full gate apart go to the maintainer as a design whe
 
 Every project's five root records take the form Dev-Workflows' templates give them, Dev-Workflows' own first, held
 by the documents check, with `Convert-RecordForm` converting what a script can change without losing a word, as
-[the record form design](accepted/record-form-design.md) sets out. Each project converts before its pre-test of the
-`1.0.0-rc.7` candidate.
+[the record form design](accepted/record-form-design.md) sets out. Each project tries the conversion in its pre-test of
+the `1.0.0-rc.7` candidate, and lands it as the migration of its take.
 
 ## Outstanding work
 

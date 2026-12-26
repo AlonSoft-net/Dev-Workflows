@@ -39,7 +39,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
     templates win, and Dev-Workflows' records and rules change to match them.
   - `1.0.0-rc.7`'s documents check fails a record that departs from that form, and `Convert-RecordForm` converts its
     mechanical part, verifying that no entry's words change, as [the record form design](docs/accepted/record-form-design.md)
-    sets out. Each project converts before its pre-test of the candidate, and its session does the rest.
+    sets out. Each project tries the conversion in its pre-test of the candidate, and lands it, with its session's
+    editorial part, as the migration of its take.
 - **Why:** Dev-Workflows gave two forms that disagree, its templates and its own records, and each project copied
   one, the other or a mix. The check held neither in full, so every project passed with records of its own shape,
   Dev-Workflows' included. A record of more than a thousand entries can't be converted by hand without losing words.
