@@ -271,9 +271,10 @@ for release candidates. The changelog gives each migration under Breaking change
   commit before the change.
 - **The fill of a release from before this design** saves and publishes its attached packages as its set.
 - **The consumers' pre-tests:** each project that publishes packages pre-tests the candidate. The two projects that
-  publish one library to two ecosystems show both packages published at the candidate's version. The framework project
-  shows its first release under the fingerprint's version 2. The projects that publish no package show their release
-  checks unchanged.
+  publish one library to two ecosystems show both packages published at the candidate's version. The project that
+  publishes one tool, whose files carry its own version, shows it published for the reason `first`, and for `changed`
+  in each release after. The framework project shows its first release under the fingerprint's version 2. The
+  projects that publish no package show their release checks unchanged.
 
 ## Related decisions
 
