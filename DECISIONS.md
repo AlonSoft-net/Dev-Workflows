@@ -62,6 +62,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 26, 2026, by the maintainer, on the session's recommendation · In force*
 
+- **Supersedes:** in part,
+  [The link check reads another repository from a checkout given for it, and holds a project to the release of the tooling it runs](#the-link-check-reads-another-repository-from-a-checkout-given-for-it-and-holds-a-project-to-the-release-of-the-tooling-it-runs):
+  the three records whose entries keep the refs they name, which a root history joins.
 - **Decided:** a file at a repository's root named `<SUBJECT>-HISTORY.md`, the subject in capitals, such as
   `VERSION-HISTORY.md`, is a record of the past, as `CHANGELOG.md`, `DECISIONS.md` and `REQUESTS.md` are. The link
   check keeps the ref of a link or a path in its entries, past its first second-level heading, and
@@ -145,7 +148,10 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The link check reads another repository from a checkout given for it, and holds a project to the release of the tooling it runs
 
-*December 26, 2026, by the session, building request 38 as the maintainer approved it · In force*
+*December 26, 2026, by the session, building request 38 as the maintainer approved it · Superseded in part on December
+26, 2026, by
+[A root history named `<SUBJECT>-HISTORY.md` is a record of the past](#a-root-history-named-subject-historymd-is-a-record-of-the-past):
+that three records' entries keep their refs*
 
 - **Decided:**
   - A link into another GitHub repository is checked where a checkout of that repository is given:
