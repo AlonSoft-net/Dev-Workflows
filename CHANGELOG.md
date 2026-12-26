@@ -118,6 +118,14 @@
 
 ### Changed behavior
 
+- **`Remove-Leftover` removes a merged branch on a retention of its own,** as
+  [A branch's retention](docs/accepted/cleanup-design.md#a-branchs-retention) sets out: a local branch 24 hours after
+  its tip came onto the remote's `dev` and it last moved, where it waited seven days from its last move, and a remote
+  branch 21 days after, where it waited seven. A branch counts as merged only where every commit on it is reachable
+  from `dev`, so one whose commits reached `dev` only as equivalent patches stays until a session removes it. A tip a
+  rewind took off `dev` counts from its return, and a branch with no reflog stays. The run reads a branch's
+  eligibility again just before it removes it, and removes a remote branch in one atomic push that leases the
+  remote's `dev` too, so a `dev` that moved keeps it.
 - **The package fingerprint's algorithm is version 2,** which reads whether each dependency on the project's own
   packages is a declared pin. A project publishes every package once, in its first release taken with this release,
   as [Fingerprints](docs/accepted/package-versions-design.md#fingerprints) sets out: each for the reason `algorithm`

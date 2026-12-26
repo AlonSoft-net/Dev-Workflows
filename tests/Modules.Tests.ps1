@@ -319,8 +319,9 @@ function New-TestRepository {
     [pscustomobject]@{ Directory = $directory; Remote = $remote; Clone = $clone; First = $first }
 }
 
-# A time past the cleanup's window of seven days.
-$leftoverAge = [datetime]::UtcNow.AddDays(-10)
+# A time past the cleanup's window of seven days and a remote branch's retention of 21 days, within git's 30 days for
+# an unreachable reflog entry.
+$leftoverAge = [datetime]::UtcNow.AddDays(-25)
 
 # Gives git's commits and reflog entries the time past the cleanup's window, until Clear-LeftoverGitAge.
 function Set-LeftoverGitAge {
@@ -7304,7 +7305,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (@($pinWarning | Where-Object { "$_" -like "The release checkouts in * stay: the pin record*" }).Count -ne 1) { "the unreadable pin record's warning read: $($pinWarning -join '; ')" }
     }
 
-    'Remove-Leftover removes a local branch whose commits are on dev and that hasn''t moved, at the commit it was judged at, and keeps the rest' = {
+    'Remove-Leftover removes a local branch whose commits are reachable from dev once its retention has run, at the commit it was judged at, and keeps the rest' = {
         $repository = New-LeftoverRepository -Name 'leftover-branches'
         $clone = $repository.Clone
         Set-LeftoverGitAge
@@ -7349,9 +7350,9 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         $updateRefs = Join-Path $clone '.git' 'worktrees' 'stacking' 'rebase-merge' 'update-refs'
         if (-not ([System.IO.File]::Exists($updateRefs) -and [System.IO.File]::ReadAllLines($updateRefs) -ccontains 'refs/heads/stack1')) { 'the stopped rebase lists no stack1 to update' }
         $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'fresh', 'dev'
-        $kept = 'unmerged', 'fresh', 'checked', 'release/1.2', 'main', 'dev', 'rebasing', 'bisected', 'stack1' | ForEach-Object { "Branch ${_}: kept" }
+        $kept = 'unmerged', 'rebased', 'fresh', 'checked', 'release/1.2', 'main', 'dev', 'rebasing', 'bisected', 'stack1' | ForEach-Object { "Branch ${_}: kept" }
         $listed = @(Remove-Leftover -Path $clone -WhatIf)
-        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@('Branch merged: leftover', 'Branch rebased: leftover', 'Branch landing: leftover') + $kept)
+        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected (@('Branch merged: leftover', 'Branch landing: leftover') + $kept)
 
         $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
         $saved = & $cleanup { $removalSteps.Clone() }
@@ -7365,10 +7366,10 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
         }
 
-        Test-LeftoverResult -Result $results -Run 'The removal' -Expected (@('Branch merged: leftover, removed', 'Branch rebased: leftover, removed', 'Branch landing: kept', 'Branch trunk: leftover, removed') + $kept)
+        Test-LeftoverResult -Result $results -Run 'The removal' -Expected (@('Branch merged: leftover, removed', 'Branch landing: kept', 'Branch trunk: leftover, removed') + $kept)
         if ((Invoke-GitCommand -Path $clone -Arguments 'symbolic-ref', '--short', 'HEAD').Text -cne 'dev' -or (Invoke-GitCommand -Path $clone -Arguments 'rev-parse', '--verify', '--quiet', 'refs/heads/dev').Code -ne 0) { 'removing the alias of dev removed dev' }
         $branches = @((Invoke-TestGit -Path $clone -Arguments 'for-each-ref', '--format=%(refname:short)', 'refs/heads/') -split "`n" | Sort-Object)
-        if (($branches -join ', ') -cne 'bisected, checked, dev, fresh, landing, main, rebasing, release/1.2, stack-top, stack1, unmerged') { "the branches left are $($branches -join ', ')" }
+        if (($branches -join ', ') -cne 'bisected, checked, dev, fresh, landing, main, rebased, rebasing, release/1.2, stack-top, stack1, unmerged') { "the branches left are $($branches -join ', ')" }
         if ((Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'refs/heads/landing') -cne $landed) { 'the branch a commit landed on after its verdict lost the commit' }
         $reasons = @{ landing = "it stays, since it isn't at the commit it was judged at, *"; rebasing = 'a working tree is rebasing it'; bisected = 'a working tree is bisecting from it'; stack1 = 'a working tree''s rebase updates it' }
 
@@ -7378,6 +7379,174 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         }
 
         if ((Invoke-GitCommand -Path $clone -Arguments 'config', '--local', '--get', 'branch.merged.description').Code -eq 0) { "the removed branch's configuration stayed" }
+    }
+
+    'Remove-Leftover keeps a merged branch until its retention has run, 24 hours for a local one and 21 days for a remote one, from its tip''s merge and its last move, and reads it again before removing it' = {
+        $repository = New-LeftoverRepository -Name 'leftover-retention'
+        $clone = $repository.Clone
+        $at = { param([datetime] $Time) $env:GIT_COMMITTER_DATE = $env:GIT_AUTHOR_DATE = $Time.ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture) }
+
+        try {
+            # old and old-remote are past both retentions, mid and mid-remote moved ten days ago, and late is a branch
+            # past its retention whose tip comes onto dev only now.
+            Set-LeftoverGitAge
+            $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'old', $repository.First
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', "$($repository.First):refs/heads/old-remote"
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', '-c', 'late', 'dev'
+            $null = New-TestCommit -Path $clone -Name 'late'
+            $null = Invoke-TestGit -Path $clone -Arguments 'switch', '--quiet', 'dev'
+            & $at ([datetime]::UtcNow.AddDays(-10))
+            $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'mid', 'dev'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev:refs/heads/mid-remote'
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        $null = Invoke-TestGit -Path $clone -Arguments 'merge', '--quiet', '--ff-only', 'late'
+        $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', 'dev'
+        $devTip = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'refs/remotes/origin/dev'
+        $reasonOf = { param([object[]] $Results, [string] $Name) "$(@($Results | Where-Object { $_.Name -ceq $Name } | ForEach-Object { $_.Reason }))" }
+        $cleanup = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Cleanup'
+        $saved = & $cleanup { $removalSteps.Clone() }
+        # Just before mid goes, dev's tracking reference stands where mid's tip isn't, and before old, where it stood.
+        $move = { param([string] $Branch) if ($Branch -ceq 'mid') { $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', 'refs/remotes/origin/dev', $repository.First } elseif ($Branch -ceq 'old') { $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', 'refs/remotes/origin/dev', $devTip } }
+
+        try {
+            . $useLeftoverGh
+            $global:LeftoverOpenHeads = @()
+            $global:LeftoverOpenBases = @()
+            $global:LeftoverPullsFail = $false
+            $global:LeftoverPullReads = 0
+            $listed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
+
+            # A pull request opened after the first read of them, with old-remote as its head.
+            function global:gh {
+                $global:LeftoverPullReads++
+                $global:LASTEXITCODE = 0
+                $repository = @{ id = 1; full_name = 'sample-org/sample' }
+                if ($global:LeftoverPullReads -ge 2) { ConvertTo-Json -Compress -Depth 5 -InputObject @(@{ head = @{ ref = 'old-remote'; repo = $repository }; base = @{ ref = 'dev'; repo = $repository } }) } else { '[]' }
+            }
+
+            $global:LeftoverPullReads = 0
+
+            try {
+                & $cleanup { param($Step) $removalSteps.BeforeBranchDelete = $Step } $move
+                $removed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample')
+            }
+            finally {
+                & $cleanup { param($Steps) foreach ($name in @($Steps.Keys)) { $removalSteps[$name] = $Steps[$name] } } $saved
+            }
+
+            $reads = $global:LeftoverPullReads
+            . $useLeftoverGh
+            $again = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample')
+        }
+        finally {
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+        }
+
+        # A clone whose reflog of the remote's dev starts now, and then holds no entry.
+        $fresh = New-TestRepository -Name 'leftover-retention-fresh'
+        Set-LeftoverGitAge
+        try { $null = Invoke-TestGit -Path $fresh.Clone -Arguments 'branch', 'merged', 'dev' } finally { Clear-LeftoverGitAge }
+        $young = @(Remove-Leftover -Path $fresh.Clone -Repository 'sample-org/sample' -WhatIf)
+        $null = Invoke-TestGit -Path $fresh.Clone -Arguments 'reflog', 'expire', '--expire=now', 'refs/remotes/origin/dev'
+        $expired = @(Remove-Leftover -Path $fresh.Clone -Repository 'sample-org/sample' -WhatIf)
+
+        Test-LeftoverResult -Result $listed -Run '-WhatIf' -Expected 'Branch old: leftover', 'Branch mid: leftover', 'Branch late: kept', 'RemoteBranch origin/old-remote: leftover', 'RemoteBranch origin/mid-remote: kept'
+        if ((& $reasonOf $listed 'late') -cne "its tip hasn't been on origin's dev throughout the last 24 hours") { "late stayed for: $(& $reasonOf $listed 'late')" }
+        if ((& $reasonOf $listed 'origin/mid-remote') -cnotlike 'it moved within the last 21 days, on *') { "mid-remote stayed for: $(& $reasonOf $listed 'origin/mid-remote')" }
+        if ((& $reasonOf $listed 'old') -cne "every commit on it is on origin's dev, where its tip has been for 24 hours, and it hasn't moved within them") { "old was a leftover for: $(& $reasonOf $listed 'old')" }
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'Branch old: leftover, removed', 'Branch mid: kept', 'Branch late: kept', 'RemoteBranch origin/old-remote: kept', 'RemoteBranch origin/mid-remote: kept'
+        if ((& $reasonOf $removed 'mid') -cne "it stays, since its tip is no longer on origin's dev") { "mid, whose tip left dev before it went, stayed for: $(& $reasonOf $removed 'mid')" }
+        if ((& $reasonOf $removed 'origin/old-remote') -cne 'it stays, since an open pull request has it as its head') { "old-remote, which a pull request took before it went, stayed for: $(& $reasonOf $removed 'origin/old-remote')" }
+        if ($reads -ne 2) { "the removal read the open pull requests $reads times, where it reads them once and again before old-remote goes" }
+        # The reflog of dev records the hook's rewind, so mid's tip has been off dev within the last 24 hours.
+        Test-LeftoverResult -Result $again -Run 'The run after it' -Expected 'Branch mid: kept', 'RemoteBranch origin/old-remote: leftover, removed', 'RemoteBranch origin/mid-remote: kept'
+        if ((& $reasonOf $again 'mid') -cne "its tip hasn't been on origin's dev throughout the last 24 hours") { "mid, whose tip a rewind took off dev, stayed for: $(& $reasonOf $again 'mid')" }
+        if ((& $reasonOf $young 'merged') -cnotlike "the reflog of origin's dev reaches back only to *, within the last 24 hours, so its tip's merge is first recorded within them") { "a branch whose merge the reflog can't date stayed for: $(& $reasonOf $young 'merged')" }
+        if ((& $reasonOf $expired 'merged') -cne "the reflog of origin's dev doesn't reach where it stands, so when a tip came onto it can't be read") { "a branch with no reflog of dev to read stayed for: $(& $reasonOf $expired 'merged')" }
+    }
+
+    'Remove-Leftover counts a tip from its return to dev where a rewind took it off, keeps a branch with no reflog, and keeps a remote branch whose dev moved on the remote before its push' = {
+        $repository = New-LeftoverRepository -Name 'leftover-retention-rewind'
+        $clone = $repository.Clone
+        $first = $repository.First
+        $tip = Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'dev'
+        $at = { param([datetime] $Time) $env:GIT_COMMITTER_DATE = $env:GIT_AUTHOR_DATE = $Time.ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture) }
+        $moveDev = { param([string] $Commit, [double] $Days) & $at ([datetime]::UtcNow.AddDays(-$Days)); $null = Invoke-TestGit -Path $clone -Arguments 'update-ref', 'refs/remotes/origin/dev', $Commit }
+        $reasonOf = { param([object[]] $Results, [string] $Name) "$(@($Results | Where-Object { $_.Name -ceq $Name } | ForEach-Object { $_.Reason }))" }
+        $remoteHas = { param([string] $Branch) (Invoke-GitCommand -Path $repository.Remote -Arguments 'rev-parse', '--verify', '--quiet', "refs/heads/$Branch").Code -eq 0 }
+
+        try {
+            # dev's tip was rewound and landed again long ago, so every branch at it is past both retentions, but nolog,
+            # which has no reflog, and expired, whose reflog holds no entry, falls back to its tip's commit time.
+            Set-LeftoverGitAge
+            $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'feat', $tip
+            $null = Invoke-TestGit -Path $clone -Arguments '-c', 'core.logAllRefUpdates=false', 'branch', 'nolog', $tip
+            $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'expired', $tip
+            $null = Invoke-TestGit -Path $clone -Arguments 'reflog', 'expire', '--expire=now', 'refs/heads/expired'
+            $null = Invoke-TestGit -Path $clone -Arguments 'push', '--quiet', 'origin', "${tip}:refs/heads/feat-remote"
+            $null = Invoke-TestGit -Path $clone -Arguments 'reflog', 'expire', '--expire=now', 'refs/remotes/origin/dev'
+            & $moveDev $first 40
+            & $moveDev $tip 35
+            & $moveDev $first 30
+            & $moveDev $tip 25
+        }
+        finally {
+            Clear-LeftoverGitAge
+        }
+
+        try {
+            # The remote's dev is rewound as the open pull requests are read again, just before feat-remote's push.
+            $global:LeftoverPullReads = 0
+            $global:LeftoverRewind = @{ Remote = $repository.Remote; Commit = $first }
+            function global:gh {
+                $global:LeftoverPullReads++
+                $global:LASTEXITCODE = 0
+                if ($global:LeftoverPullReads -eq 2) { $null = Invoke-GitCommand -Path $global:LeftoverRewind.Remote -Arguments 'update-ref', 'refs/heads/dev', $global:LeftoverRewind.Commit }
+                '[]'
+            }
+
+            $removed = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample')
+            $kept = & $remoteHas 'feat-remote'
+            $null = Invoke-TestGit -Path $repository.Remote -Arguments 'update-ref', 'refs/heads/dev', $tip
+
+            # dev's tip leaves it twelve hours ago and comes back an hour ago.
+            try {
+                Set-LeftoverGitAge
+                $null = Invoke-TestGit -Path $clone -Arguments 'branch', 'feat', $tip
+                & $moveDev $first 0.5
+                & $moveDev $tip (1 / 24)
+            }
+            finally {
+                Clear-LeftoverGitAge
+            }
+
+            . $useLeftoverGh
+            $global:LeftoverOpenHeads = @()
+            $global:LeftoverOpenBases = @()
+            $global:LeftoverPullsFail = $false
+            $returned = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
+
+            # The reflog's newest entry is deleted, so it no longer reaches where the reference stands.
+            $null = Invoke-TestGit -Path $clone -Arguments 'reflog', 'delete', 'refs/remotes/origin/dev@{0}'
+            $unreached = @(Remove-Leftover -Path $clone -Repository 'sample-org/sample' -WhatIf)
+        }
+        finally {
+            Remove-Item -Path Function:\gh -ErrorAction SilentlyContinue
+            Remove-Variable -Name LeftoverRewind -Scope Global -ErrorAction SilentlyContinue
+        }
+
+        Test-LeftoverResult -Result $removed -Run 'The removal' -Expected 'Branch feat: leftover, removed', 'Branch expired: leftover, removed', 'Branch nolog: kept', 'RemoteBranch origin/feat-remote: kept'
+        if ((& $reasonOf $removed 'nolog') -cne 'it has no reflog, so when it last moved can''t be read') { "a branch with no reflog stayed for: $(& $reasonOf $removed 'nolog')" }
+        if ((& $reasonOf $removed 'origin/feat-remote') -cnotlike 'it stays, since git refused to remove it, as it does where the branch or origin''s dev moved since they were read: *') { "a remote branch whose dev moved before its push stayed for: $(& $reasonOf $removed 'origin/feat-remote')" }
+        if (-not $kept) { 'the remote lost feat-remote, whose dev moved before its push' }
+        Test-LeftoverResult -Result $returned -Run 'The run after the rewind' -Expected 'Branch feat: kept', 'RemoteBranch origin/feat-remote: kept'
+        if ((& $reasonOf $returned 'feat') -cne "its tip hasn't been on origin's dev throughout the last 24 hours") { "a branch whose tip came back to dev an hour ago stayed for: $(& $reasonOf $returned 'feat')" }
+        if ((& $reasonOf $returned 'origin/feat-remote') -cne "its tip hasn't been on origin's dev throughout the last 21 days") { "a remote branch whose tip came back to dev an hour ago stayed for: $(& $reasonOf $returned 'origin/feat-remote')" }
+        if ((& $reasonOf $unreached 'feat') -cne "the reflog of origin's dev doesn't reach where it stands, so when a tip came onto it can't be read") { "a branch whose reflog of dev is out of step stayed for: $(& $reasonOf $unreached 'feat')" }
     }
 
     'Remove-Leftover removes a remote branch on dev that no open pull request heads, and prunes a stale tracking reference' = {
@@ -7431,7 +7600,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
             }
 
             $reason = "$(@($refused | Where-Object { $_.Name -ceq 'origin/done' } | ForEach-Object { $_.Reason }))"
-            if (-not $reason.StartsWith('it stays, since git refused to remove it: ', [System.StringComparison]::Ordinal) -or -not $reason.Contains('remote: done is protected here') -or -not $reason.Contains('(pre-receive hook declined)')) { "a branch the remote refused to remove stayed for: $reason" }
+            if (-not $reason.StartsWith('it stays, since git refused to remove it, as it does where the branch or origin''s dev moved since they were read: ', [System.StringComparison]::Ordinal) -or -not $reason.Contains('remote: done is protected here') -or -not $reason.Contains('(pre-receive hook declined)')) { "a branch the remote refused to remove stayed for: $reason" }
             if ((& $remoteBranches) -cne 'candidate, dev, done, fresh, open, stacked, unmerged') { "with the remote refusing, its branches are $(& $remoteBranches)" }
 
             $global:LeftoverPullReads = 0
@@ -7450,7 +7619,7 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if ((& $remoteBranches) -cne 'candidate, dev, fresh, open, stacked, unmerged') { "the remote's branches left are $(& $remoteBranches)" }
         $stacked = @($removed | Where-Object { $_.Name -ceq 'origin/stacked' } | ForEach-Object { $_.Reason })
         if ("$stacked" -cne 'an open pull request has it as its base') { "the base of an open pull request stayed for: $stacked" }
-        if ($reads -ne 1) { "the open pull requests were read $reads times" }
+        if ($reads -ne 2) { "the open pull requests were read $reads times, where they're read once and again before done goes" }
     }
 
     'Remove-Leftover reads dev from the tracking reference fetched from the remote''s dev alone, and keeps what dev decides where none is' = {

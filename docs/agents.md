@@ -387,8 +387,9 @@ give the reason for each rule.
 
 ### What's a leftover
 
-The rules share one measure, the window: seven days in which nothing wrote to the thing. Work in progress writes to
-what it uses, so a thing untouched for the window belongs to finished work.
+Every rule but the branches' shares one measure, the window: seven days in which nothing wrote to the thing.
+Work in progress writes to what it uses, so a thing untouched for the window belongs to finished work. A branch has a
+retention of its own instead, set out below.
 A file's time is the later of when it was last written and when it was made, since an extraction or a copy can give
 it a write time in the past.
 
@@ -400,11 +401,19 @@ it a write time in the past.
   is a linked worktree, at any depth. One git lists for this project is decided by the worktree rule, even under a
   linked folder, and an item that holds any other stays.
 - **A local branch** is a leftover when it's none of the [permanent branches](branches.md), no working tree has it
-  checked out, is rebasing it, has a rebase that updates it or is bisecting from it, every commit on it is on the
-  remote's `dev`, as an ancestor or as an equivalent patch, and it hasn't moved within the window.
-- **A remote branch** is a leftover when it's none of the permanent branches, every commit on it is on `dev`, it
-  hasn't moved within the window, and no open pull request has it as its base, or as its head from the same
+  checked out, is rebasing it, has a rebase that updates it or is bisecting from it, every commit on it is reachable
+  from the remote's `dev`, and its retention has run 24 hours.
+- **A remote branch** is a leftover when it's none of the permanent branches, every commit on it is reachable from
+  `dev`, its retention has run 21 days, and no open pull request has it as its base, or as its head from the same
   repository. The remote-tracking references to what the remote no longer has are pruned.
+- **A branch's retention** starts at the later of when its tip became fully merged into the remote's `dev`, as the
+  reflog of the remote's `dev` shows it, and when the branch last moved, so a move starts it again. A tip counts as
+  merged from an entry only where every later entry holds it too, so one a rewind took off `dev` counts from its
+  return. Where no entry of that reflog is as old as the retention, the oldest entry that holds the tip, the first
+  recorded observation of the merged state, stands for when it merged, and the branch stays. Where the remote's `dev`
+  has no reflog that reaches where it stands, every branch stays, and so does a branch with no reflog of its own. A
+  local branch and the remote branch of the same name are each judged on their own, and a branch whose commits reached
+  `dev` only as equivalent patches stays until a session removes it.
 - **A linked worktree** is a leftover when it isn't locked, it holds no change and no file git doesn't ignore, every
   commit its `HEAD` reaches is on the remote, or on its `dev` as an equivalent patch, nothing was committed, checked
   out or staged in it within the window, nothing in it was written within the window, no repository nested in it
@@ -484,7 +493,7 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 | --- | --- | --- |
 | Unsaved git work | Changes, files git doesn't ignore, whatever the repository's configuration hides, and stashes. Any commit that any reference of a repository an item holds reaches, or any reference's reflog, `HEAD` and its own tracking references included, since the cleanup reads no remote but the project's, so those tracking references can't show a commit saved. A warning git gives as it reads those commits counts as one. A worktree's commits that no tracking reference the run read holds | git, in each repository an item holds, and in each worktree |
 | A running process | A run, a server or an editor using the thing | The session doesn't work in it, and the system lets it be moved aside in one rename |
-| Another session's work | Work in progress the command can't otherwise see | The window; a branch checked out anywhere; a locked worktree; an open pull request |
+| Another session's work | Work in progress the command can't otherwise see | The window; a branch's retention; a branch checked out anywhere; a locked worktree; an open pull request |
 | What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
 | What a session keeps | Anything meant to outlive its task, or that it uses | A `.keep` file, a hold in the work registry, or a worktree's lock |
 
@@ -509,9 +518,13 @@ Every removal passes all of these first. Where one fails, the thing stays and th
   Where its path was made again meanwhile, it can't be moved back, so it waits in `.removing` as a `.kept` folder
   for the maintainer. Where it can't be renamed either, as while a process holds a file in it, a `.kept` file beside
   it marks it, and a later run leaves it there.
-- **A branch is removed at the tip it was judged at,** in one step. One that moved meanwhile stays, and so does one
-  a working tree checked out, started rebasing, put in a rebase's updates or started bisecting from meanwhile. Its
-  configuration goes with it. A branch that names another is removed itself, never the branch it names.
+- **A branch is removed at the tip it was judged at,** in one step, once the run has read it again: a local branch's
+  working trees and that its tip is still reachable from `dev`, and a remote branch's open pull requests. A remote
+  branch goes in one atomic push whose leases name its tip and the remote's `dev` it was judged on, so it stays where
+  either moved on the remote. One that moved meanwhile stays, and so does one a working tree checked out, started
+  rebasing, put in a rebase's updates or started bisecting from meanwhile, one an open pull request took meanwhile, and
+  one whose eligibility can't be read again. Its configuration goes with it. A branch that names another is removed
+  itself, never the branch it names.
 - **One run at a time works on a project.** A run holds a lock file in the main working tree's `.sandbox/.removing`,
   and a second run started meanwhile stops, naming it. Off Windows, a run denied access to the lock, as where a run
   on Windows holds it beside WSL, stops and says that a run on another system may hold it.

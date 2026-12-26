@@ -25,6 +25,53 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A remote branch goes in an atomic push that leases `dev`, and a branch with no reflog stays
+
+*December 27, 2026 · Decided by the session building the branches' retention · Accepted · In force*
+
+- **Decision:** in the branches' retention, as
+  [the cleanup design](accepted/cleanup-design.md#a-branchs-retention) sets out:
+  - a remote branch goes in one atomic push, its leases naming the branch's tip and the remote's `dev` it was judged
+    on, which the push leaves as it stands, so a `dev` that moved on the remote keeps every branch that run;
+  - a branch with no reflog stays, since when it last moved can't be read, and one whose reflog's entries expired
+    falls back to its tip's commit time;
+  - the open pull requests are read again in full before each removal.
+- **Why:** the run's tracking reference of `dev` dates from its fetch, so only the push itself can show the remote's
+  `dev` unchanged, and an atomic push does it with no call of its own. A branch's commit time is earlier than its last
+  move, so it can't stand for a move no reflog recorded. A project with under a hundred open pull requests reads them
+  in one call.
+- **Alternatives:**
+  - `git ls-remote` before each push, a call to each branch that leaves a gap before the push;
+  - the tip's commit time for a branch with no reflog;
+  - two calls to each branch for the pull requests that head it or take it as their base.
+
+## A merged local branch goes after 24 hours, and a merged remote branch after 21 days
+
+*December 27, 2026 · Decided by the maintainer · Accepted · In force*
+
+- **Decision:** `Remove-Leftover` removes a merged branch on a retention of its own, in `1.0.0-rc.7`, as
+  [the cleanup design](accepted/cleanup-design.md#a-branchs-retention) sets out:
+  - a local branch 24 hours after it merged, and a remote branch 21 days after, each judged on its own;
+  - the retention starts when the branch's tip becomes fully merged into the remote's `dev`, as the reflog of the
+    remote's `dev` shows it, and where that can't be established, at the first recorded observation of the merged
+    state. A move starts it again;
+  - every commit on the branch is reachable from `dev`, so a branch whose commits reached `dev` only as equivalent
+    patches stays;
+  - a local branch checked out in any worktree, and a remote branch an open pull request has as its head or its base,
+    never go;
+  - the run reads a branch's eligibility again just before it removes it, and removes nothing that changed since, or
+    whose eligibility it can't read again. The remote's protection rules still decide every push;
+  - the same rule holds in every project, with no setting.
+- **Why:** agents make branches faster than a seven-day window clears them. One project keeps 25 merged local branches
+  made within four days, and another, whose cleanup never removed anything, 125. A merged branch holds nothing `dev`
+  lacks, so a day guards the work still using it, such as a new integration branch, and nothing more. A remote branch
+  is shared with every clone and with pull requests, so it stays three weeks.
+- **Alternatives:**
+  - the shared seven-day window, counted from a branch's last move;
+  - the same day's retention for local and remote branches;
+  - counting a branch whose commits reached `dev` as equivalent patches as merged, as the cleanup did.
+- **Supersedes:** in part, [`1.0.0-rc.4`'s four designs are approved, with the session's recommendations](#100-rc4s-four-designs-are-approved-with-the-sessions-recommendations): the window for branches.
+
 ## The converter names old record paths in the run that moves the records, and never rewrites a link's text
 
 *December 26, 2026 · Decided by a session · Accepted · In force*
@@ -2345,7 +2392,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## `1.0.0-rc.4`'s four designs are approved, with the session's recommendations
 
-*December 22, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 22, 2026, by [The changelog's categories name what each holds](#the-changelogs-categories-name-what-each-holds): its names for six of the changelog's categories · Superseded in part on December 23, 2026, by [One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes): the record keeping the name features status · Superseded in part on December 24, 2026, by [Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them): the fourth run slot*
+*December 22, 2026 · Decided by the maintainer · Accepted · Superseded in part on December 22, 2026, by [The changelog's categories name what each holds](#the-changelogs-categories-name-what-each-holds): its names for six of the changelog's categories · Superseded in part on December 23, 2026, by [One roadmap holds where the project stands and what comes next, its status reaching `dev` as it changes](#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes): the record keeping the name features status · Superseded in part on December 24, 2026, by [Heavy runs wait only while the machine is short, and no slot counts them](#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them): the fourth run slot · Superseded in part on December 27, 2026, by [A merged local branch goes after 24 hours, and a merged remote branch after 21 days](#a-merged-local-branch-goes-after-24-hours-and-a-merged-remote-branch-after-21-days): the window for branches*
 
 - **Decision:** the four designs `1.0.0-rc.4` builds are approved:
   [the documentation structure](accepted/documentation-structure-design.md),
@@ -5145,6 +5192,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Cleanup
 
+- [A remote branch goes in an atomic push that leases `dev`, and a branch with no reflog stays](#a-remote-branch-goes-in-an-atomic-push-that-leases-dev-and-a-branch-with-no-reflog-stays)
+- [A merged local branch goes after 24 hours, and a merged remote branch after 21 days](#a-merged-local-branch-goes-after-24-hours-and-a-merged-remote-branch-after-21-days)
 - [The `1.0.0-rc.5` pre-tests' fixes follow the session's choices](#the-100-rc5-pre-tests-fixes-follow-the-sessions-choices)
 - [The home's first listing is confirmed, and its removal runs from `1.0.0-rc.5`'s checkout](#the-homes-first-listing-is-confirmed-and-its-removal-runs-from-100-rc5s-checkout)
 - [The work registry follows the choices of the session that built it](#the-work-registry-follows-the-choices-of-the-session-that-built-it)

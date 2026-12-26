@@ -112,7 +112,8 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 63 | Every project's records in their templates' form | `1.0.0-rc.7` | 6.0 h | ☑ On dev |
 | 52 | The gate within two minutes | `1.0.0-rc.7` | 3.0 h | ☑ On dev |
-| **`1.0.0-rc.7`** | | | **~18.2–19.2 h** | |
+| 64 | Merged branches removed on a retention of their own | `1.0.0-rc.7` | ~1.0 h | ☑ On dev |
+| **`1.0.0-rc.7`** | | | **~19.2–20.2 h** | |
 
 ## Needs a decision
 

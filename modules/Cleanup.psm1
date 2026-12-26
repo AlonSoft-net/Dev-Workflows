@@ -10,6 +10,10 @@ Import-Module (Join-Path $PSScriptRoot 'WorkRegistry.psm1')
 # How long nothing has written to a thing before it can be a leftover.
 $leftoverWindow = [timespan]::FromDays(7)
 
+# How long a merged branch stays once its tip is on the remote's dev and it last moved: a local branch, and a remote one.
+$localBranchRetention = [timespan]::FromHours(24)
+$remoteBranchRetention = [timespan]::FromDays(21)
+
 # What a .sandbox holds, as the work registry names it: the tooling's folders, each kept whole, the entry folders,
 # whose entries are each an item of their own, the registry's folder, the keep file and the folder a removal moves a
 # thing into. An entry, in an entry folder or at the top, that's a worktree of this repository is decided by the
@@ -254,6 +258,74 @@ function Get-ReferenceMoveTime {
     else {
         [datetime]::MinValue
     }
+}
+
+# What the reflog of the remote's dev, its tracking reference given, says of the tips on it a retention ago: the newest
+# entry at least that old, as Base, the tips of the branches and the tracking references that entry and
+# every entry after it hold, as Merged, so a tip a rewind took off dev counts from its return, and the reflog's oldest
+# time. Base is empty where no entry is that old. Problem says why the reflog can't be read, where it holds no entry or
+# its newest entry isn't where the reference stands.
+function Read-BranchRetention {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [object] $Dev, [Parameter(Mandatory)] [datetime] $Since, [Parameter(Mandatory)] [string] $Remote)
+
+    $result = [pscustomobject]@{ Problem = ''; Base = ''; Oldest = [datetime]::MinValue; Merged = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal) }
+    $read = Invoke-LeftoverGit -Path $Path -Arguments 'log', '--walk-reflogs', '--format=%H %gd', '--date=unix', $Dev.Name, '--'
+
+    if ($read.Code -ne 0) {
+        $result.Problem = "the reflog of $Remote's dev couldn't be read, so when a tip came onto it can't be: $(Get-GitErrorText $read)"
+        return $result
+    }
+
+    $entries = @(foreach ($line in @($read.Text -split "`n" | Where-Object { $_ })) {
+            if ($line -match '^(?<commit>[0-9a-f]+) .*@\{(?<time>\d+)\}$') { [pscustomobject]@{ Commit = $Matches['commit']; Time = [DateTimeOffset]::FromUnixTimeSeconds([long] $Matches['time']).UtcDateTime } }
+        })
+
+    if ($entries.Count -eq 0 -or $entries[0].Commit -cne $Dev.Object) {
+        $result.Problem = "the reflog of $Remote's dev doesn't reach where it stands, so when a tip came onto it can't be read"
+        return $result
+    }
+
+    $result.Oldest = $entries[-1].Time
+    $baseIndex = -1
+    for ($index = 0; $index -lt $entries.Count; $index++) { if ($entries[$index].Time -le $Since) { $baseIndex = $index; break } }
+    if ($baseIndex -lt 0) { return $result }
+
+    $result.Base = $entries[$baseIndex].Commit
+
+    # The commits every entry from Base on holds are those their common ancestors hold. Base alone holds them where dev
+    # only moved forward. The entries are taken a few hundred at a time, within a command line's length, each pass
+    # keeping the common ancestors of what the passes before it kept and of its own entries.
+    $later = @($entries[0..$baseIndex] | ForEach-Object { $_.Commit } | Select-Object -Unique)
+    $common = @($later[0])
+
+    for ($start = 1; $start -lt $later.Count -and $common.Count -gt 0; $start += 400) {
+        $chunk = @($later[$start..([math]::Min($start + 399, $later.Count - 1))])
+        $kept = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+
+        foreach ($commit in $common) {
+            $ancestors = Invoke-LeftoverGit -Path $Path -Arguments (@('merge-base', '--octopus', '--all', $commit) + $chunk)
+
+            if ($ancestors.Code -gt 1) {
+                $result.Problem = "the commits $Remote's dev held throughout a retention couldn't be read: $(Get-GitErrorText $ancestors)"
+                return $result
+            }
+
+            foreach ($ancestor in @($ancestors.Text -split "`n" | Where-Object { $_ })) { $null = $kept.Add($ancestor.Trim()) }
+        }
+
+        $common = @($kept)
+    }
+
+    if ($common.Count -eq 0) { return $result }
+    $merged = Invoke-LeftoverGit -Path $Path -Arguments (@('for-each-ref') + @($common | ForEach-Object { "--merged=$_" }) + @('--format=%(objectname)', 'refs/heads/', 'refs/remotes/'))
+
+    if ($merged.Code -ne 0) {
+        $result.Problem = "the branches $Remote's dev held a retention ago couldn't be read: $(Get-GitErrorText $merged)"
+        return $result
+    }
+
+    foreach ($object in @($merged.Text -split "`n" | Where-Object { $_ })) { $null = $result.Merged.Add($object) }
+    $result
 }
 
 # The time a commit was made, by its committer's date.
@@ -1310,7 +1382,13 @@ function Remove-Leftover {
     .DESCRIPTION
     Acts on one project: the repository the path is in, its worktrees, the .sandbox of each working tree, and the
     remote dev tracks. A thing is a leftover only where its rule finds it so and every guard holds, as the cleanup
-    rules in Agents set out. The window is seven days in which nothing wrote to the thing or made anything in it.
+    rules in Agents set out. The window is seven days in which nothing wrote to the thing or made anything in it. A
+    branch has a retention of its own instead: 24 hours for a local branch and 21 days for a remote one, from the later
+    of when its tip came onto the remote's dev, as the reflog of the remote's dev shows it, and when it last moved.
+    Where no entry of that reflog is as old as the retention, the oldest entry that holds the tip stands for when it
+    came, and the branch stays. A tip counts as on dev from an entry only where every later entry holds it too, so one a
+    rewind took off dev counts from its return. When a branch last moved is the later of its reflog's latest entry and
+    its tip's commit time, and a branch with no reflog stays. The reflog's times are read as written.
 
     - An item is an entry at the top of a .sandbox, or an entry of its tmp, logs or worktrees folder. It's a leftover
       once the window has passed since anything in it was written, unless a .keep file sits at its top, whose first
@@ -1322,10 +1400,12 @@ function Remove-Leftover {
       isn't the common one is a linked worktree, at any depth: one git lists for this project is left to the worktree
       rule, and an item that holds any other is kept.
     - A local branch is a leftover where it's no permanent branch, no working tree has it checked out, is rebasing it,
-      has a rebase that updates it or is bisecting from it, every commit on it is on the remote's dev, as an ancestor or
-      as an equivalent patch, and it hasn't moved within the window. It's removed only at the commit it was judged at,
-      with its configuration.
-    - A remote branch is a leftover by the same rule, where no open pull request has it as its head or its base. The
+      has a rebase that updates it or is bisecting from it, every commit on it is reachable from the remote's dev, and
+      its retention has run. It's removed only at the commit it was judged at, with its configuration, once its
+      working trees and its tip on dev are read again.
+    - A remote branch is a leftover by the same rule, where no open pull request has it as its head or its base. Its
+      open pull requests are read again before one atomic push removes it, whose leases name the tip it was judged at
+      and the remote's dev it was judged on, so a branch or a dev that moved on the remote since stays. The
       remote-tracking references to what the remote no longer has are pruned.
     - A linked worktree is a leftover where it isn't locked, holds no change and no file git doesn't ignore, every
       commit its HEAD reaches is on the remote, nothing was committed, checked out, staged or written in it within the
@@ -1367,20 +1447,20 @@ function Remove-Leftover {
     It needs git 2.41 or later, and refuses an older one before it reads or changes anything.
 
     It reads the remote once, in one fetch, and with -WhatIf once more, in that fetch's dry run. It reads the open pull
-    requests in one call where a remote branch could be a leftover. It fetches by the configured refspecs that fetch
-    into the remote's tracking references, whatever they fetch from, with the negative ones, or by the standard one for
-    its branches where none does, and never a submodule. So a prune removes a tracking reference alone, and no tag,
-    whatever the configuration says. A tracking reference is a remote branch only where every refspec that fetches into
-    it names a branch. The remote's dev is the one tracking reference fetched from its dev, whatever its name, and every
-    branch stays where none is, or more than one. Where a tracking reference can't be read, as where its object is
-    missing, it fetches nothing, and every branch and worktree stays, as they do where a read of them fails after the
-    fetch. The removal still reports each tracking reference its prune removed, read by name, where its fetch or a later
-    read fails, and warns where those names can't be read. A worktree's commits are saved only where a tracking
-    reference holds them that a configured refspec fetches into from no source a negative refspec leaves out, that isn't
-    symbolic, and that the prune doesn't remove, since git's prune passes over a symbolic reference and one with any
-    source left out. With -WhatIf, the fetch still runs, moving the tracking references and FETCH_HEAD as any fetch does,
-    and prunes nothing, and the same fetch, run dry, names the tracking references the removal would prune, which the
-    listing leaves out too.
+    requests where a remote branch could be a leftover, one call for each hundred of them, and again before each
+    removal. It fetches by the configured refspecs that fetch into the remote's tracking references, whatever they fetch
+    from, with the negative ones, or by the standard one for its branches where none does, and never a submodule. So a
+    prune removes a tracking reference alone, and no tag, whatever the configuration says. A tracking reference is a
+    remote branch only where every refspec that fetches into it names a branch. The remote's dev is the one tracking
+    reference fetched from its dev, whatever its name, and every branch stays where none is, or more than one. Where a
+    tracking reference can't be read, as where its object is missing, it fetches nothing, and every branch and worktree
+    stays, as they do where a read of them fails after the fetch. The removal still reports each tracking reference its
+    prune removed, read by name, where its fetch or a later read fails, and warns where those names can't be read. A
+    worktree's commits are saved only where a tracking reference holds them that a configured refspec fetches into from
+    no source a negative refspec leaves out, that isn't symbolic, and that the prune doesn't remove, since git's prune
+    passes over a symbolic reference and one with any source left out. With -WhatIf, the fetch still runs, moving the
+    tracking references and FETCH_HEAD as any fetch does, and prunes nothing, and the same fetch, run dry, names the
+    tracking references the removal would prune, which the listing leaves out too.
 
     .PARAMETER Path
     The repository, or any worktree of it.
@@ -1994,6 +2074,36 @@ function Remove-Leftover {
         $dev = if ($devs.Count -eq 1) { $devs[0].Object } else { '' }
         $noDev = "no tracking reference, or more than one, is fetched from $Remote's dev, so what's on it can't be read"
 
+        # A branch's retention, read for every branch at once: why a branch whose commits are on the remote's dev
+        # stays, where its tip hasn't been there for the retention given or it moved within it. Nothing where it goes.
+        $now = [datetime]::UtcNow
+        $retentionOf = @{}
+        if ($dev) { foreach ($span in $localBranchRetention, $remoteBranchRetention) { $retentionOf[$span] = Read-BranchRetention -Path $main.Path -Dev $devs[0] -Since ($now - $span) -Remote $Remote } }
+        $spanText = { param([timespan] $Span) if ($Span -lt [timespan]::FromDays(2)) { "$($Span.TotalHours) hours" } else { "$($Span.TotalDays) days" } }
+        $retentionReason = {
+            param([timespan] $Span, [string] $Tip, [string] $Reference)
+            $read = $retentionOf[$Span]
+            $within = "within the last $(& $spanText $Span)"
+            if ($read.Problem) { return $read.Problem }
+            if (-not $read.Base) { return "the reflog of $Remote's dev reaches back only to $(& $formatDate $read.Oldest), $within, so its tip's merge is first recorded within them" }
+            if (-not $read.Merged.Contains($Tip)) { return "its tip hasn't been on $Remote's dev throughout the last $(& $spanText $Span)" }
+            $logged = Get-ReferenceMoveTime -Path $main.Path -Reference $Reference
+            if ($logged -eq [datetime]::MinValue -and (Invoke-LeftoverGit -Path $main.Path -Arguments 'reflog', 'exists', $Reference).Code -ne 0) { return 'it has no reflog, so when it last moved can''t be read' }
+            $moved = Get-LatestTime @($logged, (Get-CommitTime -Path $main.Path -Commit $Tip))
+            if ($moved -gt $now - $Span) { return "it moved $within, on $(& $formatDate $moved)" }
+        }
+
+        # Why a tip judged on the remote's dev can't go now, read again just before its removal: the reference no longer
+        # stands, or no longer holds the tip. Nothing where it still holds it.
+        $stillMerged = {
+            param([string] $Tip)
+            $standing = Invoke-LeftoverGit -Path $main.Path -Arguments 'rev-parse', '--verify', '--quiet', "$($devs[0].Name)^{commit}"
+            if ($standing.Code -ne 0) { return "$Remote's dev couldn't be read again" }
+            $held = Invoke-LeftoverGit -Path $main.Path -Arguments 'merge-base', '--is-ancestor', $Tip, $standing.Text.Trim()
+            if ($held.Code -eq 1) { return "its tip is no longer on $Remote's dev" }
+            if ($held.Code -ne 0) { return "whether its tip is on $Remote's dev couldn't be read again: $(Get-GitErrorText $held)" }
+        }
+
         # The worktrees go before the branches, so a branch a removed worktree had checked out is judged by the branch rule.
         $remaining = [System.Collections.Generic.List[object]]::new()
         $remaining.Add($main)
@@ -2343,12 +2453,11 @@ function Remove-Leftover {
             elseif (-not $dev) {
                 $noDev
             }
-            elseif (-not (Test-CommitSaved -Path $main.Path -Tip $tip -On $dev -Dev $dev)) {
+            elseif (-not (Test-CommitSaved -Path $main.Path -Tip $tip -On $dev)) {
                 "it holds commits that aren't on $Remote's dev"
             }
             else {
-                $moved = Get-LatestTime @((Get-ReferenceMoveTime -Path $main.Path -Reference $reference), (Get-CommitTime -Path $main.Path -Commit $tip))
-                if ($moved -gt $since) { "it moved within $windowText, on $(& $formatDate $moved)" }
+                & $retentionReason $localBranchRetention $tip $reference
             }
 
             $removed = $false
@@ -2359,6 +2468,7 @@ function Remove-Leftover {
             if (-not $reason -and $PSCmdlet.ShouldProcess($branch, 'Remove the leftover branch')) {
                 & $removalSteps.BeforeBranchDelete $branch
                 $held = & $holdBranch $branch -Fresh
+                if (-not $held) { $held = & $stillMerged $tip }
 
                 if ($held) {
                     $reason = "it stays, since $held"
@@ -2385,7 +2495,7 @@ function Remove-Leftover {
             }
 
             $leftover = -not $reason
-            New-LeftoverResult -Kind 'Branch' -Name $branch -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on $Remote's dev, and it hasn't moved within $windowText" } else { $reason })
+            New-LeftoverResult -Kind 'Branch' -Name $branch -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on $Remote's dev, where its tip has been for $(& $spanText $localBranchRetention), and it hasn't moved within them" } else { $reason })
         }
 
         # The release checkouts in the machine's Dev-Workflows home, under the home's own lock. A failure there keeps every
@@ -2497,12 +2607,11 @@ function Remove-Leftover {
             elseif (-not $dev) {
                 $noDev
             }
-            elseif (-not (Test-CommitSaved -Path $main.Path -Tip $tip -On $dev -Dev $dev)) {
+            elseif (-not (Test-CommitSaved -Path $main.Path -Tip $tip -On $dev)) {
                 "it holds commits that aren't on dev"
             }
             else {
-                $moved = Get-LatestTime @((Get-ReferenceMoveTime -Path $main.Path -Reference $reference), (Get-CommitTime -Path $main.Path -Commit $tip))
-                if ($moved -gt $since) { "it moved within $windowText, on $(& $formatDate $moved)" }
+                & $retentionReason $remoteBranchRetention $tip $reference
             }
 
             if ($reason) { New-LeftoverResult -Kind 'RemoteBranch' -Name "$Remote/$branch" -Leftover $false -Reason $reason }
@@ -2522,48 +2631,65 @@ function Remove-Leftover {
         }
 
         # An open pull request protects its base, and its head where the head is in the base's repository, which the
-        # repository's id says however it was renamed.
-        $openHeads = [System.Collections.Generic.List[string]]::new()
-        $openBases = [System.Collections.Generic.List[string]]::new()
+        # repository's id says however it was renamed. Read the open pull requests, as heads and bases, or why they
+        # can't be.
+        $readOpenPulls = {
+            $open = [pscustomobject]@{ Heads = [System.Collections.Generic.List[string]]::new(); Bases = [System.Collections.Generic.List[string]]::new(); Problem = '' }
 
-        if (-not $pullProblem) {
             try {
                 for ($page = 1; ; $page++) {
                     $pulls = @(Invoke-GitHubApi -Path "repos/$Repository/pulls?state=open&per_page=100&page=$page")
 
                     foreach ($pull in $pulls) {
-                        $openBases.Add("$($pull.base.ref)")
+                        $open.Bases.Add("$($pull.base.ref)")
                         $headRepository = if ($pull.head.PSObject.Properties['repo'] -and $pull.head.repo) { $pull.head.repo.id } else { $null }
-                        if ($null -ne $headRepository -and $headRepository -eq $pull.base.repo.id) { $openHeads.Add("$($pull.head.ref)") }
+                        if ($null -ne $headRepository -and $headRepository -eq $pull.base.repo.id) { $open.Heads.Add("$($pull.head.ref)") }
                     }
 
                     if ($pulls.Count -lt 100) { break }
                 }
             }
             catch {
-                $pullProblem = "its open pull requests couldn't be read: $($_.Exception.Message)"
+                $open.Problem = "its open pull requests couldn't be read: $($_.Exception.Message)"
             }
+
+            $open
+        }
+        $pullOf = {
+            param([object] $Open, [string] $Branch)
+            if ($Open.Problem) { $Open.Problem }
+            elseif ($Open.Heads -ccontains $Branch) { 'an open pull request has it as its head' }
+            elseif ($Open.Bases -ccontains $Branch) { 'an open pull request has it as its base' }
         }
 
-        if ($pullProblem) {
-            Write-Warning "The remote branches stay: $pullProblem."
+        $open = if ($pullProblem) { [pscustomobject]@{ Heads = @(); Bases = @(); Problem = $pullProblem } } else { & $readOpenPulls }
+
+        if ($open.Problem) {
+            Write-Warning "The remote branches stay: $($open.Problem)."
         }
 
         foreach ($candidate in $candidates) {
             $name = "$Remote/$($candidate.Branch)"
-            $reason = if ($pullProblem) { $pullProblem }
-            elseif ($openHeads -ccontains $candidate.Branch) { 'an open pull request has it as its head' }
-            elseif ($openBases -ccontains $candidate.Branch) { 'an open pull request has it as its base' }
-            else { '' }
+            $reason = "$(& $pullOf $open $candidate.Branch)"
             $removed = $false
 
+            # Its open pull requests are read again just before it goes. The push is atomic, and its leases name the tip
+            # it was judged at and the remote's dev it was judged on, which the push leaves as it stands, so a branch or a
+            # dev that moved on the remote since refuses the whole push.
             if (-not $reason -and $PSCmdlet.ShouldProcess($name, 'Remove the leftover remote branch')) {
-                $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'push', '--quiet', "--force-with-lease=refs/heads/$($candidate.Branch):$($candidate.Tip)", $Remote, ":refs/heads/$($candidate.Branch)"
-                if ($deleted.Code -eq 0) { $removed = $true } else { $reason = "it stays, since git refused to remove it: $(Get-GitErrorText $deleted)" }
+                $again = "$(& $pullOf (& $readOpenPulls) $candidate.Branch)"
+
+                if ($again) {
+                    $reason = "it stays, since $again"
+                }
+                else {
+                    $deleted = Invoke-LeftoverGit -Path $main.Path -Arguments 'push', '--quiet', '--atomic', "--force-with-lease=refs/heads/dev:$dev", "--force-with-lease=refs/heads/$($candidate.Branch):$($candidate.Tip)", $Remote, "${dev}:refs/heads/dev", ":refs/heads/$($candidate.Branch)"
+                    if ($deleted.Code -eq 0) { $removed = $true } else { $reason = "it stays, since git refused to remove it, as it does where the branch or $Remote's dev moved since they were read: $(Get-GitErrorText $deleted)" }
+                }
             }
 
             $leftover = -not $reason
-            New-LeftoverResult -Kind 'RemoteBranch' -Name $name -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on dev, it hasn't moved within $windowText, and no open pull request has it as its head or its base" } else { $reason })
+            New-LeftoverResult -Kind 'RemoteBranch' -Name $name -Leftover $leftover -Removed $removed -Reason $(if ($leftover) { "every commit on it is on dev, where its tip has been for $(& $spanText $remoteBranchRetention), it hasn't moved within them, and no open pull request has it as its head or its base" } else { $reason })
         }
     }
     finally {

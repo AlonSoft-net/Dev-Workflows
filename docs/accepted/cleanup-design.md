@@ -14,8 +14,9 @@ A leftover is something a project's sessions made that no work needs any longer 
 tooling's `Remove-Leftover` finds a project's leftovers and removes them. A thing is a leftover only where the rule
 for its kind finds it so and every [guard](#the-guards) holds.
 
-The rules share one measure, the window: seven days in which nothing wrote to the thing. Work in progress writes to
-what it uses, so a thing untouched for the window belongs to finished work.
+Every rule but the branches' shares one measure, the window: seven days in which nothing wrote to the thing.
+Work in progress writes to what it uses, so a thing untouched for the window belongs to finished work. A branch has a
+[retention](#a-branchs-retention) of its own instead.
 A file's time is the later of when it was last written and when it was made, since an extraction or a copy can give
 it a write time in the past.
 
@@ -67,9 +68,11 @@ A local branch is a leftover when every one of these holds:
 - it's none of the [permanent branches](../branches.md), `dev`, `candidate`, `main` or a `release/X.Y`;
 - no working tree has it checked out, is rebasing it, has a rebase that updates it, or is bisecting from it, as
   `git branch -D` reads it;
-- every commit on it is on the remote's `dev`, as an ancestor or as an equivalent patch, which a rebase landing
-  leaves;
-- it hasn't moved within the window, so a branch just made at `dev`'s tip, such as a new integration branch, stays.
+- every commit on it is reachable from the remote's `dev`;
+- its retention has run 24 hours.
+
+A branch whose commits reached `dev` only as equivalent patches, as a rebase made elsewhere leaves, stays until a
+session removes it, since its own commits aren't on `dev`.
 
 The remote is the project's own: the one `dev` tracks. A branch on another remote's line is never on the project's
 `dev`, so it stays.
@@ -81,11 +84,40 @@ what's on `dev` can't be read.
 
 ### Remote branches
 
-A branch on the project's remote is a leftover when it's none of the permanent branches, every commit on it is on
-`dev`, it hasn't moved within the window, and no open pull request has it as its base, or as its head from the same
-repository. A remote branch with a commit `dev` lacks stays, whatever its age, since that commit may exist nowhere
-else. Remote-tracking references to what the remote no longer has are pruned. Another remote's branches are never
-touched.
+A branch on the project's remote is a leftover when it's none of the permanent branches, every commit on it is
+reachable from `dev`, its retention has run 21 days, and no open pull request has it as its base, or as its head from
+the same repository. A remote branch with a commit `dev` lacks stays, whatever its age, since that commit may exist
+nowhere else. Remote-tracking references to what the remote no longer has are pruned. Another remote's branches are
+never touched.
+
+### A branch's retention
+
+A branch's retention starts at the later of two times, and runs 24 hours for a local branch and 21 days for a remote
+one. A local branch and the remote branch of the same name are each judged by their own.
+
+- **When its tip became fully merged into `dev`,** as the reflog of the remote's `dev` shows it: this clone's record
+  of each place `dev` stood, and when. A tip has been merged for a retention where the newest entry at least that old
+  holds it, and so does every entry after it. A tip a rewind took off `dev` and a later landing brought back counts
+  from its return. Where no entry is that old, when the tip merged can't be read from git, and the first recorded
+  observation of the merged state stands for it: the oldest entry that holds the tip, which lies within the retention,
+  so the branch stays.
+- **When the branch last moved:** the later of its reflog's latest entry, the tracking reference's for a remote
+  branch, and its tip's commit time. A move starts its retention again, so a branch just made at `dev`'s tip, such as
+  a new integration branch, stays. A reflog whose entries expired gives the tip's commit time alone, and a branch with
+  no reflog stays, since when it moved can't be read.
+
+Where the remote's `dev` has no reflog, or its newest entry isn't where the remote's `dev` stands, when a tip merged
+can't be read, and every branch stays.
+
+The reflog's times are read as written. An entry written with a clock behind, or with its date set, dates its
+observation earlier than it happened, and nothing in the reflog can show it.
+
+Just before it removes a branch, the run reads it again. For a local branch, it reads its working trees and that its
+tip is still reachable from the remote's `dev`, and removes it only at the tip it judged. A remote branch's open pull
+requests are read again, and one atomic push removes it, whose leases name the tip it judged and the remote's `dev`
+it was judged on, which the push leaves as it stands. So a branch that moved meanwhile stays, and so does every
+branch where the remote's `dev` moved. A branch whose eligibility can't be read again stays too. The remote's own
+protection rules still decide every push, and a branch they protect stays.
 
 ### Worktrees
 
@@ -175,7 +207,7 @@ Every removal passes all of these first. Where one fails, the thing stays and th
 | --- | --- | --- |
 | Unsaved git work | Changes, files git doesn't ignore, whatever the repository's configuration hides, and stashes. Any commit that any reference of a repository an item holds reaches, or any reference's reflog, `HEAD` and its own tracking references included, since the cleanup reads no remote but the project's, so those tracking references can't show a commit saved. A warning git gives as it reads those commits counts as one. A worktree's commits that no tracking reference the run read holds | git, in each repository the item holds, and in each worktree |
 | A running process | A run, a server or an editor using the thing | The system lets it be moved aside in one rename |
-| Another session's work | Work in progress the command can't otherwise see | The window; a branch checked out anywhere; a locked worktree; an open pull request |
+| Another session's work | Work in progress the command can't otherwise see | The window; a branch's retention; a branch checked out anywhere; a locked worktree; an open pull request |
 | What the tooling needs | The tooling's own folders, the permanent branches, the main working tree | The module's list, and the rules above |
 | What a session keeps | Anything meant to outlive its task, or that it uses | A `.keep` file, a hold in the work registry, or a worktree's lock |
 
