@@ -135,7 +135,7 @@ rule. A rule of [Records](../records.md) before `1.0.0-rc.7` is named as the old
 | A request's Done when | Acceptance | The template's field for when the request is met |
 | A request's Answer | Answered in | The template's field for the release that answers it |
 | A request's Producer's record | Related record | The template's field for the record on the other side |
-| A request's field written in another form, as `- **Need:** …` | `- **Need** — …` | The template's form of a field |
+| A request's field written in another form, as `- **Need:** …`, a field the template has no place for included | `- **Need** — …`, its label kept, and the list as tight or loose as it was | The template's form of a field |
 | A request headed `R11. …` or `R011 · …` | `11. …`, with its old anchor as an explicit id | The template: a request keeps its number, and its anchor stays |
 | A changelog item's `**Migration:** …` inline | Its sub-item `  - **Migration** — …` | Records: a breaking change gives its migration as its sub-item |
 | A changelog sub-item `  - **Migration:** …` | `  - **Migration** — …` | The same rule, for its form |

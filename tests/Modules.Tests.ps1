@@ -10115,6 +10115,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'docs/requests.md:9 gives the heading ''R3. A prefixed request'', where each request is headed ## <number>. <the requested outcome>'
             'docs/requests.md:17''s request 2 gives the status line ''Done · 1.0'', where it reads *<state> · <target>*: Open, Planned, In progress, Answered, Deferred or Rejected, then the agreed version or Unscheduled'
             'docs/requests.md:19''s request 2 gives the field ''Needed'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in'
+            'docs/requests.md:19''s request 2 writes its field Needed as ''- Needed: x.'', where a field is written - **<Field>** — …'
             'docs/requests.md:21''s request 2 writes its field Need as ''- Need: z.'', where a field is written - **<Field>** — …'
             'docs/requests.md:21''s request 2 gives Need out of its fields'' order, or twice, where they come as Need, Current workaround, Related record, Acceptance, Evidence and Answered in, in that order'
             'docs/requests.md:23''s request 2 numbers a second request 2, where each number is used once'
@@ -10549,6 +10550,41 @@ $null = @(Convert-RecordForm -Path $Directory)
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($converted -join "`n") -cne ($expected -join "`n")) { "the decisions were converted to: $($converted -join ' | ')" }
         if ((@($worklist | Where-Object Record -CEQ 'docs/decisions.md' | ForEach-Object { $_.Departure }) -join ' | ') -cne $expectedWorklist) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/decisions.md' | ForEach-Object Departure) -join ' | ')" }
+    }
+
+    'Convert-RecordForm writes every field of a request in the template''s form, keeping a label the template has no place for, keeps a tight list tight, and the documents check names each such field and its form' = {
+        $directory = Join-Path $scratch 'record-convert-request-fields'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'docs/requests.md' '# Requests', '', '[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)', '',
+        '## Answered for other projects', '', '### 67. A dialog without Insert', '', '*Answered · `1.0.0`*', '',
+        '- **Asked by:** a second host.', '- **What the code does:** it draws Cancel alone.', '- **Answered in:** `1.0.0`', '',
+        '### 66. A dialog that fills a phone', '', '*Answered · `1.0.0`*', '', '- **Asked by:** a host.', '- **What the code does**: it fills the screen.', '- **Answered in:** `1.0.0`', '',
+        '## 65. A flat request', '', '*Answered · `1.0.0`*', '', '- **Need:** a field.', '- **Asked by:** a host.', '- **What the code does:** it works.', '- **Answered in:** `1.0.0`'
+
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample/sample' -ErrorVariable failures)
+        $requests = [System.IO.File]::ReadAllLines((Join-Path $directory 'docs/requests.md'))
+        $expected = @(
+            '# Requests', '', '[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)', '',
+            '## Answered for other projects', '', '### 67. A dialog without Insert', '', '*Answered · `1.0.0`*', '',
+            '- **Asked by** — a second host.', '- **What the code does** — it draws Cancel alone.', '- **Answered in** — `1.0.0`', '',
+            '### 66. A dialog that fills a phone', '', '*Answered · `1.0.0`*', '', '- **Asked by** — a host.', '- **What the code does** — it fills the screen.', '- **Answered in** — `1.0.0`', '',
+            '## 65. A flat request', '', '*Answered · `1.0.0`*', '', '- **Need** — a field.', '- **Asked by** — a host.', '- **What the code does** — it works.', '- **Answered in** — `1.0.0`'
+        )
+        $named = @($worklist | Where-Object { $_.Departure -cmatch '^docs/requests\.md:2[89]' } | ForEach-Object Departure)
+        $checked = @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^docs/requests\.md:2\d' })
+        [System.IO.File]::WriteAllText((Join-Path $directory 'docs/requests.md'), ((@($requests | Select-Object -First 26) + '- **Need**: a field.', '- **Asked by:** a host.', '- **Answered in** — `1.0.0`') -join "`n"))
+        $forms = @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^docs/requests\.md:2\d' })
+
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (($requests -join "`n") -cne ($expected -join "`n")) { "the record of requests became: $($requests -join ' | ')" }
+        if (($named -join ' | ') -cne ('docs/requests.md:28''s request 65 gives the field ''Asked by'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in | ' +
+                'docs/requests.md:29''s request 65 gives the field ''What the code does'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in')) { "the worklist named: $($named -join ' | ')" }
+        if ($checked.Count -ne 2) { "the check of the converted request gave: $($checked -join ' | ')" }
+        if (($forms -join ' | ') -cne ('docs/requests.md:27''s request 65 writes its field Need as ''- Need: a field.'', where a field is written - **<Field>** — … | ' +
+                'docs/requests.md:28''s request 65 gives the field ''Asked by'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in | ' +
+                'docs/requests.md:28''s request 65 writes its field Asked by as ''- Asked by: a host.'', where a field is written - **<Field>** — …')) { "the check of fields in another form gave: $($forms -join ' | ')" }
     }
 
     'Convert-RecordForm reads a block whose first segment is a link as the navigation line, keeping the text after it, and names where a line goes under a title with no block' = {

@@ -1758,16 +1758,19 @@ function Get-RecordFieldProblem {
         $name = $written.TrimEnd(':').Trim()
 
         $isDeclared = $Declared -ccontains $name
-
-        if ($Field -cnotcontains $name -and -not $isDeclared) {
-            "$(& $Label $line.Index) gives the field '$name', where its fields are among $among"
-            continue
-        }
-
+        $isKnown = $Field -ccontains $name -or $isDeclared
         $isWritten = if ($Form -ceq 'colon') { $written.EndsWith(':') -and ($after -ceq '' -or $after.StartsWith(' ')) } else { -not $written.EndsWith(':') -and ($after -ceq '' -or $after.StartsWith(' — ')) }
+
+        if (-not $isKnown) {
+            "$(& $Label $line.Index) gives the field '$name', where its fields are among $among"
+        }
 
         if (-not $isWritten) {
             "$(& $Label $line.Index) writes its field $name as '$(Get-LineQuote -Text $text)', where a field is written $sample"
+        }
+
+        if (-not $isKnown) {
+            continue
         }
 
         # A declared field comes after the template's, each once, in any order among the others declared.
@@ -2807,12 +2810,15 @@ function Read-FieldLabel {
 }
 
 # A field's line in its template's form: its name renamed, written as - **<Field>:** for a decision or - **<Field>** —
-# for a request, and what its label added kept after it. A line that holds no known field stays as it is.
+# for a request, and what its label added kept after it. A line that holds no known field stays as it is, but with
+# -Unknown, where a field the template has no place for, written - **<Label>:** or - **<Label>** — or as one of them
+# with its colon outside the bold, takes the template's form with its label kept.
 function ConvertTo-FieldLine {
     param(
         [Parameter(Mandatory)] [string] $Line,
         [Parameter(Mandatory)] [System.Collections.IDictionary] $Rename,
-        [Parameter(Mandatory)] [ValidateSet('colon', 'dash')] [string] $Form
+        [Parameter(Mandatory)] [ValidateSet('colon', 'dash')] [string] $Form,
+        [switch] $Unknown
     )
 
     if ($Line -cnotmatch $script:FieldItemPattern) {
@@ -2821,10 +2827,18 @@ function ConvertTo-FieldLine {
 
     $marker = $Matches['marker']
     $after = $Matches['after']
-    $label = Read-FieldLabel -Label $Matches['label'].Trim() -Rename $Rename
+    $written = $Matches['label'].Trim()
+    $label = Read-FieldLabel -Label $written -Rename $Rename
 
     if (-not $label) {
-        return $Line
+        $isField = ($written.EndsWith(':') -and ($after -ceq '' -or $after -match '^\s')) -or $after -match '^(?::(?:\s|$)| (?:—|–)(?:\s|$))'
+
+        if (-not $Unknown -or -not $isField -or $written.TrimEnd(':').Trim() -ceq '') {
+            return $Line
+        }
+
+        $label = [pscustomobject]@{ Name = $written.TrimEnd(':').Trim(); Qualifier = '' }
+        $Rename = @{ $label.Name = $label.Name }
     }
 
     $rest = ($after -replace '^\s*(?::|—|–)?\s*', '')
@@ -2838,8 +2852,9 @@ function ConvertTo-FieldLine {
 }
 
 # The items of an entry's body, its lines after its status line: each top-level list item with the lines that
-# continue it, and whether the body holds only items, the lines before the first, the lines after the last, and
-# whether the items are separated by blank lines. Each line is its text and its text outside code and comments.
+# continue it and the blank lines after it, and whether the body holds only items, the lines before the first, the
+# lines after the last, and whether the items are separated by blank lines. Each line is its text and its text
+# outside code and comments.
 function Read-EntryItem {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Line)
 
@@ -2888,7 +2903,8 @@ function Read-EntryItem {
         }
 
         $item.Lines = $kept
-        if ($item -eq $items[-1]) { $trailing.AddRange($blanks) }
+        $item | Add-Member -NotePropertyName After -NotePropertyValue @()
+        if ($item -eq $items[-1]) { $trailing.AddRange($blanks) } else { $item.After = @($blanks) }
     }
 
     foreach ($current in $next) { $trailing.Add($current) }
@@ -2897,14 +2913,16 @@ function Read-EntryItem {
 }
 
 # The lines of an entry's body with its items in its template's order, where every item is a field the template
-# names or the project declares and the body holds nothing else, and as they are otherwise.
+# names or the project declares and the body holds nothing else, and as they are otherwise, each item with the blank
+# lines that followed it. Items put in order are separated by a blank line where the body's were.
 function Write-EntryItem {
     param([Parameter(Mandatory)] [object] $Body, [Parameter(Mandatory)] [string[]] $Order, [string[]] $Declared = @())
 
     $items = @($Body.Items)
     $names = @($items | ForEach-Object { if ($_.Lines[0].Text -cmatch $script:FieldItemPattern) { $Matches['label'].TrimEnd(':').Trim() } else { '' } })
+    $isOrdered = $Body.OnlyItems -and @($names | Where-Object { $Order -cnotcontains $_ -and $Declared -cnotcontains $_ }).Count -eq 0
 
-    if ($Body.OnlyItems -and @($names | Where-Object { $Order -cnotcontains $_ -and $Declared -cnotcontains $_ }).Count -eq 0) {
+    if ($isOrdered) {
         # A declared field follows the template's, the declared ones in the order the entry gives them.
         $keyOf = { param($name) if ($Declared -ccontains $name) { $Order.Count } else { [array]::IndexOf($Order, $name) } }
         $positions = @(for ($index = 0; $index -lt $items.Count; $index++) { [pscustomobject]@{ Item = $items[$index]; Key = (& $keyOf $names[$index]) * 10000 + $index } })
@@ -2914,8 +2932,9 @@ function Write-EntryItem {
     @($Body.Leading | ForEach-Object { $_.Text })
 
     for ($index = 0; $index -lt $items.Count; $index++) {
-        if ($index -gt 0 -and $Body.IsLoose) { '' }
+        if ($index -gt 0 -and $isOrdered -and $Body.IsLoose) { '' }
         @($items[$index].Lines | ForEach-Object { $_.Text })
+        if (-not $isOrdered -and $index + 1 -lt $items.Count -and $items[$index].PSObject.Properties['After']) { @($items[$index].After | ForEach-Object { $_.Text }) }
     }
 
     @($Body.Trailing | ForEach-Object { $_.Text })
@@ -3360,7 +3379,7 @@ function ConvertTo-RequestForm {
         foreach ($current in $lines | Select-Object -Skip 1) {
             if ($null -ne $current.Prose -and $current.Prose -notmatch '^\s' -and $current.Text -cmatch $script:FieldItemPattern) {
                 $label = $Matches['label'].Trim()
-                $renamed = ConvertTo-FieldLine -Line $current.Text -Rename $script:RequestFieldRename -Form dash
+                $renamed = ConvertTo-FieldLine -Line $current.Text -Rename $script:RequestFieldRename -Form dash -Unknown
 
                 if ($renamed -cne $current.Text) {
                     $Context.Change.Add("line $($current.Index + 1): the field $($label -replace '[:,].*$', '') of '$($unit.Title)' in the template's form")
@@ -3931,7 +3950,8 @@ function Convert-RecordForm {
       is; a Kind the index gives is removed, and its qualifier kept as the entry writes it.
     - a request's heading R11. or R011 · numbered 11., its old anchor kept as an explicit id; Needed becomes Need,
       Done when Acceptance, Answer Answered in and Producer's record Related record, each written - **<Field>** —,
-      in the template's order. Asked by, which names who asked, stays a field of its own for the session.
+      in the template's order. Asked by, which names who asked, stays a field of its own for the session, and each
+      field the template has no place for is written - **<Label>** — with its label kept. A tight list stays tight.
     - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
       paragraph after it; each change without a bold lead takes its opening clause, up to the first comma, colon or
       full stop before a space or the line's end within twelve words, in bold; an inline **Migration:** becomes its
