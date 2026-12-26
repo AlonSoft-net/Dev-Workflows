@@ -59,10 +59,11 @@ late still finds a stall within its window.
 ### A pass
 
 1. **It finds the projects on the machine** from the install's pin records in `~/.dev-workflows/pins`, each of which
-   names a project's folder, and from the project the session's `Watch-Work` runs in, since a project that follows its
-   own working tree pins no release. It reads each project's `dev-workflows.json` through `Read-CheckoutProjectFile`. A
-   project whose file turns the [CI watcher](../../README.md#the-ci-watcher) on is a watched project, as the CI watcher
-   counts them.
+   names a project's folder, and from the projects of the sessions running `Watch-Work`, since a project that follows
+   its own working tree pins no release. Each `Watch-Work` records its session's project in
+   `~/.dev-workflows/watch/sessions`, bound to the session's process, and a pass removes the record once that process
+   ends. It reads each project's `dev-workflows.json` through `Read-CheckoutProjectFile`. A project whose file turns
+   the [CI watcher](../../README.md#the-ci-watcher) on is a watched project, as the CI watcher counts them.
 2. **It reads each watched project's runs in progress,** one call for each project, and each such run's jobs and their
    steps, one call for each run. Only a step running past ten minutes needs the latest passing run's times, two calls
    for its workflow, so a pass of a quiet machine makes one call for each project.

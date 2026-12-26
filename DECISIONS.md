@@ -48,16 +48,23 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   fallback, which no platform needs; and writing the credentials in NuGet's merged order, which lists the farther
   file's first and still differs from the earlier reader's.
 
-## The work watchdog reads the session's own project beside those the pins name
+## The work watchdog reads the project of each session running it beside those the pins name
 
 *December 26, 2026, by the session, building request 33's watchdog as the maintainer approved it · In force*
 
-- **Decided:** a pass of [the work watchdog](docs/accepted/work-watchdog-design.md) reads the runs of the project the
-  session's `Watch-Work` runs in, beside the projects the install's pin records name, where its `dev-workflows.json`
-  turns the CI watcher on.
+- **Decided:** each `Watch-Work` records its session's project in `~/.dev-workflows/watch/sessions`, bound to the
+  session's process as a visible run's record is. Every pass of
+  [the work watchdog](docs/accepted/work-watchdog-design.md) reads the runs of each live session's project, beside the
+  projects the install's pin records name, where its `dev-workflows.json` turns the CI watcher on. A pass removes the
+  record of a session whose process ended.
 - **Why:** a project that follows its own working tree, as Dev-Workflows does, pins no release, so the pin records name
-  no folder of it, and its runs would go unwatched while its own sessions run the watchdog.
-- **Turned down:** reading the pin records alone, as the design's pass sets out.
+  no folder of it, and its runs would go unwatched while its own sessions run the watchdog. Every pass reads it, so a
+  CI stall keeps its first `found` time whichever session runs the pass, and goes to another session a pass after it
+  was found.
+- **Turned down:**
+  - Reading the pin records alone, as the design's pass sets out.
+  - Reading the project of the session that runs the pass alone, beside the pins. A pass another session runs would
+    then drop the stall, and the next pass that read it would find it anew, so its handover would keep waiting.
 
 ## The work watchdog reads an agent's transcript of the last day, and its hand-back as its end
 
@@ -4818,7 +4825,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
-- [The work watchdog reads the session's own project beside those the pins name](#the-work-watchdog-reads-the-sessions-own-project-beside-those-the-pins-name)
+- [The work watchdog reads the project of each session running it beside those the pins name](#the-work-watchdog-reads-the-project-of-each-session-running-it-beside-those-the-pins-name)
 - [The work watchdog reads an agent's transcript of the last day, and its hand-back as its end](#the-work-watchdog-reads-an-agents-transcript-of-the-last-day-and-its-hand-back-as-its-end)
 - [A heavy run that waits for room says so every five minutes](#a-heavy-run-that-waits-for-room-says-so-every-five-minutes)
 - [The work watchdog reads agents' transcripts and every watched project's runs](#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs)

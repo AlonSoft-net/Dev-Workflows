@@ -1078,9 +1078,10 @@ function New-VisibleRunRecord {
 }
 
 # A repository for the watchdog's cases, its origin on GitHub as owner/name, its dev-workflows.json turning the CI
-# watcher on or not, and pinned in the machine's home as the install pins a project's .claude folder.
+# watcher on or not, and pinned in the machine's home as the install pins a project's .claude folder, unless it's
+# unpinned.
 function New-WatchedRepository {
-    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Repository, [switch] $Unwatched)
+    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Repository, [switch] $Unwatched, [switch] $Unpinned)
 
     $path = Join-Path $Machine.Folder ($Repository -replace '/', '-')
     $null = New-Item -ItemType Directory -Force -Path $path
@@ -1088,7 +1089,7 @@ function New-WatchedRepository {
     $null = git -C $path remote add origin "https://github.com/$Repository.git" 2>&1
     $file = if ($Unwatched) { '{ "sdkTaker": {} }' } else { '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }] } }' }
     [System.IO.File]::WriteAllText((Join-Path $path 'dev-workflows.json'), $file)
-    Set-ReleasePin -PinnedBy "$($path -replace '\\', '/')/.claude" -Release '1.0.0' -DevWorkflowsHome $Machine.Home
+    if (-not $Unpinned) { Set-ReleasePin -PinnedBy "$($path -replace '\\', '/')/.claude" -Release '1.0.0' -DevWorkflowsHome $Machine.Home }
     $path
 }
 
@@ -5713,6 +5714,48 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             $said = @(Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $first)
             if ($global:WatchCalls.Count -ne 2) { "the pass after the reset called $($global:WatchCalls -join ', ')" }
             if ($said.Count -ne 1 -or $said[0] -notlike 'The work watchdog can''t read the runs of sample-org/second on GitHub: *Bad credentials (HTTP 401)') { "a refusal other than the limit's told '$($said -join ' || ')'" }
+        }
+        finally {
+            Restore-WatchMachine -Machine $machine
+        }
+    }
+
+    'the work watchdog''s every pass reads the project of each session running Watch-Work, pinned or not, while its process lives' = {
+        $machine = New-WatchMachine -Name 'watch-sessions'
+
+        try {
+            $now = $machine.Clock.Now
+            $at = { param([double] $Minutes) $now.AddMinutes(-$Minutes).ToString('o', [cultureinfo]::InvariantCulture) }
+            $solo = New-WatchedRepository -Machine $machine -Repository 'sample-org/solo' -Unpinned
+            $null = New-WatchedRepository -Machine $machine -Repository 'sample-org/left' -Unpinned
+            Set-WatchApi -Answers @{
+                'repos/sample-org/solo/actions/runs?status=in_progress&per_page=100'   = @{ workflow_runs = @(@{ id = 1; workflow_id = 10; name = 'CI'; html_url = 'https://github.com/sample-org/solo/actions/runs/1'; head_repository = @{ full_name = 'sample-org/solo' } }) }
+                'repos/sample-org/solo/actions/runs/1/jobs?filter=latest&per_page=100' = @{ jobs = @(@{ id = 100; name = 'build'; status = 'in_progress'; html_url = 'https://github.com/sample-org/solo/actions/runs/1/job/100'; steps = @(@{ number = 1; name = 'Build'; status = 'in_progress'; started_at = & $at 30 }) }) }
+                'repos/sample-org/solo/actions/workflows/10/runs?status=success&per_page=1' = @{ workflow_runs = @(@{ id = 2 }) }
+                'repos/sample-org/solo/actions/runs/2/jobs?filter=latest&per_page=100' = @{ jobs = @(@{ name = 'build'; steps = @(@{ number = 1; name = 'Build'; status = 'completed'; started_at = & $at 100; completed_at = & $at 95 }) }) }
+                'repos/sample-org/left/actions/runs?status=in_progress&per_page=100'   = @{ workflow_runs = @() }
+            }
+
+            # A session whose process ended left its record, naming a project of its own.
+            $sessions = Join-Path $machine.Home 'watch' 'sessions'
+            $null = New-Item -ItemType Directory -Force -Path $sessions
+            $stamp = & ((Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry') { Get-ProcessStamp -Id $PID }
+            $ended = Join-Path $sessions 'ended.json'
+            [System.IO.File]::WriteAllText($ended, (@{ session = 'session-ended'; folder = (Join-Path $machine.Folder 'sample-org-left'); process = @{ id = $stamp.Id; start = 'another start'; boot = $stamp.Boot } } | ConvertTo-Json))
+
+            # Session A, in the project no pin names, runs a pass, and session B, in no project, runs the next.
+            $said = @(Invoke-WatchSession -Machine $machine -Session 'session-a' -Path $solo)
+            if ($said.Count -ne 1 -or $said[0] -notlike 'A CI job stopped moving: sample-org/solo, *') { "session A, in the job's project, was told '$($said -join ' || ')'" }
+            $machine.Clock.Now = $now.AddMinutes(5)
+            $null = Invoke-WatchSession -Machine $machine -Session 'session-b'
+
+            $pass = Get-Content -LiteralPath (Join-Path $machine.Home 'watch' 'pass.json') -Raw | ConvertFrom-Json -DateKind String
+            $stall = @($pass.stalls | Where-Object { $_.key -like 'ci:sample-org/solo:*' })
+            if ($pass.repositories -notcontains 'sample-org/solo') { "session B's pass read $($pass.repositories -join ', '), without session A's project" }
+            if ($stall.Count -ne 1) { "session B's pass holds $($stall.Count) stalls of session A's project" }
+            elseif ($stall[0].found -cne $now.ToString('o', [cultureinfo]::InvariantCulture)) { "session A's stall reads as found at $($stall[0].found), where it was found at $($now.ToString('o'))" }
+            if (@($global:WatchCalls | Where-Object { $_ -like 'repos/sample-org/left/*' }).Count -gt 0) { 'the project of a session whose process ended was read' }
+            if (Test-Path -LiteralPath $ended) { 'the record of a session whose process ended stayed' }
         }
         finally {
             Restore-WatchMachine -Machine $machine

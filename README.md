@@ -430,10 +430,10 @@ Each kind of work stalls where it hasn't moved within its window:
 | A wait on a peer | The record `New-PeerWait` writes | An hour passes without `Complete-PeerWait` ending it |
 
 - **A watched project** is one whose `dev-workflows.json` turns the [CI watcher](#the-ci-watcher) on, among the
-  projects the install's pin records name and the project the session works in. A step the latest passing run doesn't
-  hold has the job's [time limit](docs/verification.md#each-job-stops-at-a-time-limit) alone as its bound. A CI
-  stall's report gives the tail of the job's log where GitHub serves the log of a job still running, and the job's
-  link otherwise.
+  projects the install's pin records name and the projects of the sessions running `Watch-Work`. A step the latest
+  passing run doesn't hold has the job's [time limit](docs/verification.md#each-job-stops-at-a-time-limit) alone as
+  its bound. A CI stall's report gives the tail of the job's log where GitHub serves the log of a job still running,
+  and the job's link otherwise.
 - **An agent's last turn is unfinished** where its transcript ends in a tool call with no result after it, or a result
   with no reply after it. A turn that ends in a reply, the result of the agent's hand-back or an interruption is
   finished. A pass reads the transcripts written within the last day.
@@ -465,9 +465,9 @@ A machine keeps what Dev-Workflows needs beside its projects in one folder under
   [Release checkouts](docs/agents.md#release-checkouts) sets out.
 - **The pin records,** in `pins`: one for each folder the install command installed instructions in, naming the
   release installed there, and one of the automation sync command, naming the releases it reads.
-- **The work watchdog's records,** in `watch`: a record of each visible run and each wait on a peer, the latest pass
-  and its stalls, and a record of each stall told, as [the work watchdog](#the-work-watchdog) reads them. A pass
-  removes what's stale there.
+- **The work watchdog's records,** in `watch`: a record of each visible run, each session running `Watch-Work` and each
+  wait on a peer, the latest pass and its stalls, and a record of each stall told, as
+  [the work watchdog](#the-work-watchdog) reads them. A pass removes what's stale there.
 
 ## The checks
 

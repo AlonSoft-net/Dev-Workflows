@@ -11,9 +11,11 @@ Import-Module (Join-Path $PSScriptRoot 'ProjectFile.psm1')
 Import-Module (Join-Path $PSScriptRoot 'WorkRegistry.psm1')
 
 # The folder of the Dev-Workflows home the watchdog keeps its records in, and the folders and files in it: the visible
-# runs' records, the waits on a peer, a record for each stall told, the latest pass and the claim a pass runs under.
+# runs' records, the sessions running Watch-Work, the waits on a peer, a record for each stall told, the latest pass and
+# the claim a pass runs under.
 $watchFolder = 'watch'
 $runFolder = 'runs'
+$sessionFolder = 'sessions'
 $waitFolder = 'waits'
 $toldFolder = 'told'
 $passFile = 'pass.json'
@@ -207,16 +209,37 @@ function New-SourceStall {
     New-WatchStall -Key "source:$Source`:$(Get-WatchDigest $Problem)" -Kind 'source' -Report "The work watchdog can't read $Source`: $Problem"
 }
 
-# The projects on the machine whose dev-workflows.json turns the CI watcher on: those whose folders the install's pin
-# records name, and the project of the folder given. Returns each one's repository and the problems reading them.
+# The projects on the machine whose dev-workflows.json turns the CI watcher on: those of the sessions running
+# Watch-Work, and those whose folders the install's pin records name. A session's record whose process ended is
+# removed. Returns each one's repository and the problems reading them.
 function Get-WatchedProject {
-    param([Parameter(Mandatory)] [string] $DevWorkflowsHome, [AllowEmptyString()] [string] $Folder = '')
+    param([Parameter(Mandatory)] [string] $DevWorkflowsHome)
 
     $folders = [System.Collections.Generic.List[string]]::new()
     $problems = [System.Collections.Generic.List[object]]::new()
     $pins = Join-Path $DevWorkflowsHome 'pins'
+    $sessions = Join-Path (Get-WatchFolder -DevWorkflowsHome $DevWorkflowsHome) $sessionFolder
 
-    if ($Folder) { $folders.Add($Folder) }
+    foreach ($file in @(if ([System.IO.Directory]::Exists($sessions)) { [System.IO.Directory]::GetFiles($sessions, '*.json') | Sort-Object })) {
+        try {
+            $record = Read-WatchRecord -Path $file
+            if ($null -eq $record) { continue }
+            $alive = Test-WatchProcess -Process (Get-WatchValue $record 'process')
+        }
+        catch {
+            $problems.Add((New-SourceStall -Source "the session's record $file" -Problem $_.Exception.Message))
+            continue
+        }
+
+        if (-not $alive) {
+            $problem = Remove-WatchRecord -Path $file -Source "the session's record $file"
+            if ($problem) { $problems.Add($problem) }
+            continue
+        }
+
+        $folder = "$(Get-WatchValue $record 'folder')"
+        if ($folder) { $folders.Add($folder) }
+    }
 
     foreach ($pin in @(if ([System.IO.Directory]::Exists($pins)) { [System.IO.Directory]::GetFiles($pins, '*.json') | Sort-Object })) {
         try {
@@ -598,7 +621,6 @@ function Invoke-WatchPass {
     param(
         [Parameter(Mandatory)] [string] $DevWorkflowsHome,
         [Parameter(Mandatory)] [string] $TranscriptFolder,
-        [AllowEmptyString()] [string] $Folder = '',
         [Parameter(Mandatory)] [datetime] $Now
     )
 
@@ -617,7 +639,7 @@ function Invoke-WatchPass {
     $earlierReports = @{}
     foreach ($stall in $earlierStalls) { $earlierReports["$($stall['key'])"] = "$($stall['report'])" }
 
-    $projects = Get-WatchedProject -DevWorkflowsHome $DevWorkflowsHome -Folder $Folder
+    $projects = Get-WatchedProject -DevWorkflowsHome $DevWorkflowsHome
     foreach ($problem in $projects.Problems) { $stalls.Add($problem) }
 
     $calls = @{ Count = 0; ResumesAt = $null }
@@ -646,7 +668,10 @@ function Invoke-WatchPass {
     # Each stall keeps the time a pass first found it, so a stall its owning session doesn't take within a pass goes
     # to the next session that reads it.
     $found = @{}
-    foreach ($stall in $earlierStalls) { $found["$($stall['key'])"] = "$($stall['found'])" }
+    foreach ($stall in $earlierStalls) {
+        $foundAt = ConvertFrom-WatchTime $stall['found']
+        if ($foundAt) { $found["$($stall['key'])"] = ConvertTo-WatchTime $foundAt }
+    }
     $unique = [ordered]@{}
 
     foreach ($stall in $stalls) {
@@ -732,9 +757,9 @@ function Watch-Work {
     serves every session on the machine. A pass reads five kinds of work in flight:
 
     - Each CI job in a run in progress of a watched project: one whose dev-workflows.json turns the CI watcher on,
-      among the projects the install's pin records in the Dev-Workflows home name and the project the path is in. A
-      job stalls where its step has run more than twice its time in the same job of the workflow's latest passing run,
-      and at least ten minutes. A step that run doesn't hold has the job's time limit alone as its bound.
+      among the projects of the sessions running Watch-Work and those the install's pin records in the Dev-Workflows
+      home name. A job stalls where its step has run more than twice its time in the same job of the workflow's latest
+      passing run, and at least ten minutes. A step that run doesn't hold has the job's time limit alone as its bound.
     - Each visible run Start-VisibleRun started: it stalls where its log hasn't grown in fifteen minutes while its
       process lives, and at once where its process ended without writing its exit file.
     - Each agent whose transcript Claude Code wrote within the last day: it stalls where its transcript hasn't grown in
@@ -786,10 +811,13 @@ function Watch-Work {
     $checkout = Get-WatchCheckout -Folder $folder
     $repository = if ($checkout) { $checkout.Repository } else { '' }
 
+    # The session's record names its project to every pass, while its process lives.
+    $sessionRecord = [ordered]@{ session = $session.Id; folder = $folder; process = [ordered]@{ id = $sessionStamp.Id; start = $sessionStamp.Start; boot = $sessionStamp.Boot } }
+    $null = Write-WatchRecord -Path (Join-Path $watch $sessionFolder "$(Get-WatchDigest $session.Id).json") -Data $sessionRecord -Replace
+
     while ($true) {
         $stamp = Get-ProcessStamp -Id $session.ProcessId
         if (-not $stamp -or $stamp.Start -cne $sessionStamp.Start) { return }
-
 
         $now = & $watchReadings.Now
         # A latest pass that can't be read is due: the pass names it as a source it can't read, and replaces it.
@@ -801,7 +829,7 @@ function Watch-Work {
                 # Another run's pass may have ended since the latest pass was read.
                 $pass = try { Read-WatchRecord -Path (Join-Path $watch $passFile) } catch { $null }
                 $started = ConvertFrom-WatchTime (Get-WatchValue $pass 'started')
-                if (-not $started -or $now - $started -ge $passInterval) { $pass = Invoke-WatchPass -DevWorkflowsHome $homeFolder -TranscriptFolder $transcripts -Folder $folder -Now $now }
+                if (-not $started -or $now - $started -ge $passInterval) { $pass = Invoke-WatchPass -DevWorkflowsHome $homeFolder -TranscriptFolder $transcripts -Now $now }
             }
             finally {
                 [System.IO.File]::Delete((Join-Path $watch $claimFile))
