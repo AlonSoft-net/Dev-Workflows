@@ -12,6 +12,11 @@ built before it's approved.
 From `1.0.0-rc.5`, [the readable records design](readable-records-design.md) sets what the features status, the
 roadmap and the decision record hold in place of this design.
 
+From `1.0.0-rc.7`, [the record form design](record-form-design.md) supersedes in part its rule that a published
+changelog entry never changes, as
+[the decision](../../DECISIONS.md#every-projects-records-take-the-form-their-templates-give-in-100-rc7) sets out:
+every entry of the five root records, a published one included, takes the form its template gives it.
+
 ## The standard
 
 The standard is Part I of the proposal, as the maintainer wrote it, apart from the departures
@@ -74,7 +79,8 @@ counts:
 - **The roadmap** holds its five sections in order, and each deferral gives its reason and its trigger.
 - **The changelog's unreleased entry, and every entry that uses a category,** holds only the eight categories, in
   order, each once and none empty. Each breaking change gives its migration. An entry written before the repository
-  adopted the standard uses no category, so the check never asks a published entry to change.
+  adopted the standard uses no category, so the check never asks a published entry to change. From `1.0.0-rc.7`,
+  every entry holds the categories, as [the record form design](record-form-design.md#the-changelog) sets out.
 - **The changelog holds an entry headed by its version,** as ``## `1.0.0` ``, which the release tooling reads.
 - **The decision record, `DECISIONS.md`, exists,** since each decided document's approval is recorded there.
 - **No template placeholder,** text in double braces, is left outside `docs/templates/` and code. A workflow's
@@ -95,7 +101,9 @@ Every repository meets the standard, and adopts it in one change, the commit tha
 1. It moves its documents, by [the structure's procedure](documentation-structure-design.md#the-procedure).
 2. It rewrites its features status and roadmap to the standard. Every item goes to its new home, and a state the
    records don't settle is marked *Unknown* for the maintainer, never inferred.
-3. It writes its unreleased changelog entry in categories, and leaves its published entries as they are.
+3. It writes its unreleased changelog entry in categories, and leaves its published entries as they are. From
+   `1.0.0-rc.7`, it converts every entry to its template's form, as
+   [the record form design](record-form-design.md#rollout) sets out.
 4. It gives its README the four links, as [The README](../records.md#the-readme) sets out.
 5. It removes the `standard` input from its workflows, and passes the check.
 

@@ -110,17 +110,27 @@ returns the editorial worklist. With `-WhatIf` it lists each change and writes n
 | No navigation line, or another one | The template's, with the project's own links after it |
 | A decision's `*<date>, by <who>, approving <link> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*`, and `- **Applies to:** <link>` |
 | A decision's `*<date>, by <who> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*` |
+| A decision's `*<date>. Decided by <who> · …*` or `*<date> · Decided by <who> · …*`, with or without its outcome and its implementation state | The template's status line, Accepted where it gives no outcome, its state kept |
+| A decision's `Superseded by <link>` or `Superseded in part by <link>`, undated | `Superseded on <date>, by <link>`, the date the linked entry's |
 | A decision's Decided | Decision |
 | A decision's Turned down or Declined | Alternatives |
 | A decision's Kind, where the index lists the entry under that area | Removed, since the index gives it |
+| A decision's Kind that adds a qualifier to the area the index gives | The qualifier alone, on the worklist for the session to place |
+| A decision's field written in another form, as `- **Decision**: …` | `- **Decision:** …` |
+| A decision's or a request's fields in another order | The template's order, a field the project declares after Supersedes |
 | A request's Needed | Need |
 | A request's Done when | Acceptance |
 | A request's Answer | Answered in |
 | A request's Asked by, or Producer's record | Related record |
+| A request's field written in another form, as `- **Need:** …` | `- **Need** — …` |
 | A request headed `R11. …` or `R011 · …` | `11. …`, with its old anchor as an explicit id |
 | A changelog item's `**Migration:** …` inline | Its sub-item `  - **Migration** — …` |
+| A changelog sub-item `  - **Migration:** …` | `  - **Migration** — …` |
 | A changelog item without a bold lead | Its opening clause, up to the first comma, colon or full stop within twelve words, in bold |
 | A changelog date in another form | `*Month D, YYYY*` |
+| A changelog date line that carries more after its date, such as its contract versions | The date line alone, and what it carried in the paragraph after it, on the worklist for a test that parses the old line |
+| A roadmap navigation line without Latest release or On dev | Latest release the changelog's first dated entry, or No release yet, and On dev its first unreleased entry |
+| A group of the roadmap's progress table with a done row after an open one | Its done rows first, each group's order otherwise kept |
 
 Everything else stays for the session: a decision with no author, which the converter never infers, an outcome of
 Rejected, a field the template has no place for, a changelog entry without categories, an introduction to move, a

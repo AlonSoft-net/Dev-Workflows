@@ -8,6 +8,21 @@
 
 ### Breaking changes
 
+- **Every project's five root records take the form their templates give them, every entry included,** or the
+  documents check fails, as [the record form design](docs/accepted/record-form-design.md) sets out: the README's
+  paragraph and its First use, Example and Project sections, each record's navigation line, every changelog entry in
+  categories with each change's bold lead, each decision's status line and fields, each request's heading, status line
+  and fields, and the roadmap's done rows first with each released version's total row. Each problem names its record's
+  line. `Convert-RecordForm` makes the mechanical part of the change, layout and labels alone, and returns what's left.
+  A decision may give each field the project's `dev-workflows.json` declares under `records`.
+  - **Migration** — a pre-test of the candidate runs `Convert-RecordForm` from the candidate's checkout in the
+    pre-test's worktree, does its worklist there and runs the candidate's documents check, committing nothing to the
+    project's line. The take lands the conversion first, in a commit of its own, `docs: take the records' template
+    form`, made with the released command: `Convert-RecordForm -Path . -WhatIf` lists each change,
+    `Convert-RecordForm -Path .` makes them, and the session does each item of the worklist it returns by hand. A
+    project whose decisions give a field of their own adds `"records": { "decisionFields": [...] }` to
+    `dev-workflows.json` in the take's commit, `build: take Dev-Workflows 1.0.0-rc.7`, since `1.0.0-rc.6` refuses
+    `records`. The converted records, the declared field's entries included, go in the conversion's commit.
 - **A decision record that keeps its old shape fails the documents check,** as
   [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
   decisions held as a table's rows, a `DECISIONS.md` over 50 entries or 64 KB with no index, and a table cell over 400

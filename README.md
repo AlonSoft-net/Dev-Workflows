@@ -290,7 +290,8 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 | `Invoke-AffectedSet` | Runs a change's affected set as one heavy run, in the map's order, stopping at the first check that fails; skips a check whose inputs match a recorded pass, records each pass, and leaves what a wide change can't run to the integration run |
 | `Test-DocumentLink` | Checks the relative links, anchors and links into GitHub repositories of every Markdown document under a root, in folders whose names start with a dot too, and the release each call of Dev-Workflows' actions pins, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
-| `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, and the decision record's entries and index, as [`actions/documents`](actions/documents/action.yml) runs it, and gives the advisory findings apart |
+| `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, the decision record's entries and index, and the five root records' form, as [`actions/documents`](actions/documents/action.yml) runs it, and gives the advisory findings apart |
+| `Convert-RecordForm` | Converts a repository's five root records to the form their templates give them, as far as a script can without changing a word, refuses a record whose words would change, and returns the editorial worklist, each departure left by record and line. `-WhatIf` lists each change and writes nothing |
 | `Measure-WorkTime` | Measures the active time a piece of work took, from the author times of a revision range or a list of commits, as the [roadmap's progress table](docs/accepted/readable-records-design.md#measuring-model-time) records it |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
@@ -355,6 +356,12 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
   a reader may struggle, such as a large document with few headings or a long explanation, and fails nothing, since
   whether text reads well is a reviewer's judgment. A decision held as a table's row, a large record without an
   index and a table cell over 400 characters are problems. `actions/documents` and the gate list each one.
+- **`Test-DocumentStandard` holds the five root records to their templates' form,** every entry included, and names
+  each departure by its record and line, as [the record form design](docs/accepted/record-form-design.md) sets out.
+  It reads the decision fields the root's `dev-workflows.json` declares, under the repository `-Repository` names or
+  the root's origin. `Convert-RecordForm` makes the mechanical part of a conversion, layout and labels alone. It
+  compares each entry's words before and after, writes no record whose words would change, and converts a converted
+  record to itself.
 - **The decision record's checks read its entries:** every second-level heading but the Index and Decisions by area
   is an entry, and its first paragraph, wholly emphasized in single asterisks, is its line. The line ends with the
   entry's force: `In force`, `Superseded by` the entry that replaced it,

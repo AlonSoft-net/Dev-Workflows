@@ -46,17 +46,21 @@ requests are among [the documents](#the-documents) below.
   [When a task ends](reporting.md#when-a-task-ends) sets out. A session's own decision holds unless the maintainer
   changes it.
 - **The maintainer's review of an entry is recorded on the entry, beside who took the decision, never in its place.**
-  - The line under the entry's heading, its first paragraph, wholly emphasized in single asterisks, gives the entry's
-    date, and who took the decision or that no record shows who did. It adds the review, an approval or a confirmation,
-    with its date, and ends with the entry's state after ` · `: the implementation state where the project keeps one,
-    then its force, *In force*, *Superseded by* its replacement, or *Superseded in part by* each replacement with the
-    part it replaced:
+  - The line under the entry's heading, its first paragraph, wholly emphasized in single asterisks, is its status
+    line. It gives the entry's date, who took the decision or that no record shows who did, its outcome, Accepted or
+    Rejected for a decision that declined a proposal, the implementation state where the project keeps one, and its
+    force: *In force*, *Superseded on* the date *by* its replacement, or *Superseded in part on* the date *by* each
+    replacement with the part it replaced:
     ```markdown
-    *December 5, 2026. Introduced in `1.0.0-preview.9`. Original decision-maker unrecorded. Confirmed by the maintainer
-    on December 13, 2026 · In force*
+    *December 5, 2026 · Decided by the maintainer · Accepted · In force*
     ```
-  - A condition the review adds is a bullet of its own. So is a correction of a fact the entry got wrong, such as the
-    release that introduced it.
+  - The entry's fields follow, each written `- **Decision:** …` or followed by a nested list: Decision and Why, which
+    every entry gives, then Alternatives, Applies to, Review and Supersedes, in that order, as the
+    [decision template](templates/DECISIONS.md) gives them. A field the project's own rules require of a decision
+    follows Supersedes, once, where the project's `dev-workflows.json` names it under `records`, as
+    `"records": { "decisionFields": ["Legal documents"] }`.
+  - The review, an approval or a confirmation with its date, a condition it adds and a correction of a fact the entry
+    got wrong, such as the release that introduced it, is its Review.
   - A reason proposed after the decision says so beside its **Why** until the maintainer confirms it.
   - A review that changes what was decided supersedes the entry.
 - **An open decision carries a proposal** until the maintainer takes it.
@@ -120,8 +124,8 @@ pins rather than copying them. It keeps a template of its own only for what's pa
    [Moving to one roadmap](accepted/readable-records-design.md#moving-to-one-roadmap) sets out. Every item goes to its
    new home, wherever the old records keep it, and a state the records don't settle is marked *Unknown* for the
    maintainer, never inferred;
-3. writes the unreleased changelog entry in categories, and leaves the published entries as they are;
-4. gives the README [the four links](#the-readme);
+3. writes the changelog's entries in categories;
+4. gives the README [its sections and the four links](#the-readme);
 5. passes [the check](#the-check) wherever its documents are checked, with no `standard` input left in its workflows.
    A documents job checks out the repository's history, `fetch-depth: 0`, where its documents link into it at a tag
    or a commit, as a link to a removed document's last copy does.
@@ -139,8 +143,12 @@ A link from outside the repository names a release or a commit, so it keeps work
 - **Another project's document** that links a moved document at a branch breaks the same way, so the change asks that
   project to re-point the link.
 
-Reformatting a published record is never needed. A project that wants it does it in a change of its own, reviewed for
-lost meaning.
+**The five root records take the form their templates give them, every entry included,** a published one too:
+`README.md`, `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` and `docs/roadmap.md`, as
+[the record form design](accepted/record-form-design.md) sets out. A record kept in another form is converted as the
+project takes `1.0.0-rc.7`, in a commit of its own before its take. The tooling's `Convert-RecordForm` makes the
+mechanical part of the change, layout and labels alone, verifies that every entry's words stay and returns what's
+left for the session's hand.
 
 ### Where each document lives
 
@@ -188,7 +196,10 @@ The decision record holds every approval and every rejection, and a document's d
 
 ### The README
 
-The README gives these four links together, under these labels, whatever path a project already uses:
+The README opens with its title and a paragraph of what the project does, who uses it and what it makes possible.
+`## First use` is its first section, `## Example` its second, and `## Project` its last, any other section between
+them. The Project section opens with its navigation line, which gives these four links together, in this order and
+under these labels, whatever path a project already uses, and may add other links after them:
 
 | Reader's question | Label | Location in a new project |
 | --- | --- | --- |
@@ -258,9 +269,12 @@ A status is a mark and a word, or *Unknown* during a migration:
 
 ### The changelog
 
-The changelog keeps one entry to a release, newest first. Each entry keeps its version heading and the first nonblank
-line below it, which the release tooling reads and dates, and the contract versions, anchors and request numbers it
-gives. Within an entry, the changes come under these categories, in this order, each once, an empty one left out:
+The changelog keeps one entry to a release, newest first, after its navigation line,
+`[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)`, with no text between them. Each entry is headed by its
+version in backticks, and its first line is its date line, `*Unreleased*` or `*December 26, 2026*`, which the release
+tooling reads and dates. One paragraph may follow it, giving the contract versions or the requests the release answers.
+Within every entry, a published one included, the changes come under these categories, in this order, each once, an
+empty one left out:
 
 | Category | Holds |
 | --- | --- |
@@ -283,8 +297,9 @@ Each change is classified once:
 4. A long category groups its changes under fourth-level headings by product area. In a short one, each change opens
    with the component or the action it affects.
 
-A change is a bullet of its own, the highest-impact fixes first. An entry may open with one sentence on the release's
-main effect.
+A change is a bullet of its own, the highest-impact fixes first, opening with a bold lead, as
+`- **The affected usage** what changes`. A breaking change gives its migration as its sub-item,
+`  - **Migration** — the steps`.
 
 ### How the records change together
 
@@ -340,6 +355,11 @@ code and comments, so a fenced example never counts:
 - the changelog's entries: at least one headed by its version, the unreleased entry, the one that reads
   *Unreleased*, written in categories, and each entry that uses a category holding the categories in order, none
   empty, with each breaking change's migration;
+- the five root records' form, every entry included, each problem naming the record's line: each record's navigation
+  line, the README's paragraph and its First use, Example and Project sections, each changelog entry's date line,
+  categories, bold leads and migration sub-items, each decision's status line and fields, each request's heading,
+  status line and fields, and the roadmap's done rows first and each released version's total row, as
+  [the record form design](accepted/record-form-design.md#the-form-of-each-record) sets out;
 - the requests, `REQUESTS.md`, at the root;
 - the decision record, `DECISIONS.md`, which holds each decided document's decision, and whose entries, every
   second-level heading but the Index and Decisions by area, each state one force, pair each supersession both ways,
@@ -360,7 +380,9 @@ maintainer can decide it. Either fails the check. A pass says the records have t
 right, a recommendation useful or a trigger real is a review's question.
 
 The check also reports advisory findings, where a reader may struggle: a large document with few headings, finished
-work in an active section, an active item without a link, and a long explanation. A finding never fails the check, as
+work in an active section, an active item without a link, a long explanation, and in the roadmap an opening over
+three sentences, a row whose work names its release, a row left *Unknown* and done rows that all give one model
+time. A finding never fails the check, as
 [Advisory findings](accepted/readable-records-design.md#advisory-findings) sets out.
 
 ## The writing standard
