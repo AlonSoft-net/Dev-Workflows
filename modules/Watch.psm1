@@ -63,12 +63,13 @@ function ConvertFrom-WatchTime {
     [datetimeoffset]::Parse("$Value", [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal).UtcDateTime
 }
 
-# A span of time as a report gives it, in whole minutes.
+# A span of time as a report gives it: in whole minutes, and under a minute in whole seconds.
 function Format-WatchSpan {
     param([Parameter(Mandatory)] [timespan] $Span)
 
     $minutes = [int][Math]::Floor($Span.TotalMinutes)
-    if ($minutes -eq 1) { '1 minute' } else { "$minutes minutes" }
+    $seconds = [int][Math]::Floor($Span.TotalSeconds)
+    if ($minutes -gt 1) { "$minutes minutes" } elseif ($minutes -eq 1) { '1 minute' } elseif ($seconds -eq 1) { '1 second' } else { "$seconds seconds" }
 }
 
 # The SHA-256 digest of a text, in lowercase hexadecimal.
