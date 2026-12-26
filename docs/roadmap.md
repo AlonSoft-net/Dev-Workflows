@@ -15,37 +15,68 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | # | Work | Release | Model time | Status |
 | --- | --- | --- | --- | --- |
 | 1 | [The versioning rules, and the promotion and release checks](../CHANGELOG.md#100-preview1) | `1.0.0-preview.1` | 1.0 h | ☑ Released |
+| **`1.0.0-preview.1`** | | | **1.0 h** | |
 | 2 | [A release's packages published in dependency order](../CHANGELOG.md#100-preview2) | `1.0.0-preview.2` | 0.3 h | ☑ Released |
+| **`1.0.0-preview.2`** | | | **0.3 h** | |
 | 3 | [A release tag signed with any key the maintainer's account holds](../CHANGELOG.md#100-preview3) | `1.0.0-preview.3` | 0.3 h | ☑ Released |
+| **`1.0.0-preview.3`** | | | **0.3 h** | |
 | 4 | [A promotion from `candidate`](../CHANGELOG.md#100-preview4) | `1.0.0-preview.4` | 0.3 h | ☑ Released |
+| **`1.0.0-preview.4`** | | | **0.3 h** | |
 | 5 | [The release command](../CHANGELOG.md#100-preview5) | `1.0.0-preview.5` | 0.6 h | ☑ Released |
+| **`1.0.0-preview.5`** | | | **0.6 h** | |
 | 6 | [Dev-Workflows: the rules, the instructions and the tooling](../CHANGELOG.md#100-preview6) | `1.0.0-preview.6` | 1.7 h | ☑ Released |
+| **`1.0.0-preview.6`** | | | **1.7 h** | |
 | 7 | [The CI watcher across several owners](../CHANGELOG.md#100-preview7) | `1.0.0-preview.7` | 0.6 h | ☑ Released |
+| **`1.0.0-preview.7`** | | | **0.6 h** | |
 | 8 | [The shared API limits](../CHANGELOG.md#100-preview8) | `1.0.0-preview.8` | 1.5 h | ☑ Released |
+| **`1.0.0-preview.8`** | | | **1.5 h** | |
 | 9 | [Rulesets that name their branches](../CHANGELOG.md#100-preview9) | `1.0.0-preview.9` | 1.4 h | ☑ Released |
+| **`1.0.0-preview.9`** | | | **1.4 h** | |
 | 10 | [The kinds of release, and long-term lines](../CHANGELOG.md#100-preview10) | `1.0.0-preview.10` | 1.6 h | ☑ Released |
+| **`1.0.0-preview.10`** | | | **1.6 h** | |
 | 11 | [Resource efficiency](../CHANGELOG.md#100-preview11) | `1.0.0-preview.11` | 0.8 h | ☑ Released |
+| **`1.0.0-preview.11`** | | | **0.8 h** | |
 | 12 | [Request 4: a visible run's own exit code](../CHANGELOG.md#100-preview12) | `1.0.0-preview.12` | 0.3 h | ☑ Released |
+| **`1.0.0-preview.12`** | | | **0.3 h** | |
 | 13 | [A late schedule the CI watcher reports as overdue](../CHANGELOG.md#100-preview13) | `1.0.0-preview.13` | 0.4 h | ☑ Released |
+| **`1.0.0-preview.13`** | | | **0.4 h** | |
 | 14 | [Request 5: the SDK taker](../CHANGELOG.md#100-preview14) | `1.0.0-preview.14` | 0.8 h | ☑ Released |
+| **`1.0.0-preview.14`** | | | **0.8 h** | |
 | 15 | [Request 6: every `global.json` taken](../CHANGELOG.md#100-preview15) | `1.0.0-preview.15` | 1.0 h | ☑ Released |
+| **`1.0.0-preview.15`** | | | **1.0 h** | |
 | 16 | [Request 7: SDK locks below the workspace's root](../CHANGELOG.md#100-preview16) | `1.0.0-preview.16` | 0.3 h | ☑ Released |
+| **`1.0.0-preview.16`** | | | **0.3 h** | |
 | 17 | [Request 8: the SDK's image in container files](../CHANGELOG.md#100-preview17) | `1.0.0-preview.17` | 2.8 h | ☑ Released |
+| **`1.0.0-preview.17`** | | | **2.8 h** | |
 | 18 | [Weekly releases](../CHANGELOG.md#100-preview18) | `1.0.0-preview.18` | 2.7 h | ☑ Released |
+| **`1.0.0-preview.18`** | | | **2.7 h** | |
 | 19 | [Request 11: a run cancels only its own event's run](../CHANGELOG.md#100-preview19) | `1.0.0-preview.19` | 6.3 h | ☑ Released |
+| **`1.0.0-preview.19`** | | | **6.3 h** | |
 | 20 | [Request 12: the documents git tracks](../CHANGELOG.md#100-preview20) | `1.0.0-preview.20` | 1.2 h | ☑ Released |
+| **`1.0.0-preview.20`** | | | **1.2 h** | |
 | 21 | [Releasing the commit the consumers tested](../CHANGELOG.md#100-preview21) | `1.0.0-preview.21` | 1.1 h | ☑ Released |
+| **`1.0.0-preview.21`** | | | **1.1 h** | |
 | 22 | [Request 13: a ruleset's boolean parameters](../CHANGELOG.md#100-preview22) | `1.0.0-preview.22` | 1.8 h | ☑ Released |
+| **`1.0.0-preview.22`** | | | **1.8 h** | |
 | 23 | [The development cycle](../CHANGELOG.md#100-preview23) | `1.0.0-preview.23` | 1.1 h | ☑ Released |
+| **`1.0.0-preview.23`** | | | **1.1 h** | |
 | 24 | [The maintainer's reviews in the cycle](../CHANGELOG.md#100-preview24) | `1.0.0-preview.24` | 0.3 h | ☑ Released |
+| **`1.0.0-preview.24`** | | | **0.3 h** | |
 | 25 | [The decision record](../CHANGELOG.md#100-preview25) | `1.0.0-preview.25` | 0.8 h | ☑ Released |
+| **`1.0.0-preview.25`** | | | **0.8 h** | |
 | 26 | [When CI runs each gate, and the fast gate on every commit](../CHANGELOG.md#100-preview26) | `1.0.0-preview.26` | 8.3 h | ☑ Released |
+| **`1.0.0-preview.26`** | | | **8.3 h** | |
 | 27 | [A release taken whole](../CHANGELOG.md#100-preview27) | `1.0.0-preview.27` | 3.8 h | ☑ Released |
+| **`1.0.0-preview.27`** | | | **3.8 h** | |
 | **The previews** | | | **43.1 h** | |
 | 28 | [The first release candidate](../CHANGELOG.md#100-rc1) | `1.0.0-rc.1` | 0.3 h | ☑ Released |
+| **`1.0.0-rc.1`** | | | **0.3 h** | |
 | 29 | [The license, the security policy and hookless release commands](../CHANGELOG.md#100-rc2) | `1.0.0-rc.2` | 2.9 h | ☑ Released |
+| **`1.0.0-rc.2`** | | | **2.9 h** | |
 | 30 | [Request 16, publishing destinations and PowerShell 7.6](../CHANGELOG.md#100-rc3) | `1.0.0-rc.3` | 25.2 h | ☑ Released |
+| **`1.0.0-rc.3`** | | | **25.2 h** | |
 | 31 | [The documentation standard, the roles and capacity, and the cleanup](../CHANGELOG.md#100-rc4) | `1.0.0-rc.4` | 20.7 h | ☑ Released |
+| **`1.0.0-rc.4`** | | | **20.7 h** | |
 | **`1.0.0-rc.1` to `1.0.0-rc.4`** | | | **49.1 h** | |
 | 45 | [Heavy runs that wait only for room](../CHANGELOG.md#100-rc5) | `1.0.0-rc.5` | 1.3 h | ☑ Released |
 | 33 | [The affected set](../CHANGELOG.md#100-rc5) | `1.0.0-rc.5` | 1.1 h | ☑ Released |
@@ -71,7 +102,6 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 44 | The pre-test configuration built through NuGet's own implementation | `1.0.0-rc.7` | 0.5 h | ☑ On dev |
 | 50 | Request 33's watchdog | `1.0.0-rc.7` | 0.9 h | ☑ On dev |
 | 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| 52 | The gate within two minutes | `1.0.0-rc.7` | ~2–4 h | ◐ Implementing |
 | 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | 0.5 h | ☑ On dev |
@@ -80,6 +110,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~4–5 h | ☑ On dev |
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
+| 52 | The gate within two minutes | `1.0.0-rc.7` | ~2–4 h | ◐ Implementing |
 | 63 | Every project's records in their templates' form | `1.0.0-rc.7` | ~4–8 h | ◐ Implementing |
 | **`1.0.0-rc.7`** | | | **~11–14 h** | |
 

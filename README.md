@@ -13,6 +13,32 @@ Dev-Workflows sets out how a project that follows it works, whether it's a libra
 A project follows one release of Dev-Workflows at a time, and states in its own documentation only what's particular
 to it.
 
+## First use
+
+A machine takes a release from a checkout of its tag in its [Dev-Workflows home](#the-dev-workflows-home), installs
+the machine rules, then installs the release's project rules in each project that follows it:
+
+```powershell
+git clone --quiet --depth 1 --branch v1.0.0-rc.7 https://github.com/AlonSoft-net/Dev-Workflows ~/.dev-workflows/v1.0.0-rc.7
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.7/commands/Install-Instructions.ps1
+pwsh -NoProfile -File ~/.dev-workflows/v1.0.0-rc.7/commands/Install-Instructions.ps1 -Project <project>
+```
+
+The project's `CLAUDE.md` then names the release and imports its rules, and its workflows call the release's actions,
+as [Adopting a release](#adopting-a-release) sets out.
+
+## Example
+
+A project's session checks its documents against the documentation standard with the release's tooling:
+
+```powershell
+Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
+(Test-DocumentStandard -Root .).Problems
+```
+
+Documents that keep the standard give no problem. Each departure is named by its document, and in a root record by
+its line, such as `DECISIONS.md:12's entry 'Forms are checked' gives no Why, which every entry gives`.
+
 ## How it fits together
 
 A release of Dev-Workflows carries the rules, the instructions and the tooling, and each project pins one release.
@@ -1157,8 +1183,6 @@ read or write, a commit GitHub didn't sign, and a branch the full workflow never
 
 ## Dev-Workflows' releases
 
-[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)
-
 Dev-Workflows follows its own rules, and states here what they leave to a project:
 
 - **Its public contract** is these rules: what a project following a release does, and what the checks hold it to.
@@ -1247,3 +1271,11 @@ Report a vulnerability privately, as [`SECURITY.md`](SECURITY.md) sets out.
 
 Dev-Workflows is licensed under the [Apache License 2.0](LICENSE), every release from the first on.
 [`NOTICE`](NOTICE) names its copyright holder.
+
+## Project
+
+[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)
+
+The changelog gives each release of Dev-Workflows, newest first. Those before `1.0.0-preview.6` were made under its
+earlier name, Versioning. An entry is dated when the release's first candidate is cut, and reads *Unreleased* until
+then.
