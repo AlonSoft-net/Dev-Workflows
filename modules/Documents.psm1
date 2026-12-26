@@ -4045,7 +4045,8 @@ function Convert-RecordForm {
       release's tag or at a commit stays, as does one in code, and the moved records' own links point from docs. Each
       mention of an old path outside a link's target, a link's text among them, is on the worklist, in a document
       and in every other text file git doesn't ignore, which stays as it is; a file holding a NUL is binary and left
-      out. A record the root holds at both paths is refused, naming both, and neither is written.
+      out. A record the root holds at both paths is refused, naming both, and neither is written. Each move is
+      confirmed before anything is written, and one declined, as at -Confirm, leaves every file as it is.
     - each record's navigation line, the template's segments in order, then the record's own links. A record whose
       first block under its title is text gets the template's line before it. The roadmap's Latest release and On
       dev stay as it gives them, and the worklist names those it lacks.
@@ -4249,11 +4250,22 @@ function Convert-RecordForm {
         }
     }
 
-    # The links first, then each record's move, then its form, so each record converts where it now is. Every record
-    # counts as in place, a moved one at its new path, so -WhatIf describes its form too; a move declined at its
-    # confirmation leaves the record where it was, unconverted.
-    $inPlace = [System.Collections.Generic.HashSet[string]]::new([string[]] @($files.Keys))
+    # Each move is confirmed before anything is written, since every link and form the conversion writes assumes it,
+    # so a move declined at its confirmation leaves the repository as it is. Then the links, each record's move and its
+    # form, so each record converts where it now is.
     $listOf = { param($items) @($items | ForEach-Object { "  $_" }) -join "`n" }
+    $moving = @(foreach ($old in $move.Keys) {
+            $to = $move[$old]
+            $rewrites = @($relinked[$to].Update.Rewrites)
+            $isConfirmed = $PSCmdlet.ShouldProcess((Join-Path $rootPath $old), "Move to $to$(if ($rewrites.Count -gt 0) { ", rewriting its $($rewrites.Count) links from there, each at its line:`n$(& $listOf $rewrites)" })")
+            [pscustomobject]@{ From = $old; To = $to; IsConfirmed = $isConfirmed }
+        })
+    $declined = @($moving | Where-Object { -not $_.IsConfirmed } | ForEach-Object { $_.From })
+
+    if ($declined.Count -gt 0 -and -not $WhatIfPreference) {
+        Write-Warning "Convert-RecordForm writes nothing, since the move of $($declined -join ' and ') was declined, and every link and form it writes assumes each move"
+        return
+    }
 
     foreach ($to in $relinked.Keys | Where-Object { -not $move.Contains($relinked[$_].From) -and $relinked[$_].Update.Rewrites.Count -gt 0 }) {
         $entry = $relinked[$to]
@@ -4263,20 +4275,12 @@ function Convert-RecordForm {
         }
     }
 
-    foreach ($old in $move.Keys) {
-        $to = $move[$old]
-        $rewrites = @($relinked[$to].Update.Rewrites)
-
-        if ($PSCmdlet.ShouldProcess((Join-Path $rootPath $old), "Move to $to$(if ($rewrites.Count -gt 0) { ", rewriting its $($rewrites.Count) links from there, each at its line:`n$(& $listOf $rewrites)" })")) {
-            Write-Utf8Document -Path (Join-Path $rootPath $to) -Line $relinked[$to].Update.Lines -Newline $files[$to].Newline -HasMark $files[$to].HasMark
-            Remove-Item -LiteralPath (Join-Path $rootPath $old)
-        }
-        elseif (-not $WhatIfPreference) {
-            $null = $inPlace.Remove($to)
-        }
+    foreach ($moved in $moving | Where-Object IsConfirmed) {
+        Write-Utf8Document -Path (Join-Path $rootPath $moved.To) -Line $relinked[$moved.To].Update.Lines -Newline $files[$moved.To].Newline -HasMark $files[$moved.To].HasMark
+        Remove-Item -LiteralPath (Join-Path $rootPath $moved.From)
     }
 
-    foreach ($write in $writes | Where-Object { $inPlace.Contains($_.Name) }) {
+    foreach ($write in $writes) {
         if ($PSCmdlet.ShouldProcess($write.File.Path, "Convert to its template's form, $($write.Change.Count) changes, each at its line in the record as it is:`n$(& $listOf $write.Change)")) {
             Write-Utf8Document -Path $write.File.Path -Line $write.After -Newline $write.File.Newline -HasMark $write.File.HasMark
         }

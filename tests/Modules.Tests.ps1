@@ -10521,6 +10521,22 @@ $null = New-Item -ItemType Directory -Force -Path $sandbox
         if (($again -join ' | ') -cne 'docs/decisions.md: 0 changes | docs/requests.md: 0 changes') { "a second conversion reported: $($again -join ' | ')" }
     }
 
+    'Convert-RecordForm writes nothing where a move is declined at its confirmation, naming the move' = {
+        $directory = Join-Path $scratch 'record-move-declined'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'notes')
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'DECISIONS.md' '# Decisions', '', '[Roadmap](docs/roadmap.md)', '', '## Forms are checked', '', '*December 2, 2026, by the maintainer · In force*', '', '- **Decided:** forms are checked.', '- **Why:** a reason.'
+        & $write 'notes/links.md' '# Links', '', 'See [the record](../DECISIONS.md#forms-are-checked).'
+        $before = @(Get-ChildItem -LiteralPath $directory -Recurse -File | ForEach-Object { "$($_.FullName.Substring($directory.Length)): $([System.IO.File]::ReadAllText($_.FullName))" })
+
+        $pwshScript = "Import-Module '$(Join-Path $root 'modules' 'Dev-Workflows.psd1')'; `$null = @(Convert-RecordForm -Path '$directory' -Repository 'sample-org/sample' -Confirm)"
+        $output = (@('N' | & $pwsh -NoProfile -Command $pwshScript 2>&1) -join "`n") -replace '\s+', ' '
+        $after = @(Get-ChildItem -LiteralPath $directory -Recurse -File | ForEach-Object { "$($_.FullName.Substring($directory.Length)): $([System.IO.File]::ReadAllText($_.FullName))" })
+
+        if (($after -join "`n") -cne ($before -join "`n")) { "a declined move left: $($after -join ' | ')" }
+        if (-not $output.Contains('Convert-RecordForm writes nothing, since the move of DECISIONS.md was declined')) { "a declined move said: $output" }
+    }
+
     'Convert-RecordForm rewrites a link to a record that moves written in angle brackets, inline and as a reference, within its brackets' = {
         $directory = Join-Path $scratch 'record-move-angle'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'notes')
