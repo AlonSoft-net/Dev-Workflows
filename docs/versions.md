@@ -115,6 +115,8 @@ A tip build is a pre-release of `dev`'s tip, which the nightly run makes each ti
   compare as numbers, as `.10` sorts above `.9`.
 - **It's published to the project's GitHub feed alone,** never to nuget.org or npm's public registry, and on npm under
   the dist-tag `tip`, never `latest`.
+- **It's packed and published in two jobs,** so the job that runs the project's pack command holds no token that
+  writes, as [Tip builds](releases.md#tip-builds) sets out.
 - **It's never supported:** nothing is fixed in a tip build, and the next one replaces it.
 - **A consumer pre-testing a candidate** can take the candidate's tip build in place of a feed packed by hand, as
   [Requests](requests.md#pre-testing-a-candidate) sets out.

@@ -1,0 +1,38 @@
+name: Tip pack
+description: Packs the release in development as a tip build, X.Y.Z-0.tip.YYYYMMDD.N with N the run's number, refuses a package at any other version, and keeps the packages with the run as the artifact tip-build, which actions/tip-publish publishes. A nightly workflow's pack job calls it once its run passed where dev moved, holding no token that writes.
+
+inputs:
+  version-command:
+    description: PowerShell that writes to its output the product version the checked-out commit declares. What it writes to the host isn't read.
+    required: true
+  pack-command:
+    description: PowerShell that packs the checked-out commit at the version $env:TIP_VERSION holds, into the folder $env:TIP_PACKAGES names.
+    required: true
+
+outputs:
+  version:
+    description: The tip build's version, which actions/tip-publish takes.
+    value: ${{ steps.tip.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Pack the tip build
+      id: tip
+      shell: pwsh
+      env:
+        VERSION_COMMAND: ${{ inputs.version-command }}
+        PACK_COMMAND: ${{ inputs.pack-command }}
+        TIP_NUMBER: ${{ github.run_number }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Save-TipPackage.ps1') -VersionCommand $env:VERSION_COMMAND
+        -PackCommand $env:PACK_COMMAND -Number $env:TIP_NUMBER -Directory (Join-Path $env:RUNNER_TEMP 'tip-build')
+
+    - name: Keep the tip build with the run
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: tip-build
+        path: ${{ runner.temp }}/tip-build
+        retention-days: 1
+        if-no-files-found: error

@@ -34,9 +34,10 @@ $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 # The commit a test project's release workflow calls Dev-Workflows' actions at.
 $TestActionCommit = '0123456789abcdef0123456789abcdef01234567'
 $release = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
-# Writes a NuGet package holding only its nuspec, of an id and a version, and returns its path.
+# Writes a NuGet package holding only its nuspec, of an id, a version and the packages it depends on at that version,
+# and returns its path.
 function New-TestNuGetPackage {
-    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Id, [Parameter(Mandatory)] [string] $Version)
+    param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Id, [Parameter(Mandatory)] [string] $Version, [string[]] $Dependency = @())
 
     $null = New-Item -ItemType Directory -Force -Path $Directory
     $path = Join-Path $Directory "$Id.$Version.nupkg"
@@ -44,7 +45,9 @@ function New-TestNuGetPackage {
 
     try {
         $writer = [System.IO.StreamWriter]::new($archive.CreateEntry("$Id.nuspec").Open())
-        $writer.Write("<?xml version=`"1.0`"?><package xmlns=`"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd`"><metadata><id>$Id</id><version>$Version</version></metadata></package>")
+        $entries = @($Dependency | ForEach-Object { '<dependency id="{0}" version="{1}" />' -f $_, $Version })
+        $dependencies = if ($entries) { "<dependencies><group>$($entries -join '')</group></dependencies>" } else { '' }
+        $writer.Write("<?xml version=`"1.0`"?><package xmlns=`"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd`"><metadata><id>$Id</id><version>$Version</version>$dependencies</metadata></package>")
         $writer.Dispose()
     }
     finally {
@@ -1013,45 +1016,83 @@ $cases = [ordered]@{
         if (@($answer.Parts.Values | Where-Object { -not $_ }).Count -gt 0 -or $answer.Base) { "a change to the workflow's own file reached $($answer.Parts | ConvertTo-Json -Compress)" }
     }
 
-    'a tip build publishes its own version alone, to the owner''s GitHub feed' = {
-        $directory = Join-Path $scratch 'tip-build'
+    'a tip build packs its own version alone, and hands its packages and its version to the publish job' = {
+        $directory = Join-Path $scratch 'tip-pack'
         $tip = New-TestNuGetPackage -Directory (Join-Path $directory 'tip') -Id 'Sample.Core' -Version '1.3.0-0.tip.20261205.17'
         $release = New-TestNuGetPackage -Directory (Join-Path $directory 'release') -Id 'Sample.Core' -Version '1.3.0'
-        $script = Join-Path $root 'actions' 'tip-build' 'Publish-TipBuild.ps1'
-        $savedTemp = $env:RUNNER_TEMP
-        $env:RUNNER_TEMP = $directory
+        $script = Join-Path $root 'actions' 'tip-pack' 'Save-TipPackage.ps1'
+        $pack = {
+            param([string] $Case, [string] $VersionCommand, [string] $PackCommand)
+            $env:GITHUB_OUTPUT = Join-Path $directory "$Case.output"
+            $output = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -VersionCommand '$($VersionCommand.Replace("'", "''"))' -PackCommand '$($PackCommand.Replace("'", "''"))' -Directory '$(Join-Path $directory $Case)' -Date 2026-12-05T12:00:00Z -Number 17 } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            $written = if (Test-Path -LiteralPath $env:GITHUB_OUTPUT) { [System.IO.File]::ReadAllText($env:GITHUB_OUTPUT) } else { '' }
+            [pscustomobject]@{ Output = $output; Code = $LASTEXITCODE; Written = $written }
+        }
+        $savedOutput = $env:GITHUB_OUTPUT
 
         try {
-            $published = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$tip'' -Destination `$env:TIP_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
-            $publishedCode = $LASTEXITCODE
-            $refused = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -LiteralPath ''$release'' -Destination `$env:TIP_PACKAGES' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
-            $refusedCode = $LASTEXITCODE
-            # The version and pack commands run in a PowerShell of their own, without the variable that carries the token,
-            # so one that exits leaves the build to go on.
-            $exited = (& $pwsh -NoProfile -NonInteractive -Command "`$env:TIP_TOKEN = 'secret'; try { & '$script' -Owner sample-org -VersionCommand 'if (`$env:TIP_TOKEN) { exit 5 }; ''1.3.0-preview.2''; exit 0' -PackCommand 'if (`$env:TIP_TOKEN) { exit 5 }; Copy-Item -LiteralPath ''$tip'' -Destination `$env:TIP_PACKAGES; exit 0' -Token none -Date 2026-12-05T12:00:00Z -Number 17 -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
-            $exitedCode = $LASTEXITCODE
+            $packed = & $pack 'packed' "'1.3.0-preview.2'" "Copy-Item -LiteralPath '$tip' -Destination `$env:TIP_PACKAGES"
+            $refused = & $pack 'refused' "'1.3.0-preview.2'" "Copy-Item -LiteralPath '$release' -Destination `$env:TIP_PACKAGES"
+            # The version and pack commands run in a PowerShell of their own, so one that exits leaves the pack to go on.
+            $exited = & $pack 'exited' "'1.3.0-preview.2'; exit 0" "Copy-Item -LiteralPath '$tip' -Destination `$env:TIP_PACKAGES; exit 0"
         }
         finally {
-            $env:RUNNER_TEMP = $savedTemp
+            $env:GITHUB_OUTPUT = $savedOutput
         }
 
-        if ($publishedCode -ne 0) { "the tip build failed: $published" }
-        elseif ($published -notmatch 'Push Sample\.Core 1\.3\.0-0\.tip\.20261205\.17.*https://nuget\.pkg\.github\.com/sample-org/index\.json') { "the tip build didn't describe pushing its package to the owner's feed: $published" }
-        if ($published -match 'nuget\.org|registry\.npmjs\.org') { 'the tip build named a public registry' }
-        if ($exitedCode -ne 0 -or $exited -notmatch 'Push Sample\.Core 1\.3\.0-0\.tip\.20261205\.17') { "a version command and a pack command that exit, without the token, ended the tip build: $exited" }
-        if ($refusedCode -eq 0 -or $refused -notmatch 'Refused: The tip build 1\.3\.0-0\.tip\.20261205\.17 publishes only packages at its version' -or $refused -match 'What if: .*Push') { "a build that packed a release's version wasn't refused before publishing: $refused" }
+        if ($packed.Code -ne 0) { "the tip build's pack failed: $($packed.Output)" }
+        elseif (-not (Test-Path -LiteralPath (Join-Path $directory 'packed' 'Sample.Core.1.3.0-0.tip.20261205.17.nupkg'))) { "the pack didn't pack into the folder it was given: $($packed.Output)" }
+        if ($packed.Written -notmatch '(?m)^version=1\.3\.0-0\.tip\.20261205\.17\r?$') { "the pack didn't give the tip version as its output: $($packed.Written)" }
+        if ($exited.Code -ne 0 -or $exited.Written -notmatch 'version=1\.3\.0-0\.tip\.20261205\.17') { "a version command and a pack command that exit ended the pack: $($exited.Output)" }
+        if ($refused.Code -eq 0 -or $refused.Output -notmatch 'Refused: The tip build 1\.3\.0-0\.tip\.20261205\.17 holds only packages at its version, so none is kept for publishing: Sample\.Core is 1\.3\.0' -or $refused.Written) { "a pack of a release's version wasn't refused before it gave a version: $($refused.Output)" }
+
+        # The handoff: the pack step packs into the folder the artifact keeps, and the publish step publishes from the
+        # folder the artifact is downloaded into, under one name. Nothing in the pack action holds a token.
+        $packAction = [System.IO.File]::ReadAllText((Join-Path $root 'actions' 'tip-pack' 'action.yml'))
+        $publishAction = [System.IO.File]::ReadAllText((Join-Path $root 'actions' 'tip-publish' 'action.yml'))
+
+        foreach ($action in @{ Name = 'tip-pack'; Text = $packAction; Uses = 'actions/upload-artifact@' }, @{ Name = 'tip-publish'; Text = $publishAction; Uses = 'actions/download-artifact@' }) {
+            if ($action.Text -notmatch [regex]::Escape("-Directory (Join-Path `$env:RUNNER_TEMP 'tip-build')")) { "$($action.Name)'s script doesn't take the folder tip-build in the runner's temporary folder" }
+            if ($action.Text -notmatch "(?m)^      uses: $([regex]::Escape($action.Uses))[0-9a-f]{40} # v\S+\r?\n      with:\r?\n        name: tip-build\r?\n        path: \$\{\{ runner\.temp \}\}/tip-build\r?$") { "$($action.Name) doesn't hand the folder tip-build on as the artifact tip-build, through an action pinned to a commit" }
+        }
+
+        if ($packAction -notmatch '(?m)^        retention-days: 1\r?$') { "the tip build's artifact isn't kept a day alone" }
+        if ($packAction -match 'inputs\.token|github\.token|secrets\.|GITHUB_TOKEN') { 'the pack action reads a token' }
     }
 
-    'a tip build reports a package the feed already held as skipped, and a run that published nothing new says so' = {
+    'a tip build publishes its own version alone, to the owner''s GitHub feed' = {
+        $directory = Join-Path $scratch 'tip-publish'
+        $null = New-TestNuGetPackage -Directory (Join-Path $directory 'tip') -Id 'Sample.Core' -Version '1.3.0-0.tip.20261205.17'
+        $null = New-TestNuGetPackage -Directory (Join-Path $directory 'release') -Id 'Sample.Core' -Version '1.3.0'
+        $script = Join-Path $root 'actions' 'tip-publish' 'Publish-TipPackage.ps1'
+        $publish = {
+            param([string] $Folder, [string] $Version)
+            $output = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Owner sample-org -Version '$Version' -Directory '$(Join-Path $directory $Folder)' -Token none -WhatIf } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+            [pscustomobject]@{ Output = $output; Code = $LASTEXITCODE }
+        }
+
+        $published = & $publish 'tip' '1.3.0-0.tip.20261205.17'
+        $other = & $publish 'release' '1.3.0-0.tip.20261205.17'
+        $release = & $publish 'release' '1.3.0'
+
+        if ($published.Code -ne 0) { "the tip build's publish failed: $($published.Output)" }
+        elseif ($published.Output -notmatch 'Push Sample\.Core 1\.3\.0-0\.tip\.20261205\.17.*https://nuget\.pkg\.github\.com/sample-org/index\.json') { "the publish didn't describe pushing its package to the owner's feed: $($published.Output)" }
+        if ($published.Output -match 'nuget\.org|registry\.npmjs\.org') { 'the publish named a public registry' }
+        if ($other.Code -eq 0 -or $other.Output -notmatch 'Refused: The tip build 1\.3\.0-0\.tip\.20261205\.17 publishes only packages at its version, and nothing was published: Sample\.Core is 1\.3\.0, not the tip version' -or $other.Output -match 'What if: .*Push') { "an artifact that holds a release's version wasn't refused before publishing: $($other.Output)" }
+        if ($release.Code -eq 0 -or $release.Output -notmatch "Refused: The tip build 1\.3\.0 publishes only packages at its version, and nothing was published: 1\.3\.0 isn't a tip version" -or $release.Output -match 'What if: .*Push') { "a release's version given as the tip build's wasn't refused before publishing: $($release.Output)" }
+    }
+
+    'a tip build publishes each package after those it depends on, skips a package the feed already held, and says what it published' = {
         $directory = Join-Path $scratch 'tip-held'
         $packed = Join-Path $directory 'packed'
         $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Core' -Version '1.3.0-0.tip.20261205.17'
-        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.Ui' -Version '1.3.0-0.tip.20261205.17'
+        $null = New-TestNuGetPackage -Directory $packed -Id 'Sample.App' -Version '1.3.0-0.tip.20261205.17' -Dependency 'Sample.Core'
         $null = New-TestNpmPackage -Directory $packed -Id '@sample/web' -Version '1.3.0-0.tip.20261205.17'
-        $script = Join-Path $root 'actions' 'tip-build' 'Publish-TipBuild.ps1'
+        $script = Join-Path $root 'actions' 'tip-publish' 'Publish-TipPackage.ps1'
 
         # The feeds, as a PowerShell of its own reads them: each package TIP_HELD names is held already, and a push of
-        # it answers as each feed answers a version it holds. npm refuses a package published under another dist-tag.
+        # it answers as each feed answers a version it holds. npm refuses a package published under another dist-tag,
+        # or with its lifecycle scripts.
         $feeds = @'
 function global:dotnet {
     $global:LASTEXITCODE = 0
@@ -1061,9 +1102,10 @@ function global:npm {
     $global:LASTEXITCODE = 0
     $tag = $args[[array]::IndexOf($args, '--tag') + 1]
     if ($tag -cne 'tip') { $global:LASTEXITCODE = 1; "npm error dist-tag:$tag" }
+    elseif ($args -cnotcontains '--ignore-scripts') { $global:LASTEXITCODE = 1; 'npm error scripts ran' }
     elseif ($env:TIP_HELD -split ',' -ccontains [System.IO.Path]::GetFileName($args[1])) { $global:LASTEXITCODE = 1; 'npm error 409 Conflict - PUT https://npm.pkg.github.com/@sample%2fweb - Cannot publish over existing version' } else { '+ @sample/web@1.3.0-0.tip.20261205.17' }
 }
-'@ + "`n& '$script' -Owner sample-org -VersionCommand `"'1.3.0-preview.2'`" -PackCommand 'Copy-Item -Path ''$packed/*'' -Destination `$env:TIP_PACKAGES' -Token none -Npm:`$true -Date 2026-12-05T12:00:00Z -Number 17; exit `$LASTEXITCODE"
+'@ + "`n& '$script' -Owner sample-org -Version 1.3.0-0.tip.20261205.17 -Directory '$packed' -Token none -Npm:`$true; exit `$LASTEXITCODE"
         $saved = @{ RUNNER_TEMP = $env:RUNNER_TEMP; TIP_HELD = $env:TIP_HELD }
         $env:RUNNER_TEMP = $directory
 
@@ -1071,7 +1113,7 @@ function global:npm {
             $env:TIP_HELD = 'Sample.Core.1.3.0-0.tip.20261205.17.nupkg'
             $some = (& $pwsh -NoProfile -NonInteractive -Command $feeds 2>&1) -join "`n"
             $someCode = $LASTEXITCODE
-            $env:TIP_HELD = 'Sample.Core.1.3.0-0.tip.20261205.17.nupkg,Sample.Ui.1.3.0-0.tip.20261205.17.nupkg,sample-web-1.3.0-0.tip.20261205.17.tgz'
+            $env:TIP_HELD = 'Sample.Core.1.3.0-0.tip.20261205.17.nupkg,Sample.App.1.3.0-0.tip.20261205.17.nupkg,sample-web-1.3.0-0.tip.20261205.17.tgz'
             $none = (& $pwsh -NoProfile -NonInteractive -Command $feeds 2>&1) -join "`n"
             $noneCode = $LASTEXITCODE
         }
@@ -1081,14 +1123,16 @@ function global:npm {
             }
         }
 
-        if ($some -match 'dist-tag:') { "the build published to npm under another dist-tag than tip: $some" }
+        if ($some -match 'dist-tag:|scripts ran') { "the publish published to npm under another dist-tag than tip, or with its lifecycle scripts: $some" }
         elseif ($someCode -ne 0) { "a build the feed held part of failed: $some" }
         if ($some -notmatch 'Skipped Sample\.Core 1\.3\.0-0\.tip\.20261205\.17: https://nuget\.pkg\.github\.com/sample-org/index\.json already holds it' -or $some -match 'Pushed Sample\.Core') { "a package the feed held wasn't reported as skipped: $some" }
-        if ($some -notmatch 'Pushed Sample\.Ui 1\.3\.0-0\.tip\.20261205\.17' -or $some -notmatch 'Published @sample/web 1\.3\.0-0\.tip\.20261205\.17') { "a package the feed lacked wasn't reported as published: $some" }
-        if ($some -notmatch 'The tip build 1\.3\.0-0\.tip\.20261205\.17 published 2 new packages, and skipped 1 the feeds already held') { "the build didn't say what it published: $some" }
+        if ($some -notmatch 'Pushed Sample\.App 1\.3\.0-0\.tip\.20261205\.17' -or $some -notmatch 'Published @sample/web 1\.3\.0-0\.tip\.20261205\.17') { "a package the feed lacked wasn't reported as published: $some" }
+        elseif ($some.IndexOf('Sample.Core 1.3.0') -gt $some.IndexOf('Pushed Sample.App')) { "Sample.App was pushed before Sample.Core, which it depends on: $some" }
+        if ($some -notmatch 'The tip build 1\.3\.0-0\.tip\.20261205\.17 published 2 new packages, and skipped 1 the feeds already held') { "the publish didn't say what it published: $some" }
         if ($noneCode -ne 0) { "a build the feed held whole failed: $none" }
         if ($none -match 'Pushed |Published @' -or $none -notmatch 'Skipped @sample/web 1\.3\.0-0\.tip\.20261205\.17: https://npm\.pkg\.github\.com already holds it') { "a build the feed held whole reported a package as published: $none" }
         if ($none -notmatch 'The tip build 1\.3\.0-0\.tip\.20261205\.17 published nothing new: the feeds already held all 3 of its packages') { "a build that published nothing new didn't say so: $none" }
+        if (@(Get-ChildItem -LiteralPath $directory -Filter '*.npmrc').Count -gt 0) { "the registry's key was left in $directory" }
     }
 
     'the nightly run files each job that failed as an issue labeled nightly, or adds the night to the one open for it' = {

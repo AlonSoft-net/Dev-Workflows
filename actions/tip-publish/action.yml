@@ -1,0 +1,38 @@
+name: Tip publish
+description: Publishes the tip build actions/tip-pack kept as the artifact tip-build to the repository owner's GitHub feed alone, once every package is at the tip version it's given, and reports a package the feed already held as skipped. A nightly workflow's publish job calls it after the pack job, holding packages write and running none of the project's code.
+
+inputs:
+  version:
+    description: The tip build's version, as actions/tip-pack gives it.
+    required: true
+  nuget:
+    description: Whether the NuGet packages are pushed to the owner's GitHub NuGet feed.
+    default: 'true'
+  npm:
+    description: Whether the npm packages are published to GitHub's npm registry, under the dist-tag tip, with none of their lifecycle scripts run.
+    default: 'false'
+  token:
+    description: A token that writes the owner's packages, as packages write gives the workflow's token.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download the tip build
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: tip-build
+        path: ${{ runner.temp }}/tip-build
+
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Publish the tip build
+      shell: pwsh
+      env:
+        TIP_TOKEN: ${{ inputs.token }}
+        TIP_VERSION: ${{ inputs.version }}
+        TIP_NUGET: ${{ inputs.nuget }}
+        TIP_NPM: ${{ inputs.npm }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Publish-TipPackage.ps1') -Owner $env:GITHUB_REPOSITORY_OWNER
+        -Version $env:TIP_VERSION -Directory (Join-Path $env:RUNNER_TEMP 'tip-build') -Token $env:TIP_TOKEN
+        -NuGet ($env:TIP_NUGET -eq 'true') -Npm ($env:TIP_NPM -eq 'true')

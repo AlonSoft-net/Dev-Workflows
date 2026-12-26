@@ -39,10 +39,12 @@ Each part of Dev-Workflows acts with credentials of its own:
 
 Some parts run a project's own code by design:
 
-- `tip-build` runs the version and pack commands its inputs give in the step that publishes with the token it's
-  given, and `release-check` runs the version command beside its token. Each command runs in a PowerShell of its
-  own, without the variable that carries the action's token. That keeps the token out of the command's environment,
-  not out of its reach: the job holds the token all the same, and a command that looks for it can find it.
+- `tip-pack` runs the version and pack commands its inputs give, in a job that holds no token that writes.
+  `tip-publish` publishes with the token it's given, in a job of its own that runs none of the project's code and no
+  package's npm lifecycle scripts.
+- `release-check` runs the version command beside its token, in a PowerShell of its own, without the variable that
+  carries the token. That keeps the token out of the command's environment, not out of its reach: the job holds the
+  token all the same, and a command that looks for it can find it.
 - `comparison-pass` runs the version and pack commands its inputs give beside the token it reads releases with, in the
   same way.
 - `sdk-locks` restores the project in the job the project's workflow runs it in.

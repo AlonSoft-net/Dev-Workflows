@@ -8523,6 +8523,12 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $problems = @(Test-TipPackage -Directory $directory -Version '1.3.0-0.tip.20261206.17')
 
         if (($problems -join '; ') -cne 'Sample.Ui is 1.3.0, not the tip version 1.3.0-0.tip.20261206.17') { "a package at a release's version read as: $($problems -join '; ')" }
+
+        $release = Join-Path $scratch 'tip-release'
+        $null = New-TestNuGetPackage -Directory $release -Id 'Sample.Core' -Version '1.3.0'
+        $problems = @(Test-TipPackage -Directory $release -Version '1.3.0')
+
+        if (($problems -join '; ') -cne "1.3.0 isn't a tip version, X.Y.Z-0.tip.YYYYMMDD.N") { "a release's version given as the tip version read as: $($problems -join '; ')" }
     }
 
     'a long-term line''s patch follows every release of its line, and nothing else does' = {

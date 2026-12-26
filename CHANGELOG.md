@@ -27,6 +27,15 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   `~/.dev-workflows/<tag>/` path outside a record's entries to the release, and pin each call of its actions and
   workflows to the release's commit with `# <tag>` beside it, as
   [taking a release](docs/requests.md#taking-a-release) sets out.
+- **A tip build is packed and published in two jobs, through `actions/tip-pack` and `actions/tip-publish`, and
+  `actions/tip-build` is removed,** as [Tip builds](docs/releases.md#tip-builds) sets out. The pack job runs the
+  project's commands and holds no token that writes. The publish job holds the token, runs none of the project's code,
+  and publishes npm packages without their lifecycle scripts.
+  **Migration:** in the commit that takes this release, replace the nightly workflow's `tip-build` step with the two
+  jobs [the design's workflow](docs/accepted/two-job-tip-build-design.md#the-workflow) shows. The pack job holds
+  `contents: read` and calls `actions/tip-pack` with the same `version-command` and `pack-command`. The publish job
+  needs it, runs on Linux, holds `packages: write` alone, and calls `actions/tip-publish` with the pack job's
+  `version` and the `nuget`, `npm` and `token` inputs the step gave `tip-build`.
 
 ### Added features
 
@@ -646,9 +655,9 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   automation's pin to an alpha.
 - The nightly run's build is the [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, which sorts below every
   alpha, beta, preview and release candidate of its version. To migrate from the daily build:
-  - call [`actions/tip-build`](actions/tip-build/action.yml) in place of `actions/daily-build`, and read
-    `$env:TIP_VERSION` and `$env:TIP_PACKAGES` in its pack command in place of `$env:DAILY_VERSION` and
-    `$env:DAILY_PACKAGES`;
+  - call [`actions/tip-build`](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.27/actions/tip-build/action.yml)
+    in place of `actions/daily-build`, and read `$env:TIP_VERSION` and `$env:TIP_PACKAGES` in its pack command in place
+    of `$env:DAILY_VERSION` and `$env:DAILY_PACKAGES`;
   - call `Get-TipVersion` and `Test-TipPackage` in place of `Get-DailyVersion` and `Test-DailyPackage`;
   - take a build from npm under the dist-tag `tip` in place of `daily`, which stays on the last daily build until the
     project removes it.

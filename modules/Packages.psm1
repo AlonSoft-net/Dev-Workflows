@@ -984,9 +984,14 @@ function Test-DigestFile {
     }
 }
 
-# The problems with a tip build's packages: each that doesn't carry the tip version, which a tip build never publishes.
+# The problems with a tip build's packages: a version that isn't a tip version, as Get-TipVersion makes one, and each
+# package that doesn't carry it, which a tip build never publishes.
 function Test-TipPackage {
     param([Parameter(Mandatory)] [string] $Directory, [Parameter(Mandatory)] [string] $Version)
+
+    if ($Version -cnotmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-0\.tip\.\d{8}\.[1-9]\d*$') {
+        "$Version isn't a tip version, X.Y.Z-0.tip.YYYYMMDD.N"
+    }
 
     $packages = @(Get-PackageInventory -Directory $Directory)
 

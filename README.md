@@ -426,7 +426,8 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | --- | --- | --- |
 | [`actions/reach`](actions/reach/action.yml) | In a first job of each CI workflow, with the history checked out, as `fetch-depth: 0` checks it out, git access to `origin`, as the checkout's persisted credentials give it, and `actions: read` | Works out which of the workflow's parts the change reaches, so each job runs only [where the change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it) |
 | [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit, and a checkout of each other repository whose links it checks | Checks that every Markdown document's relative links, anchors and links into GitHub repositories resolve, that each link into Dev-Workflows and each call of its actions name the release the project follows, and that each Mermaid diagram the documents hold parses. It holds the documents to the documentation standard too |
-| [`actions/tip-build`](actions/tip-build/action.yml) | In the nightly workflow, once its run passed where `dev` moved, with the commit it checked checked out and `packages: write` | Packs the release in development as a [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, and publishes it to the owner's GitHub feed alone |
+| [`actions/tip-pack`](actions/tip-pack/action.yml) | In the nightly workflow's pack job, once its run passed where `dev` moved, with the commit it checked checked out and `contents: read` alone | Packs the release in development as a [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, and keeps its packages with the run as the artifact `tip-build` |
+| [`actions/tip-publish`](actions/tip-publish/action.yml) | In the nightly workflow's publish job, which needs the pack job, with `packages: write` alone and nothing checked out | Publishes the tip build the pack job kept to the owner's GitHub feed alone |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it |
 | [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, once the SDK is installed and before the locked restore | Restores out of locked mode, evaluating every package afresh, and fails the run where the restore moves a lock file the repository tracks |
 | [`actions/comparison-pass`](actions/comparison-pass/action.yml) | In each job of the full-gate workflow that packs the release's packages, with the commit it checks checked out, before the job's release pack | Where the project [versions its packages individually](#individual-package-versions), packs the job's packages twice at a fixed version, holds the two builds to each other, and decides each package's version |
@@ -476,9 +477,12 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   command that fails last fails the step. Their process holds every variable of the step but the one that carries the
   action's token. The version is what `version-command` writes to its output: what it writes to the host, its
   warnings and its other messages show in the log.
-- **`actions/tip-build` packs with the project's own pack command.** `N` in the version is the run's number. It
-  refuses a package at any other version. It reports a package the feed already held as skipped, and a run that
-  published nothing new as such.
+- **`actions/tip-pack` packs with the project's own pack command, and `actions/tip-publish` runs none of the
+  project's code.** Each runs in a job of its own, so the job that runs the project's code holds no token that
+  writes, as [the two jobs](docs/accepted/two-job-tip-build-design.md#the-workflow) show. `N` in the version is the
+  run's number. The pack refuses a package at any other version, and the publish checks the version and each package
+  again before it publishes anything. The publish runs no package's npm lifecycle scripts. It reports a package the
+  feed already held as skipped, and a run that published nothing new as such.
 - **`actions/nightly-issues` names the commit of `dev` that failed and the run.** The CI watcher reports
   [the nightly run's](docs/verification.md#the-nightly-run) failures too, so a project takes this step only where it
   wants an issue for each job.

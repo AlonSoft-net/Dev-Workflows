@@ -85,12 +85,13 @@ the newest release, and the line's patch is older than it. The patch is released
 
 ## Tip builds
 
-A [tip build](versions.md#tip) is published by the project's nightly workflow, through Dev-Workflows'
-`actions/tip-build`, once the nightly run passed where `dev` moved.
+A [tip build](versions.md#tip) is published by the project's nightly workflow once the nightly run passed where `dev`
+moved, in two jobs. Dev-Workflows' `actions/tip-pack` packs it in a job that holds no token that writes, and
+`actions/tip-publish` publishes it in a job that runs none of the project's code.
 
 - It's packed from the commit the run checked, at its tip version.
 - It's published to the project's GitHub feed alone, and never tagged or released.
-- The action refuses to publish a package at any other version, so a tip build never publishes a release's.
+- Each action refuses a package at any other version, so a tip build never publishes a release's.
 
 ## The tag
 

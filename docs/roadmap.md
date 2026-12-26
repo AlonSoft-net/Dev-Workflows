@@ -66,7 +66,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 55 | [The documents action loads in a GitHub run](../CHANGELOG.md#100-rc6) | `1.0.0-rc.6` | 0.3 h | ☑ Released |
 | **`1.0.0-rc.6`** | | | **0.3 h** | |
 | 41 | Requests 17 to 20 | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| 42 | A tip build in two jobs | `1.0.0-rc.7` | ~1.5–2.5 h | ☐ Next |
+| 42 | A tip build in two jobs | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 43 | The lowest runtime a project declares, tested in CI | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 44 | The pre-test configuration built through NuGet's own implementation | `1.0.0-rc.7` | ~3–4 h | ☐ Next |
 | 50 | Request 33's watchdog | `1.0.0-rc.7` | ~4–6 h | ☐ Next |
@@ -80,7 +80,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~3–4 h | ◐ Awaiting approval |
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| **`1.0.0-rc.7`** | | | **~20–30 h** | |
+| **`1.0.0-rc.7`** | | | **~19–28 h** | |
 
 ## Needs a decision
 
@@ -119,12 +119,6 @@ Planned for `1.0.0-rc.7`, from [a design](proposals/individual-versions-for-ever
 approves, as [its decision](../DECISIONS.md#per-package-versioning-becomes-every-projects-in-100-rc7) sets out.
 Two projects that publish one library to npm and NuGet rely on both packages carrying one version, which the design
 keeps.
-
-### 42. A tip build in two jobs
-
-One job packs without a token that writes, and another publishes, and `actions/tip-build` goes. Planned for
-`1.0.0-rc.7`, from [its design](accepted/two-job-tip-build-design.md), as
-[its decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7) sets out.
 
 ### 44. The pre-test configuration built through NuGet's own implementation
 
