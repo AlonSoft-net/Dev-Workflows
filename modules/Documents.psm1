@@ -7,6 +7,7 @@ Set-StrictMode -Version Latest
 $WhatIfPreference = $false
 
 Import-Module (Join-Path $PSScriptRoot 'GitHub.psm1')
+Import-Module (Join-Path $PSScriptRoot 'ProjectFile.psm1')
 
 # An HTML link: an a element's href or an img element's src, its value in double quotes, in single quotes or bare.
 $script:HtmlLinkPattern = '<(?<element>a|img)\s(?:[^>]*?\s)?(?:(?<=<a\s(?:[^>]*?\s)?)href|(?<=<img\s(?:[^>]*?\s)?)src)\s*=\s*(?:"(?<target>[^"]*)"|''(?<target>[^'']*)''|(?<target>[^\s"''>]+))'
@@ -946,10 +947,27 @@ function Test-DocumentDiagram {
 function Get-UncommentedProseLine {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
+    $masked = Get-MaskedProseLine -Line $Line
+
+    foreach ($prose in $masked) {
+        if ($null -ne $prose) {
+            $prose
+        }
+    }
+}
+
+# The lines of a Markdown document as Get-UncommentedProseLine reads them, each in its place, and null for each line in
+# a code block or an HTML comment, so every line keeps its index.
+function Get-MaskedProseLine {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $masked = [object[]]::new($Line.Count)
     $inComment = $false
     $spanPattern = "(?<code>$script:CodeSpanPattern)|<!--.*?-->"
 
-    foreach ($prose in Get-ProseLine -Line $Line) {
+    foreach ($index in Get-ProseLineIndex -Line $Line) {
+        $prose = $Line[$index]
+
         if ($inComment -or $prose -match '^\s*<!--') {
             $inComment = $prose -notmatch '-->'
             continue
@@ -957,13 +975,15 @@ function Get-UncommentedProseLine {
 
         # A line without a comment's opening reads as it is, and a script block per line would cost seconds in a long
         # document.
-        if ($prose.Contains('<!--')) {
+        $masked[$index] = if ($prose.Contains('<!--')) {
             [regex]::Replace($prose, $spanPattern, { param($match) if ($match.Groups['code'].Success) { $match.Value } else { '' } })
         }
         else {
             $prose
         }
     }
+
+    , $masked
 }
 
 # The sections of a Markdown document, from its lines outside code and HTML comments: each heading's level and title,
@@ -1504,6 +1524,594 @@ function Get-RecordShapeProblem {
     }
 }
 
+# The root records the record form holds to their templates' form, each with its template's navigation line: each
+# segment's label, and whether it's a link or a bold label with its value.
+$script:RecordNavigation = [ordered]@{
+    'README.md'       = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Changelog'; Kind = 'link' }, @{ Label = 'Decisions'; Kind = 'link' }, @{ Label = 'Requests'; Kind = 'link' })
+    'CHANGELOG.md'    = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Decisions'; Kind = 'link' })
+    'DECISIONS.md'    = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Rejected proposals'; Kind = 'link' })
+    'REQUESTS.md'     = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Changelog'; Kind = 'link' })
+    'docs/roadmap.md' = @(@{ Label = 'Latest release'; Kind = 'bold' }, @{ Label = 'On dev'; Kind = 'bold' }, @{ Label = 'Changelog'; Kind = 'link' }, @{ Label = 'Decisions'; Kind = 'link' }, @{ Label = 'Requests'; Kind = 'link' })
+}
+$script:DecisionField = @('Decision', 'Why', 'Alternatives', 'Applies to', 'Review', 'Supersedes')
+$script:RequestField = @('Need', 'Current workaround', 'Related record', 'Acceptance', 'Evidence', 'Answered in')
+$script:RequestState = @('Open', 'Planned', 'In progress', 'Answered', 'Deferred', 'Rejected')
+$script:ChangelogCategory = @('Breaking changes', 'Security', 'Added features', 'Changed behavior', 'Deprecated features', 'Removed features', 'Fixed issues', 'Performance improvements')
+$script:ListItemPattern = '^(?:[-*+]|\d+[.)])\s+(?<rest>.*)$'
+$script:IdsAlonePattern = '^\s*(?:<a\s+(?:id|name)="[^"]+"[^>]*>\s*(?:</a>)?\s*)+$'
+
+# The parts of a root record, from its lines as Get-MaskedProseLine gives them: its title, a first-level heading as its
+# first line of prose, the lines before its first second-level heading, and each second-level section, with its title,
+# the index of its heading and its lines. Each line is its index and its text, and one in code, in a comment, or holding
+# explicit ids alone reads as blank.
+function Get-RecordPart {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowNull()] [object[]] $Masked)
+
+    $title = $null
+    $hasText = $false
+    $preamble = [System.Collections.Generic.List[object]]::new()
+    $sections = [System.Collections.Generic.List[object]]::new()
+    $current = $preamble
+
+    for ($index = 0; $index -lt $Masked.Count; $index++) {
+        $text = if ($null -eq $Masked[$index] -or $Masked[$index] -match $script:IdsAlonePattern) { '' } else { [string] $Masked[$index] }
+
+        if (-not $hasText -and $text.Trim()) {
+            $hasText = $true
+
+            if ($text -match '^#\s+(.+?)\s*#*\s*$') {
+                $title = [pscustomobject]@{ Index = $index; Text = $Matches[1] }
+                continue
+            }
+        }
+
+        if ($text -match '^##\s+(.+?)\s*#*\s*$') {
+            $section = [pscustomobject]@{ Title = $Matches[1]; Index = $index; Lines = [System.Collections.Generic.List[object]]::new() }
+            $sections.Add($section)
+            $current = $section.Lines
+            continue
+        }
+
+        $current.Add([pscustomobject]@{ Index = $index; Text = $text })
+    }
+
+    [pscustomobject]@{ Title = $title; Preamble = @($preamble); Sections = @($sections) }
+}
+
+# The blocks of a record's lines, as Get-RecordPart gives them: each run of lines that holds text, with the index of its
+# first line and its lines.
+function Get-RecordBlock {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Item)
+
+    $blocks = [System.Collections.Generic.List[object]]::new()
+    $current = $null
+
+    foreach ($line in $Item) {
+        if ($line.Text.Trim()) {
+            if (-not $current) {
+                $current = [pscustomobject]@{ Index = $line.Index; Lines = [System.Collections.Generic.List[object]]::new() }
+                $blocks.Add($current)
+            }
+
+            $current.Lines.Add($line)
+        }
+        else {
+            $current = $null
+        }
+    }
+
+    @($blocks)
+}
+
+# A navigation line's segments, the text between its middle dots: each a link, with its label, a bold label with its
+# value, or text. No release yet stands for the latest release.
+function Read-NavigationLine {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    foreach ($segment in $Text -split ' · ') {
+        $value = $segment.Trim()
+
+        if ($value -cmatch '^\[(?<label>[^\]]+)\](?:\([^)\s]+\)|\[[^\]]*\])$') {
+            [pscustomobject]@{ Kind = 'link'; Label = $Matches['label']; Text = $value }
+        }
+        elseif ($value -cmatch '^\*\*(?<label>[^*]+)\*\* \S') {
+            [pscustomobject]@{ Kind = 'bold'; Label = $Matches['label']; Text = $value }
+        }
+        elseif ($value -ceq 'No release yet') {
+            [pscustomobject]@{ Kind = 'bold'; Label = 'Latest release'; Text = $value }
+        }
+        else {
+            [pscustomobject]@{ Kind = 'text'; Label = $value; Text = $value }
+        }
+    }
+}
+
+# What's wrong with a record's navigation line, its block given, or none where the record gives no block there: that it
+# opens with its template's segments, in order, and adds only links after them.
+function Get-NavigationProblem {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [AllowNull()] [object] $Block,
+        [Parameter(Mandatory)] [int] $Fallback,
+        [string] $Where = ' under its title'
+    )
+
+    $expected = @($script:RecordNavigation[$Name])
+    $expectedText = @($expected | ForEach-Object { if ($_.Kind -ceq 'bold') { "**$($_.Label)** <version>" } else { $_.Label } }) -join ' · '
+    $segments = @(if ($Block) { Read-NavigationLine -Text (@($Block.Lines | ForEach-Object { $_.Text.Trim() }) -join ' ') })
+
+    if ($segments.Count -eq 0 -or $segments[0].Kind -ceq 'text') {
+        "$Name`:$(if ($Block) { $Block.Index + 1 } else { $Fallback }) gives no navigation line$Where, where the template gives $expectedText"
+        return
+    }
+
+    $line = $Block.Index + 1
+
+    for ($index = 0; $index -lt $expected.Count; $index++) {
+        if ($index -ge $segments.Count -or $segments[$index].Kind -cne $expected[$index].Kind -or $segments[$index].Label -cne $expected[$index].Label) {
+            $found = @($segments | Select-Object -First $expected.Count | ForEach-Object { if ($_.Kind -ceq 'link') { $_.Label } else { $_.Text } }) -join ' · '
+            "$Name`:$line's navigation line opens $found, where the template's opens $expectedText"
+            return
+        }
+    }
+
+    foreach ($segment in $segments | Select-Object -Skip $expected.Count | Where-Object Kind -CNE 'link') {
+        "$Name`:$line's navigation line gives '$($segment.Text)' after the template's links, where it adds only links"
+    }
+}
+
+# A short quotation of a line, as a problem names it: its plain text, to 60 characters.
+function Get-LineQuote {
+    param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
+
+    $plain = ConvertTo-PlainText -Text $Text
+    if ($plain.Length -gt 60) { "$($plain.Substring(0, 57))..." } else { $plain }
+}
+
+# What's wrong with the fields of a decision or a request, from its lines after its status line: each item a field of
+# the template's, in its order, each once but those that may repeat, written in the record's form, and each field it
+# requires given. Each problem names the line, as the label given for it reads.
+function Get-RecordFieldProblem {
+    param(
+        [Parameter(Mandatory)] [scriptblock] $Label,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [object[]] $Item,
+        [Parameter(Mandatory)] [string[]] $Field,
+        [Parameter(Mandatory)] [ValidateSet('colon', 'dash')] [string] $Form,
+        [string[]] $Repeatable = @(),
+        [string[]] $Required = @(),
+        [string[]] $Declared = @(),
+        [Parameter(Mandatory)] [int] $HeadingLine,
+        [Parameter(Mandatory)] [string] $Kind
+    )
+
+    $list = "$(@($Field | Select-Object -SkipLast 1) -join ', ') and $($Field[-1])"
+    $among = if ($Declared.Count -gt 0) { "$list, and those dev-workflows.json declares, $($Declared -join ', ')" } else { $list }
+    $sample = if ($Form -ceq 'colon') { '- **<Field>:** …' } else { '- **<Field>** — …' }
+    $given = [System.Collections.Generic.List[string]]::new()
+    $last = -1
+    $previousBlank = $true
+
+    foreach ($line in $Item) {
+        $text = $line.Text
+
+        if (-not $text.Trim()) {
+            $previousBlank = $true
+            continue
+        }
+
+        $isBlockStart = $previousBlank
+        $previousBlank = $false
+
+        if ($text -match '^\s') {
+            continue
+        }
+
+        if ($text -notmatch $script:ListItemPattern) {
+            if ($isBlockStart -or $text -match '^#') {
+                "$(& $Label $line.Index) gives text outside its fields: $(Get-LineQuote -Text $text)"
+            }
+
+            continue
+        }
+
+        if ($Matches['rest'] -cnotmatch '^\*\*(?<label>[^*]+?)\*\*(?<after>.*)$') {
+            "$(& $Label $line.Index) gives an item that isn't one of its fields: $(Get-LineQuote -Text $text)"
+            continue
+        }
+
+        $written = $Matches['label']
+        $after = $Matches['after']
+        $name = $written.TrimEnd(':').Trim()
+
+        $isDeclared = $Declared -ccontains $name
+
+        if ($Field -cnotcontains $name -and -not $isDeclared) {
+            "$(& $Label $line.Index) gives the field '$name', where its fields are among $among"
+            continue
+        }
+
+        $isWritten = if ($Form -ceq 'colon') { $written.EndsWith(':') -and ($after -ceq '' -or $after.StartsWith(' ')) } else { -not $written.EndsWith(':') -and ($after -ceq '' -or $after.StartsWith(' — ')) }
+
+        if (-not $isWritten) {
+            "$(& $Label $line.Index) writes its field $name as '$(Get-LineQuote -Text $text)', where a field is written $sample"
+        }
+
+        # A declared field comes after the template's, each once, in any order among the others declared.
+        $position = if ($isDeclared) { $Field.Count } else { [array]::IndexOf($Field, $name) }
+
+        if ($position -lt $last -or ($given -ccontains $name -and $Repeatable -cnotcontains $name)) {
+            "$(& $Label $line.Index) gives $name out of its fields' order, or twice, where they come as $list, in that order$(if ($Declared.Count -gt 0) { ', then those dev-workflows.json declares' })"
+        }
+
+        $last = [Math]::Max($last, $position)
+        $given.Add($name)
+    }
+
+    foreach ($name in $Required | Where-Object { $given -cnotcontains $_ }) {
+        "$(& $Label ($HeadingLine - 1)) gives no $name, which every $Kind gives"
+    }
+}
+
+# The fields a project's dev-workflows.json declares its decisions give beside the template's six, none where the root
+# holds no such file. ConvertFrom-ProjectFile reads the file, and refuses one it doesn't take, naming the repository
+# given, or the one the root's origin names.
+function Get-DeclaredDecisionField {
+    param([Parameter(Mandatory)] [string] $RootPath, [AllowEmptyString()] [string] $Repository = '')
+
+    $file = Join-Path $RootPath 'dev-workflows.json'
+
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        return , @()
+    }
+
+    if (-not $Repository) {
+        $origin = Invoke-GitCommand -Path $RootPath -Arguments 'remote', 'get-url', 'origin'
+        if ($origin.Code -eq 0) { $Repository = (Read-GitHubRemote -Url (($origin.Output -join '').Trim())).Repository }
+    }
+
+    if (-not $Repository) {
+        throw "$file gives the project's settings, and neither the repository given nor the root's origin names the repository they're read for."
+    }
+
+    , @((ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($file)) -Repository $Repository).DecisionFields)
+}
+
+# What's wrong with a repository's root records, against the form their templates give them, each a problem or an
+# advisory finding, naming the record and the line: each record's navigation line, the README's sections, each
+# changelog entry's date line, categories and items, each decision's status line and fields, each request's heading,
+# status line and fields, and the roadmap's progress rows. Each record is given by its name and its lines.
+function Get-RecordFormProblem {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $Record, [string[]] $DecisionField = @())
+
+    $problem = { param($text) [pscustomobject]@{ Text = $text; IsAdvisory = $false } }
+    $finding = { param($text) [pscustomobject]@{ Text = $text; IsAdvisory = $true } }
+    $datePattern = "^\*(?:Unreleased|$script:RecordDatePattern)\*$"
+
+    foreach ($name in @($script:RecordNavigation.Keys) | Where-Object { $Record.Contains($_) }) {
+        $lines = [string[]] @($Record[$name])
+        $part = Get-RecordPart -Masked (Get-MaskedProseLine -Line $lines)
+        $preamble = @(Get-RecordBlock -Item $part.Preamble)
+        $titleLine = if ($part.Title) { $part.Title.Index + 1 } else { 1 }
+
+        if (-not $part.Title) {
+            & $problem "$name`:1 opens without its title, a first-level heading"
+        }
+
+        if ($name -cne 'README.md') {
+            foreach ($text in Get-NavigationProblem -Name $name -Block $(if ($preamble.Count -gt 0) { $preamble[0] }) -Fallback $titleLine) {
+                & $problem $text
+            }
+        }
+
+        switch ($name) {
+            'README.md' {
+                if ($preamble.Count -eq 0) {
+                    & $problem "README.md:$titleLine gives no paragraph under its title, where one says what the project does, who uses it and what it makes possible"
+                }
+
+                $titles = @($part.Sections | ForEach-Object Title)
+
+                foreach ($wanted in @(@{ Title = 'First use'; At = 0; Says = 'first' }, @{ Title = 'Example'; At = 1; Says = 'second, after First use' }, @{ Title = 'Project'; At = $titles.Count - 1; Says = 'last' })) {
+                    $at = [array]::IndexOf($titles, $wanted.Title)
+
+                    if ($at -lt 0) {
+                        & $problem "README.md:$titleLine has no ## $($wanted.Title) section, where the template gives it as its $($wanted.Says)"
+                    }
+                    elseif ($at -ne $wanted.At) {
+                        & $problem "README.md:$($part.Sections[$at].Index + 1) gives ## $($wanted.Title) as its section $($at + 1) of $($titles.Count), where the template gives it as its $($wanted.Says)"
+                    }
+                }
+
+                $project = @($part.Sections | Where-Object Title -CEQ 'Project' | Select-Object -First 1)
+
+                if ($project.Count -eq 1) {
+                    $blocks = @(Get-RecordBlock -Item $project[0].Lines)
+
+                    foreach ($text in Get-NavigationProblem -Name $name -Block $(if ($blocks.Count -gt 0) { $blocks[0] }) -Fallback ($project[0].Index + 1) -Where ' in its Project section') {
+                        & $problem $text
+                    }
+                }
+            }
+
+            'CHANGELOG.md' {
+                if ($preamble.Count -gt 1) {
+                    & $problem "CHANGELOG.md:$($preamble[1].Index + 1) gives text between its navigation line and its first entry, where an introduction goes into the README or a link on the navigation line"
+                }
+
+                foreach ($section in $part.Sections) {
+                    if ($section.Title -cnotmatch '^`(?<version>[^`]+)`$') {
+                        & $problem "CHANGELOG.md:$($section.Index + 1) gives the heading '$($section.Title)', where each entry is headed by its version, as ## ``1.0.0``"
+                        continue
+                    }
+
+                    $version = $Matches['version']
+                    $label = { param($index) "CHANGELOG.md:$($index + 1)'s entry for $version" }
+                    $blocks = @(Get-RecordBlock -Item $section.Lines)
+                    $dateLine = if ($blocks.Count -gt 0) { $blocks[0].Lines[0].Text.Trim() } else { '' }
+
+                    if ($dateLine -cnotmatch $datePattern) {
+                        & $problem "$(& $label $section.Index) opens with '$(Get-LineQuote -Text $dateLine)', where its date line comes first, *Unreleased* or *Month D, YYYY*"
+                    }
+
+                    # The changes before the first category, and each change's bold lead and a breaking change's migration.
+                    $category = ''
+                    $categoryCount = 0
+                    $paragraphs = 0
+                    $hasChange = $false
+                    $changes = [System.Collections.Generic.List[object]]::new()
+                    $previousBlank = $true
+
+                    foreach ($line in $section.Lines) {
+                        $text = $line.Text
+
+                        if (-not $text.Trim()) {
+                            $previousBlank = $true
+                            continue
+                        }
+
+                        $isBlockStart = $previousBlank
+                        $previousBlank = $false
+
+                        if ($text -match '^###\s+(.+?)\s*#*\s*$') {
+                            $category = $Matches[1]
+                            $categoryCount++
+                            continue
+                        }
+
+                        if ($text -match '^#{4,6}\s') {
+                            continue
+                        }
+
+                        $isChange = $text -match $script:ListItemPattern
+
+                        if ($isChange) {
+                            $hasChange = $true
+                            $changes.Add([pscustomobject]@{ Line = $line; Category = $category; Lines = [System.Collections.Generic.List[string]]::new() })
+
+                            if ($Matches['rest'] -cnotmatch '^\*\*(?=\S).*?\S\*\*') {
+                                & $problem "$(& $label $line.Index) gives a change without its bold lead, where it opens - **The affected usage** what changes: $(Get-LineQuote -Text $text)"
+                            }
+                        }
+                        elseif ($text -notmatch '^\s' -and $isBlockStart -and $line.Index -ne $blocks[0].Lines[0].Index -and $categoryCount -eq 0) {
+                            $paragraphs++
+                        }
+
+                        if ($changes.Count -gt 0 -and ($isChange -or $text -match '^\s')) {
+                            $changes[-1].Lines.Add($text)
+                        }
+                    }
+
+                    if ($categoryCount -eq 0) {
+                        $isUnreleased = $dateLine -cmatch '^\*Unreleased(\*| ·)'
+
+                        if (($hasChange -and -not $isUnreleased) -or (-not $hasChange -and $paragraphs -gt 1)) {
+                            & $problem "$(& $label $section.Index) gives its changes in none of the standard's categories, where every entry, a published one included, holds them"
+                        }
+                    }
+                    else {
+                        $early = @($changes | Where-Object { -not $_.Category } | Select-Object -First 1)
+
+                        if ($early.Count -eq 1) {
+                            & $problem "$(& $label $early[0].Line.Index) gives a change before its first category, where each change comes under one"
+                        }
+
+                        if ($paragraphs -gt 1) {
+                            & $problem "$(& $label $section.Index) gives $paragraphs paragraphs before its categories, where one may follow its date line"
+                        }
+                    }
+
+                    foreach ($change in $changes | Where-Object Category -CEQ 'Breaking changes') {
+                        $text = $change.Lines -join "`n"
+
+                        if ($text -match '\*\*Migration\b' -and $text -notmatch '(?m)^\s+(?:[-*+]|\d+[.)])\s+\*\*Migration\*\* — \S') {
+                            & $problem "$(& $label $change.Line.Index) gives a breaking change's migration outside its sub-item, where it's written   - **Migration** — the steps"
+                        }
+                    }
+                }
+            }
+
+            'DECISIONS.md' {
+                foreach ($section in $part.Sections | Where-Object { $_.Title -cnotin 'Index', 'Decisions by area' }) {
+                    $title = $section.Title
+                    $label = { param($index) "DECISIONS.md:$($index + 1)'s entry '$title'" }.GetNewClosure()
+                    $blocks = @(Get-RecordBlock -Item $section.Lines)
+                    $first = if ($blocks.Count -gt 0) { @($blocks[0].Lines | ForEach-Object { $_.Text.Trim() }) -join ' ' } else { '' }
+                    $body = @($section.Lines)
+
+                    if ($first -match '^\*(?!\*)(?<inner>.*[^*\s])\*$') {
+                        $inner = $Matches['inner']
+                        $body = @($section.Lines | Where-Object { $_.Index -gt $blocks[0].Lines[-1].Index })
+
+                        if ($inner -cnotmatch "^$script:RecordDatePattern · Decided by [^·]*\S · (?:Accepted|Rejected) · \S") {
+                            & $problem "$(& $label $blocks[0].Index) gives the status line '$(Get-LineQuote -Text $inner)', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*"
+                        }
+                        elseif ($inner -cmatch 'Superseded (?:in part )?by ') {
+                            & $problem "$(& $label $blocks[0].Index) reads superseded without the date, where its force gives Superseded on <Month D, YYYY>, by the entry that replaced it"
+                        }
+                    }
+
+                    foreach ($text in Get-RecordFieldProblem -Label $label -Item $body -Field $script:DecisionField -Form colon -Repeatable 'Supersedes' -Required 'Decision', 'Why' -Declared $DecisionField -HeadingLine ($section.Index + 1) -Kind 'entry') {
+                        & $problem $text
+                    }
+                }
+            }
+
+            'REQUESTS.md' {
+                $masked = Get-MaskedProseLine -Line $lines
+
+                for ($index = 0; $index + 1 -lt $masked.Count; $index++) {
+                    if ($null -ne $masked[$index] -and $null -ne $masked[$index + 1] -and $masked[$index].Contains('|') -and $masked[$index + 1] -match '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$') {
+                        & $problem "REQUESTS.md:$($index + 1) holds requests as a table's rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>"
+                        break
+                    }
+                }
+
+                $numbers = [System.Collections.Generic.HashSet[string]]::new()
+
+                foreach ($section in $part.Sections) {
+                    if ($section.Title -cnotmatch '^(?<number>\d+)\. \S') {
+                        & $problem "REQUESTS.md:$($section.Index + 1) gives the heading '$($section.Title)', where each request is headed ## <number>. <the requested outcome>"
+                        continue
+                    }
+
+                    $number = $Matches['number']
+                    $label = { param($index) "REQUESTS.md:$($index + 1)'s request $number" }.GetNewClosure()
+
+                    if (-not $numbers.Add($number)) {
+                        & $problem "$(& $label $section.Index) numbers a second request $number, where each number is used once"
+                    }
+
+                    $blocks = @(Get-RecordBlock -Item $section.Lines)
+                    $first = if ($blocks.Count -gt 0) { @($blocks[0].Lines | ForEach-Object { $_.Text.Trim() }) -join ' ' } else { '' }
+                    $body = @($section.Lines)
+                    $state = ''
+                    $statePattern = "^\*(?!\*)(?<state>$($script:RequestState -join '|')) · (?<target>[^·*]*[^·*\s])\*$"
+
+                    if ($first -match '^\*(?!\*).*[^*\s]\*$') {
+                        $body = @($section.Lines | Where-Object { $_.Index -gt $blocks[0].Lines[-1].Index })
+                    }
+
+                    if ($first -cmatch $statePattern) {
+                        $state = $Matches['state']
+                    }
+                    else {
+                        $at = if ($blocks.Count -gt 0) { $blocks[0].Index } else { $section.Index }
+                        & $problem "$(& $label $at) gives the status line '$(Get-LineQuote -Text $first)', where it reads *<state> · <target>*: Open, Planned, In progress, Answered, Deferred or Rejected, then the agreed version or Unscheduled"
+                    }
+
+                    $required = @('Need') + @(if ($state -cin 'Answered', 'Deferred', 'Rejected') { 'Answered in' })
+
+                    foreach ($text in Get-RecordFieldProblem -Label $label -Item $body -Field $script:RequestField -Form dash -Required $required -HeadingLine ($section.Index + 1) -Kind $(if ($required.Count -gt 1) { "$($state.ToLowerInvariant()) request" } else { 'request' })) {
+                        & $problem $text
+                    }
+                }
+            }
+
+            'docs/roadmap.md' {
+                # The opening, after the navigation line.
+                $opening = ConvertTo-PlainText -Text (@($preamble | Select-Object -Skip 1 | ForEach-Object { $_.Lines | ForEach-Object Text }) -join ' ')
+                $sentences = @($opening -split '(?<=[.!?])\s+(?=[\p{Lu}\d])' | Where-Object { $_.Trim() }).Count
+
+                if ($sentences -gt 3) {
+                    & $finding "docs/roadmap.md:$($preamble[1].Index + 1)'s opening is $sentences sentences, where one to three say where the project stands, what's live and what's in focus"
+                }
+
+                $progress = @($part.Sections | Where-Object Title -CEQ 'Progress' | Select-Object -First 1)
+
+                if ($progress.Count -eq 0) {
+                    break
+                }
+
+                # The progress table's rows, of every table under the first one's header.
+                $items = @($progress[0].Lines)
+                $header = @()
+                $rows = [System.Collections.Generic.List[object]]::new()
+                $cellsOf = { param($row) , @($row.Trim().Trim('|') -split '(?<!\\)\|' | ForEach-Object { $_.Trim() }) }
+
+                for ($index = 0; $index + 1 -lt $items.Count; $index++) {
+                    if ($items[$index].Text.Contains('|') -and $items[$index + 1].Text -match '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$') {
+                        $cells = & $cellsOf $items[$index].Text
+
+                        if ($header.Count -eq 0) {
+                            $header = $cells
+                        }
+
+                        $isSame = ($cells -join "`n") -ceq ($header -join "`n")
+
+                        for ($row = $index + 2; $row -lt $items.Count -and $items[$row].Text.Contains('|') -and $items[$row].Text.Trim(); $row++) {
+                            if ($isSame) {
+                                $rows.Add([pscustomobject]@{ Index = $items[$row].Index; Cells = & $cellsOf $items[$row].Text })
+                            }
+                        }
+
+                        $index = $row
+                    }
+                }
+
+                $releaseAt = [array]::IndexOf($header, 'Release')
+                $workAt = [array]::IndexOf($header, 'Work')
+                $timeAt = [array]::IndexOf($header, 'Model time')
+                $statusAt = $header.Count - 1
+
+                if ($header.Count -eq 0 -or $header[0] -cne '#' -or $releaseAt -lt 0 -or $workAt -lt 0 -or $timeAt -lt 0 -or $header[-1] -cne 'Status') {
+                    break
+                }
+
+                $cellOf = { param($row, $at) if ($row.Cells.Count -gt $at) { $row.Cells[$at] } else { '' } }
+                $seenOpen = $false
+                $doneTimes = [System.Collections.Generic.List[string]]::new()
+
+                for ($index = 0; $index -lt $rows.Count; $index++) {
+                    $row = $rows[$index]
+                    $number = & $cellOf $row 0
+
+                    if ($number -cnotmatch '^\d+$') {
+                        continue
+                    }
+
+                    $status = & $cellOf $row $statusAt
+                    $release = ConvertTo-PlainText -Text (& $cellOf $row $releaseAt)
+                    $work = ConvertTo-PlainText -Text (& $cellOf $row $workAt)
+                    $line = $row.Index + 1
+
+                    if ($status.StartsWith('☑')) {
+                        $doneTimes.Add((& $cellOf $row $timeAt))
+
+                        if ($seenOpen) {
+                            & $problem "docs/roadmap.md:$line's row $number is done and follows an open row, where the done rows come first"
+                        }
+                    }
+                    else {
+                        $seenOpen = $true
+                    }
+
+                    if ($status.StartsWith('☑ Released') -and $release) {
+                        $next = if ($index + 1 -lt $rows.Count) { $rows[$index + 1] } else { $null }
+                        $isSameRelease = $next -and (& $cellOf $next 0) -cmatch '^\d+$' -and (& $cellOf $next $statusAt).StartsWith('☑ Released') -and (ConvertTo-PlainText -Text (& $cellOf $next $releaseAt)) -ceq $release
+                        $isTotal = $next -and (& $cellOf $next 0) -cmatch '^\*\*.+\*\*$' -and (ConvertTo-PlainText -Text (& $cellOf $next 0)) -ceq $release
+
+                        if (-not $isSameRelease -and -not $isTotal) {
+                            & $problem "docs/roadmap.md:$line's row $number ends the rows of $release, released, without its total row, | **$release** | | | **<hours>** | |"
+                        }
+                    }
+
+                    if ($status -match 'Unknown') {
+                        & $finding "docs/roadmap.md:$line's row $number is left Unknown, for the maintainer to settle"
+                    }
+
+                    if ($release -and $work.Contains($release)) {
+                        & $finding "docs/roadmap.md:$line's row $number, $work, names its release, where a row is a piece of agreed work rather than a whole release"
+                    }
+                }
+
+                if ($doneTimes.Count -gt 1 -and @($doneTimes | Select-Object -Unique).Count -eq 1) {
+                    & $finding "docs/roadmap.md:$($progress[0].Index + 1)'s $($doneTimes.Count) done rows all give the model time $($doneTimes[0]), where each gives the time its work took"
+                }
+            }
+        }
+    }
+}
+
 # Where a reader of a repository's documents may struggle, as the standard's advisory findings mark it: a large
 # document with few headings, finished work in an active section of the roadmap, an open item that links none of its
 # detail, and a long explanation.
@@ -1653,6 +2261,28 @@ function Test-DocumentStandard {
         50 entries or 64 KB has an index.
     - No cell of a table in DECISIONS.md or docs/roadmap.md is over 400 characters of plain text.
     - No document outside docs/templates leaves a template's placeholder, text in double braces that no $ opens.
+    - The five root records, README.md, CHANGELOG.md, DECISIONS.md, REQUESTS.md and docs/roadmap.md, every entry
+      included, take the form their templates give them, as docs/records.md sets out, each problem naming its record's
+      line:
+      - Each record's navigation line, the first block after its title, gives its template's links in order, and may
+        add only links after them. A README gives it as the first block of its Project section.
+      - The README gives a paragraph after its title, then First use, Example and Project as its first, second and
+        last sections.
+      - Each changelog entry is headed by its version in backticks, and its date line, *Unreleased* or
+        *Month D, YYYY*, comes first, one paragraph after it at most. Every entry, a published one included, gives
+        its changes under the categories, each opening with a bold lead, and a breaking change's migration as its
+        sub-item, "  - **Migration** — …". No text stands between the navigation line and the first entry.
+      - Each decision's status line reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, an
+        implementation state before the force where the entry gives one, and a superseded force gives its date. Its
+        fields, written "- **<Field>:** …", are among Decision, Why, Alternatives, Applies to, Review and
+        Supersedes, in that order, Supersedes alone repeated, then each field the root's dev-workflows.json declares
+        under records decisionFields, once, in any order. Every entry gives Decision and Why.
+      - Each request is headed "## <number>. <outcome>", by a number no other request gives, and no table holds
+        requests. Its status line reads *<state> · <target>*, the state Open, Planned, In progress, Answered,
+        Deferred or Rejected. Its fields, written "- **<Field>** — …", are among Need, Current workaround, Related
+        record, Acceptance, Evidence and Answered in, in that order. Every request gives Need, and an answered,
+        deferred or rejected one gives Answered in.
+      - The roadmap's done rows come first, and each released version's rows are followed by its total row.
 
     Each document in docs/accepted or docs/rejected is held apart to a decision in DECISIONS.md that links it, and one
     no decision links is named as unrecorded. A document's folder is never read as its approval.
@@ -1664,7 +2294,9 @@ function Test-DocumentStandard {
       holds ☑ or struck-through text, or opens with a word such as Done or Released;
     - an open row of the roadmap's Progress table, its status not ☑ and not ◐ Designing, that links no design, plan,
       decision or request, nor does its explanation, the third-level heading in The work that opens with its number;
-    - an explanation in The work over 100 words.
+    - an explanation in The work over 100 words;
+    - the roadmap's opening over three sentences, a progress row whose work names its release, a row left Unknown,
+      and done rows that all give one model time.
 
     A link is read as Test-DocumentLink reads it: an inline or a reference link, its label wrapped across lines too.
 
@@ -1672,7 +2304,8 @@ function Test-DocumentStandard {
     The repository's root.
 
     .PARAMETER Repository
-    The repository, as owner/name, whose address a decision's link into the repository gives, at any ref.
+    The repository, as owner/name, whose address a decision's link into the repository gives, at any ref. It names the
+    repository whose dev-workflows.json is read too, the root's origin's where it's not given.
 
     .PARAMETER Exclude
     The folders whose documents aren't checked, at any depth.
@@ -2041,7 +2674,20 @@ function Test-DocumentStandard {
         $problems.Add($problem)
     }
 
-    $findings = @(Get-DocumentFinding -RootPath $rootPath -Name $names)
+    # The root records' form, as their templates give it.
+    $records = [ordered]@{}
+
+    foreach ($name in @($script:RecordNavigation.Keys) | Where-Object { $names -ccontains $_ }) {
+        $records[$name] = [System.IO.File]::ReadAllLines((Join-Path $rootPath $name))
+    }
+
+    $form = @(Get-RecordFormProblem -Record $records -DecisionField (Get-DeclaredDecisionField -RootPath $rootPath -Repository $Repository))
+
+    foreach ($item in $form | Where-Object { -not $_.IsAdvisory }) {
+        $problems.Add($item.Text)
+    }
+
+    $findings = @(Get-DocumentFinding -RootPath $rootPath -Name $names) + @($form | Where-Object IsAdvisory | ForEach-Object Text)
 
     [pscustomobject]@{ Documents = $documents.Count; Problems = @($problems); Unrecorded = @($unrecorded); Findings = $findings }
 }

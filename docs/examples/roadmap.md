@@ -10,8 +10,9 @@
 | # | Work | Release | Model time | Status |
 | --- | --- | --- | --- | --- |
 | 1 | [The rules frozen as the first release candidate](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/CHANGELOG.md#100-rc1) | `1.0.0-rc.1` | 0.3 h | ☑ Released |
+| **`1.0.0-rc.1`** | | | **0.3 h** | |
 | 2 | [A license, a security policy and release commands without hooks](https://github.com/AlonSoft-net/Dev-Workflows/blob/9003c1d98c02c120822159c8acd6ecb14efc970b/CHANGELOG.md#100-rc2) | `1.0.0-rc.2` | 3.0 h | ☑ Released |
-| **Released** | | | **3.3 h** | |
+| **`1.0.0-rc.2`** | | | **3.0 h** | |
 | 3 | [Project commands no longer inherit the action's token variable](CHANGELOG.md#breaking-changes) | `1.0.0-rc.3` | 0.3 h | ☑ On dev |
 | 4 | [Nested PowerShell runs share a slot](CHANGELOG.md#local-development) | `1.0.0-rc.3` | 0.3 h | ☑ On dev |
 | 5 | Individual package versions | `1.0.0-rc.3` | ~6–10 h | ◐ Implementing |

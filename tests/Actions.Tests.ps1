@@ -492,19 +492,20 @@ function Get-TestRoadmap {
     param([string] $Introduction = 'Nothing is open.')
 
     $sections = 'Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals'
-    (@('# Roadmap', '', $Introduction, '') + @($sections | ForEach-Object { "## $_", '', 'None.', '' })) -join "`n"
+    $navigation = 'No release yet · **On dev** [`1.0.0`](../CHANGELOG.md#100) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)'
+    (@('# Roadmap', '', $navigation, '', $Introduction, '') + @($sections | ForEach-Object { "## $_", '', 'None.', '' })) -join "`n"
 }
 
-# Writes the documents the documentation standard asks of a repository into the folder given, the roadmap under the
-# introduction given, and returns their paths, relative to the folder.
+# Writes the documents the documentation standard asks of a repository into the folder given, each in its template's
+# form, the roadmap under the introduction given, and returns their paths, relative to the folder.
 function Write-TestStandardDocuments {
     param([Parameter(Mandatory)] [string] $Path, [string] $Introduction = 'Nothing is open.', [string] $Readme = '')
 
     $documents = [ordered]@{
-        'README.md' = "# Sample`n`n[Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)`n$Readme"
-        'CHANGELOG.md' = "# Changelog`n`n## ``1.0.0```n"
-        'DECISIONS.md' = "# Decisions`n"
-        'REQUESTS.md' = "# Requests`n"
+        'README.md' = "# Sample`n`nA sample project.`n`n## First use`n`nRun it.`n`n## Example`n`nIt runs.`n`n## Project`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)`n$Readme"
+        'CHANGELOG.md' = "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)`n`n## ``1.0.0```n`n*Unreleased*`n"
+        'DECISIONS.md' = "# Decisions`n`n[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)`n"
+        'REQUESTS.md' = "# Requests`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)`n"
         'docs/roadmap.md' = Get-TestRoadmap -Introduction $Introduction
     }
     $null = New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs')
@@ -1483,9 +1484,9 @@ function global:npm {
         }
 
         $expected = @(
-            'Checked 5 documents, the 5 links they give and the 1 Mermaid diagram they hold.'
-            '  README.md:5 links to missing.md, and missing.md doesn''t exist'
-            '  README.md holds a Mermaid diagram that doesn''t parse, at line 8: No diagram type detected matching given configuration for text: notADiagram'
+            'Checked 5 documents, the 15 links they give and the 1 Mermaid diagram they hold.'
+            '  README.md:17 links to missing.md, and missing.md doesn''t exist'
+            '  README.md holds a Mermaid diagram that doesn''t parse, at line 20: No diagram type detected matching given configuration for text: notADiagram'
             'The documents'' check failed: 2 problems.'
         )
 
@@ -1536,8 +1537,9 @@ function global:npm {
         $null = Write-TestStandardDocuments -Path $directory
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted')
 
-        & $write 'DECISIONS.md' '# Decisions', '', '- **Decided:** [the design](https://github.com/sample-org/sample/blob/main/docs/accepted/linked-design.md).'
-        & $write 'CHANGELOG.md' '# Changelog', '', '## `1.0.0`', '', '*Unreleased*', '', '- A change outside the categories.'
+        & $write 'DECISIONS.md' '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
+        '- **Decided:** [the design](https://github.com/sample-org/sample/blob/main/docs/accepted/linked-design.md).'
+        & $write 'CHANGELOG.md' '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)', '', '## `1.0.0`', '', '*Unreleased*', '', '- **A change** outside the categories.'
         & $write 'docs/accepted/area-design.md' '# Area'
         & $write 'docs/accepted/linked-design.md' '# Linked'
         $step = Read-TestActionStep -Action 'documents' -Step 'Check the documents'
@@ -1564,7 +1566,7 @@ function global:npm {
 
         $run = & $runStep @{}
         $expected = @(
-            'Checked 7 documents, the 5 links they give and the 0 Mermaid diagrams they hold.'
+            'Checked 7 documents, the 15 links they give and the 0 Mermaid diagrams they hold.'
             '  CHANGELOG.md''s unreleased entry, 1.0.0, gives its changes outside the standard''s categories'
             '  Unrecorded: docs/accepted/area-design.md is in docs/accepted, and no decision in DECISIONS.md links it'
             'The documents'' check failed: 1 problem and 1 unrecorded document.'

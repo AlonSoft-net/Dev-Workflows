@@ -74,6 +74,9 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   build, as [Packages](docs/packages.md#dependencies) sets out. From the stable release on, the release check holds
   the pin exact, and a release publishes the pinning package wherever it publishes the package it pins. Answers
   request 36.
+- **A project declares the fields its own rules require of a decision** in `dev-workflows.json`, as
+  `"records": { "decisionFields": ["Legal documents"] }`, and the documents check allows each after Supersedes, once,
+  as [The decision record](docs/accepted/record-form-design.md#the-decision-record) sets out. Answers request 39.
 
 - **The work watchdog finds work in flight that stopped moving,** through `Watch-Work`, which a session runs in the
   background, as [the work watchdog](README.md#the-work-watchdog) sets out: a CI job of a watched project whose step

@@ -51,6 +51,24 @@ function New-BuildCommit {
     Invoke-TestGit -Path $Path -Arguments 'rev-parse', 'HEAD'
 }
 
+# A changelog in its template's form, whose one entry is the version given, unreleased.
+function New-BuildChangelog {
+    param([Parameter(Mandatory)] [string] $Version)
+
+    "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)`n`n## ``$Version```n`n*Unreleased*`n"
+}
+
+# The roadmap the documentation standard asks of a repository, its navigation line linking the changelog's entry for
+# the version on dev, and each section a known empty one.
+function New-BuildRoadmap {
+    param([Parameter(Mandatory)] [string] $Version)
+
+    $anchor = $Version.ToLowerInvariant() -replace '[^a-z0-9_ -]', ''
+    $sections = ('Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals' | ForEach-Object { "## $_`n`nNone.`n" }) -join "`n"
+    "# Roadmap`n`nNo release yet · **On dev** [``$Version``](../CHANGELOG.md#$anchor) · [Changelog](../CHANGELOG.md) · " +
+    "[Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)`n`n" + $sections
+}
+
 # A repository holding this checkout's build.ps1, module and check map, VERSION, a changelog naming it, a document and the
 # documents build.ps1 pins, and for each part's cases a stand-in that says it ran, in one commit.
 function New-BuildRepository {
@@ -62,14 +80,14 @@ function New-BuildRepository {
     Copy-Item -LiteralPath (Join-Path $root 'modules'), (Join-Path $root '.config') -Destination $path -Recurse
     $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
     $null = Invoke-TestGit -Path $path -Arguments 'init', '--quiet', '--initial-branch=dev'
-    $files = @{ '.gitignore' = ".sandbox/`n"; 'CHANGELOG.md' = "# Changelog`n`n## ``$version```n"; 'docs/guide.md' = "# Guide`n" }
+    $files = @{ '.gitignore' = ".sandbox/`n"; 'CHANGELOG.md' = New-BuildChangelog -Version $version; 'docs/guide.md' = "# Guide`n" }
 
-    # The records the documentation standard asks of a repository, each section a known empty one.
-    $empty = { param([string[]] $Titles) ($Titles | ForEach-Object { "## $_`n`nNone.`n" }) -join "`n" }
-    $files['README.md'] = "# Sample`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)`n"
-    $files['DECISIONS.md'] = "# Decisions`n"
-    $files['REQUESTS.md'] = "# Requests`n"
-    $files['docs/roadmap.md'] = "# Roadmap`n`n" + (& $empty 'Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals')
+    # The records the documentation standard asks of a repository, in their templates' form.
+    $files['README.md'] = "# Sample`n`nSample is a project.`n`n## First use`n`nInstall it.`n`n## Example`n`nRun it.`n`n## Project`n`n" +
+    "[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)`n"
+    $files['DECISIONS.md'] = "# Decisions`n`n[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)`n"
+    $files['REQUESTS.md'] = "# Requests`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)`n"
+    $files['docs/roadmap.md'] = New-BuildRoadmap -Version $version
 
     foreach ($pinned in 'instructions/project.md', 'instructions/machine.md', '.claude/skills/sample/SKILL.md', '.claude/agents/sample.md') {
         $files[$pinned] = "# Pinned`n"
@@ -221,7 +239,7 @@ $cases = [ordered]@{
         $release = (Import-PowerShellDataFile -LiteralPath (Join-Path $path 'modules' 'Dev-Workflows.psd1')).ModuleVersion
 
         foreach ($version in "$release-alpha.1", "$release-beta.1", "$release-0.tip.20261205.17") {
-            $null = New-BuildCommit -Path $path -File @{ 'VERSION' = "$version`n"; 'CHANGELOG.md' = "# Changelog`n`n## ``$version```n" }
+            $null = New-BuildCommit -Path $path -File @{ 'VERSION' = "$version`n"; 'CHANGELOG.md' = New-BuildChangelog -Version $version; 'docs/roadmap.md' = New-BuildRoadmap -Version $version }
             $run = Invoke-Build -Path $path -Arguments '-Part Documents'
             $refused = $run.Text.Contains("VERSION declares $version, which isn't a version by the version rules")
 

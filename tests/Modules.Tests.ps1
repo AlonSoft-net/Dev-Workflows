@@ -205,19 +205,20 @@ function Get-TestRoadmap {
     param([string] $Introduction = 'Nothing is open.')
 
     $sections = 'Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals'
-    (@('# Roadmap', '', $Introduction, '') + @($sections | ForEach-Object { "## $_", '', 'None.', '' })) -join "`n"
+    $navigation = 'No release yet · **On dev** [`1.0.0`](../CHANGELOG.md#100) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)'
+    (@('# Roadmap', '', $navigation, '', $Introduction, '') + @($sections | ForEach-Object { "## $_", '', 'None.', '' })) -join "`n"
 }
 
-# Writes the documents the documentation standard asks of a repository into the folder given, the roadmap under the
-# introduction given, and returns their paths, relative to the folder.
+# Writes the documents the documentation standard asks of a repository into the folder given, each in its template's
+# form, the roadmap under the introduction given, and returns their paths, relative to the folder.
 function Write-TestStandardDocuments {
     param([Parameter(Mandatory)] [string] $Path, [string] $Introduction = 'Nothing is open.', [string] $Readme = '')
 
     $documents = [ordered]@{
-        'README.md' = "# Sample`n`n[Roadmap](docs/roadmap.md) [Changelog](CHANGELOG.md) [Decisions](DECISIONS.md) [Requests](REQUESTS.md)`n$Readme"
-        'CHANGELOG.md' = "# Changelog`n`n## ``1.0.0```n"
-        'DECISIONS.md' = "# Decisions`n"
-        'REQUESTS.md' = "# Requests`n"
+        'README.md' = "# Sample`n`nA sample project.`n`n## First use`n`nRun it.`n`n## Example`n`nIt runs.`n`n## Project`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)`n$Readme"
+        'CHANGELOG.md' = "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)`n`n## ``1.0.0```n`n*Unreleased*`n"
+        'DECISIONS.md' = "# Decisions`n`n[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)`n"
+        'REQUESTS.md' = "# Requests`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)`n"
         'docs/roadmap.md' = Get-TestRoadmap -Introduction $Introduction
     }
     $null = New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs')
@@ -227,6 +228,37 @@ function Write-TestStandardDocuments {
     }
 
     @($documents.Keys)
+}
+
+# Writes the five root records in their templates' form into the folder given, each of its entries' kinds among them.
+function Write-TestRecordForm {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $records = [ordered]@{
+        'README.md'       = '# Sample', '', 'A sample of the records'' form.', '', '## First use', '', 'Install it.', '', '## Example', '', 'It runs.', '', '## Guide', '', 'More.', '', '## Project', '',
+        '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md) · [Catalog](docs/catalog.md)'
+        'CHANGELOG.md'    = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)', '', '## `1.1.0`', '', '*Unreleased*', '', 'It answers request 2.', '',
+        '### Breaking changes', '', '- **A setting** changed.', '  - **Migration** — set it again.', '', '### Fixed issues', '', '#### Forms', '', '- **A form** works.', '',
+        '## `1.0.0`', '', '*December 1, 2026*', '', '### Added features', '', '1. **A form** is new.'
+        'DECISIONS.md'    = '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
+        '## Forms are checked', '', '*December 2, 2026 · Decided by the maintainer · Accepted · Implemented · In force*', '',
+        '- **Decision:** forms are checked.', '- **Why:**', '  - a reason.', '- **Alternatives:** none.', '- **Applies to:** [the design](docs/accepted/form-design.md)', '- **Review:** confirmed by the maintainer.', '- **Supersedes:** [Forms are free](#forms-are-free)', '',
+        '## Forms are free', '', '*December 1, 2026 · Decided by a session · Rejected · Superseded on December 2, 2026, by [Forms are checked](#forms-are-checked)*', '',
+        '- **Decision:** forms are free.', '- **Why:** nothing checked them.'
+        'REQUESTS.md'     = '# Requests', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)', '', '<a id="r2"></a>', '', '## 2. A form is checked', '', '*Answered · `1.1.0`*', '',
+        '- **Need** — a check.', '- **Answered in** — [`1.1.0`](CHANGELOG.md#110)', '', '## 1. A form is new', '', '*Rejected · Unscheduled*', '',
+        '- **Need** — a form.', '- **Current workaround** — none.', '- **Related record** — [the decision](DECISIONS.md#forms-are-free)', '- **Acceptance** — it''s there.', '- **Evidence** — none.', '- **Answered in** — [Forms are free](DECISIONS.md#forms-are-free)'
+        'docs/roadmap.md' = '# Roadmap', '', '**Latest release** [`1.0.0`](../CHANGELOG.md#100) · **On dev** [`1.1.0`](../CHANGELOG.md#110) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md) · [Catalog](catalog.md)', '',
+        'The project stands at `1.0.0`. Forms are in focus.', '', '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
+        '| 1 | A form | `1.0.0` | 2.0 h | ☑ Released |', '| 2 | A list | `1.0.0` | 1.0 h | ☑ Released |', '| **`1.0.0`** | | | **3.0 h** | |', '| 3 | A check | `1.1.0` | 0.5 h | ☑ On dev |', '| 4 | A gate | `1.1.0` | ~1–2 h | ☐ Next |', '',
+        '## Needs a decision', '', 'None.', '', '## The work', '', '### 4. A gate', '', 'It comes next, from [its design](accepted/gate-design.md).', '',
+        '## Outstanding work', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '', 'None.', '', '## Rejected proposals', '', 'None.'
+    }
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs')
+
+    foreach ($name in $records.Keys) {
+        [System.IO.File]::WriteAllText((Join-Path $Path $name), (@($records[$name]) -join "`n"))
+    }
 }
 
 # Makes a commit of one new file in a repository, and returns its id.
@@ -6463,8 +6495,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($note -cne "verified $verified`nrun 7") { "the rebased landing's note on dev's tip, in the remote's refs/notes/landings, reads '$note'" }
         if ($conflict -notlike "Rebasing integration/conflict onto dev at * conflicts in docs/roadmap.md; rebase the branch onto dev*" -or $afterConflict -cne $beforeConflict) { "a rebase that conflicts gave: $conflict, with dev at $afterConflict" }
         if ($merged -notlike "integration/merged rebased onto dev at * differs from the verified tip, *, in resolution.txt beside the roadmap; rebase the branch onto dev*" -or $afterMerged -cne $beforeMerged) { "a rebase that leaves a change out gave: $merged, with dev at $afterMerged" }
-        if ($broken -notlike "The documents check fails on integration/broken rebased onto dev, at *: docs/roadmap.md:3 links to missing.md, and missing.md doesn't exist; fix the roadmap on dev*") { "a rebased tip whose links don't resolve gave: $broken" }
-        if ($standard -notlike "The documents check fails on integration/broken rebased onto dev, at *: docs/roadmap.md's sections are none, where the standard gives Progress, *; fix the roadmap on dev*") { "a rebased tip that breaks the standard gave: $standard" }
+        if ($broken -notlike "The documents check fails on integration/broken rebased onto dev, at *: docs/roadmap.md:5 links to missing.md, and missing.md doesn't exist; fix the roadmap on dev*") { "a rebased tip whose links don't resolve gave: $broken" }
+        if ($standard -notlike "The documents check fails on integration/broken rebased onto dev, at *: *docs/roadmap.md's sections are none, where the standard gives Progress, *; fix the roadmap on dev*") { "a rebased tip that breaks the standard gave: $standard" }
         if ((Invoke-TestGit -Path $repository.Remote -Arguments 'log', '--format=%s', '-1', 'dev') -cne 'docs: update the roadmap') { 'dev moved past its roadmap commit on a refused landing' }
         if ($branchesLeft -notmatch 'integration/broken' -or $branchesLeft -notmatch 'integration/merged') { "a refused landing removed its branch: $branchesLeft" }
         if ($brokenLeft -cne $brokenTip) { "a refused landing moved its branch from $brokenTip to $brokenLeft" }
@@ -9705,6 +9737,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
     }
 
     'a repository that keeps the documentation standard passes it, each departure is named, and a decided document no decision links is unrecorded' = {
+        # The record form's own cases hold its rules, which name a record's line, so this case leaves them out.
+        $formProblem = '^\S+\.md:\d+'
         $directory = Join-Path $scratch 'standard'
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
 
@@ -9731,7 +9765,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $result = Test-DocumentStandard -Root $directory -Exclude 'node_modules'
 
         if ($result.Documents -ne 9) { "$($result.Documents) documents were checked, where nine are given outside node_modules" }
-        if (@($result.Problems).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems) + @($result.Unrecorded) -join ' | ')" }
+        if (@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) + @($result.Unrecorded) -join ' | ')" }
 
         foreach ($folder in (Join-Path 'docs' 'misc'), (Join-Path 'docs' 'accepted' 'deep')) {
             $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory $folder)
@@ -9801,11 +9835,13 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'docs/accepted/lone-implementation-plan.md is in docs/accepted, and no decision in DECISIONS.md links it'
         )
 
-        if ((@($result.Problems) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+        if ((@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
         if ((@($result.Unrecorded) -join "`n") -cne ($unrecorded -join "`n")) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
     }
 
     'the standard reads a wrapped, a reference or an absolute link, a comment within a line, a section''s tables under its first table''s header, and a published entry as written' = {
+        # The record form's own cases hold its rules, which name a record's line, so this case leaves them out.
+        $formProblem = '^\S+\.md:\d+'
         $directory = Join-Path $scratch 'standard-readings'
         $fence = '`' * 3
         $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
@@ -9835,7 +9871,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
         $unrecorded = 'docs/rejected/fenced-design.md is in docs/rejected, and no decision in DECISIONS.md links it'
 
-        if (@($result.Problems).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems) -join ' | ')" }
+        if (@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }).Count -gt 0) { "a repository that keeps the standard gave: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
         if ((@($result.Unrecorded) -join "`n") -cne $unrecorded) { "the unrecorded documents named were: $(@($result.Unrecorded) -join ' | ')" }
 
         Remove-Item -LiteralPath (Join-Path $directory 'DECISIONS.md'), (Join-Path $directory 'REQUESTS.md')
@@ -9851,18 +9887,18 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'CHANGELOG.md''s entry for 3.0.0 gives a breaking change without its migration: **Numbered** changed.'
         )
 
-        if ((@($result.Problems) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+        if ((@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join "`n") -cne ($expected -join "`n")) { "the problems named were: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
         if (@($result.Unrecorded).Count -ne 3) { "$(@($result.Unrecorded).Count) documents were named unrecorded, where three are decided and DECISIONS.md is gone" }
 
         & $write 'CHANGELOG.md' '# Changelog', '', 'Nothing is released yet.'
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
 
-        if (@($result.Problems) -cnotcontains 'CHANGELOG.md holds no entry headed by its version, as ## `1.0.0`') { "a changelog with no version's entry gave: $(@($result.Problems) -join ' | ')" }
+        if (@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -cnotcontains 'CHANGELOG.md holds no entry headed by its version, as ## `1.0.0`') { "a changelog with no version's entry gave: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
 
         & $write 'CHANGELOG.md' '# Changelog', '', '## `4.0.0`', '', '*Unreleased · language `1.0.0`*', '', '- Outside.'
         $result = Test-DocumentStandard -Root $directory -Repository 'sample-org/sample'
 
-        if (@($result.Problems) -cnotcontains 'CHANGELOG.md''s unreleased entry, 4.0.0, gives its changes outside the standard''s categories') { "an unreleased entry that names its language gave: $(@($result.Problems) -join ' | ')" }
+        if (@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -cnotcontains 'CHANGELOG.md''s unreleased entry, 4.0.0, gives its changes outside the standard''s categories') { "an unreleased entry that names its language gave: $(@($result.Problems | Where-Object { $_ -cnotmatch $formProblem }) -join ' | ')" }
     }
 
     'the documentation standard''s examples, laid out as a repository, keep the standard' = {
@@ -9877,9 +9913,11 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             Copy-Item -LiteralPath $example.FullName -Destination $(if ($example.Name -ceq 'CHANGELOG.md') { $directory } else { Join-Path $directory 'docs' })
         }
 
-        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)')
-        [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), '# Decisions')
-        [System.IO.File]::WriteAllText((Join-Path $directory 'REQUESTS.md'), '# Requests')
+        # The records the examples don't give, in their templates' form.
+        [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@('# Sample', '', 'Sample is a project.', '', '## First use', '', 'Install it.', '', '## Example', '', 'Run it.', '',
+            '## Project', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)') -join "`n"))
+        [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), "# Decisions`n`n[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)")
+        [System.IO.File]::WriteAllText((Join-Path $directory 'REQUESTS.md'), "# Requests`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)")
 
         $result = Test-DocumentStandard -Root $directory
 
@@ -9887,12 +9925,210 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (@($result.Problems).Count -gt 0 -or @($result.Unrecorded).Count -gt 0) { "the examples gave: $(@($result.Problems) + @($result.Unrecorded) -join ' | ')" }
     }
 
+    'the record form passes each root record in its template''s form, its advisory findings none, every entry included' = {
+        $directory = Join-Path $scratch 'record-form'
+        Write-TestRecordForm -Path $directory
+        $result = Test-DocumentStandard -Root $directory
+
+        if (@($result.Problems).Count -gt 0) { "records in their templates' form gave: $(@($result.Problems) -join ' | ')" }
+        if (@($result.Findings).Count -gt 0) { "records in their templates' form gave the findings: $(@($result.Findings) -join ' | ')" }
+    }
+
+    'the record form names each departure of a README by its line: its title, its paragraph, its three sections and the Project section''s navigation line' = {
+        $directory = Join-Path $scratch 'record-form-readme'
+        Write-TestRecordForm -Path $directory
+        $write = { param([string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), ($text -join "`n")) }
+        $formProblems = { @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^README\.md:\d+' }) }
+
+        & $write '# Sample', '', '## Example', '', 'It runs.', '', '## First use', '', 'Run it.', '', '## Project', '',
+        '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md) · [Changelog](CHANGELOG.md) · [Requests](REQUESTS.md)'
+        $misplaced = @(& $formProblems)
+        & $write 'Sample', '', 'A sample.', '', '## First use', '', 'Run it.', '', '## Project', '', 'See the [roadmap](docs/roadmap.md).'
+        $missing = @(& $formProblems)
+
+        $expectedMisplaced = @(
+            'README.md:1 gives no paragraph under its title, where one says what the project does, who uses it and what it makes possible'
+            'README.md:7 gives ## First use as its section 2 of 3, where the template gives it as its first'
+            'README.md:3 gives ## Example as its section 1 of 3, where the template gives it as its second, after First use'
+            'README.md:13''s navigation line opens Roadmap · Decisions · Changelog · Requests, where the template''s opens Roadmap · Changelog · Decisions · Requests'
+        )
+        $expectedMissing = @(
+            'README.md:1 opens without its title, a first-level heading'
+            'README.md:1 has no ## Example section, where the template gives it as its second, after First use'
+            'README.md:11 gives no navigation line in its Project section, where the template gives Roadmap · Changelog · Decisions · Requests'
+        )
+
+        if (($misplaced -join "`n") -cne ($expectedMisplaced -join "`n")) { "a README's misplaced sections gave: $($misplaced -join ' | ')" }
+        if (($missing -join "`n") -cne ($expectedMissing -join "`n")) { "a README without its title and its Example gave: $($missing -join ' | ')" }
+    }
+
+    'the record form names each departure of a changelog by its line: its navigation line, an introduction, a heading, a date line, a change outside or before the categories, a paragraph, a bold lead and an inline migration' = {
+        $directory = Join-Path $scratch 'record-form-changelog'
+        Write-TestRecordForm -Path $directory
+        $write = { param([string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory 'CHANGELOG.md'), ($text -join "`n")) }
+        $formProblems = { @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^CHANGELOG\.md:\d+' }) }
+
+        & $write '# Changelog', '', 'Each release, newest first.', '', '## Unreleased', '', '- **A** change.', '',
+        '## `1.2.0`', '', '*2026-12-03*', '', '### Fixed issues', '', '- A change without its lead.', '',
+        '## `1.1.0`', '', '*December 2, 2026*', '', 'One paragraph.', '', 'Another.', '', '- **Early** change.', '', '### Breaking changes', '', '- **A** changed. **Migration:** do B.', '',
+        '## `1.0.0`', '', '*December 1, 2026*', '', '- **Old** change.'
+        $departures = @(& $formProblems)
+        & $write '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md) · more text', '', 'An introduction.', '', '## `1.0.0`', '', '*Unreleased*'
+        $added = @(& $formProblems)
+
+        $expected = @(
+            'CHANGELOG.md:3 gives no navigation line under its title, where the template gives Roadmap · Decisions'
+            'CHANGELOG.md:5 gives the heading ''Unreleased'', where each entry is headed by its version, as ## `1.0.0`'
+            'CHANGELOG.md:9''s entry for 1.2.0 opens with ''2026-12-03'', where its date line comes first, *Unreleased* or *Month D, YYYY*'
+            'CHANGELOG.md:15''s entry for 1.2.0 gives a change without its bold lead, where it opens - **The affected usage** what changes: - A change without its lead.'
+            'CHANGELOG.md:25''s entry for 1.1.0 gives a change before its first category, where each change comes under one'
+            'CHANGELOG.md:17''s entry for 1.1.0 gives 2 paragraphs before its categories, where one may follow its date line'
+            'CHANGELOG.md:29''s entry for 1.1.0 gives a breaking change''s migration outside its sub-item, where it''s written   - **Migration** — the steps'
+            'CHANGELOG.md:31''s entry for 1.0.0 gives its changes in none of the standard''s categories, where every entry, a published one included, holds them'
+        )
+        $expectedAdded = @(
+            'CHANGELOG.md:3''s navigation line gives ''more text'' after the template''s links, where it adds only links'
+            'CHANGELOG.md:5 gives text between its navigation line and its first entry, where an introduction goes into the README or a link on the navigation line'
+        )
+
+        if (($departures -join "`n") -cne ($expected -join "`n")) { "a changelog's departures gave: $($departures -join ' | ')" }
+        if (($added -join "`n") -cne ($expectedAdded -join "`n")) { "a changelog's added text gave: $($added -join ' | ')" }
+    }
+
+    'the record form names each departure of a decision record by its line: its navigation line, a status line, an undated supersession, and each field''s name, form, order and presence' = {
+        $directory = Join-Path $scratch 'record-form-decisions'
+        Write-TestRecordForm -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), (@(
+                    '# Decisions', '', '[Roadmap](docs/roadmap.md)', '',
+                    '## Old line', '', '*December 1, 2026, by the maintainer · In force*', '', '- **Decided:** a rule.', '- **Why:** a reason.', '',
+                    '## Undated', '', '*December 2, 2026 · Decided by a session · Accepted · Superseded by [Dated](#dated)*', '',
+                    '- **Why:** first.', '- **Decision:** second.', '- **Why:** again.', '- **Review** — dashed.', '', 'Text outside.', '', '- Not a field.', '- **Legal documents:** kept.', '',
+                    '## Dated', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** a rule.', '- **Why:** a reason.', '- **Supersedes:** [Undated](#undated)'
+                ) -join "`n"))
+        $departures = @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^DECISIONS\.md:\d+' })
+
+        $expected = @(
+            'DECISIONS.md:3''s navigation line opens Roadmap, where the template''s opens Roadmap · Rejected proposals'
+            'DECISIONS.md:7''s entry ''Old line'' gives the status line ''December 1, 2026, by the maintainer · In force'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*'
+            'DECISIONS.md:9''s entry ''Old line'' gives the field ''Decided'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
+            'DECISIONS.md:5''s entry ''Old line'' gives no Decision, which every entry gives'
+            'DECISIONS.md:14''s entry ''Undated'' reads superseded without the date, where its force gives Superseded on <Month D, YYYY>, by the entry that replaced it'
+            'DECISIONS.md:17''s entry ''Undated'' gives Decision out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
+            'DECISIONS.md:18''s entry ''Undated'' gives Why out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
+            'DECISIONS.md:19''s entry ''Undated'' writes its field Review as ''- Review — dashed.'', where a field is written - **<Field>:** …'
+            'DECISIONS.md:21''s entry ''Undated'' gives text outside its fields: Text outside.'
+            'DECISIONS.md:23''s entry ''Undated'' gives an item that isn''t one of its fields: - Not a field.'
+            'DECISIONS.md:24''s entry ''Undated'' gives the field ''Legal documents'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
+        )
+
+        if (($departures -join "`n") -cne ($expected -join "`n")) { "a decision record's departures gave: $($departures -join ' | ')" }
+    }
+
+    'the record form allows each field a project''s dev-workflows.json declares for its decisions, after Supersedes and once, and no other field' = {
+        $directory = Join-Path $scratch 'record-form-declared'
+        Write-TestRecordForm -Path $directory
+        $record = Join-Path $directory 'DECISIONS.md'
+        $given = [System.IO.File]::ReadAllLines($record)
+        # An entry written after the navigation line, with the record's own entries after it.
+        $write = { param([string[]] $text) [System.IO.File]::WriteAllText($record, (@($given | Select-Object -First 4) + $text + @($given | Select-Object -Skip 4) -join "`n")) }
+        $formProblems = { @((Test-DocumentStandard -Root $directory -Repository 'sample-org/sample').Problems | Where-Object { $_ -cmatch '^DECISIONS\.md:\d+' }) }
+        $declare = { param([string] $text) [System.IO.File]::WriteAllText((Join-Path $directory 'dev-workflows.json'), $text) }
+        $status = '*December 3, 2026 · Decided by the maintainer · Accepted · In force*'
+
+        & $write '## Forms are legal', '', $status, '', '- **Decision:** forms are legal.', '- **Why:** a law.', '- **Review:** confirmed by the maintainer.',
+        '- **Supersedes:** [Forms are free](#forms-are-free)', '- **Data impact:** none.', '- **Legal documents:** the privacy notice.', ''
+        $undeclared = @(& $formProblems)
+        & $declare '{ "records": { "decisionFields": ["Legal documents", "Data impact"] } }'
+        $declared = @(& $formProblems)
+
+        & $write '## Forms are legal', '', $status, '', '- **Decision:** forms are legal.', '- **Legal documents:** the privacy notice.', '- **Why:** a law.',
+        '- **Data impact:** none.', '- **Data impact:** again.', '- **Cookies:** none.', ''
+        $departures = @(& $formProblems)
+
+        & $declare '{ "records": { "decisionFields": ["Why"] } }'
+        $refusal = try { $null = & $formProblems; '' } catch { $_.Exception.Message }
+
+        $expectedUndeclared = @(
+            "DECISIONS.md:13's entry 'Forms are legal' gives the field 'Data impact', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes"
+            "DECISIONS.md:14's entry 'Forms are legal' gives the field 'Legal documents', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes"
+        )
+        $expectedDepartures = @(
+            "DECISIONS.md:11's entry 'Forms are legal' gives Why out of its fields' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order, then those dev-workflows.json declares"
+            "DECISIONS.md:13's entry 'Forms are legal' gives Data impact out of its fields' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order, then those dev-workflows.json declares"
+            "DECISIONS.md:14's entry 'Forms are legal' gives the field 'Cookies', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes, and those dev-workflows.json declares, Legal documents, Data impact"
+        )
+
+        if (($undeclared -join "`n") -cne ($expectedUndeclared -join "`n")) { "fields no file declares gave: $($undeclared -join ' | ')" }
+        if ($declared.Count -gt 0) { "the fields the file declares, after Supersedes, gave: $($declared -join ' | ')" }
+        if (($departures -join "`n") -cne ($expectedDepartures -join "`n")) { "the declared fields' departures gave: $($departures -join ' | ')" }
+        if (-not $refusal.Contains('decisionFields Why, which is one of the decision template''s own fields')) { "a file declaring a template's own field gave: $refusal" }
+    }
+
+    'the record form names each departure of a record of requests by its line: its navigation line, a table, a heading, a repeated number, a status line, and each field''s name, form, order and presence' = {
+        $directory = Join-Path $scratch 'record-form-requests'
+        Write-TestRecordForm -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'REQUESTS.md'), (@(
+                    '# Requests', '', 'The requests.', '', '| Request | Need |', '| --- | --- |', '| 9 | A table |', '',
+                    '## R3. A prefixed request', '', '*Open · Unscheduled*', '', '- **Need** — x.', '',
+                    '## 2. A request', '', '*Done · 1.0*', '', '- **Needed:** x.', '- **Acceptance** — y.', '- **Need:** z.', '',
+                    '## 2. Another', '', '*Answered · `1.0.0`*', '', '- **Need** — x.'
+                ) -join "`n"))
+        $departures = @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^REQUESTS\.md:\d+' })
+
+        $expected = @(
+            'REQUESTS.md:3 gives no navigation line under its title, where the template gives Roadmap · Changelog'
+            'REQUESTS.md:5 holds requests as a table''s rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>'
+            'REQUESTS.md:9 gives the heading ''R3. A prefixed request'', where each request is headed ## <number>. <the requested outcome>'
+            'REQUESTS.md:17''s request 2 gives the status line ''Done · 1.0'', where it reads *<state> · <target>*: Open, Planned, In progress, Answered, Deferred or Rejected, then the agreed version or Unscheduled'
+            'REQUESTS.md:19''s request 2 gives the field ''Needed'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in'
+            'REQUESTS.md:21''s request 2 writes its field Need as ''- Need: z.'', where a field is written - **<Field>** — …'
+            'REQUESTS.md:21''s request 2 gives Need out of its fields'' order, or twice, where they come as Need, Current workaround, Related record, Acceptance, Evidence and Answered in, in that order'
+            'REQUESTS.md:23''s request 2 numbers a second request 2, where each number is used once'
+            'REQUESTS.md:23''s request 2 gives no Answered in, which every answered request gives'
+        )
+
+        if (($departures -join "`n") -cne ($expected -join "`n")) { "a record of requests' departures gave: $($departures -join ' | ')" }
+    }
+
+    'the record form names each departure of a roadmap by its line: its navigation line, a done row after an open one and a release without its total row, and its advisory findings apart' = {
+        $directory = Join-Path $scratch 'record-form-roadmap'
+        Write-TestRecordForm -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'docs' 'roadmap.md'), (@(
+                    '# Roadmap', '', '**On dev** [`1.1.0`](../CHANGELOG.md#110) · [Changelog](../CHANGELOG.md)', '', 'One. Two. Three. Four.', '',
+                    '## Progress', '', '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |',
+                    '| 1 | What `1.0.0` released | `1.0.0` | 0.3 h | ☑ Released |', '| 2 | B | `1.0.1` | 0.3 h | ☑ Released |', '| **`1.0.1`** | | | **0.3 h** | |',
+                    '| 3 | C | `1.1.0` | ~1 h | ☐ Next |', '| 4 | D | `1.1.0` | 0.3 h | ☑ On dev |', '| 5 | E | `1.1.0` | ~1 h | *Unknown* |', '',
+                    '## Needs a decision', '', 'None.', '', '## The work', '', '### 3. C', '', 'From [its design](accepted/c-design.md).', '', '### 5. E', '', 'From [its design](accepted/e-design.md).', '',
+                    '## Outstanding work', '', 'None.', '', '## Proposed', '', 'None.', '', '## Deferred', '', 'None.', '', '## Rejected proposals', '', 'None.'
+                ) -join "`n"))
+        $result = Test-DocumentStandard -Root $directory
+        $departures = @($result.Problems | Where-Object { $_ -cmatch '^docs/roadmap\.md:\d+' })
+        $findings = @($result.Findings | Where-Object { $_ -cmatch '^docs/roadmap\.md:\d+' })
+
+        $expected = @(
+            'docs/roadmap.md:3''s navigation line opens **On dev** [`1.1.0`](../CHANGELOG.md#110) · Changelog, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests'
+            'docs/roadmap.md:11''s row 1 ends the rows of 1.0.0, released, without its total row, | **1.0.0** | | | **<hours>** | |'
+            'docs/roadmap.md:15''s row 4 is done and follows an open row, where the done rows come first'
+        )
+        $expectedFindings = @(
+            'docs/roadmap.md:5''s opening is 4 sentences, where one to three say where the project stands, what''s live and what''s in focus'
+            'docs/roadmap.md:11''s row 1, What 1.0.0 released, names its release, where a row is a piece of agreed work rather than a whole release'
+            'docs/roadmap.md:16''s row 5 is left Unknown, for the maintainer to settle'
+            'docs/roadmap.md:7''s 3 done rows all give the model time 0.3 h, where each gives the time its work took'
+        )
+
+        if (($departures -join "`n") -cne ($expected -join "`n")) { "a roadmap's departures gave: $($departures -join ' | ')" }
+        if (($findings -join "`n") -cne ($expectedFindings -join "`n")) { "a roadmap's advisory findings gave: $($findings -join ' | ')" }
+        if (@($result.Problems | Where-Object { $_ -match 'sentences|names its release|left Unknown|all give' }).Count -gt 0) { "an advisory finding was named as a problem: $(@($result.Problems) -join ' | ')" }
+    }
+
     'a decision record whose entries state their force, link each supersession both ways and keep their index passes, a part with a middle dot among them, and each departure fails the standard, an entry with no line among them' = {
         $directory = Join-Path $scratch 'decision-record'
         $null = New-Item -ItemType Directory -Force -Path $directory
         $write = { param([string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), ($text -join "`n")) }
-        # The problems the standard names in the record alone, so the other records the case doesn't write are left out.
-        $recordProblems = { @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -clike 'DECISIONS.md*' }) }
+        # The problems the standard names in the record alone, so the other records the case doesn't write are left out, and so are the
+        # record form's, which its own cases hold.
+        $recordProblems = { @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -clike 'DECISIONS.md*' -and $_ -cnotmatch '^DECISIONS\.md:\d+' }) }
 
         & $write '# Decisions', '', 'The decisions, newest first.', '', '## Index', '', '| Area |', '| --- |', '| [Tools](#tools) |', '| [Records](#records) |', '',
         '<a id="d-4" />', '', '## The gate runs in parallel', '', '*December 3, 2026, by the maintainer · Implemented · In force*', '',
