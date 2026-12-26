@@ -3261,32 +3261,28 @@ function ConvertTo-DecisionForm {
             }
         }
 
-        # Each field renamed, and a Kind the index gives removed with the lines that continue it, its qualifier kept. A
-        # Kind that opens the body or follows a blank line takes the blank lines after it too, so the fields around it
-        # stay as far apart as they were.
+        # Each field renamed, and a Kind the index gives removed where it's its line alone, its qualifier kept. A Kind
+        # that opens the body or follows a blank line takes the blank lines after it too, so the fields around it stay
+        # as far apart as they were.
         $body = [System.Collections.Generic.List[object]]::new()
-        $isRemoving = $false
         $isTakingBlanks = $false
         $position = -1
 
-        # Whether the item at a position of the body holds a block after a blank line, as a paragraph or a code block.
-        $holdsBlock = {
+        # Whether the item at a position of the body holds more than its line: a line right after it that no item
+        # opens, or an indented line after the blank lines that follow it.
+        $holdsMore = {
             param([int] $At)
             $after = @($entry.Body | Select-Object -Skip ($At + 1))
-            $next = 0
-            while ($next -lt $after.Count -and ($null -eq $after[$next].Prose -or $after[$next].Prose -match '^\s+\S')) { $next++ }
-            $blanks = $next
-            while ($next -lt $after.Count -and $null -ne $after[$next].Prose -and -not $after[$next].Prose.Trim()) { $next++ }
-            $next -gt $blanks -and $next -lt $after.Count -and ($null -eq $after[$next].Prose -or $after[$next].Prose -match '^\s+\S')
+            if ($after.Count -eq 0) { return $false }
+            $next = $after[0]
+            if ($null -eq $next.Prose -or ($next.Prose.Trim() -and ($next.Prose -match '^\s' -or $next.Prose -notmatch $script:ListItemPattern))) { return $true }
+            $index = 0
+            while ($index -lt $after.Count -and $null -ne $after[$index].Prose -and -not $after[$index].Prose.Trim()) { $index++ }
+            $index -lt $after.Count -and $after[$index].Text -match '^\s+\S'
         }
 
         foreach ($current in $entry.Body) {
             $position++
-
-            if ($isRemoving) {
-                if ($null -eq $current.Prose -or $current.Prose -match '^\s+\S') { continue }
-                $isRemoving = $false
-            }
 
             if ($isTakingBlanks) {
                 if ($null -ne $current.Prose -and -not $current.Prose.Trim()) { continue }
@@ -3302,16 +3298,15 @@ function ConvertTo-DecisionForm {
                     $marker = $Matches['marker']
                     $kind = Read-KindArea -Value $Matches['after'] -Area @(foreach ($anchor in $unit.Anchors) { if ($areas.ContainsKey($anchor)) { $areas[$anchor] } })
 
-                    if ($kind -and -not $kind.Qualifier -and -not (& $holdsBlock $position)) {
+                    if ($kind -and -not $kind.Qualifier -and -not (& $holdsMore $position)) {
                         $Context.Change.Add("line $($current.Index + 1): the Kind of '$($unit.Title)' removed, since the index lists it under $($kind.Area)")
-                        $isRemoving = $true
                         $isTakingBlanks = $body.Count -eq 0 -or ($null -ne $body[-1].Prose -and -not $body[-1].Prose.Trim())
                         continue
                     }
 
-                    # A Kind that holds a block after a blank line stays, since the block would join the field before it.
+                    # A Kind that holds more than its line stays, since what it holds would join the field before it.
                     if ($kind -and -not $kind.Qualifier) {
-                        $kept = Add-RecordNote -Context $Context -Line $text -Note "docs/decisions.md:{line}'s entry '$($unit.Title)' keeps its Kind, which holds a block after a blank line, for its session to place, since the index lists it under $($kind.Area)"
+                        $kept = Add-RecordNote -Context $Context -Line $text -Note "docs/decisions.md:{line}'s entry '$($unit.Title)' keeps its Kind, which holds more than its line, for its session to place, since the index lists it under $($kind.Area)"
                         $current = [pscustomobject]@{ Index = $current.Index; Text = $kept; Prose = $kept }
                     }
                     elseif ($kind) {
@@ -4118,8 +4113,8 @@ function Convert-RecordForm {
     - in both records, a list of fields as tight or loose as it was: where no field moves, each keeps the blank lines
       after it, a field taken from the status line follows a blank line in a loose list, and a Kind removed leaves its
       neighbors as far apart as they were; where a field moves, a loose list's fields are one blank line apart. A Kind
-      the index gives that holds a block after a blank line, a paragraph or a code block, stays for the session, on the
-      worklist.
+      the index gives that holds more than its line, a line that continues it or a block after a blank line, stays for
+      the session, on the worklist.
     - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
       paragraph after it; each change without a bold lead takes its opening clause, up to the first colon or full
       stop before a space or the line's end within twelve words, an abbreviation's aside, in bold, and one with

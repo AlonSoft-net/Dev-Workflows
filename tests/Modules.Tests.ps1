@@ -10987,18 +10987,20 @@ $null = @(Convert-RecordForm -Path $Directory)
         if ([System.IO.File]::ReadAllText($path) -cne $converted) { "the converted record converted again to: $([System.IO.File]::ReadAllText($path) -split "`n" -join ' | ')" }
     }
 
-    'Convert-RecordForm writes a decision''s field taken from its status line after a blank line in a loose list, a Kind it removes leaves its neighbors as far apart as they were, and a Kind holding a block stays' = {
+    'Convert-RecordForm writes a decision''s field taken from its status line after a blank line in a loose list, a Kind it removes leaves its neighbors as far apart as they were, and a Kind holding more than its line stays' = {
         $directory = Join-Path $scratch 'record-convert-loose-decisions'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
         $path = Join-Path $directory 'docs/decisions.md'
         $open = '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '', '## Index', '', '| Area |', '| --- |', '| [Forms](#forms) |', '',
-        '## Decisions by area', '', '### Forms', '', '- [Kinds in between](#kinds-in-between)', '- [Kinds first](#kinds-first)', '- [Kinds in a tight list](#kinds-in-a-tight-list)', '- [Kinds hold a paragraph](#kinds-hold-a-paragraph)', ''
+        '## Decisions by area', '', '### Forms', '', '- [Kinds in between](#kinds-in-between)', '- [Kinds first](#kinds-first)', '- [Kinds in a tight list](#kinds-in-a-tight-list)', '- [Kinds hold a paragraph](#kinds-hold-a-paragraph)', '- [Kinds run on](#kinds-run-on)', '- [Kinds before a comment](#kinds-before-a-comment)', ''
         $given = '## Approvals apply', '', '*December 5, 2026, by the maintainer, approving [the design](accepted/form-design.md) · In force*', '', '- **Decision:** forms are checked.', '', '- **Why:** a reason.', '', '- **Alternatives:** none.', '',
         '## Releases introduce', '', '*December 4, 2026. Introduced in `1.0.0`. Original decision-maker unrecorded · Accepted · In force*', '', '- **Decision:** forms are new.', '', '- **Why:** a reason.', '',
         '## Kinds in between', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are kinds.', '', '- **Kind:** Forms.', '', '- **Why:** a reason.', '',
         '## Kinds first', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Kind:** Forms.', '', '- **Decision:** forms come first.', '', '- **Why:** a reason.', '',
         '## Kinds in a tight list', '', '*December 1, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are tight.', '- **Kind:** Forms.', '- **Why:** a reason.', '',
-        '## Kinds hold a paragraph', '', '*November 30, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms hold.', '', '- **Kind:** Forms.', '', '  A paragraph of the Kind.', '', '- **Why:** a reason.'
+        '## Kinds hold a paragraph', '', '*November 30, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms hold.', '', '- **Kind:** Forms.', '', '  A paragraph of the Kind.', '', '- **Why:** a reason.', '',
+        '## Kinds run on', '', '*November 29, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms run on.', '- **Kind:** Forms,', '  as listed.', '- **Why:** a reason.', '',
+        '## Kinds before a comment', '', '*November 28, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms comment.', '', '- **Kind:** Forms.', '', '<!-- a comment -->', '', '- **Why:** a reason.'
         [System.IO.File]::WriteAllText($path, ((@($open) + $given) -join "`n"))
 
         $failures = @()
@@ -11011,12 +11013,16 @@ $null = @(Convert-RecordForm -Path $Directory)
         '## Kinds in between', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are kinds.', '', '- **Why:** a reason.', '',
         '## Kinds first', '', '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms come first.', '', '- **Why:** a reason.', '',
         '## Kinds in a tight list', '', '*December 1, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are tight.', '- **Why:** a reason.', '',
-        '## Kinds hold a paragraph', '', '*November 30, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms hold.', '', '- **Kind:** Forms.', '', '  A paragraph of the Kind.', '', '- **Why:** a reason.'
+        '## Kinds hold a paragraph', '', '*November 30, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms hold.', '', '- **Kind:** Forms.', '', '  A paragraph of the Kind.', '', '- **Why:** a reason.', '',
+        '## Kinds run on', '', '*November 29, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms run on.', '- **Kind:** Forms,', '  as listed.', '- **Why:** a reason.', '',
+        '## Kinds before a comment', '', '*November 28, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms comment.', '', '<!-- a comment -->', '', '- **Why:** a reason.'
         $kept = @($worklist | Where-Object { $_.Departure -like '*keeps its Kind*' } | ForEach-Object { $_.Departure })
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($entries -join "`n") -cne ($expected -join "`n")) { "the entries became: $($entries -join ' | ')" }
-        if (($kept -join ' | ') -cne "docs/decisions.md:$($open.Count + $expected.Count - 4)'s entry 'Kinds hold a paragraph' keeps its Kind, which holds a block after a blank line, for its session to place, since the index lists it under Forms") { "the worklist named: $($kept -join ' | ')" }
+        $line = { param([string] $Text) $open.Count + [array]::IndexOf([string[]] $expected, $Text) + 1 }
+        if (($kept -join ' | ') -cne ("docs/decisions.md:$(& $line '  A paragraph of the Kind.' | ForEach-Object { $_ - 2 })'s entry 'Kinds hold a paragraph' keeps its Kind, which holds more than its line, for its session to place, since the index lists it under Forms | " +
+                "docs/decisions.md:$(& $line '  as listed.' | ForEach-Object { $_ - 1 })'s entry 'Kinds run on' keeps its Kind, which holds more than its line, for its session to place, since the index lists it under Forms")) { "the worklist named: $($kept -join ' | ')" }
         if ([System.IO.File]::ReadAllText($path) -cne $converted) { "the converted record converted again to: $([System.IO.File]::ReadAllText($path) -split "`n" -join ' | ')" }
     }
 
