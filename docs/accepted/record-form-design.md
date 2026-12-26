@@ -134,7 +134,7 @@ rule. A rule of [Records](../records.md) before `1.0.0-rc.7` is named as the old
 | A request's Needed | Need | The template's field for what the consumer needs |
 | A request's Done when | Acceptance | The template's field for when the request is met |
 | A request's Answer | Answered in | The template's field for the release that answers it |
-| A request's Asked by, or Producer's record | Related record | The template's field for the record on the other side |
+| A request's Producer's record | Related record | The template's field for the record on the other side |
 | A request's field written in another form, as `- **Need:** …` | `- **Need** — …` | The template's form of a field |
 | A request headed `R11. …` or `R011 · …` | `11. …`, with its old anchor as an explicit id | The template: a request keeps its number, and its anchor stays |
 | A changelog item's `**Migration:** …` inline | Its sub-item `  - **Migration** — …` | Records: a breaking change gives its migration as its sub-item |
@@ -153,8 +153,10 @@ Everything else stays for the session, on the worklist:
   an entry recorded after its decision isn't when the supersession took effect;
 - the roadmap's Latest release and On dev where its navigation line doesn't give them, since a changelog entry is
   dated as its first candidate is cut, and a date alone doesn't prove publication;
-- a field the template has no place for, a changelog entry without categories, an introduction to move, a README's
-  sections, and a roadmap row that stands for a whole release, rewritten as rows of the work it carried.
+- a field the template has no place for, such as a request's Asked by, which names who asked where Related record
+  names a record on the other side;
+- a changelog entry without categories, an introduction to move, a README's sections, and a roadmap row that stands
+  for a whole release, rewritten as rows of the work it carried.
 
 ### Adding a conversion row
 

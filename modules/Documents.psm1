@@ -2784,7 +2784,7 @@ $script:DecisionFieldRename = [ordered]@{
     'Alternatives' = 'Alternatives'; 'Applies to' = 'Applies to'; 'Review' = 'Review'; 'Supersedes' = 'Supersedes'
 }
 $script:RequestFieldRename = [ordered]@{
-    'Needed' = 'Need'; 'Need' = 'Need'; 'Current workaround' = 'Current workaround'; 'Asked by' = 'Related record'
+    'Needed' = 'Need'; 'Need' = 'Need'; 'Current workaround' = 'Current workaround'
     "Producer's record" = 'Related record'; 'Related record' = 'Related record'; 'Done when' = 'Acceptance'
     'Acceptance' = 'Acceptance'; 'Evidence' = 'Evidence'; 'Answer' = 'Answered in'; 'Answered in' = 'Answered in'
 }
@@ -3930,8 +3930,8 @@ function Convert-RecordForm {
       where the entry holds fields alone, each field the root's dev-workflows.json declares after them, kept as it
       is; a Kind the index gives is removed, and its qualifier kept as the entry writes it.
     - a request's heading R11. or R011 · numbered 11., its old anchor kept as an explicit id; Needed becomes Need,
-      Done when Acceptance, Answer Answered in, Asked by and Producer's record Related record, each written
-      - **<Field>** —, in the template's order.
+      Done when Acceptance, Answer Answered in and Producer's record Related record, each written - **<Field>** —,
+      in the template's order. Asked by, which names who asked, stays a field of its own for the session.
     - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
       paragraph after it; each change without a bold lead takes its opening clause, up to the first comma, colon or
       full stop before a space or the line's end within twelve words, in bold; an inline **Migration:** becomes its
