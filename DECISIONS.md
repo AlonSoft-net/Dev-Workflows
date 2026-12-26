@@ -23,6 +23,77 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The work watchdog reads agents' transcripts and every watched project's runs
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided:**
+  - Request 33's watchdog is built in `1.0.0-rc.7` from
+    [the work watchdog design](docs/accepted/work-watchdog-design.md).
+  - It reads Claude Code's agent transcripts, and reports a transcript whose records it doesn't recognize, so a change
+    in their format shows as a report rather than as agents it stopped seeing.
+  - A session's `Watch-Work` reads every watched project's runs, under the maintainer's own GitHub account, so a CI
+    stall reaches the maintainer where no session works in its project.
+- **Why:** a transcript is the only record of an agent's progress, and work in flight can stop moving without failing:
+  a job's time limit ends it only at about twice its longest passing run, and a run on the machine, an agent or a wait
+  on another session has no limit at all.
+- **Turned down:** leaving each agent to its primary session, as today; and reading only the runs of the session's own
+  project.
+
+## CI caches its pinned downloads, saved only on the default branch
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided:** request 34 is built in `1.0.0-rc.7` from
+  [the download cache design](docs/accepted/download-cache-design.md). A cache is saved only by a run on the
+  repository's default branch, and every branch's runs read it.
+- **Why:** one set of caches stays within the repository's ten gigabytes. Caches saved from every branch would fill
+  them with entries a branch's deletion leaves unread, and GitHub would evict the default branch's to make room. The
+  cost is that a branch whose lock file changed misses until the next nightly run saves it.
+- **Turned down:** saving a cache from every branch.
+
+## A stable package may pin another exactly, under the fingerprint's version 2
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided:** request 36 is built in `1.0.0-rc.7` from
+  [the exact dependency pins design](docs/accepted/exact-dependency-pins-design.md). The fingerprint's algorithm
+  becomes version 2 in the same change, so a project that versions its packages individually publishes every package
+  once, in its first release taken with it.
+- **Why:** under version 1, a package that starts or stops pinning keeps its fingerprint, and a package carried forward
+  can pin an earlier version of a package the release publishes, the failure the request reports.
+- **Turned down:** keeping the algorithm's version 1, which leaves that failure.
+
+## A tip build packs and publishes in two jobs, and `actions/tip-build` goes, in `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Supersedes:** in part, [A tip build packs and publishes in separate jobs from `1.1.0`](#a-tip-build-packs-and-publishes-in-separate-jobs-from-110):
+  that `actions/tip-build` stays beside the two jobs.
+- **Decided:**
+  - The tip build in two jobs is built in `1.0.0-rc.7` from
+    [the two-job tip build design](docs/accepted/two-job-tip-build-design.md): `actions/tip-pack` packs in a job whose
+    token only reads, and `actions/tip-publish` publishes from a job that runs none of the project's code.
+  - `actions/tip-build` is removed in `1.0.0-rc.7`, a break
+    [the standing decision](#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
+    covers. A project that calls it moves its tip job to the two jobs in its take of `1.0.0-rc.7`.
+- **Why:** keeping `tip-build` keeps two ways to make a tip build, one of them weaker, which
+  [the defaults decision](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason) turns
+  down. The decision that kept it was taken for a minor release, where a break isn't allowed. One project calls it.
+- **Turned down:** keeping `actions/tip-build` beside the two actions.
+
+## The pre-test's NuGet configuration is built as its design sets out, in `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided:** the pre-test's NuGet configuration is built through `NuGet.Configuration` in `1.0.0-rc.7`, from
+  [the pre-test NuGet configuration design](docs/accepted/pre-test-nuget-configuration-design.md), keeping the
+  selection's rules as [the decision](#the-pre-test-configuration-is-built-through-nugets-own-implementation) and the
+  decisions after it set them.
+- **Why:** those decisions settle what's built, and the design leaves the maintainer no question of its own.
+- **Turned down:** the alternatives [the design](docs/accepted/pre-test-nuget-configuration-design.md#turned-down)
+  lists.
+
 ## The link check reads another repository from a checkout given for it, and holds a project to the release of the tooling it runs
 
 *December 26, 2026, by the session, building request 38 as the maintainer approved it · In force*
@@ -3379,7 +3450,9 @@ the affected set is built in `1.0.0-rc.5`*
 
 *December 16, 2026, by the maintainer · Superseded in part on December 26, 2026, by
 [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110):
-its release*
+its release · Superseded in part on December 26, 2026, by
+[A tip build packs and publishes in two jobs, and `actions/tip-build` goes, in `1.0.0-rc.7`](#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7):
+that `actions/tip-build` stays*
 
 - **Decided:** `1.1.0` adds a way to make a [tip build](docs/versions.md#tip) in two jobs: one that packs, holding no
   token, and one that publishes the packages it's handed with the token. `actions/tip-build` stays beside it. Its
@@ -4616,6 +4689,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
+- [The work watchdog reads agents' transcripts and every watched project's runs](#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs)
 - [`1.0.0-rc.5` takes the session's recommendations on its six open questions](#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions)
 - [The gate starts its shares in rounds across its parts, six at once](#the-gate-starts-its-shares-in-rounds-across-its-parts-six-at-once)
 - [A heavy run that waited reads the machine again after a random wait before it starts](#a-heavy-run-that-waited-reads-the-machine-again-after-a-random-wait-before-it-starts)
@@ -4638,6 +4712,8 @@ maintainer on December 13, 2026. · In force*
 
 ### Packages and pre-tests
 
+- [A stable package may pin another exactly, under the fingerprint's version 2](#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
+- [The pre-test's NuGet configuration is built as its design sets out, in `1.0.0-rc.7`](#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7)
 - [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
 - [A pre-test's NuGet configuration names the pre-test's own package folder](#a-pre-tests-nuget-configuration-names-the-pre-tests-own-package-folder)
 - [A producer's session pre-tests each consumer on the machine, in a clone](#a-producers-session-pre-tests-each-consumer-on-the-machine-in-a-clone)
@@ -4680,6 +4756,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [A tip build packs and publishes in two jobs, and `actions/tip-build` goes, in `1.0.0-rc.7`](#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7)
 - [`1.0.0-rc.7` carries requests 37 and 38](#100-rc7-carries-requests-37-and-38)
 - [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
 - [A release asks its known consumers what they need before its candidate, and decides each request before it's released](#a-release-asks-its-known-consumers-what-they-need-before-its-candidate-and-decides-each-request-before-its-released)
@@ -4753,6 +4830,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [CI caches its pinned downloads, saved only on the default branch](#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch)
 - [Dev-Workflows' gate reads each action's metadata and each workflow as GitHub reads them](#dev-workflows-gate-reads-each-actions-metadata-and-each-workflow-as-github-reads-them)
 - [A workflow's jobs may share one time limit, and the other `1.0.0-rc.5` pre-test points stay as designed](#a-workflows-jobs-may-share-one-time-limit-and-the-other-100-rc5-pre-test-points-stay-as-designed)
 - [`1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim](#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim)

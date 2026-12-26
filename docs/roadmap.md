@@ -66,19 +66,19 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 55 | [The documents action loads in a GitHub run](../CHANGELOG.md#100-rc6) | `1.0.0-rc.6` | 0.3 h | ☑ Released |
 | **`1.0.0-rc.6`** | | | **0.3 h** | |
 | 41 | Requests 17 to 20 | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| 42 | A tip build in two jobs | `1.0.0-rc.7` | ~2–4 h | ◐ Awaiting approval |
+| 42 | A tip build in two jobs | `1.0.0-rc.7` | ~1.5–2.5 h | ☐ Next |
 | 43 | The lowest runtime a project declares, tested in CI | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| 44 | The pre-test configuration built through NuGet's own implementation | `1.0.0-rc.7` | ~2–4 h | ◐ Awaiting approval |
-| 50 | Request 33's watchdog | `1.0.0-rc.7` | ~3–5 h | ◐ Awaiting approval |
-| 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | ~1–3 h | ◐ Awaiting approval |
+| 44 | The pre-test configuration built through NuGet's own implementation | `1.0.0-rc.7` | ~3–4 h | ☐ Next |
+| 50 | Request 33's watchdog | `1.0.0-rc.7` | ~4–6 h | ☐ Next |
+| 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | ~2–3 h | ☐ Next |
 | 52 | The gate within two minutes | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
 | 54 | Per-package versioning for every project | `1.1.0` | ~1–3 h | ☐ Later |
-| 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | ~2–4 h | ◐ Awaiting approval |
+| 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | ~2–3 h | ☐ Next |
 | 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | 0.5 h | ☑ On dev |
 | 59 | Request 38: every link checked through the tooling | `1.0.0-rc.7` | 0.6 h | ☑ On dev |
 | 60 | A decision record's old shape fails the documents check | `1.0.0-rc.7` | 0.0 h | ☑ On dev |
-| **`1.0.0-rc.7`** | | | **~18–36 h** | |
+| **`1.0.0-rc.7`** | | | **~16–24 h** | |
 | **`1.1.0`** | | | **~1–3 h** | |
 
 ## Needs a decision
@@ -91,15 +91,15 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 
 ### 50. Request 33's watchdog
 
-Planned for `1.0.0-rc.7`, from [a design](proposals/work-watchdog-design.md) the maintainer approves, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
+Planned for `1.0.0-rc.7`, from [its design](accepted/work-watchdog-design.md), as [its decision](../DECISIONS.md#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs) sets out.
 
 ### 51. Request 34: CI caches its pinned downloads
 
-Planned for `1.0.0-rc.7`, from [a design](proposals/download-cache-design.md) the maintainer approves, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
+Planned for `1.0.0-rc.7`, from [its design](accepted/download-cache-design.md), as [its decision](../DECISIONS.md#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch) sets out.
 
 ### 56. Request 36: a stable package pins another exactly
 
-Planned for `1.0.0-rc.7`, from [a design](proposals/exact-dependency-pins-design.md) the maintainer approves, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) sets out.
+Planned for `1.0.0-rc.7`, from [its design](accepted/exact-dependency-pins-design.md), as [its decision](../DECISIONS.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2) sets out.
 [Request 36](../REQUESTS.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly) asks that a stable package may pin another of its project's packages exactly. Today
 [Packages](packages.md#dependencies) gives a stable dependency as its lowest version, and
 [propagation](accepted/package-versions-design.md#propagation) publishes nothing above a stable dependency's new
@@ -120,15 +120,14 @@ on both packages carrying one version. Whether the work stays is under [Needs a 
 
 ### 42. A tip build in two jobs
 
-One job packs without a token, and another publishes, as
-[its decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) sets out. Planned for
-`1.0.0-rc.7`, and [its design](proposals/two-job-tip-build-design.md) waits for the maintainer's approval.
+One job packs without a token that writes, and another publishes, and `actions/tip-build` goes. Planned for
+`1.0.0-rc.7`, from [its design](accepted/two-job-tip-build-design.md), as
+[its decision](../DECISIONS.md#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7) sets out.
 
 ### 44. The pre-test configuration built through NuGet's own implementation
 
-[Its design](proposals/pre-test-nuget-configuration-design.md) is proposed for `1.0.0-rc.7`, as
-[its decision](../DECISIONS.md#nugets-own-implementation-builds-the-pre-test-configuration-from-110) sets out, and
-waits for the maintainer's approval.
+Planned for `1.0.0-rc.7`, from [its design](accepted/pre-test-nuget-configuration-design.md), as
+[its decision](../DECISIONS.md#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7) sets out.
 
 ## Outstanding work
 

@@ -1,9 +1,8 @@
 # Work watchdog design
 
-*Proposed for `1.0.0-rc.7`, answering the watchdog of
-[request 33](../../REQUESTS.md#33-a-watchdog-finds-work-that-stopped-progressing), as
-[the decision](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) plans
-it. It authorizes nothing until the maintainer approves it.*
+It answers the watchdog of [request 33](../../REQUESTS.md#33-a-watchdog-finds-work-that-stopped-progressing), and
+it's written for whoever builds it in `1.0.0-rc.7` and for the sessions that run it, as
+[its decision](../../DECISIONS.md#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs) sets out.
 
 Work in flight can stop moving without failing. An integration run's Linux browser job sat for an hour in Playwright's
 `install --with-deps webkit`, downloading at a few KB/s. No check failed it, and the CI watcher reads only runs that
@@ -174,38 +173,10 @@ time it returns. Its return wakes the session, which reports the stall to the ma
 
 ## Related decisions
 
+- [The work watchdog reads agents' transcripts and every watched project's runs](../../DECISIONS.md#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs)
 - [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](../../DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
 - [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
 - [The CI watcher reports each incident once](../../DECISIONS.md#the-ci-watcher-reports-each-incident-once)
 - [Heavy runs wait only while the machine is short, and no slot counts them](../../DECISIONS.md#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)
 - [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
 
-## Report
-
-### Questions for the consumers
-
-For every known consumer, since each one's sessions would run `Watch-Work`:
-
-1. Which of your CI steps run longest without output, and is twice their time in a passing run a fair bound for each?
-2. Do any of your visible runs go fifteen minutes without writing to their log while they work, as a quiet test
-   project can?
-3. How do your sessions wait on another project's session today, and would `New-PeerWait` and `Complete-PeerWait` fit
-   that, or does the wait need a window other than an hour?
-4. For the consumer that asked: does a report of the stalled step and its time, without the log's tail while the job
-   runs, meet the need, where GitHub serves no log until the job ends?
-
-### Questions for the maintainer
-
-- **Does the watchdog read Claude Code's agent transcripts?** Recommended: yes, with the report of an unreadable
-  transcript above. They're the only record of an agent's progress, but their format is Claude Code's own and
-  undocumented, so a Claude Code release can change it. The alternative is to leave agents to their primary session,
-  which then watches its own agents as it does today.
-- **May `Watch-Work` read every watched project's runs from any project's session?** Recommended: yes. It reads, under
-  the maintainer's own GitHub account, what that account can already read, and a CI stall reaches the maintainer even
-  where no session works in its project.
-
-### Estimate
-
-About 4 to 6 model hours: three commands, the visible run's record, the five kinds' readings, the shared records and
-their once-only rule, the cases and the live probe. It is about twice the work registry's `1.0.0-rc.5` build, 2.0
-hours, whose commands and shared records it resembles, with GitHub's readings added.

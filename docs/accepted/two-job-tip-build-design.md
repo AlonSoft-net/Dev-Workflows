@@ -1,8 +1,7 @@
 # Two-job tip build design
 
-*Proposed for `1.0.0-rc.7`, as [the tip build's decision](../../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110)
-asks and [`1.0.0-rc.7`'s decision](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
-plans it. It authorizes nothing until the maintainer approves it.*
+It's written for whoever builds it in `1.0.0-rc.7` and for a project that publishes tip builds, as
+[its decision](../../DECISIONS.md#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7) sets out.
 
 A [tip build](../versions.md#tip) is packed and published in one job today. `actions/tip-build` runs the project's
 version and pack commands, then publishes with the token that writes the owner's packages, in the same step. Each
@@ -117,11 +116,10 @@ A nightly run of a project at `1.3.0-preview.2`, its 17th run, on December 5, 20
 
 - **A project that publishes tip builds moves its tip job to the two jobs above,** in its take of the release that
   carries them. It keeps its commands and its condition. Its pack job loses `packages: write`.
-- **`actions/tip-build`** stays beside the two actions, as [its
-  decision](../../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110) states, unless the maintainer
-  decides to remove it, as [Questions for the maintainer](#questions-for-the-maintainer) proposes. While it stays,
-  `SECURITY.md` keeps saying that it packs beside its token, and names the two jobs as the way that keeps the token
-  out of the pack's reach.
+- **`actions/tip-build` is removed** in `1.0.0-rc.7`, as [its decision](../../DECISIONS.md#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7) sets out: a
+  break [the standing decision](../../DECISIONS.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
+  covers. A project that calls it moves to the two jobs in its take of `1.0.0-rc.7`, and `SECURITY.md` says a tip build
+  packs in a job that holds no token that writes.
 - **The README's tables of actions** gain the two actions, and [Tip](../versions.md#tip) says a tip build is packed and
   published in two jobs.
 
@@ -149,37 +147,10 @@ A nightly run of a project at `1.3.0-preview.2`, its 17th run, on December 5, 20
 
 ## Related decisions
 
+- [A tip build packs and publishes in two jobs, and `actions/tip-build` goes, in `1.0.0-rc.7`](../../DECISIONS.md#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7)
 - [A tip build packs and publishes in separate jobs from `1.1.0`](../../DECISIONS.md#a-tip-build-packs-and-publishes-in-separate-jobs-from-110)
 - [The nightly run publishes a tip build](../../DECISIONS.md#the-nightly-run-publishes-a-tip-build)
 - [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
 - [A workflow calls Dev-Workflows' actions by the release's full commit SHA](../../DECISIONS.md#a-workflow-calls-dev-workflows-actions-by-the-releases-full-commit-sha)
 - [Release candidates break where a better design calls for it, until the first stable release](../../DECISIONS.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
 
-## Report
-
-### Questions for the consumers
-
-For each consumer that publishes tip builds, today the consumer whose nightly workflow calls `tip-build`:
-
-1. Does your tip build pack in one job, or would it need packages from more than one job, as a release's packs can?
-   This design hands on one artifact from one pack job.
-2. Does a step of your tip job need a token that writes, beside the pack? Your baseline step reads with the job's
-   token, which keeps working with `contents: read`.
-3. Can your take of `1.0.0-rc.7` move your tip job to the two jobs, so `tip-build` can go?
-
-Every other consumer publishes no tip build, and this change reaches none of them.
-
-### Questions for the maintainer
-
-- **Does `actions/tip-build` stay beside the two actions?** Recommended: remove it in `1.0.0-rc.7`, as a break the
-  [standing decision](../../DECISIONS.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
-  covers. The decision that keeps it was taken for `1.1.0`, a minor release where a break isn't allowed. Keeping it
-  keeps two ways to make a tip build, one of them weaker, which
-  [the defaults decision](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
-  turns down. One consumer uses it, and its migration is the workflow above. Removing it supersedes the decision's
-  part that keeps it.
-
-### Estimate
-
-About 1.5 to 2.5 model hours: the script split in two, two actions, their cases, the trial's proof and the documents.
-It is close in size to `1.0.0-rc.5`'s time limit on every CI job, 1.1 hours, with a second action and its cases added.

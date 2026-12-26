@@ -1,9 +1,8 @@
 # Download cache design
 
-*Proposed for `1.0.0-rc.7`, answering
-[request 34](../../REQUESTS.md#34-a-ci-run-caches-what-it-downloads-keyed-by-what-pins-it), as
-[the decision](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) plans
-it. It authorizes nothing until the maintainer approves it.*
+It answers [request 34](../../REQUESTS.md#34-a-ci-run-caches-what-it-downloads-keyed-by-what-pins-it), and it's
+written for whoever builds it in `1.0.0-rc.7` and for a project whose CI takes it up, as
+[its decision](../../DECISIONS.md#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch) sets out.
 
 A CI job downloads the same things on every run: NuGet's packages, npm's packages, Playwright's browsers and the
 system packages its `install --with-deps` takes, and the .NET SDK with its workloads. Each download waits on a server
@@ -131,31 +130,9 @@ A browser job on `ubuntu-24.04`, image `20261220.1`, whose lock file pins Playwr
 
 ## Related decisions
 
+- [CI caches its pinned downloads, saved only on the default branch](../../DECISIONS.md#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch)
 - [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
 - [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](../../DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
 - [A workflow calls Dev-Workflows' actions by the release's full commit SHA](../../DECISIONS.md#a-workflow-calls-dev-workflows-actions-by-the-releases-full-commit-sha)
 - [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
 
-## Report
-
-### Questions for the consumers
-
-For every known consumer whose CI restores, installs or downloads:
-
-1. Which downloads does each of your jobs make, and do lock files pin your NuGet and npm packages?
-2. Do your jobs install the .NET SDK into a folder of their own, and does your `global.json` pin a workload set?
-3. Does your nightly run run on the default branch, so it can save the caches every branch reads?
-4. For the consumer that asked: how long does each browser job's Playwright step take on a run you'd call normal, so
-   the paired runs have a baseline?
-
-### Questions for the maintainer
-
-- **May caches be saved only on the default branch?** Recommended: yes. It keeps one set of caches that every branch
-  reads, within the repository's ten gigabytes. Its cost is that a lock file's change misses on every branch until
-  the next nightly run saves it.
-
-### Estimate
-
-About 2 to 3 model hours: one composite action with four kinds of key, its cases, the rule in the documents, and the
-paired runs on a consumer's browser job. It is larger than `1.0.0-rc.5`'s time limit on every CI job, 1.1 hours, by
-the kinds and their probes on a hosted runner.

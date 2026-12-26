@@ -1,9 +1,8 @@
 # Exact dependency pins design
 
-*Proposed for `1.0.0-rc.7`, answering
-[request 36](../../REQUESTS.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly), as
-[the decision](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110) plans
-it. It authorizes nothing until the maintainer approves it.*
+It answers [request 36](../../REQUESTS.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly),
+and it's written for whoever builds it in `1.0.0-rc.7` and for a project whose packages pin one another, as
+[its decision](../../DECISIONS.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2) sets out.
 
 A package can need another package of its project at exactly the version it was built with, at every stage. A test
 driver that reads an interop package's internals through `InternalsVisibleTo` fails at run time beside any other
@@ -185,37 +184,9 @@ beside `Sample.Charts 1.3.0`, whose floor `1.4.0` satisfies.
 
 ## Related decisions
 
+- [A stable package may pin another exactly, under the fingerprint's version 2](../../DECISIONS.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
 - [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
 - [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](../../DECISIONS.md#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
 - [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
 - [Release candidates break where a better design calls for it, until the first stable release](../../DECISIONS.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
 
-## Report
-
-### Questions for the consumers
-
-For the consumer that versions its packages individually, and asked for the pin:
-
-1. Does your driver declare its pin in its own project, so the comparison pack gives `[0.0.0-fingerprint]`, or does it
-   rely on the pre-release target alone?
-2. Your `Directory.Build.targets` pins every project reference while `VersionSuffix` is set. Do you keep it for builds
-   outside the release pass, such as the tip build, or can it go now that the release pass writes those pins?
-3. Your first release with this change publishes every package once, for the fingerprint's new algorithm. Is a
-   release that publishes everything acceptable in your next candidate, or does it need to wait for a release that
-   publishes most packages anyway?
-
-For every other consumer, which shares one version across its packages: none. Nothing changes for a project under
-single versioning.
-
-### Questions for the maintainer
-
-- **Does the algorithm's new version go into this change?** Recommended: yes. Without it, a package that starts or
-  stops pinning keeps its fingerprint, and a carried-forward package can pin an earlier version of a package the
-  release publishes, the failure the request reports. Its cost is one release that publishes every package, for the
-  one consumer that versions individually.
-
-### Estimate
-
-About 2 to 3 model hours. The change reaches four functions and their cases: the fingerprint, the decisions, the
-release check and the decisions file. It is close in size to request 21's change in `1.0.0-rc.5`, 1.2 hours, with the
-fingerprint's algorithm and its cases added.

@@ -1,9 +1,8 @@
 # Pre-test NuGet configuration design
 
-*Proposed for `1.0.0-rc.7`, carrying out [the decision](../../DECISIONS.md#the-pre-test-configuration-is-built-through-nugets-own-implementation)
-that NuGet's own implementation builds the pre-test configuration, as
-[`1.0.0-rc.7`'s decision](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
-plans it. It authorizes nothing until the maintainer approves it.*
+It carries out [the decision](../../DECISIONS.md#the-pre-test-configuration-is-built-through-nugets-own-implementation)
+that NuGet's own implementation builds the pre-test configuration, and it's written for whoever builds it in
+`1.0.0-rc.7`, as [its decision](../../DECISIONS.md#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7) sets out.
 
 A pre-test restores a consumer against a candidate's feed with a NuGet configuration file of its own, as
 [Consumers](../accepted/package-versions-design.md#consumers) sets out. `New-PreTestNuGetConfig`, in
@@ -143,6 +142,7 @@ credentials, mappings and settings.
 
 ## Related decisions
 
+- [The pre-test's NuGet configuration is built as its design sets out, in `1.0.0-rc.7`](../../DECISIONS.md#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7)
 - [The pre-test configuration is built through NuGet's own implementation](../../DECISIONS.md#the-pre-test-configuration-is-built-through-nugets-own-implementation)
 - [NuGet's own implementation builds the pre-test configuration from `1.1.0`](../../DECISIONS.md#nugets-own-implementation-builds-the-pre-test-configuration-from-110)
 - [The pre-test's NuGet configuration keeps the consumer's credentials](../../DECISIONS.md#the-pre-tests-nuget-configuration-keeps-the-consumers-credentials)
@@ -150,27 +150,3 @@ credentials, mappings and settings.
 - [A pre-test restores the feed's own files](../../DECISIONS.md#a-pre-test-restores-the-feeds-own-files)
 - [A project's commands run in a PowerShell of their own](../../DECISIONS.md#a-projects-commands-run-in-a-powershell-of-their-own)
 
-## Report
-
-### Questions for the consumers
-
-For every consumer the producer pre-tests through `Update-ProductRelease` or `Install-CandidateTool`, which takes
-NuGet packages:
-
-1. Does a configuration file of yours give a source by a relative path, an environment variable or an encrypted
-   password? Each is a case where NuGet's reading and the command's could differ, and the build adds a case for each
-   one a consumer uses.
-2. Does your machine set `NUGET_PACKAGES`, or a `globalPackagesFolder` of its own, which a pre-test's restore should
-   know of?
-
-A consumer that takes no NuGet package, such as one that takes only npm packages or the rules, isn't reached.
-
-### Questions for the maintainer
-
-None. The decision settles what's built, and the design keeps the selection's rules as they are.
-
-### Estimate
-
-About 3 to 4 model hours: the reading moved into a process of its own, the writing through NuGet, the access check, a
-case for each difference the reviews found, and two SDKs in one session. The configuration's credential rules took
-four reviews to settle, so most of the time goes to the cases that prove nothing they decided changed.
