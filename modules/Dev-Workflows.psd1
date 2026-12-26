@@ -40,7 +40,7 @@
         'New-WorkItem', 'Enter-WorkItem', 'Exit-WorkItem', 'Complete-WorkItem', 'Get-WorkItem',
         'Test-Machine', 'Test-CIWatcher', 'ConvertTo-PublishingDestination', 'Resolve-ListedDestination', 'Get-DefaultPublishing',
         'ConvertFrom-RegistryCredentialInput', 'Resolve-RegistryCredential', 'New-CredentialFile', 'Get-NpmCredentialLine',
-        'ConvertFrom-ProjectFile', 'Read-ProjectFile', 'Read-CheckoutProjectFile', 'Read-PublishingConfiguration', 'Read-ReachPart', 'Test-BranchPattern',
+        'ConvertFrom-ProjectFile', 'Assert-CurrentProjectFile', 'Read-ProjectFile', 'Read-CheckoutProjectFile', 'Read-PublishingConfiguration', 'Read-ReachPart', 'Test-BranchPattern',
         'Find-ReachBase', 'Find-LandingBase',
         'Find-EarlierCheck', 'Test-InfrastructureFailure', 'Get-ChangedFile', 'Get-ReachedPart',
         'Get-RulesetDefinition', 'Format-RulesetSummary', 'Compare-Ruleset', 'Test-PullRequestToDev',

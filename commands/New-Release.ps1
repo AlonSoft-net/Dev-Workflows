@@ -317,6 +317,7 @@ try {
 
         if ($projectPath) {
             $project = ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectPath)) -Repository $Repository
+            Assert-CurrentProjectFile -Project $project
         }
     }
     catch {

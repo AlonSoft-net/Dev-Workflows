@@ -12,6 +12,11 @@ Import-Module (Join-Path $PSScriptRoot 'Destinations.psm1')
 $toolingVersionFile = Join-Path $PSScriptRoot '..' 'VERSION'
 $toolingRelease = if (Test-Path -LiteralPath $toolingVersionFile -PathType Leaf) { (Get-Content -LiteralPath $toolingVersionFile -Raw).Trim() } else { (Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'Dev-Workflows.psd1')).ModuleVersion }
 
+# Each setting an earlier release took and this one doesn't, with what took its place, which a refusal gives.
+$removedSettings = [ordered]@{
+    packageVersioning = "every project's packages carry versions of their own"
+}
+
 function ConvertFrom-ProjectFile {
     <#
     .SYNOPSIS
@@ -30,8 +35,9 @@ function ConvertFrom-ProjectFile {
       of the gate's check as gateCheck, and of the promotion's as promotionCheck for an earlier release's definitions,
       which require it.
 
-    Every project's packages carry versions of their own, each the product version of the most recent release that
-    published it, so a file that holds packageVersioning is refused, with a message that says to remove it.
+    A setting an earlier release took, packageVersioning, is checked as that release checked it, since a project that
+    follows that release keeps it validly, and the result's RemovedSettings names it. Each operation that releases a
+    project refuses such a file through Assert-CurrentProjectFile.
 
     The property publishing lists where the project's packages are published: nuget, a list of NuGet service indexes,
     and npm, a list of npm registries, each address listed once and of a kind ConvertTo-PublishingDestination reads.
@@ -79,17 +85,19 @@ function ConvertFrom-ProjectFile {
         throw "$name isn't an object."
     }
 
-    if ($file.Contains('packageVersioning')) {
-        throw "$name sets packageVersioning, which Dev-Workflows $toolingRelease doesn't take: every project's packages carry versions of their own. Remove packageVersioning from the file."
+    $removed = @($file.Keys | Where-Object { $removedSettings.Contains($_) })
+
+    if ($file.Contains('packageVersioning') -and ($file['packageVersioning'] -isnot [string] -or $file['packageVersioning'] -cnotin 'single', 'individual')) {
+        throw "$name gives packageVersioning as $(ConvertTo-Json -InputObject $file['packageVersioning'] -Compress), where the release that took it took single or individual."
     }
 
-    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'publishing', 'release' })
+    $unknown = @($file.Keys | Where-Object { $_ -cnotin 'watcher', 'sdkTaker', 'rulesets', 'publishing', 'release' -and -not $removedSettings.Contains($_) })
 
     if ($unknown.Count -gt 0) {
         throw "$name holds $($unknown -join ', '), where it takes watcher, sdkTaker, rulesets, publishing and release."
     }
 
-    foreach ($job in @($file.Keys)) {
+    foreach ($job in @($file.Keys | Where-Object { -not $removedSettings.Contains($_) })) {
         if ($file[$job] -isnot [System.Collections.IDictionary]) {
             throw "$name gives $job as something other than an object."
         }
@@ -334,15 +342,41 @@ function ConvertFrom-ProjectFile {
     $owner, $repositoryName = $Repository.Split('/')
 
     [pscustomobject]@{
-        Repository = $Repository
-        Owner      = $owner
-        Name       = $repositoryName
-        Watcher    = $watcher
-        SdkTaker   = $sdkTaker
-        Rulesets   = $rulesets
-        Publishing = $publishing
-        Release    = $release
-        Enrolled   = [bool] ($watcher -or $sdkTaker)
+        Repository      = $Repository
+        Owner           = $owner
+        Name            = $repositoryName
+        Watcher         = $watcher
+        SdkTaker        = $sdkTaker
+        Rulesets        = $rulesets
+        Publishing      = $publishing
+        Release         = $release
+        RemovedSettings = $removed
+        Enrolled        = [bool] ($watcher -or $sdkTaker)
+    }
+}
+
+function Assert-CurrentProjectFile {
+    <#
+    .SYNOPSIS
+    Refuses a project's dev-workflows.json that sets a setting this release of Dev-Workflows no longer takes.
+
+    .DESCRIPTION
+    Throws, naming the file, the setting and what took its place, where what ConvertFrom-ProjectFile read names a
+    setting among its RemovedSettings, and returns nothing otherwise. Each operation that releases a project calls it:
+    the release check, the release command, the comparison pass and the install. The other readers of a project's file
+    serve a project that keeps such a setting while it follows the earlier release that took it.
+
+    .PARAMETER Project
+    What ConvertFrom-ProjectFile read from the file.
+
+    .EXAMPLE
+    Assert-CurrentProjectFile -Project (ConvertFrom-ProjectFile -Repository 'sample-org/sample' -Text '{}')
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] [object] $Project)
+
+    foreach ($setting in @($Project.RemovedSettings)) {
+        throw "$($Project.Repository)'s dev-workflows.json sets $setting, which Dev-Workflows $toolingRelease doesn't take: $($removedSettings[$setting]). Remove $setting from the file."
     }
 }
 
@@ -535,4 +569,4 @@ function Read-PublishingConfiguration {
     if ($project) { $project.Publishing } else { Get-DefaultPublishing }
 }
 
-Export-ModuleMember -Function ConvertFrom-ProjectFile, Read-ProjectFile, Read-CheckoutProjectFile, Read-PublishingConfiguration
+Export-ModuleMember -Function ConvertFrom-ProjectFile, Assert-CurrentProjectFile, Read-ProjectFile, Read-CheckoutProjectFile, Read-PublishingConfiguration

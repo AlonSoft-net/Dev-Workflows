@@ -229,6 +229,9 @@ if ($inProject -and (Test-Path -LiteralPath $templatePath -PathType Leaf) -and (
     $repository = if ($origin.Code -eq 0 -and $origin.Text -match 'github\.com[:/](?<repository>[\w.-]+/[\w.-]+?)(\.git)?$') { $Matches['repository'] } else { '' }
     $settings = if ($repository -and (Test-Path -LiteralPath $settingsPath)) { ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($settingsPath)) -Repository $repository } else { $null }
 
+    # The project takes this release, so its file holds none of the settings an earlier release took and this one doesn't.
+    if ($settings) { Assert-CurrentProjectFile -Project $settings }
+
     if (-not $repository) {
         Write-Warning "$projectRoot's origin names no GitHub repository, which its release workflow is rendered for, so .github/workflows/release.yml isn't written."
     }

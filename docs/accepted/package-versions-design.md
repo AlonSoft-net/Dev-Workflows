@@ -21,8 +21,9 @@ where its release in `dev-workflows.json` gives `packagesArtifact`, the artifact
 Individual versions reach every package the repository produces, and leave the product version and the assemblies'
 versions alone.
 
-- **A `dev-workflows.json` that sets `packageVersioning`,** to any value, is refused wherever the file is read, with a
-  message that says to remove it.
+- **A `dev-workflows.json` that sets `packageVersioning`** is refused by each operation that releases a project or
+  installs a release, with a message that says to remove it. The shared automation goes on reading a file that keeps
+  `single` or `individual`, while its project follows an earlier release.
 - **Each release with packages but an alpha has a release manifest.** A step that needs it fails where it's missing or
   invalid.
 - **A project that names no packages artifact** is released by its tag alone, and runs no comparison pass.

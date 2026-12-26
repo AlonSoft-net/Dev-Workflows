@@ -867,6 +867,15 @@ function global:Invoke-RestMethod {
         $expected['no release values'] = @((& $install), "no outcome; warned: $project's dev-workflows.json gives no release, the values its release workflow is rendered with, so .github/workflows/release.yml isn't written. Add them, and install again.")
         $expected['the workflow left'] = @(([System.IO.File]::ReadAllText($workflow) -ceq $rendered), $true)
 
+        # A dev-workflows.json naming a setting an earlier release took and this one doesn't is refused, and the install
+        # writes nothing.
+        [System.IO.File]::WriteAllText($workflow, $rendered.Replace('name: Release', 'name: Changed'))
+        [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), '{ "packageVersioning": "individual", ' + $settings.Substring(2))
+        $refused = try { $null = & $installer -Project $project -Release "v$version" -DevWorkflowsHome $testHome 3>$null 6>$null; 'installed' } catch { $_.Exception.Message }
+        $refusal = "sample-org/sample's dev-workflows.json sets packageVersioning, which Dev-Workflows $version doesn't take"
+        $expected['a removed setting'] = @($refused, "$refusal`: every project's packages carry versions of their own. Remove packageVersioning from the file.")
+        $expected['the workflow left as it was'] = @(([System.IO.File]::ReadAllText($workflow) -ceq $rendered.Replace('name: Release', 'name: Changed')), $true)
+
         # A project that publishes packages installs again unchanged where pwsh -File describes the install.
         $publishing = '{ "release": { "gateWorkflow": "ci.yml", "versionCommand": "1", "runner": "ubuntu-24.04", "packagesArtifact": "packages", "name": "Sample", "environment": "release" } }'
         [System.IO.File]::WriteAllText((Join-Path $project 'dev-workflows.json'), $publishing)
@@ -1219,6 +1228,8 @@ function global:Invoke-RestMethod { [pscustomobject]@{ versions = @('0.9.0') } }
             $expected['a release from before the template'] = @((& $release '{}' '1.0.0-rc.2' $handWritten), "Release workflow holds The commit follows Dev-Workflows v1.0.0-rc.2, from before the release workflow template, whose own rules hold the release workflow | $destinations")
             $expected['a release the home holds no checkout of'] = @((& $release "{ $values }" '1.0.0-rc.9'), "Release workflow FAILS Dev-Workflows v1.0.0-rc.9, which the commit follows, has no checkout of its tag at $(Join-Path $testHome 'v1.0.0-rc.9'), where its release workflow template is read | $destinations")
             $expected['no release the commit follows'] = @((& $release "{ $values }" ''), "Release workflow FAILS the commit's .claude/dev-workflows.json records no Dev-Workflows release, whose release workflow template the release workflow is held to | $destinations")
+            $refusal = "sample-org/sample's dev-workflows.json sets packageVersioning, which Dev-Workflows $version doesn't take"
+            $expected['a removed setting'] = @((& $release "{ `"packageVersioning`": `"individual`", $values }" $version), "Release workflow FAILS dev-workflows.json can't be read: $refusal`: every project's packages carry versions of their own. Remove packageVersioning from the file.")
             $expected['packages of an ecosystem the configuration lists no destination for'] = @((& $release "{ `"publishing`": { `"npm`": [`"https://registry.npmjs.org/`"] }, $values }" $version), "Release workflow holds release.yml is Dev-Workflows v$version's release workflow template, rendered from dev-workflows.json | Destinations FAILS the publishing configuration lists no NuGet destination, and the release holds Sample 1.0.0")
 
             foreach ($name in $expected.Keys) {

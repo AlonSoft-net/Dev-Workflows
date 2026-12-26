@@ -38,8 +38,9 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   needs it, runs on Linux, holds `packages: write` alone, and calls `actions/tip-publish` with the pack job's
   `version` and the `nuget`, `npm` and `token` inputs the step gave `tip-build`.
 - **Every project that publishes packages versions them individually, and a `dev-workflows.json` that sets
-  `packageVersioning` is refused,** as [Individual package versions](docs/versions.md#individual-package-versions) sets
-  out. Each release publishes the packages that changed and carries every other package forward, at the version of
+  `packageVersioning` is refused by the release check, the release command, the comparison pass and the install
+  command,** as [Individual package versions](docs/versions.md#individual-package-versions) sets out. The CI watcher,
+  the SDK taker, the work watchdog and the automation sync command go on reading a file that keeps it. Each release publishes the packages that changed and carries every other package forward, at the version of
   the release that last published it. A package whose files carry the product version is published in every release,
   so packages that promise one version between them stay at one version. Every release with packages but an alpha has
   a release manifest. The `versioning` outputs of `actions/release-check`, `actions/fill-check` and

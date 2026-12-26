@@ -238,6 +238,7 @@ $publishing = Get-DefaultPublishing
 if (Test-Path -LiteralPath $projectFile -PathType Leaf) {
     try {
         $project = ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($projectFile)) -Repository $Repository
+        Assert-CurrentProjectFile -Project $project
         $publishing = $project.Publishing
     }
     catch {

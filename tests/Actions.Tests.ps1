@@ -1800,6 +1800,9 @@ function global:gh {
             $workflows['no release values'] = @((& $workflowLine (& $check)), "FAILS sample-org/sample's dev-workflows.json gives no release, the values its release workflow is rendered with.")
             Remove-Item -LiteralPath (Join-Path $clone 'dev-workflows.json')
             $workflows['no dev-workflows.json'] = @((& $workflowLine (& $check)), 'FAILS the commit holds no dev-workflows.json, whose release gives the values the release workflow is rendered with')
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), '{ "packageVersioning": "individual", ' + $projectText.Substring(2))
+            $refusal = "sample-org/sample's dev-workflows.json sets packageVersioning, which Dev-Workflows $version doesn't take"
+            $workflows['a removed setting'] = @((& $workflowLine (& $check)), "FAILS dev-workflows.json can't be read: $refusal`: every project's packages carry versions of their own. Remove packageVersioning from the file.")
             [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), $projectText)
 
             foreach ($name in $workflows.Keys) {
@@ -4419,6 +4422,17 @@ $note = "$((Get-Location).Path)|$(git rev-parse HEAD)|$(git rev-parse --abbrev-r
             if ($outputs -cne "Refused: $withModules holds submodules, as its .gitmodules lists them, and the comparison pass's builds check out the commit without them, so a package built from a submodule's files would be fingerprinted without them.") { "a commit with submodules gave: $outputs" }
             $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', '.gitmodules'
             $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: drop the submodule'
+
+            # A commit whose dev-workflows.json names a setting an earlier release took and this one doesn't.
+            [System.IO.File]::WriteAllText((Join-Path $clone 'dev-workflows.json'), '{ "packageVersioning": "individual" }')
+            $null = Invoke-TestGit -Path $clone -Arguments 'add', '--', 'dev-workflows.json'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: keep a removed setting'
+            $outputs = & $pass -Commit (Invoke-TestGit -Path $clone -Arguments 'rev-parse', 'HEAD')
+            $tooling = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
+            $refusal = "sample-org/sample's dev-workflows.json sets packageVersioning, which Dev-Workflows $tooling doesn't take"
+            if ($outputs -cne "Refused: $refusal`: every project's packages carry versions of their own. Remove packageVersioning from the file.") { "a removed setting gave: $outputs" }
+            $null = Invoke-TestGit -Path $clone -Arguments 'rm', '--quiet', '--', 'dev-workflows.json'
+            $null = Invoke-TestGit -Path $clone -Arguments 'commit', '--quiet', '-m', 'build: drop the removed setting'
 
             # Two packages whose files carry the version the sources declare: a release that declares the next version
             # and changes nothing else publishes both, where a release whose files still name the baseline's version

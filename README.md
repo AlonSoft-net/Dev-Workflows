@@ -914,8 +914,11 @@ record of the instructions the [install command](#installing-them) wrote.
   wrong.
 - **Committing the file is all a project does to join.** Each job reads it on its next run, and the automation sync
   command's next run holds the rulesets it names. Deleting the file, or a job in it, opts the project out.
-- **A file that sets `packageVersioning` is refused,** with a message that says to remove it, since every project's
-  packages carry versions of their own, as [Individual package versions](#individual-package-versions) sets out.
+- **A file that sets `packageVersioning` is refused where a project releases or takes a release:** by the release
+  check, the release command, the comparison pass and the install command, with a message that says to remove it,
+  since every project's packages carry versions of their own, as
+  [Individual package versions](#individual-package-versions) sets out. The jobs and the automation sync command go on
+  reading a file that keeps it, `single` or `individual`, since they serve a project on any release it follows.
 - **`publishing` lists where the project's packages are published,** as
   [Publishing](docs/accepted/publishing-design.md#the-configuration) sets out, and **`release` gives the values its
   [release workflow](#the-release-workflow) is rendered with.** The release tooling reads both from the commit it

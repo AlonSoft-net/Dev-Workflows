@@ -1078,16 +1078,18 @@ function New-VisibleRunRecord {
 }
 
 # A repository for the watchdog's cases, its origin on GitHub as owner/name, its dev-workflows.json turning the CI
-# watcher on or not, and pinned in the machine's home as the install pins a project's .claude folder, unless it's
+# watcher on or not, and keeping packageVersioning, as a project that follows the earlier release that took it does,
+# where it's asked to, and pinned in the machine's home as the install pins a project's .claude folder, unless it's
 # unpinned.
 function New-WatchedRepository {
-    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Repository, [switch] $Unwatched, [switch] $Unpinned)
+    param([Parameter(Mandatory)] [object] $Machine, [Parameter(Mandatory)] [string] $Repository, [switch] $Unwatched, [switch] $Unpinned, [switch] $KeepsPackageVersioning)
 
     $path = Join-Path $Machine.Folder ($Repository -replace '/', '-')
     $null = New-Item -ItemType Directory -Force -Path $path
     $null = git -C $path init --quiet --initial-branch=dev 2>&1
     $null = git -C $path remote add origin "https://github.com/$Repository.git" 2>&1
     $file = if ($Unwatched) { '{ "sdkTaker": {} }' } else { '{ "watcher": { "schedules": [{ "workflow": "ci.yml", "period": "1d" }] } }' }
+    if ($KeepsPackageVersioning) { $file = '{ "packageVersioning": "individual", ' + $file.Substring(2) }
     [System.IO.File]::WriteAllText((Join-Path $path 'dev-workflows.json'), $file)
     if (-not $Unpinned) { Set-ReleasePin -PinnedBy "$($path -replace '\\', '/')/.claude" -Release '1.0.0' -DevWorkflowsHome $Machine.Home }
     $path
@@ -5724,7 +5726,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         try {
             $now = $machine.Clock.Now
             $at = { param([double] $Minutes) $now.AddMinutes(-$Minutes).ToString('o', [cultureinfo]::InvariantCulture) }
-            $watched = New-WatchedRepository -Machine $machine -Repository 'sample-org/watched'
+            # The watched project keeps a setting an earlier release took, which the watchdog serves it with.
+            $watched = New-WatchedRepository -Machine $machine -Repository 'sample-org/watched' -KeepsPackageVersioning
             $null = New-WatchedRepository -Machine $machine -Repository 'sample-org/unwatched' -Unwatched
             [System.IO.File]::WriteAllText((Join-Path $machine.Home 'pins' 'damaged.json'), '{ not a pin')
 
@@ -9115,6 +9118,25 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ($rulesetsOnly.Enrolled -or $null -eq $rulesetsOnly.Rulesets) { 'a file enabling the rulesets alone read as enrolled in the App, or without its rulesets' }
         elseif ($rulesetsOnly.Rulesets.GateCheck -cne 'Gate' -or $rulesetsOnly.Rulesets.PromotionCheck -cne '') { "rulesets naming no promotion check read as $($rulesetsOnly.Rulesets | ConvertTo-Json -Compress)" }
         if ($full.PSObject.Properties['PackageVersioning']) { 'the file read gives a PackageVersioning' }
+        if (@($full.RemovedSettings).Count -ne 0) { "a file without packageVersioning read as removing $(@($full.RemovedSettings) -join ', ')" }
+
+        # A setting an earlier release took is read as that release read it, and refused by the operations that release.
+        $versioningRefused = "sets packageVersioning, which Dev-Workflows $((Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()) doesn't take: every project's packages carry versions of their own. Remove packageVersioning from the file."
+        foreach ($value in 'single', 'individual') {
+            $kept = ConvertFrom-ProjectFile -Repository 'sample-org/kept' -Text "{ `"packageVersioning`": `"$value`", `"watcher`": {} }"
+
+            if ((@($kept.RemovedSettings) -join ',') -cne 'packageVersioning' -or -not $kept.Enrolled) { "a file keeping packageVersioning $value read as removing $(@($kept.RemovedSettings) -join ', '), enrolled $($kept.Enrolled)" }
+
+            try {
+                Assert-CurrentProjectFile -Project $kept
+                "a file keeping packageVersioning $value was taken by an operation that releases"
+            }
+            catch {
+                if ($_.Exception.Message -cne "sample-org/kept's dev-workflows.json $versioningRefused") { "a file keeping packageVersioning $value was refused as: $($_.Exception.Message)" }
+            }
+        }
+
+        try { Assert-CurrentProjectFile -Project $full } catch { "a current file was refused by an operation that releases: $($_.Exception.Message)" }
 
         $listing = { param($Destinations) (@($Destinations) | ForEach-Object { "$($_.Ecosystem) $($_.Kind) $($_.Address)" }) -join ', ' }
         $published = ConvertFrom-ProjectFile -Repository 'sample-org/published' -Text '{ "publishing": { "nuget": ["https://nuget.pkg.github.com/sample-org/index.json", "https://localhost:5555/v3/index.json", "https://nuget.pkg.github.com.example.org/v3/index.json", "https://[::1]:5555/v3/index.json"], "npm": ["https://npm.pkg.github.com", "https://LocalHost:4873/", "https://registry.npmjs.org/"] } }'
@@ -9126,18 +9148,16 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ((& $listing $published.Publishing.Npm) -cne 'npm GitHubPackages https://npm.pkg.github.com/, npm NpmServer https://localhost:4873/, npm NpmRegistry https://registry.npmjs.org/') { "the npm destinations read as $(& $listing $published.Publishing.Npm)" }
         if (-not $nugetOnly.Publishing.Configured -or (& $listing $nugetOnly.Publishing.NuGet) -cne 'NuGet NuGetOrg https://api.nuget.org/v3/index.json' -or @($nugetOnly.Publishing.Npm).Count -ne 0) { "a file listing NuGet's destinations alone read as $($nugetOnly.Publishing | ConvertTo-Json -Compress -Depth 4)" }
 
-        $versioningRefused = "sets packageVersioning, which Dev-Workflows $((Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()) doesn't take: every project's packages carry versions of their own. Remove packageVersioning from the file."
+        $malformedVersioning = 'where the release that took it took single or individual.'
         $refusals = [ordered]@{
             'not JSON'                  = @('{ watcher', "isn't JSON")
             'a list'                    = @('[]', "isn't an object")
             'an unknown job'            = @('{ "deploy": {} }', 'holds deploy, where it takes watcher, sdkTaker, rulesets, publishing and release')
-            # Every project's packages carry versions of their own, so the setting is refused in each of its forms.
-            'single versioning'         = @('{ "packageVersioning": "single" }', $versioningRefused)
-            'individual versioning'     = @('{ "packageVersioning": "individual", "sdkTaker": {} }', $versioningRefused)
-            'another versioning'        = @('{ "packageVersioning": "derived" }', $versioningRefused)
-            'a versioning as an object' = @('{ "packageVersioning": { "mode": "individual" } }', $versioningRefused)
-            'a versioning as a list'    = @('{ "packageVersioning": ["single"] }', $versioningRefused)
-            'a versioning of nothing'   = @('{ "packageVersioning": null }', $versioningRefused)
+            # A removed setting is still refused where it's malformed, as the release that took it refused it.
+            'another versioning'        = @('{ "packageVersioning": "derived" }', "gives packageVersioning as `"derived`", $malformedVersioning")
+            'a versioning as an object' = @('{ "packageVersioning": { "mode": "individual" } }', "gives packageVersioning as {`"mode`":`"individual`"}, $malformedVersioning")
+            'a versioning as a list'    = @('{ "packageVersioning": ["single"] }', "gives packageVersioning as [`"single`"], $malformedVersioning")
+            'a versioning of nothing'   = @('{ "packageVersioning": null }', "gives packageVersioning as null, $malformedVersioning")
             'a job that is no object'   = @('{ "sdkTaker": true }', 'gives sdkTaker as something other than an object')
             'an unknown watcher key'    = @('{ "watcher": { "period": "1d" } }', 'gives watcher period, where it takes schedules and minutesBudget')
             'a budget of no minutes'    = @('{ "watcher": { "minutesBudget": 0 } }', "gives watcher a minutesBudget that isn't a count of minutes")

@@ -115,6 +115,11 @@ if ($checkedOut -cne $Commit) {
     throw "The workflow checked out $checkedOut in $checkout; the comparison pass is of the commit the run checks, $Commit."
 }
 
+# The project releases with this release, so its file holds none of the settings an earlier release took and this one
+# doesn't.
+$project = Read-CheckoutProjectFile -Workspace $checkout -Repository $Repository -Reader 'The comparison pass'
+if ($project) { Assert-CurrentProjectFile -Project $project }
+
 $outputs = [ordered]@{ decisions = ''; versions = ''; module = $module }
 
 if ((Invoke-GitCommand -Path $checkout -Arguments 'cat-file', '-e', "$Commit`:.gitmodules").Code -eq 0) {
