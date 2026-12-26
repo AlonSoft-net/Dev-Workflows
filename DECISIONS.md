@@ -23,26 +23,30 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
-## The pre-test configuration leaves environment credentials out, and NuGet's writer writes it alone
+## The pre-test configuration holds what the consumer's files say, and NuGet's writer writes it alone
 
 *December 26, 2026, by the session, building the pre-test configuration as its design sets out · In force*
 
 - **Decided:**
-  - The process that reads a consumer's NuGet settings removes each `NuGetPackageSourceCredentials_<source>` variable
-    before it loads them, as [the design](docs/accepted/pre-test-nuget-configuration-design.md#reading-through-nuget)
-    sets out. The file holds the credentials the consumer's files give, and the restore reads the variables from its
-    own environment.
+  - Each value keeps the `%NAME%` references the consumer wrote, as
+    [the design](docs/accepted/pre-test-nuget-configuration-design.md#reading-through-nuget) sets out. The process
+    reads what NuGet decides with the environment's values, and copies the items while each environment variable holds
+    its own reference. The folders NuGet resolves are written in full.
+  - The file holds the credentials the consumer's files give, and none a `NuGetPackageSourceCredentials_<source>`
+    variable gives. The restore reads the variables from its own environment.
   - NuGet's save writes the file alone. A probe on December 26, 2026 showed it writes over the file it's given: on
     Windows the same file and access list, under the SDKs 10.0.116 and 11.0.101, and on Linux the same inode and mode
-    600, under `NuGet.Configuration` 8.0.1 on Ubuntu 24.04. The design's fallback, the command writing the file's text,
-    isn't built, and the access check after the save stays.
+    600, under `NuGet.Configuration` 7.0.4 and 8.0.1 on Ubuntu 24.04, the versions those SDKs ship. The design's
+    fallback, the command writing the file's text, isn't built, and the access check after the save stays.
   - The upgrade case compares the credentials a file holds as a set. NuGet writes them source by source, where the
     earlier reader wrote them in its reading's order, and their order means nothing to NuGet.
-- **Why:** NuGet's source reader gives a source the credentials its variable holds, so writing them would put on disk
-  a secret the consumer kept out of its files. The probe settled the branch the design left open.
-- **Turned down:** writing the variables' credentials into the file; building the text fallback, which no platform
-  needs; and writing the credentials in NuGet's merged order, which lists the farther file's first and still differs
-  from the earlier reader's.
+- **Why:** NuGet expands a reference each time it reads a value, and its source reader gives a source the credentials
+  its variable holds, so a plain copy would put on disk a secret the consumer kept in its environment. The probe
+  settled the branch the design left open.
+- **Turned down:** writing the expanded values or the variables' credentials into the file; clearing the environment
+  while the items are copied, under which NuGet refuses a credential whose user name reads empty; building the text
+  fallback, which no platform needs; and writing the credentials in NuGet's merged order, which lists the farther
+  file's first and still differs from the earlier reader's.
 
 ## The work watchdog reads the session's own project beside those the pins name
 
@@ -4840,7 +4844,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Packages and pre-tests
 
-- [The pre-test configuration leaves environment credentials out, and NuGet's writer writes it alone](#the-pre-test-configuration-leaves-environment-credentials-out-and-nugets-writer-writes-it-alone)
+- [The pre-test configuration holds what the consumer's files say, and NuGet's writer writes it alone](#the-pre-test-configuration-holds-what-the-consumers-files-say-and-nugets-writer-writes-it-alone)
 - [A stable package may pin another exactly, under the fingerprint's version 2](#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
 - [The pre-test's NuGet configuration is built as its design sets out, in `1.0.0-rc.7`](#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7)
 - [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)

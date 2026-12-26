@@ -56,9 +56,17 @@ repeats none of those rules but one: NuGet's item gives a client certificate's f
 reads it from the folder of the file that gives it. It keeps every section but `apikeys`, since a push reads the keys
 and a restore never does.
 
-**The credentials an environment variable gives stay out of the reading.** NuGet reads a source's credentials from
-`NuGetPackageSourceCredentials_<source>` too, and the process removes those variables before it loads the settings.
-The restore reads them from its own environment, so the file never holds a secret the consumer kept out of its files.
+**Each value keeps the `%NAME%` references the consumer wrote.** NuGet expands a reference each time it reads a
+value, so a copy of an item would hold what the producer's environment gives, a secret included. The process reads
+what NuGet decides with the environment's values: which sources have credentials and certificates, and the folder of
+a local source, a certificate's file, a fallback folder and a repository path, each written in full, since the file
+sits in another folder. It then copies the items while each environment variable holds its own reference, so each
+value reads as the consumer wrote it. The restore expands each reference from its own environment.
+
+**The credentials an environment variable gives stay out of the file.** NuGet gives a source the credentials of
+`NuGetPackageSourceCredentials_<source>` too. The file holds the credentials the consumer's files give, and the restore
+reads the variables from its own environment. Of what the environment gives, the file holds the folders NuGet
+resolves alone.
 
 ### Writing the file
 
@@ -89,6 +97,8 @@ Windows, or its mode elsewhere, and where anyone but its owner can read it, remo
 
 ## Failure cases
 
+- **An SDK the consumer's folder selects that `dotnet --list-sdks` doesn't list there** fails the command, naming the
+  version `dotnet --version` gives and the folder. The command finds the SDK's folder through that list.
 - **An SDK whose NuGet doesn't load on the tooling's .NET** fails the command, naming the SDK, its assembly's target
   framework and the runtime PowerShell runs on. `NuGet.Configuration` targets .NET 8 in the .NET 10 SDK and .NET 10 in
   the .NET 11 SDK, and PowerShell 7.6 runs on .NET 10, so every SDK the projects pin today loads. An SDK whose NuGet
@@ -141,8 +151,10 @@ credentials, mappings and settings.
   relative paths, disabled sources, audit sources, mappings, credentials and certificates.
 - **Each difference the reviews found between the two readings** gets a case that fails on the commit before this
   change and passes after it.
-- **The access check** has a case on Windows and one on Linux, where NuGet's save is shown to keep the access the
-  command set, or the fallback is taken.
+- **The access check** has a case on Windows and on Linux, and a probe on each platform shows NuGet's save keeps the
+  access the command set, under the `NuGet.Configuration` of the .NET 10 and the .NET 11 SDK.
+- **A value that refers to the environment** keeps its reference, and a credential the environment alone gives stays
+  out, under two SDKs, in a case that fails on the commit before the references were kept.
 - **Two consumers that pin different SDKs** are pre-tested in one session, each loading its own SDK's NuGet.
 - **A pre-test of a consumer with a private source** restores with the file, in the trial, as it does today.
 

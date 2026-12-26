@@ -2537,7 +2537,7 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
         if ($left -cne $caller) { "reading the configuration left the caller in $left" }
     }
 
-    'a pre-test''s NuGet configuration holds what the NuGet of the SDK its consumer''s folder pins reads, for two SDKs in one session, and fails with NuGet''s refusal of a file or an SDK''s NuGet that doesn''t load' = {
+    'a pre-test''s NuGet configuration holds what the NuGet of the SDK its consumer''s folder pins reads, for two SDKs in one session, keeps each %NAME% reference and no credential its environment gives, is its owner''s alone, and fails with NuGet''s refusal of a file or an SDK''s NuGet that doesn''t load' = {
         $upgrade = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Upgrade'
         # The newest SDK of each of the two latest major versions installed, whose NuGet differ.
         $installed = foreach ($line in dotnet --list-sdks) {
@@ -2570,6 +2570,45 @@ if ($refused -notlike '*more than once*') { "a publishing address listed twice w
             $expected = "repositoryPath=$(Join-Path $consumer 'far-repository')", "RepositoryPath=$(Join-Path $consumer 'src' 'near-repository')", "globalPackagesFolder=$(Join-Path $consumer 'packages')"
             if ($settings.Count -ne 3 -or @($expected | Where-Object { $settings -cnotcontains $_ }).Count -gt 0) { "under the SDK $($sdk.Version), the configuration gave the settings $($settings -join ', ')" }
         }
+
+        # A consumer's location, credential and setting refer to its environment, which also gives a source a credential
+        # its files don't. The file keeps each reference as written, for the restore to expand, and no value the
+        # environment gives.
+        $references = [ordered]@{ PRETEST_HOST = 'host.secret.example'; PRETEST_USER = 'user-secret'; PRETEST_PASSWORD = 'password-secret'; PRETEST_PROXY = 'proxy.secret.example'; NuGetPackageSourceCredentials_envonly = 'Username=env-user-secret;Password=env-password-secret' }
+        $environment = @{}
+        foreach ($name in $references.Keys) { $environment[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $references[$name]) }
+
+        try {
+            foreach ($sdk in $sdks) {
+                $consumer = Join-Path $scratch "nuget-reading-$($sdk.Major)"
+                $referring = Join-Path $consumer 'referring' 'nuget.config'
+                $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $referring)
+                [System.IO.File]::WriteAllText($referring, '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><add key="private" value="https://%PRETEST_HOST%/v3/index.json" /><add key="envonly" value="https://envonly.example/v3/index.json" /></packageSources><packageSourceCredentials><private><add key="Username" value="%PRETEST_USER%" /><add key="ClearTextPassword" value="%PRETEST_PASSWORD%" /></private></packageSourceCredentials><config><add key="http_proxy" value="http://%PRETEST_PROXY%" /></config></configuration>')
+                $target = Join-Path $consumer '.sandbox' 'pre-test' 'referring.config'
+                $failed = try { & $write $consumer $referring $target; '' } catch { $_.Exception.Message }
+                if ($failed) { "under the SDK $($sdk.Version), the configuration of references failed: $failed"; continue }
+                $text = [System.IO.File]::ReadAllText($target)
+                $lost = @('https://%PRETEST_HOST%/v3/index.json', '%PRETEST_USER%', '%PRETEST_PASSWORD%', 'http://%PRETEST_PROXY%' | Where-Object { -not $text.Contains($_) })
+                if ($lost.Count -gt 0) { "under the SDK $($sdk.Version), the configuration lost the references $($lost -join ', ')" }
+                if ($text.Contains('secret')) { "under the SDK $($sdk.Version), the configuration holds a value its environment gives: $text" }
+            }
+        }
+        finally {
+            foreach ($name in $environment.Keys) { [Environment]::SetEnvironmentVariable($name, $environment[$name]) }
+        }
+
+        # A file anyone but its owner can read is removed, naming why, and a file its owner's alone is kept.
+        $exposed = Join-Path $scratch 'nuget-reading-exposed.config'
+        [System.IO.File]::WriteAllText($exposed, '<configuration />')
+        if (-not $IsWindows) { [System.IO.File]::SetUnixFileMode($exposed, [System.IO.UnixFileMode] 'UserRead, UserWrite, GroupRead, OtherRead') }
+        $since = if ($IsWindows) { "it inherits its folder's access" } else { "its mode is $([System.IO.File]::GetUnixFileMode($exposed))" }
+        $failed = try { & $upgrade { param($Path) Remove-ExposedCredentialFile -Path $Path -Description 'The file' } $exposed; 'nothing' } catch { $_.Exception.Message }
+        if ($failed -cne "The file $exposed, holds credentials and can be read by others, since $since. It was removed.") { "a file others can read failed as: $failed" }
+        if (Test-Path -LiteralPath $exposed) { 'a file others can read was kept' }
+        $own = Join-Path $scratch 'nuget-reading-own.config'
+        (New-CredentialFile -Path $own).Dispose()
+        $failed = try { & $upgrade { param($Path) Remove-ExposedCredentialFile -Path $Path -Description 'The file' } $own; '' } catch { $_.Exception.Message }
+        if ($failed -or -not (Test-Path -LiteralPath $own)) { "a file its owner's alone failed as: $failed" }
 
         # NuGet refuses a file whose credentials hold a <clear />, which it reads as a source's credentials, as the
         # consumer's restore would.

@@ -963,13 +963,34 @@ function New-PreTestNuGetConfig {
     $written = Invoke-NativeCommand -Command $pwsh -Arguments '-NoProfile', '-NonInteractive', '-File', $script -StandardInput $request
 
     if ($written.Code -ne 0) {
-        Remove-Item -LiteralPath $Target -Force -ErrorAction SilentlyContinue
+        $left = Remove-CredentialFile -Path $Target
         $through = "through the NuGet of the .NET SDK at $sdk"
-        throw "Writing the pre-test's NuGet configuration $Target $through failed with exit code $($written.Code): $($written.Text)"
+        throw "Writing the pre-test's NuGet configuration $Target $through failed with exit code $($written.Code): $($written.Text)$left"
     }
 
+    Remove-ExposedCredentialFile -Path $Target -Description "The pre-test's NuGet configuration, as NuGet saved it,"
+}
+
+# Removes a file that holds credentials, and returns nothing, or where the removal fails, a sentence that names the file
+# left and why.
+function Remove-CredentialFile {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    try {
+        if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Force -ErrorAction Stop }
+    }
+    catch {
+        " Its file $Path, which may hold credentials, couldn't be removed: $($_.Exception.Message)"
+    }
+}
+
+# Removes a file that holds credentials where anyone but its owner can read it, and then throws, naming why: on Windows
+# an access list that's inherited or holds another identity, and elsewhere a mode beyond its owner's read and write.
+function Remove-ExposedCredentialFile {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Description)
+
     $wider = if ($IsWindows) {
-        $access = Get-Acl -LiteralPath $Target
+        $access = Get-Acl -LiteralPath $Path
         $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
         $identity = [System.Security.Principal.SecurityIdentifier]
         $others = @($access.Access | Where-Object { $_.IdentityReference.Translate($identity) -ne $owner })
@@ -982,14 +1003,14 @@ function New-PreTestNuGetConfig {
         }
     }
     else {
-        $mode = [System.IO.File]::GetUnixFileMode($Target)
+        $mode = [System.IO.File]::GetUnixFileMode($Path)
         if ($mode -ne ([System.IO.UnixFileMode]::UserRead -bor [System.IO.UnixFileMode]::UserWrite)) { "its mode is $mode" }
     }
 
     if ($wider) {
-        Remove-Item -LiteralPath $Target -Force
-        $holds = "which holds the consumer's credentials, can be read by others once NuGet saved it"
-        throw "The pre-test's NuGet configuration $Target, $holds, since $wider, so it was removed."
+        $left = Remove-CredentialFile -Path $Path
+        $removed = if ($left) { $left.Trim() } else { 'It was removed.' }
+        throw "$Description $Path, holds credentials and can be read by others, since $wider. $removed"
     }
 }
 

@@ -17,9 +17,9 @@ version of an assembly. It reads its request from standard input, as JSON:
 - Target: the file to write, which its caller created holding an empty configuration, its owner's alone.
 
 It loads the consumer's settings from the files, reads them through NuGet's own readers, and writes the selection
-New-PreTestNuGetConfig describes through NuGet's own writer into the target. Credentials an environment variable gives
-are left out of its reading, since the restore reads them from its environment. A failure is written to standard
-error, and the script exits with 1.
+New-PreTestNuGetConfig describes through NuGet's own writer into the target. Each value keeps the %NAME% references
+the consumer wrote, and each credential is one the consumer's files give, so a secret the consumer keeps in its
+environment stays there, for the restore to read. A failure is written to standard error, and the script exits with 1.
 #>
 using namespace NuGet.Configuration
 using namespace System.Reflection.Metadata
@@ -76,12 +76,6 @@ try {
         throw "The NuGet.Configuration of the .NET SDK at $($request.Sdk) $targets$($loaded): $($_.Exception.Message)"
     }
 
-    $environmentCredentials = @([Environment]::GetEnvironmentVariables().Keys | Where-Object { $_ -like 'NuGetPackageSourceCredentials_*' })
-
-    foreach ($name in $environmentCredentials) {
-        [Environment]::SetEnvironmentVariable($name, $null)
-    }
-
     $files = [System.Collections.Generic.List[string]]::new()
     foreach ($path in @($request.ConfigFile | Where-Object { $_ -and [System.IO.File]::Exists($_) })) { $files.Add($path) }
     $settings = [Settings]::LoadSettingsGivenConfigPaths($files)
@@ -115,57 +109,105 @@ try {
     $mappedKeys = @($mapping.Keys)
     $kept = @($enabled | Where-Object { $audits.Count -eq 0 -or $mappedKeys -contains $_.Name })
     $target = [Settings]::new((Split-Path -Parent $request.Target), (Split-Path -Leaf $request.Target))
-
-    foreach ($source in $kept) { $target.AddOrUpdate('packageSources', $source.AsSourceItem()) }
-    foreach ($source in $audits) { $target.AddOrUpdate('auditSources', $source.AsSourceItem()) }
-
-    # The credentials and the client certificates kept are those NuGet gives the sources kept and the audit sources.
-    $certificates = @([ClientCertificateProvider]::new($settings).GetClientCertificates())
-
-    foreach ($source in @($kept) + @($audits)) {
-        $credential = $source.Credentials
-
-        if ($credential) {
-            $item = [CredentialsItem]::new($source.Name, $credential.Username, $credential.PasswordText, $credential.IsPasswordClearText,
-                $credential.ValidAuthenticationTypesText)
-            $target.AddOrUpdate('packageSourceCredentials', $item)
-        }
-
-        if (@($source.ClientCertificates).Where({ $_ }).Count -eq 0) { continue }
-
-        foreach ($item in $certificates | Where-Object { $_.PackageSource -ceq $source.Name }) {
-            # NuGet reads a certificate's file from the folder of the file that gives it, so it's written in full. Its
-            # password reads decrypted, and NuGet encrypts it again where the item stores it encrypted.
-            $copy = if ($item -is [FileClientCertItem]) {
-                $given = [Settings]::ApplyEnvironmentTransform($item.FilePath)
-                $file = [System.IO.Path]::GetFullPath($given, (Split-Path -Parent $item.ConfigPath))
-                [FileClientCertItem]::new($item.PackageSource, $file, $item.Password, $item.IsPasswordIsClearText, $request.Target)
-            }
-            else {
-                $item.Clone()
-            }
-
-            $target.AddOrUpdate('clientCertificates', $copy)
-        }
-    }
-
-    # Every other section but the API keys, which a push reads and a restore never does, as NuGet merged it. NuGet reads
-    # a fallback folder and a repository path from the folder of the file that gives it, so each is written in full.
+    # Every section but these, and the API keys, which a push reads and a restore never does, is written as NuGet merged it.
     $read = 'packageSources', 'auditSources', 'disabledPackageSources', 'packageSourceCredentials', 'clientCertificates',
         'packageSourceMapping', 'apikeys'
-
     # NuGet reads no files as settings that hold no section.
     $sections = if ($settings -is [Settings]) { @($settings.GetAllSettingSections()) } else { @() }
 
-    foreach ($name in $sections | Where-Object { $read -cnotcontains $_ }) {
-        foreach ($item in $settings.GetSection($name).Items) {
-            $isAdd = $item -is [AddItem]
-            if ($isAdd -and $name -ceq 'config' -and $item.Key -ieq 'globalPackagesFolder') { continue }
-            $isPath = $isAdd -and ($name -ceq 'fallbackPackageFolders' -or ($name -ceq 'config' -and $item.Key -ieq 'repositoryPath'))
-            $copy = if ($isPath) { [AddItem]::new($item.Key, $item.GetValueAsPath(), $item.AdditionalAttributes) } else { $item.Clone() }
-            $target.AddOrUpdate($name, $copy)
+    # What NuGet decides is read with the environment's values: which sources have credentials and certificates, a
+    # local source's folder, a certificate's file, and a fallback folder's and a repository path's folder, each from the
+    # folder of the file that gives it, so each is written in full.
+    $resolved = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+    $credentialed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $certified = [System.Collections.Generic.List[object]]::new()
+    $paths = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    $certificates = @([ClientCertificateProvider]::new($settings).GetClientCertificates())
+
+    # Each source kept, beside the section it's written in.
+    $placed = @($kept | ForEach-Object { , @('packageSources', $_) }) + @($audits | ForEach-Object { , @('auditSources', $_) })
+
+    foreach ($entry in $placed) {
+        $section, $source = $entry
+        if ($source.IsLocal) { $resolved["$section`n$($source.Name)"] = $source.AsSourceItem() }
+        if ($source.Credentials) { $null = $credentialed.Add($source.Name) }
+        if (@($source.ClientCertificates).Where({ $_ }).Count -eq 0) { continue }
+
+        foreach ($item in $certificates | Where-Object { $_.PackageSource -ceq $source.Name }) {
+            # A file certificate's password reads decrypted, and NuGet encrypts it again where the item stores it so.
+            if ($item -is [FileClientCertItem]) {
+                $given = [Settings]::ApplyEnvironmentTransform($item.FilePath)
+                $file = [System.IO.Path]::GetFullPath($given, (Split-Path -Parent $item.ConfigPath))
+                $certified.Add([FileClientCertItem]::new($item.PackageSource, $file, $item.Password, $item.IsPasswordIsClearText,
+                    $request.Target))
+            }
+            else {
+                $certified.Add($item)
+            }
         }
     }
+
+    foreach ($name in 'fallbackPackageFolders', 'config' | Where-Object { $sections -ccontains $_ }) {
+        foreach ($item in $settings.GetSection($name).Items | Where-Object { $_ -is [AddItem] }) {
+            if ($name -ceq 'fallbackPackageFolders' -or $item.Key -ieq 'repositoryPath') {
+                $paths["$name`n$($item.Key)"] = $item.GetValueAsPath()
+            }
+        }
+    }
+
+    # NuGet expands a %NAME% reference each time it reads a value. While each variable names itself, a value reads as
+    # the consumer wrote it, so the file keeps each reference for the restore to expand from its own environment. The
+    # items are copied in that time, which reads nothing beyond the settings already loaded.
+    $written = [System.Collections.Generic.List[object]]::new()
+    $environment = [Environment]::GetEnvironmentVariables()
+    foreach ($name in @($environment.Keys)) { [Environment]::SetEnvironmentVariable($name, "%$name%") }
+
+    try {
+        foreach ($entry in $placed) {
+            $section, $source = $entry
+            $key = "$section`n$($source.Name)"
+
+            if ($resolved.ContainsKey($key)) {
+                $written.Add(@($section, $resolved[$key]))
+                continue
+            }
+
+            $item = @($settings.GetSection($section).Items).Where({ $_ -is [AddItem] -and $_.Key -ceq $source.Name }, 'First')
+            if ($item.Count -eq 0) { throw "NuGet reads the source $($source.Name), and its settings' $section hold no item of that key." }
+            $written.Add(@($section, $item[0].Clone()))
+        }
+
+        $credentialSection = $settings.GetSection('packageSourceCredentials')
+
+        foreach ($item in @(if ($credentialSection) { $credentialSection.Items }).Where({ $credentialed.Contains($_.ElementName) })) {
+            $written.Add(@('packageSourceCredentials', $item.Clone()))
+        }
+
+        foreach ($item in $certified) {
+            $written.Add(@('clientCertificates', $(if ($item -is [FileClientCertItem]) { $item } else { $item.Clone() })))
+        }
+
+        foreach ($name in $sections.Where({ $read -cnotcontains $_ })) {
+            foreach ($item in $settings.GetSection($name).Items) {
+                $isAdd = $item -is [AddItem]
+                if ($isAdd -and $name -ceq 'config' -and $item.Key -ieq 'globalPackagesFolder') { continue }
+                $path = if ($isAdd) { "$name`n$($item.Key)" }
+                $copy = if ($path -and $paths.ContainsKey($path)) {
+                    [AddItem]::new($item.Key, $paths[$path], $item.AdditionalAttributes)
+                }
+                else {
+                    $item.Clone()
+                }
+
+                $written.Add(@($name, $copy))
+            }
+        }
+    }
+    finally {
+        foreach ($entry in $environment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value) }
+    }
+
+    foreach ($entry in $written) { $target.AddOrUpdate($entry[0], $entry[1]) }
 
     $target.AddOrUpdate('packageSources', [SourceItem]::new('dev-workflows-candidate', $request.Feed))
     $mapping['dev-workflows-candidate'] = @($request.Id | Sort-Object)
