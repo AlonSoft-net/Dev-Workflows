@@ -32,9 +32,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Decision:** `Convert-RecordForm` rewrites each form of a heading, a field or a status line that a project's record
   states onto its template's, wherever the rewrite changes layout and labels alone and keeps every word, as the design
   defines the mechanical part. Each such form is a row of the design's conversion table, written in the commit that
-  builds it. A status line saying that no record shows who took the decision gives `Decided by an unrecorded
-  decision-maker`, the wording [What outlives a session](docs/records.md#what-outlives-a-session) gives. A decision
-  whose record names no author, and a field the template has no place for, stay on the worklist.
+  builds it. A status line saying that no record shows who took the decision gives `Decision-maker not recorded`,
+  the wording [What outlives a session](docs/records.md#what-outlives-a-session) gives. A decision whose record names
+  no author, and a field the template has no place for, stay on the worklist.
 - **Why:** the forms come from the projects' own records, such as a status line saying that no record shows who took
   the decision, which one project's record gives on more than a thousand entries. Left to the worklist, they're the
   hand conversion the design turned down, and the form each record takes stays the one the maintainer approved.
@@ -4598,7 +4598,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The CI watcher reports each incident once
 
-*December 10, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*December 10, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** the CI watcher keys a failure by its repository, workflow and branch and the last successful run before
   it. Later failures share the key, a success ends the incident, and a failure after that starts a new one, as
@@ -4731,7 +4731,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## At most two agents run at once
 
-*December 7, 2026 · Decided by an unrecorded decision-maker · Accepted · Superseded on December 14, 2026, by [A session runs at most two agents of its own at once](#a-session-runs-at-most-two-agents-of-its-own-at-once)*
+*December 7, 2026 · Decision-maker not recorded · Accepted · Superseded on December 14, 2026, by [A session runs at most two agents of its own at once](#a-session-runs-at-most-two-agents-of-its-own-at-once)*
 
 - **Decision:** at most two agents run at once, matching the machine's two run slots, unless the maintainer approves
   more, as [Resource efficiency](docs/agents.md#resource-efficiency) sets out.
@@ -4742,7 +4742,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A project releases monthly from its `1.0.0`
 
-*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*December 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** a project's regular release is monthly, supported until the next month's release, and a project takes
   up the monthly and the long-term kinds at its `1.0.0`, as [Monthly](docs/versions.md#monthly) sets out.
@@ -4752,7 +4752,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## One release a year is long-term, supported for two years
 
-*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*December 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** once a year, one monthly release is named long-term. Its line takes a branch of its own and is
   supported for two years, so each line overlaps the next by a year, as [Long-term](docs/versions.md#long-term) sets
@@ -4764,7 +4764,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## CI runs on four occasions alone
 
-*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · Superseded on December 14, 2026, by [CI runs each gate on the triggers one table lists](#ci-runs-each-gate-on-the-triggers-one-table-lists)*
+*December 5, 2026 · Decision-maker not recorded · Accepted · Superseded on December 14, 2026, by [CI runs each gate on the triggers one table lists](#ci-runs-each-gate-on-the-triggers-one-table-lists)*
 
 - **Decision:** CI runs on the integration branch, a push to `candidate` or to a long-term line's branch, the schedule
   where `dev` moved, and a dispatch with its reason. An outside contributor's pull request runs the fast gate, as
@@ -4778,7 +4778,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Several agents' work is integrated in CI, never on the machine
 
-*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*December 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** the integration run is the project's full workflow on the pushed integration branch, in CI, and `dev`
   moves only once it passes, as [The integration run](docs/verification.md#the-integration-run) sets out.
@@ -4788,7 +4788,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Dev-Workflows defines each repository's rulesets
 
-*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*December 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** the branch rules are rulesets defined in Dev-Workflows' `rulesets/`. The rulesets command checks and
   applies them, never deletes one, and leaves an organization's rulesets to its settings, as
@@ -4799,7 +4799,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Nothing public names a private consumer
 
-*December 4, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*December 4, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** Dev-Workflows' documents, records, commits, examples and logs never name a private consumer or its
   repository. Examples use placeholders, and the automation masks repository names in its logs, as
@@ -4810,7 +4810,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A commit carries no attribution trailer
 
-*December 4, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*December 4, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** a commit message carries no attribution trailer, such as `Co-Authored-By`, as the machine rules and
   [The message](docs/commits.md#the-message) set out.
@@ -4820,7 +4820,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## Heavy runs share two run slots across the machine
 
-*December 4, 2026 · Decided by an unrecorded decision-maker · Accepted · Superseded on December 14, 2026, by [Heavy runs share three run slots across the machine](#heavy-runs-share-three-run-slots-across-the-machine)*
+*December 4, 2026 · Decision-maker not recorded · Accepted · Superseded on December 14, 2026, by [Heavy runs share three run slots across the machine](#heavy-runs-share-three-run-slots-across-the-machine)*
 
 - **Decision:** every heavy run takes one of the machine's two run slots, across every project on it: a gate, a whole
   test project, a browser suite, anything that starts database servers, browsers or an emulator, as
@@ -4832,7 +4832,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A release tag's signature is verified through GitHub
 
-*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*November 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** the maintainer signs each release tag with a key their GitHub account holds, under an email it has
   verified, and the release check accepts the tag once GitHub verifies its signature, as
@@ -4844,7 +4844,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A release is verified on a `candidate` branch
 
-*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*November 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** the commit of `dev` selected for a release goes to `candidate`, a branch that only fast-forwards, where
   its full gate runs, and the release is that commit, as
@@ -4859,7 +4859,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A release is published by its project's CI, through trusted publishing
 
-*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*November 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** a project's own release workflow publishes each release on its tag's push, through each feed's trusted
   publishing where the feed offers it, so each run holds a credential that expires with it, as
@@ -4871,7 +4871,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## A workflow calls Dev-Workflows' actions by the release's full commit SHA
 
-*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*November 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** a project's workflows call the actions of the Dev-Workflows release it follows by that release's full
   commit SHA, with the version in a comment beside it, as [Adopting a release](README.md#adopting-a-release) sets out.
@@ -4882,7 +4882,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## The tooling is written in PowerShell 7
 
-*November 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*
+*November 5, 2026 · Decision-maker not recorded · Accepted · In force*
 
 - **Decision:** Dev-Workflows' tooling, its module, its scripts and the commands it ships, is written in PowerShell 7,
   as [The tooling](README.md#the-tooling) sets out.

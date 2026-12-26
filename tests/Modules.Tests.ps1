@@ -10018,7 +10018,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (($added -join "`n") -cne ($expectedAdded -join "`n")) { "a changelog's added text gave: $($added -join ' | ')" }
     }
 
-    'the record form names each departure of a decision record by its line: its navigation line, a status line, an undated supersession, and each field''s name, form, order and presence' = {
+    'the record form names each departure of a decision record by its line: its navigation line, a status line, an undated supersession, and each field''s name, form, order and presence, and takes a decision-maker not recorded' = {
         $directory = Join-Path $scratch 'record-form-decisions'
         Write-TestRecordForm -Path $directory
         [System.IO.File]::WriteAllText((Join-Path $directory 'DECISIONS.md'), (@(
@@ -10026,13 +10026,14 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
                     '## Old line', '', '*December 1, 2026, by the maintainer · In force*', '', '- **Decided:** a rule.', '- **Why:** a reason.', '',
                     '## Undated', '', '*December 2, 2026 · Decided by a session · Accepted · Superseded by [Dated](#dated)*', '',
                     '- **Why:** first.', '- **Decision:** second.', '- **Why:** again.', '- **Review** — dashed.', '', 'Text outside.', '', '- Not a field.', '- **Legal documents:** kept.', '',
-                    '## Dated', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** a rule.', '- **Why:** a reason.', '- **Supersedes:** [Undated](#undated)'
+                    '## Dated', '', '*December 3, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** a rule.', '- **Why:** a reason.', '- **Supersedes:** [Undated](#undated)', '',
+                    '## Not recorded', '', '*December 4, 2026 · Decision-maker not recorded · Rejected · In force*', '', '- **Decision:** a rule.', '- **Why:** a reason.'
                 ) -join "`n"))
         $departures = @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^DECISIONS\.md:\d+' })
 
         $expected = @(
             'DECISIONS.md:3''s navigation line opens Roadmap, where the template''s opens Roadmap · Rejected proposals'
-            'DECISIONS.md:7''s entry ''Old line'' gives the status line ''December 1, 2026, by the maintainer · In force'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*'
+            'DECISIONS.md:7''s entry ''Old line'' gives the status line ''December 1, 2026, by the maintainer · In force'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or Decision-maker not recorded in place of Decided by <who>'
             'DECISIONS.md:9''s entry ''Old line'' gives the field ''Decided'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
             'DECISIONS.md:5''s entry ''Old line'' gives no Decision, which every entry gives'
             'DECISIONS.md:14''s entry ''Undated'' reads superseded without the date, where its force gives Superseded on <Month D, YYYY>, by the entry that replaced it'
@@ -10176,7 +10177,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'problem DECISIONS.md:33''s entry ''Forms are typed'' gives the field ''Kind'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
             'note DECISIONS.md:33''s entry ''Forms are typed'' keeps the qualifier of its Kind, approved., for its session to place, since the index gives its area'
             'problem DECISIONS.md:35''s entry ''Forms are typed'' gives Decision out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
-            'problem DECISIONS.md:40''s entry ''Forms are legal'' gives the status line ''December 3, 2026, by the maintainer, as Forms are typed p...'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*'
+            'problem DECISIONS.md:40''s entry ''Forms are legal'' gives the status line ''December 3, 2026, by the maintainer, as Forms are typed p...'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or Decision-maker not recorded in place of Decided by <who>'
         )
 
         if ($afterDescribed -cne $given) { 'Convert-RecordForm -WhatIf wrote the records' }
@@ -10448,10 +10449,10 @@ $null = @(Convert-RecordForm -Path $Directory)
         $converted = [System.IO.File]::ReadAllLines($path)
 
         $expected = '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
-        '## Forms are checked', '', '*December 5, 2026 · Decided by an unrecorded decision-maker · Accepted · In force*', '',
+        '## Forms are checked', '', '*December 5, 2026 · Decision-maker not recorded · Accepted · In force*', '',
         '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Review:** Introduced in `1.0.0-preview.9`. Reasons confirmed by the maintainer on December 13, 2026.', '',
-        '## Forms are typed', '', '*December 6, 2026 · Decided by an unrecorded decision-maker · Accepted · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
-        '## Forms are listed', '', '*December 4, 2026 · Decided by an unrecorded decision-maker · Accepted · Superseded on December 5, 2026, by [Forms are checked](#forms-are-checked)*', '',
+        '## Forms are typed', '', '*December 6, 2026 · Decision-maker not recorded · Accepted · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
+        '## Forms are listed', '', '*December 4, 2026 · Decision-maker not recorded · Accepted · Superseded on December 5, 2026, by [Forms are checked](#forms-are-checked)*', '',
         '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** Introduced in `1.0.0`. Approved with its list.'
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }

@@ -60,8 +60,8 @@ the project's readers need after them, such as a catalog, a deployment record or
   A large record's index follows it, and each area's titles close it, as now.
 - **Each entry** is a second-level heading stating the decision as an outcome. An explicit anchor before it stays.
 - **Its status line** comes first: `*December 26, 2026 · Decided by the maintainer · Accepted · In force*`. Where no
-  record shows who took the decision, it's decided by an unrecorded decision-maker. The outcome is Accepted, or
-  Rejected for a decision that declined a proposal. The force is `In force`,
+  record shows who took the decision, `Decision-maker not recorded` stands in place of `Decided by <who>`. The
+  outcome is Accepted, or Rejected for a decision that declined a proposal. The force is `In force`,
   `Superseded on <date>, by <link>` or `Superseded in part on <date>, by <link>: <the part>`, as now.
 - **Its fields** are among Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order, each
   written `- **Decision:** …` or followed by a nested list. Every entry gives Decision and Why. Supersedes is given
@@ -113,7 +113,7 @@ repository a copy's `dev-workflows.json` is read for, where no origin names it.
 | No navigation line, or another one | The template's, with the project's own links after it |
 | A decision's `*<date>, by <who>, approving <link> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*`, and `- **Applies to:** <link>` |
 | A decision's `*<date>, by <who> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*` |
-| A decision's `*[Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>, or Reasons confirmed by …][ · <outcome>][ · <state>] · <force>*`, its parts after the date set apart by `. ` or ` · ` | `*<date> · Decided by an unrecorded decision-maker · Accepted · [<state> · ]<force>*`, its outcome where it gives one, and what it says of the release that introduced the entry and of the confirmation opening its Review, in their words |
+| A decision's `*[Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>, or Reasons confirmed by …][ · <outcome>][ · <state>] · <force>*`, its parts after the date set apart by `. ` or ` · ` | `*<date> · Decision-maker not recorded · Accepted · [<state> · ]<force>*`, its outcome where it gives one, and what it says of the release that introduced the entry and of the confirmation opening its Review, in their words |
 | A decision's `*<date>. Decided by <who> · …*` or `*<date> · Decided by <who> · …*`, with or without its outcome and its implementation state | The template's status line, Accepted where it gives no outcome, its state kept |
 | A decision's `Superseded by <link>` or `Superseded in part by <link>`, undated | `Superseded on <date>, by <link>`, the date the linked entry's |
 | A decision's Decided | Decision |

@@ -1540,8 +1540,8 @@ $script:RequestState = @('Open', 'Planned', 'In progress', 'Answered', 'Deferred
 $script:ChangelogCategory = @('Breaking changes', 'Security', 'Added features', 'Changed behavior', 'Deprecated features', 'Removed features', 'Fixed issues', 'Performance improvements')
 $script:ListItemPattern = '^(?:[-*+]|\d+[.)])\s+(?<rest>.*)$'
 $script:IdsAlonePattern = '^\s*(?:<a\s+(?:id|name)="[^"]+"[^>]*>\s*(?:</a>)?\s*)+$'
-# Who decided an entry no record shows the decision-maker of, as its status line gives it.
-$script:UnrecordedDecisionMaker = 'an unrecorded decision-maker'
+# What a status line gives in place of Decided by <who>, where no record shows who took the decision.
+$script:UnrecordedDecisionMaker = 'Decision-maker not recorded'
 $script:TableSeparatorPattern = '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$'
 
 # A table row's cells, its outer pipes and each cell's padding aside, an escaped pipe kept within its cell.
@@ -1969,8 +1969,8 @@ function Get-RecordFormProblem {
                         $inner = $Matches['inner']
                         $body = @($section.Lines | Where-Object { $_.Index -gt $blocks[0].Lines[-1].Index })
 
-                        if ($inner -cnotmatch "^$script:RecordDatePattern · Decided by [^·]*\S · (?:Accepted|Rejected) · \S") {
-                            & $problem "$(& $label $blocks[0].Index) gives the status line '$(Get-LineQuote -Text $inner)', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*"
+                        if ($inner -cnotmatch "^$script:RecordDatePattern · (?:Decided by [^·]*\S|$script:UnrecordedDecisionMaker) · (?:Accepted|Rejected) · \S") {
+                            & $problem "$(& $label $blocks[0].Index) gives the status line '$(Get-LineQuote -Text $inner)', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or $script:UnrecordedDecisionMaker in place of Decided by <who>"
                         }
                         elseif ($inner -cmatch 'Superseded (?:in part )?by ') {
                             & $problem "$(& $label $blocks[0].Index) reads superseded without the date, where its force gives Superseded on <Month D, YYYY>, by the entry that replaced it"
@@ -2299,7 +2299,8 @@ function Test-DocumentStandard {
         *Month D, YYYY*, comes first, one paragraph after it at most. Every entry, a published one included, gives
         its changes under the categories, each opening with a bold lead, and a breaking change's migration as its
         sub-item, "  - **Migration** — …". No text stands between the navigation line and the first entry.
-      - Each decision's status line reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, an
+      - Each decision's status line reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or
+        Decision-maker not recorded in place of Decided by <who> where no record shows who took the decision, an
         implementation state before the force where the entry gives one, and a superseded force gives its date. Its
         fields, written "- **<Field>:** …", are among Decision, Why, Alternatives, Applies to, Review and
         Supersedes, in that order, Supersedes alone repeated, then each field the root's dev-workflows.json declares
@@ -3139,7 +3140,7 @@ function ConvertTo-DecisionStatus {
         $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
         $parts = @(if ($Matches['introduced']) { "Introduced in $($Matches['introduced'])." }) + @(if ($Matches['confirmed']) { "$($Matches['confirmed'])." })
         if ($parts.Count -gt 0) { $review = $parts -join ' ' }
-        $converted = "$($Matches['date']) · Decided by $script:UnrecordedDecisionMaker · $outcome · $state$($Matches['force'])"
+        $converted = "$($Matches['date']) · $script:UnrecordedDecisionMaker · $outcome · $state$($Matches['force'])"
     }
 
     # Each force superseded without its date takes the date of the entry its link names.
@@ -3644,7 +3645,7 @@ function Get-RecordUnitWord {
                 while ($end -lt $lines.Count -and $lines[$end].Trim()) { $end++ }
                 $block = (@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '
                 $lines.RemoveRange($at, $end - $at)
-                $block = $block -creplace '^\*Recorded on ', '*' -creplace 'Original decision-maker unrecorded', "by $script:UnrecordedDecisionMaker"
+                $block = $block -creplace '^\*Recorded on ', '*' -creplace 'Original decision-maker unrecorded', $script:UnrecordedDecisionMaker
                 $lines.Insert($at, ($block -creplace "Superseded (in part )?on $script:RecordDatePattern, by", 'Superseded $1by' -creplace '\b(?:Decided|Accepted|approving)\b', ''))
             }
 
@@ -3747,7 +3748,7 @@ function Convert-RecordForm {
       On dev is the changelog's first unreleased entry, and its latest release the first dated one, or No release yet.
     - a decision's status line, <date>, by <who>, with an approval it links, or <date> · Decided by <who> without its
       outcome, written <date> · Decided by <who> · Accepted · <force>, the approval's link as Applies to; a line that
-      says Original decision-maker unrecorded written <date> · Decided by an unrecorded decision-maker · Accepted ·
+      says Original decision-maker unrecorded written <date> · Decision-maker not recorded · Accepted ·
       <force>, what it says of the release that introduced the entry and of a confirmation opening its Review; a force
       superseded without its date takes the date of the entry that replaced it; Decided becomes Decision, Turned down
       and Declined Alternatives, each field written - **<Field>:**, and in the template's order where the entry holds
