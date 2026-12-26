@@ -72,20 +72,21 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 50 | Request 33's watchdog | `1.0.0-rc.7` | ~4–6 h | ☐ Next |
 | 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | ~2–3 h | ☐ Next |
 | 52 | The gate within two minutes | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
-| 54 | Per-package versioning for every project | `1.1.0` | ~1–3 h | ☐ Later |
 | 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | ~2–3 h | ☐ Next |
 | 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 58 | Request 37: work time measured from where the work starts | `1.0.0-rc.7` | 0.5 h | ☑ On dev |
 | 59 | Request 38: every link checked through the tooling | `1.0.0-rc.7` | 0.6 h | ☑ On dev |
 | 60 | A decision record's old shape fails the documents check | `1.0.0-rc.7` | 0.0 h | ☑ On dev |
-| **`1.0.0-rc.7`** | | | **~16–24 h** | |
-| **`1.1.0`** | | | **~1–3 h** | |
+| 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
+| 61 | Workflows linted by actionlint | `1.0.0-rc.7` | ~0.5–1 h | ☐ Next |
+| 62 | A link's problem names its line | `1.0.0-rc.7` | ~0.3–0.5 h | ☐ Next |
+| **`1.0.0-rc.7`** | | | **~18–29 h** | |
 
 ## Needs a decision
 
 | Question | Recommendation | What it affects |
 | --- | --- | --- |
-| Should per-package versioning stay a setting? Two projects publish one library to npm and NuGet, and rely on both packages carrying one version | Yes: keep `single` and the `packageVersioning` setting, a genuine difference in requirements, and turn row 54 down | [Individual package versions](../README.md#individual-package-versions) and row 54 |
+| None | | |
 
 ## The work
 
@@ -114,9 +115,19 @@ MSBuild node for the upgrade command's restores, and keeps each only where paire
 
 ### 54. Per-package versioning for every project
 
-Planned for `1.1.0`, as [the decision](../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
-sets out for a project's confirmation that's missing: two projects that publish one library to two ecosystems rely
-on both packages carrying one version. Whether the work stays is under [Needs a decision](#needs-a-decision).
+Planned for `1.0.0-rc.7`, from a design the maintainer approves, as
+[its decision](../DECISIONS.md#per-package-versioning-becomes-every-projects-in-100-rc7) sets out. Two projects that publish one library to npm and NuGet rely on both
+packages carrying one version, which the design keeps.
+
+### 61. Workflows linted by actionlint
+
+The gate runs actionlint over each CI and automation workflow and each rendering of the release workflow template,
+as [its decision](../DECISIONS.md#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7) sets out.
+
+### 62. A link's problem names its line
+
+Each problem the documents check names in a link gives `<document>:<line>`, as
+[its decision](../DECISIONS.md#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7) sets out.
 
 ### 42. A tip build in two jobs
 

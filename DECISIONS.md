@@ -23,6 +23,41 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Per-package versioning becomes every project's in `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer · In force*
+
+- **Supersedes:** in part, [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it):
+  its condition, every such project's confirmation; and
+  [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110): that without every
+  confirmation it stays planned for `1.1.0`.
+- **Decided:** `1.0.0-rc.7` makes [individual package versions](docs/versions.md#individual-package-versions) the
+  only way a project versions its packages, with no `packageVersioning` setting, as a breaking change with its
+  migration, built from a design the maintainer approves. The design keeps one version for packages that promise one
+  between them, such as one library published to npm and NuGet, which two projects do and hold in step by a test of
+  their own.
+- **Why:** one way to version packages serves every project, as
+  [the defaults decision](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason) asks,
+  and the promise those two projects rely on is the design's to keep, rather than a setting's.
+- **Turned down:** keeping `single` and the setting, as the session recommended; and waiting for `1.1.0`.
+
+## Workflows are linted by actionlint, and a link's problem names its line, in `1.0.0-rc.7`
+
+*December 26, 2026, by the maintainer · In force*
+
+- **Supersedes:** in part, [Dev-Workflows' gate reads each action's metadata and each workflow as GitHub reads them](#dev-workflows-gate-reads-each-actions-metadata-and-each-workflow-as-github-reads-them):
+  that a workflow's schema and an expression's syntax stay unchecked.
+- **Decided:**
+  - Dev-Workflows' gate runs actionlint, at a pinned version whose download is checked by its digest, over each CI
+    and automation workflow and the release workflow template rendered with every part and with none. A key GitHub
+    doesn't know and an expression's syntax are then checked on the machine. The diagnostic on `queue` stays ignored,
+    as [the README's note](#the-readme-notes-actionlints-diagnostic-on-queue) sets out.
+  - Each problem the documents check names in a document's link gives the line the link starts on,
+    `<document>:<line>`, as its problems in a path and in a call do.
+- **Why:** the gate read a workflow as YAML alone, so a fault in its schema or an expression showed only in a run on
+  GitHub. A link's problem named by its document alone leaves the reader to search a long document for it.
+- **Turned down:** a `1.1.0` row for each, as the session recommended.
+
 ## A root history named `<SUBJECT>-HISTORY.md` is a record of the past
 
 *December 26, 2026, by the maintainer, on the session's recommendation · In force*
@@ -183,7 +218,9 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ## `1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`
 
-*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+*December 26, 2026, by the maintainer, on the session's recommendation · Superseded in part on December 26, 2026, by
+[Per-package versioning becomes every project's in `1.0.0-rc.7`](#per-package-versioning-becomes-every-projects-in-100-rc7): that per-package versioning waits for every
+confirmation*
 
 - **Supersedes:** in part, [Requests 17 to 20 are answered in `1.1.0`](#requests-17-to-20-are-answered-in-110): their release; [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110): the release of its watchdog and of request 34;
   [`1.0.0-rc.5` closes the gate's speed work at what landed, and `1.1.0` takes its two-minute aim](#100-rc5-closes-the-gates-speed-work-at-what-landed-and-110-takes-its-two-minute-aim): the release of its two-minute aim; [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it): its release; [NuGet's own implementation builds the pre-test configuration from `1.1.0`](#nugets-own-implementation-builds-the-pre-test-configuration-from-110): its release;
@@ -244,7 +281,9 @@ force*
 
 ## Dev-Workflows' gate reads each action's metadata and each workflow as GitHub reads them
 
-*December 25, 2026, by the maintainer, on the session's proposal, on request 35 · In force*
+*December 25, 2026, by the maintainer, on the session's proposal, on request 35 · Superseded in part on December 26,
+2026, by [Workflows are linted by actionlint, and a link's problem names its line, in `1.0.0-rc.7`](#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7): that a
+workflow's schema and an expression's syntax stay unchecked*
 
 - **Decided:**
   - A case of the actions' suite reads each action's metadata, each CI and automation workflow, and the release
@@ -392,7 +431,8 @@ Superseded in part by [A pinned path names a folder or a document, and a project
 
 *December 25, 2026, by the maintainer · Superseded in part on December 26, 2026, by
 [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110):
-its release*
+its release · Superseded in part on December 26, 2026, by
+[Per-package versioning becomes every project's in `1.0.0-rc.7`](#per-package-versioning-becomes-every-projects-in-100-rc7): its condition*
 
 - **Decided:** Dev-Workflows asks each project that publishes several packages whether anything relies on every
   package carrying the product version. Where nothing does, `1.1.0` makes
@@ -4772,6 +4812,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Releases and versions
 
+- [Per-package versioning becomes every project's in `1.0.0-rc.7`](#per-package-versioning-becomes-every-projects-in-100-rc7)
 - [A tip build packs and publishes in two jobs, and `actions/tip-build` goes, in `1.0.0-rc.7`](#a-tip-build-packs-and-publishes-in-two-jobs-and-actionstip-build-goes-in-100-rc7)
 - [`1.0.0-rc.7` carries requests 37 and 38](#100-rc7-carries-requests-37-and-38)
 - [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
@@ -4846,6 +4887,7 @@ maintainer on December 13, 2026. · In force*
 
 ### CI and verification
 
+- [Workflows are linted by actionlint, and a link's problem names its line, in `1.0.0-rc.7`](#workflows-are-linted-by-actionlint-and-a-links-problem-names-its-line-in-100-rc7)
 - [CI caches its pinned downloads, saved only on the default branch](#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch)
 - [Dev-Workflows' gate reads each action's metadata and each workflow as GitHub reads them](#dev-workflows-gate-reads-each-actions-metadata-and-each-workflow-as-github-reads-them)
 - [A workflow's jobs may share one time limit, and the other `1.0.0-rc.5` pre-test points stay as designed](#a-workflows-jobs-may-share-one-time-limit-and-the-other-100-rc5-pre-test-points-stay-as-designed)
