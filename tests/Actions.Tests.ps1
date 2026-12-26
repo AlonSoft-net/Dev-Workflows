@@ -533,6 +533,49 @@ function Read-TestActionStep {
 
     [pscustomobject]@{ Lines = $lines; Defaults = $defaults; Id = $id; Working = $working; Environment = $environment; Command = ($run | Where-Object { $_ }) -join ' ' }
 }
+# Runs the download cache's key script on a checkout, as a step on a GitHub-hosted runner of an image runs it, with
+# the environment given beside it, and returns what it wrote to the step's output, its paths as a list, and what it
+# said as Said.
+function Read-TestDownloadKey {
+    param(
+        [Parameter(Mandatory)] [string] $Checkout,
+        [Parameter(Mandatory)] [string] $Kind,
+        [string] $Command = 'download',
+        [string] $Image = '20261220.1',
+        [string] $OperatingSystem = 'Linux',
+        [string] $Event = 'push',
+        [string] $Ref = 'refs/heads/dev',
+        [string] $Payload = '',
+        [hashtable] $Environment = @{}
+    )
+
+    $output = Join-Path $scratch "download-output-$([guid]::NewGuid().ToString('N'))"
+    $variables = @{ GITHUB_OUTPUT = $output; NUGET_PACKAGES = Join-Path $scratch 'download-nuget'; npm_config_cache = Join-Path $scratch 'download-npm'; PLAYWRIGHT_BROWSERS_PATH = Join-Path $scratch 'download-browsers'; DOTNET_INSTALL_DIR = '' }
+    foreach ($name in $Environment.Keys) { $variables[$name] = $Environment[$name] }
+    $saved = @{}
+    foreach ($name in $variables.Keys) { $saved[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $(if ($variables[$name]) { $variables[$name] } else { $null })) }
+
+    try {
+        $said = (& (Join-Path $root 'actions' 'download-cache' 'Get-DownloadCacheKey.ps1') -Kind $Kind -Command $Command -Path $Checkout -OperatingSystem $OperatingSystem -ImageOS $(if ($Image) { 'ubuntu24' } else { '' }) -ImageVersion $Image -Ref $Ref -EventName $Event -EventPath $Payload 6>&1 | ForEach-Object { "$_" }) -join "`n"
+    }
+    finally {
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    }
+
+    $read = @{ Said = $said; paths = @() }
+    $lines = @(Get-Content -LiteralPath $output)
+    Remove-Item -LiteralPath $output
+
+    for ($index = 0; $index -lt $lines.Count; $index++) {
+        if ($lines[$index] -cmatch '^paths<<(.+)$') {
+            $delimiter = $Matches[1]
+            for ($index++; $lines[$index] -cne $delimiter; $index++) { $read.paths += $lines[$index] }
+        }
+        elseif ($lines[$index] -cmatch '^([a-z-]+)=(.*)$') { $read[$Matches[1]] = $Matches[2] }
+    }
+
+    [pscustomobject]$read
+}
 # A text from action.yml with each ${{ inputs.name }} replaced by the input given, else its default, else empty, as
 # GitHub reads one.
 function Expand-TestActionText {
@@ -1133,6 +1176,121 @@ function global:npm {
         if ($none -match 'Pushed |Published @' -or $none -notmatch 'Skipped @sample/web 1\.3\.0-0\.tip\.20261205\.17: https://npm\.pkg\.github\.com already holds it') { "a build the feed held whole reported a package as published: $none" }
         if ($none -notmatch 'The tip build 1\.3\.0-0\.tip\.20261205\.17 published nothing new: the feeds already held all 3 of its packages') { "a build that published nothing new didn't say so: $none" }
         if (@(Get-ChildItem -LiteralPath $directory -Filter '*.npmrc').Count -gt 0) { "the registry's key was left in $directory" }
+    }
+
+    'a download cache keys each kind by what pins it, the runner''s image and the command, and by nothing else' = {
+        $checkout = Join-Path $scratch 'download-keys'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'src' 'App'), (Join-Path $checkout 'web' 'node_modules' 'left')
+        $write = { param([string] $Relative, [string] $Text) [System.IO.File]::WriteAllText((Join-Path $checkout $Relative), $Text) }
+        & $write 'src/App/packages.lock.json' '{"version":1,"dependencies":{"net10.0":{"Microsoft.Playwright":{"type":"Direct","resolved":"1.58.0"},"Sample.Charts":{"type":"Direct","resolved":"2.0.0"}}}}'
+        & $write 'web/package-lock.json' '{"lockfileVersion":3,"packages":{"":{},"node_modules/@playwright/test":{"version":"1.58.1"},"node_modules/left-pad":{"version":"1.3.0"}}}'
+        & $write 'web/node_modules/left/package-lock.json' '{"lockfileVersion":3,"packages":{}}'
+        & $write 'global.json' '{"sdk":{"version":"10.0.100","workloadVersion":"10.0.100.1"}}'
+        $key = {
+            param([string] $Kind, [string] $Command = 'download', [string] $Image = '20261220.1', [string] $System = 'Linux')
+            Read-TestDownloadKey -Checkout $checkout -Kind $Kind -Command $Command -Image $Image -OperatingSystem $System -Environment @{ DOTNET_INSTALL_DIR = Join-Path $scratch 'download-dotnet' }
+        }
+        $first = @{}
+
+        foreach ($kind in 'nuget', 'npm', 'playwright', 'dotnet') {
+            $first[$kind] = & $key $kind
+            if ($first[$kind].cached -cne 'true' -or $first[$kind].key -cnotmatch "^download-$kind-Linux-[0-9a-f]{64}$") { "the $kind download wasn't cached under a key of its kind: $($first[$kind] | ConvertTo-Json -Compress)" }
+        }
+
+        if (@($first['dotnet'].paths) -cne @(Join-Path $scratch 'download-dotnet')) { "the dotnet download's cache doesn't hold DOTNET_INSTALL_DIR alone: $($first['dotnet'].paths)" }
+        if (-not $first['playwright'].'system-packages' -or @($first['playwright'].paths) -cnotcontains $first['playwright'].'system-packages') { "Playwright on Linux doesn't cache the system packages: $($first['playwright'] | ConvertTo-Json -Compress)" }
+        if ((& $key 'playwright' -System 'Windows').'system-packages') { 'Playwright on Windows names a folder of system packages' }
+
+        # The image and the command are in the keys that read them, and a lock file under node_modules is no pin.
+        if ((& $key 'playwright' -Image '20261227.1').key -ceq $first['playwright'].key) { "Playwright's key didn't change with the runner's image" }
+        if ((& $key 'dotnet' -Image '20261227.1').key -ceq $first['dotnet'].key) { "the SDK's key didn't change with the runner's image" }
+        if ((& $key 'nuget' -Image '20261227.1').key -cne $first['nuget'].key) { "NuGet's key changed with the runner's image, which doesn't pin its packages" }
+        if ((& $key 'nuget' -Command 'dotnet restore other.sln').key -ceq $first['nuget'].key) { "NuGet's key didn't change with the command" }
+        & $write 'web/node_modules/left/package-lock.json' '{"lockfileVersion":3,"packages":{"node_modules/x":{"version":"9.9.9"}}}'
+        if ((& $key 'npm').key -cne $first['npm'].key) { "npm's key changed with a lock file under node_modules" }
+
+        # Each pin moves its own kinds' keys alone.
+        & $write 'web/package-lock.json' '{"lockfileVersion":3,"packages":{"":{},"node_modules/@playwright/test":{"version":"1.58.1"},"node_modules/left-pad":{"version":"1.3.1"}}}'
+        if ((& $key 'npm').key -ceq $first['npm'].key) { "npm's key didn't change with its lock file" }
+        if ((& $key 'playwright').key -cne $first['playwright'].key) { "Playwright's key changed with a lock file that kept Playwright's version" }
+        & $write 'web/package-lock.json' '{"lockfileVersion":3,"packages":{"":{},"node_modules/@playwright/test":{"version":"1.59.0"},"node_modules/left-pad":{"version":"1.3.1"}}}'
+        if ((& $key 'playwright').key -ceq $first['playwright'].key) { "Playwright's key didn't change with Playwright's version" }
+        & $write 'src/App/packages.lock.json' '{"version":1,"dependencies":{"net10.0":{"Microsoft.Playwright":{"type":"Direct","resolved":"1.58.0"},"Sample.Charts":{"type":"Direct","resolved":"2.0.1"}}}}'
+        if ((& $key 'nuget').key -ceq $first['nuget'].key) { "NuGet's key didn't change with its lock file" }
+        & $write 'global.json' '{"sdk":{"version":"10.0.100","workloadVersion":"10.0.100.2"}}'
+        if ((& $key 'dotnet').key -ceq $first['dotnet'].key) { "the SDK's key didn't change with the workload set" }
+    }
+
+    'a download cache is saved only by a run on the default branch, as a scheduled run always is' = {
+        $checkout = Join-Path $scratch 'download-save'
+        $null = New-Item -ItemType Directory -Force -Path $checkout
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'packages.lock.json'), '{"version":1,"dependencies":{}}')
+        $payload = Join-Path $scratch 'download-save-event.json'
+        [System.IO.File]::WriteAllText($payload, '{"repository":{"default_branch":"dev"}}')
+
+        foreach ($run in @(
+                @{ Event = 'push'; Ref = 'refs/heads/dev'; Payload = $payload; Save = 'true' }
+                @{ Event = 'workflow_dispatch'; Ref = 'refs/heads/dev'; Payload = $payload; Save = 'true' }
+                @{ Event = 'schedule'; Ref = 'refs/heads/dev'; Payload = ''; Save = 'true' }
+                @{ Event = 'push'; Ref = 'refs/heads/integration/batch'; Payload = $payload; Save = 'false' }
+                @{ Event = 'push'; Ref = 'refs/heads/candidate'; Payload = $payload; Save = 'false' }
+                @{ Event = 'pull_request'; Ref = 'refs/pull/3/merge'; Payload = $payload; Save = 'false' })) {
+            $read = Read-TestDownloadKey -Checkout $checkout -Kind 'nuget' -Event $run.Event -Ref $run.Ref -Payload $run.Payload
+            if ($read.save -cne $run.Save) { "a $($run.Event) run on $($run.Ref) gave save=$($read.save), where it saves $(if ($run.Save -ceq 'true') { 'a miss' } else { 'nothing' })" }
+        }
+
+        $uncached = Read-TestDownloadKey -Checkout $checkout -Kind 'npm' -Event 'push' -Ref 'refs/heads/dev' -Payload $payload
+        if ($uncached.save -cne 'false') { 'a download run uncached was saved' }
+
+        # The action saves only where the key says the run saves and the cache missed, through actions pinned to commits.
+        $action = [System.IO.File]::ReadAllText((Join-Path $root 'actions' 'download-cache' 'action.yml'))
+        if ($action -notmatch "(?m)^      if: steps\.key\.outputs\.save == 'true' && steps\.restore\.outputs\.cache-hit != 'true'\r?\n      uses: actions/cache/save@[0-9a-f]{40} # v\S+\r?$") { "the action's save step doesn't run on a miss alone, where the run saves" }
+        if ($action -notmatch "(?m)^      if: steps\.key\.outputs\.cached == 'true'\r?\n      uses: actions/cache/restore@[0-9a-f]{40} # v\S+\r?$") { "the action's restore step doesn't run where the download is cached, through a pinned action" }
+    }
+
+    'a download whose pins the checkout lacks runs uncached, saying which pin is missing, and its command runs either way' = {
+        $checkout = Join-Path $scratch 'download-unpinned'
+        $null = New-Item -ItemType Directory -Force -Path $checkout
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'packages.lock.json'), '{"version":1,"dependencies":{"net10.0":{"Microsoft.Playwright":{"type":"Direct","resolved":"1.58.0"}}}}')
+        [System.IO.File]::WriteAllText((Join-Path $checkout 'global.json'), '{"sdk":{"version":"10.0.100"}}')
+        $installed = @{ DOTNET_INSTALL_DIR = Join-Path $scratch 'download-unpinned-dotnet' }
+
+        foreach ($case in @(
+                @{ Kind = 'npm'; Image = '20261220.1'; Environment = @{}; Says = 'no package-lock\.json in the checkout pins its npm packages' }
+                @{ Kind = 'playwright'; Image = ''; Environment = @{}; Says = "the runner's image isn't known" }
+                @{ Kind = 'dotnet'; Image = '20261220.1'; Environment = @{ DOTNET_INSTALL_DIR = '' }; Says = "the job installs the SDK into the runner's own folder" }
+                @{ Kind = 'dotnet'; Image = '20261220.1'; Environment = $installed; Says = 'global\.json pins no workload set' })) {
+            $read = Read-TestDownloadKey -Checkout $checkout -Kind $case.Kind -Image $case.Image -Environment $case.Environment
+            if ($read.cached -cne 'false' -or $read.key -or @($read.paths | Where-Object { $_ }).Count -gt 0) { "the $($case.Kind) download was cached without its pins: $($read | ConvertTo-Json -Compress)" }
+            if ($read.Said -notmatch "The $($case.Kind) download runs uncached: $($case.Says)") { "the $($case.Kind) download didn't say which pin it lacks: $($read.Said)" }
+        }
+
+        $script = Join-Path $root 'actions' 'download-cache' 'Invoke-DownloadCommand.ps1'
+        $marker = Join-Path $scratch 'download-unpinned-ran'
+        $ran = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $checkout -Command "try { & '$script' -Command `"[System.IO.File]::WriteAllText('$marker', 'ran'); exit 0`" } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $marker)) { "the command didn't run: $ran" }
+        $failed = (& $pwsh -NoProfile -NonInteractive -WorkingDirectory $checkout -Command "try { & '$script' -Command 'exit 3' } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+        if ($LASTEXITCODE -eq 0) { "a command that failed didn't fail the step: $failed" }
+    }
+
+    'a download places the system packages a cache held in apt''s archive before its command, and keeps those apt downloaded' = {
+        $directory = Join-Path $scratch 'download-system'
+        $archive = Join-Path $directory 'archive'
+        $held = Join-Path $directory 'held'
+        $null = New-Item -ItemType Directory -Force -Path $archive, $held
+        [System.IO.File]::WriteAllText((Join-Path $archive 'libwoff1_1.0.2_amd64.deb'), 'woff')
+        $script = Join-Path $root 'actions' 'download-cache' 'Invoke-DownloadCommand.ps1'
+
+        # A miss on the default branch: apt downloads into its archive, and the packages are kept for the cache.
+        $kept = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Command `"[System.IO.File]::WriteAllText('$(Join-Path $archive 'libgles2_1.7.0_amd64.deb')', 'gles')`" -SystemPackages '$held' -Archive '$archive' -Keep } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+        $names = @(Get-ChildItem -LiteralPath $held -Filter '*.deb' | ForEach-Object Name | Sort-Object)
+        if ($LASTEXITCODE -ne 0 -or ($names -join ',') -cne 'libgles2_1.7.0_amd64.deb,libwoff1_1.0.2_amd64.deb') { "the packages apt's archive held weren't kept: $($names -join ', '): $kept" }
+
+        # A hit: the packages are in the archive before the command runs, and nothing is kept.
+        Remove-Item -LiteralPath $archive -Recurse -Force
+        $null = New-Item -ItemType Directory -Path $archive
+        $placed = (& $pwsh -NoProfile -NonInteractive -Command "try { & '$script' -Command `"if (-not [System.IO.File]::Exists('$(Join-Path $archive 'libgles2_1.7.0_amd64.deb')')) { exit 4 }`" -SystemPackages '$held' -Archive '$archive' } catch { 'Refused: ' + `$_.Exception.Message; exit 1 }" 2>&1) -join "`n"
+        if ($LASTEXITCODE -ne 0 -or $placed -notmatch 'Placed the 2 system packages the cache held in') { "the packages the cache held weren't in apt's archive when the command ran: $placed" }
     }
 
     'the nightly run files each job that failed as an issue labeled nightly, or adds the night to the one open for it' = {

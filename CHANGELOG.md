@@ -40,6 +40,11 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 
 ### Added features
 
+- **`actions/download-cache` caches each download a job's checkout or the runner's image pins,** keyed by what pins it:
+  NuGet's packages, npm's packages, Playwright's browsers and the system packages its `install --with-deps` downloads
+  on Linux, and the .NET SDK with its workloads, as
+  [Each job caches the downloads its inputs pin](docs/verification.md#each-job-caches-the-downloads-its-inputs-pin)
+  sets out. Only a run on the default branch saves a cache. Answers request 34.
 - **The link check reads links into other repositories from their checkouts,** through `Test-DocumentLink -Checkout`
   and the documents action's `checkouts`, as the
   [documents action](README.md#the-checks) sets out: each one's ref, its path, and its anchor or

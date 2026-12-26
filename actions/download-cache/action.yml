@@ -1,0 +1,60 @@
+name: Download cache
+description: Runs a command that downloads what the checkout or the runner's image pins, taking the download from GitHub's cache where its pins haven't changed, and saving it after a miss in a run of the default branch alone. A kind whose pins the checkout lacks runs its command uncached.
+
+inputs:
+  kind:
+    description: What the command downloads, which decides its pins and what the cache holds. nuget, npm, playwright or dotnet.
+    required: true
+  command:
+    description: PowerShell that downloads, run in the checkout whether the cache served the download or not.
+    required: true
+  path:
+    description: The repository's checkout, relative to the workspace, as actions/checkout's own path input takes it.
+    default: .
+
+outputs:
+  hit:
+    description: Whether the cache served the download, true or false.
+    value: ${{ steps.restore.outputs.cache-hit == 'true' }}
+
+runs:
+  using: composite
+  steps:
+    # The inputs reach the script through the environment, so none of them is read as script.
+    - name: Work out the download's key
+      id: key
+      shell: pwsh
+      env:
+        CACHE_KIND: ${{ inputs.kind }}
+        CACHE_COMMAND: ${{ inputs.command }}
+        CACHE_PATH: ${{ inputs.path }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Get-DownloadCacheKey.ps1') -Kind $env:CACHE_KIND -Command $env:CACHE_COMMAND
+        -Path (Join-Path $env:GITHUB_WORKSPACE $env:CACHE_PATH)
+
+    # Each action is pinned to the commit of the release named in its comment.
+    - name: Restore the download
+      id: restore
+      if: steps.key.outputs.cached == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.key.outputs.key }}
+        path: ${{ steps.key.outputs.paths }}
+
+    - name: Download
+      shell: pwsh
+      working-directory: ${{ inputs.path }}
+      env:
+        CACHE_COMMAND: ${{ inputs.command }}
+        CACHE_SYSTEM_PACKAGES: ${{ steps.key.outputs.system-packages }}
+        CACHE_SAVE: ${{ steps.key.outputs.save == 'true' && steps.restore.outputs.cache-hit != 'true' }}
+      run: >-
+        & (Join-Path $env:GITHUB_ACTION_PATH 'Invoke-DownloadCommand.ps1') -Command $env:CACHE_COMMAND
+        -SystemPackages $env:CACHE_SYSTEM_PACKAGES -Keep:($env:CACHE_SAVE -eq 'true')
+
+    - name: Save the download
+      if: steps.key.outputs.save == 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        key: ${{ steps.key.outputs.key }}
+        path: ${{ steps.key.outputs.paths }}

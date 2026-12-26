@@ -499,6 +499,29 @@ one limit every job of the workflow shares, about twice the longest passing run 
 that calls a reusable workflow takes the limits that workflow's jobs set. The release workflow's jobs take the
 project's [`timeoutMinutes`](../README.md#the-release-workflow), 120 where it's left out.
 
+### Each job caches the downloads its inputs pin
+
+A job caches each download its checkout or the runner's image pins, keyed by what pins it, and nothing else, through
+Dev-Workflows' [`actions/download-cache`](../README.md#the-checks). A run whose pins haven't changed takes the
+download from GitHub's cache, so it doesn't wait on a mirror outside.
+
+- **What pins each download:**
+  - NuGet's packages, every `packages.lock.json`;
+  - npm's packages, every `package-lock.json`;
+  - Playwright's browsers, and on Linux the system packages its `install --with-deps` downloads, Playwright's version
+    and the runner's image;
+  - the .NET SDK and its workloads, the SDK and the workload set `global.json` pins, and the runner's image, where
+    the job installs the SDK into a folder of its own.
+- **A cache never holds build output,** a package the job made, or anything else that could stand in for a change.
+  The download is saved right after its command, before any step of the job builds.
+- **A download nothing pins isn't cached,** as NuGet's packages without lock files, which a restore resolves afresh
+  at each run. Its command runs uncached.
+- **Only a run on the default branch saves a cache,** as the nightly run does where `dev` moved, and every branch's
+  runs read it. That keeps the repository's caches to the default branch's, which GitHub would otherwise evict to
+  make room for branches' caches nothing reads again.
+- **A miss downloads as a run does without the cache,** and each tool checks what the cache gives it, against its
+  lock file or its own folder.
+
 ### A private project's minutes
 
 A private repository's runs on GitHub's hosted runners are billed by the minute. Each job's time is rounded up to the

@@ -428,6 +428,7 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
 | [`actions/documents`](actions/documents/action.yml) | In the documents' job of a CI workflow, with the repository checked out, and its history, as `fetch-depth: 0` checks it out, where a document links into the repository at a tag or a commit, and a checkout of each other repository whose links it checks | Checks that every Markdown document's relative links, anchors and links into GitHub repositories resolve, that each link into Dev-Workflows and each call of its actions name the release the project follows, and that each Mermaid diagram the documents hold parses. It holds the documents to the documentation standard too |
 | [`actions/tip-pack`](actions/tip-pack/action.yml) | In the nightly workflow's pack job, once its run passed where `dev` moved, with the commit it checked checked out and `contents: read` alone | Packs the release in development as a [tip build](docs/versions.md#tip), `X.Y.Z-0.tip.YYYYMMDD.N`, and keeps its packages with the run as the artifact `tip-build` |
 | [`actions/tip-publish`](actions/tip-publish/action.yml) | In the nightly workflow's publish job, which needs the pack job, with `packages: write` alone and nothing checked out | Publishes the tip build the pack job kept to the owner's GitHub feed alone |
+| [`actions/download-cache`](actions/download-cache/action.yml) | In each job that downloads what its checkout or the runner's image pins, once for each download, with the repository checked out, in place of the command that downloads | Runs the command that downloads, taking the download from GitHub's cache where [its pins](docs/verification.md#each-job-caches-the-downloads-its-inputs-pin) haven't changed, and saving it after a miss in a run of the default branch |
 | [`actions/nightly-issues`](actions/nightly-issues/action.yml) | In a last job of the nightly workflow, where a job failed, with `issues: write` | Files each job that failed as an issue labeled `nightly`, or adds the night to the issue open for it |
 | [`actions/sdk-locks`](actions/sdk-locks/action.yml) | In one job of the full workflow, once the SDK is installed and before the locked restore | Restores out of locked mode, evaluating every package afresh, and fails the run where the restore moves a lock file the repository tracks |
 | [`actions/comparison-pass`](actions/comparison-pass/action.yml) | In each job of the full-gate workflow that packs the release's packages, with the commit it checks checked out, before the job's release pack | Where the project [versions its packages individually](#individual-package-versions), packs the job's packages twice at a fixed version, holds the two builds to each other, and decides each package's version |
@@ -483,6 +484,26 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
   run's number. The pack refuses a package at any other version, and the publish checks the version and each package
   again before it publishes anything. The publish runs no package's npm lifecycle scripts. It reports a package the
   feed already held as skipped, and a run that published nothing new as such.
+- **`actions/download-cache` takes the kind of download and the command that downloads,** `nuget`, `npm`,
+  `playwright` or `dotnet`, and gives `hit`, whether the cache served it. The command runs in a PowerShell of its own,
+  in the checkout, as the version and pack commands do, whether the cache hit or missed.
+  - A `nuget` download caches NuGet's global packages folder, keyed by every `packages.lock.json`, and an `npm` one
+    npm's cache folder, keyed by every `package-lock.json`.
+  - A `playwright` download caches the browsers' folder, keyed by the Playwright version the lock files pin and the
+    runner's image. On Linux, it places the system packages the cache held in apt's archive before the command, so
+    `install --with-deps` installs them without downloading them.
+  - A `dotnet` download caches the folder `DOTNET_INSTALL_DIR` names, keyed by the SDK and the workload set
+    `global.json` pins as `sdk.version` and `sdk.workloadVersion`, and the runner's image. Its command installs the
+    SDK into that folder, and the workloads with it.
+  - A kind whose pins the checkout or the runner lacks runs its command uncached, and says which pin is missing.
+
+```yaml
+- uses: AlonSoft-net/Dev-Workflows/actions/download-cache@<full commit SHA> # v1.0.0-rc.7
+  with:
+    kind: playwright
+    command: pwsh tests/Sample.Browser.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps webkit
+```
+
 - **`actions/nightly-issues` names the commit of `dev` that failed and the run.** The CI watcher reports
   [the nightly run's](docs/verification.md#the-nightly-run) failures too, so a project takes this step only where it
   wants an issue for each job.

@@ -70,7 +70,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 43 | The lowest runtime a project declares, tested in CI | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 44 | The pre-test configuration built through NuGet's own implementation | `1.0.0-rc.7` | ~3–4 h | ☐ Next |
 | 50 | Request 33's watchdog | `1.0.0-rc.7` | ~4–6 h | ☐ Next |
-| 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | ~2–3 h | ☐ Next |
+| 51 | Request 34: CI caches its pinned downloads | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
 | 52 | The gate within two minutes | `1.0.0-rc.7` | ~1–3 h | ☐ Next |
 | 56 | Request 36: a stable package pins another exactly | `1.0.0-rc.7` | ~2–3 h | ☐ Next |
 | 57 | Each known consumer asked what it needs before a candidate | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
@@ -80,7 +80,7 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 | 54 | Per-package versioning for every project | `1.0.0-rc.7` | ~3–4 h | ◐ Awaiting approval |
 | 61 | Workflows linted by actionlint | `1.0.0-rc.7` | 0.4 h | ☑ On dev |
 | 62 | A link's problem names its line | `1.0.0-rc.7` | 0.3 h | ☑ On dev |
-| **`1.0.0-rc.7`** | | | **~19–28 h** | |
+| **`1.0.0-rc.7`** | | | **~17–25 h** | |
 
 ## Needs a decision
 
@@ -93,10 +93,6 @@ it's an estimate. The releases before this table took 92.2 hours in all.
 ### 50. Request 33's watchdog
 
 Planned for `1.0.0-rc.7`, from [its design](accepted/work-watchdog-design.md), as [its decision](../DECISIONS.md#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs) sets out.
-
-### 51. Request 34: CI caches its pinned downloads
-
-Planned for `1.0.0-rc.7`, from [its design](accepted/download-cache-design.md), as [its decision](../DECISIONS.md#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch) sets out.
 
 ### 56. Request 36: a stable package pins another exactly
 
