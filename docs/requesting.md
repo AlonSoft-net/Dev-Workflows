@@ -182,9 +182,9 @@ The others stay on the release they pin.
   take to it: every link into Dev-Workflows and every path into a release's checkout outside a record's entries, and
   every call of its actions, names the release whose tooling runs the check.
   - **Every link to the release's documents outside a record's entries moves,** and the documents check fails one
-    that doesn't. The records are `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` and a root `<SUBJECT>-HISTORY.md`.
-    Outside their entries, a link that tells what an earlier release did links that release's entry in
-    Dev-Workflows' changelog, at the release the project follows.
+    that doesn't. The records are `CHANGELOG.md`, `docs/decisions.md`, `docs/requests.md` and a root
+    `<SUBJECT>-HISTORY.md`. Outside their entries, a link that tells what an earlier release did links that release's
+    entry in Dev-Workflows' changelog, at the release the project follows.
   - **In a record's entries, what the link's sentence says decides:**
     - a link in a statement of what holds now moves, such as one to the release the project follows or to a rule it
       follows, in a decision in force;

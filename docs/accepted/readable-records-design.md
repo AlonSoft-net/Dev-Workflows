@@ -3,9 +3,9 @@
 How Dev-Workflows keeps a project's records readable as they grow: one roadmap that shows where the project stands
 and what comes next, decision records a reader can navigate by subject, and checks that catch a record that's wrong.
 It's written for the maintainer, who approved it, and for the sessions that build it in `1.0.0-rc.5`, as
-[readable records](../../DECISIONS.md#records-stay-readable-at-size-in-the-release-after-100-rc4),
-[their three choices](../../DECISIONS.md#readable-records-index-by-area-state-each-entrys-force-and-fail-on-their-objective-checks-at-once)
-and [one roadmap](../../DECISIONS.md#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes)
+[readable records](../decisions.md#records-stay-readable-at-size-in-the-release-after-100-rc4),
+[their three choices](../decisions.md#readable-records-index-by-area-state-each-entrys-force-and-fail-on-their-objective-checks-at-once)
+and [one roadmap](../decisions.md#one-roadmap-holds-where-the-project-stands-and-what-comes-next-its-status-reaching-dev-as-it-changes)
 set out. It changes what [the documentation standards design](documentation-standards-design.md) sets for the
 features status, the roadmap and the decision record, and keeps the rest of it.
 
@@ -181,7 +181,7 @@ meaning, rationale, authorship, dates, alternatives, supersessions and inbound l
    qualification stay. It's reviewed against the mechanical result, so every difference is an editorial one.
 
 No decision stays a row of a table: the check fails a table in the record whose header names a Decision column. A
-project that keeps several decision records merges them into `DECISIONS.md`, each one's entries restructured, and
+project that keeps several decision records merges them into `docs/decisions.md`, each one's entries restructured, and
 every link to them re-pointed.
 
 ## Retiring a delivery history
@@ -234,7 +234,7 @@ The decision record's checks read entries that have headings, at the record's en
 
 ## Compatibility
 
-`1.0.0-rc.5` takes these breaks on [the maintainer's decision](../../DECISIONS.md#records-stay-readable-at-size-in-the-release-after-100-rc4),
+`1.0.0-rc.5` takes these breaks on [the maintainer's decision](../decisions.md#records-stay-readable-at-size-in-the-release-after-100-rc4),
 each with its migration. They affect every project, since `actions/documents` holds every repository to the
 standard, and every caller of `Test-DocumentStandard`.
 
@@ -245,7 +245,7 @@ standard, and every caller of `Test-DocumentStandard`.
 | Each decision entry states its lifecycle | Add the line to every entry, generated and reviewed |
 | Supersession links both ways, in one form | Fix each one-way pair the check names, and move each mark to the one form |
 | The new objective checks fail | Fix what they find, in the commit that takes the release |
-| The documents check always holds the standard, on [a later decision](../../DECISIONS.md#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off) | Adopt the standard, as [Adopting it](../records.md#adopting-it) sets out, and remove the `standard` input |
+| The documents check always holds the standard, on [a later decision](../decisions.md#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off) | Adopt the standard, as [Adopting it](../records.md#adopting-it) sets out, and remove the `standard` input |
 
 ### Moving to one roadmap
 
@@ -259,7 +259,7 @@ standard, and every caller of `Test-DocumentStandard`.
 6. Move each live item the steps above don't name to its home, wherever the old records keep it: in a section of
    another name, in prose, or in another document, such as a second roadmap or a history. Done work becomes a
    released or *☑ On dev* row, open work a row with its explanation under The work or a Deferred item, an open
-   decision a row of Needs a decision, and a request an entry of `REQUESTS.md`. A list of what's built goes to the
+   decision a row of Needs a decision, and a request an entry of `docs/requests.md`. A list of what's built goes to the
    catalog the header links, and a history retires as [Retiring a delivery history](#retiring-a-delivery-history)
    sets out.
 7. Re-point each link to the features status and to each document the roadmap replaces: one that cites its history

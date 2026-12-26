@@ -1,6 +1,6 @@
 # Changelog
 
-[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)
+[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)
 
 ## `1.0.0-rc.7`
 
@@ -8,14 +8,17 @@
 
 ### Breaking changes
 
-- **Every project's five root records take the form their templates give them, every entry included,** or the documents
-  check fails, as [the record form design](docs/accepted/record-form-design.md) sets out: the README's paragraph and its
-  First use, Example and Project sections, each record's navigation line, every changelog entry in categories with each
-  change's bold lead, each decision's status line and fields, each request's heading, status line and fields, and the
-  roadmap's done rows first with each released version's total row. Each problem names its record's line.
-  `Convert-RecordForm` makes the mechanical part of the change, layout and labels alone, and returns what's left. A
-  decision may give each field the project's `dev-workflows.json` declares under `records`. Dev-Workflows' rules on
-  requesting move to [`docs/requesting.md`](docs/requesting.md).
+- **Every project's five records take the form their templates give them, every entry included,** or the documents check
+  fails, as [the record form design](docs/accepted/record-form-design.md) sets out. The five are `README.md` and
+  `CHANGELOG.md` at the root, and `docs/roadmap.md`, `docs/decisions.md` and `docs/requests.md`: the decision record and
+  the record of requests move into `docs`, and the check fails a `DECISIONS.md` or a `REQUESTS.md` at the root.
+  Dev-Workflows' rules on requesting move to [`docs/requesting.md`](docs/requesting.md), so `docs/requests.md` holds its
+  record of requests as every project's does. The form covers the README's paragraph and its First use, Example and
+  Project sections, each record's navigation line, every changelog entry in categories with each change's bold lead,
+  each decision's status line and fields, each request's heading, status line and fields, and the roadmap's done rows
+  first with each released version's total row. Each problem names its record's line. `Convert-RecordForm` makes the
+  mechanical part of the change, layout and labels alone, and returns what's left. A decision may give each field the
+  project's `dev-workflows.json` declares under `records`.
   - **Migration** — a pre-test of the candidate runs `Convert-RecordForm` from the candidate's checkout in the
     pre-test's worktree, does its worklist there and runs the candidate's documents check, committing nothing to the
     project's line. The take lands the conversion first, in a commit of its own, `docs: take the records' template
@@ -25,21 +28,26 @@
     `dev-workflows.json` in its working tree before it runs `Convert-RecordForm`, so the command orders that field
     after the template's. The key is committed with the take, `build: take Dev-Workflows 1.0.0-rc.7`, since
     `1.0.0-rc.6` refuses `records`, and the converted records go in the conversion's commit. A copy of the records
-    without an origin names its repository with `-Repository`. A link to Dev-Workflows' rules on requesting is
-    `docs/requesting.md` from `1.0.0-rc.7`.
+    without an origin names its repository with `-Repository`. `Convert-RecordForm` moves `DECISIONS.md` and
+    `REQUESTS.md` to `docs/decisions.md` and `docs/requests.md` and rewrites every link to them in the repository's
+    documents, and its worklist names each mention of an old path outside a link. A link from another repository to
+    either record at a branch breaks with the move, and the project that holds it fixes the link where its documents
+    check names it. A link to Dev-Workflows' rules on requesting is `docs/requesting.md` from `1.0.0-rc.7`: one moved
+    to `1.0.0-rc.7` that still names `docs/requests.md` lands on the record of requests, where the documents check
+    names the anchor it lacks.
 - **A decision record that keeps its old shape fails the documents check,** as
   [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
-  decisions held as a table's rows, a `DECISIONS.md` over 50 entries or 64 KB with no index, and a table cell over 400
-  characters of plain text in `DECISIONS.md` or `docs/roadmap.md`. Each was an advisory finding that failed nothing,
-  so a record kept before the standard could pass unchanged.
+  decisions held as a table's rows, a `docs/decisions.md` over 50 entries or 64 KB with no index, and a table cell over
+  400 characters of plain text in `docs/decisions.md` or `docs/roadmap.md`. Each was an advisory finding that failed
+  nothing, so a record kept before the standard could pass unchanged.
   - **Migration** — in the commit that takes this release, or before it, restructure the record as
     [Restructuring an old record](docs/accepted/readable-records-design.md#restructuring-an-old-record) sets out: each
     table row an entry of its own, an index by area where the record is large, and each long cell's detail in the entry
     or the explanation it summarizes.
 - **A project's links into Dev-Workflows, its paths into a release's checkout and its calls of Dev-Workflows'
   actions name the release it follows,** the release of the tooling that checks them, or the documents check fails, as
-  the [README](README.md#the-tooling) sets out. A link or a path in an entry of `CHANGELOG.md`, `DECISIONS.md`,
-  `REQUESTS.md` or a root `<SUBJECT>-HISTORY.md` keeps the ref it names. Each call under `.github` pins that
+  the [README](README.md#the-tooling) sets out. A link or a path in an entry of `CHANGELOG.md`, `docs/decisions.md`,
+  `docs/requests.md` or a root `<SUBJECT>-HISTORY.md` keeps the ref it names. Each call under `.github` pins that
   release's commit, with its tag in a comment beside it. A take that left a link, a path or a pin on an earlier release
   passed before. Answers request 38.
   - **Migration** — in the commit that takes this release, move each link into Dev-Workflows and each

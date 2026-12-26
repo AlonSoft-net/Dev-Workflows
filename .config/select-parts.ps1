@@ -39,7 +39,7 @@ $root = Split-Path -Parent $PSScriptRoot
 # The paths that reach only some parts, each part with the patterns that reach it, as -clike reads them, where * crosses
 # folders. A path no part names reaches every part.
 $partReach = [ordered]@{
-    Documents = 'docs/*.md', '.github/*.yml', 'README.md', 'CHANGELOG.md', 'DECISIONS.md', 'REQUESTS.md', 'CLAUDE.md'
+    Documents = 'docs/*.md', '.github/*.yml', 'README.md', 'CHANGELOG.md', 'CLAUDE.md'
     Modules   = 'tests/Modules.Tests.ps1', 'docs/examples/*', '.github/workflows/release.yml'
     Actions   = 'tests/Actions.Tests.ps1', '.github/*.yml'
     Commands  = 'tests/Commands.Tests.ps1', '.claude/skills/*.md', '.claude/agents/*.md', 'instructions/*.md'

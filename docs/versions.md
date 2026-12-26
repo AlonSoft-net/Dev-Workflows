@@ -199,7 +199,7 @@ it costs every later consumer and maintainer. A release candidate is still meant
 it takes is deliberate, justified, documented and verified.
 
 The decision is an entry in the project's decision record, here in the form of
-[the shared template](templates/DECISIONS.md):
+[the shared template](templates/decisions.md):
 
 ```markdown
 ## Release candidates break where a better design calls for it, until the first stable release

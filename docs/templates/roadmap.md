@@ -1,6 +1,6 @@
 # Roadmap
 
-**Latest release** [{{published version}}]({{release link}}) · **On dev** [{{development version}}](../CHANGELOG.md) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../requesting.md)
+**Latest release** [{{published version}}]({{release link}}) · **On dev** [{{development version}}](../CHANGELOG.md) · [Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md)
 
 <!-- For an application, link to the deployment record. For a new project use “No release yet”. Keep every heading, in order, and use “None.” for a known empty section. -->
 
@@ -55,4 +55,4 @@
 
 <!-- Links only. The full rationale belongs in the decision record. -->
 
-- [{{Declined proposal}}](../DECISIONS.md#{{decision-anchor}})
+- [{{Declined proposal}}](decisions.md#{{decision-anchor}})

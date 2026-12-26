@@ -36,8 +36,8 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 (Test-DocumentStandard -Root .).Problems
 ```
 
-Documents that keep the standard give no problem. Each departure is named by its document, and in a root record by
-its line, such as `DECISIONS.md:12's entry 'Forms are checked' gives no Why, which every entry gives`.
+Documents that keep the standard give no problem. Each departure is named by its document, and in one of the five
+records by its line, such as `docs/decisions.md:12's entry 'Forms are checked' gives no Why, which every entry gives`.
 
 ## How it fits together
 
@@ -291,7 +291,7 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 | `Test-DocumentLink` | Checks the relative links, anchors and links into GitHub repositories of every Markdown document under a root, in folders whose names start with a dot too, and the release each call of Dev-Workflows' actions pins, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentDiagram` | Checks that every Mermaid diagram parses, in the documents `Test-DocumentLink` reads, as [`actions/documents`](actions/documents/action.yml) runs it in CI |
 | `Test-DocumentStandard` | Checks the documents `Test-DocumentLink` reads against the documentation standard: the structure's places and filenames, the shape of the README's links, the roadmap and the changelog, the decision record's entries and index, and the five root records' form, as [`actions/documents`](actions/documents/action.yml) runs it, and gives the advisory findings apart |
-| `Convert-RecordForm` | Converts a repository's five root records to the form their templates give them, as far as a script can without changing a word, refuses a record whose words would change, and returns the editorial worklist, each departure left by record and line. `-WhatIf` lists each change and writes nothing, and `-Repository` names the repository a copy's `dev-workflows.json` is read for |
+| `Convert-RecordForm` | Moves a repository's decision record and record of requests from `DECISIONS.md` and `REQUESTS.md` at the root to `docs/decisions.md` and `docs/requests.md`, rewriting every link to them in its documents, and converts its five records to the form their templates give them, as far as a script can without changing a word, refuses a record whose words would change, and returns the editorial worklist, each departure left by record and line. `-WhatIf` lists each change and writes nothing, and `-Repository` names the repository a copy's `dev-workflows.json` is read for |
 | `Measure-WorkTime` | Measures the active time a piece of work took, from the author times of a revision range or a list of commits, as the [roadmap's progress table](docs/accepted/readable-records-design.md#measuring-model-time) records it |
 | `Test-Machine` | Checks the machine [before a gate](docs/verification.md#the-machine-before-a-gate): its clock against a server's, Docker's clock, its free disk, and the processes and containers the project names that earlier runs left |
 | `Test-CIWatcher` | Checks the [CI watcher](#the-ci-watcher) as a session starts, and the [automation sync command](#set-up-automation) where the machine runs it |
@@ -340,8 +340,8 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 - **A project's documents and workflows name the release of Dev-Workflows it follows,** the release of the tooling that
   checks them. `Test-DocumentLink` fails a link into Dev-Workflows at another release, but in an entry of a record of
   the past, which keeps the ref it names, and resolves a link at that release in the tooling's own files. A record of
-  the past is `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` or a history named `<SUBJECT>-HISTORY.md`, such as
-  `VERSION-HISTORY.md`, at the root, and its entries start at its first second-level heading. It fails a path into
+  the past is `CHANGELOG.md`, `docs/decisions.md`, `docs/requests.md` or a history named `<SUBJECT>-HISTORY.md` at
+  the root, such as `VERSION-HISTORY.md`, and its entries start at its first second-level heading. It fails a path into
   another release's checkout, `~/.dev-workflows/<tag>/` as a document's command gives one, outside an entry of those
   records. It fails each call of Dev-Workflows' actions and workflows under `.github` that doesn't pin that release's
   commit with its tag in a comment beside it. A release's checkout gives the commit itself; run as an action, from
@@ -351,12 +351,12 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
   Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later. npm installs it into the root's `.sandbox/tools`,
   only where a document holds a diagram.
 - **`Test-DocumentStandard` gives the problems, the unrecorded documents and the findings apart.** A document in
-  `docs/accepted` or `docs/rejected` that no decision in `DECISIONS.md` links is unrecorded, for the maintainer to
+  `docs/accepted` or `docs/rejected` that no decision in `docs/decisions.md` links is unrecorded, for the maintainer to
   decide, since the check never reads a folder as an approval. Either fails `actions/documents`. A finding marks where
   a reader may struggle, such as a large document with few headings or a long explanation, and fails nothing, since
   whether text reads well is a reviewer's judgment. A decision held as a table's row, a large record without an
   index and a table cell over 400 characters are problems. `actions/documents` and the gate list each one.
-- **`Test-DocumentStandard` holds the five root records to their templates' form,** every entry included, and names
+- **`Test-DocumentStandard` holds the five records to their templates' form,** every entry included, and names
   each departure by its record and line, as [the record form design](docs/accepted/record-form-design.md) sets out.
   It reads the decision fields the root's `dev-workflows.json` declares, under the repository `-Repository` names or
   the root's origin. `Convert-RecordForm` makes the mechanical part of a conversion, layout and labels alone. It
@@ -560,9 +560,9 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
     repository no checkout is given for is left alone.
   - In any repository but Dev-Workflows, a link into Dev-Workflows and a path into a release's checkout,
     `~/.dev-workflows/<tag>/`, name the release of the action, the one the project follows, but in an entry of
-    `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` or a root `<SUBJECT>-HISTORY.md`. A link at that release resolves in
-    the action's own files. Each call of Dev-Workflows' actions and workflows under `.github` pins one commit, with
-    that release's tag in a comment beside it.
+    `CHANGELOG.md`, `docs/decisions.md`, `docs/requests.md` or a root `<SUBJECT>-HISTORY.md`. A link at that release
+    resolves in the action's own files. Each call of Dev-Workflows' actions and workflows under `.github` pins one
+    commit, with that release's tag in a comment beside it.
   - Each Mermaid diagram parses by Mermaid's own parser, at the version Dev-Workflows pins. The runner's Node.js runs
     the parser: 20.19 or later in 20, 22.13 or later in 22, or 24 or later. The parser is installed only where a
     document holds a diagram.
@@ -1207,9 +1207,9 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
   project, stays compatible with every release a project on the machine follows. A machine therefore
   installs the machine rules of the newest of them.
 - **Its version** is declared in [`VERSION`](VERSION), and the [changelog](CHANGELOG.md) records each release.
-- **Its requests,** those other projects file with it, are recorded in [`REQUESTS.md`](REQUESTS.md).
+- **Its requests,** those other projects file with it, are recorded in [`docs/requests.md`](docs/requests.md).
 - **Its decisions,** those a later session must keep, the maintainer's and its sessions' own, are recorded in
-  [`DECISIONS.md`](DECISIONS.md).
+  [`docs/decisions.md`](docs/decisions.md).
 - **Its roadmap,** where it stands and what comes next, each piece of work with its state and time, the decisions
   open and the work outstanding, is [`docs/roadmap.md`](docs/roadmap.md).
 - **Its designs** are in `docs/accepted/` once approved and in `docs/proposals/` until then, each as
@@ -1229,8 +1229,8 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
 - **The gate aims to finish within two minutes,** with a budget of five under normal operating conditions, judged
   across representative runs rather than one slow run. Where it costs too much, its slowest checks are sped up first.
   It splits into a separate fast and full gate only once the cost that remains justifies keeping two, as
-  [Dev-Workflows keeps one gate, within a time budget](DECISIONS.md#dev-workflows-keeps-one-gate-within-a-time-budget)
-  sets out.
+  [Dev-Workflows keeps one gate, within a time
+  budget](docs/decisions.md#dev-workflows-keeps-one-gate-within-a-time-budget) sets out.
 - **A link into Dev-Workflows at the release being made is checked as a relative one is.** The instructions link into
   Dev-Workflows at that release alone, since they're read where they're installed.
 - **The gate's parts,** `Documents`, `Modules`, `Actions`, `Commands`, `Watcher`, `Taker` and `Build`, each run
@@ -1281,7 +1281,7 @@ Dev-Workflows is licensed under the [Apache License 2.0](LICENSE), every release
 
 ## Project
 
-[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)
+[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](docs/decisions.md) · [Requests](docs/requests.md)
 
 The changelog gives each release of Dev-Workflows, newest first. Those before `1.0.0-preview.6` were made under its
 earlier name, Versioning. An entry is dated when the release's first candidate is cut, and reads *Unreleased* until

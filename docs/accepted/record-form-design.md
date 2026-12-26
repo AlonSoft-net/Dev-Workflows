@@ -1,6 +1,6 @@
 # Record form design
 
-It carries out [the decision](../../DECISIONS.md#every-projects-records-take-the-form-their-templates-give-in-100-rc7)
+It carries out [the decision](../decisions.md#every-projects-records-take-the-form-their-templates-give-in-100-rc7)
 that every project's records take the one form [Dev-Workflows' templates](../templates/README.md) give them,
 Dev-Workflows' own first. It's written for whoever builds it in `1.0.0-rc.7` and for each project that takes the
 release.
@@ -15,11 +15,11 @@ part of a record a script can change without losing a word, and lists the rest f
 - **A record's form** is what its template fixes. What each entry says is the project's own.
 - **The five records** are `README.md` and `CHANGELOG.md` at the repository's root, and `docs/roadmap.md`,
   `docs/decisions.md` and `docs/requests.md`, as
-  [the decision on their paths](../../DECISIONS.md#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7)
+  [the decision on their paths](../decisions.md#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7)
   sets out. The documents check fails a decision record or a record of requests kept at the root.
   Each has its template: [repository-readme.md](../templates/repository-readme.md),
-  [CHANGELOG.md](../templates/CHANGELOG.md), [DECISIONS.md](../templates/DECISIONS.md),
-  [REQUESTS.md](../templates/REQUESTS.md) and [roadmap.md](../templates/roadmap.md).
+  [CHANGELOG.md](../templates/CHANGELOG.md), [decisions.md](../templates/decisions.md),
+  [requests.md](../templates/requests.md) and [roadmap.md](../templates/roadmap.md).
 - **The mechanical part** of a conversion changes layout and labels alone, such as a field's name, a status line's
   order, a navigation line or a heading's number. Every word of each entry stays, which the command verifies.
 - **The editorial part** needs a reader's judgment, such as a changelog item's category, a roadmap row that stands for
@@ -223,8 +223,8 @@ check for lost meaning.
 
 ## Related decisions
 
-- [Every project's records take the form their templates give, in `1.0.0-rc.7`](../../DECISIONS.md#every-projects-records-take-the-form-their-templates-give-in-100-rc7)
-- [The decision record and the record of requests live in `docs/`, from `1.0.0-rc.7`](../../DECISIONS.md#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7)
-- [Dev-Workflows owns the records' mechanical conversion, and converts only what a rule guarantees](../../DECISIONS.md#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees)
-- [A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`](../../DECISIONS.md#a-decision-record-that-keeps-its-old-shape-fails-the-documents-check-from-100-rc7)
-- [Every project meets the documentation standard, with no switch to turn it off](../../DECISIONS.md#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)
+- [Every project's records take the form their templates give, in `1.0.0-rc.7`](../decisions.md#every-projects-records-take-the-form-their-templates-give-in-100-rc7)
+- [The decision record and the record of requests live in `docs/`, from `1.0.0-rc.7`](../decisions.md#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7)
+- [Dev-Workflows owns the records' mechanical conversion, and converts only what a rule guarantees](../decisions.md#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees)
+- [A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`](../decisions.md#a-decision-record-that-keeps-its-old-shape-fails-the-documents-check-from-100-rc7)
+- [Every project meets the documentation standard, with no switch to turn it off](../decisions.md#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)

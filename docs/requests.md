@@ -1,8 +1,8 @@
 # Requests
 
-[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)
+[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)
 
-The requests other projects filed with Dev-Workflows, as [Requests](docs/requesting.md) sets out, newest first: each
+The requests other projects filed with Dev-Workflows, as [Requests](requesting.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
 ## 39. A decision entry carries a field its project's own rules require
@@ -18,7 +18,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - Done when the record form says how such a field is declared and where it goes, and the project's converted record
     passes the documents check with it.
 - **Related record** — [its
-  decision](DECISIONS.md#request-39-goes-into-100-rc7-a-decision-may-carry-the-fields-its-project-declares) sets out the
+  decision](decisions.md#request-39-goes-into-100-rc7-a-decision-may-carry-the-fields-its-project-declares) sets out the
   plan.
 
 ## 38. The tooling checks every link a project's documents give
@@ -36,7 +36,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     them.
   - Meanwhile the projects that asked keep their own checks.
   - Done when each such project's gate checks every link through the tooling, and its own files hold no link check.
-- **Answered in** — [`1.0.0-rc.7`](CHANGELOG.md#100-rc7): `Test-DocumentLink -Checkout` and the documents action's
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7): `Test-DocumentLink -Checkout` and the documents action's
   `checkouts` read links into other repositories, at the release a checkout is given with, and every link into
   Dev-Workflows, every path into a release's checkout and every call of its actions name the release the project
   follows.
@@ -58,8 +58,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     where the agents ran about 1.3 and 1.1 hours. Three projects' takes of `1.0.0-rc.6` each measured 0.3 hours.
   - Meanwhile the projects that asked give what it measures, which understates the work.
   - Done when `Measure-WorkTime` gives the time a piece of work took, one that landed in a single commit included.
-- **Answered in** — [`1.0.0-rc.7`](CHANGELOG.md#100-rc7), as [Measuring model
-  time](docs/accepted/readable-records-design.md#measuring-model-time) sets out.
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7), as [Measuring model
+  time](accepted/readable-records-design.md#measuring-model-time) sets out.
 
 ## 36. A stable package can pin another of its project's packages exactly
 
@@ -82,7 +82,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     project's next release candidate isn't blocked. Its first stable release that carries the driver is.
   - Done when a release's release check passes a stable pack with an exact pin, and its decisions publish the pinning
     package when only its dependency changed.
-- **Answered in** — [`1.0.0-rc.7`](CHANGELOG.md#100-rc7): [Packages](docs/packages.md#dependencies) keeps a dependency a
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7): [Packages](packages.md#dependencies) keeps a dependency a
   package declares exact exact at every stage, and publishes the package wherever it publishes the package it pins.
 
 ## 35. The documents action loads in a GitHub run
@@ -96,8 +96,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     in this context", at line 2, column 715, and every other job passes.
   - Meanwhile the project that asked holds each landing that waits on its integration run.
   - Done when a release's documents action loads in a GitHub run, its documents job reaching its steps.
-- **Answered in** — [`1.0.0-rc.6`](CHANGELOG.md#100-rc6), as [the
-  decision](DECISIONS.md#100-rc6-carries-the-documents-actions-fix-and-100-rc5s-tag-stays) sets out.
+- **Answered in** — [`1.0.0-rc.6`](../CHANGELOG.md#100-rc6), as [the
+  decision](decisions.md#100-rc6-carries-the-documents-actions-fix-and-100-rc5s-tag-stays) sets out.
 
 ## 34. A CI run caches what it downloads, keyed by what pins it
 
@@ -111,10 +111,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - The case: every Linux browser job, three to each full run, downloads WebKit's system packages from Ubuntu's
     mirror, so a slow mirror holds every one of them.
   - Meanwhile the project that asked downloads them on each run.
-  - Done when [Verification](docs/verification.md) or the CI templates state the rule, with the action that carries
+  - Done when [Verification](verification.md) or the CI templates state the rule, with the action that carries
     it.
-- **Answered in** — [`1.0.0-rc.7`](CHANGELOG.md#100-rc7): [Each job caches the downloads its inputs
-  pin](docs/verification.md#each-job-caches-the-downloads-its-inputs-pin) states the rule, and `actions/download-cache`
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7): [Each job caches the downloads its inputs
+  pin](verification.md#each-job-caches-the-downloads-its-inputs-pin) states the rule, and `actions/download-cache`
   carries it.
 
 ## 33. A watchdog finds work that stopped progressing
@@ -138,9 +138,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - Meanwhile the project that asked stops every CI job at 45 minutes and its canary at 90, and a session watches its
     own runs.
   - Done when the tooling has the watchdog and the documents state it, the time limit on every CI job among it.
-- **Answered in** — [`1.0.0-rc.7`](CHANGELOG.md#100-rc7): its watchdog, as [the work
-  watchdog](README.md#the-work-watchdog) sets out, and its time limit on every CI job in `1.0.0-rc.5`, as [Each job
-  stops at a time limit](docs/verification.md#each-job-stops-at-a-time-limit) sets out.
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7): its watchdog, as [the work
+  watchdog](../README.md#the-work-watchdog) sets out, and its time limit on every CI job in `1.0.0-rc.5`, as [Each job
+  stops at a time limit](verification.md#each-job-stops-at-a-time-limit) sets out.
 
 ## 32. A pre-test's NuGet configuration keeps the candidate out of the machine's shared cache
 
@@ -157,14 +157,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - Meanwhile the project that asked restored its lock files into a clean folder.
   - Done when the configuration names the pre-test's package folder. A probe showed a restore with it put the
     package there, where without it the package went to the shared cache.
-- **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [Individual package
-  versions](README.md#individual-package-versions) and the requesting skill set out.
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [Individual package
+  versions](../README.md#individual-package-versions) and the requesting skill set out.
 
 ## 31. A file a probe puts in place takes the current time, so an incremental build compiles it
 
 *Answered · `1.0.0-rc.5`*
 
-- **Need** — [Verification](docs/verification.md) and the verifying skill ask for a fix proven in a small probe, and
+- **Need** — [Verification](verification.md) and the verifying skill ask for a fix proven in a small probe, and
   say nothing of a file's time. An incremental build, as MSBuild's, compiles an input only where it's newer than its
   outputs. A probe that compares two versions of a file by copying each into place, through a copy that keeps the
   source's time, as `Copy-Item` and `cp -p` do, leaves the second version older than the build, so the run uses the
@@ -178,14 +178,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     the current time, it printed "second".
   - Meanwhile the project that asked keeps its own fix: its check loop records when its build ended, and gives each
     changed file dated before then the current time.
-  - Done when [Verification](docs/verification.md) or the verifying skill states the rule.
-- **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [A failure](docs/verification.md#a-failure) sets out.
+  - Done when [Verification](verification.md) or the verifying skill states the rule.
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [A failure](verification.md#a-failure) sets out.
 
 ## 30. A visible run keeps the windows it opens within the screen's work area
 
 *Answered · `1.0.0-rc.5`*
 
-- **Need** — [Verification](docs/verification.md) and the verifying skill ask for a change's walk and a check loop
+- **Need** — [Verification](verification.md) and the verifying skill ask for a change's walk and a check loop
   in a visible browser, and say nothing of where its windows stand. A run that opens a browser context for each
   check, as a Playwright suite does, opens a window for each. Chromium places each new window a step below and to the
   right of the last, so a run of a few dozen checks carries its windows off the screen, where the person watching
@@ -198,17 +198,17 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     probe of 12 contexts measured the windows' tops at 10, 20 and on to 120 pixels, one step further each. After the
     fix, every window stands within the work area, maximized.
   - Meanwhile the project that asked keeps its own fix.
-  - Done when [Verification](docs/verification.md) or the verifying skill states that a visible run keeps its
+  - Done when [Verification](verification.md) or the verifying skill states that a visible run keeps its
     windows within the screen, with that mechanism or its rule.
-- **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [The browser walk](docs/verification.md#the-browser-walk)
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [The browser walk](verification.md#the-browser-walk)
   sets out.
 
 ## 29. Each change and each batch pass their computed affected set before CI
 
 *Answered · `1.0.0-rc.5`*
 
-- **Need** — [Verification](docs/verification.md),
-  [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill say:
+- **Need** — [Verification](verification.md),
+  [Landing several agents' work](agents.md#landing-several-agents-work) and the orchestrating skill say:
   - before an agent lands, it passes its whole computed affected set, integration tests included, and after its rebase
     onto the integration branch it passes that set again wherever the rebase brought anything in, as the step "It runs
     its checks again where the rebase changed what they read" already says;
@@ -244,15 +244,15 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     the faults that show only under CI's load. The project that asked follows this cycle meanwhile, so nothing waits on
     the answer.
 - **Acceptance** — a release's verification and landing guidance says so.
-- **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [Landing several agents'
-  work](docs/agents.md#landing-several-agents-work) and [The full gate in CI](docs/verification.md#the-full-gate-in-ci)
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [Landing several agents'
+  work](agents.md#landing-several-agents-work) and [The full gate in CI](verification.md#the-full-gate-in-ci)
   set out.
 
 ## 28. Agents landing on a moving integration branch verify their own work once
 
 *Answered · `1.0.0-rc.5`*
 
-- **Need** — [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill
+- **Need** — [Landing several agents' work](agents.md#landing-several-agents-work) and the orchestrating skill
   say:
   - after a rebase onto the integration branch, an agent runs again only the checks that read a file the rebase
     brought a conflict into, and leaves a clean rebase to the integration run, which checks the combined result. The
@@ -277,9 +277,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     rebase repeats that check once for each landing, on the machine the agents share. The project that asked gives its
     agents these rules meanwhile, so nothing waits on the answer, and it may be answered with [request
     26](#26-one-feature-built-in-stages-runs-its-independent-stages-side-by-side-and-verifies-them-once).
-- **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [the
-  decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
-  sets out. [Landing several agents' work](docs/agents.md#landing-several-agents-work) and the orchestrating skill
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [the
+  decision](decisions.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
+  sets out. [Landing several agents' work](agents.md#landing-several-agents-work) and the orchestrating skill
   say it. An agent proves each forced failure once, before it lands, and runs the whole-tree checks that take seconds
   before it lands. A session starts agents only as far as the run slots carry them, and an open item of a report that
   isn't a defect in the approved work goes to the maintainer's list.
@@ -301,11 +301,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - Why: a release whose packages are accepted and correct fails, and someone has to notice, wait for nuget.org and run
     it again. The lookup's waits were set to cover as long as nuget.org takes to list a package it accepted, and
     nuget.org's validation and indexing can take most of an hour.
-- **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
-  decision](DECISIONS.md#request-27-goes-into-100-rc4-as-a-correctness-defect) sets out. A registry lookup for a version
+- **Answered in** — [`1.0.0-rc.4`](../CHANGELOG.md#100-rc4), as [the
+  decision](decisions.md#request-27-goes-into-100-rc4-as-a-correctness-defect) sets out. A registry lookup for a version
   the registry accepted, in `actions/publish-packages`' check after its pushes and after a push answered as a duplicate,
   waits up to an hour for the listing, its waits growing to five minutes and repeating until the hour ends, as
-  [Publication](docs/accepted/package-versions-design.md#publication) sets out. Every other lookup keeps its ten
+  [Publication](accepted/package-versions-design.md#publication) sets out. Every other lookup keeps its ten
   minutes, and a lookup's failure names the seconds its deadline had. Tests on a recorded clock find a version listed
   past ten minutes, fail one never listed at the hour, and end a lookup that expects no accepted version at ten minutes.
 
@@ -313,7 +313,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 *Answered · `1.0.0-rc.5`*
 
-- **Need** — the orchestrating skill and [Agents](docs/agents.md) say how to plan one feature built in stages that
+- **Need** — the orchestrating skill and [Agents](agents.md) say how to plan one feature built in stages that
   depend on each other:
   - the session finds which stages build on another stage's code, and starts an agent at once on each stage that
     doesn't, each on a branch of its own;
@@ -323,7 +323,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - the records are written last;
   - an estimate follows the pace the project's history measures, never a padded guess for each item.
 
-  [Agents](docs/agents.md) starts agents on a large independent feature and on a list of fixes, and lets related
+  [Agents](agents.md) starts agents on a large independent feature and on a list of fixes, and lets related
   changes share a verification cycle. Its defaults, working directly, at most two agents, and a review before a risky
   change lands, lead a session to build one stage after another, each with its own run, review and fixes.
   - The case: a security feature of ten stages, in dependency order. Built one at a time, each of its first two stages
@@ -331,9 +331,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     remaining stages read nothing of each other's code.
   - Why: stages that read nothing of each other's code wait on each other's runs and reviews. The project that asked
     works this way meanwhile, on its maintainer's word and with more agents approved.
-- **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [the
-  decision](DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
-  sets out. [A feature built in stages](docs/agents.md#a-feature-built-in-stages) and the orchestrating skill say
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [the
+  decision](decisions.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
+  sets out. [A feature built in stages](agents.md#a-feature-built-in-stages) and the orchestrating skill say
   how. The stages that build on no other start at once, as far as capacity carries, each on a branch of its own. Each
   agent writes its code and tests first and runs them once. The stages run together in the integration run, one
   independent review covers the combined change, and the records are written last. An estimate follows the pace
@@ -345,7 +345,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 - **Need** — `Update-ProductRelease` restores a candidate into a package folder whose files' paths stay within
   Windows' 260-character limit where the consumer runs it in a snapshot worktree under its `.sandbox/worktrees`, as
-  [How a consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) has it do. Where a path would
+  [How a consumer tests a candidate](requesting.md#how-a-consumer-tests-a-candidate) has it do. Where a path would
   pass the limit, the command fails and names the path, rather than leaving the failure to the build that follows.
   The command restores into `<Path>/.sandbox/packages/<version>/<digest>`, which in a snapshot worktree nests a second
   `.sandbox` inside the first.
@@ -354,11 +354,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     `ResolveAssemblyReference`. The same folder in the consumer's main checkout gives 245 characters, and its gate
     passed against a folder of its own whose path is 228.
   - Why: a pre-test the rules call for fails on a path the consumer's own files don't set.
-- **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
-  decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
+- **Answered in** — [`1.0.0-rc.4`](../CHANGELOG.md#100-rc4), as [the
+  decision](decisions.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
   sets out. `Update-ProductRelease` restores a pre-test into a folder of the `.sandbox/packages` of the consumer's
   main working tree, one for each consumer and build of the candidate, so a snapshot worktree's depth stays out of its
-  paths, as [How a consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) sets out. On
+  paths, as [How a consumer tests a candidate](requesting.md#how-a-consumer-tests-a-candidate) sets out. On
   Windows, a restore that leaves a path past 259 characters fails, naming the package, the path, its length and the
   limit. `Remove-Leftover` keeps the folder while its consumer's worktree is there and no later pre-test of that
   consumer replaced it. A test restores the request's
@@ -373,12 +373,12 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 - **Need**
   - A project's maintainer decides once, in the project's decision record, that until its first stable release a
     release candidate takes every break that makes a better design and keeps
-    [Breaking changes](docs/versions.md#breaking-changes). That standing decision is the maintainer's explicit
-    decision each such break needs. [Stages](docs/versions.md#stages) has a release candidate take a break as the
+    [Breaking changes](versions.md#breaking-changes). That standing decision is the maintainer's explicit
+    decision each such break needs. [Stages](versions.md#stages) has a release candidate take a break as the
     exception, on the maintainer's explicit decision.
   - Package validation checks each package against the release before it from the project's first release candidate
     on. A deliberate break passes it through the package project's `CompatibilitySuppressions.xml`, committed with the
-    change and its changelog line. [The NuGet rules](docs/packages.md#nuget) check against the release before it from
+    change and its changelog line. [The NuGet rules](packages.md#nuget) check against the release before it from
     the first stable release on.
   - The case: a probe on the .NET SDK 11.0.101 showed:
     - a removed member fails the pack, as CP0002;
@@ -390,14 +390,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
       review stay the record of a break.
   - Why: before the first stable release, a better design costs each consumer one migration, while a worse one costs
     every consumer until the next major version.
-- **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
-  decision](DECISIONS.md#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate)
+- **Answered in** — [`1.0.0-rc.4`](../CHANGELOG.md#100-rc4), as [the
+  decision](decisions.md#a-standing-decision-can-approve-the-breaks-before-a-first-stable-release-and-packages-can-be-validated-from-the-first-release-candidate)
   sets out. A project's maintainer may record a standing decision that its release candidates before its first stable
   release take deliberate breaks, which is the explicit decision each of them needs, as [A standing decision before the
-  first stable release](docs/versions.md#a-standing-decision-before-the-first-stable-release) sets out. Validating
+  first stable release](versions.md#a-standing-decision-before-the-first-stable-release) sets out. Validating
   packages from the first release candidate is a compatible addition, recommended for a project that publishes NuGet
   packages and required of none, as [Validating from the first release
-  candidate](docs/packages.md#validating-from-the-first-release-candidate) sets out. A probe on the .NET SDK 11.0.101
+  candidate](packages.md#validating-from-the-first-release-candidate) sets out. A probe on the .NET SDK 11.0.101
   confirmed the request's case, and found three more steps an adopting project takes:
   - the comparison pack, and a package that declares it has no previous version, permit unnecessary suppressions,
     since without a baseline every baseline suppression fails as unnecessary. Any other pack without a baseline fails,
@@ -413,7 +413,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 - **Need** — a consumer's test of a candidate that is a .NET tool runs the candidate it was given, and the
   consumer's take after the round runs the published package.
-  [How a consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) has the consumer restore the
+  [How a consumer tests a candidate](requesting.md#how-a-consumer-tests-a-candidate) has the consumer restore the
   candidate into a package cache of its own, which doesn't reach a local tool. .NET resolves a local tool through a
   cache of the machine's own, `~/.dotnet/toolResolverCache`. It maps each tool's package and version to the path a
   restore found it at, and trusts that path without checking it.
@@ -422,15 +422,15 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     build. After the release, a restore and a reinstall still found the first round's removed folder, until that
     version's element was removed from the tool's entry in the resolver cache. A candidate installed into a tool path
     of its own, through `dotnet tool install --tool-path`, ran the replacement.
-- **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
-  decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
+- **Answered in** — [`1.0.0-rc.4`](../CHANGELOG.md#100-rc4), as [the
+  decision](decisions.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
   sets out. A consumer installs a candidate's tool with `Install-CandidateTool`, as [How a consumer tests a
-  candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) sets out. It installs the exact package and version
-  from the candidate's feed through `dotnet tool install --tool-path`, into a folder of its own for each consumer, feed
-  and tool, checks the installed package against the feed's file, and returns the executable to run. A tool installed by
-  its path reaches neither the tool manifest nor the tool resolver cache, so a build cut again at the same version runs
-  as itself, and so does the published package after the round. A producer under [`single`
-  versioning](docs/versions.md#individual-package-versions) gives the folder its `dotnet pack -o` fills as the feed. A
+  candidate](requesting.md#how-a-consumer-tests-a-candidate) sets out. It installs the exact package and version from
+  the candidate's feed through `dotnet tool install --tool-path`, into a folder of its own for each consumer, feed and
+  tool, checks the installed package against the feed's file, and returns the executable to run. A tool installed by its
+  path reaches neither the tool manifest nor the tool resolver cache, so a build cut again at the same version runs as
+  itself, and so does the published package after the round. A producer under [`single`
+  versioning](versions.md#individual-package-versions) gives the folder its `dotnet pack -o` fills as the feed. A
   test runs the request's sequence with three builds at one version, the published one, a candidate and its replacement,
   each printing which it is.
 
@@ -441,15 +441,15 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 - **Need** — a release candidate takes compatible additions as well as compatible fixes: new components, new
   compatible APIs and new optional parameters. Nothing breaks the contract before the next major version, and the
   stable release adds nothing beyond what a release candidate exercised.
-  [Stages](docs/versions.md#stages) has a release candidate change only by compatible fixes.
+  [Stages](versions.md#stages) has a release candidate change only by compatible fixes.
   - The case: a component a host asked for waits, under that rule, for the minor release after the stable one, where
     its project's next release candidate could carry it.
-- **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
-  decision](DECISIONS.md#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision) sets
+- **Answered in** — [`1.0.0-rc.4`](../CHANGELOG.md#100-rc4), as [the
+  decision](decisions.md#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision) sets
   out. A release candidate takes compatible additions, each held to the same promise from the release candidate that
-  adds it, and the stable release adds nothing beyond its release candidates, as [Stages](docs/versions.md#stages) sets
+  adds it, and the stable release adds nothing beyond its release candidates, as [Stages](versions.md#stages) sets
   out. It departs from the request in one point: a release candidate takes a break too, on the maintainer's decision and
-  with its migration, as [Breaking changes](docs/versions.md#breaking-changes) sets out, where the request had nothing
+  with its migration, as [Breaking changes](versions.md#breaking-changes) sets out, where the request had nothing
   break the contract before the next major version. `1.0.0-rc.4` carries three.
 
 ## 21. A candidate's gate runs what its change reaches
@@ -460,12 +460,12 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   release check accept that run for a tag. The change is counted from the newest commit the candidate holds that the
   full gate passed on, and a job the change doesn't reach counts as passed. The packages a release publishes are still
   built from the candidate's own commit.
-  [Within a run, each job runs where its change reaches it](docs/verification.md#within-a-run-each-job-runs-where-its-change-reaches-it)
+  [Within a run, each job runs where its change reaches it](verification.md#within-a-run-each-job-runs-where-its-change-reaches-it)
   has a push to `candidate` reach every job.
   - The case: a one-line fix to a deployment's setting, landed after a candidate's full gate passed, ran the whole
     gate again before the tag, about 44 minutes, though it reached few of the project's checks.
-- **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [A candidate runs what its change
-  reaches](docs/verification.md#a-candidate-runs-what-its-change-reaches) sets out. `actions/reach`'s `full-branches`
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [A candidate runs what its change
+  reaches](verification.md#a-candidate-runs-what-its-change-reaches) sets out. `actions/reach`'s `full-branches`
   defaults to `integration/** release/**`, so a push to `candidate` counts
   from the newest commit the candidate holds that the workflow passed on, such as the integration run that landed it
   where the landing didn't rebase it, and runs the jobs that change reaches. The full gate runs where the workflow never
@@ -480,11 +480,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 - **Need** — work an agent left, and a defect it found beside its items, go back to that agent, whose context is
   warm, unless the follow-up needs a reading that isn't anchored on its own. A fresh agent spends 15 to 20 minutes
   reading the rules, skills and code before its first edit.
-  [An agent does only its part](docs/agents.md#an-agent-does-only-its-part) has another agent investigate a failure
+  [An agent does only its part](agents.md#an-agent-does-only-its-part) has another agent investigate a failure
   outside an agent's items.
   - The case: a project spent a fresh agent's start on the leftovers of an agent that had just reported.
-- **Answered in** — [`1.0.0-rc.7`](CHANGELOG.md#100-rc7), as [An agent does only its
-  part](docs/agents.md#an-agent-does-only-its-part) sets out.
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7), as [An agent does only its
+  part](agents.md#an-agent-does-only-its-part) sets out.
 
 ## 19. A filtered check run builds once, and starts its hosts from that build
 
@@ -492,11 +492,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 - **Need** — a run filtered to some checks builds once, and publishes only what its selected checks read as
   published files. It starts its hosts from that build, rather than publishing every host before its first check.
-  [The inner loop](docs/verification.md#the-inner-loop) has a filtered run build, pack and publish only what its
+  [The inner loop](verification.md#the-inner-loop) has a filtered run build, pack and publish only what its
   checks need.
   - The case: a project's chart checks in two runtimes went from four minutes of building and publishing to about
     one.
-- **Answered in** — [`1.0.0-rc.7`](CHANGELOG.md#100-rc7), as [The inner loop](docs/verification.md#the-inner-loop) sets
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7), as [The inner loop](verification.md#the-inner-loop) sets
   out.
 
 ## 18. A build outside CI stamps nothing that changes with each commit
@@ -508,14 +508,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   CI's builds, where the stamp is read.
   - The case: a project's build after a commit that changed nothing it compiles went from a full compile of its
     solution to 50 seconds.
-- **Answered in** — [`1.0.0-rc.7`](CHANGELOG.md#100-rc7), as [The inner loop](docs/verification.md#the-inner-loop) sets
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7), as [The inner loop](verification.md#the-inner-loop) sets
   out.
 
 ## 17. A batch of fixes is proven in two builds
 
 *Answered · `1.0.0-rc.7`*
 
-- **Need** — [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes) proves each fix by its own probe,
+- **Need** — [A fix runs in minutes](verification.md#a-fix-runs-in-minutes) proves each fix by its own probe,
   failing before the fix and passing after it, so a batch of fixes pays two builds for each fix. A batch is proven in
   two builds:
   1. The batch's fixes and their tests are written first.
@@ -527,15 +527,15 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   own.
   - The case: a project's agents, with 6 to 12 fixes each, went from two builds for each fix to two for each batch,
     and each new test was still seen failing before its fix.
-- **Answered in** — [`1.0.0-rc.7`](CHANGELOG.md#100-rc7), as [A fix runs in
-  minutes](docs/verification.md#a-fix-runs-in-minutes) sets out.
+- **Answered in** — [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7), as [A fix runs in
+  minutes](verification.md#a-fix-runs-in-minutes) sets out.
 
 ## 16. A release publishes only the packages that changed
 
 *Answered · `1.0.0-rc.3`*
 
 - **Need** — a release publishes every package at the release's version, and a dependency on the same project's
-  package names that version, as [Packages](docs/packages.md#dependencies) sets out. So every release looks like a new
+  package names that version, as [Packages](packages.md#dependencies) sets out. So every release looks like a new
   release of every package. A tool that records the release it was built against has to follow releases that changed
   nothing it uses. A project keeps one product version, and each package carries the product version of the most
   recent release that changed it.
@@ -551,7 +551,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     resolves through another.
 - **Evidence** — the design: the asking project wrote the whole design: fingerprints, propagation, dependency floors,
   the candidate's two passes, verification, publication, and adoption by each project.
-- **Answered in** — [`1.0.0-rc.3`](CHANGELOG.md#100-rc3), as [the design](docs/accepted/package-versions-design.md) sets
+- **Answered in** — [`1.0.0-rc.3`](../CHANGELOG.md#100-rc3), as [the design](accepted/package-versions-design.md) sets
   out.
 
 ## 15. The tooling computes a change's affected set, and the gate skips a check whose inputs are unchanged
@@ -564,12 +564,12 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     shared starting point, such as the service registration, the host's startup or the test support code, reaches
     every test project that uses it.
   - One runs the fast gate's fixed checks and that affected set. It records each check's pass against a hash of what
-    the check reads, and skips a check whose inputs match a recorded pass, as [the gates](docs/verification.md#the-gates)
+    the check reads, and skips a check whose inputs match a recorded pass, as [the gates](verification.md#the-gates)
     allow.
   - The case: a project chose by hand the test classes each change reaches. Two of its integration runs failed on test
     classes its narrow runs hadn't chosen, each found after a round trip of 15 to 20 minutes through CI. The affected
     set would have run those classes on the machine in minutes.
-- **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [the design](docs/accepted/affected-set-design.md) sets
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [the design](accepted/affected-set-design.md) sets
   out. `Get-AffectedSet` maps a change's files to the checks they reach, through `everyCheck`, a check's paths,
   .NET project references narrowed to module folders, or a select command. `Invoke-AffectedSet` runs the fixed checks
   and that set, records each pass against a SHA-256 hash of what the check reads and its configuration, and skips a
@@ -580,7 +580,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 *Answered · `1.0.0-rc.5`*
 
 - **Need** — a session working alone lands a change on `dev` once its
-  [affected set](docs/verification.md#the-affected-set) passes on the machine, and a change that reaches everything
+  [affected set](verification.md#the-affected-set) passes on the machine, and a change that reaches everything
   has the full gate as its affected set. Where a change reaches nearly every check, its affected set holds a run slot
   for most of an hour and finds what the full gate in CI finds.
   - The case: a stylesheet fix to one shared component reached 124 of a project's 129 browser check classes. Its
@@ -589,14 +589,14 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   - The rule asked for: a project names a limit on what its affected set runs on one machine. A change set past that
     limit, or one that reaches every check, runs three things where it's made: its targeted checks, the probe that
     proves its fix, and the fast gate. It then lands as commits on an integration branch. That branch's
-    [integration run](docs/verification.md#the-integration-run) is its broad run, and `dev` moves only once that run
+    [integration run](verification.md#the-integration-run) is its broad run, and `dev` moves only once that run
     passes.
-- **Answered in** — [`1.0.0-rc.5`](CHANGELOG.md#100-rc5), as [the design](docs/accepted/affected-set-design.md) sets
+- **Answered in** — [`1.0.0-rc.5`](../CHANGELOG.md#100-rc5), as [the design](accepted/affected-set-design.md) sets
   out. A project's check map names a `limit` for a check, and an `integration` check for one the machine can't run. A
   change that reaches a limited check whole or past its limit, or reaches an integration check, is wide, and
   `Get-AffectedSet` names the check that made it so and why. A wide change runs its targeted checks, its probe and the
   fast gate where it's made, then lands on an integration branch, whose integration run is its broad run, as [A wide
-  change lands through an integration branch](docs/verification.md#a-wide-change-lands-through-an-integration-branch)
+  change lands through an integration branch](verification.md#a-wide-change-lands-through-an-integration-branch)
   sets out.
 
 ## 13. The rulesets command finds a ruleset its `-Apply` made holding
@@ -608,21 +608,21 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   `update_allows_fetch_and_merge` as unset, which differs from the definition's false. A run without `-Apply` straight
   after `-Apply` reported Promotion as differing and failed, and the automation sync command wrote the ruleset again
   on every run. A run without `-Apply` after `-Apply` finds every ruleset holding.
-- **Answered in** — [`1.0.0-preview.22`](CHANGELOG.md#100-preview22). The rulesets command reads a boolean parameter
+- **Answered in** — [`1.0.0-preview.22`](../CHANGELOG.md#100-preview22). The rulesets command reads a boolean parameter
   GitHub leaves out as false, so a rule GitHub stores at its defaults holds, and one set to true still differs.
 
 ## 12. The documents' check reads only what git doesn't ignore
 
 *Answered · `1.0.0-preview.20`*
 
-- **Need** — `Test-DocumentLink`, and so [`actions/documents`](README.md#the-checks), reads each Markdown document
+- **Need** — `Test-DocumentLink`, and so [`actions/documents`](../README.md#the-checks), reads each Markdown document
   the file system holds under the root, past the folders its `-Exclude` names, so it enters a folder git ignores that
   `-Exclude` doesn't name. In a project's own checkout, it reads an agent's worktree that `.git/info/exclude` ignores,
   such as one under `.claude/worktrees/`, and counts that worktree's documents beside the project's: a stale
   worktree's broken link fails the project's documents check. The check reads the documents git tracks, and the
   untracked ones it doesn't ignore, so it reads what a commit of the checkout would hold. Meanwhile a project can name
   the folder in its `-Exclude`, which matches a folder's name, such as `worktrees`, and skips every folder of that name.
-- **Answered in** — [`1.0.0-preview.20`](CHANGELOG.md#100-preview20). Where the root is in a git working tree,
+- **Answered in** — [`1.0.0-preview.20`](../CHANGELOG.md#100-preview20). Where the root is in a git working tree,
   `Test-DocumentLink` reads the documents `git ls-files` lists, tracked and untracked alike, past what git ignores, and
   still past the folders `-Exclude` names. A root its repository ignores is read as a folder of its own, and a root that
   holds no Markdown document fails the check.
@@ -632,16 +632,16 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 *Answered · `1.0.0-preview.19`*
 
 - **Need** — a workflow's concurrency group is its ref's, as
-  [A newer run cancels the one it supersedes](docs/verification.md#a-newer-run-cancels-the-one-it-supersedes) sets
+  [A newer run cancels the one it supersedes](verification.md#a-newer-run-cancels-the-one-it-supersedes) sets
   out, so a run dispatched on `candidate`, or on a long-term line's branch, while the push run there is in progress
   cancels it. The dispatched run passes the same checks, but the release needs the full gate passed on a push to that
   branch, and the packages kept by that run alone: the release command and the release check find a cancelled push
   run and no packages for the commit. Pushing again changes nothing, since the branch is already at the commit.
   Re-running the cancelled push run, which keeps its event, is the way out. A run dispatched there leaves the push
   run in progress to finish.
-- **Answered in** — [`1.0.0-preview.19`](CHANGELOG.md#100-preview19). A workflow's concurrency group is its event's and
-  ref's, `${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`, as [A newer run cancels the one it
-  supersedes](docs/verification.md#a-newer-run-cancels-the-one-it-supersedes) sets out, so a run cancels only an older
+- **Answered in** — [`1.0.0-preview.19`](../CHANGELOG.md#100-preview19). A workflow's concurrency group is its event's
+  and ref's, `${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}`, as [A newer run cancels the one it
+  supersedes](verification.md#a-newer-run-cancels-the-one-it-supersedes) sets out, so a run cancels only an older
   run of the same event on the same ref.
 
 ## 10. The SDK taker's commit moves only the lock files the patch moves
@@ -650,29 +650,29 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 - **Need** — a commit that changes a version a lock file records, such as a project's own version, can leave the
   project-reference lines of its `packages.lock.json` files naming the old version, since a locked restore accepts
-  them. The restore [`actions/sdk-locks`](actions/sdk-locks/action.yml) runs on the taker's branch evaluates every
+  them. The restore [`actions/sdk-locks`](../actions/sdk-locks/action.yml) runs on the taker's branch evaluates every
   package afresh and rewrites them. The taker's first commit then fails its integration run for lock files the SDK
   patch didn't move, and the run repeats with them in the commit. The taker's commit carries what the patch moves,
   and its first run passes where the patch moves no lock file.
-- **Answered in** — [`1.0.0-preview.18`](CHANGELOG.md#100-preview18).
-  [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores, evaluating every package afresh, on every
+- **Answered in** — [`1.0.0-preview.18`](../CHANGELOG.md#100-preview18).
+  [`actions/sdk-locks`](../actions/sdk-locks/action.yml) restores, evaluating every package afresh, on every
   branch, and on any branch but the taker's, with the pinned SDK, it fails the run where a lock file moves, naming the
   files and keeping them as the artifact `sdk-locks`. A commit that leaves the lock files out of step fails where it's
-  made, so the taker's commit carries only what the patch moves. The [SDK taker](README.md#the-sdk-taker)'s requirements
-  say how a project keeps its lock files in step.
+  made, so the taker's commit carries only what the patch moves. The [SDK taker](../README.md#the-sdk-taker)'s
+  requirements say how a project keeps its lock files in step.
 
 ## 9. `actions/sdk-locks` restores on the taker's branches alone
 
 *Answered · `1.0.0-preview.18`*
 
-- **Need** — [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores on every branch whose name starts with
+- **Need** — [`actions/sdk-locks`](../actions/sdk-locks/action.yml) restores on every branch whose name starts with
   `integration/sdk-`, so a project's own integration branch, such as `integration/sdk-taker`, is restored as the
   taker's and fails for lock files no SDK patch moved. It restores on the taker's branch `integration/sdk-<version>`
   alone, as its description says.
-- **Answered in** — [`1.0.0-preview.18`](CHANGELOG.md#100-preview18).
-  [`actions/sdk-locks`](actions/sdk-locks/action.yml) restores only where the branch's name holds a
+- **Answered in** — [`1.0.0-preview.18`](../CHANGELOG.md#100-preview18).
+  [`actions/sdk-locks`](../actions/sdk-locks/action.yml) restores only where the branch's name holds a
   released SDK version, `integration/sdk-<major>.<minor>.<patch>`, the version the taker takes. The
-  [SDK taker](README.md#the-sdk-taker)'s removal of its superseded branches reaches branches of that form alone, so
+  [SDK taker](../README.md#the-sdk-taker)'s removal of its superseded branches reaches branches of that form alone, so
   a branch made from the taker's commit under another name stays.
 
 ## 8. The SDK taker leaves no other pin of the SDK behind
@@ -684,9 +684,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   image, its commit passes the integration run and lands. The next image build then fails, since the image's SDK is
   older than the pin and no `rollForward` rolls back. The taker moves every pin of the SDK, or fails the take where one
   would be left behind.
-- **Answered in** — [`1.0.0-preview.17`](CHANGELOG.md#100-preview17). The [SDK taker](README.md#the-sdk-taker) fails a
-  repository's take where a Dockerfile, a Containerfile, a compose file or a `devcontainer.json` on `dev` names the
-  SDK's image at a fixed patch. Such a file takes the image's tag as a build argument read from `global.json`, so
+- **Answered in** — [`1.0.0-preview.17`](../CHANGELOG.md#100-preview17). The [SDK taker](../README.md#the-sdk-taker)
+  fails a repository's take where a Dockerfile, a Containerfile, a compose file or a `devcontainer.json` on `dev` names
+  the SDK's image at a fixed patch. Such a file takes the image's tag as a build argument read from `global.json`, so
   `global.json` stays the SDK's only pin. The taker leaves the image alone, since a commit moving it would land an image
   CI may never build.
 
@@ -699,12 +699,12 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   entry in `packages.lock.json` from 11.0.0 to 11.0.1. A project's CI restores in locked mode, so the taker's commit of
   `global.json` alone fails its integration run with a lock out of step. The taker's commit carries every lock file the
   patch moves, and its integration run passes.
-- **Answered in** — [`1.0.0-preview.15`](CHANGELOG.md#100-preview15), and for a checkout below the workspace's root in
-  `1.0.0-preview.16`. [`actions/sdk-locks`](actions/sdk-locks/action.yml), in the project's full workflow, restores with
-  the patch on the taker's branch, and where that moves a lock file, keeps the moved lock files as an artifact and fails
-  the run. The [SDK taker](README.md#the-sdk-taker) makes its commit again with them, and the run repeats. The project's
-  restore runs only in its own CI, never beside the taker's token. A workflow that checks the repository out below the
-  workspace's root, beside other checkouts, names that folder as the action's `path`.
+- **Answered in** — [`1.0.0-preview.15`](../CHANGELOG.md#100-preview15), and for a checkout below the workspace's root
+  in `1.0.0-preview.16`. [`actions/sdk-locks`](../actions/sdk-locks/action.yml), in the project's full workflow,
+  restores with the patch on the taker's branch, and where that moves a lock file, keeps the moved lock files as an
+  artifact and fails the run. The [SDK taker](../README.md#the-sdk-taker) makes its commit again with them, and the run
+  repeats. The project's restore runs only in its own CI, never beside the taker's token. A workflow that checks the
+  repository out below the workspace's root, beside other checkouts, names that folder as the action's `path`.
 
 ## 6. The SDK taker reads the pin from the `global.json` a project keeps it in
 
@@ -714,9 +714,9 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   `nuget/global.json`, where a `global.json` at the root would reach its NuGet package as content. The taker reads and
   commits only the root's `global.json`, so it takes no patch into such a project. The taker takes a patch into the
   `global.json` that holds the project's pin, through an integration run.
-- **Answered in** — [`1.0.0-preview.15`](CHANGELOG.md#100-preview15). The [SDK taker](README.md#the-sdk-taker) reads
-  every `global.json` on `dev`, at any depth, and moves the pin in each that pins a released SDK, in its one commit.
-  Files that pin different released versions fail the take, so a stray pin shows at once.
+- **Answered in** — [`1.0.0-preview.15`](../CHANGELOG.md#100-preview15). The [SDK taker](../README.md#the-sdk-taker)
+  reads every `global.json` on `dev`, at any depth, and moves the pin in each that pins a released SDK, in its one
+  commit. Files that pin different released versions fail the take, so a stray pin shows at once.
 
 ## 5. Each new .NET SDK patch reaches `dev` through an integration run
 
@@ -728,10 +728,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   pinned feature band exists, it commits the bump on an integration branch of its own, lets the project's full
   workflow run there, and fast-forwards `dev` once that run passes. A run that fails leaves `dev` alone and is
   reported as the CI watcher reports a failed run.
-- **Answered in** — [`1.0.0-preview.14`](CHANGELOG.md#100-preview14). The [SDK taker](README.md#the-sdk-taker) does this
-  in each repository its GitHub App is installed in. It commits the bump through GitHub's API, which signs it, and lands
-  it with the App's bypass of the rulesets that ask `dev` for a pull request, which the [rulesets
-  command](README.md#the-rulesets-command) checks with `-TakerApp`.
+- **Answered in** — [`1.0.0-preview.14`](../CHANGELOG.md#100-preview14). The [SDK taker](../README.md#the-sdk-taker)
+  does this in each repository its GitHub App is installed in. It commits the bump through GitHub's API, which signs it,
+  and lands it with the App's bypass of the rulesets that ask `dev` for a pull request, which the [rulesets
+  command](../README.md#the-rulesets-command) checks with `-TakerApp`.
 
 ## 4. `Start-VisibleRun` records the command's own exit code
 
@@ -741,8 +741,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   reported only whether the command's last statement succeeded. A command whose real exit code was 3 wrote 1 where a
   native command ran last, and 0 inside `Invoke-HeavyRun`, so a failed build or test held in a run slot read as
   passed.
-- **Answered in** — [`1.0.0-preview.12`](CHANGELOG.md#100-preview12). The exit file holds the command's own exit code:
-  the one it exits with, otherwise the code of the last native command or script it ran where that isn't 0, inside
+- **Answered in** — [`1.0.0-preview.12`](../CHANGELOG.md#100-preview12). The exit file holds the command's own exit
+  code: the one it exits with, otherwise the code of the last native command or script it ran where that isn't 0, inside
   `Invoke-HeavyRun` too, and otherwise 1 where its last statement failed or a terminating error stopped it.
 
 ## 3. CI runs what's new, at the cost a project sets
@@ -754,7 +754,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     counts from the last that passed. The nightly run counted from the last commit it passed on, so a failing commit
     ran again every night until `dev` moved. A cancelled run, or one that failed in the infrastructure, may be
     retried once.
-  - [What CI runs, and when](docs/verification.md#what-ci-runs-and-when) states these rules:
+  - [What CI runs, and when](verification.md#what-ci-runs-and-when) states these rules:
     - a check whose input changes outside the repository keeps a schedule of its own;
     - each project sets its schedule's period, nightly by default;
     - a failure is reproduced on the machine before CI is dispatched for it, and a dispatch is repeated only for an
@@ -763,13 +763,13 @@ under Dev-Workflows' number, with what was needed and the release that answers i
     - the organization's Actions budget, with a ceiling that stops usage, holds the money, and a release waits where
       the ceiling stops CI.
 - **Related record** — asked by three projects.
-- **Answered in** — [`1.0.0-preview.11`](CHANGELOG.md#100-preview11). `actions/reach` skips, in a scheduled run, a
+- **Answered in** — [`1.0.0-preview.11`](../CHANGELOG.md#100-preview11). `actions/reach` skips, in a scheduled run, a
   commit an earlier scheduled run failed on, and gives a run
   that was cancelled or failed in the infrastructure one retry, as
-  [a schedule](docs/verification.md#a-schedule-runs-where-its-branch-moved) runs. What CI runs, and when, states the
+  [a schedule](verification.md#a-schedule-runs-where-its-branch-moved) runs. What CI runs, and when, states the
   schedule's period and the check with an outside input there,
-  [a dispatch's reproduction and its repetition](docs/verification.md#repetition-is-by-hand), and
-  [the minutes and the money](docs/verification.md#a-private-projects-minutes).
+  [a dispatch's reproduction and its repetition](verification.md#repetition-is-by-hand), and
+  [the minutes and the money](verification.md#a-private-projects-minutes).
 
 ## 2. The documents' check is shared tooling
 
@@ -777,9 +777,10 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 - **Need** — the check that every document's links and anchors resolve lived in Dev-Workflows' own gate, so each
   project that wanted it ported it.
-- **Answered in** — [`1.0.0-preview.9`](CHANGELOG.md#100-preview9). The module's `Test-DocumentLink` checks every
+- **Answered in** — [`1.0.0-preview.9`](../CHANGELOG.md#100-preview9). The module's `Test-DocumentLink` checks every
   Markdown document's relative links and anchors, and its links into the repository at a release, and
-  [`actions/documents`](actions/documents/action.yml) runs it in CI without the module. Dev-Workflows' own gate uses it.
+  [`actions/documents`](../actions/documents/action.yml) runs it in CI without the module. Dev-Workflows' own gate uses
+  it.
 
 ## 1. `actions/reach` counts from the commit a run checks
 
@@ -789,8 +790,8 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   branch's tip, while a project's nightly run checks `dev`'s. `actions/reach` counted from the run's own commit, so a
   nightly run couldn't count `dev`'s change from `dev`'s last pass.
 - **Related record** — asked by two projects.
-- **Answered in** — [`1.0.0-preview.9`](CHANGELOG.md#100-preview9). `actions/reach` takes the commit and the ref a run
-  checks, as its `commit` and `ref` inputs, the run's
+- **Answered in** — [`1.0.0-preview.9`](../CHANGELOG.md#100-preview9). `actions/reach` takes the commit and the ref a
+  run checks, as its `commit` and `ref` inputs, the run's
   own by default. A run that checks another commit records it, and a later run counts from the commit the last
-  passing run checked, as [What CI runs, and when](docs/verification.md#a-schedule-runs-where-its-branch-moved) sets
+  passing run checked, as [What CI runs, and when](verification.md#a-schedule-runs-where-its-branch-moved) sets
   out.

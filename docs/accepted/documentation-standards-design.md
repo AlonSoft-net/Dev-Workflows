@@ -4,7 +4,7 @@ How Dev-Workflows builds the records half of
 [the standards for documentation and agent work](documentation-and-agent-work-proposal.md#part-i-documentation-standards):
 the records every repository keeps, the sections each holds, and how they change together. It's written for the
 maintainer, who approves it, and for the sessions that build it in `1.0.0-rc.4`, as
-[the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
+[the decision](../decisions.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. [The documentation structure](documentation-structure-design.md) places each document, and this design sets
 what the records hold. [The agent work design](agent-work-design.md) builds the proposal's other half. Nothing in it is
 built before it's approved.
@@ -14,8 +14,8 @@ roadmap and the decision record hold in place of this design.
 
 From `1.0.0-rc.7`, [the record form design](record-form-design.md) supersedes in part its rule that a published
 changelog entry never changes, as
-[the decision](../../DECISIONS.md#every-projects-records-take-the-form-their-templates-give-in-100-rc7) sets out:
-every entry of the five root records, a published one included, takes the form its template gives it.
+[the decision](../decisions.md#every-projects-records-take-the-form-their-templates-give-in-100-rc7) sets out:
+every entry of the five records, a published one included, takes the form its template gives it.
 
 ## The standard
 
@@ -82,7 +82,7 @@ counts:
   adopted the standard uses no category, so the check never asks a published entry to change. From `1.0.0-rc.7`,
   every entry holds the categories, as [the record form design](record-form-design.md#the-changelog) sets out.
 - **The changelog holds an entry headed by its version,** as ``## `1.0.0` ``, which the release tooling reads.
-- **The decision record, `DECISIONS.md`, exists,** since each decided document's approval is recorded there.
+- **The decision record, `docs/decisions.md`, exists,** since each decided document's approval is recorded there.
 - **No template placeholder,** text in double braces, is left outside `docs/templates/` and code. A workflow's
   expression, `${{ }}`, is none.
 
@@ -136,7 +136,7 @@ migration in `1.0.0-rc.5`'s pre-test, which checks the changelog's dating and th
 ## Turned down
 
 - **A switch to turn the structure's or the records' check off:** every repository meets both, as
-  [the decision](../../DECISIONS.md#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)
+  [the decision](../decisions.md#every-project-meets-the-documentation-standard-with-no-switch-to-turn-it-off)
   sets out.
 - **Checking the form of the decision record and the requests:** their earlier entries keep their form, as
   [Records](../records.md#what-outlives-a-session) sets out, so a check would have to know where each record's new

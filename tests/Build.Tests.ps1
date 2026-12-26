@@ -55,7 +55,7 @@ function New-BuildCommit {
 function New-BuildChangelog {
     param([Parameter(Mandatory)] [string] $Version)
 
-    "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)`n`n## ``$Version```n`n*Unreleased*`n"
+    "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)`n`n## ``$Version```n`n*Unreleased*`n"
 }
 
 # The roadmap the documentation standard asks of a repository, its navigation line linking the changelog's entry for
@@ -66,7 +66,7 @@ function New-BuildRoadmap {
     $anchor = $Version.ToLowerInvariant() -replace '[^a-z0-9_ -]', ''
     $sections = ('Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals' | ForEach-Object { "## $_`n`nNone.`n" }) -join "`n"
     "# Roadmap`n`nNo release yet · **On dev** [``$Version``](../CHANGELOG.md#$anchor) · [Changelog](../CHANGELOG.md) · " +
-    "[Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)`n`n" + $sections
+    "[Decisions](decisions.md) · [Requests](requests.md)`n`n" + $sections
 }
 
 # A repository holding this checkout's build.ps1, module and check map, VERSION, a changelog naming it, a document and the
@@ -84,9 +84,9 @@ function New-BuildRepository {
 
     # The records the documentation standard asks of a repository, in their templates' form.
     $files['README.md'] = "# Sample`n`nSample is a project.`n`n## First use`n`nInstall it.`n`n## Example`n`nRun it.`n`n## Project`n`n" +
-    "[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)`n"
-    $files['DECISIONS.md'] = "# Decisions`n`n[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)`n"
-    $files['REQUESTS.md'] = "# Requests`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)`n"
+    "[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](docs/decisions.md) · [Requests](docs/requests.md)`n"
+    $files['docs/decisions.md'] = "# Decisions`n`n[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)`n"
+    $files['docs/requests.md'] = "# Requests`n`n[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)`n"
     $files['docs/roadmap.md'] = New-BuildRoadmap -Version $version
 
     foreach ($pinned in 'instructions/project.md', 'instructions/machine.md', '.claude/skills/sample/SKILL.md', '.claude/agents/sample.md') {

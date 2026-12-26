@@ -1,8 +1,8 @@
 # Download cache design
 
-It answers [request 34](../../REQUESTS.md#34-a-ci-run-caches-what-it-downloads-keyed-by-what-pins-it), and it's
+It answers [request 34](../requests.md#34-a-ci-run-caches-what-it-downloads-keyed-by-what-pins-it), and it's
 written for whoever builds it in `1.0.0-rc.7` and for a project whose CI takes it up, as
-[its decision](../../DECISIONS.md#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch) sets out.
+[its decision](../decisions.md#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch) sets out.
 
 A CI job downloads the same things on every run: NuGet's packages, npm's packages, Playwright's browsers and the
 system packages its `install --with-deps` takes, and the .NET SDK with its workloads. Each download waits on a server
@@ -134,9 +134,9 @@ A browser job on `ubuntu-24.04`, image `20261220.1`, whose lock file pins Playwr
 
 ## Related decisions
 
-- [CI caches its pinned downloads, saved only on the default branch](../../DECISIONS.md#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch)
-- [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
-- [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](../../DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
-- [A workflow calls Dev-Workflows' actions by the release's full commit SHA](../../DECISIONS.md#a-workflow-calls-dev-workflows-actions-by-the-releases-full-commit-sha)
-- [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
+- [CI caches its pinned downloads, saved only on the default branch](../decisions.md#ci-caches-its-pinned-downloads-saved-only-on-the-default-branch)
+- [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../decisions.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
+- [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](../decisions.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
+- [A workflow calls Dev-Workflows' actions by the release's full commit SHA](../decisions.md#a-workflow-calls-dev-workflows-actions-by-the-releases-full-commit-sha)
+- [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../decisions.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
 

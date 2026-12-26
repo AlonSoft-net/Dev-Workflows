@@ -1,5 +1,5 @@
 # The links and anchors a repository's documents give, and whether each resolves, whether each Mermaid diagram they
-# hold parses and whether they keep the documentation standard, and the conversion of the root records to the form their
+# hold parses and whether they keep the documentation standard, and the conversion of the five records to the form their
 # templates give them.
 
 Set-StrictMode -Version Latest
@@ -27,8 +27,15 @@ $script:ToolingCallPattern = '^\s*(?:-\s*)?uses:\s*[''"]?AlonSoft-net/Dev-Workfl
 $script:ReleaseCheckoutPattern = '\.dev-workflows[/\\](?<tag>v\d[0-9A-Za-z.+-]*[0-9A-Za-z])'
 
 # The records whose entries tell what happened, past each one's preamble, so a link in one keeps the release it names:
-# these at the root, and a history of the project's own there, such as VERSION-HISTORY.md.
-$script:PastRecord = @('CHANGELOG.md', 'DECISIONS.md', 'REQUESTS.md')
+# these, and a history of the project's own at the root, such as VERSION-HISTORY.md.
+$script:PastRecord = @('CHANGELOG.md', 'docs/decisions.md', 'docs/requests.md')
+
+# The decision record and the record of requests, each by the path at the root a project kept it at before
+# 1.0.0-rc.7, with its path now and what it is.
+$script:MovedRecord = [ordered]@{
+    'DECISIONS.md' = [pscustomobject]@{ Path = 'docs/decisions.md'; Record = 'the decision record' }
+    'REQUESTS.md'  = [pscustomobject]@{ Path = 'docs/requests.md'; Record = 'the record of requests' }
+}
 $script:HistoryRecordPattern = '^[A-Z0-9]+(?:-[A-Z0-9]+)*-HISTORY\.md$'
 
 # The code blocks of a Markdown document's lines, fenced and indented, at any depth of lists and quotes, as Markdig
@@ -309,8 +316,8 @@ function Test-DocumentLink {
     - A link into another repository a checkout is given for is checked as that checkout's history holds it, as a
       link into the repository at a tag is. Where the checkout is given with a release, a link into its repository
       names that release, but in an entry of a record of the past, which keeps the ref it names: CHANGELOG.md,
-      DECISIONS.md, REQUESTS.md or a history named <SUBJECT>-HISTORY.md, such as VERSION-HISTORY.md, at the root, past
-      the record's preamble, its first second-level heading.
+      docs/decisions.md, docs/requests.md or a history named <SUBJECT>-HISTORY.md at the root, such as
+      VERSION-HISTORY.md, past the record's preamble, its first second-level heading.
     - In any repository but Dev-Workflows, a link into Dev-Workflows names the release the project follows: the
       release of this tooling, by its VERSION, since a project runs the tooling of the release it follows. A link at
       that release is checked against the tooling's own files, as a relative link is. One at another ref fails, but in
@@ -1222,7 +1229,7 @@ function Read-DecisionRecord {
 # supersession linked both ways in agreeing forms, an entry superseded in full read as in force or indexed, the index
 # where the record has one, and a repeated anchor.
 function Get-DecisionRecordProblem {
-    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [string] $Name = 'DECISIONS.md')
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [string] $Name = 'docs/decisions.md')
 
     $record = Read-DecisionRecord -Line $Line
     $headings = $record.Headings
@@ -1486,7 +1493,7 @@ function Get-RecordShapeProblem {
 
     $linesOf = { param($name) @(Get-UncommentedProseLine -Line ([System.IO.File]::ReadAllLines((Join-Path $RootPath $name)))) }
     $roadmap = 'docs/roadmap.md'
-    $decisions = 'DECISIONS.md'
+    $decisions = 'docs/decisions.md'
 
     # Decisions held as a table's rows, where each is an entry of its own.
     if ($Name -ccontains $decisions) {
@@ -1525,14 +1532,14 @@ function Get-RecordShapeProblem {
     }
 }
 
-# The root records the record form holds to their templates' form, each with its template's navigation line: each
+# The five records the record form holds to their templates' form, each with its template's navigation line: each
 # segment's label, and whether it's a link or a bold label with its value.
 $script:RecordNavigation = [ordered]@{
-    'README.md'       = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Changelog'; Kind = 'link' }, @{ Label = 'Decisions'; Kind = 'link' }, @{ Label = 'Requests'; Kind = 'link' })
-    'CHANGELOG.md'    = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Decisions'; Kind = 'link' })
-    'DECISIONS.md'    = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Rejected proposals'; Kind = 'link' })
-    'REQUESTS.md'     = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Changelog'; Kind = 'link' })
-    'docs/roadmap.md' = @(@{ Label = 'Latest release'; Kind = 'bold' }, @{ Label = 'On dev'; Kind = 'bold' }, @{ Label = 'Changelog'; Kind = 'link' }, @{ Label = 'Decisions'; Kind = 'link' }, @{ Label = 'Requests'; Kind = 'link' })
+    'README.md'         = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Changelog'; Kind = 'link' }, @{ Label = 'Decisions'; Kind = 'link' }, @{ Label = 'Requests'; Kind = 'link' })
+    'CHANGELOG.md'      = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Decisions'; Kind = 'link' })
+    'docs/decisions.md' = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Rejected proposals'; Kind = 'link' })
+    'docs/requests.md'  = @(@{ Label = 'Roadmap'; Kind = 'link' }, @{ Label = 'Changelog'; Kind = 'link' })
+    'docs/roadmap.md'   = @(@{ Label = 'Latest release'; Kind = 'bold' }, @{ Label = 'On dev'; Kind = 'bold' }, @{ Label = 'Changelog'; Kind = 'link' }, @{ Label = 'Decisions'; Kind = 'link' }, @{ Label = 'Requests'; Kind = 'link' })
 }
 $script:DecisionField = @('Decision', 'Why', 'Alternatives', 'Applies to', 'Review', 'Supersedes')
 $script:RequestField = @('Need', 'Current workaround', 'Related record', 'Acceptance', 'Evidence', 'Answered in')
@@ -1551,9 +1558,9 @@ function Split-TableRow {
     , @($Row.Trim().Trim('|') -split '(?<!\\)\|' | ForEach-Object { $_.Trim() })
 }
 
-# The parts of a root record, from its lines as Get-MaskedProseLine gives them: its title, a first-level heading as its
-# first line of prose, the lines before its first second-level heading, and each second-level section, with its title,
-# the index of its heading and its lines. Each line is its index and its text, and one in code, in a comment, or holding
+# The parts of one of the five records, from its lines as Get-MaskedProseLine gives them: its title, a first-level
+# heading as its first line of prose, the lines before its first second-level heading, and each second-level section,
+# with its title, the index of its heading and its lines. Each line is its index and its text, and one in code, in a comment, or holding
 # explicit ids alone reads as blank.
 function Get-RecordPart {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowNull()] [object[]] $Masked)
@@ -1803,7 +1810,7 @@ function Get-DeclaredDecisionField {
     , @((ConvertFrom-ProjectFile -Text ([System.IO.File]::ReadAllText($file)) -Repository $Repository).DecisionFields)
 }
 
-# What's wrong with a repository's root records, against the form their templates give them, each a problem or an
+# What's wrong with a repository's five records, against the form their templates give them, each a problem or an
 # advisory finding, naming the record and the line: each record's navigation line, the README's sections, each
 # changelog entry's date line, categories and items, each decision's status line and fields, each request's heading,
 # status line and fields, and the roadmap's progress rows. Each record is given by its name and its lines.
@@ -1965,10 +1972,10 @@ function Get-RecordFormProblem {
                 }
             }
 
-            'DECISIONS.md' {
+            'docs/decisions.md' {
                 foreach ($section in $part.Sections | Where-Object { $_.Title -cnotin 'Index', 'Decisions by area' }) {
                     $title = $section.Title
-                    $label = { param($index) "DECISIONS.md:$($index + 1)'s entry '$title'" }.GetNewClosure()
+                    $label = { param($index) "docs/decisions.md:$($index + 1)'s entry '$title'" }.GetNewClosure()
                     $blocks = @(Get-RecordBlock -Item $section.Lines)
                     $first = if ($blocks.Count -gt 0) { @($blocks[0].Lines | ForEach-Object { $_.Text.Trim() }) -join ' ' } else { '' }
                     $body = @($section.Lines)
@@ -1997,13 +2004,13 @@ function Get-RecordFormProblem {
                 }
             }
 
-            'REQUESTS.md' {
+            'docs/requests.md' {
                 $masked = Get-MaskedProseLine -Line $lines
 
                 for ($index = 0; $index + 1 -lt $masked.Count; $index++) {
                     # A table of requests stands at the margin; one indented within a request's field is the field's.
                     if ($null -ne $masked[$index] -and $null -ne $masked[$index + 1] -and $masked[$index] -match '^\S' -and $masked[$index].Contains('|') -and $masked[$index + 1] -match $script:TableSeparatorPattern) {
-                        & $problem "REQUESTS.md:$($index + 1) holds requests as a table's rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>"
+                        & $problem "docs/requests.md:$($index + 1) holds requests as a table's rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>"
                         break
                     }
                 }
@@ -2012,12 +2019,12 @@ function Get-RecordFormProblem {
 
                 foreach ($section in $part.Sections) {
                     if ($section.Title -cnotmatch '^(?<number>\d+)\. \S') {
-                        & $problem "REQUESTS.md:$($section.Index + 1) gives the heading '$($section.Title)', where each request is headed ## <number>. <the requested outcome>"
+                        & $problem "docs/requests.md:$($section.Index + 1) gives the heading '$($section.Title)', where each request is headed ## <number>. <the requested outcome>"
                         continue
                     }
 
                     $number = $Matches['number']
-                    $label = { param($index) "REQUESTS.md:$($index + 1)'s request $number" }.GetNewClosure()
+                    $label = { param($index) "docs/requests.md:$($index + 1)'s request $number" }.GetNewClosure()
 
                     if (-not $numbers.Add($number)) {
                         & $problem "$(& $label $section.Index) numbers a second request $number, where each number is used once"
@@ -2164,7 +2171,7 @@ function Get-DocumentFinding {
 
     $linesOf = { param($name) @(Get-UncommentedProseLine -Line ([System.IO.File]::ReadAllLines((Join-Path $RootPath $name)))) }
     $roadmap = 'docs/roadmap.md'
-    $decisions = 'DECISIONS.md'
+    $decisions = 'docs/decisions.md'
 
     # A large document with few headings.
     foreach ($document in $Name) {
@@ -2280,9 +2287,10 @@ function Test-DocumentStandard {
     - The changelog holds an entry headed by its version. Its unreleased entry, the one that reads *Unreleased*, and
       each entry that uses a category, gives its changes under the standard's eight categories, in order, each once
       and none empty, and a migration with each breaking change.
-    - REQUESTS.md exists, at the root.
-    - DECISIONS.md exists, and its entries keep the decision record's form. Every second-level heading but Index and
-      Decisions by area is an entry, and gives its line: its first paragraph, wholly emphasized in single asterisks.
+    - docs/requests.md exists, and no REQUESTS.md at the root.
+    - docs/decisions.md exists, and no DECISIONS.md at the root, and its entries keep the decision record's form.
+      Every second-level heading but Index and Decisions by area is an entry, and gives its line: its first
+      paragraph, wholly emphasized in single asterisks.
       - The lifecycle: an entry's line ends with its force, after " · ": In force; Superseded by [<title>](#<anchor>),
         alone; or one or more Superseded in part by [<title>](#<anchor>): <the part replaced>, joined by " · ".
         Either superseded form may give "on <Month D, YYYY>, " before "by". An implementation state may come before
@@ -2300,9 +2308,9 @@ function Test-DocumentStandard {
         repeats a heading's anchor.
       - The shape: no table holds decisions as its rows, one whose header names a Decision column, and a record over
         50 entries or 64 KB has an index.
-    - No cell of a table in DECISIONS.md or docs/roadmap.md is over 400 characters of plain text.
+    - No cell of a table in docs/decisions.md or docs/roadmap.md is over 400 characters of plain text.
     - No document outside docs/templates leaves a template's placeholder, text in double braces that no $ opens.
-    - The five root records, README.md, CHANGELOG.md, DECISIONS.md, REQUESTS.md and docs/roadmap.md, every entry
+    - The five records, README.md, CHANGELOG.md, docs/decisions.md, docs/requests.md and docs/roadmap.md, every entry
       included, take the form their templates give them, as docs/records.md sets out, each problem naming its record's
       line:
       - Each record's navigation line, the first block after its title, gives its template's links in order, and may
@@ -2326,8 +2334,8 @@ function Test-DocumentStandard {
         deferred or rejected one gives Answered in.
       - The roadmap's done rows come first, and each released version's rows are followed by its total row.
 
-    Each document in docs/accepted or docs/rejected is held apart to a decision in DECISIONS.md that links it, and one
-    no decision links is named as unrecorded. A document's folder is never read as its approval.
+    Each document in docs/accepted or docs/rejected is held apart to a decision in docs/decisions.md that links it,
+    and one no decision links is named as unrecorded. A document's folder is never read as its approval.
 
     It gives the advisory findings apart too, where a reader may struggle, which fail nothing:
 
@@ -2377,22 +2385,30 @@ function Test-DocumentStandard {
     $strayFolders = [System.Collections.Generic.HashSet[string]]::new()
     $decided = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
-    if ($names -ccontains 'DECISIONS.md') {
-        foreach ($link in & $linksOf 'DECISIONS.md') {
+    # A relative link resolves from the decision record's folder, and one into the repository's address from its root.
+    if ($names -ccontains 'docs/decisions.md') {
+        foreach ($link in & $linksOf 'docs/decisions.md') {
             $own = [regex]::Match($link.Target, $script:RepositoryLinkPattern, 'IgnoreCase')
-            $target = if ($Repository -and $own.Success -and $own.Groups['repository'].Value -ieq $Repository) { $own.Groups['path'].Value } else { ($link.Target -split '[?#]', 2)[0] }
+            $isOwn = $Repository -and $own.Success -and $own.Groups['repository'].Value -ieq $Repository
+            $target = if ($isOwn) { $own.Groups['path'].Value } else { ($link.Target -split '[?#]', 2)[0] }
 
             if ($target -and $target -notmatch '^[a-z][a-z0-9+.-]*:') {
-                $null = $decided.Add([System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($target)))))
+                $from = if ($isOwn -or $target.StartsWith('/')) { $rootPath } else { Join-Path $rootPath 'docs' }
+                $null = $decided.Add([System.IO.Path]::GetFullPath((Join-Path $from ([uri]::UnescapeDataString($target.TrimStart('/'))))))
             }
         }
     }
-    else {
-        $problems.Add('DECISIONS.md doesn''t exist')
-    }
 
-    if ($names -cnotcontains 'REQUESTS.md') {
-        $problems.Add('REQUESTS.md doesn''t exist')
+    # Each of the two records a project kept at the root before 1.0.0-rc.7 sits in docs.
+    foreach ($old in $script:MovedRecord.Keys) {
+        $moved = $script:MovedRecord[$old]
+
+        if ($names -ccontains $old) {
+            $problems.Add("$old holds $($moved.Record) at the root, where it belongs at $($moved.Path)")
+        }
+        elseif ($names -cnotcontains $moved.Path) {
+            $problems.Add("$($moved.Path) doesn't exist")
+        }
     }
 
     foreach ($name in $names | Where-Object { $_ -clike 'docs/*' }) {
@@ -2449,7 +2465,7 @@ function Test-DocumentStandard {
             }
 
             if ($folder -cne 'proposals' -and -not $decided.Contains([System.IO.Path]::GetFullPath((Join-Path $rootPath $name)))) {
-                $unrecorded.Add("$name is in docs/$folder, and no decision in DECISIONS.md links it")
+                $unrecorded.Add("$name is in docs/$folder, and no decision in docs/decisions.md links it")
             }
         }
     }
@@ -2696,8 +2712,8 @@ function Test-DocumentStandard {
     }
 
     # The decision record's entries: each one's force, its supersessions linked both ways, its index and its anchors.
-    if ($names -ccontains 'DECISIONS.md') {
-        foreach ($problem in Get-DecisionRecordProblem -Line @(& $linesOf 'DECISIONS.md')) {
+    if ($names -ccontains 'docs/decisions.md') {
+        foreach ($problem in Get-DecisionRecordProblem -Line @(& $linesOf 'docs/decisions.md')) {
             $problems.Add($problem)
         }
     }
@@ -2716,7 +2732,7 @@ function Test-DocumentStandard {
         $problems.Add($problem)
     }
 
-    # The root records' form, as their templates give it.
+    # The five records' form, as their templates give it.
     $records = [ordered]@{}
 
     foreach ($name in @($script:RecordNavigation.Keys) | Where-Object { $names -ccontains $_ }) {
@@ -2949,11 +2965,11 @@ function ConvertTo-NavigationLine {
 
 # The navigation line's segments the template gives each record by default, at the record's own place.
 $script:NavigationDefault = @{
-    'README.md'       = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Changelog' = '[Changelog](CHANGELOG.md)'; 'Decisions' = '[Decisions](DECISIONS.md)'; 'Requests' = '[Requests](REQUESTS.md)' }
-    'CHANGELOG.md'    = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Decisions' = '[Decisions](DECISIONS.md)' }
-    'DECISIONS.md'    = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Rejected proposals' = '[Rejected proposals](docs/roadmap.md#rejected-proposals)' }
-    'REQUESTS.md'     = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Changelog' = '[Changelog](CHANGELOG.md)' }
-    'docs/roadmap.md' = @{ 'Changelog' = '[Changelog](../CHANGELOG.md)'; 'Decisions' = '[Decisions](../DECISIONS.md)'; 'Requests' = '[Requests](../REQUESTS.md)' }
+    'README.md'         = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Changelog' = '[Changelog](CHANGELOG.md)'; 'Decisions' = '[Decisions](docs/decisions.md)'; 'Requests' = '[Requests](docs/requests.md)' }
+    'CHANGELOG.md'      = @{ 'Roadmap' = '[Roadmap](docs/roadmap.md)'; 'Decisions' = '[Decisions](docs/decisions.md)' }
+    'docs/decisions.md' = @{ 'Roadmap' = '[Roadmap](roadmap.md)'; 'Rejected proposals' = '[Rejected proposals](roadmap.md#rejected-proposals)' }
+    'docs/requests.md'  = @{ 'Roadmap' = '[Roadmap](roadmap.md)'; 'Changelog' = '[Changelog](../CHANGELOG.md)' }
+    'docs/roadmap.md'   = @{ 'Changelog' = '[Changelog](../CHANGELOG.md)'; 'Decisions' = '[Decisions](decisions.md)'; 'Requests' = '[Requests](requests.md)' }
 }
 
 # A record's lines with its navigation line in its template's form: the first block after its title, or after its
@@ -3238,7 +3254,7 @@ function ConvertTo-DecisionForm {
 
                     if ($kind) {
                         $Context.Change.Add("line $($current.Index + 1): the Kind of '$($unit.Title)' reduced to its qualifier, since the index lists it under $($kind.Area)")
-                        $kept = Add-RecordNote -Context $Context -Line "$marker **Kind:** $($kind.Qualifier)" -Note "DECISIONS.md:{line}'s entry '$($unit.Title)' keeps the qualifier of its Kind, $($kind.Qualifier), for its session to place, since the index gives its area"
+                        $kept = Add-RecordNote -Context $Context -Line "$marker **Kind:** $($kind.Qualifier)" -Note "docs/decisions.md:{line}'s entry '$($unit.Title)' keeps the qualifier of its Kind, $($kind.Qualifier), for its session to place, since the index gives its area"
                         $current = [pscustomobject]@{ Index = $current.Index; Text = $kept; Prose = $kept }
                     }
                 }
@@ -3294,7 +3310,7 @@ function ConvertTo-DecisionForm {
         $output.AddRange([string[]] $written)
     }
 
-    Update-NavigationLine -Name 'DECISIONS.md' -Line @($output) -Default $script:NavigationDefault['DECISIONS.md'] -Change $Context.Change
+    Update-NavigationLine -Name 'docs/decisions.md' -Line @($output) -Default $script:NavigationDefault['docs/decisions.md'] -Change $Context.Change
 }
 
 # A record of requests in its template's form, as far as its lines can be rewritten without a reader: each heading's
@@ -3368,7 +3384,7 @@ function ConvertTo-RequestForm {
         $output.AddRange([string[]] $written)
     }
 
-    Update-NavigationLine -Name 'REQUESTS.md' -Line @($output) -Default $script:NavigationDefault['REQUESTS.md'] -Change $Context.Change
+    Update-NavigationLine -Name 'docs/requests.md' -Line @($output) -Default $script:NavigationDefault['docs/requests.md'] -Change $Context.Change
 }
 
 # The opening clause of a change's text, in bold: up to the first comma, colon or full stop before a space or the
@@ -3565,26 +3581,26 @@ function ConvertTo-ReadmeForm {
     Update-NavigationLine -Name 'README.md' -Line $Line -Default $script:NavigationDefault['README.md'] -Change $Context.Change
 }
 
-# The conversion of each root record, by its name.
+# The conversion of each of the five records, by its name.
 $script:RecordRewrite = [ordered]@{
-    'README.md'       = { param($Line, $Context) ConvertTo-ReadmeForm -Line $Line -Context $Context }
-    'CHANGELOG.md'    = { param($Line, $Context) ConvertTo-ChangelogForm -Line $Line -Context $Context }
-    'DECISIONS.md'    = { param($Line, $Context) ConvertTo-DecisionForm -Line $Line -Context $Context }
-    'REQUESTS.md'     = { param($Line, $Context) ConvertTo-RequestForm -Line $Line -Context $Context }
-    'docs/roadmap.md' = { param($Line, $Context) ConvertTo-RoadmapForm -Line $Line -Context $Context }
+    'README.md'         = { param($Line, $Context) ConvertTo-ReadmeForm -Line $Line -Context $Context }
+    'CHANGELOG.md'      = { param($Line, $Context) ConvertTo-ChangelogForm -Line $Line -Context $Context }
+    'docs/decisions.md' = { param($Line, $Context) ConvertTo-DecisionForm -Line $Line -Context $Context }
+    'docs/requests.md'  = { param($Line, $Context) ConvertTo-RequestForm -Line $Line -Context $Context }
+    'docs/roadmap.md'   = { param($Line, $Context) ConvertTo-RoadmapForm -Line $Line -Context $Context }
 }
 
-# The words of each part of a root record a conversion keeps, layout and labels aside: its preamble past its
-# navigation line, and each second-level section, with its title. A field's name, a decision's status labels, the
-# date a superseded force takes from its replacement, a request's number prefix, a Kind's area the index gives, a
-# changelog's date form and the lines of ids alone are left out, so a conversion that keeps every word gives the same.
+# The words of each part of one of the five records a conversion keeps, layout and labels aside: its preamble past its
+# navigation line, and each second-level section, with its title. A field's name, a decision's status labels, a
+# request's number prefix, a Kind's area the index gives, a changelog's date form and the lines of ids alone are left
+# out, so a conversion that keeps every word gives the same.
 function Get-RecordUnitWord {
     param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
     $units = @(Split-RecordLine -Line $Line)
     Get-SectionAnchor -Unit $units
-    $areas = if ($Name -ceq 'DECISIONS.md') { Get-IndexArea -Unit $units } else { @{} }
-    $rename = if ($Name -ceq 'REQUESTS.md') { $script:RequestFieldRename } else { [ordered]@{} + $script:DecisionFieldRename + @{ 'Kind' = 'Kind' } }
+    $areas = if ($Name -ceq 'docs/decisions.md') { Get-IndexArea -Unit $units } else { @{} }
+    $rename = if ($Name -ceq 'docs/requests.md') { $script:RequestFieldRename } else { [ordered]@{} + $script:DecisionFieldRename + @{ 'Kind' = 'Kind' } }
     $months = [cultureinfo]::InvariantCulture.DateTimeFormat
 
     foreach ($unit in $units) {
@@ -3608,12 +3624,12 @@ function Get-RecordUnitWord {
             }
         }
 
-        if ($Name -ceq 'REQUESTS.md') {
+        if ($Name -ceq 'docs/requests.md') {
             $title = $title -replace '^(?:R0*|0+)?(?<number>\d+)\s*(?:\.|·)\s+', '${number} '
             if ($lines.Count -gt 0) { $lines[0] = $lines[0] -replace '^##\s+(?:R0*|0+)?(?<number>\d+)\s*(?:\.|·)\s+', '## ${number} ' }
         }
 
-        if ($Name -cin 'DECISIONS.md' -and $unit.Title -and $unit.Title -cnotin 'Index', 'Decisions by area') {
+        if ($Name -cin 'docs/decisions.md' -and $unit.Title -and $unit.Title -cnotin 'Index', 'Decisions by area') {
             # The status block: its labels aside.
             $at = 1
             while ($at -lt $lines.Count -and -not $lines[$at].Trim()) { $at++ }
@@ -3631,7 +3647,7 @@ function Get-RecordUnitWord {
             $entryAreas = @(foreach ($anchor in $unit.Anchors) { if ($areas.ContainsKey($anchor)) { $areas[$anchor] } })
         }
 
-        if ($Name -cin 'DECISIONS.md', 'REQUESTS.md') {
+        if ($Name -cin 'docs/decisions.md', 'docs/requests.md') {
             for ($index = 0; $index -lt $lines.Count; $index++) {
                 if ($lines[$index] -cnotmatch $script:FieldItemPattern) { continue }
 
@@ -3641,7 +3657,7 @@ function Get-RecordUnitWord {
                 $after = $Matches['after']
 
                 # A Kind's area the index gives is left out, the word alone, so every other word and link target counts.
-                if ($label.Name -ceq 'Kind' -and $Name -ceq 'DECISIONS.md') {
+                if ($label.Name -ceq 'Kind' -and $Name -ceq 'docs/decisions.md') {
                     foreach ($area in $entryAreas | Where-Object { $_ } | Sort-Object Length -Descending) {
                         $pattern = "^(?i)\s*[*_``]*$([regex]::Escape($area))[*_``]*(?=\s*(?:[.,;:]|$))"
                         if ($after -match $pattern) { $after = $after -replace $pattern, ''; break }
@@ -3664,7 +3680,7 @@ function Get-RecordUnitWord {
     }
 }
 
-# The parts of a root record whose words a conversion would change, each with its title and the words it would lose
+# The parts of one of the five records whose words a conversion would change, each with its title and the words it would lose
 # and gain, from the record's lines before and after it.
 function Compare-RecordWord {
     param(
@@ -3712,16 +3728,195 @@ function Compare-RecordWord {
     }
 }
 
+# A path within a repository, from the folder it's relative to: its segments resolved, '.' and '..' taken away, or
+# nothing where it reaches past the root.
+function Resolve-RepositoryPath {
+    param([AllowEmptyString()] [string] $Folder, [Parameter(Mandatory)] [string] $Path)
+
+    $segments = [System.Collections.Generic.List[string]]::new()
+    foreach ($segment in @(($Folder -split '/') | Where-Object { $_ })) { $segments.Add($segment) }
+
+    foreach ($segment in $Path -split '/') {
+        if ($segment -ceq '..') {
+            if ($segments.Count -eq 0) { return }
+            $segments.RemoveAt($segments.Count - 1)
+        }
+        elseif ($segment -and $segment -cne '.') {
+            $segments.Add($segment)
+        }
+    }
+
+    $segments -join '/'
+}
+
+# The relative path from a folder within a repository to a path within it.
+function Get-RepositoryRelativePath {
+    param([AllowEmptyString()] [string] $Folder, [Parameter(Mandatory)] [string] $Path)
+
+    $from = @(($Folder -split '/') | Where-Object { $_ })
+    $to = @(($Path -split '/') | Where-Object { $_ })
+    $common = 0
+    while ($common -lt $from.Count -and $common -lt $to.Count - 1 -and $from[$common] -ceq $to[$common]) { $common++ }
+
+    ((@('..') * ($from.Count - $common)) + @($to | Select-Object -Skip $common)) -join '/'
+}
+
+# A document's lines with each link to a record that moves pointed at the record's new path, its anchor and query
+# kept, and each relative link of a document that moves itself pointed from its new folder. A link is rewritten where
+# it's relative, from the document's folder or from the root as /<path>, or where it addresses the repository on GitHub
+# at a branch. A link at a release's tag, v<version>, keeps the path the tag holds, but at the release the root's
+# VERSION names, which is being made, and so does one at a commit. A link in code is text. Gives the lines, each
+# rewrite as line <number>: <target> to <target>, and each line that names a moved record's old path outside a link's
+# target, with the path it names.
+function Update-MovedRecordLink {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line,
+        [Parameter(Mandatory)] [string] $From,
+        [Parameter(Mandatory)] [string] $To,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Move,
+        [AllowEmptyString()] [string] $Repository = '',
+        [AllowEmptyString()] [string] $Release = ''
+    )
+
+    $fromFolder = if ($From.Contains('/')) { $From.Substring(0, $From.LastIndexOf('/')) } else { '' }
+    $toFolder = if ($To.Contains('/')) { $To.Substring(0, $To.LastIndexOf('/')) } else { '' }
+    $lines = [string[]] @($Line)
+    $rewrites = [System.Collections.Generic.List[string]]::new()
+    $mentions = [System.Collections.Generic.List[object]]::new()
+    $prose = [System.Collections.Generic.HashSet[int]]::new([int[]] @(Get-ProseLineIndex -Line $lines))
+    $mentionPattern = "(?<![\w.-])(?<path>$(@($Move.Keys | ForEach-Object { [regex]::Escape($_) }) -join '|'))(?![\w-])"
+
+    # The target a link gives, rewritten, or the same where nothing moves for it.
+    $rewrite = {
+        param([string] $target)
+
+        $own = [regex]::Match($target, $script:RepositoryLinkPattern, 'IgnoreCase')
+
+        if ($own.Success) {
+            $ref = $own.Groups['ref'].Value
+            $path = $own.Groups['path']
+            $isFixed = ($ref -cmatch '^v\d' -and $ref -cne $Release) -or $ref -cmatch '^[0-9a-f]{7,40}$'
+
+            if (-not $Repository -or $own.Groups['repository'].Value -ine $Repository -or $isFixed -or -not $Move.Contains([uri]::UnescapeDataString($path.Value))) {
+                return $target
+            }
+
+            return $target.Substring(0, $path.Index) + $Move[[uri]::UnescapeDataString($path.Value)] + $target.Substring($path.Index + $path.Length)
+        }
+
+        if ($target -match '^[a-z][a-z0-9+.-]*:' -or $target.StartsWith('#') -or $target.StartsWith('//')) {
+            return $target
+        }
+
+        $parts = [regex]::Match($target, '^(?<path>[^?#]*)(?<rest>.*)$')
+        $path = $parts.Groups['path'].Value
+        if (-not $path) { return $target }
+
+        $isRooted = $path.StartsWith('/')
+        $resolved = Resolve-RepositoryPath -Folder $(if ($isRooted) { '' } else { $fromFolder }) -Path $path
+        if ($null -eq $resolved -or -not $resolved) { return $target }
+
+        $decoded = [uri]::UnescapeDataString($resolved)
+        $isMoved = $Move.Contains($decoded)
+        if (-not $isMoved -and ($isRooted -or $From -ceq $To)) { return $target }
+
+        $final = if ($isMoved) { $Move[$decoded] } else { $resolved }
+        $written = if ($isRooted) { "/$final" } else { Get-RepositoryRelativePath -Folder $toFolder -Path $final }
+        if ($path.EndsWith('/') -and -not $written.EndsWith('/')) { $written += '/' }
+        $written + $parts.Groups['rest'].Value
+    }
+
+    $targetPattern = '(?<=\]\()(?<target>[^)\s]+)|(?<=^ {0,3}\[[^\]\n]+\]:[ \t]*<?)(?<target>[^\s>]+)|' + $script:HtmlLinkPattern
+
+    for ($index = 0; $index -lt $lines.Count; $index++) {
+        $text = $lines[$index]
+        $spans = @()
+
+        if ($prose.Contains($index)) {
+            # A link in inline code is text, so it's read from the line with each code span blanked.
+            $masked = [regex]::Replace($text, $script:CodeSpanPattern, { param($match) ' ' * $match.Length })
+            $spans = @([regex]::Matches($masked, $targetPattern, 'IgnoreCase') | ForEach-Object { $_.Groups['target'] } | Where-Object Success | Sort-Object Index -Descending)
+        }
+
+        $outside = $text
+        $lineRewrites = [System.Collections.Generic.List[string]]::new()
+
+        foreach ($span in $spans) {
+            $old = $text.Substring($span.Index, $span.Length)
+            $decodedOld = if ($old.Contains('&')) { [System.Net.WebUtility]::HtmlDecode($old) } else { $old }
+            $new = & $rewrite $decodedOld
+
+            if (-not [string]::Equals($new, $decodedOld, [System.StringComparison]::Ordinal)) {
+                $text = $text.Substring(0, $span.Index) + $new + $text.Substring($span.Index + $span.Length)
+                $lineRewrites.Insert(0, "line $($index + 1): $old to $new")
+            }
+
+            $outside = $outside.Substring(0, $span.Index) + (' ' * $span.Length) + $outside.Substring($span.Index + $span.Length)
+        }
+
+        $lines[$index] = $text
+        $rewrites.AddRange($lineRewrites)
+
+        foreach ($match in [regex]::Matches($outside, $mentionPattern)) {
+            $mentions.Add([pscustomobject]@{ Line = $index + 1; Path = $match.Groups['path'].Value })
+        }
+    }
+
+    [pscustomobject]@{ Lines = $lines; Rewrites = @($rewrites); Mentions = @($mentions) }
+}
+
+# A document's text, read strictly as UTF-8: its lines, its line ending and whether it opens with a byte order mark, or
+# the number of its first line that isn't UTF-8.
+function Read-StrictUtf8Document {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $hasMark = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+    $start = if ($hasMark) { 3 } else { 0 }
+
+    # Bytes that aren't UTF-8 decode to different text under two replacements, and valid text decodes the same.
+    $decoding = [System.Text.Encoding]::GetEncoding('utf-8', [System.Text.EncoderFallback]::ReplacementFallback, [System.Text.DecoderReplacementFallback]::new([string] [char] 1))
+    $otherDecoding = [System.Text.Encoding]::GetEncoding('utf-8', [System.Text.EncoderFallback]::ReplacementFallback, [System.Text.DecoderReplacementFallback]::new([string] [char] 2))
+    $text = $decoding.GetString($bytes, $start, $bytes.Length - $start)
+    $other = $otherDecoding.GetString($bytes, $start, $bytes.Length - $start)
+
+    if (-not [string]::Equals($text, $other, [System.StringComparison]::Ordinal)) {
+        $at = 0
+        while ([int] $text[$at] -eq [int] $other[$at]) { $at++ }
+        return [pscustomobject]@{ Path = $Path; BadLine = 1 + @([regex]::Matches($text.Substring(0, $at), "`n")).Count }
+    }
+
+    [pscustomobject]@{ Path = $Path; BadLine = 0; HasMark = $hasMark; Newline = $(if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }); Lines = [string[]] ($text -split '\r?\n') }
+}
+
+# Writes a document's lines as UTF-8, with the line ending and the byte order mark it was read with.
+function Write-Utf8Document {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [string] $Newline, [bool] $HasMark)
+
+    $content = [System.Text.UTF8Encoding]::new($false).GetBytes(($Line -join $Newline))
+    $bytes = if ($HasMark) { [byte[]] (@(0xEF, 0xBB, 0xBF) + $content) } else { $content }
+    $folder = Split-Path -Parent $Path
+    if (-not (Test-Path -LiteralPath $folder -PathType Container)) { $null = New-Item -ItemType Directory -Path $folder }
+    [System.IO.File]::WriteAllBytes($Path, $bytes)
+}
+
 function Convert-RecordForm {
     <#
     .SYNOPSIS
-    Converts a repository's five root records to the form their templates give them, as far as a script can without
+    Converts a repository's five records to the form their templates give them, as far as a script can without
     losing a word, and returns the editorial worklist: what's left for the project's session.
 
     .DESCRIPTION
-    Reads README.md, CHANGELOG.md, DECISIONS.md, REQUESTS.md and docs/roadmap.md at the root, those it holds, and
-    rewrites the mechanical part of each, layout and labels alone, as the record form design sets out:
+    Reads README.md, CHANGELOG.md, docs/decisions.md, docs/requests.md and docs/roadmap.md under the root, those it
+    holds, and rewrites the mechanical part of each, layout and labels alone, as the record form design sets out:
 
+    - the decision record and the record of requests, kept as DECISIONS.md and REQUESTS.md at the root, move to
+      docs/decisions.md and docs/requests.md. Every link to either in the repository's documents points there, its
+      anchor kept: a relative link, from any folder or from the root as /<path>, and one into the repository's
+      address on GitHub at a branch or at the release the root's VERSION names, which is being made. A link at another
+      release's tag or at a commit stays, as does one in code, and the moved records' own links point from docs. Each
+      mention of an old path outside a link is on the worklist. A record the root holds at both paths is refused,
+      naming both, and neither is written.
     - each record's navigation line, the template's segments in order, then the record's own links. A record whose
       first block under its title is text gets the template's line before it. The roadmap's Latest release and On
       dev stay as it gives them, and the worklist names those it lacks.
@@ -3757,8 +3952,9 @@ function Convert-RecordForm {
     The repository's root.
 
     .PARAMETER Repository
-    The repository the root's dev-workflows.json is read for, as owner/name, where the root's origin doesn't name it,
-    as in a copy. The decision fields it declares are read from that file.
+    The repository the root's dev-workflows.json is read for, and whose address on GitHub the links that move with
+    the records give, as owner/name, where the root's origin doesn't name it, as in a copy. The decision fields it
+    declares are read from that file.
 
     .EXAMPLE
     Convert-RecordForm -Path . -WhatIf
@@ -3781,42 +3977,100 @@ function Convert-RecordForm {
     }
 
     $declared = Get-DeclaredDecisionField -RootPath $rootPath -Repository $Repository
-    $utf8 = [System.Text.UTF8Encoding]::new($false)
-    $decoding = [System.Text.Encoding]::GetEncoding('utf-8', [System.Text.EncoderFallback]::ReplacementFallback, [System.Text.DecoderReplacementFallback]::new([string] [char] 1))
-    $otherDecoding = [System.Text.Encoding]::GetEncoding('utf-8', [System.Text.EncoderFallback]::ReplacementFallback, [System.Text.DecoderReplacementFallback]::new([string] [char] 2))
     $files = [ordered]@{}
     $refusals = [System.Collections.Generic.List[string]]::new()
     $notes = [System.Collections.Generic.List[string]]::new()
+    $refuseUnreadable = { param($name, $read) $refusals.Add("Convert-RecordForm leaves $name as it is, since its line $($read.BadLine) isn't UTF-8"); $notes.Add("$name`:$($read.BadLine) is left as it is: the line isn't UTF-8") }
+
+    # Each record kept at the root moves to docs, unless the root holds it at both paths.
+    $move = [ordered]@{}
+    $sources = @{}
+
+    foreach ($old in $script:MovedRecord.Keys) {
+        $moved = $script:MovedRecord[$old]
+
+        if (-not (Test-Path -LiteralPath (Join-Path $rootPath $old) -PathType Leaf)) {
+            continue
+        }
+
+        if (Test-Path -LiteralPath (Join-Path $rootPath $moved.Path)) {
+            $refusals.Add("Convert-RecordForm leaves $old and $($moved.Path) as they are, since the root holds $($moved.Record) at both paths")
+            $notes.Add("$old`:1 is left as it is: the root holds $($moved.Record) at $($moved.Path) too")
+            $sources[$moved.Path] = $null
+            continue
+        }
+
+        $read = Read-StrictUtf8Document -Path (Join-Path $rootPath $old)
+
+        if ($read.BadLine) {
+            & $refuseUnreadable $old $read
+            $sources[$moved.Path] = $null
+            continue
+        }
+
+        $move[$old] = $moved.Path
+        $sources[$moved.Path] = $read
+    }
+
+    # Every link to a record that moves is rewritten across the repository's documents, and the links of the record.
+    $relinked = [ordered]@{}
+
+    if ($move.Count -gt 0) {
+        $repositoryName = $Repository
+
+        if (-not $repositoryName) {
+            # A folder within a working tree would read that tree's origin, so the root's is read where it's a top.
+            $top = Invoke-GitCommand -Path $rootPath -Arguments 'rev-parse', '--show-toplevel'
+
+            if ($top.Code -eq 0 -and [System.IO.Path]::GetFullPath(($top.Output -join '').Trim()).TrimEnd('\', '/') -ieq $rootPath.TrimEnd('\', '/')) {
+                $origin = Invoke-GitCommand -Path $rootPath -Arguments 'remote', 'get-url', 'origin'
+                if ($origin.Code -eq 0) { $repositoryName = (Read-GitHubRemote -Url (($origin.Output -join '').Trim())).Repository }
+            }
+        }
+
+        $versionFile = Join-Path $rootPath 'VERSION'
+        $release = if (Test-Path -LiteralPath $versionFile -PathType Leaf) { "v$([System.IO.File]::ReadAllText($versionFile).Trim())" } else { '' }
+
+        foreach ($document in Get-RepositoryDocument -RootPath $rootPath -Exclude @('.git', '.sandbox', 'node_modules')) {
+            $name = [System.IO.Path]::GetRelativePath($rootPath, $document.FullName).Replace('\', '/')
+            $to = if ($move.Contains($name)) { $move[$name] } else { $name }
+            $read = if ($move.Contains($name)) { $sources[$to] } else { Read-StrictUtf8Document -Path $document.FullName }
+
+            if ($read.BadLine) {
+                $notes.Add("$name`:$($read.BadLine) is left as it is, its links to the records that move among it: the line isn't UTF-8")
+                continue
+            }
+
+            $update = Update-MovedRecordLink -Line $read.Lines -From $name -To $to -Move $move -Repository $repositoryName -Release $release
+            $relinked[$to] = [pscustomobject]@{ From = $name; Read = $read; Update = $update }
+        }
+    }
 
     foreach ($name in $script:RecordRewrite.Keys) {
         $file = Join-Path $rootPath $name
 
-        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        if ($sources.Contains($name)) {
+            $read = $sources[$name]
+            if (-not $read) { continue }
+        }
+        elseif (Test-Path -LiteralPath $file -PathType Leaf) {
+            $read = Read-StrictUtf8Document -Path $file
+
+            if ($read.BadLine) {
+                & $refuseUnreadable $name $read
+                continue
+            }
+        }
+        else {
             continue
         }
 
-        $bytes = [System.IO.File]::ReadAllBytes($file)
-        $hasMark = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
-        $start = if ($hasMark) { 3 } else { 0 }
-
-        # Bytes that aren't UTF-8 decode to different text under two replacements, and valid text decodes the same.
-        $text = $decoding.GetString($bytes, $start, $bytes.Length - $start)
-        $other = $otherDecoding.GetString($bytes, $start, $bytes.Length - $start)
-
-        if (-not [string]::Equals($text, $other, [System.StringComparison]::Ordinal)) {
-            $at = 0
-            while ([int] $text[$at] -eq [int] $other[$at]) { $at++ }
-            $lineNumber = 1 + @([regex]::Matches($text.Substring(0, $at), "`n")).Count
-            $refusals.Add("Convert-RecordForm leaves $name as it is, since its line $lineNumber isn't UTF-8")
-            $notes.Add("$name`:$lineNumber is left as it is: the line isn't UTF-8")
-            continue
-        }
-
-        $files[$name] = [pscustomobject]@{ Path = $file; HasMark = $hasMark; Newline = $(if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }); Lines = [string[]] ($text -split '\r?\n') }
+        $lines = if ($relinked.Contains($name)) { $relinked[$name].Update.Lines } else { $read.Lines }
+        $files[$name] = [pscustomobject]@{ Path = $file; HasMark = $read.HasMark; Newline = $read.Newline; Lines = [string[]] $lines }
     }
 
     if ($files.Count -eq 0 -and $refusals.Count -eq 0) {
-        Write-Warning "Convert-RecordForm finds none of the five root records at $rootPath, README.md, CHANGELOG.md, DECISIONS.md, REQUESTS.md or docs/roadmap.md, so it converts nothing"
+        Write-Warning "Convert-RecordForm finds none of the five records at $rootPath, README.md, CHANGELOG.md, docs/decisions.md, docs/requests.md or docs/roadmap.md, or DECISIONS.md or REQUESTS.md at the root, so it converts nothing"
     }
 
     $record = [ordered]@{}
@@ -3855,15 +4109,48 @@ function Convert-RecordForm {
         Write-Verbose "$name`: $($context.Change.Count) changes"
 
         if ($context.Change.Count -gt 0 -and ($after -join "`n") -cne ($before -join "`n")) {
-            $writes.Add([pscustomobject]@{ File = $files[$name]; After = $after; Change = $context.Change })
+            $writes.Add([pscustomobject]@{ Name = $name; File = $files[$name]; After = $after; Change = $context.Change })
         }
     }
 
-    foreach ($write in $writes) {
-        if ($PSCmdlet.ShouldProcess($write.File.Path, "Convert to its template's form, $($write.Change.Count) changes, each at its line in the record as it is:`n$(@($write.Change | ForEach-Object { "  $_" }) -join "`n")")) {
-            $content = $utf8.GetBytes(($write.After -join $write.File.Newline))
-            $bytes = if ($write.File.HasMark) { [byte[]] (@(0xEF, 0xBB, 0xBF) + $content) } else { $content }
-            [System.IO.File]::WriteAllBytes($write.File.Path, $bytes)
+    # The links first, then each record's move, then its form, so each record converts where it now is.
+    $inPlace = [System.Collections.Generic.HashSet[string]]::new([string[]] @($files.Keys | Where-Object { -not $move.Values.Contains($_) }))
+    $listOf = { param($items) @($items | ForEach-Object { "  $_" }) -join "`n" }
+
+    foreach ($to in $relinked.Keys | Where-Object { -not $move.Contains($relinked[$_].From) -and $relinked[$_].Update.Rewrites.Count -gt 0 }) {
+        $entry = $relinked[$to]
+
+        if ($PSCmdlet.ShouldProcess((Join-Path $rootPath $to), "Rewrite its $($entry.Update.Rewrites.Count) links to the records that move, each at its line:`n$(& $listOf $entry.Update.Rewrites)")) {
+            Write-Utf8Document -Path (Join-Path $rootPath $to) -Line $entry.Update.Lines -Newline $entry.Read.Newline -HasMark $entry.Read.HasMark
+        }
+    }
+
+    foreach ($old in $move.Keys) {
+        $to = $move[$old]
+        $rewrites = @($relinked[$to].Update.Rewrites)
+
+        if ($PSCmdlet.ShouldProcess((Join-Path $rootPath $old), "Move to $to$(if ($rewrites.Count -gt 0) { ", rewriting its $($rewrites.Count) links from there, each at its line:`n$(& $listOf $rewrites)" })")) {
+            Write-Utf8Document -Path (Join-Path $rootPath $to) -Line $relinked[$to].Update.Lines -Newline $files[$to].Newline -HasMark $files[$to].HasMark
+            Remove-Item -LiteralPath (Join-Path $rootPath $old)
+            $null = $inPlace.Add($to)
+        }
+    }
+
+    foreach ($write in $writes | Where-Object { $inPlace.Contains($_.Name) }) {
+        if ($PSCmdlet.ShouldProcess($write.File.Path, "Convert to its template's form, $($write.Change.Count) changes, each at its line in the record as it is:`n$(& $listOf $write.Change)")) {
+            Write-Utf8Document -Path $write.File.Path -Line $write.After -Newline $write.File.Newline -HasMark $write.File.HasMark
+        }
+    }
+
+    # Each mention of a moved record's old path outside a link, in the records as converted and in every other document.
+    if ($move.Count -gt 0) {
+        $mentioned = @(foreach ($to in $relinked.Keys) {
+                $mentions = if ($converted.Contains($to)) { (Update-MovedRecordLink -Line $converted[$to] -From $to -To $to -Move $move).Mentions } else { $relinked[$to].Update.Mentions }
+                foreach ($mention in $mentions) { [pscustomobject]@{ Document = $to; Line = $mention.Line; Path = $mention.Path } }
+            })
+
+        foreach ($mention in $mentioned) {
+            $notes.Add("$($mention.Document):$($mention.Line) names $($mention.Path) outside a link, where $($script:MovedRecord[$mention.Path].Record) is now $($move[$mention.Path])")
         }
     }
 
@@ -3875,7 +4162,7 @@ function Convert-RecordForm {
 
     $items = @(Get-RecordFormProblem -Record $converted -DecisionField $declared | ForEach-Object { & $toItem $_.Text $(if ($_.IsAdvisory) { 'finding' } else { 'problem' }) }) + @($notes | ForEach-Object { & $toItem $_ 'note' })
     $order = @($script:RecordRewrite.Keys)
-    @($items | Sort-Object { [array]::IndexOf($order, $_.Record) }, Line)
+    @($items | Sort-Object { $at = [array]::IndexOf($order, $_.Record); if ($at -lt 0) { $order.Count } else { $at } }, Record, Line)
 
     # The refusals come once every other record is written and the worklist given, together, so a terminating error
     # names each and leaves the worklist with its caller.

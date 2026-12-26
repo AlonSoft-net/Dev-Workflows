@@ -2,7 +2,7 @@
 
 How a project that publishes packages releases only the packages that changed, while its maintainer still manages
 one product version. It answers
-[request 16](../../REQUESTS.md#16-a-release-publishes-only-the-packages-that-changed).
+[request 16](../requests.md#16-a-release-publishes-only-the-packages-that-changed).
 
 It's written for whoever builds or changes the release tooling, for a project that publishes packages, and for a
 project that takes another's packages. [The roadmap](../roadmap.md) says where building it stands.
@@ -161,7 +161,7 @@ published because the algorithm changed, and no historical toolchain or comparis
 
 **A link in a package's documentation into the project's own repository at the declared release's tag is read as
 version-neutral,** so a package whose documentation only moves its links to the next release keeps its fingerprint, as
-[its decision](../../DECISIONS.md#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral) sets out. Shipped documentation keeps linking at the release it
+[its decision](../decisions.md#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral) sets out. Shipped documentation keeps linking at the release it
 ships with, as the writing standard asks: a package carried forward keeps its README with links at the release that
 published it, and a package published anew carries links at the release that publishes it.
 

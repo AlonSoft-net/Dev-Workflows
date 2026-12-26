@@ -1,7 +1,7 @@
 # Work registry design
 
 *Approved by the maintainer on December 22, 2026, as option C, built in two steps after `1.0.0-rc.4`, as
-[the decision](../../DECISIONS.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
+[the decision](../decisions.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
 sets out, and built in `1.0.0-rc.5`.*
 
 The cleanup decides whether a `.sandbox` item is still needed by one measure, the window: seven days in which nothing
@@ -305,7 +305,7 @@ leaves open, against this design:
 | A worktree moved by hand is matched to its record by the name its git folder ends in | Stays. A worktree keeps git's record, and the registry names no git folder |
 | On Linux, an item's time is its newest write time alone | Narrowed: registration closes it for an item's arrival, with the status-change time of each item's top. An extraction into a registered item's subfolder while nothing holds it stays uncovered, as [What changes in the cleanup](#what-changes-in-the-cleanup-and-what-stays) says |
 | A tooling folder replaced under the same name by another old folder, between a worktree's verdict and its move | Closed where the verdict records the identity of each entry at the `.sandbox`'s top, as a record does |
-| A `.sandbox` item that holds a repository with a commit stays, since the cleanup reads no remote but the project's | Closed for a disposable reference copy: `New-WorkItem -Clone` clones it and records every commit its references hold once it's made. It holds no work of its own while its references and their reflogs reach no commit beyond those, and it holds no change, no file git doesn't ignore and no stash. A repository made for development, or found without enough known about its purpose and history, stays, as [the decision](../../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out |
+| A `.sandbox` item that holds a repository with a commit stays, since the cleanup reads no remote but the project's | Closed for a disposable reference copy: `New-WorkItem -Clone` clones it and records every commit its references hold once it's made. It holds no work of its own while its references and their reflogs reach no commit beyond those, and it holds no change, no file git doesn't ignore and no stash. A repository made for development, or found without enough known about its purpose and history, stays, as [the decision](../decisions.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit) sets out |
 | A path spelled in another case, on a volume whose case rule the comparison doesn't follow, as macOS's default volume or a case-sensitive Windows folder | Closed by the first step, which compares paths in the spelling the file system gives, as [Identity](#identity) sets out |
 | The fixes `1.0.0-rc.4` carries: the prune, the removal at a branch's judged tip, the git floor and the worktree's reread | Unchanged. Each reads git or the file system, which the registry doesn't replace |
 
@@ -333,7 +333,7 @@ measurement goes to the maintainer before the step lands.
   keeps it whole.
 - **The rule that a session makes and holds its items through the commands** asks a session to work a certain way
   from then on, and nothing of a project's files, settings or worktrees. So it's a compatible addition, as
-  [the decision on `1.0.0-rc.4`'s other rules](../../DECISIONS.md#100-rc4s-other-new-rules-are-compatible-additions)
+  [the decision on `1.0.0-rc.4`'s other rules](../decisions.md#100-rc4s-other-new-rules-are-compatible-additions)
   counts such rules. Without it, holds are rare, and the registry gives the registration times alone.
 - **`.keep` files stay valid** and keep their meaning.
 
@@ -364,11 +364,11 @@ C is built in two steps after `1.0.0-rc.4`, each a compatible addition:
 ## Related decisions
 
 - [A repository inside a `.sandbox` item stays where it holds a
-  commit](../../DECISIONS.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit)
+  commit](../decisions.md#a-repository-inside-a-sandbox-item-stays-where-it-holds-a-commit)
 - [`1.0.0-rc.4` waits for two git fixes, and the work registry is approved for after
-  it](../../DECISIONS.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
+  it](../decisions.md#100-rc4-waits-for-two-git-fixes-and-the-work-registry-is-approved-for-after-it)
 - [`1.0.0-rc.4` waits for the cleanup's fixes, and its first removal for a fresh
-  list](../../DECISIONS.md#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list)
+  list](../decisions.md#100-rc4-waits-for-the-cleanups-fixes-and-its-first-removal-for-a-fresh-list)
 - [The cleanup design's turned-down record of which session made each
   item](../accepted/cleanup-design.md#turned-down), which this design reopens. A record of who made an item still
   says nothing of whether it's needed. A record of who holds it now does.

@@ -1,8 +1,8 @@
 # Exact dependency pins design
 
-It answers [request 36](../../REQUESTS.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly),
+It answers [request 36](../requests.md#36-a-stable-package-can-pin-another-of-its-projects-packages-exactly),
 and it's written for whoever builds it in `1.0.0-rc.7` and for a project whose packages pin one another, as
-[its decision](../../DECISIONS.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2) sets out.
+[its decision](../decisions.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2) sets out.
 
 A package can need another package of its project at exactly the version it was built with, at every stage. A test
 driver that reads an interop package's internals through `InternalsVisibleTo` fails at run time beside any other
@@ -186,9 +186,9 @@ beside `Sample.Charts 1.3.0`, whose floor `1.4.0` satisfies.
 
 ## Related decisions
 
-- [A stable package may pin another exactly, under the fingerprint's version 2](../../DECISIONS.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
-- [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
-- [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](../../DECISIONS.md#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
-- [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
-- [Release candidates break where a better design calls for it, until the first stable release](../../DECISIONS.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
+- [A stable package may pin another exactly, under the fingerprint's version 2](../decisions.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
+- [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../decisions.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
+- [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](../decisions.md#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
+- [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../decisions.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
+- [Release candidates break where a better design calls for it, until the first stable release](../decisions.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
 

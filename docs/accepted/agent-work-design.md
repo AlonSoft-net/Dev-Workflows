@@ -5,7 +5,7 @@ How Dev-Workflows builds the agent-work half of
 which model does each job, the context each receives, how an independent review runs, and the capacity a session may
 take beyond the default limits. It's written for the maintainer, who approves it, and for the sessions that build it
 in `1.0.0-rc.4`, as
-[the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
+[the decision](../decisions.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. [The documentation standards design](documentation-standards-design.md) builds the proposal's other half.
 Nothing in this design is built before it's approved.
 
@@ -37,7 +37,7 @@ Every session and agent works in one of three roles. The role decides its model 
 
 The independent reviewer runs on Opus, since Opus at high or extra high effort is often enough for the issue at hand.
 Fable is used only in the reviewer's cases above, and only once the maintainer approves it for the task, as
-[the decision](../../DECISIONS.md#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word) sets out.
+[the decision](../decisions.md#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word) sets out.
 
 - **A session asks before it uses Fable,** with the work's other open questions: the case, why Opus isn't enough for
   it, and the task it's for.
@@ -276,7 +276,7 @@ Each rule is stated in full once, and every other place states it in a sentence 
   to get around the limit. Barring it outright lets the primary session count the limit alone, with nothing to track
   across the tree.
 - **The independent reviewer runs on Opus, and Fable only on the maintainer's word,** in the reviewer's cases, as
-  [the decision](../../DECISIONS.md#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word)
+  [the decision](../decisions.md#the-independent-reviewer-runs-on-opus-and-fable-only-on-the-maintainers-word)
   sets out. The proposal gave every independent review to Fable.
 - **Sensitive code is named:** credentials and permissions, releases and publishing, and data migrations. The proposal
   leaves it open, and the reviewer's cases need it.
@@ -289,7 +289,7 @@ Each rule is stated in full once, and every other place states it in a sentence 
   one-reviewer limit and spares a second reading of the same code.
 - **The machine rules carry only the shared limits.** The roles, the reviews and the requests are project rules, so a
   project takes them up with its release, as the decision and [a release candidate's
-  changes](../../DECISIONS.md#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision)
+  changes](../decisions.md#a-break-is-deliberate-and-a-release-candidate-takes-one-only-on-the-maintainers-decision)
   require.
 
 ## Turned down

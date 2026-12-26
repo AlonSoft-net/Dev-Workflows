@@ -1,6 +1,6 @@
 # Fast and full gates design
 
-It carries out [the decision](../../DECISIONS.md#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7)
+It carries out [the decision](../decisions.md#dev-workflows-gate-splits-into-a-fast-gate-and-a-full-gate-in-100-rc7)
 that Dev-Workflows' gate splits into a fast gate and a full gate, and it's written for whoever builds it in
 `1.0.0-rc.7`.
 

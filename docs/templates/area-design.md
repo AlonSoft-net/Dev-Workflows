@@ -20,6 +20,6 @@
 
 ## Related decisions
 
-- [{{Approved decision}}](../DECISIONS.md#{{anchor}})
+- [{{Approved decision}}](../decisions.md#{{anchor}})
 
 <!-- Keep progress in the roadmap or the active implementation plan. -->

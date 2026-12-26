@@ -4,7 +4,7 @@ One structure for the documents of every repository Dev-Workflows manages, so a 
 the root of `docs/` and sees at once whether a design or a plan is proposed, accepted or rejected. It's written for
 the maintainer, who approves it, and for each repository's sessions, which follow it. It's built in `1.0.0-rc.4`,
 with [the documentation standards](documentation-standards-design.md) and aligned with them, as
-[the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
+[the decision](../decisions.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. Nothing in it is built before it's approved.
 
 ## The directories
@@ -25,8 +25,11 @@ A document's directory says its approval, and its filename says its type and its
 - **A proposal of several files keeps them together** in one folder named by its subject, such as
   `docs/proposals/documentation-and-agent-work/`. Once accepted, each file goes where its type belongs: a design to
   `docs/accepted/`, a template to `docs/templates/`, an example to `docs/examples/`.
-- **The repository's own records stay at its root:** `README.md`, `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` and
-  `SECURITY.md`.
+- **The repository's own records stay at its root,** but for the decision record and the record of requests:
+  `README.md`, `CHANGELOG.md` and `SECURITY.md`. The decision record is `docs/decisions.md`, and the record of
+  requests `docs/requests.md`, as
+  [the decision on their
+  paths](../decisions.md#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7) sets out.
 - **Runnable samples and example projects** may live in a repository-level `examples/`, apart from `docs/examples/`.
 
 ## Filenames

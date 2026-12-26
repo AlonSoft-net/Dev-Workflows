@@ -1,6 +1,6 @@
 # Roadmap
 
-**Latest release** [`1.0.0-rc.6`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.6) · **On dev** [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
+**Latest release** [`1.0.0-rc.6`](https://github.com/AlonSoft-net/Dev-Workflows/releases/tag/v1.0.0-rc.6) · **On dev** [`1.0.0-rc.7`](../CHANGELOG.md#100-rc7) · [Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md)
 
 Dev-Workflows' latest release is [`1.0.0-rc.6`](#progress). `1.0.0-rc.5` closes every loose end, makes the work as fast
 as it can be, and holds every project to the documentation standard, and `1.0.0-rc.6` fixes its documents action,
@@ -126,7 +126,7 @@ Dev-Workflows' gate passes within its two-minute aim while another project's hea
 takes about 545 seconds, set by four cases of 126 to 264 seconds each. `1.0.0-rc.7` reduces the gate's total cost:
 where each expensive case spends its time, its redundant setup, process starts and restores, and which scenarios can
 exercise the same behavior directly, measured in paired runs, as
-[its decision](../DECISIONS.md#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
+[its decision](decisions.md#the-gate-within-two-minutes-is-reached-by-reducing-the-gates-total-cost-in-100-rc7)
 sets out. The cost that remains justifies a fast gate and a full gate apart, which
 [the fast and full gates design](accepted/fast-and-full-gates-design.md) sets out.
 
@@ -144,7 +144,7 @@ about 200 seconds, and the upgrade command's three cases, about 130 to 170 secon
 run in the upgrade cases takes one to two seconds: a restore graph for each project outside the solution, and a
 restore of every target again once the command pins a package or restores against a candidate's feed, which the
 command keeps. The two-minute aim stays the goal the gate's speed is improved toward, as
-[the decision](../DECISIONS.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) sets
+[the decision](decisions.md#dev-workflows-gate-keeps-its-parts-in-parallel-and-the-upgrade-command-as-it-is) sets
 out.
 
 ## Proposed

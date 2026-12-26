@@ -30,7 +30,7 @@ requests are among [the documents](#the-documents) below.
   [the readable records design](accepted/readable-records-design.md#restructuring-an-old-record) sets out. No
   decision stays a row of a table, and the check fails a table whose header names a Decision column.
 - **A decision record over 50 entries or 64 KB has an index by area,** and a smaller one may have one.
-- **A project that keeps several decision records merges them into `DECISIONS.md`** as it adopts the standard, each
+- **A project that keeps several decision records merges them into `docs/decisions.md`** as it adopts the standard, each
   record's entries restructured into this form, and every link to them re-pointed.
 - **A decision that changes a document changes that document too,** in the same commit.
 - **A decision about one piece of work alone needs no entry:** approving a task, granting a permission, or letting a
@@ -56,7 +56,7 @@ requests are among [the documents](#the-documents) below.
     ```
   - The entry's fields follow, each written `- **Decision:** …` or followed by a nested list: Decision and Why, which
     every entry gives, then Alternatives, Applies to, Review and Supersedes, in that order, as the
-    [decision template](templates/DECISIONS.md) gives them. A field the project's own rules require of a decision
+    [decision template](templates/decisions.md) gives them. A field the project's own rules require of a decision
     follows Supersedes, once, where the project's `dev-workflows.json` names it under `records`, as
     `"records": { "decisionFields": ["Legal documents"] }`.
   - The review, an approval or a confirmation with its date, a condition it adds and a correction of a fact the entry
@@ -143,8 +143,8 @@ A link from outside the repository names a release or a commit, so it keeps work
 - **Another project's document** that links a moved document at a branch breaks the same way, so the change asks that
   project to re-point the link.
 
-**The five root records take the form their templates give them, every entry included,** a published one too:
-`README.md`, `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` and `docs/roadmap.md`, as
+**The five records take the form their templates give them, every entry included,** a published one too:
+`README.md`, `CHANGELOG.md`, `docs/decisions.md`, `docs/requests.md` and `docs/roadmap.md`, as
 [the record form design](accepted/record-form-design.md) sets out. A record kept in another form is converted as the
 project takes `1.0.0-rc.7`, in a commit of its own before its take. The tooling's `Convert-RecordForm` makes the
 mechanical part of the change, layout and labels alone, verifies that every entry's words stay and returns what's
@@ -166,9 +166,10 @@ A document's directory says its approval, and its filename says its type and its
 - **A directory is made only once a document needs it,** and no other sits under `docs/`. A document is a file
   directly in its directory. A proposal of several files keeps them in one folder named by its subject, in
   `docs/proposals/`, and once accepted each file goes where its type belongs.
-- **The repository's own records stay at its root:** `README.md`, `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` and
-  `SECURITY.md`, and a history the project keeps of something of its own, named `<SUBJECT>-HISTORY.md`, such as
-  `VERSION-HISTORY.md`. Runnable samples may live in a repository-level `examples/`.
+- **The repository's own records stay at its root,** but for the decision record and the record of requests:
+  `README.md`, `CHANGELOG.md` and `SECURITY.md`, and a history the project keeps of something of its own, named
+  `<SUBJECT>-HISTORY.md`, such as `VERSION-HISTORY.md`. The decision record is `docs/decisions.md`, and the record of
+  requests `docs/requests.md`. Runnable samples may live in a repository-level `examples/`.
 - **A design, a plan or a specification is named `<subject>-<type>.md`:** `<subject>-design.md`,
   `<subject>-implementation-plan.md` or `<subject>-specification.md`, the subject in lowercase words joined by
   hyphens. Related documents share their subject and link each other. A general document keeps its established name,
@@ -205,8 +206,8 @@ under these labels, whatever path a project already uses, and may add other link
 | --- | --- | --- |
 | Where does the project stand? What needs my attention, and what comes next? | Roadmap | `docs/roadmap.md` |
 | What was released? What do I need to change? | Changelog | `CHANGELOG.md` |
-| What was decided or rejected, and why? | Decisions | `DECISIONS.md` |
-| What did another project ask for? | Requests | `REQUESTS.md` |
+| What was decided or rejected, and why? | Decisions | `docs/decisions.md` |
+| What did another project ask for? | Requests | `docs/requests.md` |
 
 Each fact has one home. A second document names the item and links to it.
 
@@ -270,7 +271,7 @@ A status is a mark and a word, or *Unknown* during a migration:
 ### The changelog
 
 The changelog keeps one entry to a release, newest first, after its navigation line,
-`[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)`, with no text between them. Each entry is headed by its
+`[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)`, with no text between them. Each entry is headed by its
 version in backticks, and its first line is its date line, `*Unreleased*` or `*December 26, 2026*`, which the release
 tooling reads and dates. One paragraph may follow it, giving the contract versions or the requests the release answers.
 Within every entry, a published one included, the changes come under these categories, in this order, each once, an
@@ -355,16 +356,16 @@ code and comments, so a fenced example never counts:
 - the changelog's entries: at least one headed by its version, the unreleased entry, the one that reads
   *Unreleased*, written in categories, and each entry that uses a category holding the categories in order, none
   empty, with each breaking change's migration;
-- the five root records' form, every entry included, each problem naming the record's line: each record's navigation
+- the five records' form, every entry included, each problem naming the record's line: each record's navigation
   line, the README's paragraph and its First use, Example and Project sections, each changelog entry's date line,
   categories, bold leads and migration sub-items, each decision's status line and fields, each request's heading,
   status line and fields, and the roadmap's done rows first and each released version's total row, as
   [the record form design](accepted/record-form-design.md#the-form-of-each-record) sets out;
-- the requests, `REQUESTS.md`, at the root;
-- the decision record, `DECISIONS.md`, which holds each decided document's decision, and whose entries, every
-  second-level heading but the Index and Decisions by area, each state one force, pair each supersession both ways,
-  each **Supersedes:** linking its entries as `[<title>](#<anchor>)`, keep their identifiers and headings unique, and
-  appear once in its index where it has one;
+- the requests, `docs/requests.md`, and no `REQUESTS.md` at the root;
+- the decision record, `docs/decisions.md`, and no `DECISIONS.md` at the root, which holds each decided document's
+  decision, and whose entries, every second-level heading but the Index and Decisions by area, each state one force,
+  pair each supersession both ways, each **Supersedes:** linking its entries as `[<title>](#<anchor>)`, keep their
+  identifiers and headings unique, and appear once in its index where it has one;
 - the decision record's shape: no decision held as a table's row, and an index where it holds over 50 entries or
   64 KB;
 - no table cell in the decision record or the roadmap over 400 characters of plain text;

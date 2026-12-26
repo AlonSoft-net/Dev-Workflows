@@ -2,10 +2,10 @@
 
 How a consumer's pre-test of a candidate runs without a session in the consumer's repository, so a candidate's round
 waits on no repository's session. It carries out
-[the decision](../../DECISIONS.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
+[the decision](../decisions.md#100-rc5-takes-the-affected-set-request-21-and-pre-tests-without-a-session-in-each-repository)
 that `1.0.0-rc.5` builds it.
 
-It's written for whoever builds it, and for a project taking it up, as [the decision](../../DECISIONS.md#a-producers-session-pre-tests-each-consumer-on-the-machine-in-a-clone)
+It's written for whoever builds it, and for a project taking it up, as [the decision](../decisions.md#a-producers-session-pre-tests-each-consumer-on-the-machine-in-a-clone)
 sets out.
 
 ## The pre-test the producer runs

@@ -492,7 +492,7 @@ function Get-TestRoadmap {
     param([string] $Introduction = 'Nothing is open.')
 
     $sections = 'Progress', 'Needs a decision', 'The work', 'Outstanding work', 'Proposed', 'Deferred', 'Rejected proposals'
-    $navigation = 'No release yet · **On dev** [`1.0.0`](../CHANGELOG.md#100) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)'
+    $navigation = 'No release yet · **On dev** [`1.0.0`](../CHANGELOG.md#100) · [Changelog](../CHANGELOG.md) · [Decisions](decisions.md) · [Requests](requests.md)'
     (@('# Roadmap', '', $navigation, '', $Introduction, '') + @($sections | ForEach-Object { "## $_", '', 'None.', '' })) -join "`n"
 }
 
@@ -502,10 +502,10 @@ function Write-TestStandardDocuments {
     param([Parameter(Mandatory)] [string] $Path, [string] $Introduction = 'Nothing is open.', [string] $Readme = '')
 
     $documents = [ordered]@{
-        'README.md' = "# Sample`n`nA sample project.`n`n## First use`n`nRun it.`n`n## Example`n`nIt runs.`n`n## Project`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](DECISIONS.md) · [Requests](REQUESTS.md)`n$Readme"
-        'CHANGELOG.md' = "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)`n`n## ``1.0.0```n`n*Unreleased*`n"
-        'DECISIONS.md' = "# Decisions`n`n[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)`n"
-        'REQUESTS.md' = "# Requests`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)`n"
+        'README.md' = "# Sample`n`nA sample project.`n`n## First use`n`nRun it.`n`n## Example`n`nIt runs.`n`n## Project`n`n[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Decisions](docs/decisions.md) · [Requests](docs/requests.md)`n$Readme"
+        'CHANGELOG.md' = "# Changelog`n`n[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)`n`n## ``1.0.0```n`n*Unreleased*`n"
+        'docs/decisions.md' = "# Decisions`n`n[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)`n"
+        'docs/requests.md' = "# Requests`n`n[Roadmap](roadmap.md) · [Changelog](../CHANGELOG.md)`n"
         'docs/roadmap.md' = Get-TestRoadmap -Introduction $Introduction
     }
     $null = New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs')
@@ -1537,9 +1537,9 @@ function global:npm {
         $null = Write-TestStandardDocuments -Path $directory
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted')
 
-        & $write 'DECISIONS.md' '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '',
+        & $write 'docs/decisions.md' '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '',
         '- **Decided:** [the design](https://github.com/sample-org/sample/blob/main/docs/accepted/linked-design.md).'
-        & $write 'CHANGELOG.md' '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](DECISIONS.md)', '', '## `1.0.0`', '', '*Unreleased*', '', '- **A change** outside the categories.'
+        & $write 'CHANGELOG.md' '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '## `1.0.0`', '', '*Unreleased*', '', '- **A change** outside the categories.'
         & $write 'docs/accepted/area-design.md' '# Area'
         & $write 'docs/accepted/linked-design.md' '# Linked'
         $step = Read-TestActionStep -Action 'documents' -Step 'Check the documents'
@@ -1568,7 +1568,7 @@ function global:npm {
         $expected = @(
             'Checked 7 documents, the 15 links they give and the 0 Mermaid diagrams they hold.'
             '  CHANGELOG.md''s unreleased entry, 1.0.0, gives its changes outside the standard''s categories'
-            '  Unrecorded: docs/accepted/area-design.md is in docs/accepted, and no decision in DECISIONS.md links it'
+            '  Unrecorded: docs/accepted/area-design.md is in docs/accepted, and no decision in docs/decisions.md links it'
             'The documents'' check failed: 1 problem and 1 unrecorded document.'
         )
 

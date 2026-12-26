@@ -1,8 +1,8 @@
 # Individual versions for every project design
 
-It carries out [the decision](../../DECISIONS.md#per-package-versioning-becomes-every-projects-in-100-rc7) that every
+It carries out [the decision](../decisions.md#per-package-versioning-becomes-every-projects-in-100-rc7) that every
 project versions its packages individually, and it's written for whoever builds it in `1.0.0-rc.7` and for each project
-that takes the release, as [its decision](../../DECISIONS.md#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7) sets out.
+that takes the release, as [its decision](../decisions.md#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7) sets out.
 
 Every project that publishes packages versions them individually: each release publishes the packages that changed,
 and carries every other package forward at the version of the release that last published it, as the
@@ -10,7 +10,7 @@ and carries every other package forward at the version of the release that last 
 go, as a breaking change with its migration. Each operation that releases refuses a project's `dev-workflows.json`
 that still sets `packageVersioning`, with a message that says to remove it, and the shared automation goes on serving
 a project that keeps it while it follows an earlier release, as
-[the decision on what each operation holds](../../DECISIONS.md#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows)
+[the decision on what each operation holds](../decisions.md#each-operation-holds-a-projects-file-to-what-its-responsible-for-and-shared-infrastructure-serves-every-release-a-project-follows)
 sets out.
 
 Three rules make one model serve every project:
@@ -61,7 +61,7 @@ was published, or it's at a pre-release of a stage the release leaves. Every oth
 ### The comparison pass's checkout
 
 **The comparison pass checks out its two builds beside the project's own checkout,** in the folder that holds it, at
-one fixed path, as [its decision](../../DECISIONS.md#the-comparison-pass-builds-beside-the-projects-checkout) sets out. A path the project's build takes from
+one fixed path, as [its decision](../decisions.md#the-comparison-pass-builds-beside-the-projects-checkout) sets out. A path the project's build takes from
 its checkout's parent, such as a project referenced from a repository checked out beside it, then resolves in the pass
 as it does in the project's gate. Only the checkouts move: the builds' packages stay in the runner's temporary folder.
 
@@ -158,7 +158,7 @@ one, and only a release made before it lacks one.
     file names the new message.
 - **`tests/Modules.Tests.ps1`,** the fingerprint's cases for
   [documentation links at the release's tag](../accepted/package-versions-design.md#documentation-links-at-the-releases-tag),
-  as [their decision](../../DECISIONS.md#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral) lists them:
+  as [their decision](../decisions.md#a-packages-fingerprint-reads-its-documentations-links-at-the-releases-own-tag-as-version-neutral) lists them:
   1. advancing only the release tag in eligible links leaves the fingerprint unchanged;
   2. changing a README's content changes it;
   3. changing a link's destination, query or fragment changes it;
@@ -215,7 +215,7 @@ publishes no package.
 
 **The break:** `packageVersioning` goes, and every project that publishes packages runs the comparison pass and writes
 a release manifest. It's taken under
-[the standing decision](../../DECISIONS.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
+[the standing decision](../decisions.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
 for release candidates. The changelog gives each migration under Breaking changes.
 
 | Project | Its migration, in the commit that takes this release |
@@ -243,7 +243,7 @@ for release candidates. The changelog gives each migration under Breaking change
 
 - **Keeping `single` as a setting,** as a difference in requirements. The difference it served, packages that promise
   one version, is kept by their files alone, so the setting would stay only for compatibility, which
-  [the defaults decision](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
+  [the defaults decision](../decisions.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
   rules out.
 - **A declared group of packages,** in `dev-workflows.json`, published together where any member changes. It's a
   setting, a decision rule, a release-check rule, and a constraint that a group's members share one pack job, since a
@@ -283,11 +283,11 @@ for release candidates. The changelog gives each migration under Breaking change
 
 ## Related decisions
 
-- [Individual versions for every project are built as their design sets out, in `1.0.0-rc.7`](../../DECISIONS.md#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7)
-- [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
-- [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](../../DECISIONS.md#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
-- [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
-- [Request 16 goes into `1.0.0-rc.3` as an opt-in](../../DECISIONS.md#request-16-goes-into-100-rc3-as-an-opt-in)
-- [A stable package may pin another exactly, under the fingerprint's version 2](../../DECISIONS.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
-- [Release candidates break where a better design calls for it, until the first stable release](../../DECISIONS.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
+- [Individual versions for every project are built as their design sets out, in `1.0.0-rc.7`](../decisions.md#individual-versions-for-every-project-are-built-as-their-design-sets-out-in-100-rc7)
+- [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../decisions.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
+- [Per-package versioning becomes every project's in `1.1.0`, once the projects with several packages confirm it](../decisions.md#per-package-versioning-becomes-every-projects-in-110-once-the-projects-with-several-packages-confirm-it)
+- [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../decisions.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
+- [Request 16 goes into `1.0.0-rc.3` as an opt-in](../decisions.md#request-16-goes-into-100-rc3-as-an-opt-in)
+- [A stable package may pin another exactly, under the fingerprint's version 2](../decisions.md#a-stable-package-may-pin-another-exactly-under-the-fingerprints-version-2)
+- [Release candidates break where a better design calls for it, until the first stable release](../decisions.md#release-candidates-break-where-a-better-design-calls-for-it-until-the-first-stable-release)
 

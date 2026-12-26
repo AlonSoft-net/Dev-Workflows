@@ -2,9 +2,9 @@
 
 How a candidate's gate runs only the jobs its change reaches, while the release still publishes packages built from
 the candidate's own commit. It answers
-[request 21](../../REQUESTS.md#21-a-candidates-gate-runs-what-its-change-reaches).
+[request 21](../requests.md#21-a-candidates-gate-runs-what-its-change-reaches).
 
-It's written for whoever builds it, and for a project taking it up, as [the decision](../../DECISIONS.md#a-candidates-gate-runs-only-what-its-change-reaches-for-every-project)
+It's written for whoever builds it, and for a project taking it up, as [the decision](../decisions.md#a-candidates-gate-runs-only-what-its-change-reaches-for-every-project)
 sets out.
 
 ## The rule
@@ -27,7 +27,7 @@ already sets out how the jobs are filtered. A push to `candidate` stops being a 
 
 **A push counts from the integration run that passed where the landing rebased its branch over roadmap commits,
 comparing its tree with the commit that run passed on,** as
-[the decision](../../DECISIONS.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions) sets out.
+[the decision](../decisions.md#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions) sets out.
 `Complete-IntegrationBranch` lands such a branch as its verified tip rebased onto `dev`, so neither `dev` nor a later
 `candidate` holds the commit the run passed on. The landing's record gives it.
 

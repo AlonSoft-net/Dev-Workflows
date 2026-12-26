@@ -1,8 +1,8 @@
 # Work watchdog design
 
-It answers the watchdog of [request 33](../../REQUESTS.md#33-a-watchdog-finds-work-that-stopped-progressing), and
+It answers the watchdog of [request 33](../requests.md#33-a-watchdog-finds-work-that-stopped-progressing), and
 it's written for whoever builds it in `1.0.0-rc.7` and for the sessions that run it, as
-[its decision](../../DECISIONS.md#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs) sets out.
+[its decision](../decisions.md#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs) sets out.
 
 Work in flight can stop moving without failing. An integration run's Linux browser job sat for an hour in Playwright's
 `install --with-deps webkit`, downloading at a few KB/s. No check failed it, and the CI watcher reads only runs that
@@ -145,7 +145,7 @@ time it returns. Its return wakes the session, which reports the stall to the ma
   `Start-VisibleRun` writes. A session that doesn't run `Watch-Work` works as before.
 - **The rule that a session starts `Watch-Work` as it starts** asks a session to work a certain way from then on, and
   nothing of a project's files, so it's a compatible addition, as
-  [the decision on `1.0.0-rc.4`'s other rules](../../DECISIONS.md#100-rc4s-other-new-rules-are-compatible-additions)
+  [the decision on `1.0.0-rc.4`'s other rules](../decisions.md#100-rc4s-other-new-rules-are-compatible-additions)
   counts such rules. The project rules and the reporting document state it.
 - **The cleanup keeps `~/.dev-workflows/watch`,** as it keeps the home's other records. The passes remove what's
   stale there, as above.
@@ -162,7 +162,7 @@ time it returns. Its return wakes the session, which reports the stall to the ma
 - **Reading the run slots,** `~/.dev-workflows/slots`, that tooling before `1.0.0-rc.5` takes. No release since keeps
   them, and a project on such a release takes a later one.
 - **A window each project sets,** which [the defaults
-  decision](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
+  decision](../decisions.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
   turns down without a difference in requirements. The CI step's window already follows each job's own history.
 - **Reporting a stall in the project's repository,** as the CI watcher does. A session tells the maintainer directly,
   in minutes, and an issue from the machine is something sent outside, which waits for the maintainer's word.
@@ -188,10 +188,10 @@ time it returns. Its return wakes the session, which reports the stall to the ma
 
 ## Related decisions
 
-- [The work watchdog reads agents' transcripts and every watched project's runs](../../DECISIONS.md#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs)
-- [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](../../DECISIONS.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
-- [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../../DECISIONS.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
-- [The CI watcher reports each incident once](../../DECISIONS.md#the-ci-watcher-reports-each-incident-once)
-- [Heavy runs wait only while the machine is short, and no slot counts them](../../DECISIONS.md#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)
-- [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../../DECISIONS.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
+- [The work watchdog reads agents' transcripts and every watched project's runs](../decisions.md#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs)
+- [Request 33's time limit goes into `1.0.0-rc.5`, and its watchdog and request 34 into `1.1.0`](../decisions.md#request-33s-time-limit-goes-into-100-rc5-and-its-watchdog-and-request-34-into-110)
+- [`1.0.0-rc.7` carries every open request and the rest of the work planned for `1.1.0`](../decisions.md#100-rc7-carries-every-open-request-and-the-rest-of-the-work-planned-for-110)
+- [The CI watcher reports each incident once](../decisions.md#the-ci-watcher-reports-each-incident-once)
+- [Heavy runs wait only while the machine is short, and no slot counts them](../decisions.md#heavy-runs-wait-only-while-the-machine-is-short-and-no-slot-counts-them)
+- [Dev-Workflows gives every project one default, and a setting needs a concrete reason](../decisions.md#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason)
 

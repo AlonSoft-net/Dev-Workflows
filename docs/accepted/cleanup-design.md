@@ -5,7 +5,7 @@ branches, worktrees, and the release checkouts in the machine's Dev-Workflows ho
 the cleanup. It decides what counts as a leftover, what guards every removal, who removes leftovers and when, how no
 worktree holds a branch the main checkout uses, and how each piece arrives without leaving a project out of
 compliance. It's proposed for `1.0.0-rc.4`, as
-[the decision](../../DECISIONS.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
+[the decision](../decisions.md#100-rc4-carries-the-standards-for-documentation-and-agent-work-the-documentation-structure-and-cleanup)
 sets out. Nothing in it is built before it's approved.
 
 ## Leftovers
@@ -300,7 +300,7 @@ covers, since the commit carries what the change makes false.
 ## Compatibility
 
 Three of the cleanup's project rules are breaking changes, which `1.0.0-rc.4` makes on the maintainer's decision, as
-[the decision](../../DECISIONS.md#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory) sets out:
+[the decision](../decisions.md#100-rc4s-worktree-and-cleanup-rules-are-breaking-changes-kept-mandatory) sets out:
 a session runs `Remove-Leftover` as it starts, a linked worktree never checks out a permanent branch, and a long-lived
 worktree slot is locked. They give every project one way of working with worktrees, keep a worktree from holding a
 permanent branch, and keep a long-lived slot from being removed. A project following `1.0.0-rc.3` meets none of them
@@ -333,7 +333,7 @@ until it migrates, as the changelog's entry says. Everything else arrives as a c
 | The rules in full | `docs/agents.md`: a section on leftovers and the guards, and the worktree rule in Worktree slots |
 | The skill | `.claude/skills/dev-workflows-orchestrating/SKILL.md`: lock a long-lived slot, never a permanent branch |
 | The tooling's reference | `README.md`: the command's row and its notes in The tooling |
-| The records | `CHANGELOG.md`, with the first run's step for a project taking the release; `docs/features-status.md`; `DECISIONS.md` |
+| The records | `CHANGELOG.md`, with the first run's step for a project taking the release; `docs/features-status.md`; `docs/decisions.md` |
 
 Dev-Workflows takes it as every project does: its sessions mark what its `.sandbox` keeps, lock its slots, give the
 script its gates use a folder of its own, move the maintainer's own notes into a kept folder, and run the command once

@@ -2,8 +2,8 @@
 
 How a project names its checks and what reaches each, how the tooling works out and runs the checks a change reaches,
 and how a change too wide for one machine lands. It answers
-[request 14](../../REQUESTS.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
-[request 15](../../REQUESTS.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged).
+[request 14](../requests.md#14-a-change-set-too-wide-for-one-machine-lands-through-an-integration-branch) and
+[request 15](../requests.md#15-the-tooling-computes-a-changes-affected-set-and-the-gate-skips-a-check-whose-inputs-are-unchanged).
 
 It's written for whoever builds or changes the affected set's tooling, and for a project taking it up.
 [The roadmap](../roadmap.md) says where building it stands.

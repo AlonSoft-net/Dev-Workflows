@@ -1,8 +1,8 @@
 # Pre-test NuGet configuration design
 
-It carries out [the decision](../../DECISIONS.md#the-pre-test-configuration-is-built-through-nugets-own-implementation)
+It carries out [the decision](../decisions.md#the-pre-test-configuration-is-built-through-nugets-own-implementation)
 that NuGet's own implementation builds the pre-test configuration, and it's written for whoever builds it in
-`1.0.0-rc.7`, as [its decision](../../DECISIONS.md#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7) sets out.
+`1.0.0-rc.7`, as [its decision](../decisions.md#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7) sets out.
 
 A pre-test restores a consumer against a candidate's feed with a NuGet configuration file of its own, as
 [Consumers](../accepted/package-versions-design.md#consumers) sets out. `New-PreTestNuGetConfig`, in
@@ -25,7 +25,7 @@ pre-test then restores as the consumer's own restore does.
 - **The SDK's NuGet** is the `NuGet.Configuration` assembly of the .NET SDK the consumer's folder selects, the one its
   `global.json` pins or the newest installed. It ships in that SDK's folder, beside `dotnet.dll`.
 - **The selection** is what the command keeps of the consumer's settings: the rules
-  [The pre-test's NuGet configuration keeps the consumer's credentials](../../DECISIONS.md#the-pre-tests-nuget-configuration-keeps-the-consumers-credentials)
+  [The pre-test's NuGet configuration keeps the consumer's credentials](../decisions.md#the-pre-tests-nuget-configuration-keeps-the-consumers-credentials)
   sets, unchanged. Only the reading of the settings moves to NuGet.
 - **The pre-test configuration** is the file the command writes, as now, holding the selection, the candidate's feed,
   its mapping and the pre-test's package folder.
@@ -87,7 +87,7 @@ it creates first, its owner's alone, through `New-CredentialFile`, as now:
 - **A consumer that maps no package** keeps every source its restore takes, each mapped to every package, the sources
   MSBuild adds included, as now.
 - **The package folder** is the pre-test's own, in `globalPackagesFolder`, in place of any the consumer gives, as
-  [request 32's decision](../../DECISIONS.md#a-pre-tests-nuget-configuration-names-the-pre-tests-own-package-folder)
+  [request 32's decision](../decisions.md#a-pre-tests-nuget-configuration-names-the-pre-tests-own-package-folder)
   sets out.
 
 **The file keeps the access the command set.** NuGet's save writes over the file it was given, on Windows and on
@@ -166,11 +166,11 @@ credentials, mappings and settings.
 
 ## Related decisions
 
-- [The pre-test's NuGet configuration is built as its design sets out, in `1.0.0-rc.7`](../../DECISIONS.md#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7)
-- [The pre-test configuration is built through NuGet's own implementation](../../DECISIONS.md#the-pre-test-configuration-is-built-through-nugets-own-implementation)
-- [NuGet's own implementation builds the pre-test configuration from `1.1.0`](../../DECISIONS.md#nugets-own-implementation-builds-the-pre-test-configuration-from-110)
-- [The pre-test's NuGet configuration keeps the consumer's credentials](../../DECISIONS.md#the-pre-tests-nuget-configuration-keeps-the-consumers-credentials)
-- [A pre-test's NuGet configuration names the pre-test's own package folder](../../DECISIONS.md#a-pre-tests-nuget-configuration-names-the-pre-tests-own-package-folder)
-- [A pre-test restores the feed's own files](../../DECISIONS.md#a-pre-test-restores-the-feeds-own-files)
-- [A project's commands run in a PowerShell of their own](../../DECISIONS.md#a-projects-commands-run-in-a-powershell-of-their-own)
+- [The pre-test's NuGet configuration is built as its design sets out, in `1.0.0-rc.7`](../decisions.md#the-pre-tests-nuget-configuration-is-built-as-its-design-sets-out-in-100-rc7)
+- [The pre-test configuration is built through NuGet's own implementation](../decisions.md#the-pre-test-configuration-is-built-through-nugets-own-implementation)
+- [NuGet's own implementation builds the pre-test configuration from `1.1.0`](../decisions.md#nugets-own-implementation-builds-the-pre-test-configuration-from-110)
+- [The pre-test's NuGet configuration keeps the consumer's credentials](../decisions.md#the-pre-tests-nuget-configuration-keeps-the-consumers-credentials)
+- [A pre-test's NuGet configuration names the pre-test's own package folder](../decisions.md#a-pre-tests-nuget-configuration-names-the-pre-tests-own-package-folder)
+- [A pre-test restores the feed's own files](../decisions.md#a-pre-test-restores-the-feeds-own-files)
+- [A project's commands run in a PowerShell of their own](../decisions.md#a-projects-commands-run-in-a-powershell-of-their-own)
 

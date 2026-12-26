@@ -21,8 +21,8 @@ The project examples use Dev-Workflows at [`9003c1d`](https://github.com/AlonSof
 | Introduce a repository | [Repository README](repository-readme.md) |
 | Track where the project stands and what comes next | [Roadmap](roadmap.md) |
 | Write release notes | [Changelog](CHANGELOG.md) |
-| Capture a durable choice | [Decisions](DECISIONS.md) |
-| Follow a cross-project request | [Requests](REQUESTS.md) |
+| Capture a durable choice, in `docs/decisions.md` | [Decisions](decisions.md) |
+| Follow a cross-project request, in `docs/requests.md` | [Requests](requests.md) |
 | Establish an approved design | [Area design](area-design.md) |
 | Carry out an approved design | [Implementation plan](area-implementation-plan.md) |
 | Define a contract | [Specification](area-specification.md) |
