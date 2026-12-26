@@ -23,6 +23,36 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## The link check reads another repository from a checkout given for it, and holds a project to the release of the tooling it runs
+
+*December 26, 2026, by the session, building request 38 as the maintainer approved it · In force*
+
+- **Decided:**
+  - A link into another GitHub repository is checked where a checkout of that repository is given:
+    `Test-DocumentLink -Checkout`, or the documents action's `checkouts`, each a working tree's top whose origin names
+    the repository. A link into a repository with no checkout given is left alone.
+  - The release a project follows is the release of the tooling that runs its check, by that tooling's `VERSION`,
+    since a project runs the tooling of the release it follows. No input names it.
+  - Outside Dev-Workflows, a link into Dev-Workflows names that release, and resolves in the tooling's own files. The
+    exception is an entry of `CHANGELOG.md`, `DECISIONS.md` or `REQUESTS.md` at the root, past its preamble, which
+    keeps the release it names.
+  - Each call of Dev-Workflows' actions and workflows under `.github` pins that release's commit, with its tag beside
+    it. The commit is the one the tooling's checkout is at. Run from files without their history, as an action is,
+    the tooling holds every call to the one commit most calls name, and the machine's fast gate, which runs the
+    tooling from the release's checkout, holds them to the release's own commit.
+- **Why:** each of the three projects that asked kept a check of its own of a few hundred lines for these links,
+  beside the tooling's, and the reviews of those checks found gaps the tooling handles. A project that runs the
+  tooling of one release while it links another is a take left half done, and nothing failed it.
+- **Turned down:**
+  - finding the other repositories' checkouts beside the project, which a CI checkout of the project at the
+    workspace's root can't give;
+  - fetching each linked repository over the network during the check, which makes the fast gate depend on the
+    network and on credentials for private repositories;
+  - an input naming the release a project follows, which a project could set apart from the tooling it runs;
+  - reading the action's own ref from the runner, which a composite action's run step doesn't give reliably;
+  - holding command paths in code, such as `~/.dev-workflows/<tag>/`, and links in files other than Markdown, which
+    the request didn't ask for. The projects that check them are asked whether they need them.
+
 ## A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`
 
 *December 26, 2026, by the maintainer, on the session's proposal · In force*
@@ -4512,6 +4542,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [The link check reads another repository from a checkout given for it, and holds a project to the release of the tooling it runs](#the-link-check-reads-another-repository-from-a-checkout-given-for-it-and-holds-a-project-to-the-release-of-the-tooling-it-runs)
 - [A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`](#a-decision-record-that-keeps-its-old-shape-fails-the-documents-check-from-100-rc7)
 - [A pinned document's relative link fails, but one to an anchor of its own or within its pinned folder](#a-pinned-documents-relative-link-fails-but-one-to-an-anchor-of-its-own-or-within-its-pinned-folder)
 - [A pinned path that names no document, or the root, fails](#a-pinned-path-that-names-no-document-or-the-root-fails)
