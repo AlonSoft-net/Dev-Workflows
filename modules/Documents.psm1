@@ -210,13 +210,14 @@ function Get-MarkdownAnchor {
     , $anchors
 }
 
-# The Markdown documents under a root, past the folders excluded, sorted by path: in a git working tree, those git
-# doesn't ignore, and elsewhere every one, in folders whose names start with a dot too. A root its repository ignores
-# is read as a folder of its own.
+# The Markdown documents under a root, or with -AnyFile every file, past the folders excluded, sorted by path: in a
+# git working tree, those git doesn't ignore, and elsewhere every one, in folders whose names start with a dot too. A
+# root its repository ignores is read as a folder of its own.
 function Get-RepositoryDocument {
     param(
         [Parameter(Mandatory)] [string] $RootPath,
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Exclude
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Exclude,
+        [switch] $AnyFile
     )
 
     # git names a folder outside any working tree in its own words, which it writes in English where LC_ALL is C.
@@ -259,7 +260,7 @@ function Get-RepositoryDocument {
             $folderNames = @($relative.Split('/') | Select-Object -SkipLast 1)
             $path = Join-Path $RootPath $relative
 
-            if ([System.IO.Path]::GetExtension($relative) -eq '.md' -and -not @($folderNames | Where-Object { $Exclude -contains $_ }) -and
+            if (($AnyFile -or [System.IO.Path]::GetExtension($relative) -eq '.md') -and -not @($folderNames | Where-Object { $Exclude -contains $_ }) -and
                 (Test-Path -LiteralPath $path -PathType Leaf)) {
                 Get-Item -LiteralPath $path -Force
             }
@@ -278,7 +279,7 @@ function Get-RepositoryDocument {
                         $folders.Push($entry.FullName)
                     }
                 }
-                elseif ($entry.Extension -eq '.md') {
+                elseif ($AnyFile -or $entry.Extension -eq '.md') {
                     $entry
                 }
             }
@@ -4038,8 +4039,9 @@ function Convert-RecordForm {
       anchor kept: a relative link, from any folder or from the root as /<path>, and one into the repository's
       address on GitHub at a branch or at the release the root's VERSION names, which is being made. A link at another
       release's tag or at a commit stays, as does one in code, and the moved records' own links point from docs. Each
-      mention of an old path outside a link is on the worklist. A record the root holds at both paths is refused,
-      naming both, and neither is written.
+      mention of an old path outside a link is on the worklist, in a document and in every other text file git
+      doesn't ignore, which stays as it is; a file holding a NUL is binary and left out. A record the root holds at
+      both paths is refused, naming both, and neither is written.
     - each record's navigation line, the template's segments in order, then the record's own links. A record whose
       first block under its title is text gets the template's line before it. The roadmap's Latest release and On
       dev stay as it gives them, and the worklist names those it lacks.
@@ -4284,6 +4286,25 @@ function Convert-RecordForm {
 
         foreach ($mention in $mentioned) {
             $notes.Add("$($mention.Document):$($mention.Line) names $($mention.Path) outside a link, where $($script:MovedRecord[$mention.Path].Record) is now $($move[$mention.Path])")
+        }
+
+        # Each other text file that names an old path, a file holding a NUL read as binary and left out. Only a session
+        # can tell what such a mention means, so it's named and never rewritten.
+        $mentionPattern = "(?<![\w.-])(?<path>$(@($move.Keys | ForEach-Object { [regex]::Escape($_) }) -join '|'))(?![\w-])"
+
+        foreach ($file in Get-RepositoryDocument -RootPath $rootPath -Exclude @('.git', '.sandbox', 'node_modules') -AnyFile | Where-Object Extension -NE '.md') {
+            $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
+            if ([array]::IndexOf($bytes, [byte] 0) -ge 0) { continue }
+
+            $name = [System.IO.Path]::GetRelativePath($rootPath, $file.FullName).Replace('\', '/')
+            $fileLines = [System.Text.Encoding]::UTF8.GetString($bytes) -split '\r?\n'
+
+            for ($index = 0; $index -lt $fileLines.Count; $index++) {
+                foreach ($match in [regex]::Matches($fileLines[$index], $mentionPattern)) {
+                    $path = $match.Groups['path'].Value
+                    $notes.Add("$name`:$($index + 1) names $path, where $($script:MovedRecord[$path].Record) is now $($move[$path]), for its session to point there or keep")
+                }
+            }
         }
     }
 

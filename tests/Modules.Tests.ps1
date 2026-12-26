@@ -10420,6 +10420,37 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (@($worklist | Where-Object Record -CEQ 'notes/angle.md').Count -gt 0) { "the worklist named: $(@($worklist | Where-Object Record -CEQ 'notes/angle.md' | ForEach-Object Departure) -join ' | ')" }
     }
 
+    'Convert-RecordForm names each mention of a record that moves in every other text file, rewriting none, and leaves a binary file out' = {
+        $directory = Join-Path $scratch 'record-move-files'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'tests'), (Join-Path $directory 'scripts')
+        $write = { param($name, [string[]] $text) [System.IO.File]::WriteAllText((Join-Path $directory $name), ($text -join "`n")) }
+        & $write 'DECISIONS.md' '# Decisions', '', '[Roadmap](docs/roadmap.md) · [Rejected proposals](docs/roadmap.md#rejected-proposals)', '', '## Forms are checked', '',
+        '*December 2, 2026 · Decided by the maintainer · Accepted · In force*', '', '- **Decision:** forms are checked.', '- **Why:** a reason.'
+        & $write 'REQUESTS.md' '# Requests', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)', '', '## 1. A form', '', '*Open · Unscheduled*', '', '- **Need** — a form.'
+        & $write '.dockerignore' 'bin', 'DECISIONS.md', 'REQUESTS.md'
+        & $write 'tests/records.test.js' 'const records = ["README.md", "CHANGELOG.md"];', 'test("reads", () => read("REQUESTS.md"));', 'const old = "OLD-DECISIONS.md";'
+        & $write 'scripts/check.ps1' '$path = Join-Path $root ''DECISIONS.md'''
+        [System.IO.File]::WriteAllBytes((Join-Path $directory 'image.bin'), [byte[]] (@(0) + [System.Text.Encoding]::UTF8.GetBytes('DECISIONS.md')))
+        $kept = @{}
+        foreach ($name in '.dockerignore', 'tests/records.test.js', 'scripts/check.ps1') { $kept[$name] = [System.IO.File]::ReadAllText((Join-Path $directory $name)) }
+
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample-org/sample' -ErrorVariable failures)
+        $notes = @($worklist | Where-Object { $_.Kind -ceq 'note' -and $_.Record -cnotmatch '\.md$' } | ForEach-Object Departure)
+        $expected = @(
+            '.dockerignore:2 names DECISIONS.md, where the decision record is now docs/decisions.md, for its session to point there or keep'
+            '.dockerignore:3 names REQUESTS.md, where the record of requests is now docs/requests.md, for its session to point there or keep'
+            'scripts/check.ps1:1 names DECISIONS.md, where the decision record is now docs/decisions.md, for its session to point there or keep'
+            'tests/records.test.js:2 names REQUESTS.md, where the record of requests is now docs/requests.md, for its session to point there or keep'
+        )
+
+        if ($failures.Count -gt 0) { "the move wrote errors: $($failures -join ' | ')" }
+        if (($notes -join "`n") -cne ($expected -join "`n")) { "the mentions named were: $($notes -join ' | ')" }
+        foreach ($name in $kept.Keys) {
+            if ([System.IO.File]::ReadAllText((Join-Path $directory $name)) -cne $kept[$name]) { "$name was rewritten" }
+        }
+    }
+
     'Convert-RecordForm leaves a record the root holds at both paths as it is, naming both, and the documents check fails a record kept at the root' = {
         $directory = Join-Path $scratch 'record-move-both'
         Write-TestRecordForm -Path $directory
