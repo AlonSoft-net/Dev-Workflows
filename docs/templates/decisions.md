@@ -2,7 +2,7 @@
 
 [Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)
 
-<!-- New records use newest first. Preserve existing identifiers, anchors, order and legacy records. Omit optional fields that do not apply. Where no record shows who took a decision, write “Decision-maker not recorded” in place of “Decided by {{person or role}}”. End the line under the heading with the entry's force: In force, Superseded by its replacement, or Superseded in part by each replacement with the part. -->
+<!-- New records use newest first. Preserve existing identifiers, anchors, order and legacy records. Omit optional fields that do not apply. Write the day the decision was taken; where only the day it was recorded is known, write “Recorded on {{date}}” in its place, which never stands for the day it was taken or dates a supersession. Where no record shows who took a decision, write “Decision-maker not recorded” in place of “Decided by {{person or role}}”. Either date goes with either decision-maker. End the line under the heading with the entry's force: In force, Superseded by its replacement, or Superseded in part by each replacement with the part. -->
 
 ## {{Decision stated as an outcome}}
 

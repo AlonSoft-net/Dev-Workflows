@@ -47,10 +47,11 @@ requests are among [the documents](#the-documents) below.
   changes it.
 - **The maintainer's review of an entry is recorded on the entry, beside who took the decision, never in its place.**
   - The line under the entry's heading, its first paragraph, wholly emphasized in single asterisks, is its status
-    line. It gives the entry's date, who took the decision, or *Decision-maker not recorded* in its place where no
-    record shows who did, its outcome, Accepted or Rejected for a decision that declined a proposal, the
-    implementation state where the project keeps one, and its force: *In force*, *Superseded on* the date *by* its
-    replacement, or *Superseded in part on* the date *by* each replacement with the part it replaced:
+    line. It gives the entry's date, the day the decision was taken, or *Recorded on* the day it was recorded where
+    the day it was taken is unknown, who took the decision, or *Decision-maker not recorded* in its place where no
+    record shows who did, either date with either, its outcome, Accepted or Rejected for a decision that declined a
+    proposal, the implementation state where the project keeps one, and its force: *In force*, *Superseded on* the date
+    *by* its replacement, or *Superseded in part on* the date *by* each replacement with the part it replaced:
     ```markdown
     *December 5, 2026 · Decided by the maintainer · Accepted · In force*
     ```

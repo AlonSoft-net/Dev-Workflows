@@ -10042,7 +10042,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         $expected = @(
             'docs/decisions.md:3''s navigation line opens Roadmap, where the template''s opens Roadmap · Rejected proposals'
-            'docs/decisions.md:7''s entry ''Old line'' gives the status line ''December 1, 2026, by the maintainer · In force'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or Decision-maker not recorded in place of Decided by <who>'
+            'docs/decisions.md:7''s entry ''Old line'' gives the status line ''December 1, 2026, by the maintainer · In force'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, its date Recorded on <Month D, YYYY> where only the day it was recorded is known, and Decision-maker not recorded in place of Decided by <who> where no record shows who took it'
             'docs/decisions.md:9''s entry ''Old line'' gives the field ''Decided'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
             'docs/decisions.md:5''s entry ''Old line'' gives no Decision, which every entry gives'
             'docs/decisions.md:14''s entry ''Undated'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it'
@@ -10190,7 +10190,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'problem docs/decisions.md:33''s entry ''Forms are typed'' gives the field ''Kind'', where its fields are among Decision, Why, Alternatives, Applies to, Review and Supersedes'
             'note docs/decisions.md:33''s entry ''Forms are typed'' keeps the qualifier of its Kind, approved., for its session to place, since the index gives its area'
             'problem docs/decisions.md:35''s entry ''Forms are typed'' gives Decision out of its fields'' order, or twice, where they come as Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order'
-            'problem docs/decisions.md:40''s entry ''Forms are legal'' gives the status line ''December 3, 2026, by the maintainer, as Forms are typed p...'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or Decision-maker not recorded in place of Decided by <who>'
+            'problem docs/decisions.md:40''s entry ''Forms are legal'' gives the status line ''December 3, 2026, by the maintainer, as Forms are typed p...'', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, its date Recorded on <Month D, YYYY> where only the day it was recorded is known, and Decision-maker not recorded in place of Decided by <who> where no record shows who took it'
             'problem docs/decisions.md:47''s entry ''Forms are free'' gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision'
             'problem docs/decisions.md:47''s entry ''Forms are free'' reads superseded without the date: give the date it was superseded, as Superseded on <Month D, YYYY>, by the entry that replaced it'
             'problem docs/requests.md:12''s request 2 gives the field ''Asked by'', where its fields are among Need, Current workaround, Related record, Acceptance, Evidence and Answered in'
@@ -10543,7 +10543,7 @@ $null = @(Convert-RecordForm -Path $Directory)
         $expected = '# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '',
         '## Forms are checked', '', '*December 5, 2026 · Decision-maker not recorded · In force*', '',
         '- **Decision:** forms are checked.', '- **Why:** a reason.', '- **Review:** Introduced in `1.0.0-preview.9`. Reasons confirmed by the maintainer on December 13, 2026.', '',
-        '## Forms are typed', '', '*December 6, 2026 · Decision-maker not recorded · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
+        '## Forms are typed', '', '*Recorded on December 6, 2026 · Decision-maker not recorded · Implemented · In force*', '', '- **Decision:** forms are typed.', '- **Why:** types.', '',
         '## Forms are listed', '', '*December 4, 2026 · Decision-maker not recorded · Superseded by [Forms are checked](#forms-are-checked)*', '',
         '- **Decision:** forms are listed.', '- **Why:** lists.', '- **Review:** Introduced in `1.0.0`. Approved with its list.', '',
         '## Forms are loose', '', '*December 3, 2026 · Decision-maker not recorded · Rejected · In force*', '', '- **Decision:** forms are loose.', '- **Why:** none.', '',
@@ -10557,6 +10557,56 @@ $null = @(Convert-RecordForm -Path $Directory)
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($converted -join "`n") -cne ($expected -join "`n")) { "the decisions were converted to: $($converted -join ' | ')" }
         if ((@($worklist | Where-Object Record -CEQ 'docs/decisions.md' | ForEach-Object { $_.Departure }) -join ' | ') -cne $expectedWorklist) { "the decisions' worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/decisions.md' | ForEach-Object Departure) -join ' | ')" }
+    }
+
+    'a decision''s date is the day it was taken or Recorded on the day it was recorded, either with who took it or with no record of who did, and Convert-RecordForm keeps Recorded on in every status line it converts and dates no supersession from it' = {
+        $directory = Join-Path $scratch 'record-recorded-on'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $path = Join-Path $directory 'docs/decisions.md'
+        $entry = { param($title, $line) "## $title", '', "*$line*", '', "- **Decision:** $($title.ToLowerInvariant()).", '- **Why:** a reason.', '' }
+        $write = { param([string[]] $lines) [System.IO.File]::WriteAllText($path, ((@('# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '') + $lines) -join "`n")) }
+        $problemsOf = { @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^docs/decisions\.md:' }) }
+
+        # Each date form with each decision-maker form passes the check.
+        & $write @(
+            & $entry 'Taken and known' 'December 6, 2026 · Decided by the maintainer · Accepted · In force'
+            & $entry 'Taken and unknown' 'December 5, 2026 · Decision-maker not recorded · Accepted · In force'
+            & $entry 'Recorded and known' 'Recorded on December 4, 2026 · Decided by the maintainer · Accepted · In force'
+            & $entry 'Recorded and unknown' 'Recorded on December 3, 2026 · Decision-maker not recorded · Rejected · Implemented · In force'
+        )
+        $valid = @(& $problemsOf)
+
+        # Recorded on stands only before the date, in its own words.
+        & $write @(
+            & $entry 'Recorded loosely' 'Recorded December 4, 2026 · Decided by the maintainer · Accepted · In force'
+            & $entry 'Recorded late' 'December 3, 2026 · Recorded on December 4, 2026 · Decided by the maintainer · Accepted · In force'
+        )
+        $invalid = @(& $problemsOf | ForEach-Object { $_ -replace ' gives the status line .*$', '' })
+
+        # The converter keeps Recorded on in each form it reads, and leaves a supersession's date to the session.
+        & $write @(
+            & $entry 'Forms are checked' 'Recorded on December 6, 2026, by the maintainer · In force'
+            & $entry 'Forms are typed' 'Recorded on December 5, 2026. Decided by a session · Accepted · In force'
+            & $entry 'Forms are listed' 'Recorded on December 4, 2026, by the maintainer, approving [the design](accepted/form-design.md) · In force'
+            & $entry 'Forms are loose' 'Recorded on December 3, 2026. Original decision-maker unrecorded · Rejected · In force'
+            & $entry 'Forms are free' 'December 1, 2026 · Decided by a session · Accepted · Superseded by [Forms are checked](#forms-are-checked)'
+        )
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -Repository 'sample/sample' -ErrorVariable failures)
+        $lines = [System.IO.File]::ReadAllLines($path)
+        $status = @($lines | Where-Object { $_ -cmatch '^\*[^*]' })
+        $again = @(Convert-RecordForm -Path $directory -Repository 'sample/sample' -WhatIf -Verbose 4>&1 | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] } | ForEach-Object Message)
+
+        if ($valid.Count -gt 0) { "the four forms of a status line gave: $($valid -join ' | ')" }
+        if (($invalid -join ' | ') -cne "docs/decisions.md:7's entry 'Recorded loosely' | docs/decisions.md:14's entry 'Recorded late'") { "a Recorded on out of its place gave: $($invalid -join ' | ')" }
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        $expected = '*Recorded on December 6, 2026 · Decided by the maintainer · In force*', '*Recorded on December 5, 2026 · Decided by a session · Accepted · In force*',
+        '*Recorded on December 4, 2026 · Decided by the maintainer · Accepted · In force*', '*Recorded on December 3, 2026 · Decision-maker not recorded · Rejected · In force*',
+        '*December 1, 2026 · Decided by a session · Accepted · Superseded by [Forms are checked](#forms-are-checked)*'
+        if (($status -join "`n") -cne ($expected -join "`n")) { "the status lines were converted to: $($status -join ' | ')" }
+        if (@($worklist | Where-Object Departure -CLike "*'Forms are free' reads superseded without the date*").Count -ne 1) { "the undated supersession's worklist was: $(@($worklist | ForEach-Object Departure) -join ' | ')" }
+        if (@($lines | Where-Object { $_ -cmatch 'Superseded on' }).Count -gt 0) { 'the conversion dated a supersession' }
+        if (($again -join ' | ') -cnotmatch 'docs/decisions\.md: 0 changes') { "a second conversion reported: $($again -join ' | ')" }
     }
 
     'the record word compare counts a word in another case as changed, but for the word a conversion capitalized, once, in the part it names' = {

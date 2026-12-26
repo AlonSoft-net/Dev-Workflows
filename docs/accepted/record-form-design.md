@@ -62,9 +62,11 @@ the project's readers need after them, such as a catalog, a deployment record or
 - **The navigation line** is `[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)`.
   A large record's index follows it, and each area's titles close it, as now.
 - **Each entry** is a second-level heading stating the decision as an outcome. An explicit anchor before it stays.
-- **Its status line** comes first: `*December 26, 2026 · Decided by the maintainer · Accepted · In force*`. Where no
-  record shows who took the decision, `Decision-maker not recorded` stands in place of `Decided by <who>`. The
-  outcome is Accepted, or Rejected for a decision that declined a proposal. The force is `In force`,
+- **Its status line** comes first: `*December 26, 2026 · Decided by the maintainer · Accepted · In force*`. Its date
+  is the day the decision was taken. Where only the day it was recorded is known, the date reads `Recorded on <date>`,
+  which never stands for the day it was taken or dates a supersession. Where no record shows who took the decision,
+  `Decision-maker not recorded` stands in place of `Decided by <who>`. Either date goes with either decision-maker.
+  The outcome is Accepted, or Rejected for a decision that declined a proposal. The force is `In force`,
   `Superseded on <date>, by <link>` or `Superseded in part on <date>, by <link>: <the part>`, as now.
 - **Its fields** are among Decision, Why, Alternatives, Applies to, Review and Supersedes, in that order, each
   written `- **Decision:** …` or followed by a nested list. Every entry gives Decision and Why. Supersedes is given
@@ -121,10 +123,10 @@ rule. A rule of [Records](../records.md) before `1.0.0-rc.7` is named as the old
 | Today | The form | The rule that guarantees it |
 | --- | --- | --- |
 | No navigation line, or another one | The template's, with the project's own links after it, and the text it gave after them in a paragraph of its own | The template gives each record's navigation line; the project's links and text stay as they are |
-| A decision's `*<date>, by <who>, approving <link> · <force>*` | `*<date> · Decided by <who> · Accepted · <force>*`, and `- **Applies to:** <link>` | An approval of a proposal accepts it, and the template's Applies to names the design or rule a decision applies to |
-| A decision's `*<date>, by <who> · <force>*` | `*<date> · Decided by <who> · <force>*` | Records: the status line gives the entry's date, who took the decision and its force |
-| A decision's `*<date>. Decided by <who> · …*` or `*<date> · Decided by <who> · …*`, with or without its outcome and its implementation state | The template's status line, its outcome and its state where it gives them | The same rule |
-| A decision's `*[Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>, or Reasons confirmed by …][ · <outcome>][ · <state>] · <force>*`, its parts after the date set apart by `. ` or ` · ` | `*<date> · Decision-maker not recorded · [<outcome> · ][<state> · ]<force>*`, and what it says of the release that introduced the entry and of the confirmation opening its Review, in their words | Records, old and new: the status line gives the entry's date, which Recorded on names, and says where no record shows who took the decision; the review, a confirmation and a correction of the release that introduced the entry, is its Review |
+| A decision's `*[Recorded on ]<date>, by <who>, approving <link> · <force>*` | `*[Recorded on ]<date> · Decided by <who> · Accepted · <force>*`, and `- **Applies to:** <link>` | An approval of a proposal accepts it, and the template's Applies to names the design or rule a decision applies to |
+| A decision's `*[Recorded on ]<date>, by <who> · <force>*` | `*[Recorded on ]<date> · Decided by <who> · <force>*` | Records: the status line gives the entry's date, the day it was taken or Recorded on the day it was recorded, who took the decision and its force |
+| A decision's `*[Recorded on ]<date>. Decided by <who> · …*` or `*[Recorded on ]<date> · Decided by <who> · …*`, with or without its outcome and its implementation state | The template's status line, its outcome and its state where it gives them | The same rule |
+| A decision's `*[Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>, or Reasons confirmed by …][ · <outcome>][ · <state>] · <force>*`, its parts after the date set apart by `. ` or ` · ` | `*[Recorded on ]<date> · Decision-maker not recorded · [<outcome> · ][<state> · ]<force>*`, and what it says of the release that introduced the entry and of the confirmation opening its Review, in their words | Records, old and new, and the maintainer's decision that keeps Recorded on: the status line gives the entry's date, Recorded on naming the day it was recorded where the day it was taken is unknown, and says where no record shows who took the decision; the review, a confirmation and a correction of the release that introduced the entry, is its Review |
 | A decision's Decided | Decision | The template's field for what was decided |
 | A decision's Turned down or Declined | Alternatives | The template's field for the approaches declined |
 | A decision's Kind, where the index lists the entry under that area | Removed | Records: a large record's index lists each entry under its area |

@@ -1987,13 +1987,15 @@ function Get-RecordFormProblem {
                         $inner = $Matches['inner']
                         $body = @($section.Lines | Where-Object { $_.Index -gt $blocks[0].Lines[-1].Index })
 
-                        $decided = "^$script:RecordDatePattern · (?:Decided by [^·]*\S|$script:UnrecordedDecisionMaker) · "
+                        # The date is the day the decision was taken, or the day it was recorded where its own is
+                        # unknown, either with who took it or with no record of who did.
+                        $decided = "^(?:Recorded on )?$script:RecordDatePattern · (?:Decided by [^·]*\S|$script:UnrecordedDecisionMaker) · "
 
                         if ($inner -cmatch "$decided(?!(?:Accepted|Rejected) · )\S") {
                             & $problem "$(& $label $blocks[0].Index) gives no outcome in its status line: give its outcome, Accepted or Rejected, after who took the decision"
                         }
                         elseif ($inner -cnotmatch "$decided(?:Accepted|Rejected) · \S") {
-                            & $problem "$(& $label $blocks[0].Index) gives the status line '$(Get-LineQuote -Text $inner)', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or $script:UnrecordedDecisionMaker in place of Decided by <who>"
+                            & $problem "$(& $label $blocks[0].Index) gives the status line '$(Get-LineQuote -Text $inner)', where it reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, its date Recorded on <Month D, YYYY> where only the day it was recorded is known, and $script:UnrecordedDecisionMaker in place of Decided by <who> where no record shows who took it"
                         }
 
                         if ($inner -cmatch 'Superseded (?:in part )?by ') {
@@ -2324,9 +2326,11 @@ function Test-DocumentStandard {
         *Month D, YYYY*, comes first, one paragraph after it at most. Every entry, a published one included, gives
         its changes under the categories, each opening with a bold lead, and a breaking change's migration as its
         sub-item, "  - **Migration** — …". No text stands between the navigation line and the first entry.
-      - Each decision's status line reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, or
-        Decision-maker not recorded in place of Decided by <who> where no record shows who took the decision, an
-        implementation state before the force where the entry gives one, and a superseded force gives its date. Its
+      - Each decision's status line reads *<Month D, YYYY> · Decided by <who> · Accepted or Rejected · <force>*, its
+        date written Recorded on <Month D, YYYY> where only the day the decision was recorded is known, and
+        Decision-maker not recorded in place of Decided by <who> where no record shows who took the decision, each
+        date's form with either, an implementation state before the force where the entry gives one, and a
+        superseded force gives its date. Its
         fields, written "- **<Field>:** …", are among Decision, Why, Alternatives, Applies to, Review and
         Supersedes, in that order, Supersedes alone repeated, then each field the root's dev-workflows.json declares
         under records decisionFields, once, in any order. Every entry gives Decision and Why.
@@ -3163,8 +3167,9 @@ function Read-KindArea {
 
 # A decision's status line in its template's form, where it's one the conversion reads: <date>, by <who>, with an
 # approval it links, <date>, by <who> or <date> · Decided by <who>, or a line no record shows the decision-maker of,
-# [Recorded on ]<date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>],
-# each before its force. An approval accepts the proposal it links; any other line keeps the outcome it gives, or
+# <date>[. Introduced in <release>]. Original decision-maker unrecorded[. Confirmed by <whom> on <date>], each before
+# its force. Each date may read Recorded on <date>, the day the decision was recorded where its own is unknown, and
+# keeps it. An approval accepts the proposal it links; any other line keeps the outcome it gives, or
 # gives none, and its force as it is. Gives the line's inner text, the link an approval gives and what a line says of
 # the release that introduced the entry and of its confirmation, for its Review, or nothing where the line stays as it
 # is.
@@ -3176,16 +3181,16 @@ function ConvertTo-DecisionStatus {
     $review = $null
     $converted = $Inner
 
-    if ($Inner -cmatch "^(?<date>$datePattern), by (?<who>[^·;]+?), approving (?<link>\[[^\]]+\]\([^)\s]+\)) · (?<force>(?:In force|Superseded).*)$") {
+    if ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern), by (?<who>[^·;]+?), approving (?<link>\[[^\]]+\]\([^)\s]+\)) · (?<force>(?:In force|Superseded).*)$") {
         $link = $Matches['link']
         $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · Accepted · $($Matches['force'])"
     }
-    elseif ($Inner -cmatch "^(?<date>$datePattern)(?:, by |\. Decided by | · Decided by )(?<who>[^·;]+?) · (?:(?<outcome>Accepted|Rejected) · )?(?:(?<state>(?!In force|Superseded)[^·]+?) · )?(?<force>(?:In force|Superseded).*)$" -and $Matches['who'] -cnotmatch '\sby\s') {
+    elseif ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern)(?:, by |\. Decided by | · Decided by )(?<who>[^·;]+?) · (?:(?<outcome>Accepted|Rejected) · )?(?:(?<state>(?!In force|Superseded)[^·]+?) · )?(?<force>(?:In force|Superseded).*)$" -and $Matches['who'] -cnotmatch '\sby\s') {
         $outcome = if ($Matches['outcome']) { "$($Matches['outcome']) · " } else { '' }
         $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
         $converted = "$($Matches['date']) · Decided by $($Matches['who'].TrimEnd('.')) · $outcome$state$($Matches['force'])"
     }
-    elseif ($Inner -cmatch "^(?:Recorded on )?(?<date>$datePattern)(?:\.| ·) (?:Introduced in (?<introduced>``[^``]+``|[^.·]+?)\. )?Original decision-maker unrecorded(?:\. (?<confirmed>(?:Reasons confirmed|Confirmed) by [^·]+?))?\.?(?: · (?<outcome>Accepted|Rejected))?(?: · (?<state>(?!In force|Superseded)[^·]+?))? · (?<force>(?:In force|Superseded).*)$") {
+    elseif ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern)(?:\.| ·) (?:Introduced in (?<introduced>``[^``]+``|[^.·]+?)\. )?Original decision-maker unrecorded(?:\. (?<confirmed>(?:Reasons confirmed|Confirmed) by [^·]+?))?\.?(?: · (?<outcome>Accepted|Rejected))?(?: · (?<state>(?!In force|Superseded)[^·]+?))? · (?<force>(?:In force|Superseded).*)$") {
         $outcome = if ($Matches['outcome']) { "$($Matches['outcome']) · " } else { '' }
         $state = if ($Matches['state']) { "$($Matches['state']) · " } else { '' }
         $parts = @(if ($Matches['introduced']) { "Introduced in $($Matches['introduced'])." }) + @(if ($Matches['confirmed']) { "$($Matches['confirmed'])." })
@@ -3666,7 +3671,7 @@ function Get-RecordUnitWord {
                 while ($end -lt $lines.Count -and $lines[$end].Trim()) { $end++ }
                 $block = (@($lines | Select-Object -Skip $at -First ($end - $at)) | ForEach-Object { $_.Trim() }) -join ' '
                 $lines.RemoveRange($at, $end - $at)
-                $block = $block -creplace '^\*Recorded on ', '*' -creplace 'Original decision-maker unrecorded', $script:UnrecordedDecisionMaker
+                $block = $block -creplace 'Original decision-maker unrecorded', $script:UnrecordedDecisionMaker
                 $lines.Insert($at, ($block -creplace '\b(?:Decided|Accepted|approving)\b', ''))
             }
 
