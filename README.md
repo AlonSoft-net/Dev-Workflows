@@ -384,9 +384,10 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
 
 - **A heavy run starts once the machine has room:** over a five-second reading, its processors were under
   three-quarters busy on average, and at least a quarter of its physical memory is available. While the machine is
-  short, the run reads it again every five seconds, and says once why it waits. A run that waited reads it again after a
-  random 0, 5, 10 or 15 seconds once it finds room, and starts where it still has room. The tooling reads the load on
-  Windows and Linux. Elsewhere, or where a reading fails, the run starts at once and says why, as
+  short, the run reads it again every five seconds, and says why it waits as the wait starts and again every five
+  minutes, so a visible run's log grows while it waits. A run that waited reads it again after a random 0, 5, 10 or 15
+  seconds once it finds room, and starts where it still has room. The tooling reads the load on Windows and Linux.
+  Elsewhere, or where a reading fails, the run starts at once and says why, as
   [The machine's budget](docs/agents.md#the-machines-budget) sets out.
 - **A heavy run nested in another starts at once,** in the outer run's PowerShell or in a process it starts, as a
   script that runs its own heavy runs does when a session runs it through `Invoke-HeavyRun { ./build.ps1 }`. The outer

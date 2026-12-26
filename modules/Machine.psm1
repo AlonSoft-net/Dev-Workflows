@@ -13,13 +13,18 @@ $manifestFile = Join-Path $PSScriptRoot 'Dev-Workflows.psd1'
 $roomProcessorBusy = 0.75
 $roomMemoryAvailable = 0.25
 
-# What a heavy run reads of the machine: its load, and the pause between two readings of it. A test replaces them in
-# the module's scope, so no case depends on the machine's load.
+# What a heavy run reads of the machine: its load, the pause between two readings of it, and the time. A test replaces
+# them in the module's scope, so no case depends on the machine's load or the clock.
 $roomReadings = @{
     Pause   = { Start-Sleep -Seconds 5 }
     Load    = { Read-MachineLoad }
     Stagger = { Start-Sleep -Seconds (5 * (Get-Random -Minimum 0 -Maximum 4)) }
+    Now     = { [datetime]::UtcNow }
 }
+
+# How often a heavy run that waits for room says again that it waits, so its log grows well inside the 15 minutes the
+# work watchdog reads a visible run's log as still.
+$roomWaitReminder = [timespan]::FromMinutes(5)
 
 # The environment variable a heavy run sets while it runs, so a heavy run nested in it, in its process or in a process
 # it starts, starts at once rather than wait on the load it makes itself.
@@ -327,12 +332,20 @@ function Measure-MachineRoom {
     }
 }
 
-# Waits until the machine has room for a heavy run, reading its load across each pause, and says once why it waits.
-# A run that waited reads the machine again after a random 0, 5, 10 or 15 seconds, and starts where it still has room,
-# so runs that waited together mostly start apart. Where the load can't be read, it says why and waits no more.
+# The processors' and the memory's shares a reading gave, and where a run starts, as a wait's line says them.
+function Format-MachineRoom {
+    param([Parameter(Mandatory)] [psobject] $Room)
+
+    [string]::Format([cultureinfo]::InvariantCulture, 'its processors were {0:0%} busy, where a run starts under {1:0%}, and {2:0%} of its memory is available, where a run starts at {3:0%}', $Room.ProcessorBusy, $roomProcessorBusy, $Room.MemoryAvailable, $roomMemoryAvailable)
+}
+
+# Waits until the machine has room for a heavy run, reading its load across each pause. It says why it waits as the
+# wait starts, and again every five minutes while it lasts. A run that waited reads the machine again after a random 0,
+# 5, 10 or 15 seconds, and starts where it still has room, so runs that waited together mostly start apart. Where the
+# load can't be read, it says why and waits no more.
 function Wait-MachineRoom {
-    $waited = [System.Diagnostics.Stopwatch]::StartNew()
-    $hasSaidWaiting = $false
+    $startedWaiting = & $roomReadings.Now
+    $lastSaid = $null
     $confirming = $false
 
     try {
@@ -343,12 +356,12 @@ function Wait-MachineRoom {
             $later = & $roomReadings.Load
             $room = Measure-MachineRoom -Earlier $earlier -Later $later
 
-            if ($room.HasRoom -and -not $hasSaidWaiting) {
+            if ($room.HasRoom -and $null -eq $lastSaid) {
                 return
             }
 
             if ($room.HasRoom -and $confirming) {
-                Write-Host "The machine has room after $([int]$waited.Elapsed.TotalSeconds) seconds, so the run starts."
+                Write-Host "The machine has room after $([int]((& $roomReadings.Now) - $startedWaiting).TotalSeconds) seconds, so the run starts."
                 return
             }
 
@@ -361,9 +374,15 @@ function Wait-MachineRoom {
 
             $confirming = $false
 
-            if (-not $hasSaidWaiting) {
-                Write-Host ([string]::Format([cultureinfo]::InvariantCulture, 'The machine is short, so this run waits for room: its processors were {0:0%} busy, where a run starts under {1:0%}, and {2:0%} of its memory is available, where a run starts at {3:0%}.', $room.ProcessorBusy, $roomProcessorBusy, $room.MemoryAvailable, $roomMemoryAvailable))
-                $hasSaidWaiting = $true
+            $now = & $roomReadings.Now
+
+            if ($null -eq $lastSaid) {
+                Write-Host "The machine is short, so this run waits for room: $(Format-MachineRoom -Room $room)."
+                $lastSaid = $now
+            }
+            elseif ($now - $lastSaid -ge $roomWaitReminder) {
+                Write-Host "The run still waits for room after $([int][Math]::Floor(($now - $startedWaiting).TotalMinutes)) minutes: $(Format-MachineRoom -Room $room)."
+                $lastSaid = $now
             }
 
             $earlier = $later
@@ -383,7 +402,7 @@ function Invoke-HeavyRun {
     A heavy run is one that loads the machine: a gate, a whole test project, a browser suite, or anything that starts
     database servers, browsers or an emulator. The run starts once the machine has room: its processors busy under
     three-quarters of a five-second reading, and at least a quarter of its memory available. While the machine is
-    short, the run waits, and says once why. A run that waited reads the machine again after a random 0, 5, 10 or 15
+    short, the run waits, and says why as the wait starts and again every five minutes. A run that waited reads the machine again after a random 0, 5, 10 or 15
     seconds once it finds room, and starts where it still has room, so runs that waited together mostly start apart.
     Where the load can't be read, the run starts at once and says why.
 

@@ -84,6 +84,9 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   those links unchecked before.
 - **Each problem the link check names in a link gives the line the link starts on,** as `README.md:12 links to …`,
   rather than the document alone.
+- **A heavy run that waits for room says so again every five minutes,** with the processors' and the memory's
+  shares, rather than once as the wait starts, so a visible run's log grows while it waits, as
+  [The machine's budget](docs/agents.md#the-machines-budget) sets out.
 - **A follow-up goes back to the agent that did the work,** and a failure outside its items goes to another agent so
   its work isn't held, as [An agent does only its part](docs/agents.md#an-agent-does-only-its-part) sets out. Answers
   request 20.

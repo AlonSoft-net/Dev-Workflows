@@ -5271,6 +5271,42 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         }
     }
 
+    'a heavy run that waits for room says again every five minutes that it still waits, and why, so its log grows' = {
+        $machine = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine'
+        $saved = & $machine { $roomReadings.Clone() }
+        # Each pause moves the clock on two minutes and the processors' time on 100 ticks, 90 of them busy for the first
+        # seven pauses and 10 after, so the machine is short until the eighth.
+        $state = @{ Pauses = 0; Idle = 0.0; Total = 0.0 }
+        $start = [datetime]::new(2026, 12, 26, 8, 0, 0, [DateTimeKind]::Utc)
+        $readings = @{
+            Load    = { [pscustomobject]@{ ProcessorIdle = $state.Idle; ProcessorTotal = $state.Total; MemoryAvailable = 500; MemoryTotal = 1000 } }.GetNewClosure()
+            Pause   = { $state.Pauses++; $state.Total += 100; $state.Idle += $(if ($state.Pauses -lt 8) { 10 } else { 90 }) }.GetNewClosure()
+            Stagger = {}
+            Now     = { $start.AddMinutes(2 * $state.Pauses) }.GetNewClosure()
+        }
+        $outerHeavyRun = $env:DEV_WORKFLOWS_HEAVY_RUN
+
+        try {
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $null
+            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $readings
+            $said = @()
+            $null = @(Invoke-HeavyRun { 'it ran' } 6>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.InformationRecord]) { $said += "$_" } })
+            $reason = 'its processors were 90% busy, where a run starts under 75%, and 50% of its memory is available, where a run starts at 25%.'
+            $expected = @(
+                "The machine is short, so this run waits for room: $reason"
+                "The run still waits for room after 8 minutes: $reason"
+                "The run still waits for room after 14 minutes: $reason"
+                'The machine has room after 1080 seconds, so the run starts.'
+            )
+
+            if (($said -join ' | ') -cne ($expected -join ' | ')) { "the run said '$($said -join ' | ')', where it says '$($expected -join ' | ')'" }
+        }
+        finally {
+            $env:DEV_WORKFLOWS_HEAVY_RUN = $outerHeavyRun
+            & $machine { param($Readings) foreach ($name in @($Readings.Keys)) { $roomReadings[$name] = $Readings[$name] } } $saved
+        }
+    }
+
     'a heavy run marks itself while it runs, so one nested in it, in its process or in one it starts, starts at once, and clears the mark however it ends' = {
         $machine = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Machine'
         $saved = & $machine { $roomReadings.Clone() }

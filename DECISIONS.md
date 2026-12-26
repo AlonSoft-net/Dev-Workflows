@@ -23,6 +23,18 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A heavy run that waits for room says so every five minutes
+
+*December 26, 2026, by the session, building request 33's watchdog as the maintainer approved it · In force*
+
+- **Decided:** `Invoke-HeavyRun` says why a run waits for room as the wait starts, and again every five minutes while it
+  lasts, so a visible run's log grows well inside the fifteen minutes in which
+  [the work watchdog](docs/accepted/work-watchdog-design.md) reads it as still.
+- **Why:** a run said once why it waited, then nothing until it started. One project's gate waited 23 minutes for
+  memory with an empty log, which the watchdog would report as a stall.
+- **Turned down:** the watchdog reading a run that holds no room as waiting, which needs the run to record its wait
+  where the watchdog reads it, and leaves a reader of the log seeing nothing for as long.
+
 ## Per-package versioning becomes every project's in `1.0.0-rc.7`
 
 *December 26, 2026, by the maintainer · In force*
@@ -4753,6 +4765,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Agents and the machine
 
+- [A heavy run that waits for room says so every five minutes](#a-heavy-run-that-waits-for-room-says-so-every-five-minutes)
 - [The work watchdog reads agents' transcripts and every watched project's runs](#the-work-watchdog-reads-agents-transcripts-and-every-watched-projects-runs)
 - [`1.0.0-rc.5` takes the session's recommendations on its six open questions](#100-rc5-takes-the-sessions-recommendations-on-its-six-open-questions)
 - [The gate starts its shares in rounds across its parts, six at once](#the-gate-starts-its-shares-in-rounds-across-its-parts-six-at-once)

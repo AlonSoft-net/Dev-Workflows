@@ -256,8 +256,9 @@ busy on average, and at least a quarter of its physical memory is available. Whi
 and reads it again, so each run starts as soon as the machine has room for it, and none holds a place another waits
 for.
 
-- **The wait shows it,** in the line the tooling writes once while a run waits, which gives the processors' and the
-  memory's shares. The wait lasts while the machine is short, however long that is.
+- **The wait shows it,** in the line the tooling writes as a run starts waiting, and again every five minutes while it
+  waits, which gives the processors' and the memory's shares. The wait lasts while the machine is short, however long
+  that is.
 - **A run that waited reads the machine again before it starts,** after a random 0, 5, 10 or 15 seconds once it
   finds room, and starts where it still has room. A run whose reading starts after another run started reads that
   run's load, so runs that waited together mostly start apart.
