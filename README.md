@@ -308,13 +308,14 @@ Import-Module ~/.dev-workflows/v1.0.0-rc.7/modules/Dev-Workflows.psd1
   gives for it holds it. A checkout given as `<path>=<release>`, as a project gives one it builds against, holds its
   links to that release, but in an entry of a record of the past, so a take of the other project moves them.
 - **A project's documents and workflows name the release of Dev-Workflows it follows,** the release of the tooling that
-  checks them. `Test-DocumentLink` fails a link into Dev-Workflows at another release, but in an entry of
-  `CHANGELOG.md`, `DECISIONS.md` or `REQUESTS.md`, which keeps the ref it names, and resolves a link at that release in
-  the tooling's own files. It fails a path into another release's checkout, `~/.dev-workflows/<tag>/` as a document's
-  command gives one, outside an entry of those records. It fails each call of Dev-Workflows' actions and workflows
-  under `.github` that doesn't pin that release's commit with its tag in a comment beside it. A release's checkout
-  gives the commit itself; run as an action, from files without their history, the tooling holds every call to the one
-  commit most calls name.
+  checks them. `Test-DocumentLink` fails a link into Dev-Workflows at another release, but in an entry of a record of
+  the past, which keeps the ref it names, and resolves a link at that release in the tooling's own files. A record of
+  the past is `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` or a history named `<SUBJECT>-HISTORY.md`, such as
+  `VERSION-HISTORY.md`, at the root, and its entries start at its first second-level heading. It fails a path into
+  another release's checkout, `~/.dev-workflows/<tag>/` as a document's command gives one, outside an entry of those
+  records. It fails each call of Dev-Workflows' actions and workflows under `.github` that doesn't pin that release's
+  commit with its tag in a comment beside it. A release's checkout gives the commit itself; run as an action, from
+  files without their history, the tooling holds every call to the one commit most calls name.
 - **`Test-DocumentDiagram` uses Mermaid's own parser,** at the versions the lock in `modules/mermaid` pins. It names
   each diagram that doesn't parse by its document, the line of its error and Mermaid's message. The parser runs on
   Node.js 20.19 or later in 20, 22.13 or later in 22, or 24 or later. npm installs it into the root's `.sandbox/tools`,
@@ -464,9 +465,9 @@ SHA of the Dev-Workflows release it follows, with the version in a comment besid
     repository no checkout is given for is left alone.
   - In any repository but Dev-Workflows, a link into Dev-Workflows and a path into a release's checkout,
     `~/.dev-workflows/<tag>/`, name the release of the action, the one the project follows, but in an entry of
-    `CHANGELOG.md`, `DECISIONS.md` or `REQUESTS.md`. A link at that release resolves in the action's own files. Each
-    call of Dev-Workflows' actions and workflows under `.github` pins one commit, with that release's tag in a comment
-    beside it.
+    `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` or a root `<SUBJECT>-HISTORY.md`. A link at that release resolves in
+    the action's own files. Each call of Dev-Workflows' actions and workflows under `.github` pins one commit, with
+    that release's tag in a comment beside it.
   - Each Mermaid diagram parses by Mermaid's own parser, at the version Dev-Workflows pins. The runner's Node.js runs
     the parser: 20.19 or later in 20, 22.13 or later in 22, or 24 or later. The parser is installed only where a
     document holds a diagram.

@@ -159,7 +159,8 @@ A document's directory says its approval, and its filename says its type and its
   directly in its directory. A proposal of several files keeps them in one folder named by its subject, in
   `docs/proposals/`, and once accepted each file goes where its type belongs.
 - **The repository's own records stay at its root:** `README.md`, `CHANGELOG.md`, `DECISIONS.md`, `REQUESTS.md` and
-  `SECURITY.md`. Runnable samples may live in a repository-level `examples/`.
+  `SECURITY.md`, and a history the project keeps of something of its own, named `<SUBJECT>-HISTORY.md`, such as
+  `VERSION-HISTORY.md`. Runnable samples may live in a repository-level `examples/`.
 - **A design, a plan or a specification is named `<subject>-<type>.md`:** `<subject>-design.md`,
   `<subject>-implementation-plan.md` or `<subject>-specification.md`, the subject in lowercase words joined by
   hyphens. Related documents share their subject and link each other. A general document keeps its established name,

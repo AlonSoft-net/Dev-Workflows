@@ -14,10 +14,10 @@ repository's history holds it. A pinned document links into the repository absol
 an anchor of its own or within the pinned folder that holds it, and a pinned path that names no document, or the
 root, fails. A link into another repository resolves as the checkout given for it holds it, at the release given with
 it. In any repository but Dev-Workflows, a link into Dev-Workflows and a path into a release's checkout name the
-release of this tooling, the one the project follows, but in an entry of CHANGELOG.md, DECISIONS.md or REQUESTS.md,
-and each call of Dev-Workflows' actions and workflows under .github pins that release's commit, with its tag beside
-it. It reads folders whose names start with a dot too, and in a git working tree only the documents git doesn't
-ignore, and fails a root that holds none.
+release of this tooling, the one the project follows, but in an entry of CHANGELOG.md, DECISIONS.md, REQUESTS.md or
+a root <SUBJECT>-HISTORY.md, and each call of Dev-Workflows' actions and workflows under .github pins that release's
+commit, with its tag beside it. It reads folders whose names start with a dot too, and in a git working tree only the
+documents git doesn't ignore, and fails a root that holds none.
 
 Each Mermaid diagram the documents hold is parsed by Mermaid's own parser, as Test-DocumentDiagram sets out, which
 Node.js runs, installed into the root's .sandbox/tools only where a document holds a diagram.

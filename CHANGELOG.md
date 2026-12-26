@@ -20,8 +20,8 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   or the explanation it summarizes.
 - **A project's links into Dev-Workflows, its paths into a release's checkout and its calls of Dev-Workflows'
   actions name the release it follows,** the release of the tooling that checks them, or the documents check fails, as
-  the [README](README.md#the-tooling) sets out. A link or a path in an entry of `CHANGELOG.md`, `DECISIONS.md` or
-  `REQUESTS.md` keeps the ref it names. Each call under `.github` pins that release's commit, with its tag in a comment
+  the [README](README.md#the-tooling) sets out. A link or a path in an entry of `CHANGELOG.md`, `DECISIONS.md`,
+  `REQUESTS.md` or a root `<SUBJECT>-HISTORY.md` keeps the ref it names. Each call under `.github` pins that release's commit, with its tag in a comment
   beside it. A take that left a link, a path or a pin on an earlier release passed before. Answers request 38.
   **Migration:** in the commit that takes this release, move each link into Dev-Workflows and each
   `~/.dev-workflows/<tag>/` path outside a record's entries to the release, and pin each call of its actions and

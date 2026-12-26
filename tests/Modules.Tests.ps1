@@ -9640,6 +9640,10 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
                     '```'
                 ) -join "`n"))
         [System.IO.File]::WriteAllText((Join-Path $project 'DECISIONS.md'), "# Decisions`n`n[i]($tooling/blob/v1.0.0-rc.1/README.md)`n`n## A decision`n`n[j]($tooling/blob/v1.0.0-rc.1/README.md) [k]($tooling/blob/$followed/missing.md) [n]($address/tree/topic/docs) [o]($address/blob/$guideCommit/docs/guide.md#using-it) ~/.dev-workflows/v1.0.0-rc.1/`n")
+        [System.IO.File]::WriteAllText((Join-Path $project 'VERSION-HISTORY.md'), "# Version history`n`n[p]($tooling/blob/v1.0.0-rc.1/README.md)`n`n## 1.0.0`n`n[q]($tooling/blob/v1.0.0-rc.1/README.md)`n")
+        $null = New-Item -ItemType Directory -Path (Join-Path $project 'docs')
+        [System.IO.File]::WriteAllText((Join-Path $project 'docs' 'OLD-HISTORY.md'), "# Old history`n`n## 1.0.0`n`n[r]($tooling/blob/v1.0.0-rc.1/README.md)`n")
+        [System.IO.File]::WriteAllText((Join-Path $project 'Notes-History.md'), "# Notes`n`n## 1.0.0`n`n[s]($tooling/blob/v1.0.0-rc.1/README.md)`n")
         [System.IO.File]::WriteAllText((Join-Path $project '.github' 'workflows' 'ci.yml'), (@(
                     'jobs:'
                     '  check:'
@@ -9669,6 +9673,9 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
             "README.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
             "DECISIONS.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
             "DECISIONS.md links to $tooling/blob/$followed/missing.md, and missing.md doesn't exist"
+            "VERSION-HISTORY.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
+            "docs/OLD-HISTORY.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
+            "Notes-History.md links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
             ".github/workflows/ci.yml:5 calls AlonSoft-net/Dev-Workflows/actions/reach@$toolingCommit, $pinning"
             ".github/workflows/ci.yml:9 calls AlonSoft-net/Dev-Workflows/.github/workflows/sample.yml@1111111111111111111111111111111111111111 # $followed, $pinning"
         )

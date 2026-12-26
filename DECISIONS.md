@@ -23,6 +23,20 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## A root history named `<SUBJECT>-HISTORY.md` is a record of the past
+
+*December 26, 2026, by the maintainer, on the session's recommendation · In force*
+
+- **Decided:** a file at a repository's root named `<SUBJECT>-HISTORY.md`, the subject in capitals, such as
+  `VERSION-HISTORY.md`, is a record of the past, as `CHANGELOG.md`, `DECISIONS.md` and `REQUESTS.md` are. The link
+  check keeps the ref of a link or a path in its entries, past its first second-level heading, and
+  [Where each document lives](docs/records.md#where-each-document-lives) places it at the root.
+- **Why:** two projects keep such a history, of a language's versions and of a runtime's versions, whose entries link
+  another project's commits as they stood. A name every project shares holds them to one convention with no setting.
+- **Turned down:** a setting naming each project's records, which
+  [the defaults decision](#dev-workflows-gives-every-project-one-default-and-a-setting-needs-a-concrete-reason) turns
+  down; and keeping the three records alone, which has a project write such a link as text.
+
 ## The work watchdog reads agents' transcripts and every watched project's runs
 
 *December 26, 2026, by the maintainer, on the session's recommendation · In force*
@@ -127,7 +141,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - an input naming the release a project follows, which a project could set apart from the tooling it runs;
   - reading the action's own ref from the runner, which a composite action's run step doesn't give reliably;
   - reading links in files other than Markdown, which the projects that asked don't need;
-  - letting a project name its other records of the past, such as a history of its versions, which none needs today.
+  - a setting through which a project names its other records of the past, which
+    [their convention](#a-root-history-named-subject-historymd-is-a-record-of-the-past) replaces.
 
 ## A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`
 
@@ -4620,6 +4635,7 @@ maintainer on December 13, 2026. · In force*
 
 ### Documentation and records
 
+- [A root history named `<SUBJECT>-HISTORY.md` is a record of the past](#a-root-history-named-subject-historymd-is-a-record-of-the-past)
 - [The link check reads another repository from a checkout given for it, and holds a project to the release of the tooling it runs](#the-link-check-reads-another-repository-from-a-checkout-given-for-it-and-holds-a-project-to-the-release-of-the-tooling-it-runs)
 - [A decision record that keeps its old shape fails the documents check, from `1.0.0-rc.7`](#a-decision-record-that-keeps-its-old-shape-fails-the-documents-check-from-100-rc7)
 - [A pinned document's relative link fails, but one to an anchor of its own or within its pinned folder](#a-pinned-documents-relative-link-fails-but-one-to-an-anchor-of-its-own-or-within-its-pinned-folder)

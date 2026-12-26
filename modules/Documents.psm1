@@ -27,8 +27,10 @@ $script:ToolingCallPattern = '^\s*(?:-\s*)?uses:\s*[''"]?AlonSoft-net/Dev-Workfl
 # A path into the checkout of one of the tooling's releases, as a command runs from one: the release's tag.
 $script:ReleaseCheckoutPattern = '\.dev-workflows[/\\](?<tag>v\d[^/\\\s''"`)]*)[/\\]'
 
-# The records whose entries tell what happened, past each one's preamble, so a link in one keeps the release it names.
+# The records whose entries tell what happened, past each one's preamble, so a link in one keeps the release it names:
+# these at the root, and a history of the project's own there, such as VERSION-HISTORY.md.
 $script:PastRecord = @('CHANGELOG.md', 'DECISIONS.md', 'REQUESTS.md')
+$script:HistoryRecordPattern = '^[A-Z0-9]+(?:-[A-Z0-9]+)*-HISTORY\.md$'
 
 # The code blocks of a Markdown document's lines, fenced and indented, at any depth of lists and quotes, as Markdig
 # reads them: the CommonMark parser PowerShell ships. Each with the indexes of its first and last lines, the first word
@@ -298,8 +300,9 @@ function Test-DocumentLink {
       document by its own path. A pinned path names a document, or a folder that holds one, and never the root.
     - A link into another repository a checkout is given for is checked as that checkout's history holds it, as a
       link into the repository at a tag is. Where the checkout is given with a release, a link into its repository
-      names that release, but in an entry of CHANGELOG.md, DECISIONS.md or REQUESTS.md at the root, past the record's
-      preamble, which keeps the ref it names.
+      names that release, but in an entry of a record of the past, which keeps the ref it names: CHANGELOG.md,
+      DECISIONS.md, REQUESTS.md or a history named <SUBJECT>-HISTORY.md, such as VERSION-HISTORY.md, at the root, past
+      the record's preamble, its first second-level heading.
     - In any repository but Dev-Workflows, a link into Dev-Workflows names the release the project follows: the
       release of this tooling, by its VERSION, since a project runs the tooling of the release it follows. A link at
       that release is checked against the tooling's own files, as a relative link is. One at another ref fails, but in
@@ -428,7 +431,8 @@ function Test-DocumentLink {
         $documentLines = [System.IO.File]::ReadAllLines($document.FullName)
         $prose = @(Get-ProseLine -Line $documentLines)
         # A record of the past tells what happened from its first entry, the first second-level heading.
-        $entriesFrom = @(if ($script:PastRecord -ccontains $name -and $prose.Count -gt 0) { 0..($prose.Count - 1) | Where-Object { $prose[$_] -cmatch '^## ' } | Select-Object -First 1 })
+        $isPastRecord = $script:PastRecord -ccontains $name -or $name -cmatch $script:HistoryRecordPattern
+        $entriesFrom = @(if ($isPastRecord -and $prose.Count -gt 0) { 0..($prose.Count - 1) | Where-Object { $prose[$_] -cmatch '^## ' } | Select-Object -First 1 })
         $linesBefore = if ($entriesFrom.Count -gt 0) { [Array]::IndexOf($documentLines, $prose[$entriesFrom[0]]) } else { $documentLines.Count }
 
         for ($index = 0; $follows -and $index -lt $linesBefore; $index++) {
