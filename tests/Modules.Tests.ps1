@@ -10238,6 +10238,16 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if ((@($refused | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ') -cne "note REQUESTS.md:1 is left as it is: converting it would change the words of its opening | $table") { "the refused conversion's worklist was: $(@($refused | ForEach-Object { "$($_.Kind) $($_.Departure)" }) -join ' | ')" }
     }
 
+    'the record form reads a table within a request''s field as the field''s, and a table of requests as a departure' = {
+        $directory = Join-Path $scratch 'record-form-request-table'
+        Write-TestRecordForm -Path $directory
+        [System.IO.File]::WriteAllText((Join-Path $directory 'REQUESTS.md'), (@('# Requests', '', '[Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)', '',
+                    '## 1. A form is fast', '', '*Open · Unscheduled*', '', '- **Need** — a fast form.', '- **Evidence** — measured:', '', '  | Run | Time |', '  | --- | --- |', '  | 1 | 2 s |') -join "`n"))
+        $inField = @((Test-DocumentStandard -Root $directory).Problems | Where-Object { $_ -cmatch '^REQUESTS\.md:\d+' })
+
+        if ($inField.Count -gt 0) { "a table within a request's field gave: $($inField -join ' | ')" }
+    }
+
     'a decision record whose entries state their force, link each supersession both ways and keep their index passes, a part with a middle dot among them, and each departure fails the standard, an entry with no line among them' = {
         $directory = Join-Path $scratch 'decision-record'
         $null = New-Item -ItemType Directory -Force -Path $directory

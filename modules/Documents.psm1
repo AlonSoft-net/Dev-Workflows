@@ -1969,7 +1969,8 @@ function Get-RecordFormProblem {
                 $masked = Get-MaskedProseLine -Line $lines
 
                 for ($index = 0; $index + 1 -lt $masked.Count; $index++) {
-                    if ($null -ne $masked[$index] -and $null -ne $masked[$index + 1] -and $masked[$index].Contains('|') -and $masked[$index + 1] -match '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$') {
+                    # A table of requests stands at the margin; one indented within a request's field is the field's.
+                    if ($null -ne $masked[$index] -and $null -ne $masked[$index + 1] -and $masked[$index] -match '^\S' -and $masked[$index].Contains('|') -and $masked[$index + 1] -match '^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$') {
                         & $problem "REQUESTS.md:$($index + 1) holds requests as a table's rows, where each request is an entry of its own, headed ## <number>. <the requested outcome>"
                         break
                     }
