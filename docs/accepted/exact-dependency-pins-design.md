@@ -145,8 +145,12 @@ beside `Sample.Charts 1.3.0`, whose floor `1.4.0` satisfies.
   once, for the algorithm's new version. Its dependencies, decisions and checks are otherwise as they were.
 - **A project that declares a pin** keeps its declaration, and its stable releases now pass with it.
 - **A project's own pre-release pin target,** which pins every project reference while the version is a pre-release,
-  stays valid, since the release pass's versions file does the same and leaves its pins as they are. It's redundant
-  under the release pass, and a project may remove it.
+  stays valid where its condition reads `VersionSuffix`, as the project's own version files set it. It then pins in a
+  pre-release's packs and in no stable release's, as the release pass's versions file does, which leaves its pins as
+  they are. It's redundant under the release pass, and a project may remove it.
+- **A pin target whose condition reads `Version` goes before the project's first stable release.** The comparison
+  pack's version is itself a pre-release, so such a target declares a pin in every comparison pack, and every stable
+  release's check then fails, as [Failure cases](#failure-cases) sets out.
 - **The rule in [Packages](../packages.md#dependencies) gains the declared pin:** a dependency a package declares exact
   stays exact at every stage. The package versions design's [Propagation](../accepted/package-versions-design.md#propagation)
   and [Dependency floors](../accepted/package-versions-design.md#dependency-floors) gain the stable release's walk of
