@@ -3554,8 +3554,60 @@ function ConvertTo-ChangelogForm {
     Update-NavigationLine -Name 'CHANGELOG.md' -Line @($output) -Default $script:NavigationDefault['CHANGELOG.md'] -Change $Context.Change
 }
 
+# Each run of a released version's rows in a roadmap's progress table, from the table's lines: the line the run ends
+# at, the version, whether a total row follows it, and its total row as the template gives it,
+# | **<release>** | | | **<hours>** | |, the sum of the rows' model times, or nothing where a row gives no measured
+# time, such as 4.2 h.
+function Read-ReleaseRun {
+    param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
+
+    $cellsOf = { param($text) if ($text.Trim().StartsWith('|')) { Split-TableRow -Row $text } else { , @() } }
+    $header = $null
+
+    for ($at = 0; $at -lt $Line.Count; $at++) {
+        $cells = & $cellsOf $Line[$at]
+        if ($cells.Count -gt 0 -and $cells[0] -ceq '#') { $header = $cells; $times = [System.Collections.Generic.List[string]]::new(); continue }
+        if ($null -eq $header) { continue }
+
+        $releaseAt = [array]::IndexOf($header, 'Release')
+        $timeAt = [array]::IndexOf($header, 'Model time')
+        $statusAt = $header.Count - 1
+        if ($releaseAt -lt 0 -or $timeAt -lt 0 -or $header[-1] -cne 'Status') { continue }
+
+        $releaseOf = { param($row) if ($row.Count -gt $statusAt -and $row[0] -cmatch '^\d+$' -and $row[$statusAt].StartsWith('☑ Released')) { ConvertTo-PlainText -Text $row[$releaseAt] } else { '' } }
+        $release = & $releaseOf $cells
+        if (-not $release) { $times.Clear(); continue }
+
+        $times.Add($cells[$timeAt])
+        $next = if ($at + 1 -lt $Line.Count) { & $cellsOf $Line[$at + 1] } else { , @() }
+        if ((& $releaseOf $next) -ceq $release) { continue }
+
+        $sum = [decimal] 0
+        $places = 0
+        $measured = $true
+        foreach ($time in $times) {
+            if ($time -cnotmatch '^(?<hours>\d+(?:\.(?<fraction>\d+))?) h$') { $measured = $false; break }
+            $sum += [decimal]::Parse($Matches['hours'], [cultureinfo]::InvariantCulture)
+            if ($Matches['fraction']) { $places = [Math]::Max($places, $Matches['fraction'].Length) }
+        }
+
+        $total = $null
+        if ($measured) {
+            $totalCells = @(for ($column = 0; $column -lt $header.Count; $column++) {
+                    if ($column -eq 0) { "**$release**" } elseif ($column -eq $timeAt) { "**$($sum.ToString("F$places", [cultureinfo]::InvariantCulture)) h**" } else { '' }
+                })
+            $total = '|' + (@($totalCells | ForEach-Object { if ($_) { " $_ " } else { ' ' } }) -join '|') + '|'
+        }
+
+        $followed = $next.Count -gt 0 -and $next[0] -cmatch '^\*\*.+\*\*$' -and (ConvertTo-PlainText -Text $next[0]) -ceq $release
+        [pscustomobject]@{ End = $at; Release = $release; Followed = $followed; Total = $total }
+        $times.Clear()
+    }
+}
+
 # A roadmap in its template's form, as far as its lines can be rewritten without a reader: in each group of its
-# progress table's rows, the rows up to a total row, the done rows first, and its navigation line, the version on dev
+# progress table's rows, the rows up to a total row, the done rows first, each released version's total row where its
+# rows end without one and each gives a measured time, and its navigation line, the version on dev
 # read from the changelog's unreleased entry where the roadmap gives none.
 function ConvertTo-RoadmapForm {
     param([Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line, [Parameter(Mandatory)] [object] $Context)
@@ -3570,6 +3622,7 @@ function ConvertTo-RoadmapForm {
         }
 
         $group = [System.Collections.Generic.List[object]]::new()
+        $progress = [System.Collections.Generic.List[object]]::new()
         $flush = {
             $done = @($group | Where-Object Done)
             $open = @($group | Where-Object { -not $_.Done })
@@ -3579,7 +3632,7 @@ function ConvertTo-RoadmapForm {
                 $Context.Change.Add("line $($group[0].Index + 1): the done rows of a group of the progress table first")
             }
 
-            $output.AddRange([string[]] @($ordered | ForEach-Object { $_.Text }))
+            foreach ($row in $ordered) { $progress.Add($row) }
             $group.Clear()
         }
 
@@ -3594,10 +3647,23 @@ function ConvertTo-RoadmapForm {
             }
 
             & $flush
-            $output.Add($text)
+            $progress.Add([pscustomobject]@{ Index = $unit.Index + $index; Text = $text })
         }
 
         & $flush
+
+        $totals = @{}
+        foreach ($run in @(Read-ReleaseRun -Line ([string[]] @($progress | ForEach-Object { $_.Text })))) {
+            if ($run.Total -and -not $run.Followed) { $totals[$run.End] = $run }
+        }
+
+        for ($at = 0; $at -lt $progress.Count; $at++) {
+            $output.Add($progress[$at].Text)
+            if ($totals.ContainsKey($at)) {
+                $output.Add($totals[$at].Total)
+                $Context.Change.Add("line $($progress[$at].Index + 1): the total row of $($totals[$at].Release), after its rows")
+            }
+        }
     }
 
     # Latest release and On dev are the session's to give, since a changelog's date doesn't show a release published.
@@ -3623,8 +3689,8 @@ $script:RecordRewrite = [ordered]@{
 
 # The words of each part of one of the five records a conversion keeps, layout and labels aside: its preamble past its
 # navigation line, and each second-level section, with its title. A field's name, a decision's status labels, a
-# request's number prefix, a Kind's area the index gives, a changelog's date form and the lines of ids alone are left
-# out, so a conversion that keeps every word gives the same.
+# request's number prefix, a Kind's area the index gives, a changelog's date form, a roadmap's total row its release's
+# rows sum to and the lines of ids alone are left out, so a conversion that keeps every word gives the same.
 function Get-RecordUnitWord {
     param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [AllowEmptyCollection()] [AllowEmptyString()] [string[]] $Line)
 
@@ -3696,6 +3762,13 @@ function Get-RecordUnitWord {
                 }
 
                 $lines[$index] = "$($label.Qualifier) $after"
+            }
+        }
+
+        # A total row its release's rows sum to says nothing they don't.
+        if ($Name -ceq 'docs/roadmap.md' -and $unit.Title -ceq 'Progress') {
+            foreach ($run in @(@(Read-ReleaseRun -Line ([string[]] $lines)) | Sort-Object End -Descending)) {
+                if ($run.Followed -and $run.Total -and $lines[$run.End + 1].Trim() -ceq $run.Total) { $lines.RemoveAt($run.End + 1) }
             }
         }
 
@@ -3976,7 +4049,8 @@ function Convert-RecordForm {
       paragraph after it; each change without a bold lead takes its opening clause, up to the first colon or full
       stop before a space or the line's end within twelve words, in bold, and one with neither stays for the session;
       an inline **Migration:** becomes its change's sub-item, - **Migration** — the steps.
-    - the roadmap's progress rows, the done rows first in each group up to a total row.
+    - the roadmap's progress rows, the done rows first in each group up to a total row, and each released version's
+      total row where its rows end without one: the sum of their model times, where each gives a measured time.
 
     It converts every record and compares its words before and after, layout and labels aside, part by part: its
     opening and each second-level section, before it writes any. Where a part's words would change, or an explicit id

@@ -145,6 +145,7 @@ rule. A rule of [Records](../records.md) before `1.0.0-rc.7` is named as the old
 | A changelog date in another form | `*Month D, YYYY*` | Records: the date line's form; the date stays |
 | A changelog date line that carries more after its date, such as its contract versions | The date line alone, and what it carried in the paragraph after it, on the worklist for a test that parses the old line | Records: one paragraph after the date line gives the contract versions or the requests the release answers |
 | A group of the roadmap's progress table with a done row after an open one | Its done rows first, each group's order otherwise kept | Records: the done rows come first |
+| A released version's rows in the roadmap's progress table without its total row, each giving a measured time | Its total row after them, `\| **<release>** \| \| \| **<hours>** \| \|`, the sum of their model times in the precision they give. A release with a row of no measured time, such as a range, stays for the session | Records: a released version's rows close with its total row, and the maintainer's decision that the converter adds it |
 
 Everything else stays for the session, on the worklist:
 

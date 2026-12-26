@@ -10318,6 +10318,39 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (($changes -join ' | ') -cne 'line 3: the template''s navigation line, before the text there') { "the navigation line put before the text was described as: $($changes -join ' | ')" }
     }
 
+    'Convert-RecordForm adds each released version''s total row its rows end without, the sum of their measured times in their precision, leaves a release with a row of no measured time and one its total row follows, lists each under -WhatIf, and converts the result to itself' = {
+        $directory = Join-Path $scratch 'record-convert-total'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
+        $path = Join-Path $directory 'docs' 'roadmap.md'
+        $table = '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | [The changes `1.0.0` released](../CHANGELOG.md#100) | `1.0.0` | 1 h | ☑ Released |',
+        '| 2 | A form | `1.1.0` | 1.5 h | ☑ Released |', '| 3 | A gate | `1.1.0` | 2.25 h | ☑ Released |', '| 4 | A check | `1.2.0` | ~3–6 h | ☑ Released |', '| 5 | A page | `1.3.0` | 0.5 h | ☑ Released |',
+        '| **`1.3.0`** | | | **0.5 h** | |', '| 6 | A field | `1.4.0` | 0.7 h | ☑ On dev |'
+        [System.IO.File]::WriteAllText($path, (@('# Roadmap', '', '[Changelog](../CHANGELOG.md)', '', '## Progress', '') + $table + @('', '## Needs a decision', '', 'None.') -join "`n"))
+
+        $original = [System.IO.File]::ReadAllText($path)
+        $pwshScript = "Import-Module '$(Join-Path $root 'modules' 'Dev-Workflows.psd1')'; `$null = @(Convert-RecordForm -Path '$directory' -WhatIf)"
+        $described = (@(& $pwsh -NoProfile -NonInteractive -Command $pwshScript 2>&1) -join "`n") -replace '\s+', ' '
+        $unchanged = [System.IO.File]::ReadAllText($path) -ceq $original
+        $failures = @()
+        $worklist = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
+        $converted = [System.IO.File]::ReadAllText($path)
+        $null = @(Convert-RecordForm -Path $directory -ErrorVariable +failures)
+        $progressOf = { param($text) @($text -split "`n" | Where-Object { $_.StartsWith('|') }) }
+
+        $expected = '| # | Work | Release | Model time | Status |', '| --- | --- | --- | --- | --- |', '| 1 | [The changes `1.0.0` released](../CHANGELOG.md#100) | `1.0.0` | 1 h | ☑ Released |', '| **1.0.0** | | | **1 h** | |',
+        '| 2 | A form | `1.1.0` | 1.5 h | ☑ Released |', '| 3 | A gate | `1.1.0` | 2.25 h | ☑ Released |', '| **1.1.0** | | | **3.75 h** | |', '| 4 | A check | `1.2.0` | ~3–6 h | ☑ Released |',
+        '| 5 | A page | `1.3.0` | 0.5 h | ☑ Released |', '| **`1.3.0`** | | | **0.5 h** | |', '| 6 | A field | `1.4.0` | 0.7 h | ☑ On dev |'
+
+        if (-not $unchanged) { '-WhatIf wrote the roadmap' }
+        if ($described -notmatch 'line 9: the total row of 1\.0\.0, after its rows' -or $described -notmatch 'line 11: the total row of 1\.1\.0, after its rows' -or $described -match 'total row of 1\.[23]\.0') { "-WhatIf described: $described" }
+        if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
+        if (((& $progressOf $converted) -join "`n") -cne ($expected -join "`n")) { "the progress table was converted to: $((& $progressOf $converted) -join ' | ')" }
+        if ([System.IO.File]::ReadAllText($path) -cne $converted) { 'a second conversion changed the roadmap' }
+        if (@($worklist | Where-Object { $_.Departure -match 'without its total row' } | ForEach-Object Departure) -join ' | ' -notmatch '^docs/roadmap\.md:\d+''s row 4 ends the rows of 1\.2\.0, released, without its total row') {
+            "the releases left without a total row were: $(@($worklist | Where-Object { $_.Departure -match 'total row' } | ForEach-Object Departure) -join ' | ')"
+        }
+    }
+
     'Convert-RecordForm moves the decision record and the record of requests into docs, rewriting each link to them from the root and from a folder, at a branch and at the release being made, and points the moved records'' own links from docs, lists each under -WhatIf, leaves a link at a tag or in code and names each mention, and finds nothing to move again' = {
         $directory = Join-Path $scratch 'record-move'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs' 'accepted'), (Join-Path $directory 'notes')
