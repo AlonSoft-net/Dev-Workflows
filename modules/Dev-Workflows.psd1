@@ -1,5 +1,6 @@
 # The Dev-Workflows module: the functions the checks, the release's packages and the release command share, and the
-# commands a session runs while it works. Each component module imports the components it calls.
+# commands a session runs while it works. Each component module imports the components it calls. Each comes after the
+# components it imports, so it takes the instance the manifest loaded, and every module shares one state of each.
 @{
     ModuleVersion = '1.0.0'
     GUID = '95dcfa3b-0893-4fb3-85e4-19a119889f27'
@@ -8,22 +9,22 @@
     NestedModules = @(
         'Versions.psm1'
         'GitHub.psm1'
+        'Destinations.psm1'
         'Releases.psm1'
         'Packages.psm1'
         'Reach.psm1'
         'Rulesets.psm1'
         'Documents.psm1'
+        'Checks.psm1'
+        'WorkRegistry.psm1'
+        'ProjectFile.psm1'
+        'Watch.psm1'
         'Machine.psm1'
         'AffectedSet.psm1'
-        'Checks.psm1'
         'Integration.psm1'
-        'WorkRegistry.psm1'
         'Cleanup.psm1'
-        'Destinations.psm1'
-        'ProjectFile.psm1'
         'Upgrade.psm1'
         'ReleasePass.psm1'
-        'Watch.psm1'
     )
     FunctionsToExport = @(
         'Test-VersionRule', 'Compare-Version', 'Invoke-NativeCommand', 'Invoke-GitHubApi', 'Get-ReleaseVersion', 'Get-HighestVersion',

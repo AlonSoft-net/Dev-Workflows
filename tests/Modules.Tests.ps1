@@ -1155,6 +1155,24 @@ $cases = [ordered]@{
         if ($files.Count -lt 20) { "only $($files.Count) scripts were found under $root" }
     }
 
+    'each component module takes the manifest''s instance of every component it imports, so they share one state' = {
+        # A component another imports before the manifest loads it is loaded twice, and its state, such as the times a
+        # case pins in the work registry, then differs between the two.
+        $nested = @((Get-Module Dev-Workflows).NestedModules)
+        $names = @($nested | ForEach-Object Name)
+        $imports = 0
+
+        foreach ($component in $nested) {
+            foreach ($imported in @(& $component { Get-Module } | Where-Object { $names -ccontains $_.Name -and $_.Name -cne $component.Name })) {
+                $imports++
+                $own = $nested | Where-Object Name -ceq $imported.Name
+                if (-not [object]::ReferenceEquals($own, $imported)) { "$($component.Name) holds an instance of $($imported.Name) other than the manifest's" }
+            }
+        }
+
+        if ($imports -lt 20) { "the components import only $imports components" }
+    }
+
     'no script that takes -WhatIf reads a member through ForEach-Object''s member form, which -WhatIf only describes' = {
         # -WhatIf reaches the script or module that takes it and the scripts that one runs; the other modules keep it out.
         $files = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -notin '.sandbox', '.git', 'node_modules', 'tests' } | ForEach-Object {
