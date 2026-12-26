@@ -589,7 +589,11 @@ function Test-DocumentLink {
     # Without the tooling's history, the commit most calls name stands for the release's, so a call unlike it is named.
     $pinnedCommit = if ($toolingCommit) { $toolingCommit } elseif ($calls.Count -gt 0) { @($calls | Group-Object Ref -CaseSensitive -NoElement | Sort-Object Count -Descending -Stable)[0].Name }
 
-    foreach ($call in $calls | Where-Object { $_.Ref -cnotmatch '^[0-9a-f]{40}$' -or $_.Ref -cne $pinnedCommit -or $_.Comment -cne $followed }) {
+    $unpinned = @($calls | Where-Object {
+            $_.Ref -cnotmatch '^[0-9a-f]{40}$' -or $_.Ref -cne $pinnedCommit -or $_.Comment -cne $followed
+        })
+
+    foreach ($call in $unpinned) {
         $commitNamed = if ($toolingCommit) { "its commit, $toolingCommit" } else { "one commit, $pinnedCommit, which most calls name" }
         $comment = if ($call.Comment) { " # $($call.Comment)" } else { '' }
         $problems.Add(("$($call.Where) calls $($script:ToolingRepository)/$($call.Called)@$($call.Ref)$comment, where a call pins the release the project " +
@@ -615,14 +619,20 @@ function Test-DocumentLink {
 function Read-GitHubRemote {
     param([AllowEmptyString()] [string] $Url)
 
-    $shown = $Url -replace '^(https?://)[^@/]+@', '$1'
+    $shown = $Url -replace '^(https?://)[^/]*@', '$1'
     $named = [regex]::Match($shown, '^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repository>[^/]+/[^/]+?)(?:\.git)?/?$', 'IgnoreCase')
     [pscustomobject]@{ Url = $shown; Repository = $(if ($named.Success) { $named.Groups['repository'].Value } else { '' }) }
 }
 
+# The extensions of the markup GitHub renders rather than shows as its source, as github/markup lists them.
+$script:RenderedExtensions = @(
+    '.md', '.markdown', '.mdown', '.mkdn', '.mkd', '.textile', '.rdoc', '.org', '.creole', '.mediawiki', '.wiki', '.rst',
+    '.asciidoc', '.adoc', '.asc', '.pod'
+)
+
 # The last line a GitHub line link names, #L<n> or #L<n>-L<m>, into a file GitHub shows as its source with its lines:
-# any file but a Markdown document, and a Markdown document after a query that holds plain=1. 0 for any other link,
-# whose fragment names a heading or an id.
+# any file but one in a markup GitHub renders, and a rendered file after a query that holds plain=1. An empty path is
+# the linking document itself, a Markdown document. 0 for any other link, whose fragment names a heading or an id.
 function Get-LinkedLine {
     param(
         [AllowNull()] [AllowEmptyString()] [string] $Path,
@@ -630,7 +640,8 @@ function Get-LinkedLine {
         [AllowNull()] [AllowEmptyString()] [string] $Fragment
     )
 
-    $showsSource = -not "$Path".EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase) -or ($Query -and @($Query -split '&') -ccontains 'plain=1')
+    $rendered = -not $Path -or $script:RenderedExtensions -contains [System.IO.Path]::GetExtension("$Path")
+    $showsSource = -not $rendered -or ($Query -and @($Query -split '&') -ccontains 'plain=1')
 
     if ($showsSource -and $Fragment -cmatch '^L(?<first>[1-9]\d*)(?:-L(?<last>[1-9]\d*))?$') {
         [Math]::Max([int] $Matches['first'], $(if ($Matches['last']) { [int] $Matches['last'] } else { 0 }))
@@ -1386,7 +1397,11 @@ function Get-DecisionRecordProblem {
     # Unique anchors: no two headings, one of them an entry, give one anchor, and no explicit id repeats.
     $entrySlugs = [System.Collections.Generic.HashSet[string]]::new([string[]] @($entries | ForEach-Object Slug))
 
-    foreach ($group in $all | Group-Object -Property Slug -CaseSensitive | Where-Object { $_.Count -gt 1 -and $entrySlugs.Contains($_.Name) }) {
+    $repeated = @($all | Group-Object -Property Slug -CaseSensitive | Where-Object {
+            $_.Count -gt 1 -and $entrySlugs.Contains($_.Name)
+        })
+
+    foreach ($group in $repeated) {
         "$Name has $($group.Count) headings that give the anchor #$($group.Name), which GitHub numbers, so a link to one can reach another: $(@($group.Group | ForEach-Object { "'$($_.Title)'" }) -join ', ')"
     }
 
@@ -2042,8 +2057,8 @@ function Measure-WorkTime {
     and an amend keep, and each one's first parent. The commits fall into the branches they were worked on: a commit
     continues its parent's branch where its parent is one of the commits, authored no later than it, and not already
     continued by another. A commit authored before its parent was rebased onto work done beside it, or reordered after
-    a later one, so it starts a branch of its own. Each branch counts apart, and the result is their sum, so two agents' work counts each agent's
-    time.
+    a later one, so it starts a branch of its own. Each branch counts apart, and the result is their sum, so two agents'
+    work counts each agent's time.
 
     Within a branch, the intervals between consecutive commits are summed, and an interval of more than an hour is a
     fresh start, which counts as 15 minutes. A branch's first commit counts from the commit it was made from, where

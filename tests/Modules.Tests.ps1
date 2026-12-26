@@ -8664,6 +8664,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), (@('# Guide') + @(1..5 | ForEach-Object { "Line $_" })) -join "`n")
         [System.IO.File]::WriteAllText((Join-Path $directory 'logo.png'), 'image')
         [System.IO.File]::WriteAllText((Join-Path $directory 'tool.ps1'), "one`ntwo`nthree")
+        [System.IO.File]::WriteAllText((Join-Path $directory 'notes.markdown'), "# Notes`n`none`ntwo")
         [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
                     '<a href="guide.md#guide">kept</a> <a class="x" href=''missing-single.md''>single</a> <A HREF=missing-bare.md>bare</A>'
                     '<img src="logo.png" alt="logo"> <img alt="gone" src="missing.png"> <a id="anchor-only"></a> <a href="guide.md?a=1&amp;b=2">query</a>'
@@ -8671,6 +8672,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
                     '[raw](logo.png?raw=true) [query](guide.md?plain=1) [own](https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L3)'
                     '[own past](https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L7)'
                     '[code](tool.ps1#L2-L3) [code past](tool.ps1#L5) [own code past](https://github.com/sample-org/sample/blob/main/tool.ps1#L9)'
+                    '[self](#L5) [rendered markup](notes.markdown#L9)'
                 ) -join "`n"))
 
         $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample'
@@ -8683,9 +8685,10 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'README.md:5 links to https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L7, and its document has 6 lines, fewer than line 7'
             'README.md:6 links to tool.ps1#L5, and its document has 3 lines, fewer than line 5'
             'README.md:6 links to https://github.com/sample-org/sample/blob/main/tool.ps1#L9, and its document has 3 lines, fewer than line 9'
+            'README.md:7 links to #L5, and its document doesn''t have a heading or id #L5'
         )
 
-        if ($result.Links -ne 16) { "$($result.Links) links were counted, where sixteen outside inline code are given" }
+        if ($result.Links -ne 18) { "$($result.Links) links were counted, where eighteen outside inline code are given" }
         if ((@($result.Problems | Sort-Object) -join "`n") -cne (@($expected | Sort-Object) -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
     }
 
@@ -8698,8 +8701,8 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             $null = Invoke-TestGit -Path $folder -Arguments 'init', '--quiet', '--initial-branch=dev'
         }
 
-        $null = Invoke-TestGit -Path $project -Arguments 'remote', 'add', 'origin', 'https://someone:ghp_FAKEFAKE@github.com/sample-org/sample.git'
-        $null = Invoke-TestGit -Path $elsewhere -Arguments 'remote', 'add', 'origin', 'https://someone:glpat_FAKEFAKE@gitlab.com/other-org/other.git'
+        $null = Invoke-TestGit -Path $project -Arguments 'remote', 'add', 'origin', 'https://someone:ghp_FAKE@FAKE@github.com/sample-org/sample.git'
+        $null = Invoke-TestGit -Path $elsewhere -Arguments 'remote', 'add', 'origin', 'https://someone:glpat_FAKE@FAKE@gitlab.com/other-org/other.git'
         [System.IO.File]::WriteAllText((Join-Path $project 'README.md'), '[own](https://github.com/sample-org/sample/blob/main/missing.md)')
 
         $result = Test-DocumentLink -Root $project -Checkout $elsewhere
@@ -8709,7 +8712,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         )
 
         if ((@($result.Problems | Sort-Object) -join "`n") -cne (@($expected | Sort-Object) -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
-        if ((@($result.Problems) -join ' ') -match 'FAKEFAKE') { 'an origin was shown with its credentials' }
+        if ((@($result.Problems) -join ' ') -match 'FAKE') { 'an origin was shown with its credentials' }
 
         # A decision that links a design with a query, or through a raw link into the repository, records it.
         $standard = Join-Path $scratch 'standard-links'

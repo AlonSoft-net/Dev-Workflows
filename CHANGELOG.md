@@ -77,6 +77,9 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
   commit counts from the commit it was made from, where that one came within the hour before, rather than as a flat
   15 minutes, and branches worked side by side count apart, so two agents' work counts each agent's time. Answers
   request 37.
+- **`Test-DocumentLink` reads the root's repository from its origin where `-Repository` isn't given,** and checks
+  the root's links into its own repository against its history, as it does where `-Repository` names it. It left
+  those links unchecked before.
 - **Each problem the link check names in a link gives the line the link starts on,** as `README.md:12 links to …`,
   rather than the document alone.
 - **A follow-up goes back to the agent that did the work,** and a failure outside its items goes to another agent so
@@ -87,8 +90,9 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 
 - **The link check reads HTML links and GitHub line links:** an `a` element's `href` and an `img` element's `src`
   are checked as Markdown links are. A link's query is read apart from its path, so a relative `guide.md?plain=1`
-  names `guide.md`. A line link, `#L<n>` or `#L<n>-L<m>`, into a file other than a Markdown document, or into one
-  after a query that holds `plain=1`, names lines its file holds, rather than a heading.
+  names `guide.md`. A line link, `#L<n>` or `#L<n>-L<m>`, into a file GitHub shows as its source, or into a file in a
+  markup GitHub renders, such as Markdown, after a query that holds `plain=1`, names lines its file holds, rather than
+  a heading.
 
 ## `1.0.0-rc.6`
 
