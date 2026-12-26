@@ -10781,16 +10781,18 @@ $null = @(Convert-RecordForm -Path $Directory)
         if (@($worklist | Where-Object { $_.Kind -ceq 'problem' -and $_.Departure -ceq 'docs/roadmap.md:3''s navigation line gives no Latest release or On dev: give Latest release and On dev, where the template''s opens **Latest release** <version> · **On dev** <version> · Changelog · Decisions · Requests' }).Count -ne 1) { "the roadmap's worklist was: $(@($worklist | Where-Object Record -CEQ 'docs/roadmap.md' | ForEach-Object Departure) -join ' | ')" }
     }
 
-    'Convert-RecordForm leaves a status line whose decision-maker or confirmation runs past a full stop into another sentence to the worklist, and converts one whose full stop is in a link''s text or ends who took it' = {
+    'Convert-RecordForm leaves a status line whose decision-maker or confirmation runs past a sentence''s end into another sentence to the worklist, and converts one whose full stop is in a link''s text or ends who took it' = {
         $directory = Join-Path $scratch 'record-convert-runs-on'
         $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory 'docs')
         $path = Join-Path $directory 'docs/decisions.md'
         $fields = '', '- **Decision:** a rule.', '- **Why:** a reason.', ''
         $runOn = '*December 3, 2026. Decided by the maintainer. Supersedes the old scope · Accepted · In force*',
         '*December 2, 2026, by the maintainer. Then reviewed, approving [The plan](#a-link-holds-a-stop) · In force*',
+        '*December 2, 2026, by the maintainer? Then reviewed · In force*', '*December 2, 2026, by the maintainer.Then reviewed · In force*',
         '*Recorded on December 1, 2026. Original decision-maker unrecorded. Confirmed by the maintainer on December 2, 2026. Supersedes the old scope · In force*'
         [System.IO.File]::WriteAllText($path, (@('# Decisions', '', '[Roadmap](roadmap.md) · [Rejected proposals](roadmap.md#rejected-proposals)', '',
-                    '## A who runs on', '', $runOn[0]) + $fields + @('## An approval runs on', '', $runOn[1]) + $fields + @('## A confirmation runs on', '', $runOn[2]) + $fields +
+                    '## A who runs on', '', $runOn[0]) + $fields + @('## An approval runs on', '', $runOn[1]) + $fields + @('## A question runs on', '', $runOn[2]) + $fields +
+                @('## A stop runs on', '', $runOn[3]) + $fields + @('## A confirmation runs on', '', $runOn[4]) + $fields +
                 @('## A link holds a stop', '', '*November 30, 2026, by the maintainer, on [5. A form](#a-who-runs-on) · In force*') + $fields +
                 @('## A who ends with a stop', '', '*November 29, 2026. Decided by the maintainer. · Accepted · In force*', '', '- **Decision:** a rule.', '- **Why:** a reason.') -join "`n"))
 
@@ -10803,7 +10805,7 @@ $null = @(Convert-RecordForm -Path $Directory)
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($status -join "`n") -cne ($expected -join "`n")) { "the status lines were converted to: $($status -join ' | ')" }
-        if (($left -join ' | ') -cne 'A who runs on | An approval runs on | A confirmation runs on') { "the status lines left to the worklist were: $($left -join ' | ')" }
+        if (($left -join ' | ') -cne 'A who runs on | An approval runs on | A question runs on | A stop runs on | A confirmation runs on') { "the status lines left to the worklist were: $($left -join ' | ')" }
     }
 
     'Convert-RecordForm writes a status line no record shows the decision-maker of in the template''s form, what it says of the release and the confirmation in its Review, and leaves an outcome and a date it doesn''t give to the worklist' = {

@@ -3175,8 +3175,8 @@ function Read-KindArea {
 # keeps it. An approval accepts the proposal it links; any other line keeps the outcome it gives, or
 # gives none, and its force as it is. Gives the line's inner text, the link an approval gives and what a line says of
 # the release that introduced the entry and of its confirmation, for its Review, or nothing where the line stays as it
-# is. A line whose decision-maker or confirmation runs past a full stop into another sentence, outside a link's text,
-# stays as it is.
+# is. A line whose decision-maker or confirmation runs past a sentence's end into another sentence, outside a link's
+# text, stays as it is: a full stop, a question mark or an exclamation mark, before a space or a capital letter.
 function ConvertTo-DecisionStatus {
     param([Parameter(Mandatory)] [string] $Inner)
 
@@ -3184,7 +3184,7 @@ function ConvertTo-DecisionStatus {
     $link = $null
     $review = $null
     $converted = $Inner
-    $runsOn = { param([string] $part) [regex]::IsMatch(($part.TrimEnd('.') -replace '\[[^\]]*\]\([^)\s]*\)', ''), '\.\s') }
+    $runsOn = { param([string] $part) [regex]::IsMatch(($part.TrimEnd('.') -replace '\[[^\]]*\]\([^)\s]*\)', ''), '[.?!](?:\s|\p{Lu})') }
 
     if ($Inner -cmatch "^(?<date>(?:Recorded on )?$datePattern), by (?<who>[^·;]+?), approving (?<link>\[[^\]]+\]\([^)\s]+\)) · (?<force>(?:In force|Superseded).*)$" -and -not (& $runsOn $Matches['who'])) {
         $link = $Matches['link']
@@ -4056,7 +4056,7 @@ function Convert-RecordForm {
       <date> · Decided by <who> · <force>, its outcome and its state where it gives them; a line that says Original
       decision-maker unrecorded written <date> · Decision-maker not recorded · <force>, the same way, what it says of
       the release that introduced the entry and of a confirmation opening its Review. A line whose decision-maker or
-      confirmation runs past a full stop into another sentence, outside a link's text, an outcome the line doesn't
+      confirmation runs past a sentence's end into another sentence, outside a link's text, an outcome the line doesn't
       give and a supersession's date it doesn't give stay for the session, on the worklist. Decided becomes
       Decision, Turned down and Declined Alternatives, each field written - **<Field>:**, and in the template's order
       where the entry holds fields alone, each field the root's dev-workflows.json declares after them, kept as it
