@@ -128,6 +128,14 @@ function Select-BuildPart {
     (@(& (Join-Path $Path '.config' 'select-parts.ps1') -Path $Changed) -join "`n") | ConvertFrom-Json -AsHashtable
 }
 
+# Runs the groups' select command of a repository with the changed paths given, and returns the JSON it printed, read
+# as a hashtable.
+function Select-BuildGroup {
+    param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $Changed)
+
+    (@(& (Join-Path $Path '.config' 'select-groups.ps1') -Path $Changed) -join "`n") | ConvertFrom-Json -AsHashtable
+}
+
 # Reads an ordered table a script assigns at its top, such as build.ps1's full tier, by running its assignment alone.
 function Read-ScriptTable {
     param([Parameter(Mandatory)] [string] $Path, [Parameter(Mandatory)] [string] $Name)
@@ -182,7 +190,7 @@ $env:GIT_CEILING_DIRECTORIES = $scratch
 [System.IO.File]::WriteAllText($env:GIT_CONFIG_GLOBAL, "[user]`n`tname = Dev-Workflows`n`temail = cases@dev-workflows.invalid`n[commit]`n`tgpgsign = false`n[core]`n`tlongpaths = true`n")
 
 $cases = [ordered]@{
-    'the parts'' select command selects the documents'' check for every path, each part a path''s patterns name, and every part for a path no part names' = {
+    'the parts'' select command selects the documents'' check for every path, each part a path''s patterns name, and every part for a path no part names, then the groups the path reaches' = {
         $path = New-BuildRepository -Name 'select'
         $cases = [ordered]@{
             'docs/guide.md'           = 'Documents'
@@ -198,8 +206,13 @@ $cases = [ordered]@{
 
         foreach ($changed in $cases.Keys) {
             $answer = Select-BuildPart -Path $path -Changed $changed
-            if (($answer.selection -join ',') -cne $cases[$changed] -or $answer.whole -or $answer.count -ne $answer.selection.Count) { "$changed selected $($answer.selection -join ', '), whole $($answer.whole), count $($answer.count), where it reaches $($cases[$changed])" }
+            $groups = Select-BuildGroup -Path $path -Changed $changed
+            $reached = (@($cases[$changed] -split ',') + @($groups.selection)) -join ','
+            if (($answer.selection -join ',') -cne $reached -or $answer.whole -or $answer.count -ne $answer.selection.Count) { "$changed selected $($answer.selection -join ', '), whole $($answer.whole), count $($answer.count), where it reaches $reached" }
+            foreach ($group in $groups.inputs.Keys) { if ($answer.inputs[$group] -cne $groups.inputs[$group]) { "$changed gave the group $group the digest $($answer.inputs[$group]), where the groups' command gives $($groups.inputs[$group])" } }
         }
+
+        if (@((Select-BuildGroup -Path $path -Changed 'modules/Machine.psm1').selection).Count -eq 0) { 'a change to a module reached no group, so the case shows no group after the parts' }
 
         $both = Select-BuildPart -Path $path -Changed 'tests/Taker.Tests.ps1', 'tests/Watcher.Tests.ps1'
         if (($both.selection -join ',') -cne 'Documents,Watcher,Taker') { "two paths selected $($both.selection -join ', '), out of the gate's order or with a part neither reaches" }
@@ -230,7 +243,7 @@ $cases = [ordered]@{
             if (($moved -join ',') -cne ($reached -join ',')) { "changing $changed moved the digests of $($moved -join ', '), where it reaches $($reached -join ', ')" }
         }
 
-        if (@((Select-BuildPart -Path $path -Changed @()).inputs.Keys).Count -ne $parts.Count + 1) { 'the command gave no digest for some part' }
+        if (@((Select-BuildPart -Path $path -Changed @()).inputs.Keys).Count -ne $parts.Count + 1 + @((Select-BuildGroup -Path $path -Changed @()).inputs.Keys).Count) { 'the command gave no digest for some part or group' }
     }
 
     'the gate runs only the parts -Selection names, side by side' = {
@@ -254,6 +267,37 @@ $cases = [ordered]@{
         if ($first.Code -ne 0 -or ($first.Ran -join ',') -cne 'Watcher,Taker' -or @($first.Text -split "`n" | Where-Object { $_ -ceq 'The gate passed.' }).Count -ne 1 -or -not $first.Text.Contains('Gate runs for Documents, Watcher, Taker.')) { "the first run ran $($first.Ran -join ', ') and ended $($first.Code): $($first.Text)" }
         if ($second.Code -ne 0 -or ($second.Ran -join ',') -cne 'Taker' -or -not $second.Text.Contains('Gate skips Watcher: its inputs match the pass recorded on ') -or -not $second.Text.Contains('Gate runs for Documents, Taker.')) { "the run after a change to the taker's cases ran $($second.Ran -join ', ') and ended $($second.Code): $($second.Text)" }
         if ($third.Code -ne 0 -or $third.Ran.Count -ne 0 -or -not $third.Text.Contains('Gate skips: its inputs match the passes recorded for Documents on ') -or -not $third.Text.Contains('No check runs, so the run doesn''t wait for room.')) { "the run with nothing changed since ran $($third.Ran -join ', ') and ended $($third.Code): $($third.Text)" }
+    }
+
+    'the affected set runs the full tier''s groups a change reaches beside the parts in one run of the gate, and skips a group whose inputs match its recorded pass' = {
+        $path = New-BuildRepository -Name 'affected-groups'
+        $integration = Join-Path $path 'modules' 'Integration.psm1'
+        [System.IO.File]::WriteAllText($integration, [System.IO.File]::ReadAllText($integration) + "# Changed.`n")
+        $first = Invoke-BuildSet -Path $path
+        # A file the reach action's group alone reads, which changes none of the other groups' inputs.
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $path 'actions' 'reach')
+        [System.IO.File]::WriteAllText((Join-Path $path 'actions' 'reach' 'Get-Reach.ps1'), "'the reach action'`n")
+        $second = Invoke-BuildSet -Path $path
+
+        if ($first.Code -ne 0 -or -not $first.Text.Contains('Gate runs for Documents, Modules, Actions, Commands, Watcher, Taker, Build, Leftover, Landing, ReleasePipeline, Reach, Comparison, Sync, ReleaseCommand.') -or @($first.Text -split "`n" | Where-Object { $_ -ceq 'The gate passed.' }).Count -ne 1) { "the run after a change to the integration module ended $($first.Code): $($first.Text)" }
+        if ($second.Code -ne 0 -or -not $second.Text.Contains('Gate skips Comparison, Landing, Leftover, ReleaseCommand, ReleasePipeline, Sync: their inputs match the passes recorded on ') -or -not $second.Text.Contains('Gate runs for Documents, Modules, Actions, Commands, Watcher, Taker, Build, Reach.')) { "the run after a change to the reach action ended $($second.Code): $($second.Text)" }
+    }
+
+    'the affected set runs the gate whole, every part and every group, where a change reaches the gate''s own entry of the check map' = {
+        $path = New-BuildRepository -Name 'affected-whole'
+        # The stand-ins of the parts that hold groups name each share's patterns, so the run shows which groups ran.
+        $standIn = { param([string] $Part) "param([string[]] `$Case = @(), [string[]] `$Except = @())`nWrite-Host 'ran $Part'`nforeach (`$pattern in `$Case) { Write-Host ""share `$pattern"" }`n" }
+        $null = New-BuildCommit -Path $path -File @{ 'tests/Modules.Tests.ps1' = (& $standIn 'Modules'); 'tests/Actions.Tests.ps1' = (& $standIn 'Actions'); 'tests/Commands.Tests.ps1' = (& $standIn 'Commands') }
+        $map = Join-Path $path '.config' 'checks.json'
+        [System.IO.File]::WriteAllText($map, [System.IO.File]::ReadAllText($map).Replace('"script": "build.ps1"', '"configuration": ["git --version"], "script": "build.ps1"'))
+        $upgrade = Join-Path $path 'modules' 'Upgrade.psm1'
+        [System.IO.File]::WriteAllText($upgrade, [System.IO.File]::ReadAllText($upgrade) + "# Changed.`n")
+        $run = Invoke-BuildSet -Path $path
+        $tier = Read-ScriptTable -Path (Join-Path $path 'build.ps1') -Name 'fullTier'
+        $missing = @($tier.Keys | Where-Object { $group = $_; @($tier[$group].Shares | Where-Object { -not $run.Text.Contains("share $($_[0])`n") -and -not $run.Text.EndsWith("share $($_[0])") }).Count -gt 0 })
+
+        if ($run.Code -ne 0 -or -not $run.Text.Contains("Gate runs.`n") -or ($run.Ran -join ',') -cne ($parts -join ',') -or -not $run.Text.Contains('Checked ')) { "the run of the changed map ran $($run.Ran -join ', ') and ended $($run.Code): $($run.Text)" }
+        if ($missing.Count -gt 0) { "the run of the changed map ran none of the shares of $($missing -join ', '): $($run.Text)" }
     }
 
     'the documents'' check holds VERSION to the version rules, so an alpha and a beta pass and a tip build''s version fails' = {
@@ -442,7 +486,7 @@ Write-Host "ran $Part"
         }
     }
 
-    'the fast gate runs the groups -Group names beside its parts, the full gate with -Selection the groups named alone, and a full-tier pattern that names no case fails each' = {
+    'the fast gate runs the groups -Group or -Selection names beside its parts, or alone where no part is named, -Selection whatever -Gate says, the full gate every group of its parts, and a full-tier pattern that names no case fails each, named once' = {
         $path = New-BuildRepository -Name 'groups'
         $build = [System.IO.File]::ReadAllText((Join-Path $path 'build.ps1'))
         # The full tier is one group of the watcher's: its slow case. The watcher's fast case is a share of its own, so
@@ -464,8 +508,11 @@ foreach ($name in $names) { if ((-not $Case -or @($Case | Where-Object { $name -
             '-Part Watcher -Group Slow'       = 'a fast case, a slow case'
             '-Part Watcher -Group Slow, Slow' = 'a fast case, a slow case'
             '-Part Watcher -Gate Full'        = 'a fast case, a slow case'
+            '-Selection Slow'                 = 'a slow case'
+            '-Selection Slow, Slow'           = 'a slow case'
+            '-Selection Watcher, Slow'        = 'a fast case, a slow case'
+            '-Gate Full -Selection Watcher'   = 'a fast case'
             '-Gate Full -Selection Slow'      = 'a slow case'
-            '-Gate Full -Selection Slow, Slow' = 'a slow case'
         }
 
         if ($grouped -ceq $build) { 'the gate names no full tier, so the case groups none' }
@@ -478,10 +525,10 @@ foreach ($name in $names) { if ((-not $Case -or @($Case | Where-Object { $name -
         $refusals = [ordered]@{
             '-Group Nope'                   = '-Group names Nope, which isn''t a group of the full tier: Slow.'
             '-Gate Full -Group Slow'        = '-Gate Full runs every group of the parts it runs, so it takes no -Group.'
-            '-Gate Full -Selection Watcher' = '-Selection names Watcher, where it names the full tier''s groups: Slow.'
+            '-Selection Nope'               = '-Selection names Nope, which is neither a part of the gate nor a group of the full tier: Documents, Modules, Actions, Commands, Watcher, Taker, Build, Slow.'
             '-Gate full'                    = 'Cannot validate argument on parameter ''Gate''. The argument "full" does not belong to the set "Fast,Full"'
             '-Gate Full -Part watcher'      = 'Cannot validate argument on parameter ''Part''. The argument "watcher" does not belong to the set'
-            '-Gate full -Selection Slow'    = 'Cannot validate argument on parameter ''Gate''.'
+            '-Selection Slow -Gate full'    = 'Cannot validate argument on parameter ''Gate''.'
         }
 
         foreach ($arguments in $refusals.Keys) {
@@ -499,8 +546,157 @@ foreach ($name in $names) { if ((-not $Case -or @($Case | Where-Object { $name -
 
         # A group's share is named by its group in what the gate says of it, even where it's its part's one share.
         $null = New-BuildCommit -Path $path -File @{ 'tests/Watcher.Tests.ps1' = $standIn.Replace('$names = ', 'if ($Case -ccontains ''a slow *'') { throw ''the slow share broke'' }' + "`n" + '$names = ') }
-        $run = Invoke-Build -Path $path -Arguments '-Gate Full -Selection Slow'
+        $run = Invoke-Build -Path $path -Arguments '-Selection Slow'
         if ($run.Code -ne 1 -or -not $run.Text.Contains("  The Watcher part's cases for the Slow group's share of 'a slow *' stopped: the slow share broke")) { "the group's one share failed without its group's name: $($run.Text)" }
+    }
+
+    'the groups'' select command selects each group a path''s patterns name, none for a path only the patterns of no group name, and every group for a path no pattern names, and changes a group''s digest exactly where a path that reaches it changes' = {
+        $path = New-BuildRepository -Name 'select-groups'
+        $every = 'Upgrade,Leftover,Landing,ReleasePass,ReleasePipeline,Reach,Comparison,Sync,ReleaseCommand'
+        $cases = [ordered]@{
+            'modules/Upgrade.psm1'                 = 'Upgrade,Leftover,ReleasePass,ReleasePipeline,Reach,Comparison,Sync,ReleaseCommand'
+            'modules/Integration.psm1'             = 'Leftover,Landing,ReleasePipeline,Reach,Comparison,Sync,ReleaseCommand'
+            'actions/reach/Get-Reach.ps1'          = 'Reach'
+            'tests/Commands.Tests.ps1'             = 'Sync,ReleaseCommand'
+            'docs/guide.md'                        = ''
+            'tests/Watcher.Tests.ps1'              = ''
+            'actions/tip-pack/Save-TipPackage.ps1' = ''
+            'automation/taker/Take-Sdk.ps1'        = ''
+            'modules/Dev-Workflows.psd1'           = $every
+            'templates/release.md'                 = $every
+            'src/tool.ps1'                         = $every
+        }
+
+        foreach ($changed in $cases.Keys) {
+            $answer = Select-BuildGroup -Path $path -Changed $changed
+            if (($answer.selection -join ',') -cne $cases[$changed] -or $answer.whole -or $answer.count -ne $answer.selection.Count) { "$changed selected $($answer.selection -join ', '), whole $($answer.whole), count $($answer.count), where it reaches $($cases[$changed])" }
+        }
+
+        $both = Select-BuildGroup -Path $path -Changed 'tests/Commands.Tests.ps1', 'actions/reach/Get-Reach.ps1'
+        if (($both.selection -join ',') -cne 'Reach,Sync,ReleaseCommand') { "two paths selected $($both.selection -join ', '), out of build.ps1's order or with a group neither reaches" }
+
+        $changes = [ordered]@{
+            'modules/Integration.psm1' = $null
+            'docs/guide.md'            = "# Guide`n`nMore.`n"
+            'src/new.ps1'              = "'a new file git doesn''t track'`n"
+            '.config/checks.json'      = $null
+            '.sandbox/ignored.txt'     = "ignored`n"
+        }
+
+        foreach ($changed in $changes.Keys) {
+            $before = Select-BuildGroup -Path $path -Changed $changed
+            $file = Join-Path $path $changed
+            $text = if ($null -ne $changes[$changed]) { $changes[$changed] } else { [System.IO.File]::ReadAllText($file) + "`n" }
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file)
+            [System.IO.File]::WriteAllText($file, $text)
+            $after = Select-BuildGroup -Path $path -Changed $changed
+            $moved = @($after.inputs.Keys | Where-Object { $after.inputs[$_] -cne $before.inputs[$_] })
+            $reached = if ($changed -ceq '.config/checks.json' -or $changed.StartsWith('.sandbox/')) { @() } else { @($after.selection) }
+            if (($moved -join ',') -cne ($reached -join ',')) { "changing $changed moved the digests of $($moved -join ', '), where it reaches $($reached -join ', ')" }
+        }
+    }
+
+    'the groups'' select command names build.ps1''s groups in its order, and each group every file its cases, the scripts it names and what those import read of the repository' = {
+        $tier = Read-ScriptTable -Path (Join-Path $root 'build.ps1') -Name 'fullTier'
+        $selectText = [System.IO.File]::ReadAllText((Join-Path $root '.config' 'select-groups.ps1'))
+        $reach = Read-ScriptTable -Path (Join-Path $root '.config' 'select-groups.ps1') -Name 'groupReach'
+        $digests = (Select-BuildGroup -Path $root -Changed @()).inputs
+
+        if ((@($tier.Keys) -join ',') -cne (@($reach.Keys) -join ',') -or (@($digests.Keys) -join ',') -cne (@($tier.Keys) -join ',')) { "build.ps1 names the groups $(@($tier.Keys) -join ', '), and the select command $(@($reach.Keys) -join ', ') with digests for $(@($digests.Keys) -join ', ')" }
+        foreach ($group in @($tier.Keys | Where-Object { $parts -cnotcontains $tier[$_].Part })) { "the group $group is of $($tier[$group].Part), which isn't a part that runs cases" }
+        # The one check's selection places each name as a part or a group, so no group is named as a part is.
+        foreach ($group in @($tier.Keys | Where-Object { (@('Documents') + $parts) -icontains $_ })) { "the group $group is named as a part is, so the gate's selection would place it as both" }
+
+        # The select command's own rule, which places a path in its groups.
+        $definitions = @('(?ms)^\$groupReach = .*?^\}$', '(?ms)^\$noGroup = @\(.*?^\)$', '(?ms)^function Get-PathGroup \{.*?^\}$' | ForEach-Object { [regex]::Match($selectText, $_).Value })
+        $groupsOf = [scriptblock]::Create("param([string] `$File)`n$($definitions -join "`n")`nGet-PathGroup -File `$File")
+        $tracked = @(& git -C $root -c core.quotePath=false ls-files --cached --others --exclude-standard)
+
+        # The tracked files a path names relative to a folder of the repository, a folder naming every file in it.
+        $filesAt = {
+            param([string] $Base, [string[]] $Segment)
+            $full = [System.IO.Path]::GetFullPath((Join-Path $root $Base @Segment))
+            $relative = [System.IO.Path]::GetRelativePath($root, $full).Replace('\', '/')
+            if ($relative.StartsWith('..') -or $relative.StartsWith('.sandbox')) { return }
+            @($tracked | Where-Object { $_ -clike $relative -or $_.StartsWith("$relative/") })
+        }
+
+        $segmentsOf = { param([string] $Text) @([regex]::Matches($Text, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value }) }
+
+        # What a script reads beside itself: each path it joins to its folder, its folder's parent or the checkout's root
+        # it names, and every module of a manifest it imports.
+        $readBy = {
+            param([string] $File)
+            $folder = Split-Path -Parent $File
+            $text = [System.IO.File]::ReadAllText((Join-Path $root $File))
+            $rootIsParent = $text -match '(?m)^\$root = Split-Path -Parent \$PSScriptRoot$'
+            $joins = [regex]::Matches($text, "(Import-Module[^\r\n]*?)?Join-Path (\`$PSScriptRoot|\(Split-Path -Parent \`$PSScriptRoot\)|\`$root)((?: +'[^']+')+)(?! +['`$(\[])")
+
+            foreach ($join in $joins) {
+                $base = switch ($join.Groups[2].Value) { '$PSScriptRoot' { $folder } '$root' { if ($rootIsParent) { Split-Path -Parent $folder } else { $null } } default { Split-Path -Parent $folder } }
+                if ($null -eq $base) { continue }
+                foreach ($named in & $filesAt $base (& $segmentsOf $join.Groups[3].Value)) {
+                    $named
+                    if ($named -clike '*.psd1' -and ($join.Groups[1].Success -or $File -cnotlike 'modules/*')) {
+                        $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $root $named)
+                        foreach ($module in @($manifest['RootModule']) + @($manifest['NestedModules']) | Where-Object { $_ }) { & $filesAt (Split-Path -Parent $named) $module }
+                    }
+                }
+            }
+        }
+
+        # What a group's cases read of the repository: each path they, and the test file's functions they call, join to
+        # the checkout's root or to the test file's own folder, and each action whose step they read. It reads names
+        # written out, so it doesn't see a path built at run time, a path joined in a script block or a variable a test
+        # file holds outside its cases and functions, or a path joined to Split-Path $PSScriptRoot -Parent.
+        $caseReads = {
+            param([string] $TestFile, [string[]] $Pattern)
+            $lines = [System.IO.File]::ReadAllLines((Join-Path $root $TestFile))
+            $functions = @{}
+            for ($index = 0; $index -lt $lines.Count; $index++) {
+                if ($lines[$index] -match '^function ([\w-]+)') {
+                    $name = $Matches[1]; $start = $index
+                    while ($lines[$index] -cne '}') { $index++ }
+                    $functions[$name] = $lines[$start..$index] -join "`n"
+                }
+            }
+
+            # Each case runs from its name's line to the next case's, or to the end of the table of cases.
+            $starts = @(for ($index = 0; $index -lt $lines.Count; $index++) { if ($lines[$index] -match "^    '(.+)' = \{$") { $index } })
+            $bodies = @(for ($at = 0; $at -lt $starts.Count; $at++) {
+                    $name = ([regex]::Match($lines[$starts[$at]], "^    '(.+)' = \{$")).Groups[1].Value.Replace("''", "'")
+                    $end = if ($at + 1 -lt $starts.Count) { $starts[$at + 1] - 1 } else { [array]::IndexOf($lines, '}', $starts[$at]) }
+                    if (@($Pattern | Where-Object { $name -clike $_ }).Count -gt 0) { $lines[$starts[$at]..$end] -join "`n" }
+                })
+
+            $called = [System.Collections.Generic.HashSet[string]]::new()
+            $pending = [System.Collections.Generic.Queue[string]]::new()
+            foreach ($body in $bodies) { $pending.Enqueue($body) }
+            $texts = [System.Collections.Generic.List[string]]::new()
+            while ($pending.Count -gt 0) {
+                $text = $pending.Dequeue()
+                $texts.Add($text)
+                foreach ($name in @($functions.Keys)) { if ($text -match "(?<![\w-])$([regex]::Escape($name))(?![\w-])" -and $called.Add($name)) { $pending.Enqueue($functions[$name]) } }
+            }
+
+            foreach ($text in $texts) {
+                foreach ($join in [regex]::Matches($text, "Join-Path \`$root((?: +'[^']+')+)(?! +['`$(\[])")) { & $filesAt '.' (& $segmentsOf $join.Groups[1].Value) }
+                foreach ($join in [regex]::Matches($text, "Join-Path \`$PSScriptRoot((?: +'[^']+')+)(?! +['`$(\[])")) { & $filesAt (Split-Path -Parent $TestFile) (& $segmentsOf $join.Groups[1].Value) }
+                foreach ($step in [regex]::Matches($text, "-Action '([\w-]+)'")) { & $filesAt 'actions' $step.Groups[1].Value }
+            }
+        }
+
+        $testFiles = @{ Modules = 'tests/Modules.Tests.ps1'; Actions = 'tests/Actions.Tests.ps1'; Commands = 'tests/Commands.Tests.ps1' }
+
+        foreach ($group in $tier.Keys) {
+            $reached = @($tracked | Where-Object { (& $groupsOf $_) -ccontains $group })
+            $needs = [ordered]@{}
+            foreach ($file in & $caseReads $testFiles[$tier[$group].Part] @($tier[$group].Shares | ForEach-Object { $_ })) { $needs[$file] = 'its cases' }
+            foreach ($script in @($reached | Where-Object { $_ -match '\.ps(m)?1$' -and $_ -cnotlike 'tests/*' })) {
+                foreach ($file in & $readBy $script) { if (-not $needs.Contains($file)) { $needs[$file] = $script } }
+            }
+            foreach ($file in @($needs.Keys | Where-Object { $reached -cnotcontains $_ })) { "the group $group reads $file through $($needs[$file]), which doesn't reach it" }
+        }
     }
 
     'a part whose cases stop, or whose PowerShell ends without its result, fails the gate, naming the part and its share, and the other parts still run' = {

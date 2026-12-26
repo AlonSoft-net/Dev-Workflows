@@ -3,20 +3,21 @@
 
 <#
 .SYNOPSIS
-Prints the parts of Dev-Workflows' gate the paths given reach, as the select command of its check map's Gate check.
+Prints the parts of Dev-Workflows' gate and the groups of its full tier the paths given reach, as the select command of
+its check map's Gate check.
 
 .DESCRIPTION
-Each part of build.ps1 is an item of the Gate check, so the parts a change reaches run side by side in one run of the
-gate. The documents' check reads every path, so every path reaches it. A path a part's patterns name reaches that part,
-and a path no part names reaches every part. A path only the documents' patterns name reaches the documents' check
-alone.
+Each part of build.ps1 and each group of its full tier is an item of the Gate check, so the parts and the groups a
+change reaches run side by side in one run of the gate. The documents' check reads every path, so every path reaches
+it. A path a part's patterns name reaches that part, and a path no part names reaches every part. A path only the
+documents' patterns name reaches the documents' check alone. .config/select-groups.ps1 gives the groups.
 
 It prints one line of JSON:
 
-- selection, the parts the paths reach, in the gate's order;
+- selection, the parts the paths reach, in the gate's order, then the groups, in build.ps1's;
 - whole, false, since it places every path it's given;
-- count, the number of parts selected;
-- inputs, for each part, a SHA-256 digest of every path the repository holds that reaches it, with its content. A path
+- count, the number of parts and groups selected;
+- inputs, for each part and each group, a SHA-256 digest of every path the repository holds that reaches it, with its content. A path
   git ignores is no input, and neither is the check map, which reaches a check by its own rule.
 
 Its cases in tests/Build.Tests.ps1 hold the selection and the digests in step.
@@ -100,5 +101,10 @@ foreach ($part in $partReach.Keys) {
     [Array]::Sort($sorted, [StringComparer]::Ordinal)
     $inputs[$part] = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes(($sorted -join "`n") + "`n"))).ToLowerInvariant()
 }
+
+# The full tier's groups the paths reach, and each group's digest, from the groups' own command.
+$groups = (@(& (Join-Path $PSScriptRoot 'select-groups.ps1') -Path $Path) -join "`n") | ConvertFrom-Json -AsHashtable
+$selection = @($selection) + @($groups.selection)
+foreach ($group in $groups.inputs.Keys) { $inputs[$group] = $groups.inputs[$group] }
 
 ConvertTo-Json -InputObject ([ordered]@{ selection = $selection; whole = $false; count = $selection.Count; inputs = $inputs }) -Compress

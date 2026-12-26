@@ -15,7 +15,8 @@ Runs the gate's parts and reports each one's time, each problem they find listed
 - Commands: the cases of the commands.
 - Watcher: the cases of the CI watcher.
 - Taker: the cases of the SDK taker.
-- Build: the cases of the gate itself: how it runs its parts, and the parts a change reaches.
+- Build: the cases of the gate itself: how it runs its parts and its groups, and the parts and the groups a change
+  reaches.
 
 The full tier is the cases that each run a command or a pipeline end to end, at 20 seconds or more alone, in groups
 whose cases read the same inputs. The fast gate runs every other case of every part, and the groups -Group names. The
@@ -26,23 +27,26 @@ it, a bounded number at once. A part whose cases would be the longest path runs 
 full tier runs in shares of its own, each in a PowerShell of its own. Each part's output is written whole, in the parts'
 order, whichever part ends first.
 
-The fast gate is its check map's one check, Gate, in .config/checks.json, whose items are its parts: Invoke-AffectedSet
-runs the parts a change reaches, side by side in one run of the gate, and skips a part whose inputs match a recorded
-pass. .config/select-parts.ps1 holds which paths reach which part.
+The fast gate is its check map's one check, Gate, in .config/checks.json, whose items are its parts and the full tier's
+groups: Invoke-AffectedSet runs the parts and the groups a change reaches, side by side in one run of the gate, and
+skips one whose inputs match a recorded pass. .config/select-parts.ps1 holds which paths reach which part, and
+.config/select-groups.ps1, which it runs, which paths reach which group. The check passes -Gate Full, so a run of it
+whole, as on a change to its own entry, runs every case.
 
 .PARAMETER Part
 The parts it runs; every part unless named.
 
 .PARAMETER Gate
 Fast, the default, which leaves out the full tier's cases but for the groups -Group names, or Full, which runs every
-case of the parts it runs.
+case of the parts it runs. It decides a run without -Selection.
 
 .PARAMETER Group
-The full tier's groups the fast gate runs beside its parts.
+The full tier's groups the fast gate runs beside its parts, as a person adds them by hand.
 
 .PARAMETER Selection
-What Invoke-AffectedSet gives the check map selected: the fast gate's parts, or with -Gate Full the full tier's groups,
-which run alone.
+What Invoke-AffectedSet gives the check map selected: the gate's parts and the full tier's groups, each placed by its
+name. It decides the run whatever -Gate says: each part named runs its cases outside the full tier, and each group
+named runs beside them, or alone where no part is named.
 
 .EXAMPLE
 ./build.ps1
@@ -78,7 +82,9 @@ $ErrorActionPreference = 'Stop'
 
 $root = $PSScriptRoot
 $problems = [System.Collections.Generic.List[string]]::new()
-Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force
+# The module is imported into the session, as when the gate runs from a prompt, so a run Invoke-AffectedSet starts
+# from inside the module doesn't import the module into itself, which a second run would overflow the stack on.
+Import-Module (Join-Path $root 'modules' 'Dev-Workflows.psd1') -Force -Global
 
 $allParts = @($MyInvocation.MyCommand.Parameters['Part'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } | ForEach-Object { $_.ValidValues })
 
@@ -115,7 +121,7 @@ $partShares = @{
 
 # The full tier: the cases that each run a command or a pipeline end to end, at 20 seconds or more alone. Each group is
 # a set of them that read the same inputs, with its part and its shares, each share by the wildcard patterns of its
-# cases' names.
+# cases' names. .config/select-groups.ps1 names the same groups, in this order, with the paths that reach each.
 $fullTier = [ordered]@{
     Upgrade         = @{ Part = 'Modules'; Shares = @(
             , @('the upgrade command moves a consumer''s references *')
@@ -158,17 +164,18 @@ $groupNames = @($fullTier.Keys)
 # A name given twice runs once.
 $Group = @($Group | Select-Object -Unique)
 
+# -Selection, which the affected set gives, decides the run wherever it's given, whatever -Gate says: each part it names
+# runs its cases outside the full tier, and each group it names runs beside them. -Gate decides a run without it.
 if ($PSCmdlet.ParameterSetName -ceq 'Selection') {
     $Selection = @($Selection | Select-Object -Unique)
-    $known = if ($Gate -ceq 'Full') { $groupNames } else { $allParts }
-    $unknown = @($Selection | Where-Object { $known -cnotcontains $_ })
+    $unknown = @($Selection | Where-Object { $allParts -cnotcontains $_ -and $groupNames -cnotcontains $_ })
 
     if ($unknown.Count -gt 0) {
-        throw "-Selection names $($unknown -join ', '), where it names $(if ($Gate -ceq 'Full') { 'the full tier''s groups' } else { 'the gate''s parts' }): $($known -join ', ')."
+        throw "-Selection names $($unknown -join ', '), which is neither a part of the gate nor a group of the full tier: $(@($allParts) + @($groupNames) -join ', ')."
     }
 
-    $runParts = if ($Gate -ceq 'Full') { @() } else { @($Selection) }
-    $runGroups = if ($Gate -ceq 'Full') { @($Selection) } else { @() }
+    $runParts = @($Selection | Where-Object { $allParts -ccontains $_ })
+    $runGroups = @($Selection | Where-Object { $groupNames -ccontains $_ })
 }
 else {
     $runParts = @($Part)

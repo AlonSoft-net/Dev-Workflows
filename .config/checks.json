@@ -4,6 +4,6 @@
     "$node = Get-Command -Name node -CommandType Application -ErrorAction Ignore | Select-Object -First 1; if ($node) { & $node.Source --version } else { 'absent' }"
   ],
   "checks": [
-    { "name": "Gate", "runs": "reached", "select": { "script": ".config/select-parts.ps1" }, "script": "build.ps1" }
+    { "name": "Gate", "runs": "reached", "select": { "script": ".config/select-parts.ps1" }, "script": "build.ps1", "arguments": { "Gate": "Full" } }
   ]
 }

@@ -1263,13 +1263,25 @@ Dev-Workflows follows its own rules, and states here what they leave to a projec
     each share it stopped and each one it hadn't started;
   - `-Part` works as it does with the parts run in turn. A part divided keeps its reach, since its cases stay in its
     one file, and the divided parts' files reach the gate's own cases too, which read them.
-- **Its affected set is its check map's,** [`.config/checks.json`](.config/checks.json): one check, `Gate`, whose
-  items are the gate's parts, so the parts a change reaches run side by side in one run of the gate.
-  [`.config/select-parts.ps1`](.config/select-parts.ps1), its select command, holds which paths reach which part:
+- **Its affected set is its check map's,** [`.config/checks.json`](.config/checks.json), of one check. `Gate` is the
+  fast gate, whose items are the gate's parts and the full tier's groups, so the parts and the groups a change reaches
+  run side by side in one run of the gate. [`.config/select-parts.ps1`](.config/select-parts.ps1), its select
+  command, holds which paths reach which part:
   - every path reaches the documents' check, which reads every path;
   - a path a part's patterns name reaches that part, and a path no part names reaches every part;
   - each part's digest covers every path that reaches it, so `Invoke-AffectedSet` skips a part whose inputs match a
-    recorded pass, and `build.ps1` takes the parts it runs through `-Selection`.
+    recorded pass, and `build.ps1` takes the parts and the groups it runs through `-Selection`, which decides the run
+    whatever `-Gate` says. The check passes `-Gate Full`, so a run of it whole, as on a change to its own entry of the
+    map, runs every case.
+
+  It gives the groups a change reaches after the parts, with their digests, from
+  [`.config/select-groups.ps1`](.config/select-groups.ps1), which holds which paths reach which group:
+  - a group is reached by every file its cases read through what they run, by every module what it names imports, so
+    every module where its cases run an action or a command, and by the test file that holds its cases;
+  - a path a group's patterns name reaches that group, a path no full-tier case reads reaches none, and a path neither
+    names reaches every group;
+  - each group's digest covers every path that reaches it, so `Invoke-AffectedSet` skips a group whose inputs match a
+    recorded pass.
 
   Before a push, each commit runs `Invoke-AffectedSet -Base <the commit before it>` on a snapshot of it, oldest
   first, from `dev`'s tip on the remote. A run that fails records no pass. The map's configuration commands give

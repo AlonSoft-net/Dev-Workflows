@@ -4,7 +4,8 @@ It carries out [the decision](../decisions.md#dev-workflows-gate-splits-into-a-f
 that Dev-Workflows' gate splits into a fast gate and a full gate, and it's written for whoever builds it in
 `1.0.0-rc.7`.
 
-`./build.ps1` runs the fast gate: every case but the full tier's, and the full tier's groups a change reaches.
+`./build.ps1` runs the fast gate: every case but the full tier's. `Invoke-AffectedSet` works out the parts and the
+groups a change reaches and passes them through `-Selection`, so the groups run beside the parts.
 `./build.ps1 -Gate Full` runs every case. CI runs the full gate on its triggers, and a push runs the fast gate first.
 
 ## Concepts
@@ -35,7 +36,7 @@ that Dev-Workflows' gate splits into a fast gate and a full gate, and it's writt
 - **`build.ps1` names the full tier,** each group by name and by the patterns of its cases' names, beside the
   shares it names now.
 - **`-Gate Fast`, the default,** runs each part with its full-tier cases left out. `-Group <names>` adds the groups
-  given, which the affected set passes.
+  given by hand, and `-Selection`, which the affected set passes, names the parts and the groups together.
 - **`-Gate Full`** runs every case of every part, each group as a share of its part beside the part's other shares.
 - **A pattern of the full tier that names no case fails the gate,** as a share's pattern does, named once however many
   shares leave it out.
@@ -45,11 +46,23 @@ that Dev-Workflows' gate splits into a fast gate and a full gate, and it's writt
 
 ### The check map
 
-- **`.config/checks.json` keeps `Gate`,** the fast gate, its parts as items.
-- **It gains `GateFull`,** whose items are the full tier's groups. Its select command names each group's inputs: the
-  upgrade group, for example, is reached by `modules/Upgrade.psm1`, `modules/Write-PreTestNuGetConfig.ps1`,
-  `modules/GitHub.psm1` and `tests/Modules.Tests.ps1`.
-- **A path no group names reaches every group,** so a missing input widens the run rather than skipping a check.
+- **`.config/checks.json` keeps one check, `Gate`,** the fast gate, whose items are its parts and the full tier's
+  groups. Its select command gives the parts and the groups a change reaches, each with its own digest, and
+  `build.ps1 -Selection` places each name it's given as a part or a group, so the groups run beside the parts in one
+  run.
+- **`-Selection` decides the run wherever it's given,** whatever `-Gate` says: each part it names runs its cases
+  outside the full tier, and each group it names runs beside them. The check passes `-Gate Full`, so a run of it
+  whole, as on a change to its own entry of the map, which gives no selection, runs every case.
+- **The select command names each group's inputs:** every file its cases read of the repository through what they
+  run, the modules, the actions' scripts, the commands and the templates, and the test file that holds its cases.
+  - Every module that a module, an action or a command it names imports, and each file one of them reads beside
+    itself, reaches the group too.
+  - An action or a command imports the whole manifest, so every module reaches a group whose cases run one.
+  - The upgrade group, for example, is reached by `modules/Upgrade.psm1`, the modules it imports, the Mermaid parser
+    `modules/Documents.psm1` reads, and `tests/Modules.Tests.ps1`.
+- **A path no full-tier case reads reaches no group:** the documents for people, the gate's own files and its other
+  parts' cases, and the actions and the scripts no group's cases run. The select command names each.
+- **A path neither names reaches every group,** so a missing input widens the run rather than skipping a check.
 - **Each group's pass is kept with a digest of its inputs,** through the machinery that already counts an earlier
   pass, so a later commit that changes none of them counts that pass.
 
@@ -92,7 +105,9 @@ The gates are Dev-Workflows' own, so no project changes. `./build.ps1` with no a
 ## Verification
 
 - **The map:** a change to `modules/Upgrade.psm1` reaches the upgrade group, a change to a path no group names
-  reaches every group, and a change to a document reaches none.
+  reaches every group, and a change to a document reaches none. A group names every file its cases join to the
+  checkout's root, each action whose steps they read, and what each script that reaches it joins to its own folder or
+  imports.
 - **The gates:** `-Gate Full` runs every case, the fast gate's and the full tier's together, and a renamed case fails
   the pattern that named it.
 - **The time:** paired runs of the fast gate against the gate at the commit before, under comparable load, giving
