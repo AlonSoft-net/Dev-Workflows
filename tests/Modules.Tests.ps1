@@ -5628,6 +5628,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
             # Waits: one past its hour, one within it, and one answered.
             $env:CLAUDE_CODE_SESSION_ID = 'session-a'
+            $env:CLAUDE_PID = "$PID"
             $machine.Clock.Now = $now.AddMinutes(-61)
             $late = New-PeerWait -Peer 'the parser''s session' -Question 'Does 2.1.0 keep the token API?' -DevWorkflowsHome $machine.Home
             $answered = New-PeerWait -Peer 'the parser''s session' -Question 'Is 2.0.9 released?' -DevWorkflowsHome $machine.Home
@@ -5691,6 +5692,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             # A run of a session that's gone, whose stall another session takes a pass later, naming its log alone.
             $null = New-VisibleRunRecord -Machine $machine -Name 'orphan' -Session 'session-gone' -MinutesStill 16
             $env:CLAUDE_CODE_SESSION_ID = 'session-gone'
+            $env:CLAUDE_PID = "$PID"
             $machine.Clock.Now = $now.AddMinutes(-61)
             $null = New-PeerWait -Peer 'a peer' -Question 'Is it released?' -DevWorkflowsHome $machine.Home
             $machine.Clock.Now = $now
@@ -5934,8 +5936,10 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         $watchHome = Join-Path $directory 'home'
         $signal = Join-Path $directory 'go'
         $null = New-Item -ItemType Directory -Path $directory
-        $saved = $env:CLAUDE_CODE_SESSION_ID
+        # The work registry names a session by its ID and its Claude Code process together.
+        $saved = @{ CLAUDE_CODE_SESSION_ID = $env:CLAUDE_CODE_SESSION_ID; CLAUDE_PID = $env:CLAUDE_PID }
         $env:CLAUDE_CODE_SESSION_ID = 'session-visible'
+        $env:CLAUDE_PID = "$PID"
         $run = $null
 
         try {
@@ -5952,7 +5956,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             Wait-State -What 'The record going' -Condition { -not (Test-Path -LiteralPath $run.Record) }
         }
         finally {
-            $env:CLAUDE_CODE_SESSION_ID = $saved
+            foreach ($name in $saved.Keys) { if ($null -eq $saved[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction Ignore } else { Set-Item -LiteralPath "Env:$name" -Value $saved[$name] } }
             if ($run) { Stop-UnfinishedRun -Runs $run }
         }
     }
