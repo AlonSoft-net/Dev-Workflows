@@ -279,7 +279,7 @@ then runs it the same way, on the machine and in CI.
 - **A check of this kind reads the change and answers pass or fail,** naming where it failed, such as whether a
   document's diagram parses. A check that needs judgment, such as whether that diagram reads well, stays in review.
 - **The tool goes where the check applies.** Where only one project needs it, it goes in that project's own scripts.
-  Where every project would run it, it goes in the shared tooling, through a [request](requests.md#filing-a-request)
+  Where every project would run it, it goes in the shared tooling, through a [request](requesting.md#filing-a-request)
   to Dev-Workflows.
 - **The session proposes the tool to the maintainer,** since a new tool adds scope. The proposal names the check, what
   it catches and what it costs. Once it's approved, the session builds it as any feature: its tests and its changelog

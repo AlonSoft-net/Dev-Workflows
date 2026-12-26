@@ -1,6 +1,6 @@
 # Roadmap
 
-**Latest release** [{{published version}}]({{release link}}) · **On dev** [{{development version}}](../CHANGELOG.md) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../REQUESTS.md)
+**Latest release** [{{published version}}]({{release link}}) · **On dev** [{{development version}}](../CHANGELOG.md) · [Changelog](../CHANGELOG.md) · [Decisions](../DECISIONS.md) · [Requests](../requesting.md)
 
 <!-- For an application, link to the deployment record. For a new project use “No release yet”. Keep every heading, in order, and use “None.” for a known empty section. -->
 

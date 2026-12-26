@@ -25,6 +25,21 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Dev-Workflows' rules on requesting move to `docs/requesting.md`
+
+*December 26, 2026 · Decided by a session, on [the maintainer's decision on the records' paths](#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7) · Accepted · In force*
+
+- **Decision:** Dev-Workflows' rules on asking another project for a change, answering one and taking a release move
+  from `docs/requests.md` to `docs/requesting.md`, named as the `dev-workflows-requesting` skill is, so
+  `docs/requests.md` holds Dev-Workflows' record of requests as every project's does. Every link to the rules in the
+  repository moves in the same change, and a link at an earlier release's tag keeps resolving.
+- **Why:** the maintainer's decision puts every project's record of requests at `docs/requests.md`, where
+  Dev-Workflows kept these rules.
+- **Alternatives:**
+  - another path for Dev-Workflows' record of requests alone, which would make it the one project whose records sit
+    elsewhere;
+  - another path for every project's record of requests, which changes the maintainer's decision.
+
 ## The decision record and the record of requests live in `docs/`, from `1.0.0-rc.7`
 
 *December 26, 2026 · Decided by the maintainer · Accepted · In force*
@@ -650,14 +665,14 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   - Before a release's candidate is cut, the producer asks each known consumer what it needs of the release, and
     records each need it names as a request, so the release can carry it.
   - Each known consumer that uses what the candidate changes tests it, as
-    [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out, and may file a request from what it
+    [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets out, and may file a request from what it
     finds.
   - The maintainer decides, for each request filed before the release, whether the release carries it. The session
     recommends carrying each one that can be ready in it, so the release answers as many requests as it can.
   - A request the release carries is built, checked and pre-tested like any of its changes, so the release stays
     stable.
   - The candidate is released only once every request filed by then is decided.
-  - [Requests](docs/requests.md) and the requesting skill state it from `1.0.0-rc.7`.
+  - [Requests](docs/requesting.md) and the requesting skill state it from `1.0.0-rc.7`.
 - **Why:** `1.0.0-rc.6` was released before a consumer said what it needed, and that consumer's request then arrived
   for a release already published.
 - **Alternatives:** releasing once the pre-tests pass, with a request filed meanwhile left to a later release; and one
@@ -3522,8 +3537,8 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   [package versions design](docs/accepted/package-versions-design.md#consumers) sets this out.
 - **Why:** a restore given one configuration file reads that file alone, so a private source needs its credentials
   there. The consumer's fast gate restores the candidate after the command, as
-  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out, and this file gives it
-  the feed beside the consumer's own sources. A restore never reads an API key, nor the credentials of a source it
+  [How a consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) sets out, and this file gives
+  it the feed beside the consumer's own sources. A restore never reads an API key, nor the credentials of a source it
   doesn't read, and the location of a source it doesn't read can carry a token. Audit is part of the restore: without an
   audit source's credentials, the pre-test's restore warned NU1900 where the consumer's own restore authenticated, and
   failed where the consumer takes warnings as errors. NuGet skips a disabled audit source and reads the package sources
@@ -3944,7 +3959,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 *December 15, 2026 · Decided by the session making `1.0.0-preview.27`, from its consumers' second pre-test · Accepted · In force*
 
-- **Decision:** a whole take moves these, as [Taking a release](docs/requests.md#taking-a-release) sets out:
+- **Decision:** a whole take moves these, as [Taking a release](docs/requesting.md#taking-a-release) sets out:
   - every link to the release's documents moves in the take's commit, wherever it sits, a decision in force included,
     except one that names its release for what that release did, such as an earlier changelog entry's link to the
     release it took, or a superseded decision's, which keeps that release;
@@ -4053,7 +4068,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 *December 15, 2026 · Decided by the session making `1.0.0-preview.27`, from its consumers' pre-test · Accepted · Superseded on December 15, 2026, by [A take moves every link but one to what its release did](#a-take-moves-every-link-but-one-to-what-its-release-did)*
 
 - **Decision:** three parts of a take sit outside its one commit, as
-  [Taking a release](docs/requests.md#taking-a-release) sets out:
+  [Taking a release](docs/requesting.md#taking-a-release) sets out:
   - a link that names its release for what that release did, such as one in an earlier changelog entry or decision,
     keeps that release;
   - a migration a release's notes give a commit of its own lands before the take, while the project still pins its
@@ -4083,7 +4098,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 *December 15, 2026 · Decided by the maintainer · Accepted · In force*
 
 - **Decision:** a project takes a release whole, in the one commit that takes it: every part of it the project pins
-  moves to it together, as [Taking a release](docs/requests.md#taking-a-release) sets out.
+  moves to it together, as [Taking a release](docs/requesting.md#taking-a-release) sets out.
 - **Why:** the rules a project follows, the instructions its sessions read and the tooling that checks it agree only
   when all three come from one release. A part left on an earlier release misses the fixes and features of the one
   taken.
@@ -4368,7 +4383,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
   by every known consumer before it's released. Each stays on the release it pins and reads the candidate's machine
   rules beside that release's project rules and skills. A candidate that changes only project rules, skills or
   tooling is tested by the consumers that use what it changes, as
-  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
+  [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets out.
 - **Why:** a machine installs the newest release's machine rules, so they reach every project on it whatever release
   it pins. The rules said they stay compatible, and nothing checked that they did.
 - **Alternatives:** treating a release that changes only rules as needing no pre-test, as `1.0.0-preview.25` was
@@ -4661,7 +4676,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 - **Decision:** a consumer takes a release when it answers that consumer's request, fixes a failure it meets or a
   security flaw in what it uses, or carries something it's about to use, as
-  [Taking a release](docs/requests.md#taking-a-release) sets out.
+  [Taking a release](docs/requesting.md#taking-a-release) sets out.
 - **Why:** seven releases in two days each moved every project.
 - **Alternatives:** every project taking every preview.
 
@@ -4671,7 +4686,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 - **Decision:** once a release is published, the producer tells every known consumer, naming the consumers the
   release concerns and why. The others stay on the release they pin, as
-  [Release notes](docs/requests.md#release-notes) sets out.
+  [Release notes](docs/requesting.md#release-notes) sets out.
 - **Why:** every project on the machine reads the machine rules of the newest release, so each one needs to know of
   it, while only the projects it concerns have anything to do.
 - **Alternatives:** telling only the project whose request the release answers; and telling every project how to take
@@ -4683,7 +4698,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 - **Decision:** the SDK taker writes only to a project whose `dev-workflows.json` turns it on, as
   [The SDK taker](README.md#the-sdk-taker) sets out. A test repository of Dev-Workflows' own stays, where the producer
-  tests what runs only on a release, as [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
+  tests what runs only on a release, as [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets out.
 - **Why:** the taker writes to another project's `dev`, so each project chooses it.
 - **Alternatives:** archiving the test repository once the taker ran live.
 
@@ -4704,7 +4719,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 *December 9, 2026 · Decided by the maintainer · Accepted · In force*
 
 - **Decision:** at least one consumer that will use a new feature runs it on the candidate, in the work it's for, as
-  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
+  [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets out.
 - **Why:** the fixes after each release came from features released before anyone used them for real.
 - **Alternatives:** a pre-test alone, in a mode that only reads.
 
@@ -4714,7 +4729,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 - **Decision:** a producer's known consumers are the projects on the maintainer's machine whose own instructions say
   they take its releases, and each project with an open request. No list of them is kept, as
-  [Filing a request](docs/requests.md#filing-a-request) sets out.
+  [Filing a request](docs/requesting.md#filing-a-request) sets out.
 - **Why:** a public producer can't name a private consumer, so a list in its records would leave those consumers
   unasked and untested.
 - **Alternatives:** a private list of consumers, on the machine or in a private repository.
@@ -4726,7 +4741,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Decision:** each consumer tests a candidate the way it takes the producer's releases: a package from a local feed,
   an Action pinned at the candidate's commit on a branch of its own, and a command or a rule from the candidate's
   checkout. An Action that only a release or a publication runs is never started for a test, as
-  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
+  [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets out.
 - **Why:** an Action runs only in CI, so a package's way can't test it, and starting a release's workflow would
   release.
 - **Alternatives:** a package's way alone; and leaving such Actions to the producer's own CI.
@@ -4748,7 +4763,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 - **Decision:** the producer asks the known consumers a change reaches how they use what it touches, before building
   it. Each consumer that uses what a candidate changes tests it by a time the producer gives, until a round finds
   nothing new, and a consumer that hasn't answered by then is named to the maintainer, as
-  [Requests](docs/requests.md) sets out.
+  [Requests](docs/requesting.md) sets out.
 - **Why:** fixes were released one at a time, each moved every project, and another fix followed.
 - **Alternatives:** following it from a session's memory with the documents unchanged; and releasing each fix as it's
   built.
@@ -4849,7 +4864,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 - **Decision:** Dev-Workflows' documents, records, commits, examples and logs never name a private consumer or its
   repository. Examples use placeholders, and the automation masks repository names in its logs, as
-  [Filing a request](docs/requests.md#filing-a-request) sets out.
+  [Filing a request](docs/requesting.md#filing-a-request) sets out.
 - **Why:** Dev-Workflows' repository and its logs are public, and some consumers' repositories are private.
 - **Alternatives:** a list in the README of the projects that follow Dev-Workflows.
 - **Review:** Introduced in `1.0.0-preview.7`. Confirmed by the maintainer on December 13, 2026.
@@ -4941,6 +4956,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Documentation and records
 
+- [Dev-Workflows' rules on requesting move to `docs/requesting.md`](#dev-workflows-rules-on-requesting-move-to-docsrequestingmd)
 - [The decision record and the record of requests live in `docs/`, from `1.0.0-rc.7`](#the-decision-record-and-the-record-of-requests-live-in-docs-from-100-rc7)
 - [Dev-Workflows owns the records' mechanical conversion, and converts only what a rule guarantees](#dev-workflows-owns-the-records-mechanical-conversion-and-converts-only-what-a-rule-guarantees)
 - [The record form design's earlier rows add no outcome either](#the-record-form-designs-earlier-rows-add-no-outcome-either)

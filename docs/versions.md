@@ -122,7 +122,7 @@ A tip build is a pre-release of `dev`'s tip, which the nightly run makes each ti
   writes, as [Tip builds](releases.md#tip-builds) sets out.
 - **It's never supported:** nothing is fixed in a tip build, and the next one replaces it.
 - **A consumer pre-testing a candidate** can take the candidate's tip build in place of a feed packed by hand, as
-  [Requests](requests.md#pre-testing-a-candidate) sets out.
+  [Requests](requesting.md#pre-testing-a-candidate) sets out.
 
 ### Monthly
 
@@ -164,11 +164,11 @@ Each break:
 
 - says what changes and why;
 - names the consumers it affects, a private consumer by what it uses, never by its name, as
-  [Filing a request](requests.md#filing-a-request) sets out;
+  [Filing a request](requesting.md#filing-a-request) sets out;
 - gives its migration, beside it under the changelog's Breaking changes;
 - updates the documents and the decision record it makes false;
 - is verified against the consumers it affects, which pre-test the candidate that carries it, as
-  [Requests](requests.md#pre-testing-a-candidate) sets out.
+  [Requests](requesting.md#pre-testing-a-candidate) sets out.
 
 Which releases take a break follows the [stages](#stages). A preview takes one with its migration. A release candidate
 takes one only on the maintainer's explicit decision, recorded in the project's decision record: a decision for that

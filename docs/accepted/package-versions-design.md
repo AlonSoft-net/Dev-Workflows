@@ -538,8 +538,8 @@ package the release manifest lists is resolved by no project or folder it checks
 
 **Pre-testing a candidate uses the same command against the candidate's actual release manifest and packages,** in the
 consumer's snapshot worktree, committing nothing, as
-[How a consumer tests a candidate](../requests.md#how-a-consumer-tests-a-candidate) sets out. The candidate's feed holds
-the complete set: the packages the gate built, and every carried-forward package taken from the GitHub release its
+[How a consumer tests a candidate](../requesting.md#how-a-consumer-tests-a-candidate) sets out. The candidate's feed
+holds the complete set: the packages the gate built, and every carried-forward package taken from the GitHub release its
 version names and checked by its artifact digest. The command checks the feed against its release manifest: each
 package the manifest lists, at its version, in one file, and no other package.
 

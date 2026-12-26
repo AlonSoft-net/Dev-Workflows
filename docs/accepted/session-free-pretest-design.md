@@ -11,7 +11,7 @@ sets out.
 ## The pre-test the producer runs
 
 **The producer's session pre-tests a consumer itself, in a clone of the consumer,** where the consumer has no session
-to do it. It does what [How a consumer tests a candidate](../requests.md#how-a-consumer-tests-a-candidate) asks of the
+to do it. It does what [How a consumer tests a candidate](../requesting.md#how-a-consumer-tests-a-candidate) asks of the
 consumer, in five steps:
 
 1. **It clones the consumer's `dev` tip** into the producer's `.sandbox`, from the consumer's repository on the
@@ -61,7 +61,7 @@ once the machine has room.
 
 ## What changes
 
-- [Requests](../requests.md)' Pre-testing a candidate: who may run a consumer's pre-test, and how.
+- [Requests](../requesting.md)' Pre-testing a candidate: who may run a consumer's pre-test, and how.
 - The requesting skill: the five steps, and what to name to the maintainer.
 - A command that runs the five steps for one consumer, given its repository on the machine and the candidate, so a
   session runs one command for each consumer rather than the steps by hand. Its cases run it against a consumer made

@@ -177,7 +177,7 @@ needs the maintainer's. Each project's session decides what needs knowledge of i
    change set, so its own gate holds them first.
 2. **Each project tries the conversion in its pre-test of the candidate:** in the pre-test's worktree, it runs
    `Convert-RecordForm` from the candidate's checkout, does its worklist and runs the candidate's documents check,
-   committing none of it to its own line, as [Pre-testing a candidate](../requests.md#pre-testing-a-candidate) sets
+   committing none of it to its own line, as [Pre-testing a candidate](../requesting.md#pre-testing-a-candidate) sets
    out.
 3. **Each project's take of `1.0.0-rc.7`** lands the conversion first, as the release's migration, in a commit of its
    own, `docs: take the records' template form`, made with the released command. The take then passes the check, and

@@ -229,7 +229,7 @@ for release candidates. The changelog gives each migration under Breaking change
   `Update-ProductRelease`, from the first release with a release manifest. `Update-ProductRelease` refuses a release
   whose GitHub release holds none, so the consumer takes an earlier release as it does now. Its pre-test of a
   candidate runs `Update-ProductRelease` against the candidate's feed, as
-  [Pre-testing a candidate](../requests.md#pre-testing-a-candidate) sets out for a producer on individual versions.
+  [Pre-testing a candidate](../requesting.md#pre-testing-a-candidate) sets out for a producer on individual versions.
 - **A consumer's shared version property** keeps working for packages that promise one version, since each release
   publishes all of them. For other packages, `Update-ProductRelease` replaces it at the first release that carries one
   forward, as [Consumers](../accepted/package-versions-design.md#consumers) sets out.

@@ -127,7 +127,7 @@ How to read the diagrams:
 | Sessions and agents | Make each change, check it, review it, land it on `dev`, write each decision into the decision record, and carry a release the maintainer started to its end | [Agents](agents.md), [Verification](verification.md), [Records](records.md), [Permissions](permissions.md#on-its-own) |
 | The maintainer | Plans each release and decides when it's cut and released. Reviews the work: each task before it starts, each design before it's built, each decision the work raises, the browser walk, each task's report with its review and its decisions, a pre-test that needs a decision, each deployment past the stand-in, any change's code when they choose, and what a release carries before it's cut. Approves what else waits for their word: a version, a ruleset or a setting, anything sent outside | [Permissions](permissions.md#after-asking-the-maintainer), [Releases](releases.md), [Records](records.md), [Reporting](reporting.md) |
 | CI | Runs each gate on its triggers alone, and nothing on a push to `dev` | [When CI runs each gate](verification.md#when-ci-runs-each-gate) |
-| Consumers | Ask for a change, pre-test the candidate that carries it, and take a release when they need one | [Requests](requests.md) |
+| Consumers | Ask for a change, pre-test the candidate that carries it, and take a release when they need one | [Requests](requesting.md) |
 | The automation | Keeps each project's settings in step, takes .NET SDK patches, and watches CI between sessions | [The automation](../README.md#the-automation) |
 
 ## 1. Adopting a release and starting a session
@@ -145,7 +145,7 @@ How to read the diagrams:
 
 ## 2. Making a change
 
-- **A change a consumer asked for starts from its request,** as [Filing a request](requests.md#filing-a-request) sets
+- **A change a consumer asked for starts from its request,** as [Filing a request](requesting.md#filing-a-request) sets
   out. The producer records the request, with the release the maintainer plans to answer it in. Before building the
   change, the producer asks the known consumers the change reaches.
 - **A session starts a change once the maintainer has approved its task.** It commits the change on its own once the
@@ -215,7 +215,7 @@ How to read the diagrams:
 ## 5. Pre-testing it
 
 - **Each known consumer that uses what the candidate changes tests it,** as
-  [Pre-testing a candidate](requests.md#pre-testing-a-candidate) sets out. The consumer tests the candidate the way it
+  [Pre-testing a candidate](requesting.md#pre-testing-a-candidate) sets out. The consumer tests the candidate the way it
   takes the producer's releases, and answers before the release. When the candidate changes what the machine rules
   say, every known consumer checks it, each against the release it pins.
 - **A finding is fixed on `dev`, in the same release,** as
@@ -223,7 +223,7 @@ How to read the diagrams:
   with a full gate and a round of tests of its own. `dev` keeps moving meanwhile, since the release takes the commit
   the consumers tested.
 - **The maintainer settles what the pre-test leaves open,** as
-  [Pre-testing a candidate](requests.md#pre-testing-a-candidate) sets out:
+  [Pre-testing a candidate](requesting.md#pre-testing-a-candidate) sets out:
   - whether the candidate waits for a consumer that hasn't answered;
   - whether a finding the producer disputes stands;
   - whether the release waits for a new feature no consumer has used for real.
@@ -248,8 +248,8 @@ How to read the diagrams:
   2. The maintainer promotes it to the testing site, where its testers walk it.
   3. The maintainer then promotes it to production.
 - **The producer tells every known consumer of a release,** naming those it concerns and why, as
-  [Release notes](requests.md#release-notes) sets out. The others stay on the release they pin.
-- **A consumer takes a release when it needs it,** as [Taking a release](requests.md#taking-a-release) sets out. It
+  [Release notes](requesting.md#release-notes) sets out. The others stay on the release they pin.
+- **A consumer takes a release when it needs it,** as [Taking a release](requesting.md#taking-a-release) sets out. It
   pins the release exactly, restores it from a lock file, and takes it whole, in a commit of its own that closes its
   requests.
 

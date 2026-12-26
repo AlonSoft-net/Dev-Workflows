@@ -2,7 +2,7 @@
 
 [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)
 
-The requests other projects filed with Dev-Workflows, as [Requests](docs/requests.md) sets out, newest first: each
+The requests other projects filed with Dev-Workflows, as [Requests](docs/requesting.md) sets out, newest first: each
 under Dev-Workflows' number, with what was needed and the release that answers it.
 
 ## 39. A decision entry carries a field its project's own rules require
@@ -345,7 +345,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 - **Need** — `Update-ProductRelease` restores a candidate into a package folder whose files' paths stay within
   Windows' 260-character limit where the consumer runs it in a snapshot worktree under its `.sandbox/worktrees`, as
-  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) has it do. Where a path would
+  [How a consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) has it do. Where a path would
   pass the limit, the command fails and names the path, rather than leaving the failure to the build that follows.
   The command restores into `<Path>/.sandbox/packages/<version>/<digest>`, which in a snapshot worktree nests a second
   `.sandbox` inside the first.
@@ -358,7 +358,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
   decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
   sets out. `Update-ProductRelease` restores a pre-test into a folder of the `.sandbox/packages` of the consumer's
   main working tree, one for each consumer and build of the candidate, so a snapshot worktree's depth stays out of its
-  paths, as [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out. On
+  paths, as [How a consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) sets out. On
   Windows, a restore that leaves a path past 259 characters fails, naming the package, the path, its length and the
   limit. `Remove-Leftover` keeps the folder while its consumer's worktree is there and no later pre-test of that
   consumer replaced it. A test restores the request's
@@ -413,7 +413,7 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 
 - **Need** — a consumer's test of a candidate that is a .NET tool runs the candidate it was given, and the
   consumer's take after the round runs the published package.
-  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) has the consumer restore the
+  [How a consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) has the consumer restore the
   candidate into a package cache of its own, which doesn't reach a local tool. .NET resolves a local tool through a
   cache of the machine's own, `~/.dotnet/toolResolverCache`. It maps each tool's package and version to the path a
   restore found it at, and trusts that path without checking it.
@@ -425,11 +425,11 @@ under Dev-Workflows' number, with what was needed and the release that answers i
 - **Answered in** — [`1.0.0-rc.4`](CHANGELOG.md#100-rc4), as [the
   decision](DECISIONS.md#100-rc4-closes-its-scope-with-the-shared-runners-and-requests-23-and-25-and-starts-once-theyve-landed)
   sets out. A consumer installs a candidate's tool with `Install-CandidateTool`, as [How a consumer tests a
-  candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out. It installs the exact package and version from
-  the candidate's feed through `dotnet tool install --tool-path`, into a folder of its own for each consumer, feed and
-  tool, checks the installed package against the feed's file, and returns the executable to run. A tool installed by its
-  path reaches neither the tool manifest nor the tool resolver cache, so a build cut again at the same version runs as
-  itself, and so does the published package after the round. A producer under [`single`
+  candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) sets out. It installs the exact package and version
+  from the candidate's feed through `dotnet tool install --tool-path`, into a folder of its own for each consumer, feed
+  and tool, checks the installed package against the feed's file, and returns the executable to run. A tool installed by
+  its path reaches neither the tool manifest nor the tool resolver cache, so a build cut again at the same version runs
+  as itself, and so does the published package after the round. A producer under [`single`
   versioning](docs/versions.md#individual-package-versions) gives the folder its `dotnet pack -o` fills as the feed. A
   test runs the request's sequence with three builds at one version, the published one, a candidate and its replacement,
   each printing which it is.

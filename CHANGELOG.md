@@ -8,13 +8,14 @@
 
 ### Breaking changes
 
-- **Every project's five root records take the form their templates give them, every entry included,** or the
-  documents check fails, as [the record form design](docs/accepted/record-form-design.md) sets out: the README's
-  paragraph and its First use, Example and Project sections, each record's navigation line, every changelog entry in
-  categories with each change's bold lead, each decision's status line and fields, each request's heading, status line
-  and fields, and the roadmap's done rows first with each released version's total row. Each problem names its record's
-  line. `Convert-RecordForm` makes the mechanical part of the change, layout and labels alone, and returns what's left.
-  A decision may give each field the project's `dev-workflows.json` declares under `records`.
+- **Every project's five root records take the form their templates give them, every entry included,** or the documents
+  check fails, as [the record form design](docs/accepted/record-form-design.md) sets out: the README's paragraph and its
+  First use, Example and Project sections, each record's navigation line, every changelog entry in categories with each
+  change's bold lead, each decision's status line and fields, each request's heading, status line and fields, and the
+  roadmap's done rows first with each released version's total row. Each problem names its record's line.
+  `Convert-RecordForm` makes the mechanical part of the change, layout and labels alone, and returns what's left. A
+  decision may give each field the project's `dev-workflows.json` declares under `records`. Dev-Workflows' rules on
+  requesting move to [`docs/requesting.md`](docs/requesting.md).
   - **Migration** — a pre-test of the candidate runs `Convert-RecordForm` from the candidate's checkout in the
     pre-test's worktree, does its worklist there and runs the candidate's documents check, committing nothing to the
     project's line. The take lands the conversion first, in a commit of its own, `docs: take the records' template
@@ -24,7 +25,8 @@
     `dev-workflows.json` in its working tree before it runs `Convert-RecordForm`, so the command orders that field
     after the template's. The key is committed with the take, `build: take Dev-Workflows 1.0.0-rc.7`, since
     `1.0.0-rc.6` refuses `records`, and the converted records go in the conversion's commit. A copy of the records
-    without an origin names its repository with `-Repository`.
+    without an origin names its repository with `-Repository`. A link to Dev-Workflows' rules on requesting is
+    `docs/requesting.md` from `1.0.0-rc.7`.
 - **A decision record that keeps its old shape fails the documents check,** as
   [What outlives a session](docs/records.md#what-outlives-a-session) and [The check](docs/records.md#the-check) set out:
   decisions held as a table's rows, a `DECISIONS.md` over 50 entries or 64 KB with no index, and a table cell over 400
@@ -43,7 +45,7 @@
   - **Migration** — in the commit that takes this release, move each link into Dev-Workflows and each
     `~/.dev-workflows/<tag>/` path outside a record's entries to the release, and pin each call of its actions and
     workflows to the release's commit with `# <tag>` beside it, as
-    [taking a release](docs/requests.md#taking-a-release) sets out.
+    [taking a release](docs/requesting.md#taking-a-release) sets out.
 - **A tip build is packed and published in two jobs, through `actions/tip-pack` and `actions/tip-publish`, and
   `actions/tip-build` is removed,** as [Tip builds](docs/releases.md#tip-builds) sets out. The pack job runs the
   project's commands and holds no token that writes. The publish job holds the token, runs none of the project's code,
@@ -131,7 +133,7 @@
   rules set out. A delegated agent doesn't run it.
 - **A release asks its known consumers what they need before its candidate,** and its candidate is released only once
   the maintainer has decided every request they filed, as
-  [Asking what a release needs](docs/requests.md#asking-what-a-release-needs) sets out.
+  [Asking what a release needs](docs/requesting.md#asking-what-a-release-needs) sets out.
 - **A batch of fixes is proven in two builds,** as [A fix runs in minutes](docs/verification.md#a-fix-runs-in-minutes)
   sets out: one build in which every new test passes, and one of the commit before the batch, in a snapshot worktree,
   in which each fails for its finding's reason. Answers request 17.
@@ -304,7 +306,7 @@ and a decision record whose every entry says whether it holds, as
 - **`Invoke-PreTest`** pre-tests a candidate from the producer's session, in a clone of a consumer whose `dev` tip
   holds a check map: it takes the candidate there the way the consumer takes releases, runs the consumer's affected
   set of that take, and returns the answer, so a candidate's round waits on no consumer's session, as
-  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
+  [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets out.
 - **`Measure-WorkTime`** returns the active time a revision range or a list of commits took, by their author times,
   counting the first commit and each after a gap of more than an hour as a fresh start of 15 minutes, as
   [Measuring model time](docs/accepted/readable-records-design.md#measuring-model-time) sets out. The roadmap's Model
@@ -398,7 +400,7 @@ and a decision record whose every entry says whether it holds, as
   page opens, as [The browser walk](docs/verification.md#the-browser-walk) sets out. Answers request 30.
 - **A consumer restores a package candidate outside its snapshot worktree,** into a package cache in the `.sandbox` of
   its main working tree, one for each worktree and each build of the candidate, removed once the round ends, as
-  [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets out, so a snapshot
+  [How a consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) sets out, so a snapshot
   worktree's depth stays out of the cache's paths, as it stays out of `Update-ProductRelease`'s.
 - **`Install-CandidateTool` installs a tool however deep its folder,** since the .NET host and runtime read a tool's
   files past Windows' 259 characters with long paths off. A pre-test's package folder is still held to 259
@@ -502,7 +504,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   NuGet packages. Answers request 24.
 - **`Install-CandidateTool`,** which installs a candidate's .NET tool from its feed into a folder of its own for each
   build, through `dotnet tool install --tool-path`, checks the installed package against the feed's, and returns the
-  executable to run, as [How a consumer tests a candidate](docs/requests.md#how-a-consumer-tests-a-candidate) sets
+  executable to run, as [How a consumer tests a candidate](docs/requesting.md#how-a-consumer-tests-a-candidate) sets
   out. A producer under [`single` versioning](docs/versions.md#individual-package-versions) gives the folder its
   `dotnet pack -o` fills, and the tool installs at the release's version. A pre-test runs the build it was given,
   even where an earlier build has the same version, and the published package runs after the round. Answers
@@ -793,7 +795,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **A project takes a release whole,** in the one commit that takes it: every part of it the project pins moves to it
   together, such as the Actions its workflows call, its rules and skills, the links its documents give to the
   release's documents, the tooling its scripts import or run and the commands it runs, as
-  [Taking a release](docs/requests.md#taking-a-release) sets out. A link that names its release for what that release
+  [Taking a release](docs/requesting.md#taking-a-release) sets out. A link that names its release for what that release
   did keeps that release. A migration a release's notes give a commit of its own lands before that commit, on the
   earlier release, and the rulesets move once the take lands, with each step of an earlier release's migration that
   applies rulesets, as [Adopting a release](README.md#adopting-a-release) sets out.
@@ -840,7 +842,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **A candidate that changes what the machine rules say,** beyond the release their links name, is checked by every known
   consumer, each staying on the release it pins and reading the candidate's machine rules beside that release's
   project rules and skills, as
-  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out.
+  [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets out.
 - **The documents' check parses every Mermaid diagram the documents hold,** by Mermaid's own parser at the versions
   Dev-Workflows pins, and names each one that doesn't parse by its document, the line of its error and Mermaid's
   message, as `Test-DocumentDiagram` and [`actions/documents`](actions/documents/action.yml) run it. Node.js runs the
@@ -1135,8 +1137,8 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **[Releases](docs/releases.md#when-a-release-is-cut) go out at most once a week,** a batch of what collected on `dev`, and
   only a security fix or a consumer blocked with no way around the gap goes out sooner. A consumer takes a release when
   it needs it, and the release's notice names the consumers it concerns, as
-  [Requests](docs/requests.md#taking-a-release) sets out. A new feature is used for real by a consumer on the candidate
-  before it's released. The `dev-workflows-requesting` skill says how.
+  [Requests](docs/requesting.md#taking-a-release) sets out. A new feature is used for real by a consumer on the
+  candidate before it's released. The `dev-workflows-requesting` skill says how.
 
 ## `1.0.0-preview.17`
 
@@ -1167,8 +1169,8 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   candidate is cut.** A project others take releases a batch of changes collected on `dev`, once the work planned for
   it has landed, or sooner where a consumer is blocked with no way around the gap. A project nobody takes is released
   when its maintainer decides.
-- **[Requests](docs/requests.md) has a producer's known consumers declare themselves:** each project on the maintainer's
-  machine whose own instructions say it takes the producer's releases, as a project's `CLAUDE.md` names the
+- **[Requests](docs/requesting.md) has a producer's known consumers declare themselves:** each project on the
+  maintainer's machine whose own instructions say it takes the producer's releases, as a project's `CLAUDE.md` names the
   Dev-Workflows release, beside each project with an open request, so no public record names a private one. The producer
   asks them before building a change, and each that uses what a candidate changes tests it before it's promoted, within
   a time the producer gives, until a round finds nothing new. Each tests a candidate the way it takes the producer's
@@ -1237,7 +1239,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **Answers request 5:** the [SDK taker](README.md#the-sdk-taker) takes each new patch of the .NET SDK a project pins into
   the project's `dev`, once a day. It makes the commit `build: take the .NET SDK <version>` on
   `integration/sdk-<version>`, the project's full workflow runs there, and `dev` fast-forwards to it once that run
-  passes, as [Branches](docs/branches.md#landing-work) and [Requests](docs/requests.md#taking-a-release) state. A
+  passes, as [Branches](docs/branches.md#landing-work) and [Requests](docs/requesting.md#taking-a-release) state. A
   project takes its patches this way once the taker's App is installed on its repository and bypasses each ruleset that
   asks `dev` for a pull request.
 - **The [rulesets command](README.md#the-rulesets-command) takes the SDK taker's App as `-TakerApp`,** which then bypasses
@@ -1455,7 +1457,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **[Records](docs/records.md) sets out the records that outlive a session,** decisions with why and what was turned
   down among them, the document types, and the one standard they're written to. A project following an earlier
   release commits each record to its repository and states where it keeps each one.
-- **[Requests](docs/requests.md) sets out how a consumer files a numbered request with a producer,** tests a candidate
+- **[Requests](docs/requesting.md) sets out how a consumer files a numbered request with a producer,** tests a candidate
   that answers it or breaks what it uses before the candidate is promoted, and takes each release exactly pinned,
   restored locked, in a commit of its own. A release's changelog entry lists the requests it answers. A project
   following an earlier release pins and restores the other projects' releases it takes that way.

@@ -15,7 +15,7 @@ It's written for whoever changes Dev-Workflows' instructions, tooling, automatio
   project's own rules add only what's particular to it.
 - **A project changes only when it takes a release.** A Dev-Workflows release asks nothing of a project that doesn't
   take it. A project takes a release when it needs something in it. It takes the release whole, in a commit of its
-  own, as [Requests](../requests.md#taking-a-release) sets out.
+  own, as [Requests](../requesting.md#taking-a-release) sets out.
 - **A fix to the automation reaches every project without a release,** and without a change in any project.
 - **What every project on a machine shares stays compatible across releases:** the machine rules and what the
   automation asks of a project.

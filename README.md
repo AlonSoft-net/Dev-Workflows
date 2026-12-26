@@ -118,7 +118,7 @@ consumers' tests again. Failed publication retries the same tag.
 | [Packages](docs/packages.md) | What a package holds, how it declares its dependencies and metadata, how it's verified and how consumers receive it, on npm and on NuGet |
 | [Agents](docs/agents.md) | How several agents work on a project at once: the shared work done once, each agent's part, the machine's budget, and how their work lands |
 | [Records](docs/records.md) | What a project keeps that outlives a session, the documents it writes, and the standard they're written to |
-| [Requests](docs/requests.md) | How a project asks another for a change, how the change is tested before it's published, and how the release that carries it is taken |
+| [Requests](docs/requesting.md) | How a project asks another for a change, how the change is tested before it's published, and how the release that carries it is taken |
 | [Reporting](docs/reporting.md) | How a session keeps the maintainer informed: failures at once, progress without narration, when it asks, and its report when a task ends |
 | [Permissions](docs/permissions.md) | What a session does on its own, what waits for the maintainer's word, and who grants a permission |
 
@@ -135,7 +135,7 @@ A project adopts one release of Dev-Workflows at a time:
    comment beside it. Its scripts use the release's [tooling](#the-tooling).
 
 A project takes a later release when it needs something in it, in a change of its own, as
-[Requests](docs/requests.md#taking-a-release) sets out. It takes the release whole, in that one change:
+[Requests](docs/requesting.md#taking-a-release) sets out. It takes the release whole, in that one change:
 
 - its `CLAUDE.md` names the release;
 - each link its documents give to these documents moves to the release's tag, except one that names its release for
@@ -746,7 +746,7 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
 | `New-CandidateFeed` | Fills an empty folder as a candidate's feed: the candidate's packages, each package it carries forward, taken from the release that published it and checked by that release's digests, the release manifest, and a SHA256SUMS of them all |
 | `Read-ReleaseManifest` | Reads a release's release manifest from its GitHub release, checked against the digests attached there |
 
-- **A consumer takes a release** in a commit of its own, as [Taking a release](docs/requests.md#taking-a-release) sets
+- **A consumer takes a release** in a commit of its own, as [Taking a release](docs/requesting.md#taking-a-release) sets
   out:
 
   ```powershell
@@ -755,7 +755,7 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
 
 - **A pre-test reads the candidate's feed.** The producer fills it in its `.sandbox` from the packages of the
   candidate's full-gate run, and the consumer upgrades to it in a snapshot worktree of its own, as
-  [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets out. Each restore then reads the feed for
+  [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets out. Each restore then reads the feed for
   the product's packages, through a NuGet configuration in the consumer's `.sandbox`:
 
   ```powershell
@@ -782,7 +782,7 @@ reads its GitHub token from `GH_TOKEN` or `GITHUB_TOKEN`, as `gh` does.
 
 - **A producer pre-tests a consumer itself** where the consumer's `dev` tip holds a check map. It clones that tip
   into its own `.sandbox`, takes the candidate there, and runs the consumer's affected set of the take, changing
-  nothing in the consumer's checkout, as [Pre-testing a candidate](docs/requests.md#pre-testing-a-candidate) sets
+  nothing in the consumer's checkout, as [Pre-testing a candidate](docs/requesting.md#pre-testing-a-candidate) sets
   out. It removes the clone once the round ends:
 
   ```powershell

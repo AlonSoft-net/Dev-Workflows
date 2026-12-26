@@ -17,7 +17,7 @@ runs again for the same tag.
 
 The maintainer plans each release and decides when its candidate is cut, once they've read what the release carries:
 its changelog entry and the changes behind it, as [Reviewing a change](verification.md#reviewing-a-change) sets out.
-The producer's [record of requests](requests.md#filing-a-request) marks each request a release is planned to answer.
+The producer's [record of requests](requesting.md#filing-a-request) marks each request a release is planned to answer.
 
 **A project others take releases a batch of changes:** every fix and change known when its candidate is cut. A
 consumer takes a release only when it needs one, so a release costs only the consumers that need it.
@@ -30,9 +30,9 @@ A project nobody takes, such as an application whose release is its deployment, 
 decides, for a single fix as for a batch.
 
 Before the candidate is cut, the producer asks each known consumer what it needs of the release, and the maintainer
-decides each request they file, as [Asking what a release needs](requests.md#asking-what-a-release-needs) sets out.
+decides each request they file, as [Asking what a release needs](requesting.md#asking-what-a-release-needs) sets out.
 
-Before it's released, a candidate is pre-tested, as [Requests](requests.md#pre-testing-a-candidate) sets out:
+Before it's released, a candidate is pre-tested, as [Requests](requesting.md#pre-testing-a-candidate) sets out:
 
 - each known consumer that uses what it changes tests it;
 - a consumer uses each new feature it carries for real.
@@ -174,7 +174,7 @@ An application's release ends in deployment rather than publication.
   entry:
   - names the contract versions the release implements;
   - lists every change a consumer can notice;
-  - lists the [requests](requests.md) the release answers, by the project's own numbers;
+  - lists the [requests](requesting.md) the release answers, by the project's own numbers;
   - says how to migrate from each change that breaks what the release before it allowed.
 - **A contract's history** holds one entry per contract version: what the version changed in the contract, what it
   breaks and how to migrate. A changelog entry names the contract version and links to its history entry, leaving the

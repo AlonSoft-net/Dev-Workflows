@@ -64,7 +64,7 @@ requests are among [the documents](#the-documents) below.
   - A reason proposed after the decision says so beside its **Why** until the maintainer confirms it.
   - A review that changes what was decided supersedes the entry.
 - **An open decision carries a proposal** until the maintainer takes it.
-- **A request** filed with another project, or answered for one, is recorded as [Requests](requests.md) sets out.
+- **A request** filed with another project, or answered for one, is recorded as [Requests](requesting.md) sets out.
 - **A large decision record has an index by area,** areas first: a short table of its areas at its top, and each
   area's titles, newest first, at its end, as
   [the readable records design](accepted/readable-records-design.md#titles-anchors-and-the-index) sets out.
