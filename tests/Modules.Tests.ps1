@@ -10291,14 +10291,14 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
         if (($refusals -join ' | ') -notlike 'Convert-RecordForm leaves docs/decisions.md as it is, since converting it would change the words of ''Forms are checked'', losing https, example, org, decisions, md, d121*') { "the rewrite that lost a link's target gave: $($refusals -join ' | ')" }
     }
 
-    'Convert-RecordForm ends a bold lead only at a colon or a full stop before a space, never at a comma, keeps a change that is its migration alone, and reads an introduction in bold as text, naming its line' = {
+    'Convert-RecordForm ends a bold lead only at a colon or a full stop before a space, never at a comma or an abbreviation''s full stop, keeps a change that is its migration alone, and reads an introduction in bold as text, naming its line' = {
         $directory = Join-Path $scratch 'record-convert-lead'
         $null = New-Item -ItemType Directory -Force -Path $directory
         $documents = (Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'Documents'
         $path = Join-Path $directory 'CHANGELOG.md'
         [System.IO.File]::WriteAllText($path, (@('# Changelog', '', '**Sample** keeps its changes here.', '', '## `1.1.0`', '', '*Unreleased*', '', '### Fixed issues', '',
                     '- Lists past 1,280 entries and deeper than 1,000 levels, at once.', '- Runs at 10:30 from https://example.org/a, daily.', '- Paste from Word: the markup stays.',
-                    '- The markup a paste, a drop or a link brings stays as the reader wrote it.', '- **Migration:** run the command again.') -join "`n"))
+                    '- The markup a paste, a drop or a link brings stays as the reader wrote it.', '- Support for e.g. YAML files stays.', '- Read files, i.e. the inputs.', '- **Migration:** run the command again.') -join "`n"))
 
         $failures = @()
         $null = @(Convert-RecordForm -Path $directory -ErrorVariable failures)
@@ -10311,7 +10311,7 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         $expected = '# Changelog', '', '[Roadmap](docs/roadmap.md) · [Decisions](docs/decisions.md)', '', '**Sample** keeps its changes here.', '', '## `1.1.0`', '', '*Unreleased*', '', '### Fixed issues', '',
         '- **Lists past 1,280 entries and deeper than 1,000 levels, at once.**', '- **Runs at 10:30 from https://example.org/a, daily.**', '- **Paste from Word:** the markup stays.',
-        '- The markup a paste, a drop or a link brings stays as the reader wrote it.', '- **Migration:** run the command again.'
+        '- The markup a paste, a drop or a link brings stays as the reader wrote it.', '- **Support for e.g. YAML files stays.**', '- **Read files, i.e. the inputs.**', '- **Migration:** run the command again.'
 
         if ($failures.Count -gt 0) { "the conversion wrote errors: $($failures -join ' | ')" }
         if (($converted -join "`n") -cne ($expected -join "`n")) { "the changelog was converted to: $($converted -join ' | ')" }

@@ -3420,7 +3420,8 @@ function ConvertTo-RequestForm {
 
 # The opening clause of a change's text, in bold: up to the first colon or full stop before a space or the line's end,
 # within its first twelve words, outside inline code and links, or nothing where it has none there or holds emphasis
-# already. A comma can part a list's items as well as end a clause, so it ends none.
+# already. A comma can part a list's items as well as end a clause, so it ends none, and nor does an abbreviation's
+# full stop.
 function Add-BoldLead {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $Text)
 
@@ -3443,6 +3444,8 @@ function Add-BoldLead {
         if ($at + 1 -lt $Text.Length -and -not [char]::IsWhiteSpace($Text[$at + 1])) { continue }
 
         $clause = $Text.Substring(0, $at + 1)
+        # An abbreviation's full stop, as in e.g. or etc., ends no sentence.
+        if ($clause -match '(?i)(?:^|[\s(])(?:e\.g|i\.e|etc|vs|cf)\.$') { continue }
         if ($clause -match '[*_]' -and ($clause -replace "$script:CodeSpanPattern|!?\[[^\]]*\]\([^)]*\)", '') -match '[*_]') { return }
 
         return "**$clause**$($Text.Substring($at + 1))"
@@ -4053,7 +4056,8 @@ function Convert-RecordForm {
       field the template has no place for is written - **<Label>** — with its label kept. A tight list stays tight.
     - a changelog's date line written *Month D, YYYY*, and what a date line carries after its date moved to a
       paragraph after it; each change without a bold lead takes its opening clause, up to the first colon or full
-      stop before a space or the line's end within twelve words, in bold, and one with neither stays for the session;
+      stop before a space or the line's end within twelve words, an abbreviation's aside, in bold, and one with
+      neither stays for the session;
       an inline **Migration:** becomes its change's sub-item, - **Migration** — the steps.
     - the roadmap's progress rows, the done rows first in each group up to a total row, and each released version's
       total row where its rows end without one: the sum of their model times, where each gives a measured time and
