@@ -4061,6 +4061,8 @@ function Convert-RecordForm {
 
     It returns the worklist: each departure from the record form the converted records still hold, by record and
     line, in the documents check's own words, and each note on what the conversion did that the session reviews.
+    Under -ErrorAction Stop, or an error preference of Stop, that error ends the command before an assignment takes
+    the worklist, which comes through -OutVariable or the pipeline instead.
 
     .PARAMETER Path
     The repository's root.
