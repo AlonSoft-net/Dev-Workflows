@@ -6728,13 +6728,14 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             }
         }
 
-        # Linux and macOS read a remnant's files by their status change, which nothing sets back, so the finished
-        # remnant's files are pinned there past the window.
+        # Linux and macOS read a remnant's files by their status change, which nothing sets back, so the files the
+        # finished and the copied remnants hold before the removal are pinned there past the window, and the copy is
+        # what the copied one is kept for.
         if (-not $IsWindows) {
             & ((Get-Module Dev-Workflows).NestedModules | Where-Object Name -ceq 'WorkRegistry') {
                 param([string[]] $Files, [datetime] $Time)
                 foreach ($file in $Files) { $pinnedStatusChange[(Resolve-PathSpelling -Path $file)] = $Time }
-            } @(Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing' $finished) -Recurse -File -Force | ForEach-Object FullName) $leftoverAge
+            } @(foreach ($remnant in $finished, $copied) { Get-ChildItem -LiteralPath (Join-Path $sandbox '.removing' $remnant) -Recurse -File -Force | ForEach-Object FullName }) $leftoverAge
         }
 
         Remove-Item -LiteralPath (Join-Path $sandbox '.removing' $finished 'emptied' 'gone.txt')
