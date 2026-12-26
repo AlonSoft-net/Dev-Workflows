@@ -25,6 +25,19 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 | [Repository and licensing](#repository-and-licensing) |
 | [Other](#other) |
 
+## Dev-Workflows' changelog keeps the leads a comma ended where they end at the change's subject
+
+*December 26, 2026 · Decided by a session, on [A request's Asked by and a changelog item's comma convert no more](#a-requests-asked-by-and-a-changelog-items-comma-convert-no-more) · Accepted · In force*
+
+- **Decision:** of the 88 bold leads the comma row gave Dev-Workflows' changelog, the 82 that end at the change's
+  subject stay. The six that cut a list or a pair end where the change's subject or its first clause does, every word
+  kept.
+- **Why:** the narrowed row leaves a lead to the session where no rule guarantees it, and Dev-Workflows' session read
+  each. A lead such as **A registry lookup,** names the change's subject; one such as **The integration run builds,**
+  cuts "builds, tests and checks" in two.
+- **Alternatives:** removing all 88 and writing each lead again, which changes 82 leads that already read as the
+  record means.
+
 ## A status line's date is the decision's, or its recording's where the decision's own date is unknown
 
 *December 26, 2026 · Decided by the maintainer · Accepted · In force*
@@ -5027,6 +5040,7 @@ The decisions in force, by area. Each area lists its decisions, newest first, at
 
 ### Documentation and records
 
+- [Dev-Workflows' changelog keeps the leads a comma ended where they end at the change's subject](#dev-workflows-changelog-keeps-the-leads-a-comma-ended-where-they-end-at-the-changes-subject)
 - [A status line's date is the decision's, or its recording's where the decision's own date is unknown](#a-status-lines-date-is-the-decisions-or-its-recordings-where-the-decisions-own-date-is-unknown)
 - [The converter adds each released version's missing total row](#the-converter-adds-each-released-versions-missing-total-row)
 - [A request's Asked by and a changelog item's comma convert no more](#a-requests-asked-by-and-a-changelog-items-comma-convert-no-more)

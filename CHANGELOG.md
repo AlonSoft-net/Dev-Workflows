@@ -767,7 +767,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   sets, in the record's order, and an entry for a decision taken before the record was kept says which of its parts
   no record shows. Where the record's layout gives an entry no heading of its own, such as a table's row, an entry
   carries the form's parts within that layout.
-- **A version can be an alpha,** `X.Y.Z-alpha.N`, or a beta, `X.Y.Z-beta.N`, which come before its previews, as
+- **A version can be an alpha, `X.Y.Z-alpha.N`, or a beta, `X.Y.Z-beta.N`,** which come before its previews, as
   [Stages](docs/versions.md#stages) sets out. An alpha promises nothing and is released by its tag alone:
   [`actions/release-packages`](actions/release-packages/action.yml) attaches and saves no package for it, and
   [`actions/publish-packages`](actions/publish-packages/action.yml) refuses to publish one. A beta carries no
@@ -1333,7 +1333,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   nothing new as such.
 - **`commands/New-Release.ps1` and the release check release a long-term line's patch from its branch,** its tag alone
   pushed, as [Releases](docs/releases.md#long-term-patches) sets out.
-- **The [rulesets](README.md#the-rulesets-command) cover each long-term line's `release/X.Y` beside `dev`,** `candidate`
+- **The [rulesets](README.md#the-rulesets-command) cover each long-term line's `release/X.Y`** beside `dev`, `candidate`
   and `main`. A project that applied `1.0.0-preview.9`'s rulesets applies them again.
 - **[`actions/documents`](README.md#the-checks) checks every link into the repository:** at the release given, or at a
   branch its `branches` input names, `main` by default, as the commit checked holds it, and at a tag or a commit as
@@ -1354,7 +1354,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 
 - **[`actions/documents`](README.md#the-checks) checks the documents in folders whose names start with a dot,** such as
   `.github`, on Linux too, where it left them out.
-- **The [working rules](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.10/instructions/CLAUDE.md) report a failure where it starts and never swallow one,** state when a
+- **The [working rules](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.10/instructions/CLAUDE.md)** report a failure where it starts and never swallow one, state when a
   cache's contents are valid and when they're released, name an operation by the verb its behavior has, and measure a
   change made for speed or memory in paired runs, keeping it only where it helps.
   [Records](docs/records.md#the-documents) keeps a gap between a design and the code in the features status until it
@@ -1374,7 +1374,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **Answers request 2:** the module's `Test-DocumentLink` checks that every Markdown document's relative links and
   anchors resolve, and its links into the repository at a release, and
   [`actions/documents`](README.md#the-checks) runs it in CI.
-- **The [working rules](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.9/instructions/CLAUDE.md) keep a change minimal and on its scope,** retrofit no new convention
+- **The [working rules](https://github.com/AlonSoft-net/Dev-Workflows/blob/v1.0.0-preview.9/instructions/CLAUDE.md)** keep a change minimal and on its scope, retrofit no new convention
   unasked, follow the rule an authoritative file sets, and name a thing for its role, spelled out, with `Async`
   where the language's convention asks for it and one name for one concept everywhere.
 - **CI runs on [four occasions](docs/verification.md#when-ci-runs-each-gate) alone,** each running everything: the
@@ -1394,7 +1394,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
   command reads a ruleset naming the default branch as the branch it names in that repository, and holds a
   repository's default branch to `main`, saying how to change it. A project that applied `1.0.0-preview.8`'s
   rulesets applies them again.
-- **The [integration run](docs/verification.md#the-integration-run) builds,** tests and checks everything at once: the
+- **The [integration run](docs/verification.md#the-integration-run) builds, tests and checks everything at once:** the
   project's full workflow on the pushed integration branch, in CI, sharded, and `dev` moves only once it passes.
   `Complete-IntegrationBranch` reads that run from CI, taking `-Workflow` in place of `-Commit`. A project following
   an earlier release pushes its integration branch for the integration run rather than running it on the machine,
@@ -1479,7 +1479,7 @@ worktree from holding a permanent branch, and keep a long-lived slot from being 
 - **[Permissions](docs/permissions.md) sets out what a session does on its own,** committing an approved task's changes
   once their checks pass and pushing `dev` once its checks have passed among them, and what waits for the
   maintainer's word.
-- **[Environments](docs/environments.md) sets out,** for an application, the ladder of environments its releases climb
+- **[Environments](docs/environments.md)** sets out, for an application, the ladder of environments its releases climb
   from the developer's machine through a stand-in and a testing site to production, how a release is deployed from
   its signed tag and rehearsed on the stand-in first, and what keeps each rung safe: secrets no session reads,
   forward-only migrations with a backup before each and a drilled restore, flags in the product, clients that lag
