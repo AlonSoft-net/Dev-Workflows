@@ -25,7 +25,7 @@ $script:ToolingRepository = 'AlonSoft-net/Dev-Workflows'
 $script:ToolingCallPattern = '^\s*(?:-\s*)?uses:\s*[''"]?AlonSoft-net/Dev-Workflows/(?<called>[^@\s''"]+)@(?<ref>[^\s''"#]+)[''"]?(?:\s+#\s*(?<comment>\S+))?'
 
 # A path into the checkout of one of the tooling's releases, as a command runs from one: the release's tag.
-$script:ReleaseCheckoutPattern = '\.dev-workflows[/\\](?<tag>v\d[^/\\\s''"`)]*)[/\\]'
+$script:ReleaseCheckoutPattern = '\.dev-workflows[/\\](?<tag>v\d[0-9A-Za-z.+-]*[0-9A-Za-z])'
 
 # The records whose entries tell what happened, past each one's preamble, so a link in one keeps the release it names:
 # these at the root, and a history of the project's own there, such as VERSION-HISTORY.md.
@@ -295,8 +295,8 @@ function Test-DocumentLink {
     HTML link, an a element's href or an img element's src:
 
     - A relative link names a file or a folder that exists, and an anchor in it names a heading or an id its
-      document holds, as GitHub gives them. Its path is read without a query. A line link, #L<n> or #L<n>-L<m> after
-      a query that holds plain=1, names lines its document holds.
+      document holds, as GitHub gives them. Its path is read without a query. A line link, #L<n> or #L<n>-L<m>, into a
+      file other than a Markdown document, or into one after a query that holds plain=1, names lines its file holds.
     - A link into the repository, as https://github.com/<repository>/blob/<ref>/<path>, /tree/<ref>/<path> or
       /raw/<ref>/<path>, the repository's name in any case, at the release given or at a branch -Branch names, is
       checked as a relative link is, since the documents reach that branch with the commit checked. One at any other
@@ -335,7 +335,8 @@ function Test-DocumentLink {
     The repository's root.
 
     .PARAMETER Repository
-    The repository, as owner/name, whose links are checked.
+    The repository, as owner/name, whose links are checked: by default, the one the root's origin names, where it names
+    one on GitHub.
 
     .PARAMETER Release
     The tag a link into the repository is checked at as a relative link is, such as v1.0.0-preview.1, and the one a
@@ -389,22 +390,27 @@ function Test-DocumentLink {
         $top = if (Test-Path -LiteralPath $checkoutPath -PathType Container) { Invoke-GitCommand -Path $checkoutPath -Arguments 'rev-parse', '--show-toplevel' }
         $isTop = $top -and $top.Code -eq 0 -and [System.IO.Path]::GetFullPath(($top.Output -join '').Trim()).TrimEnd('\', '/') -ieq $checkoutPath.TrimEnd('\', '/')
         $origin = if ($isTop) { Invoke-GitCommand -Path $checkoutPath -Arguments 'remote', 'get-url', 'origin' }
-        $url = if ($origin -and $origin.Code -eq 0) { ($origin.Output -join '').Trim() } else { '' }
-        $named = [regex]::Match($url, '^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repository>[^/]+/[^/]+?)(?:\.git)?/?$', 'IgnoreCase')
-        $key = $named.Groups['repository'].Value.ToLowerInvariant()
+        $remote = Read-GitHubRemote -Url $(if ($origin -and $origin.Code -eq 0) { ($origin.Output -join '').Trim() } else { '' })
+        $key = $remote.Repository.ToLowerInvariant()
 
-        if (-not $url) {
+        if (-not $remote.Url) {
             $problems.Add("The checkout $given is no git working tree's top with an origin remote, where each checkout given is another repository's")
         }
-        elseif (-not $named.Success) {
-            $problems.Add("The checkout $given has the origin $url, which names no GitHub repository")
+        elseif (-not $remote.Repository) {
+            $problems.Add("The checkout $given has the origin $($remote.Url), which names no GitHub repository")
         }
         elseif ($others.ContainsKey($key)) {
-            $problems.Add("The checkout $given is a second one of $($named.Groups['repository'].Value), where each repository has one")
+            $problems.Add("The checkout $given is a second one of $($remote.Repository), where each repository has one")
         }
         else {
-            $others[$key] = [pscustomobject]@{ Repository = $named.Groups['repository'].Value; Path = $checkoutPath; Release = $checkoutRelease; Commits = @{} }
+            $others[$key] = [pscustomobject]@{ Repository = $remote.Repository; Path = $checkoutPath; Release = $checkoutRelease; Commits = @{} }
         }
+    }
+
+    # A root given no repository is its origin's.
+    if (-not $Repository) {
+        $rootOrigin = Invoke-GitCommand -Path $rootPath -Arguments 'remote', 'get-url', 'origin'
+        if ($rootOrigin.Code -eq 0) { $Repository = (Read-GitHubRemote -Url (($rootOrigin.Output -join '').Trim())).Repository }
     }
 
     # A project runs the tooling of the release it follows, so the tooling's own files are that release's.
@@ -468,7 +474,7 @@ function Test-DocumentLink {
                 $ref = $linked.Groups['ref'].Value
                 $path = $linked.Groups['path'].Value
                 $fragment = $linked.Groups['fragment'].Value
-                $lastLine = Get-LinkedLine -Query $linked.Groups['query'].Value -Fragment $fragment
+                $lastLine = Get-LinkedLine -Path $path -Query $linked.Groups['query'].Value -Fragment $fragment
             }
 
             if ($linked.Success -and $Repository -and $linkedRepository -ieq $Repository) {
@@ -520,7 +526,7 @@ function Test-DocumentLink {
             else {
                 $path, $fragment = $target -split '#', 2
                 $path, $query = $path -split '\?', 2
-                $lastLine = Get-LinkedLine -Query $query -Fragment $fragment
+                $lastLine = Get-LinkedLine -Path $path -Query $query -Fragment $fragment
                 $resolved = if ($path) {
                     [System.IO.Path]::GetFullPath((Join-Path $document.DirectoryName ([uri]::UnescapeDataString($path))))
                 }
@@ -604,15 +610,29 @@ function Test-DocumentLink {
     [pscustomobject]@{ Documents = $documents.Count; Links = $linkCount; Problems = @($problems) }
 }
 
-# The last line a GitHub line link names, #L<n> or #L<n>-L<m> after a query that holds plain=1, which shows a Markdown
-# document's source with its lines; 0 for any other link, whose fragment names a heading or an id.
+# The GitHub repository a remote's URL names, as owner/name, empty where it names none, and the URL without the
+# credentials an address can carry, so neither is shown with them.
+function Read-GitHubRemote {
+    param([AllowEmptyString()] [string] $Url)
+
+    $shown = $Url -replace '^(https?://)[^@/]+@', '$1'
+    $named = [regex]::Match($shown, '^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?<repository>[^/]+/[^/]+?)(?:\.git)?/?$', 'IgnoreCase')
+    [pscustomobject]@{ Url = $shown; Repository = $(if ($named.Success) { $named.Groups['repository'].Value } else { '' }) }
+}
+
+# The last line a GitHub line link names, #L<n> or #L<n>-L<m>, into a file GitHub shows as its source with its lines:
+# any file but a Markdown document, and a Markdown document after a query that holds plain=1. 0 for any other link,
+# whose fragment names a heading or an id.
 function Get-LinkedLine {
     param(
+        [AllowNull()] [AllowEmptyString()] [string] $Path,
         [AllowNull()] [AllowEmptyString()] [string] $Query,
         [AllowNull()] [AllowEmptyString()] [string] $Fragment
     )
 
-    if ($Query -and @($Query -split '&') -ccontains 'plain=1' -and $Fragment -cmatch '^L(?<first>[1-9]\d*)(?:-L(?<last>[1-9]\d*))?$') {
+    $showsSource = -not "$Path".EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase) -or ($Query -and @($Query -split '&') -ccontains 'plain=1')
+
+    if ($showsSource -and $Fragment -cmatch '^L(?<first>[1-9]\d*)(?:-L(?<last>[1-9]\d*))?$') {
         [Math]::Max([int] $Matches['first'], $(if ($Matches['last']) { [int] $Matches['last'] } else { 0 }))
     }
     else {
@@ -1467,7 +1487,6 @@ function Get-RecordShapeProblem {
             "$decisions holds $entryCount entries in $([Math]::Round($size / 1KB)) KB, over 50 entries or 64 KB, with no index"
         }
     }
-
 }
 
 # Where a reader of a repository's documents may struggle, as the standard's advisory findings mark it: a large
@@ -1661,7 +1680,6 @@ function Test-DocumentStandard {
     $names = @($documents | ForEach-Object { [System.IO.Path]::GetRelativePath($rootPath, $_.FullName).Replace('\', '/') })
     $linesOf = { param($name) Get-UncommentedProseLine -Line ([System.IO.File]::ReadAllLines((Join-Path $rootPath $name))) }
     $linksOf = { param($name) Get-MarkdownLink -Line @(& $linesOf $name) }
-    $ownPattern = if ($Repository) { '^https://github\.com/' + [regex]::Escape($Repository) + '/(?:blob|tree)/[^/#]+/(?<path>[^#]*)' }
 
     # The structure. A link from a decision counts wherever it points in the document, its anchor aside.
     $folders = 'proposals', 'accepted', 'rejected', 'templates', 'examples'
@@ -1671,8 +1689,8 @@ function Test-DocumentStandard {
 
     if ($names -ccontains 'DECISIONS.md') {
         foreach ($link in & $linksOf 'DECISIONS.md') {
-            $own = if ($ownPattern) { [regex]::Match($link.Target, $ownPattern, 'IgnoreCase') }
-            $target = if ($own -and $own.Success) { $own.Groups['path'].Value } else { ($link.Target -split '#', 2)[0] }
+            $own = [regex]::Match($link.Target, $script:RepositoryLinkPattern, 'IgnoreCase')
+            $target = if ($Repository -and $own.Success -and $own.Groups['repository'].Value -ieq $Repository) { $own.Groups['path'].Value } else { ($link.Target -split '[?#]', 2)[0] }
 
             if ($target -and $target -notmatch '^[a-z][a-z0-9+.-]*:') {
                 $null = $decided.Add([System.IO.Path]::GetFullPath((Join-Path $rootPath ([uri]::UnescapeDataString($target)))))
@@ -2023,8 +2041,8 @@ function Measure-WorkTime {
     Reads the author time of each commit of a revision range, or of each commit given, which a rebase, a cherry-pick
     and an amend keep, and each one's first parent. The commits fall into the branches they were worked on: a commit
     continues its parent's branch where its parent is one of the commits, authored no later than it, and not already
-    continued by another. A commit authored before its parent was rebased onto work done beside it, so it starts a
-    branch of its own. Each branch counts apart, and the result is their sum, so two agents' work counts each agent's
+    continued by another. A commit authored before its parent was rebased onto work done beside it, or reordered after
+    a later one, so it starts a branch of its own. Each branch counts apart, and the result is their sum, so two agents' work counts each agent's
     time.
 
     Within a branch, the intervals between consecutive commits are summed, and an interval of more than an hour is a

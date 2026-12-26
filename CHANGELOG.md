@@ -79,8 +79,8 @@ Versioning. An entry is dated when the release's first candidate is cut, and rea
 
 - **The link check reads HTML links and GitHub line links:** an `a` element's `href` and an `img` element's `src`
   are checked as Markdown links are. A link's query is read apart from its path, so a relative `guide.md?plain=1`
-  names `guide.md`. A line link, `#L<n>` or `#L<n>-L<m>` after a query that holds `plain=1`, names lines its document
-  holds, rather than a heading.
+  names `guide.md`. A line link, `#L<n>` or `#L<n>-L<m>`, into a file other than a Markdown document, or into one
+  after a query that holds `plain=1`, names lines its file holds, rather than a heading.
 
 ## `1.0.0-rc.6`
 

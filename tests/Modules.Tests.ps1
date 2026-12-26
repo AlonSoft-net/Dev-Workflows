@@ -8628,12 +8628,14 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
 
         [System.IO.File]::WriteAllText((Join-Path $directory 'guide.md'), (@('# Guide') + @(1..5 | ForEach-Object { "Line $_" })) -join "`n")
         [System.IO.File]::WriteAllText((Join-Path $directory 'logo.png'), 'image')
+        [System.IO.File]::WriteAllText((Join-Path $directory 'tool.ps1'), "one`ntwo`nthree")
         [System.IO.File]::WriteAllText((Join-Path $directory 'README.md'), (@(
                     '<a href="guide.md#guide">kept</a> <a class="x" href=''missing-single.md''>single</a> <A HREF=missing-bare.md>bare</A>'
                     '<img src="logo.png" alt="logo"> <img alt="gone" src="missing.png"> <a id="anchor-only"></a> <a href="guide.md?a=1&amp;b=2">query</a>'
                     '`<a href="missing-code.md">code</a>` [lines](guide.md?plain=1#L2-L6) [past](guide.md?plain=1#L9) [rendered](guide.md#L2)'
                     '[raw](logo.png?raw=true) [query](guide.md?plain=1) [own](https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L3)'
                     '[own past](https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L7)'
+                    '[code](tool.ps1#L2-L3) [code past](tool.ps1#L5) [own code past](https://github.com/sample-org/sample/blob/main/tool.ps1#L9)'
                 ) -join "`n"))
 
         $result = Test-DocumentLink -Root $directory -Repository 'sample-org/sample'
@@ -8644,10 +8646,44 @@ if (Test-Path -LiteralPath $answer) { Get-Content -LiteralPath $answer -Raw } el
             'README.md:3 links to guide.md?plain=1#L9, and its document has 6 lines, fewer than line 9'
             'README.md:3 links to guide.md#L2, and its document doesn''t have a heading or id #L2'
             'README.md:5 links to https://github.com/sample-org/sample/blob/main/guide.md?plain=1#L7, and its document has 6 lines, fewer than line 7'
+            'README.md:6 links to tool.ps1#L5, and its document has 3 lines, fewer than line 5'
+            'README.md:6 links to https://github.com/sample-org/sample/blob/main/tool.ps1#L9, and its document has 3 lines, fewer than line 9'
         )
 
-        if ($result.Links -ne 13) { "$($result.Links) links were counted, where thirteen outside inline code are given" }
+        if ($result.Links -ne 16) { "$($result.Links) links were counted, where sixteen outside inline code are given" }
         if ((@($result.Problems | Sort-Object) -join "`n") -cne (@($expected | Sort-Object) -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+    }
+
+    'a root given no repository is its origin''s, an origin is read and shown without its credentials, and the standard reads a link as the link check does' = {
+        $project = Join-Path $scratch 'origin-project'
+        $elsewhere = Join-Path $scratch 'origin-elsewhere'
+
+        foreach ($folder in $project, $elsewhere) {
+            $null = New-Item -ItemType Directory -Force -Path $folder
+            $null = Invoke-TestGit -Path $folder -Arguments 'init', '--quiet', '--initial-branch=dev'
+        }
+
+        $null = Invoke-TestGit -Path $project -Arguments 'remote', 'add', 'origin', 'https://someone:ghp_FAKEFAKE@github.com/sample-org/sample.git'
+        $null = Invoke-TestGit -Path $elsewhere -Arguments 'remote', 'add', 'origin', 'https://someone:glpat_FAKEFAKE@gitlab.com/other-org/other.git'
+        [System.IO.File]::WriteAllText((Join-Path $project 'README.md'), '[own](https://github.com/sample-org/sample/blob/main/missing.md)')
+
+        $result = Test-DocumentLink -Root $project -Checkout $elsewhere
+        $expected = @(
+            'README.md:1 links to https://github.com/sample-org/sample/blob/main/missing.md, and missing.md doesn''t exist'
+            "The checkout $elsewhere has the origin https://gitlab.com/other-org/other.git, which names no GitHub repository"
+        )
+
+        if ((@($result.Problems | Sort-Object) -join "`n") -cne (@($expected | Sort-Object) -join "`n")) { "the problems named were: $(@($result.Problems) -join ' | ')" }
+        if ((@($result.Problems) -join ' ') -match 'FAKEFAKE') { 'an origin was shown with its credentials' }
+
+        # A decision that links a design with a query, or through a raw link into the repository, records it.
+        $standard = Join-Path $scratch 'standard-links'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $standard 'docs' 'accepted')
+        foreach ($name in 'queried', 'raw', 'unlinked') { [System.IO.File]::WriteAllText((Join-Path $standard 'docs' 'accepted' "$name-design.md"), "# $name") }
+        [System.IO.File]::WriteAllText((Join-Path $standard 'DECISIONS.md'), "# Decisions`n`n## A decision`n`n[queried](docs/accepted/queried-design.md?plain=1#L1) [raw](https://github.com/sample-org/sample/raw/main/docs/accepted/raw-design.md)`n")
+        $unrecorded = @((Test-DocumentStandard -Root $standard -Repository 'sample-org/sample').Unrecorded)
+
+        if (($unrecorded -join ' | ') -cne 'docs/accepted/unlinked-design.md is in docs/accepted, and no decision in DECISIONS.md links it') { "the designs read as unrecorded were: $($unrecorded -join ' | ')" }
     }
 
     'a document under a folder whose name starts with a dot is checked on every platform, and .git''s is left out' = {
@@ -9627,7 +9663,7 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
         $null = Invoke-TestGit -Path $other -Arguments 'push', '--quiet', 'origin', 'dev:topic'
         $null = Invoke-TestGit -Path $other -Arguments 'fetch', '--quiet', 'origin'
         $null = Invoke-TestGit -Path $other -Arguments 'branch', 'topic', $linkedRepository.First
-        $null = Invoke-TestGit -Path $other -Arguments 'remote', 'set-url', 'origin', 'https://github.com/other-org/other.git'
+        $null = Invoke-TestGit -Path $other -Arguments 'remote', 'set-url', 'origin', 'https://someone:ghp_FAKEFAKE@github.com/other-org/other.git'
 
         $followed = "v$([System.IO.File]::ReadAllText((Join-Path $root 'VERSION')).Trim())"
         $toolingCommit = "$(Invoke-TestGit -Path $root -Arguments 'rev-parse', 'HEAD')".Trim()
@@ -9638,11 +9674,12 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
         [System.IO.File]::WriteAllText((Join-Path $project 'README.md'), (@(
                     "[a]($address/blob/v2.0.0/docs/guide.md#using-it) [b](https://github.com/Other-Org/Other/tree/topic/docs) [c]($address/blob/v2.0.0/docs/guide.md#no-such) [d]($address/blob/v9.0.0/README.md)"
                     "[e](https://github.com/third-org/third/blob/main/missing.md) [f]($tooling/blob/$followed/README.md) [g]($tooling/blob/$followed/docs/records.md#no-such) [h]($tooling/blob/v1.0.0-rc.1/README.md)"
-                    "[l]($address/blob/$guideCommit/docs/guide.md) [m]($tooling/blob/0000000000000000000000000000000000000000/README.md)"
+                    "[l]($address/blob/$guideCommit/docs/guide.md) [m]($tooling/blob/0000000000000000000000000000000000000000/README.md) [t]($address/blob/v2.0.0/docs/guide.md?plain=1#L2-L9) Run it from ~/.dev-workflows/$followed."
                     ''
                     '```powershell'
                     "pwsh -File ~/.dev-workflows/$followed/commands/New-Candidate.ps1"
                     'pwsh -File ~/.dev-workflows/v1.0.0-rc.1/commands/New-Release.ps1'
+                    'cd ~/.dev-workflows/v1.0.0-rc.1'
                     '```'
                 ) -join "`n"))
         [System.IO.File]::WriteAllText((Join-Path $project 'DECISIONS.md'), "# Decisions`n`n[i]($tooling/blob/v1.0.0-rc.1/README.md)`n`n## A decision`n`n[j]($tooling/blob/v1.0.0-rc.1/README.md) [k]($tooling/blob/$followed/missing.md) [n]($address/tree/topic/docs) [o]($address/blob/$guideCommit/docs/guide.md#using-it) ~/.dev-workflows/v1.0.0-rc.1/`n")
@@ -9675,6 +9712,8 @@ $null = New-Item -ItemType Directory -Path (Join-Path $Prefix 'node_modules')
             "README.md:3 links to $address/blob/$guideCommit/docs/guide.md, $otherOutside"
             "README.md:3 links to $tooling/blob/0000000000000000000000000000000000000000/README.md, $outside"
             "README.md:7 names the checkout of AlonSoft-net/Dev-Workflows v1.0.0-rc.1, where a document names the checkout of the release the project follows, $followed, but in an entry of a record of the past"
+            "README.md:8 names the checkout of AlonSoft-net/Dev-Workflows v1.0.0-rc.1, where a document names the checkout of the release the project follows, $followed, but in an entry of a record of the past"
+            "README.md:3 links to $address/blob/v2.0.0/docs/guide.md?plain=1#L2-L9, and its document at v2.0.0 has 3 lines, fewer than line 9"
             "README.md:2 links to $tooling/blob/$followed/docs/records.md#no-such, and its document doesn't have a heading or id #no-such"
             "README.md:2 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
             "DECISIONS.md:3 links to $tooling/blob/v1.0.0-rc.1/README.md, $outside"
